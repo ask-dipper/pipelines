@@ -78,12 +78,13 @@ differ by environment or hold secrets:
 | Setting | Meaning |
 | --- | --- |
 | `ANALYTICS_CLIENT_CONFIG` | Path of `client.yaml` (default `/etc/analytics/client.yaml`) |
-| `ANALYTICS_ENVIRONMENT` | `local` loads DuckDB under the state root; `development`/`production` load Snowflake; `ci` is refused |
+| `ANALYTICS_ENVIRONMENT` | `local` loads DuckDB under the state root; `development`/`production` load the warehouse `client.yaml` names; `ci` is refused |
 | `ANALYTICS_INGESTION_STATE_ROOT` | Durable state root shared by every source (default `/var/lib/analytics/ingestion`) |
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | Folder of settings files, one per system, such as `shopify.json` (default `/run/secrets/sources`) |
 | `SLACK_WEBHOOK_PATH` | File holding the Slack incoming-webhook URL. Required when `alerts.slack` is set; not read otherwise |
 | `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
-| `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path for Snowflake targets |
+| `MOTHERDUCK_DATABASE`, `MOTHERDUCK_TOKEN_PATH` | MotherDuck database and the file holding its access token, when `warehouse: motherduck` |
+| `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path, when `warehouse: snowflake` |
 
 The webhook URL is a secret, so it lives in a mounted file rather than an
 environment value: Dagster stores environment values as location metadata (see
@@ -130,11 +131,12 @@ Configuration is explicit; nothing falls back to production.
 | `schedule.start` | The first refresh's start (instant with offset, whole seconds). Later refreshes resume from the dlt cursor. No `schedule` block means no schedules |
 | `schedule.refresh` | Refresh cron (default `*/5 * * * *`). Dagster must accept it, or the code location stops loading |
 | `refresh_workers` | Concurrent readers per scheduled run (default 4, at least 1). Four keep a refresh inside its tick at about four times the 2026-08-18 peak hour |
-| `ANALYTICS_ENVIRONMENT` | `local` loads DuckDB under the state root; `development`/`production` load Snowflake; `ci` is refused |
+| `ANALYTICS_ENVIRONMENT` | `local` loads DuckDB under the state root; `development`/`production` load the warehouse `client.yaml` names; `ci` is refused |
 | `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` | `shop_domain` (`<shop>.myshopify.com`) and `access_token`. Shopify customers read the same file |
 | `ANALYTICS_INGESTION_STATE_ROOT` | Durable state root shared by every source (default `/var/lib/analytics/ingestion`) |
 | `SHOPIFY_ORDERS_DATASET` | Raw schema (default `SHOPIFY_ORDERS_RAW`) |
-| `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path for Snowflake targets |
+| `MOTHERDUCK_DATABASE`, `MOTHERDUCK_TOKEN_PATH` | MotherDuck database and the file holding its access token, when `warehouse: motherduck` |
+| `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path, when `warehouse: snowflake` |
 
 The destination, state folder and crash recovery come from the shared kit
 target (see [Adding a source](#adding-a-source)). dlt keeps the
@@ -264,7 +266,8 @@ destination table was dropped) blocks every run until it is discarded with
 The runtime reserves `/var/lib/analytics/ingestion` for pipeline working state.
 Each future source must declare pipeline identity, destination credentials,
 checkpoint ownership, and recovery behavior explicitly. Remote containers
-receive Snowflake configuration and a read-only key mount; source code must
+receive the warehouse configuration and a read-only credential mount (the
+MotherDuck token or the Snowflake key); source code must
 parse those values into the destination's credential contract.
 
 See [ingestion](../../docs/adrs/0017-ingest-data-with-dlt.md) and
@@ -305,7 +308,7 @@ they start, so a change applies to the next run.
 
 Customers are their own kit source, `shopify_customers`. Local runs load
 `<state root>/shopify_customers/local/shopify_customers.duckdb`, which local dbt
-does not attach yet; development and production use the same Snowflake database
+does not attach yet; development and production use the same warehouse database
 as orders. The pipeline is `shopify_customers_dlt_<environment>_<shop>` with its
 working state in `<state root>/shopify_customers/<environment>/`. The customer
 jobs carry `analytics/exclusive-resource=shopify-customers`.
@@ -593,9 +596,8 @@ Required environment:
 - `ANALYTICS_INGESTION_STATE_ROOT`: absolute durable state root shared by every
   source; defaults to `/var/lib/analytics/ingestion`.
 - `LOOP_RETURNS_DATASET`: separate header dataset; default as above.
-- Development and production also require explicit `SNOWFLAKE_ACCOUNT`,
-  `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`,
-  `SNOWFLAKE_WAREHOUSE`, and `SNOWFLAKE_PRIVATE_KEY_PATH`.
+- Development and production also require the warehouse settings that
+  `client.yaml` selects (see [Adding a source](#adding-a-source)).
 
 A bounded read-only sample should match the default unpaged response by return
 ID before the first full run. A sample does not prove shop identity, historical
@@ -644,10 +646,11 @@ No deployment file changes. These conventions replace per-source settings:
 | Settings | One JSON object, `<source>.json`, in `ANALYTICS_SOURCE_SECRETS_ROOT` (default `/run/secrets/sources`). It holds credentials and plain settings. Errors name the file, never its contents. Shopify and Loop Returns use the same folder: `shopify.json` and `loop_returns.json` |
 | State | `<ANALYTICS_INGESTION_STATE_ROOT>/<source>/<environment>/` (default root `/var/lib/analytics/ingestion`) |
 | Local raw file | `<source>.duckdb` in that state folder, the file local dbt attaches |
-| Remote destination | Snowflake from the `SNOWFLAKE_*` settings, unless the source is local-only |
+| Remote destination | The warehouse `client.yaml` names, unless the source is local-only: MotherDuck from `MOTHERDUCK_DATABASE` and the token file at `MOTHERDUCK_TOKEN_PATH`, or Snowflake from the `SNOWFLAKE_*` settings ([ADR 0031](../../docs/adrs/0031-serve-each-client-from-motherduck-or-snowflake.md)). A missing setting stops the run; nothing falls back to another target |
 | Environment | `ANALYTICS_ENVIRONMENT` must be `local`, `development` or `production`; CI is refused |
 
-Activation checks that the settings file, and remotely the Snowflake key, is
+Activation checks that the settings file, and remotely the MotherDuck token or
+Snowflake key, is
 readable. It makes no network calls. A listed source with a missing file stops
 the code location from loading. Only the local stack mounts the settings folder
 today; remote kit sources need their own secret delivery first.
@@ -703,7 +706,7 @@ the Impact dashboard. The run loads
 view with dlt's built-in `sql_database` source, through the `sqlalchemy-bigquery`
 driver, and loads it with dlt. dlt reflects the view's column types and streams
 the query result in chunks of 1,000 rows.
-Snowflake is the remote destination. The `local` target loads
+The client's warehouse is the remote destination. The `local` target loads
 `<state root>/goodday/local/goodday.duckdb`, the file local dbt attaches
 ([ADR 0029](../../docs/adrs/0029-load-every-source-into-local-duckdb.md)); tests
 use a SQLite stand-in for the view and DuckDB for the destination. No separate GCS export service, reference-table loads, transformations,
@@ -783,11 +786,10 @@ List `goodday` in `client.yaml` to register the job. It uses the
 | `location` | BigQuery query location |
 | `service_account` | The read-only service-account JSON object; no generic Google credential fallback |
 
-Remote targets also need the `SNOWFLAKE_*` destination settings; local ignores
-them. The raw schema is `raw_goodday`. State lives under
+Remote targets also need the warehouse settings; local ignores them. The raw schema is `raw_goodday`. State lives under
 `<state root>/goodday/<environment>/<pipeline-name>/`. The pipeline name
-includes a digest of environment, source relation, destination (Snowflake
-account/database, or the local DuckDB file),
+includes a digest of environment, source relation, destination (MotherDuck
+database, Snowflake account/database, or the local DuckDB file),
 and raw schema, preventing accidental checkpoint reuse across those identities.
 Only the local stack mounts kit settings today, so remote GoodDay runs need a
 remote settings delivery first.
@@ -812,8 +814,8 @@ would respectively weaken successful-load evidence or discard retry packages.
 Retained captures have no automatic expiry in this slice. They begin at the first
 successful capture, not at a historical backfill date. Define retention, approve
 source access/cost limits, verify the live schema and reconcile to a named ERP
-report before activation. Run fixture parity and recovery checks in development
-Snowflake before claiming remote acceptance; ordinary offline tests prove only
+report before activation. Run fixture parity and recovery checks on the client's
+development warehouse before claiming remote acceptance; ordinary offline tests prove only
 the local loading contract. No maximum business data age is promised yet.
 
 ## Google Sheets captures

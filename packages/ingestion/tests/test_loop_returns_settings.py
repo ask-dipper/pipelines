@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from analytics_ingestion.client import LoopReturns
-from analytics_ingestion.kit.runtime import Target
+from analytics_ingestion.kit.runtime import Snowflake, Target
 from analytics_ingestion.loop_returns.dlt_load import pipeline
 from analytics_ingestion.loop_returns.errors import ConfigurationError
 from analytics_ingestion.loop_returns.settings import (
@@ -23,6 +23,7 @@ from analytics_ingestion.loop_returns.settings import (
 from analytics_ingestion.loop_returns.source import (
     _scope,  # pyright: ignore[reportPrivateUsage]
 )
+from tests.client_files import serving
 from tests.loop_returns_fakes import API_KEY, SHOP_ID
 
 SOURCE = LoopReturns(SHOP_ID, datetime(2025, 3, 1, tzinfo=UTC), 0)
@@ -60,7 +61,7 @@ def test_local_defaults_are_explicit_and_scoped_to_the_shop(tmp_path: Path) -> N
     assert settings.dataset == DEFAULT_DATASET == "LOOP_RETURN_HEADERS_RAW"
     assert settings.history_start == SOURCE.history_start
     assert settings.max_removed_rows == 0
-    assert settings.target.snowflake is None
+    assert settings.target.warehouse is None
     assert settings.target.duckdb_path == (
         tmp_path / "state" / "loop_returns" / "local" / "loop_returns.duckdb"
     )
@@ -117,7 +118,7 @@ def test_dataset_must_be_an_identifier(tmp_path: Path) -> None:
 
 
 def test_production_requires_every_snowflake_value(tmp_path: Path) -> None:
-    values = env(tmp_path, ANALYTICS_ENVIRONMENT="production")
+    values = env(tmp_path, ANALYTICS_ENVIRONMENT="production", **serving(tmp_path))
 
     with pytest.raises(ConfigurationError, match="SNOWFLAKE_"):
         _ = settings_from_env(values)
@@ -129,6 +130,7 @@ def test_production_target_is_the_configured_snowflake_database(tmp_path: Path) 
     values = env(
         tmp_path,
         ANALYTICS_ENVIRONMENT="production",
+        **serving(tmp_path),
         SNOWFLAKE_ACCOUNT="acct",
         SNOWFLAKE_USER="loader",
         SNOWFLAKE_ROLE="LOADER",
@@ -139,8 +141,8 @@ def test_production_target_is_the_configured_snowflake_database(tmp_path: Path) 
 
     settings = settings_from_env(values)
 
-    assert settings.target.snowflake is not None
-    assert settings.target.snowflake["database"] == "ANALYTICS"
+    assert isinstance(settings.target.warehouse, Snowflake)
+    assert settings.target.warehouse.database == "ANALYTICS"
     assert settings.target.identity == ("acct", "ANALYTICS")
 
 
@@ -174,14 +176,7 @@ def test_snowflake_scope_is_unchanged_so_checkpoints_resume() -> None:
             "loop_returns",
             "production",
             Path("/state/loop_returns/production"),
-            {
-                "host": "acct",
-                "username": "loader",
-                "role": "LOADER",
-                "database": "ANALYTICS",
-                "warehouse": "WH",
-                "private_key_path": "/k.p8",
-            },
+            Snowflake("acct", "loader", "LOADER", "ANALYTICS", "WH", Path("/k.p8")),
         ),
     )
     assert _scope(settings, 6, None) == (

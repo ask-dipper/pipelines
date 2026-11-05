@@ -23,6 +23,7 @@ from analytics_ingestion.shopify.errors import (
 )
 from analytics_ingestion.shopify.queries import API_VERSION, search_window
 from analytics_ingestion.shopify.settings import settings_from_env
+from tests.client_files import serving
 
 
 class Replies:
@@ -152,7 +153,9 @@ def test_configuration_fails_before_any_read_or_write(tmp_path: Path) -> None:
         json.dumps({"shop_domain": "example.myshopify.com", "access_token": "x" * 32})
     )
     with pytest.raises(ConfigurationError, match="SNOWFLAKE_"):
-        settings_from_env({**base, "ANALYTICS_ENVIRONMENT": "development"})
+        settings_from_env(
+            {**base, **serving(tmp_path), "ANALYTICS_ENVIRONMENT": "development"}
+        )
     local = settings_from_env({**base, "ANALYTICS_ENVIRONMENT": "local"})
     assert local.target.root == tmp_path / "shopify_orders" / "local"
 

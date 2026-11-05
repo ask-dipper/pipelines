@@ -4,7 +4,9 @@ A source named ``<source>`` is enabled by listing it in client.yaml.
 Its credentials and plain settings live in one JSON object at
 ``<secrets root>/<source>.json``. The local target loads
 ``<state root>/<source>/local/<source>.duckdb``, which local dbt attaches
-(ADR 0029); development and production load Snowflake. CI uses fixtures only.
+(ADR 0029); development and production load the client's serving warehouse,
+MotherDuck or Snowflake, as client.yaml's ``warehouse`` names (ADR 0031).
+CI uses fixtures only.
 """
 
 import json
@@ -16,12 +18,14 @@ from pathlib import Path
 from typing import TypedDict, cast
 
 import dlt
+from analytics_client_config import load
 from dlt.common.schema.typing import TLoaderReplaceStrategy
 from dlt.pipeline.pipeline import Pipeline
 
 STATE_ROOT = "/var/lib/analytics/ingestion"
 SECRETS_ROOT = "/run/secrets/sources"
 NAME = re.compile(r"[a-z][a-z0-9_]*")
+IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 def _absolute(env: Mapping[str, str], name: str, default: str) -> Path:
@@ -77,14 +81,56 @@ class _DestinationOptions(TypedDict, total=False):
 
 
 @dataclass(frozen=True)
+class Snowflake:
+    """A Snowflake database, reached with key-pair authentication."""
+
+    account: str
+    user: str
+    role: str
+    database: str
+    warehouse: str
+    private_key_path: Path
+
+    def credentials(self) -> dict[str, str]:
+        return {
+            "host": self.account,
+            "username": self.user,
+            "role": self.role,
+            "database": self.database,
+            "warehouse": self.warehouse,
+            "private_key_path": str(self.private_key_path),
+        }
+
+
+@dataclass(frozen=True)
+class MotherDuck:
+    """A MotherDuck database; the access token is in the file at ``token_path``."""
+
+    database: str
+    token_path: Path
+
+    def token(self) -> str:
+        """The token, read when a load starts; errors never include it."""
+        try:
+            token = self.token_path.read_text().strip()
+        except OSError:
+            raise ValueError(
+                f"MOTHERDUCK_TOKEN_PATH: {self.token_path} must be readable"
+            ) from None
+        if not token:
+            raise ValueError(f"MOTHERDUCK_TOKEN_PATH: {self.token_path} is empty")
+        return token
+
+
+@dataclass(frozen=True)
 class Target:
     """Where one source loads in this environment, and its dlt state directory."""
 
     source: str
     environment: str
     root: Path
-    # None selects the local DuckDB file.
-    snowflake: dict[str, str] | None = field(repr=False)
+    # None selects the local DuckDB file; otherwise client.yaml's warehouse.
+    warehouse: Snowflake | MotherDuck | None = field(repr=False)
 
     @property
     def duckdb_path(self) -> Path:
@@ -93,16 +139,22 @@ class Target:
     @property
     def identity(self) -> tuple[str, str]:
         """Destination identity for pipeline names that must not share state."""
-        if self.snowflake is None:
-            return ("duckdb", str(self.duckdb_path))
-        return (self.snowflake["host"], self.snowflake["database"])
+        match self.warehouse:
+            case None:
+                return ("duckdb", str(self.duckdb_path))
+            case Snowflake(account=account, database=database):
+                return (account, database)
+            case MotherDuck(database=database):
+                return ("motherduck", database)
 
     def credential_files(self) -> list[tuple[str, Path]]:
-        if self.snowflake is None:
-            return []
-        return [
-            ("SNOWFLAKE_PRIVATE_KEY_PATH", Path(self.snowflake["private_key_path"]))
-        ]
+        match self.warehouse:
+            case None:
+                return []
+            case Snowflake(private_key_path=path):
+                return [("SNOWFLAKE_PRIVATE_KEY_PATH", path)]
+            case MotherDuck(token_path=path):
+                return [("MOTHERDUCK_TOKEN_PATH", path)]
 
     def pipeline(
         self,
@@ -120,20 +172,34 @@ class Target:
         options: _DestinationOptions = {}
         if replace_strategy is not None:
             options["replace_strategy"] = replace_strategy
+        match self.warehouse:
+            case None:
+                destination = dlt.destinations.duckdb(str(self.duckdb_path), **options)
+            case Snowflake():
+                destination = dlt.destinations.snowflake(
+                    credentials=self.warehouse.credentials(), **options
+                )
+            case MotherDuck():
+                destination = dlt.destinations.motherduck(
+                    credentials={
+                        "database": self.warehouse.database,
+                        "password": self.warehouse.token(),
+                    },
+                    **options,
+                )
         return dlt.pipeline(
             pipeline_name=name,
             pipelines_dir=str(self.root),
-            destination=(
-                dlt.destinations.duckdb(str(self.duckdb_path), **options)
-                if self.snowflake is None
-                else dlt.destinations.snowflake(credentials=self.snowflake, **options)
-            ),
+            destination=destination,
             dataset_name=dataset,
         )
 
 
 def target(env: Mapping[str, str], source: str, *, local_only: bool = False) -> Target:
-    """Validate the environment and destination before any source access."""
+    """Validate the environment and destination before any source access.
+
+    The local target loads a DuckDB file. Development and production load the
+    warehouse client.yaml names, with that environment's credentials."""
     environment = env.get("ANALYTICS_ENVIRONMENT", "")
     if environment not in ("local", "development", "production"):
         raise ValueError(
@@ -156,19 +222,36 @@ def target(env: Mapping[str, str], source: str, *, local_only: bool = False) -> 
             raise ValueError(f"Set {name}")
         return value
 
-    key = Path(required("SNOWFLAKE_PRIVATE_KEY_PATH"))
-    if not key.is_absolute():
-        raise ValueError("SNOWFLAKE_PRIVATE_KEY_PATH must be an absolute path")
-    snowflake = {
-        "host": required("SNOWFLAKE_ACCOUNT"),
-        "username": required("SNOWFLAKE_USER"),
-        "role": required("SNOWFLAKE_ROLE"),
-        "database": required("SNOWFLAKE_DATABASE"),
-        "warehouse": required("SNOWFLAKE_WAREHOUSE"),
-        "private_key_path": str(key),
-    }
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", snowflake["database"]):
-        raise ValueError("SNOWFLAKE_DATABASE must be an identifier")
+    def identifier(name: str) -> str:
+        value = required(name)
+        if not IDENTIFIER.fullmatch(value):
+            raise ValueError(f"{name} must be an identifier")
+        return value
+
+    def file(name: str) -> Path:
+        path = Path(required(name))
+        if not path.is_absolute():
+            raise ValueError(f"{name} must be an absolute path")
+        return path
+
+    if load(env).warehouse == "motherduck":
+        return Target(
+            source,
+            environment,
+            root,
+            MotherDuck(
+                identifier("MOTHERDUCK_DATABASE"), file("MOTHERDUCK_TOKEN_PATH")
+            ),
+        )
+    key = file("SNOWFLAKE_PRIVATE_KEY_PATH")
+    snowflake = Snowflake(
+        account=required("SNOWFLAKE_ACCOUNT"),
+        user=required("SNOWFLAKE_USER"),
+        role=required("SNOWFLAKE_ROLE"),
+        database=identifier("SNOWFLAKE_DATABASE"),
+        warehouse=required("SNOWFLAKE_WAREHOUSE"),
+        private_key_path=key,
+    )
     return Target(source, environment, root, snowflake)
 
 
