@@ -74,7 +74,6 @@ case "$target" in
         exit 2
         ;;
 esac
-export CUBEJS_DB_TYPE=snowflake
 
 allowed_targets=$(command_field targets "$command_file")
 case " $allowed_targets " in

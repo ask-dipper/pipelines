@@ -246,9 +246,10 @@ A deployment reads settings from three places:
 | `ANALYTICS_PROJECT` | `analytics-<checkout folder>`; `analytics-ci` for `ci` | Compose project, volume and network name |
 
 `scripts/platform` sets `ANALYTICS_ENVIRONMENT` to the target (`local` or
-`ci`) and `CUBEJS_DB_TYPE`. On Linux it also sets `DOCKER_SOCKET_GID`. Do not
-set these yourself. dbt's target follows from `ANALYTICS_ENVIRONMENT` and
-`client.yaml` (see `packages/transformations/README.md`).
+`ci`). On Linux it also sets `DOCKER_SOCKET_GID`. Do not set these yourself.
+dbt's target and Cube's database follow from `ANALYTICS_ENVIRONMENT` and the
+`client.yaml` `warehouse` (see `packages/transformations/README.md` and
+`packages/metrics/README.md`).
 
 ### Set in the env file
 
@@ -275,7 +276,7 @@ service's environment and mounts ([one configuration path](#one-configuration-pa
 | `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_MAX_CONCURRENT_RUNS`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local adds the settings folder at `/run/secrets/sources` and the webhook file at `/run/secrets/slack_webhook` |
 | `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only |
 | `webserver`, `daemon` | The shared Dagster values, and `ANALYTICS_NETWORK` | Docker socket; `artifacts` volume |
-| `cube-api` | `ANALYTICS_ENVIRONMENT`, `CUBEJS_DB_TYPE`, `CUBEJS_API_SECRET` and fixed Cube values | `client.yaml` |
+| `cube-api` | `ANALYTICS_ENVIRONMENT`, `CUBEJS_API_SECRET` and fixed Cube values | `client.yaml` |
 | `docs` | `DOCS_SITE_ADDRESS`, `DOCS_PASSWORD_HASH` | `Caddyfile`; `docs` volume, read-only; `docs-state` volume |
 
 ### Read with defaults

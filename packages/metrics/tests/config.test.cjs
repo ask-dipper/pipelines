@@ -4,47 +4,60 @@ const { spawnSync } = require('node:child_process');
 const { mkdtempSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
-const { reportingTimeZone, queryRewrite } = require('../reporting-timezone.cjs');
+const { readClientConfig, queryRewrite } = require('../client-config.cjs');
 
+// A Snowflake client.
 const CLIENT_CONFIG = join(__dirname, 'client.yaml');
+const SNOWFLAKE = {
+  SNOWFLAKE_ACCOUNT: 'acct', SNOWFLAKE_USER: 'cube', SNOWFLAKE_PRIVATE_KEY_PATH: '/run/secrets/snowflake_key',
+  SNOWFLAKE_ROLE: 'reporter', SNOWFLAKE_DATABASE: 'ANALYTICS', SNOWFLAKE_WAREHOUSE: 'REPORTING',
+};
 
-/** @type {Array<[string | undefined, string, boolean]>} */
+/** @type {Array<[string, Record<string, string>, RegExp | null]>} */
 const cases = [
-  ['local', 'duckdb', false],
-  ['ci', 'duckdb', false],
-  ['local', 'snowflake', true],
-  ['ci', 'snowflake', true],
-  ['development', 'snowflake', true],
-  ['production', 'snowflake', true],
-  ['production', 'duckdb', false],
-  ['unexpected', 'snowflake', false],
-  [undefined, 'duckdb', false],
-  ['toString', 'duckdb', false],
+  ['local', { ANALYTICS_ENVIRONMENT: 'local' }, null],
+  ['ci', { ANALYTICS_ENVIRONMENT: 'ci' }, null],
+  ['development', { ANALYTICS_ENVIRONMENT: 'development', ...SNOWFLAKE }, null],
+  ['production', { ANALYTICS_ENVIRONMENT: 'production', ...SNOWFLAKE }, null],
+  ['production without credentials', { ANALYTICS_ENVIRONMENT: 'production' }, /SNOWFLAKE_ACCOUNT must be set/],
+  ['an unknown environment', { ANALYTICS_ENVIRONMENT: 'unexpected' }, /ANALYTICS_ENVIRONMENT must be/],
+  ['no environment', {}, /ANALYTICS_ENVIRONMENT must be/],
+  ['a backend set beside client.yaml', { ANALYTICS_ENVIRONMENT: 'local', CUBEJS_DB_TYPE: 'duckdb' }, /CUBEJS_DB_TYPE is chosen from client.yaml/],
 ];
 
-/** @param {Record<string, string | undefined>} env */
+/** @param {Record<string, string>} env */
 function startCube(env) {
-  return spawnSync(process.execPath, ['-e', "require('./cube.js')"], { env: { ...process.env, ...env } });
+  const inherited = { ...process.env };
+  for (const name of ['ANALYTICS_ENVIRONMENT', 'CUBEJS_DB_TYPE', ...Object.keys(SNOWFLAKE)]) delete inherited[name];
+  return spawnSync(process.execPath, ['-e', "require('./cube.js')"], {
+    env: { ...inherited, ANALYTICS_CLIENT_CONFIG: CLIENT_CONFIG, ...env },
+  });
 }
 
-for (const [environment, backend, succeeds] of cases) {
-  test(`configuration ${environment}/${backend}`, () => {
-    const result = startCube({
-      ANALYTICS_ENVIRONMENT: environment, CUBEJS_DB_TYPE: backend, ANALYTICS_CLIENT_CONFIG: CLIENT_CONFIG,
-    });
-    assert.equal(result.status === 0, succeeds, result.stderr.toString());
+for (const [name, env, error] of cases) {
+  test(`startup with ${name}`, () => {
+    const result = startCube(env);
+    const stderr = result.stderr.toString();
+    if (error === null) {
+      assert.equal(result.status, 0, stderr);
+    } else {
+      assert.notEqual(result.status, 0);
+      assert.match(stderr, error);
+    }
   });
 }
 
 test('startup fails without a readable client configuration', () => {
   const missing = join(mkdtempSync(join(tmpdir(), 'metrics-')), 'client.yaml');
-  const result = startCube({ ANALYTICS_ENVIRONMENT: 'local', CUBEJS_DB_TYPE: 'snowflake', ANALYTICS_CLIENT_CONFIG: missing });
+  const result = startCube({ ANALYTICS_ENVIRONMENT: 'local', ANALYTICS_CLIENT_CONFIG: missing });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr.toString(), new RegExp(`${missing}: client configuration is unreadable`));
 });
 
-test('the reporting time zone comes from client.yaml', () => {
-  assert.equal(reportingTimeZone({ ANALYTICS_CLIENT_CONFIG: CLIENT_CONFIG }), 'America/New_York');
+test('the reporting time zone and warehouse come from client.yaml', () => {
+  assert.deepEqual(readClientConfig({ ANALYTICS_CLIENT_CONFIG: CLIENT_CONFIG }), {
+    reportingTimeZone: 'America/New_York', warehouse: 'snowflake',
+  });
 });
 
 test('queries use the reporting time zone, replacing a client timezone', async () => {
@@ -54,12 +67,12 @@ test('queries use the reporting time zone, replacing a client timezone', async (
 });
 
 test('client.yaml is read from /etc/analytics/client.yaml by default', () => {
-  assert.throws(() => reportingTimeZone({}), /^Error: \/etc\/analytics\/client\.yaml: client configuration is unreadable/);
-  assert.throws(() => reportingTimeZone({ ANALYTICS_CLIENT_CONFIG: ' ' }), /^Error: \/etc\/analytics\/client\.yaml:/);
+  assert.throws(() => readClientConfig({}), /^Error: \/etc\/analytics\/client\.yaml: client configuration is unreadable/);
+  assert.throws(() => readClientConfig({ ANALYTICS_CLIENT_CONFIG: ' ' }), /^Error: \/etc\/analytics\/client\.yaml:/);
 });
 
 test('ANALYTICS_CLIENT_CONFIG must be an absolute path', () => {
-  assert.throws(() => reportingTimeZone({ ANALYTICS_CLIENT_CONFIG: 'client.yaml' }), /ANALYTICS_CLIENT_CONFIG must be an absolute path/);
+  assert.throws(() => readClientConfig({ ANALYTICS_CLIENT_CONFIG: 'client.yaml' }), /ANALYTICS_CLIENT_CONFIG must be an absolute path/);
 });
 
 /** @type {Array<[string, string, RegExp]>} */
@@ -73,13 +86,15 @@ const invalid = [
   ['blank time zone', 'version: 1\nreporting_time_zone: " "\n', /reporting_time_zone must be nonempty text/],
   ['time zone as a number', 'version: 1\nreporting_time_zone: 5\n', /reporting_time_zone must be nonempty text/],
   ['unknown time zone', 'version: 1\nreporting_time_zone: Mars/Olympus_Mons\n', /reporting_time_zone must be an IANA time zone/],
+  ['missing warehouse', 'version: 1\nreporting_time_zone: UTC\n', /warehouse must be one of motherduck, snowflake/],
+  ['unknown warehouse', 'version: 1\nreporting_time_zone: UTC\nwarehouse: duckdb\n', /warehouse must be one of motherduck, snowflake/],
 ];
 
 for (const [name, content, message] of invalid) {
   test(`client.yaml with ${name} fails, naming the file`, () => {
     const path = join(mkdtempSync(join(tmpdir(), 'metrics-')), 'client.yaml');
     writeFileSync(path, content);
-    assert.throws(() => reportingTimeZone({ ANALYTICS_CLIENT_CONFIG: path }), error => {
+    assert.throws(() => readClientConfig({ ANALYTICS_CLIENT_CONFIG: path }), error => {
       assert.ok(error instanceof Error);
       assert.ok(error.message.startsWith(`${path}: `), error.message);
       assert.match(error.message, message);

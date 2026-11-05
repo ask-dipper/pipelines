@@ -1,5 +1,6 @@
-// Reporting days use the client's reporting time zone, replacing any time
-// zone a query sends. Every service reads it from the same client.yaml.
+// The client settings Cube reads from client.yaml, the file every service
+// reads: the reporting time zone, which replaces any time zone a query sends,
+// and the serving warehouse.
 const { readFileSync } = require('node:fs');
 const { isAbsolute } = require('node:path');
 const { parse } = require('yaml');
@@ -7,13 +8,21 @@ const { parse } = require('yaml');
 const CONFIG_VARIABLE = 'ANALYTICS_CLIENT_CONFIG';
 const DEFAULT_PATH = '/etc/analytics/client.yaml';
 
+const WAREHOUSES = ['motherduck', 'snowflake'];
+
 /**
- * Read `reporting_time_zone` from the client configuration file. This reads
- * only what Cube needs; the client-config package validates the whole file.
- * @param {Record<string, string | undefined>} env
- * @returns {string}
+ * @typedef {object} ClientConfig
+ * @property {string} reportingTimeZone An IANA time zone.
+ * @property {import('./warehouse.cjs').Warehouse} warehouse
  */
-function reportingTimeZone(env) {
+
+/**
+ * Read what Cube needs from the client configuration file; the client-config
+ * package validates the whole file.
+ * @param {Record<string, string | undefined>} env
+ * @returns {ClientConfig}
+ */
+function readClientConfig(env) {
   const path = env[CONFIG_VARIABLE]?.trim() || DEFAULT_PATH;
   if (!isAbsolute(path)) throw new Error(`${CONFIG_VARIABLE} must be an absolute path`);
   let text;
@@ -41,10 +50,14 @@ function reportingTimeZone(env) {
   } catch {
     throw new Error(`${path}: reporting_time_zone must be an IANA time zone`);
   }
-  return zone;
+  const warehouse = config.warehouse;
+  if (warehouse !== 'motherduck' && warehouse !== 'snowflake') {
+    throw new Error(`${path}: warehouse must be one of ${WAREHOUSES.join(', ')}`);
+  }
+  return { reportingTimeZone: zone, warehouse };
 }
 
 /** @param {string} timeZone @returns {import('@cubejs-backend/api-gateway').QueryRewriteFn} */
 const queryRewrite = timeZone => async query => ({ ...query, timezone: timeZone });
 
-module.exports = { reportingTimeZone, queryRewrite };
+module.exports = { readClientConfig, queryRewrite };

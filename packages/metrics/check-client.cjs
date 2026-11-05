@@ -1,10 +1,10 @@
 // Offline check of a client's Cube files: `node /cube/conf/check-client.cjs`
 // in the client's metrics image. It runs the model and client.yaml checks of
 // Cube startup (cube.js), with no database or network: read the reporting
-// time zone from client.yaml, then compile the toolkit model and the client
+// time zone and warehouse from client.yaml, then compile the toolkit model and the client
 // model in /cube/conf/client/model as one, rejecting a repeated file path or
 // cube or view name. It exits 1 with the reason when a check fails.
-const { reportingTimeZone } = require('./reporting-timezone.cjs');
+const { readClientConfig } = require('./client-config.cjs');
 const { CLIENT_MODEL, TOOLKIT_MODEL, checkModel, readModel } = require('./model-repository.cjs');
 
 /**
@@ -12,7 +12,7 @@ const { CLIENT_MODEL, TOOLKIT_MODEL, checkModel, readModel } = require('./model-
  * @returns {Promise<string>} A summary of what passed.
  */
 async function checkClient(env, toolkit = TOOLKIT_MODEL, client = CLIENT_MODEL) {
-  const timeZone = reportingTimeZone(env);
+  const { reportingTimeZone: timeZone } = readClientConfig(env);
   const model = readModel(toolkit, client);
   const { cubeEvaluator } = await checkModel(model);
   const clientFiles = Object.values(model.paths).filter(path => !path.startsWith(`${toolkit}/`)).length;

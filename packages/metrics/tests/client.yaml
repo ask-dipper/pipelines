@@ -1,4 +1,5 @@
-# Test client configuration. Cube reads only version and reporting_time_zone.
+# Test client configuration: a Snowflake client. Cube reads only version,
+# reporting_time_zone and warehouse.
 version: 1
 client: sample-brand
 reporting_time_zone: America/New_York

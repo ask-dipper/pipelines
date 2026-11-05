@@ -22,25 +22,44 @@ Cube will read marts directly from the client's serving schema.
 
 ## Service configuration
 
-[`cube.js`](cube.js) rejects unknown environments and any backend other than
-Snowflake (`CUBEJS_DB_TYPE=snowflake`). Ordinary local and CI startup compiles
-metadata without warehouse credentials. The stack runs one Cube API service with
-an in-memory cache; the refresh worker and Cube Store return with the first
-pre-aggregation ([ADR 0014](../../docs/adrs/0014-govern-metrics-with-cube-core.md)).
+[`cube.js`](cube.js) rejects unknown environments. The stack runs one Cube API
+service with an in-memory cache; the refresh worker and Cube Store return with
+the first pre-aggregation ([ADR 0014](../../docs/adrs/0014-govern-metrics-with-cube-core.md)).
 
 Startup stops with an error before Cube listens when any check below fails.
+
+### Warehouse
+
+Cube's database follows from `ANALYTICS_ENVIRONMENT` and the client's
+`client.yaml` `warehouse`
+([ADR 0031](../../docs/adrs/0031-serve-each-client-from-motherduck-or-snowflake.md)),
+as dlt's and dbt's do. [`warehouse.cjs`](warehouse.cjs) chooses it:
+
+| Environment | `motherduck` client | `snowflake` client |
+| --- | --- | --- |
+| `local`, `ci` | In-memory DuckDB | In-memory DuckDB |
+| `development`, `production` | MotherDuck, DuckDB driver | Snowflake, key-pair authentication |
+
+Local and CI compile the model in the DuckDB dialect, the local development
+warehouse's, and need no credentials. They read no warehouse data yet; the
+first marts Cube queries arrive in Roadmap Phase 4. Development and production
+read the same connection settings as dbt, from the environment file, and
+startup fails when one is missing. Cube connects on the first query, so startup
+does not prove the credentials work. `CUBEJS_DB_TYPE` is refused: the client
+file is the only selector.
 
 ### Reporting time zone
 
 Queries use the client's reporting time zone, replacing any time zone the
-client sends. [`reporting-timezone.cjs`](reporting-timezone.cjs) reads
+client sends. [`client-config.cjs`](client-config.cjs) reads
 `reporting_time_zone` from the client's `client.yaml`, the file every service
 reads ([ADR 0030](../../docs/adrs/0030-ship-a-toolkit-with-one-deployment-per-client.md)).
 The path is `ANALYTICS_CLIENT_CONFIG`, default `/etc/analytics/client.yaml`.
-Cube reads only `version` and `reporting_time_zone`; the client-config package
-validates the rest of the file. Startup fails, naming the file, when the file
-is missing or is not valid YAML, when `version` is not `1`, or when the time
-zone is missing or is not an IANA time zone known to Node.
+Cube reads only `version`, `reporting_time_zone` and `warehouse`; the
+client-config package validates the rest of the file. Startup fails, naming the
+file, when the file is missing or is not valid YAML, when `version` is not `1`,
+when the time zone is missing or is not an IANA time zone known to Node, or
+when `warehouse` is not `motherduck` or `snowflake`.
 
 ### Client model folder
 
@@ -82,7 +101,9 @@ The metrics service reads only these settings. The Cube image may read other
 | --- | --- | --- |
 | `ANALYTICS_ENVIRONMENT` | Yes | `local`, `ci`, `development` or `production` |
 | `ANALYTICS_CLIENT_CONFIG` | No | Absolute path of `client.yaml`; default `/etc/analytics/client.yaml` |
-| `CUBEJS_DB_TYPE` | Yes | Must be `snowflake` |
+| `MOTHERDUCK_DATABASE` | MotherDuck development and production | MotherDuck database Cube reads |
+| `MOTHERDUCK_TOKEN_PATH` | MotherDuck development and production | Absolute path of the file holding the MotherDuck access token |
+| `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_PRIVATE_KEY_PATH`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE` | Snowflake development and production | Snowflake account, user, private key file, role, database and warehouse Cube reads with |
 | `CUBEJS_API_SECRET` | Yes | Secret that signs Cube API tokens |
 | `CUBEJS_DEV_MODE` | Set to `false` | Turns off Cube's development mode |
 | `CUBEJS_TELEMETRY` | Set to `false` | Turns off Cube telemetry |
@@ -90,8 +111,6 @@ The metrics service reads only these settings. The Cube image may read other
 | `CUBEJS_REFRESH_WORKER` | Set to `false` | No refresh worker until the first pre-aggregation |
 | `/etc/analytics/client.yaml` | Yes | The client's `client.yaml`, mounted read-only (or the `ANALYTICS_CLIENT_CONFIG` path) |
 | `/cube/conf/client/model` | No | The client's Cube definitions, baked into the client image |
-
-Snowflake connection settings arrive with the first mart that Cube queries.
 
 The runtime image runs as UID 10001, like the Python services, because remote
 secret files are readable only by that UID; `scripts/platform <target> smoke`
@@ -102,7 +121,8 @@ checks it.
 The package check runs TypeScript over maintained JavaScript configuration,
 tests and smoke helpers, then runs the offline tests. The tests read the test
 configuration in [`tests/client.yaml`](tests/client.yaml).
-`tests/config.test.cjs` covers startup checks and the reporting time zone;
+`tests/config.test.cjs` covers startup checks and reading `client.yaml`;
+`tests/warehouse.test.cjs` covers choosing the warehouse and its settings;
 `tests/model-folders.test.cjs` covers loading the client folder and rejecting
 repeated file paths and names. It enables `checkJs`,
 `strict`, `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, with no

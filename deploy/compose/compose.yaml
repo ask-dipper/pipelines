@@ -180,7 +180,6 @@ services:
         "analytics-metrics:local": "service:metrics-toolkit"
     environment:
       ANALYTICS_ENVIRONMENT: ${ANALYTICS_ENVIRONMENT}
-      CUBEJS_DB_TYPE: ${CUBEJS_DB_TYPE:?Select a Cube backend}
       CUBEJS_API_SECRET: ${CUBEJS_API_SECRET:?Set Cube API secret}
       CUBEJS_DEV_MODE: "false"
       CUBEJS_TELEMETRY: "false"
