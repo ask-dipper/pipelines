@@ -25,7 +25,6 @@ from tests.shopify_order_fixtures import (
 NAMESPACE = "ci_project"
 ENV = {
     "ANALYTICS_ENVIRONMENT": "ci",
-    "DBT_TARGET": "local",
     "DBT_NAMESPACE": NAMESPACE,
     "SHOPIFY_ORDERS_DATASET": "raw",
     "SHOPIFY_CUSTOMERS_DATASET": "raw_customers",

@@ -39,7 +39,7 @@ def evidence(
             + " union all ".join(queries)
         )
     for name, value in {
-        "DBT_TARGET": "local",
+        "ANALYTICS_ENVIRONMENT": "ci",
         "DUCKDB_PATH": str(path),
         "DBT_PROJECT_DIR": str(DBT),
         "DBT_PROFILES_DIR": str(DBT),

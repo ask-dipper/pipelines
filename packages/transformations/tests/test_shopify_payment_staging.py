@@ -90,7 +90,7 @@ def _build(path: Path, target: Path) -> subprocess.CompletedProcess[str]:
         ],
         env=os.environ
         | {
-            "DBT_TARGET": "local",
+            "ANALYTICS_ENVIRONMENT": "ci",
             "DBT_NAMESPACE": "payment",
             "DUCKDB_PATH": str(path),
             "SHOPIFY_ORDERS_DATASET": "raw",

@@ -13,7 +13,6 @@ x-python-build: &python-build
 x-python-environment: &python-environment
   ANALYTICS_ENVIRONMENT: ${ANALYTICS_ENVIRONMENT:?Select an environment}
   DAGSTER_POSTGRES_PASSWORD: ${DAGSTER_POSTGRES_PASSWORD:?Set metadata password}
-  DBT_TARGET: ${DBT_TARGET:?Select a dbt target}
   # Local/CI share DuckDB files. Remote topology overrides this capacity.
   DAGSTER_MAX_CONCURRENT_RUNS: "1"
 

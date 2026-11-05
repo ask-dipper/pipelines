@@ -246,8 +246,9 @@ A deployment reads settings from three places:
 | `ANALYTICS_PROJECT` | `analytics-<checkout folder>`; `analytics-ci` for `ci` | Compose project, volume and network name |
 
 `scripts/platform` sets `ANALYTICS_ENVIRONMENT` to the target (`local` or
-`ci`), `DBT_TARGET=local` and `CUBEJS_DB_TYPE`. On Linux it also sets
-`DOCKER_SOCKET_GID`. Do not set these yourself.
+`ci`) and `CUBEJS_DB_TYPE`. On Linux it also sets `DOCKER_SOCKET_GID`. Do not
+set these yourself. dbt's target follows from `ANALYTICS_ENVIRONMENT` and
+`client.yaml` (see `packages/transformations/README.md`).
 
 ### Set in the env file
 
@@ -271,7 +272,7 @@ service's environment and mounts ([one configuration path](#one-configuration-pa
 | --- | --- | --- |
 | `permissions` | None | Every named volume, to give UID 10001 ownership once |
 | `postgres` | `POSTGRES_PASSWORD` from `DAGSTER_POSTGRES_PASSWORD` | `postgres` volume |
-| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DBT_TARGET`, `DAGSTER_MAX_CONCURRENT_RUNS`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local adds the settings folder at `/run/secrets/sources` and the webhook file at `/run/secrets/slack_webhook` |
+| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_MAX_CONCURRENT_RUNS`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local adds the settings folder at `/run/secrets/sources` and the webhook file at `/run/secrets/slack_webhook` |
 | `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only |
 | `webserver`, `daemon` | The shared Dagster values, and `ANALYTICS_NETWORK` | Docker socket; `artifacts` volume |
 | `cube-api` | `ANALYTICS_ENVIRONMENT`, `CUBEJS_DB_TYPE`, `CUBEJS_API_SECRET` and fixed Cube values | `client.yaml` |

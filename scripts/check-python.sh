@@ -50,8 +50,9 @@ if [ -d dbt ]; then
     # Parsing resolves model schemas (namespace) and the sqlfluff dbt templater
     # opens the local target, so both steps share these settings. dbt reads
     # the client's sources and time zone only through analytics-dbt, which
-    # derives them from ANALYTICS_CLIENT_CONFIG (the check client above).
-    export DBT_NAMESPACE=check DBT_TARGET=local DUCKDB_PATH=/tmp/check.duckdb
+    # derives them and the target from ANALYTICS_CLIENT_CONFIG (the check
+    # client above) and ANALYTICS_ENVIRONMENT.
+    export DBT_NAMESPACE=check ANALYTICS_ENVIRONMENT=ci DUCKDB_PATH=/tmp/check.duckdb
     analytics-dbt parse --project-dir dbt --profiles-dir dbt --quiet
     python -m analytics_transformations.manifest_checks dbt/target/manifest.json
     # A client that enables every source, so the manifest checks and the lint

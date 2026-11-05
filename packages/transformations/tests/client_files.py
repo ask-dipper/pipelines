@@ -17,14 +17,17 @@ _OPTIONS = {
 
 
 def write_client(
-    folder: Path, *sources: str, zone: str = "America/New_York"
+    folder: Path,
+    *sources: str,
+    zone: str = "America/New_York",
+    warehouse: str = "motherduck",
 ) -> dict[str, str]:
     """Write a client.yaml enabling ``sources``; return the variable naming it."""
     path = folder / "client.yaml"
     folder.mkdir(parents=True, exist_ok=True)
     _ = path.write_text(
         f"version: 1\nclient: fixture\nreporting_time_zone: {zone}\n"
-        "warehouse: motherduck\nsources:\n"
+        f"warehouse: {warehouse}\nsources:\n"
         + "".join(f"  {name}:\n{_OPTIONS.get(name, '')}" for name in sources)
     )
     return {"ANALYTICS_CLIENT_CONFIG": str(path)}

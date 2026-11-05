@@ -4,7 +4,7 @@ This folder is the template for a client repository. Copy it into its own Git
 repository for each brand. A client repository holds only the client's
 settings, dbt models and Cube files. It builds on the toolkit's published
 images, at the one version it pins, and needs no toolkit checkout
-([ADR 0036](../../docs/adrs/0036-versioned-toolkit-releases.md)).
+([ADR 0036](../../docs/adrs/0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md)).
 
 The toolkit's own checks build and check this folder against the current
 toolkit source, and its local stack runs it. Links into `../../` point to the
@@ -27,7 +27,7 @@ toolkit repository, so they break in a copy.
 
 `client.yaml` holds what is true of the client in every environment. Secrets
 and host paths go in `.env` instead. See the
-[client configuration file](../../packages/client-config/README.md) for every
+[client configuration file](../../packages/client-config/src/analytics_client_config/__init__.py) for every
 key, and the [settings each service reads](../../deploy/compose/README.md#settings-each-service-reads).
 
 ## Check the client offline

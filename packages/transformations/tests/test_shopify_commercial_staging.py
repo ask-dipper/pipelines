@@ -869,7 +869,7 @@ def _dbt(command: str, path: Path, target: Path) -> subprocess.CompletedProcess[
         ],
         env=os.environ
         | {
-            "DBT_TARGET": "local",
+            "ANALYTICS_ENVIRONMENT": "ci",
             "DBT_NAMESPACE": "commercial",
             "DUCKDB_PATH": str(path),
             "SHOPIFY_ORDERS_DATASET": "raw",

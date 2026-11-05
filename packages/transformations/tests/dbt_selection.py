@@ -53,7 +53,6 @@ MODES = ("all", "none", "changed")
 ENV = dbt_env(
     {
         "ANALYTICS_CLIENT_CONFIG": str(ALL_SOURCES),
-        "DBT_TARGET": "local",
         "DBT_NAMESPACE": "ci_selection",
         "ANALYTICS_ENVIRONMENT": "local",
     }

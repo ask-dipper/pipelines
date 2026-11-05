@@ -4,7 +4,7 @@ sources:
   description: Retained GoodDay inventory observations and completion evidence from
     dlt.
   # Local only (ADR 0029): read the loader's raw file attached read-only.
-  database: '{{ ''raw_goodday'' if target.type == ''duckdb'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  database: '{{ ''raw_goodday'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   schema: '{{ env_var(''GOODDAY_DATASET'', ''raw_goodday'') }}'
   config:
     meta: {raw_file: goodday/local/goodday.duckdb}
