@@ -285,9 +285,10 @@ brand, set `history_start` to the first order's week and `schedule.start` to
 the start of the current week, so the two meet without a gap.
 
 Weeks follow the calendar, not order volume, so the busiest week sets the
-size. Lola's busiest recent stretch held about 195,000 orders in 11 days, so
-its worst week is near 125,000; eight readers stay inside the per-reader
-limits above at about twice that.
+size. On 2026-11-13 Lola's busiest week, 125,336 orders with 105,383 of them
+on one sale day, loaded in 24 minutes at eight readers; its neighbours, 31,686
+and 102,575 orders, took 6 and 18 minutes. Each reader may run an hour, so a
+week of about twice that volume still fits.
 
 ### Recovery
 

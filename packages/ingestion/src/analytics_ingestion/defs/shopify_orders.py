@@ -40,8 +40,8 @@ JOB_NAME = "shopify_orders_dlt_load"
 OP_NAME = "raw__shopify__shopify_orders_raw"
 HISTORY_JOB_NAME = "shopify_orders_history"
 HISTORY_OP_NAME = "shopify_orders_history_week"
-# Lola's busiest week is near 125,000 orders; eight readers load about twice
-# that inside the per-reader limits (see READER_LIMITS).
+# 2026-11-13: Lola's busiest week, 125,336 orders with 105,383 of them in one
+# day, loaded in 24 minutes at eight readers, within an hour per reader.
 HISTORY_WORKERS = 8
 ASSET_KEY = dg.AssetKey(["raw", "shopify", "shopify_orders_raw"])
 RECONCILE_JOB_NAME = "shopify_orders_reconcile_counts"
