@@ -12,7 +12,7 @@ only the local and CI targets; running it on a shared host needs your own
 deployment.
 
 The platform is becoming a reusable toolkit for small D2C brands, with one VM
-and one MotherDuck or Snowflake warehouse per client. The [roadmap](ROADMAP.md)
+and one DuckLake or Snowflake warehouse per client. The [roadmap](ROADMAP.md)
 describes the phases; some content below still describes the earlier
 single-brand setup until Phase 1 lands.
 
