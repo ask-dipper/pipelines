@@ -1,7 +1,7 @@
 with source as (
     select *
     from {{
-        sparse_source('shopify_orders', 'orders__refunds__shipping_lines')
+        source('shopify_orders', 'orders__refunds__shipping_lines')
     }}
 ),
 

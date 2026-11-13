@@ -1,7 +1,7 @@
 -- Source order tags. An order observed at extraction revision 2 or later with
 -- no rows here has an empty tag list; earlier observations never selected tags.
 with source as (
-    select * from {{ sparse_source('shopify_orders', 'orders__tags') }}
+    select * from {{ source('shopify_orders', 'orders__tags') }}
 )
 
 select

@@ -175,6 +175,11 @@ an order that fails again at the same version is not recorded twice. The
 `open_rejects` asset check warns while any reject is open and fails once one
 has been open for 24 hours.
 
+Before writing evidence, a successful run creates every declared order child
+table that does not exist yet, empty. dlt creates a nested table only when a
+loaded row first needs it, so a short window without refund duties would
+otherwise leave dbt with no table to read.
+
 Orders and customers run the same cycle, defined once in `load_cycle`: finish
 a package a crashed run left, re-read open rejects on refresh, load the window,
 then append evidence. Each source supplies a reader, its table declarations and

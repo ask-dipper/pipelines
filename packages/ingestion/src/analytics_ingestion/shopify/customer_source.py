@@ -36,7 +36,6 @@ import dlt
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
-from analytics_ingestion.kit.runtime import Snowflake
 from analytics_ingestion.shopify.client import (
     ExecutionLimits,
     ShopifyClient,
@@ -81,8 +80,6 @@ from analytics_ingestion.shopify.errors import (
 )
 from analytics_ingestion.shopify.extract import next_cursor
 from analytics_ingestion.shopify.jsonvalue import (
-    DECIMAL_PRECISION,
-    DECIMAL_SCALE,
     JsonObject,
     as_list,
     as_object,
@@ -110,6 +107,7 @@ from analytics_ingestion.shopify.pipeline import (
     Column,
     Row,
     column_hints,
+    ensure_child_tables,
     pipeline,
 )
 from analytics_ingestion.shopify.queries import API_VERSION, format_instant
@@ -485,7 +483,7 @@ def load_customers(
     pipeline = build_pipeline(settings)
 
     def evidence() -> list[DltResource]:
-        ensure_child_tables(pipeline, settings)
+        ensure_child_tables(pipeline, settings, ROOT_TABLE, NESTED_TABLES)
         return [
             evidence_resource(run, shop_id, report),
             access_resource(run, shop_id, report),
@@ -510,48 +508,6 @@ def load_customers(
         evidence=evidence,
     )
     return report
-
-
-_DUCKDB_TYPES = {
-    "text": "varchar",
-    "timestamp": "timestamp with time zone",
-    "bool": "boolean",
-    "bigint": "bigint",
-    "decimal": f"decimal({DECIMAL_PRECISION}, {DECIMAL_SCALE})",
-}
-_SNOWFLAKE_TYPES = {
-    "text": "varchar",
-    "timestamp": "timestamp_tz",
-    "bool": "boolean",
-    "bigint": "number(19, 0)",
-    "decimal": f"number({DECIMAL_PRECISION}, {DECIMAL_SCALE})",
-}
-_DLT_CHILD_COLUMNS = ("_dlt_root_id", "_dlt_parent_id", "_dlt_list_idx", "_dlt_id")
-
-
-def ensure_child_tables(pipeline: Pipeline, settings: Settings) -> None:
-    """Create declared child tables that no row has needed yet, so consumers can
-    query a store with no addresses, metafields or company contacts. dlt
-    creates a nested table only when a row first needs it; a later load finds
-    the table, with the same columns dlt would have created, and fills it."""
-    snowflake = isinstance(settings.target.warehouse, Snowflake)
-    types = _SNOWFLAKE_TYPES if snowflake else _DUCKDB_TYPES
-    with pipeline.sql_client() as client:
-        for path, columns in NESTED_TABLES.items():
-            name = client.make_qualified_table_name(f"{ROOT_TABLE}__{'__'.join(path)}")
-            declared = [
-                f"{client.escape_column_name(c.name)} {types[c.data_type]}"
-                for c in columns
-            ]
-            dlt_columns = [
-                f"{client.escape_column_name(c)} "
-                f"{types['bigint'] if c == '_dlt_list_idx' else types['text']}"
-                for c in _DLT_CHILD_COLUMNS
-            ]
-            client.execute_sql(
-                f"create table if not exists {name} "
-                f"({', '.join([*declared, *dlt_columns])})"
-            )
 
 
 def _append(name: str, rows: list[Row], columns: Sequence[Column]) -> DltResource:

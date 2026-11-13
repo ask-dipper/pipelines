@@ -38,27 +38,3 @@
     {%- endfor -%}
   {%- endif -%}
 {% endmacro %}
-
-{#-
-  ADR 0029: dlt creates a nested table only once a loaded row needs it, so a
-  short live window can lack one (for example refund duties). On the local
-  raw-file target, read a missing table as no rows with its declared columns.
-  Every other target reads the source as before and fails if it is absent.
--#}
-{% macro sparse_source(source_name, table_name) %}
-  {%- set relation = source(source_name, table_name) -%}
-  {%- if execute and target.name == 'local' and env_var('DBT_RAW_ROOT', '')
-      and adapter.get_relation(database=relation.database, schema=relation.schema, identifier=relation.identifier) is none -%}
-    {%- set declared = graph.sources.values() | selectattr('source_name', 'equalto', source_name) | selectattr('name', 'equalto', table_name) | first -%}
-    {%- if not declared.columns -%}
-      {{ exceptions.raise_compiler_error("Source " ~ source_name ~ "." ~ table_name ~ " is missing and declares no columns") }}
-    {%- endif -%}
-    (select
-      {%- for column in declared.columns.values() %}
-      cast(null as {{ column.data_type }}) as {{ adapter.quote(column.name) }}{{ ',' if not loop.last }}
-      {%- endfor %}
-    where false)
-  {%- else -%}
-    {{ relation }}
-  {%- endif -%}
-{% endmacro %}

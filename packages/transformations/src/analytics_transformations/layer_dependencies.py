@@ -16,8 +16,7 @@ and the toolkit package, ``analytics_toolkit``, so a client project and the
 toolkit models it installs follow them alike (``governed_projects``). Models
 from other installed packages count as staging inputs, like sources.
 
-Model and snapshot SQL must reach relations through ``ref()`` or ``source()``
-(or the project's ``sparse_source()``, which calls ``source()``).
+Model and snapshot SQL must reach relations through ``ref()`` or ``source()``.
 A FROM or JOIN target must be one of those calls, ``{{ this }}``, a CTE name,
 a subquery, or a table function in ``ROW_FUNCTIONS``.
 """
@@ -394,8 +393,7 @@ def _dependency_violations(
 
 
 _JINJA = re.compile(r"\{#.*?#\}|\{%.*?%\}|\{\{(.*?)\}\}", re.DOTALL)
-# sparse_source (macros/raw_files.sql) calls source() for its relation.
-_DECLARED = re.compile(r"\s*(?:(?:ref|source|sparse_source)\s*\(|this\s*$)")
+_DECLARED = re.compile(r"\s*(?:(?:ref|source)\s*\(|this\s*$)")
 _PLACEHOLDER = re.compile(r"__jinja_(\d+)__")
 _NOISE = re.compile(r"--[^\n]*|/\*.*?\*/|('(?:[^']|'')*')", re.DOTALL)
 _STRING = "__string_literal__"

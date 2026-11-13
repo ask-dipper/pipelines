@@ -1,6 +1,6 @@
 with source as (
     select *
-    from {{ sparse_source('shopify_orders', 'orders__refunds__transactions') }}
+    from {{ source('shopify_orders', 'orders__refunds__transactions') }}
 )
 
 select
