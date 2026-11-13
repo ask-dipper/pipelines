@@ -61,4 +61,10 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     DBT_LOG_PATH=/var/lib/analytics/artifacts/dbt-logs
 WORKDIR /opt/dagster
 USER analytics
+# DuckLake needs DuckDB's ducklake and postgres extensions. Install them for
+# this image's DuckDB into the analytics user's home, so runs never download
+# them. Images without DuckDB (the control plane) skip this.
+RUN if python -c 'import duckdb' 2>/dev/null; then \
+      python -c "import duckdb; c = duckdb.connect(); [c.install_extension(e) for e in ('ducklake', 'postgres')]"; \
+    fi
 ENTRYPOINT ["/usr/local/bin/container-entrypoint"]

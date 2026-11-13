@@ -1,6 +1,6 @@
 # shellcheck shell=sh
 # summary: Run dbt on the client's dbt project with the checked-out toolkit package
-# targets: local ci
+# targets: local ci development
 
 # Model schemas route through DBT_NAMESPACE. Local defaults to `local`.
 # Shared targets need an explicit one, so a direct build never writes a shared

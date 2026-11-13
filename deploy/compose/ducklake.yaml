@@ -1,0 +1,48 @@
+# DuckLake (ADR 0038): a Postgres catalog and a folder of Parquet data files.
+# The catalog is a second database, owned by its own role, in the stack's
+# Postgres; the data files live in the `lake` volume. Both services mount the
+# lake at the same path, because the catalog records it.
+x-lake-settings: &lake-settings
+  DUCKLAKE_CATALOG_HOST: postgres
+  DUCKLAKE_CATALOG_PORT: "5432"
+  DUCKLAKE_CATALOG_DATABASE: ducklake
+  DUCKLAKE_CATALOG_USER: ducklake
+  DUCKLAKE_CATALOG_PASSWORD_PATH: /run/secrets/ducklake_catalog_password
+  DUCKLAKE_DATA_PATH: /var/lib/analytics/lake
+
+x-catalog-password: &catalog-password
+  type: bind
+  source: ${DUCKLAKE_CATALOG_PASSWORD_HOST_PATH:?Set the DuckLake catalog password file}
+  target: /run/secrets/ducklake_catalog_password
+  read_only: true
+
+x-lake: &lake
+  type: volume
+  source: lake
+  target: /var/lib/analytics/lake
+
+services:
+  permissions:
+    volumes:
+      - lake:/state/lake
+
+  # Postgres runs the catalog script only when its data volume is empty. If
+  # the script fails, Postgres still starts on the next try without the
+  # catalog; remove the stack's volumes (down -v) and start again. The same
+  # applies to changing the catalog password, which deletes the lake.
+  postgres:
+    volumes:
+      - *catalog-password
+      - ./ducklake-catalog.sql:/docker-entrypoint-initdb.d/ducklake-catalog.sql:ro
+
+  ingestion:
+    environment: *lake-settings
+    volumes: [*catalog-password, *lake]
+
+  transformations:
+    environment: *lake-settings
+    volumes: [*catalog-password, *lake]
+
+volumes:
+  lake:
+    name: ${ANALYTICS_PROJECT}_lake
