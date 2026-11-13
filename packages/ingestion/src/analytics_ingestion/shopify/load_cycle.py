@@ -25,21 +25,26 @@ A source maps each of its run types onto one read mode:
 A reject stays open until a version at least as new loads, or until
 reconciliation confirms the record deleted at source after the reject.
 
-A source keeps either the current version of each record, or every version it
-reads (``RawTables.keep_versions``). With versions kept the record key includes
-``updated_at``: a version read again replaces itself and its children, and a
-new version adds rows beside the older ones.
+A source keeps either the current version of each record, or its versions
+(``RejectLedger.seen``). With versions kept the record key includes
+``updated_at``, and a record loads only when its content differs from the
+content last read: ``content_hash`` over the parsed record, without its
+``updated_at`` fields. The ``seen`` table holds one row per record with that
+hash and when a run last read it, so ``updated_at`` of a version is when its
+content was first read, and a change of time alone adds nothing.
 
 ``kit.writes`` owns the pending-package, loader-setting and payload-file rules.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import ClassVar, Literal, Protocol
+from typing import ClassVar, Literal, Protocol, cast
 
 import dlt
 from dlt.common.destination.exceptions import DestinationUndefinedEntity
@@ -146,7 +151,11 @@ class RejectLedger:
     record identity in all three tables. A newer loaded version closes a
     reject. So does a confirmed deletion, for a source with a status table, or
     a later complete full sweep of ``entity``, for one with ``sweeps``: that
-    sweep read every record, so a record it did not load no longer exists."""
+    sweep read every record, so a record it did not read no longer exists.
+
+    A source that keeps versions names its ``seen`` table: one row per record
+    with the hash of the content last read. There a version read whole closes
+    a reject, whether or not it loaded as a new version."""
 
     table: str
     records: str
@@ -157,14 +166,15 @@ class RejectLedger:
     # The evidence table of the source's sweeps, and the entity swept.
     sweeps: str | None = None
     entity: str = ""
+    seen: str | None = None
 
 
 @dataclass(frozen=True)
 class RawTables:
     """A source's raw tables. The record table is ``rejects.records``, merged on
-    (shop_id, ``rejects.key``), and on ``updated_at`` too when
-    ``keep_versions`` is set; ``null_columns`` are declared metadata columns
-    the source never fills."""
+    (shop_id, ``rejects.key``), and on ``updated_at`` too when the source
+    keeps versions (``rejects.seen``, declared by ``seen_columns``);
+    ``null_columns`` are declared metadata columns the source never fills."""
 
     rejects: RejectLedger
     columns: Sequence[Column]
@@ -173,7 +183,7 @@ class RawTables:
     query_version: str
     extraction_revision: int
     null_columns: Sequence[str] = ()
-    keep_versions: bool = False
+    seen_columns: Sequence[Column] = ()
 
 
 @dataclass
@@ -229,6 +239,8 @@ class CycleReport:
     observed_started_at: datetime | None = None
     observed_finished_at: datetime | None = None
     records: int = 0
+    # Versions loaded, for a source that keeps versions.
+    versions: int = 0
     pages: int = 0
     moved: int = 0
     outside_window: int = 0
@@ -293,11 +305,26 @@ def run_load_cycle(
         if known:
             report.rereads = len(known)
             resource = _resource(
-                run, tables, shop_id, reader(), _versions(known), report, sorted(known)
+                run,
+                tables,
+                shop_id,
+                reader(),
+                _versions(known),
+                report,
+                _seen_hashes(pipeline, shop_id, ledger),
+                sorted(known),
             )
             report.load_ids += writes.run(resource).loads_ids
             known = open_rejects(pipeline, shop_id, ledger)
-        window = _resource(run, tables, shop_id, reader(), _versions(known), report)
+        window = _resource(
+            run,
+            tables,
+            shop_id,
+            reader(),
+            _versions(known),
+            report,
+            _seen_hashes(pipeline, shop_id, ledger),
+        )
         report.load_ids += writes.run(window).loads_ids
     _count_open_rejects(pipeline, shop_id, ledger, report)
     if report.observed_started_at is not None:
@@ -315,6 +342,44 @@ def _count_open_rejects(
     report.oldest_open_reject = min(
         (first for _, first in still_open.values()), default=None
     )
+
+
+def content_hash(row: Row) -> str:
+    """Hash of a parsed record and its children without any ``updated_at``
+    field, which Shopify advances when nothing a source reads has changed."""
+
+    def content(value: object) -> object:
+        if isinstance(value, dict):
+            return {
+                key: content(item)
+                for key, item in cast(dict[str, object], value).items()
+                if not key.endswith("updated_at")
+            }
+        if isinstance(value, list):
+            return [content(item) for item in cast(list[object], value)]
+        return value
+
+    text = json.dumps(content(row), sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _seen_hashes(
+    pipeline: Pipeline, shop_id: str, ledger: RejectLedger
+) -> dict[str, str]:
+    """Record ID to the hash of the content last read; empty for a source
+    that keeps no versions, and before its first load."""
+    if ledger.seen is None:
+        return {}
+    with pipeline.sql_client() as client:
+        seen = client.make_qualified_table_name(ledger.seen)
+        try:
+            rows: Sequence[Sequence[object]] | None = client.execute_sql(
+                f"select {ledger.key}, content_hash from {seen} where shop_id = %s",
+                shop_id,
+            )
+        except DestinationUndefinedEntity:
+            return {}
+    return {str(key): str(found) for key, found in rows or []}
 
 
 def _versions(known: Mapping[str, tuple[datetime, datetime]]) -> Recorded:
@@ -344,10 +409,14 @@ def _resource(
     reader: Reader,
     recorded: Recorded,
     report: CycleReport,
+    hashes: dict[str, str],
     ids: Sequence[str] = (),
 ) -> DltResource:
     """Merge resource on (shop_id, key), or on (shop_id, key, updated_at) when
-    the source keeps versions; rejects go to an append table.
+    the source keeps versions; rejects go to an append table. With versions
+    kept, ``hashes`` holds the content last read of each record: every record
+    read updates its row in the seen table, and loads only if its content
+    differs.
 
     Without ``ids`` it reads the run's window and fills ``report``. With
     ``ids`` it re-reads those records without a cursor, so dlt keeps rows older
@@ -375,28 +444,56 @@ def _resource(
             report.observed_started_at = datetime.now(UTC)
             sweep = run.mode == "sweep"
             pages = reader.read(Window(run.field, None if sweep else start, run.end))
+        loaded = 0
         for page in pages:
-            if page:
-                yield [
+            records: list[Row] = []
+            seen: list[Row] = []
+            for row, observed_at in page:
+                metadata: Row = {
+                    "_batch_id": run.run_id,
+                    "_observed_at": observed_at,
+                    "_extraction_kind": run.kind,
+                }
+                if ledger.seen is not None:
+                    record_id = str(row[ledger.key])
+                    digest = content_hash(row)
+                    seen.append(
+                        {
+                            "shop_id": shop_id,
+                            ledger.key: record_id,
+                            "updated_at": row["updated_at"],
+                            "content_hash": digest,
+                            **metadata,
+                        }
+                    )
+                    if hashes.get(record_id) == digest:
+                        continue
+                    hashes[record_id] = digest
+                    metadata["content_hash"] = digest
+                records.append(
                     {
                         **row,
-                        "_batch_id": run.run_id,
                         **nulls,
-                        "_observed_at": observed_at,
-                        "_extraction_kind": run.kind,
+                        **metadata,
                         "_query_version": tables.query_version,
                         "_extraction_revision": tables.extraction_revision,
                         "_api_version": API_VERSION,
                     }
-                    for row, observed_at in page
-                ]
+                )
+            if seen and ledger.seen is not None:
+                yield dlt.mark.with_table_name(seen, ledger.seen)
+            if records:
+                loaded += len(records)
+                yield records
         tally = reader.tally()
+        if ledger.seen is not None:
+            report.versions += loaded
         if not ids:
             report.observed_finished_at = datetime.now(UTC)
             report.extract_seconds = time.monotonic() - began
             report.records, report.pages = tally.records, tally.pages
             report.moved, report.outside_window = tally.moved, tally.outside_window
-        if not tally.records:
+        if not loaded:
             yield dlt.mark.materialize_table_schema()
         fresh = [
             reject
@@ -421,7 +518,7 @@ def _resource(
 
     columns = column_hints(tables.columns)
     key: tuple[str, ...] = ("shop_id", ledger.key)
-    if tables.keep_versions:
+    if ledger.seen is not None:
         key = (*key, "updated_at")
     else:
         columns["updated_at"]["dedup_sort"] = "desc"
@@ -449,6 +546,18 @@ def _resource(
             nested_hints={},
             create_table_variant=True,
         )
+    if ledger.seen is not None:
+        seen_hints = column_hints(tables.seen_columns)
+        seen_hints["_observed_at"]["dedup_sort"] = "desc"
+        for declared in ({}, seen_hints):
+            resource.apply_hints(
+                table_name=ledger.seen,
+                write_disposition=MERGE,
+                columns=declared,
+                primary_key=["shop_id", ledger.key],
+                nested_hints={},
+                create_table_variant=True,
+            )
     return resource
 
 
@@ -468,7 +577,7 @@ def open_rejects(
             return True
 
         rejects = client.make_qualified_table_name(ledger.table)
-        records = client.make_qualified_table_name(ledger.records)
+        records = client.make_qualified_table_name(ledger.seen or ledger.records)
         key = ledger.key
         resolved = ""
         closing = ""
@@ -493,12 +602,17 @@ def open_rejects(
                     and s.completeness = 'complete'
                     and s.observed_started_at >= r.rejected_at)"""
         arguments = (shop_id, closing) if resolved else (shop_id,)
+        # A source that keeps versions has no seen table until it reads a
+        # record whole.
+        loaded = ""
+        if exists(records):
+            loaded = f"""and not exists (
+                select 1 from {records} c where c.shop_id = r.shop_id
+                and c.{key} = r.{key} and c.updated_at >= r.updated_at)"""
         try:
             rows: Sequence[Sequence[object]] | None = client.execute_sql(
                 f"""select r.{key}, max(r.updated_at), min(r.rejected_at)
-                from {rejects} r where r.shop_id = %s and not exists (
-                    select 1 from {records} c where c.shop_id = r.shop_id
-                    and c.{key} = r.{key} and c.updated_at >= r.updated_at)
+                from {rejects} r where r.shop_id = %s {loaded}
                 {resolved}
                 group by r.{key}""",
                 *arguments,

@@ -53,6 +53,8 @@ PRODUCT_TABLES: dict[str, Sequence[Column]] = {
     product_model.PUBLICATIONS_TABLE: product_model.PUBLICATION_COLUMNS,
     product_model.CHANNELS_TABLE: product_model.CHANNEL_COLUMNS,
     product_model.EVIDENCE_TABLE: product_model.EVIDENCE_COLUMNS,
+    product_model.PRODUCT_SEEN_TABLE: product_model.PRODUCT_SEEN_COLUMNS,
+    product_model.COLLECTION_SEEN_TABLE: product_model.COLLECTION_SEEN_COLUMNS,
 }
 DATASETS = [
     pytest.param(

@@ -520,18 +520,29 @@ The pipeline is `shopify_products_dlt_<environment>_<shop>`, and the job
 carries `analytics/exclusive-resource=shopify-products`. No dbt model reads
 the dataset yet.
 
-### Every version is kept
+### Versions are kept
 
-Shopify serves only the current catalog. The source therefore keeps every
-version it reads: the key of `products` and `collections` is the record ID and
-`updated_at`, and every child row carries both. A version read again replaces
-itself and its children; a new version adds rows beside the older ones.
-History starts at the first load and holds only the versions a run read, so a
-record that changes twice between two refreshes keeps the second change only.
+Shopify serves only the current catalog, so the source keeps versions. The
+key of `products` and `collections` is the record ID and `updated_at`, and
+every child row carries both.
 
-Shopify advances a product's `updatedAt` when its stock changes, so a product
-that sells gains a version at every refresh. The refresh cadence sets how many
-versions raw keeps.
+A record loads as a version only when its content differs from the content
+last read. `content_hash` is a SHA-256 of the parsed record and its children,
+without any `updated_at` field. Shopify advances a product's `updatedAt` when
+its stock changes, but this source reads no stock quantities, so a sale adds
+no version. Inventory is a separate source.
+
+- `updated_at` of a version is Shopify's `updatedAt` when a run first read
+  that content. A version lasts until the next version of the record.
+- `product_observations` and `collection_observations` hold one row per
+  record: its newest `updated_at`, the hash of its content and when a run last
+  read it (`_observed_at`).
+- History starts at the first load and holds only content a run read. A record
+  that changes twice between two refreshes keeps the second change only.
+- Content that changes without a new `updatedAt`, such as the products of a
+  smart collection, replaces the version with the same `updated_at`.
+- A change to the query documents or the parser can change every hash, so the
+  next run loads a version of every record.
 
 | Tables | Content |
 | --- | --- |
@@ -539,6 +550,7 @@ versions raw keeps.
 | `products__variants`, `products__variants__selected_options`, `products__variants__metafields` | The variants of a product version |
 | `collections`, `collections__rules`, `collections__metafields`, `collections__products`, `collections__publications` | A collection version, its rules and its products in order |
 | `publications`, `publication_channels` | Publications and sales channels, one set per sweep |
+| `product_observations`, `collection_observations` | One row per record: the last read |
 | `product_batch_evidence` | One row per entity per successful run |
 | `shopify_product_rejects`, `shopify_collection_rejects` | Versions that failed the field contract |
 
@@ -566,18 +578,18 @@ ops:
 
 A `reextract` reads an explicit window by `updated_at` and leaves the refresh
 cursors alone. A sweep reads every record, including those Shopify changes
-while it runs, so it can load a version newer than the run's `end`. It also
+while it runs, so it can read a record newer than the run's `end`. It also
 reads again what does not advance `updatedAt`, such as the products of a
 smart collection. The asset has one reject check per entity,
 `open_product_rejects` and `open_collection_rejects`; a refresh reads open
-rejects again by ID. A reject closes when a version at least as new loads, or
-when a later complete sweep shows the record is gone.
+rejects again by ID. A reject closes when a run reads a version at least as
+new whole, or when a later complete sweep shows the record is gone.
 
 ### Deleted products and collections
 
-The source has no reconcile job and never removes rows. A record whose newest
-`_observed_at` is before the `observed_started_at` of the latest sweep of its
-entity with `completeness = 'complete'` in `product_batch_evidence` no longer
+The source has no reconcile job and never removes rows. A record whose
+`_observed_at` in its observations table is before the `observed_started_at`
+of the latest sweep of its entity with `completeness = 'complete'` in `product_batch_evidence` no longer
 exists in Shopify. Each run writes one evidence row per entity, so compare
 products only with rows where `entity = 'products'`. A sweep is `partial` when
 it rejected a record, or when a record vanished or kept changing during the

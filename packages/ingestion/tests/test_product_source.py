@@ -146,7 +146,7 @@ def test_a_new_version_is_kept_beside_the_old_one(tmp_path: Path) -> None:
     assert query(
         tmp_path,
         "select title, _batch_id from shopify_products_raw.products order by 2",
-    ) == [("Blanket", "run-1"), ("Big Blanket", "run-3")]
+    ) == [("Blanket", "run-1"), ("Big Blanket", "run-2")]
     assert query(
         tmp_path,
         "select product_updated_at, variant_id, price_amount"
@@ -170,6 +170,41 @@ def test_a_new_version_is_kept_beside_the_old_one(tmp_path: Path) -> None:
     ]
 
 
+def test_a_change_of_time_alone_adds_no_version(tmp_path: Path) -> None:
+    shop = FakeCatalogShop()
+    shop.add(product(1))
+    _ = run(tmp_path, shop)
+
+    # Shopify advances updatedAt when stock changes; the content is the same.
+    shop.add(product(1, updated="2026-10-01T00:40:00Z"))
+    same = run(tmp_path, shop, run_id="run-2")
+
+    assert (same.products.records, same.products.versions) == (1, 0)
+    assert query(
+        tmp_path, "select updated_at, _batch_id from shopify_products_raw.products"
+    ) == [(at("2026-10-01T00:30:00Z"), "run-1")]
+    assert query(
+        tmp_path,
+        "select updated_at, _batch_id from shopify_products_raw.product_observations",
+    ) == [(at("2026-10-01T00:40:00Z"), "run-2")]
+
+    # Content that returns to an earlier state is a new version.
+    shop.add(product(1, updated="2026-10-01T00:45:00Z", title="Big Blanket"))
+    _ = run(tmp_path, shop, run_id="run-3")
+    shop.add(product(1, updated="2026-10-01T00:50:00Z"))
+    back = run(tmp_path, shop, run_id="run-4")
+
+    assert back.products.versions == 1
+    assert query(
+        tmp_path,
+        "select title, updated_at from shopify_products_raw.products order by 2",
+    ) == [
+        ("Blanket", at("2026-10-01T00:30:00Z")),
+        ("Big Blanket", at("2026-10-01T00:45:00Z")),
+        ("Blanket", at("2026-10-01T00:50:00Z")),
+    ]
+
+
 def test_refresh_resumes_from_its_cursor(tmp_path: Path) -> None:
     shop = FakeCatalogShop()
     shop.add(product(1))
@@ -184,6 +219,18 @@ def test_refresh_resumes_from_its_cursor(tmp_path: Path) -> None:
     # The overlap reads product 1 and the collection again without new rows.
     assert report.products.window_start == at("2026-10-01T00:28:00Z")
     assert (count(tmp_path, "products"), count(tmp_path, "collections")) == (2, 1)
+
+    # A record read without a new version still advances the cursor.
+    shop.add(product(1, updated="2026-10-01T02:10:00Z"))
+    _ = run(
+        tmp_path, shop, kind="refresh", run_id="run-3", end=at("2026-10-01T03:00:00Z")
+    )
+    later = run(
+        tmp_path, shop, kind="refresh", run_id="run-4", end=at("2026-10-01T04:00:00Z")
+    )
+
+    assert later.products.window_start == at("2026-10-01T02:08:00Z")
+    assert count(tmp_path, "products") == 2
 
 
 def test_sweep_reads_everything_and_shows_deletions(tmp_path: Path) -> None:
@@ -205,8 +252,8 @@ def test_sweep_reads_everything_and_shows_deletions(tmp_path: Path) -> None:
     # The rule in product_model: not seen by the latest complete sweep.
     assert query(
         tmp_path,
-        "select p.product_id from shopify_products_raw.products p group by 1"
-        " having max(p._observed_at) < (select max(e.observed_started_at)"
+        "select p.product_id from shopify_products_raw.product_observations p"
+        " where p._observed_at < (select max(e.observed_started_at)"
         " from shopify_products_raw.product_batch_evidence e where e.is_full_sweep"
         " and e.entity = 'products' and e.completeness = 'complete')",
     ) == [(PRODUCT_1,)]
@@ -254,6 +301,28 @@ def test_a_broken_product_is_rejected_until_a_refresh_reads_it_whole(
 
     assert (fixed.products.rereads, fixed.products.open_rejects) == (1, 0)
     assert count(tmp_path, "products") == 2
+
+
+def test_a_reject_closes_when_the_record_is_read_whole_without_a_new_version(
+    tmp_path: Path,
+) -> None:
+    shop = FakeCatalogShop()
+    shop.add(product(1))
+    _ = run(tmp_path, shop, kind="refresh")
+    broken = product(1, updated="2026-10-01T01:10:00Z")
+    del broken["handle"]
+    shop.add(broken)
+    rejected = run(
+        tmp_path, shop, kind="refresh", run_id="run-2", end=at("2026-10-01T02:00:00Z")
+    )
+
+    shop.add(product(1, updated="2026-10-01T01:10:00Z"))
+    fixed = run(
+        tmp_path, shop, kind="refresh", run_id="run-3", end=at("2026-10-01T03:00:00Z")
+    )
+
+    assert (rejected.products.open_rejects, fixed.products.open_rejects) == (1, 0)
+    assert count(tmp_path, "products") == 1
 
 
 def test_a_product_deleted_during_the_read_is_skipped(tmp_path: Path) -> None:

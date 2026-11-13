@@ -72,7 +72,7 @@ class ShopifyProductsDltResource(dg.ConfigurableResource):  # pyright: ignore[re
     kinds={"dlt", "shopify"},
     description=(
         "Raw Shopify products, variants and collections from the dlt source, "
-        "with every version read."
+        "with a version for each change of content."
     ),
     check_specs=[
         dg.AssetCheckSpec(PRODUCT_REJECT_CHECK, asset=ASSET_KEY),

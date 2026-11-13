@@ -26,16 +26,25 @@ Table                                       Content
 ``shopify_collection_rejects``              Collections that broke it
 ==========================================  ==================================
 
-Products and collections keep every version ingestion reads: the key is the
-record ID and ``updated_at``. Shopify offers no past versions, so history
-starts at the first load and holds only the versions a run saw. Every child row
-carries the keys of its version; consumers never need dlt's ``_dlt_*`` keys.
+Products and collections keep versions: the key is the record ID and
+``updated_at``. A record loads as a version only when its content differs from
+the content last read (``content_hash``), so ``updated_at`` of a version is
+when that content was first read, and a version lasts until the next one.
+Shopify advances ``updatedAt`` when stock changes; stock is not read here, so
+a sale adds no version. Shopify offers no past versions, so history starts at
+the first load and holds only the content a run saw. Every child row carries
+the keys of its version; consumers never need dlt's ``_dlt_*`` keys.
+
+``product_observations`` and ``collection_observations`` hold one row per
+record: its newest ``updated_at``, the hash of its content, and when a run
+last read it.
 
 Deletions: a full sweep reads every record that exists, so a record whose
-newest ``_observed_at`` is before the ``observed_started_at`` of the latest
-sweep of its entity with ``completeness = 'complete'`` in
-``product_batch_evidence`` no longer exists in Shopify. Each run writes one
-evidence row per entity; compare products only with ``entity = 'products'``.
+``_observed_at`` in its observations table is before the
+``observed_started_at`` of the latest sweep of its entity with
+``completeness = 'complete'`` in ``product_batch_evidence`` no longer exists
+in Shopify. Each run writes one evidence row per entity; compare products only
+with ``entity = 'products'``.
 """
 
 from __future__ import annotations
@@ -50,6 +59,8 @@ COLLECTION_REJECTS_TABLE = "shopify_collection_rejects"
 PUBLICATIONS_TABLE = "publications"
 CHANNELS_TABLE = "publication_channels"
 EVIDENCE_TABLE = "product_batch_evidence"
+PRODUCT_SEEN_TABLE = "product_observations"
+COLLECTION_SEEN_TABLE = "collection_observations"
 
 
 def _t(name: str, description: str, nullable: bool = True) -> Column:
@@ -83,7 +94,7 @@ _POSITION = _n(
 )
 
 
-def _metadata(record: str) -> list[Column]:
+def _read(record: str) -> list[Column]:
     return [
         _t("_batch_id", "Dagster run ID of the run that loaded the row.", False),
         _ts("_observed_at", f"UTC instant ingestion read the {record}.", False),
@@ -92,6 +103,31 @@ def _metadata(record: str) -> list[Column]:
             f"How the run selected the {record}: refresh, reextract or sweep.",
             False,
         ),
+        _t(
+            "content_hash",
+            f"SHA-256 of the {record}'s parsed fields and children, without "
+            "updated_at fields.",
+            False,
+        ),
+    ]
+
+
+def _seen(key: Column, record: str) -> list[Column]:
+    return [
+        SHOP_ID,
+        key,
+        _ts(
+            "updated_at",
+            f"Shopify updated_at of the {record} when a run last read it.",
+            False,
+        ),
+        *_read(record),
+    ]
+
+
+def _metadata(record: str) -> list[Column]:
+    return [
+        *_read(record),
         _t("_query_version", "Fingerprint of the GraphQL query documents used.", False),
         _n(
             "_extraction_revision",
@@ -143,7 +179,11 @@ def _rejects(key: Column, record: str) -> list[Column]:
 PRODUCT_COLUMNS = [
     SHOP_ID,
     PRODUCT_ID,
-    _ts("updated_at", "UTC instant Shopify last changed the product.", False),
+    _ts(
+        "updated_at",
+        "Shopify updated_at of the product when this content was first read.",
+        False,
+    ),
     _t("legacy_id", "Numeric product ID shown in Shopify admin URLs."),
     _t("title", "Product title.", False),
     _t("handle", "URL handle of the product.", False),
@@ -164,7 +204,6 @@ PRODUCT_COLUMNS = [
     ),
     _b("requires_selling_plan", "Whether the product sells only by subscription."),
     _b("tracks_inventory", "Whether Shopify tracks stock for the product."),
-    _n("total_inventory", "Shopify's stock total across variants and locations."),
     _n("variant_count", "Shopify's count of the product's variants."),
     _n("media_count", "Shopify's count of the product's media."),
     _t("online_store_url", "Online store URL; null when not published there."),
@@ -238,8 +277,6 @@ PRODUCT_NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
         _b("is_taxable", "Whether tax is charged on the variant."),
         _t("inventory_item_id", "Shopify global ID of the inventory item.", False),
         _t("inventory_policy", "DENY or CONTINUE selling when out of stock."),
-        _n("inventory_quantity", "Shopify's stock total across locations."),
-        _n("sellable_online_quantity", "Stock the online store can sell."),
         _b("is_available_for_sale", "Whether the variant can be bought."),
         _b("requires_components", "Whether the variant is a bundle."),
         _b("shows_unit_price", "Whether the store shows a unit price."),
@@ -252,7 +289,11 @@ PRODUCT_NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
         _t("unit_price_reference_unit", "Unit of unit_price_reference_value."),
         _t("media_id", "Shopify global ID of the variant's first media."),
         _ts("created_at", "UTC instant Shopify created the variant.", False),
-        _ts("updated_at", "UTC instant Shopify last changed the variant.", False),
+        _ts(
+            "updated_at",
+            "Shopify updated_at of the variant when this version was read.",
+            False,
+        ),
     ],
     ("variants", "selected_options"): [
         *_VARIANT_KEYS,
@@ -267,7 +308,11 @@ PRODUCT_NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
 COLLECTION_COLUMNS = [
     SHOP_ID,
     COLLECTION_ID,
-    _ts("updated_at", "UTC instant Shopify last changed the collection.", False),
+    _ts(
+        "updated_at",
+        "Shopify updated_at of the collection when this content was first read.",
+        False,
+    ),
     _t("legacy_id", "Numeric collection ID shown in Shopify admin URLs."),
     _t("title", "Collection title.", False),
     _t("handle", "URL handle of the collection.", False),
@@ -345,6 +390,8 @@ CHANNEL_COLUMNS = [
     _t("app_id", "Shopify global ID of the app that runs the channel."),
     _t("app_title", "Title of the app that runs the channel."),
 ]
+PRODUCT_SEEN_COLUMNS = _seen(PRODUCT_ID, "product")
+COLLECTION_SEEN_COLUMNS = _seen(COLLECTION_ID, "collection")
 EVIDENCE_COLUMNS = [
     SHOP_ID,
     BATCH_ID,
@@ -362,7 +409,8 @@ EVIDENCE_COLUMNS = [
     _ts("observed_started_at", "UTC instant extraction started."),
     _ts("observed_finished_at", "UTC instant extraction finished."),
     _ts("completed_at", "UTC instant the run recorded this evidence after its load."),
-    _n("records_observed", "Complete records the run read and loaded."),
+    _n("records_observed", "Complete records the run read."),
+    _n("versions_loaded", "Records whose content had changed, loaded as versions."),
     _n("rejects", "Records still rejected after the run, including older rejects."),
     _n("pages", "Source pages the run read."),
     _t("load_ids", "Comma-separated dlt load IDs the run committed."),
@@ -372,13 +420,14 @@ EVIDENCE_COLUMNS = [
 ]
 
 DATASET_DESCRIPTION = (
-    "Raw Shopify product catalog: every version of each product and collection "
+    "Raw Shopify product catalog: the versions of each product and collection "
     "that ingestion read, with complete children, publications and run evidence."
 )
 # Physical table -> meaning. Columns are described where they are declared.
 TABLE_DESCRIPTIONS = {
     PRODUCTS_TABLE: (
-        "One row per (shop_id, product_id, updated_at): a product version a run read."
+        "One row per (shop_id, product_id, updated_at): a product version, loaded "
+        "when a run read content that differed from the content last read."
     ),
     "products__tags": "One row per tag of a product version, by position.",
     "products__option_values": "One row per option value of a product version.",
@@ -395,8 +444,8 @@ TABLE_DESCRIPTIONS = {
         "One row per metafield of a variant of a product version."
     ),
     COLLECTIONS_TABLE: (
-        "One row per (shop_id, collection_id, updated_at): a collection version a "
-        "run read. A sweep reads membership again without a new version."
+        "One row per (shop_id, collection_id, updated_at): a collection version, "
+        "loaded when a run read content that differed from the content last read."
     ),
     "collections__rules": "One row per rule of a smart collection version.",
     "collections__metafields": "One row per metafield of a collection version.",
@@ -406,6 +455,12 @@ TABLE_DESCRIPTIONS = {
     ),
     PUBLICATIONS_TABLE: "One row per publication per full sweep.",
     CHANNELS_TABLE: "One row per sales channel of a publication per full sweep.",
+    PRODUCT_SEEN_TABLE: (
+        "One row per product: the content hash and time of the last read."
+    ),
+    COLLECTION_SEEN_TABLE: (
+        "One row per collection: the content hash and time of the last read."
+    ),
     EVIDENCE_TABLE: (
         "One row per entity per successful run, written after its records load."
     ),

@@ -6,8 +6,9 @@ collections with their products. Each pages its Admin GraphQL connection
 sorted by ``updated_at`` and follows every nested connection to its final page
 before a record is kept.
 
-The source keeps every version it reads (``RawTables.keep_versions``), so the
-raw tables hold the catalog's history from the first load.
+The source keeps versions (``RejectLedger.seen``): a record loads when its
+content differs from the content last read, so the raw tables hold the
+catalog's history from the first load without a row per stock change.
 
 Run kinds:
 
@@ -80,6 +81,8 @@ from analytics_ingestion.shopify.product_model import (
     COLLECTION_NESTED_TABLES,
     COLLECTION_REJECT_COLUMNS,
     COLLECTION_REJECTS_TABLE,
+    COLLECTION_SEEN_COLUMNS,
+    COLLECTION_SEEN_TABLE,
     COLLECTIONS_TABLE,
     EVIDENCE_COLUMNS,
     EVIDENCE_TABLE,
@@ -87,6 +90,8 @@ from analytics_ingestion.shopify.product_model import (
     PRODUCT_NESTED_TABLES,
     PRODUCT_REJECT_COLUMNS,
     PRODUCT_REJECTS_TABLE,
+    PRODUCT_SEEN_COLUMNS,
+    PRODUCT_SEEN_TABLE,
     PRODUCTS_TABLE,
     PUBLICATION_COLUMNS,
     PUBLICATIONS_TABLE,
@@ -142,17 +147,24 @@ def _tables(
     nested: Mapping[tuple[str, ...], Sequence[Column]],
     reject_columns: Sequence[Column],
     entity: Entity,
+    seen: str,
+    seen_columns: Sequence[Column],
 ) -> RawTables:
     return RawTables(
         RejectLedger(
-            rejects, records, key, sweeps=EVIDENCE_TABLE, entity=entity.connection
+            rejects,
+            records,
+            key,
+            sweeps=EVIDENCE_TABLE,
+            entity=entity.connection,
+            seen=seen,
         ),
         columns,
         nested,
         reject_columns,
         PRODUCT_QUERY_VERSION,
         EXTRACTION_REVISION,
-        keep_versions=True,
+        seen_columns=seen_columns,
     )
 
 
@@ -164,6 +176,8 @@ PRODUCT_TABLES = _tables(
     PRODUCT_NESTED_TABLES,
     PRODUCT_REJECT_COLUMNS,
     PRODUCTS,
+    PRODUCT_SEEN_TABLE,
+    PRODUCT_SEEN_COLUMNS,
 )
 COLLECTION_TABLES = _tables(
     COLLECTION_REJECTS_TABLE,
@@ -173,6 +187,8 @@ COLLECTION_TABLES = _tables(
     COLLECTION_NESTED_TABLES,
     COLLECTION_REJECT_COLUMNS,
     COLLECTIONS,
+    COLLECTION_SEEN_TABLE,
+    COLLECTION_SEEN_COLUMNS,
 )
 
 
@@ -348,7 +364,9 @@ class RunReport:
         collections = self.collections
         return {
             **self.products.metadata(),
+            "product_versions": self.products.versions,
             "collections": collections.records,
+            "collection_versions": collections.versions,
             "collection_rejects": collections.rejects,
             "collection_rereads": collections.rereads,
             "open_collection_rejects": collections.open_rejects,
@@ -486,6 +504,7 @@ def _evidence(run: ProductsRun, shop_id: str, entity: str, report: CycleReport) 
         "observed_finished_at": report.observed_finished_at,
         "completed_at": datetime.now(UTC),
         "records_observed": report.records,
+        "versions_loaded": report.versions,
         "rejects": rejects,
         "pages": report.pages,
         "load_ids": ",".join(report.load_ids),

@@ -37,7 +37,7 @@ PRODUCT_FIELDS = (
     "createdAt updatedAt publishedAt templateSuffix giftCardTemplateSuffix "
     "isGiftCard hasOnlyDefaultVariant hasOutOfStockVariants "
     "hasVariantsThatRequiresComponents requiresSellingPlan tracksInventory "
-    "totalInventory variantsCount { count } mediaCount { count } onlineStoreUrl "
+    "variantsCount { count } mediaCount { count } onlineStoreUrl "
     "onlineStorePreviewUrl seo { title description } "
     "category { id name fullName } "
     f"priceRangeV2 {{ minVariantPrice {_MONEY} maxVariantPrice {_MONEY} }} "
@@ -49,7 +49,7 @@ PRODUCT_FIELDS = (
 VARIANT_FIELDS = (
     "id legacyResourceId title displayName sku barcode position price "
     "compareAtPrice taxable inventoryItem { id } inventoryPolicy "
-    "inventoryQuantity sellableOnlineQuantity availableForSale "
+    "availableForSale "
     f"requiresComponents showUnitPrice unitPrice {_MONEY} "
     "unitPriceMeasurement { measuredType quantityValue quantityUnit "
     "referenceValue referenceUnit } createdAt updatedAt "
