@@ -40,13 +40,13 @@ def _count(node: JsonObject, field: str) -> int | None:
     return None if count is None else required_int(count, "count")
 
 
-def _amount(node: JsonObject | None, field: str) -> Decimal | None:
+def money_amount(node: JsonObject | None, field: str) -> Decimal | None:
     """The amount of a nullable money object ``field`` of ``node``."""
     money = None if node is None else optional_object(node, field)
     return None if money is None else parse_decimal(money.get("amount"), field)
 
 
-def _currency(node: JsonObject | None, field: str) -> str | None:
+def money_currency(node: JsonObject | None, field: str) -> str | None:
     money = None if node is None else optional_object(node, field)
     return None if money is None else required_str(money, "currencyCode")
 
@@ -57,7 +57,7 @@ def _price(node: JsonObject, field: str) -> Decimal | None:
     return None if value is None else parse_decimal(value, field)
 
 
-def _number(node: JsonObject, field: str) -> Decimal | None:
+def number_value(node: JsonObject, field: str) -> Decimal | None:
     value = selected_value(node, field)
     if value is None:
         return None
@@ -69,7 +69,7 @@ def _number(node: JsonObject, field: str) -> Decimal | None:
         raise ContractError(f"Invalid number: {field}") from None
 
 
-def _tags(keys: Row, node: JsonObject) -> list[Row]:
+def tag_rows(keys: Row, node: JsonObject) -> list[Row]:
     tags = as_list(node.get("tags"), "tags")
     if not all(isinstance(tag, str) for tag in tags):
         raise ContractError("Expected string tags")
@@ -189,13 +189,13 @@ def _variant(keys: Row, node: JsonObject) -> Row:
         "is_available_for_sale": optional_bool(node, "availableForSale"),
         "requires_components": optional_bool(node, "requiresComponents"),
         "shows_unit_price": optional_bool(node, "showUnitPrice"),
-        "unit_price_amount": _amount(node, "unitPrice"),
-        "unit_price_currency_code": _currency(node, "unitPrice"),
+        "unit_price_amount": money_amount(node, "unitPrice"),
+        "unit_price_currency_code": money_currency(node, "unitPrice"),
         "unit_price_measured_type": (
             None if measurement is None else optional_str(measurement, "measuredType")
         ),
         "unit_price_quantity_value": (
-            None if measurement is None else _number(measurement, "quantityValue")
+            None if measurement is None else number_value(measurement, "quantityValue")
         ),
         "unit_price_quantity_unit": (
             None if measurement is None else optional_str(measurement, "quantityUnit")
@@ -282,21 +282,21 @@ def parse_product(shop_id: str, node: JsonObject) -> Row:
         "category_full_name": (
             None if category is None else optional_str(category, "fullName")
         ),
-        "min_variant_price_amount": _amount(prices, "minVariantPrice"),
-        "max_variant_price_amount": _amount(prices, "maxVariantPrice"),
-        "price_currency_code": _currency(prices, "minVariantPrice"),
-        "min_variant_compare_at_price_amount": _amount(
+        "min_variant_price_amount": money_amount(prices, "minVariantPrice"),
+        "max_variant_price_amount": money_amount(prices, "maxVariantPrice"),
+        "price_currency_code": money_currency(prices, "minVariantPrice"),
+        "min_variant_compare_at_price_amount": money_amount(
             compare, "minVariantCompareAtPrice"
         ),
-        "max_variant_compare_at_price_amount": _amount(
+        "max_variant_compare_at_price_amount": money_amount(
             compare, "maxVariantCompareAtPrice"
         ),
-        "compare_at_price_currency_code": _currency(
+        "compare_at_price_currency_code": money_currency(
             compare, "minVariantCompareAtPrice"
         ),
         "combined_listing_role": optional_str(node, "combinedListingRole"),
         "featured_media_id": None if featured is None else required_str(featured, "id"),
-        "tags": _tags(keys, node),
+        "tags": tag_rows(keys, node),
         "option_values": _option_values(keys, node),
         "media": _media(keys, node),
         "metafields": _metafields(keys, node),
