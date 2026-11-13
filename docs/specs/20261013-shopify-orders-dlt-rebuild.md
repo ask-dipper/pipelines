@@ -37,7 +37,7 @@ including its revision-2 tables, stays in force.
 | --- | --- | --- |
 | `shopify_orders_refresh` | Every 5 minutes (per environment, as today) | Incremental run from the dlt cursor |
 | `shopify_orders_lookback` | Nightly 00:15 America/Los_Angeles | Same resource, explicit `updated_at` range of the last 26 hours, cursor untouched. Catches indexing later than the two-minute lag |
-| `shopify_orders_reextract` | Manual, partitioned by creation month | Same resource filtered by `created_at` bounds, cursor untouched. Used for logic changes under ADR 0021 and for gaps found by reconciliation |
+| `shopify_orders_history` | Manual, partitioned by creation week in the reporting time zone from `history_start` | Same resource filtered by `created_at` bounds, cursor untouched. Used for logic changes under ADR 0021 and for gaps found by reconciliation |
 | `shopify_orders_reconcile_counts` | Weekly, Sunday 03:00 America/Los_Angeles | Exact `ordersCount` per UTC creation month, up to the latest complete refresh, against raw orders not marked unavailable; reads raw orders by ID only for months that differ, so cost follows raw, not Shopify; Shopify's count minus the raw orders still returned is the gap; an absence needs two direct reads before it is written to `order_source_status`. No ID listing: the 2026-10-15 shadow run listed 63 months and exhausted its 20-minute budget. A deletion and a gap in one month cancel in the counts |
 
 Dagster retries a failed run once. A second failure leaves the cursor where it
@@ -74,7 +74,7 @@ it goes away.
 | Required-table and child-count verification after load | `writer.py` | Re-home | Becomes dbt source tests (uniqueness, not-null keys, child `order_id` relationships) in the transformation package |
 | Nightly reconciliation with reporting-day planning | `service.py`, `planning.py` | Re-home | Nightly lookback job: same resource, fixed 26-hour range. Timezone handling moves to the Dagster schedule |
 | Refresh window and two-minute overlap | `planning.py`, `operations.py` | Re-home | dlt incremental `lag=120` |
-| Historical backfill with adaptive chunks | `service.py` | Re-home | History is already loaded. Any future backfill is `shopify_orders_reextract` over creation-month partitions |
+| Historical backfill with adaptive chunks | `service.py` | Re-home | History is already loaded. Any future backfill is `shopify_orders_history` over creation-week partitions |
 | Weekly deletion check (ID inventory, second enumeration, direct read) | `service.py`, `extract.py` | Re-home | Part of weekly count reconciliation; Direct reads run only for months whose counts differ. Still writes `order_source_status`, which staging reads |
 | `ingestion_batches` evidence table | `writer.py`, `model.py` | Keep (reduced) | Freshness needs an explicit covered window; a latest-row time cannot prove coverage. One row per successful run |
 | Coverage metadata on the Dagster asset | `operations.py`, `service.py` | Drop | Freshness moves to dbt source freshness on `ingestion_batches`; the Python check in `shopify_freshness.py` is retired after cutover |
@@ -188,7 +188,8 @@ Measured in stage 1 on 2026-10-14 (read-only probes against a production store):
   seconds of page reads. Available points never fell below 19,648, so
   throttling is not the limit; request latency is. Follow-ups: 21 orders with
   more line pages, 62 agreements with more sales pages, 81 orders with 84
-  refunds. The source splits a window into concurrent whole-second slices so
-  the full run, follow-ups included, fits the gate.
+  refunds. The source splits a window into concurrent whole-second pieces,
+  balanced by order counts, so the full run, follow-ups included, fits the
+  gate.
 - `ordersCount` returned `EXACT` for a full busy month and for the peak cohort,
   so reconciliation can count whole creation months.

@@ -1,9 +1,11 @@
 # The sample client's settings, read by the toolkit's images
 # (ANALYTICS_CLIENT_CONFIG). Shopify orders has no schedule, so Dagster
-# starts no extraction for it.
+# starts no extraction for it; history_start adds the manual weekly history
+# job from the week holding that instant.
 version: 1
 client: sample-client
 reporting_time_zone: America/New_York
 warehouse: ducklake
 sources:
   shopify_orders:
+    history_start: "2026-01-01T00:00:00-05:00"

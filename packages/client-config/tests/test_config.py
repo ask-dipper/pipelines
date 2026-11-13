@@ -36,6 +36,7 @@ sources:
       start: 2024-01-01T00:00:00Z
       refresh: "*/10 * * * *"
     refresh_workers: 2
+    history_start: 2023-03-15T00:00:00Z
   shopify_customers:
     schedule: {start: "2024-01-01T00:00:00+00:00"}
     collect_tax_id: true
@@ -71,7 +72,9 @@ def test_full_file_parses_every_setting() -> None:
     assert config.enabled("goodday")
     assert not config.enabled("google_sheets")
     assert config.sources.shopify_orders == ShopifyOrders(
-        Schedule(START, "*/10 * * * *"), refresh_workers=2
+        Schedule(START, "*/10 * * * *"),
+        refresh_workers=2,
+        history_start=datetime(2023, 3, 15, tzinfo=UTC),
     )
     assert config.sources.shopify_customers == ShopifyCustomers(
         Schedule(START, None),
@@ -86,7 +89,7 @@ def test_full_file_parses_every_setting() -> None:
 
 def test_source_without_schedule_registers_none() -> None:
     config = parse(MINIMAL + "sources:\n  shopify_orders: {}\n")
-    assert config.sources.shopify_orders == ShopifyOrders(None, 4)
+    assert config.sources.shopify_orders == ShopifyOrders(None, 4, None)
 
 
 @pytest.mark.parametrize(
@@ -111,6 +114,10 @@ def test_source_without_schedule_registers_none() -> None:
             "sources:\n  shopify_orders:\n"
             "    schedule: {start: 2024-01-01T00:00:00Z, refresh: hourly}\n",
             r"refresh must be a five-field cron",
+        ),
+        (
+            "sources:\n  shopify_orders: {history_start: 2023-03-15}\n",
+            r"sources\.shopify_orders\.history_start must be an instant",
         ),
         (
             "sources:\n  shopify_orders: {refresh_workers: 0}\n",

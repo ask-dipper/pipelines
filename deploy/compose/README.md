@@ -348,7 +348,7 @@ sharing.
 
 | Source | Settings file | Job | Raw file under the state volume |
 | --- | --- | --- | --- |
-| Shopify orders | `shopify.json` | `shopify_orders_dlt_load` | `shopify_orders/local/shopify_orders.duckdb` |
+| Shopify orders | `shopify.json` | `shopify_orders_dlt_load`, `shopify_orders_history` with `history_start` | `shopify_orders/local/shopify_orders.duckdb` |
 | Shopify customers | `shopify.json` | `shopify_customers_dlt_load` | `shopify_customers/local/shopify_customers.duckdb` |
 | Loop Returns headers | `loop_returns.json` | `loop_returns_dlt_snapshot` | `loop_returns/local/loop_returns.duckdb` |
 | GoodDay inventory | `goodday.json` | `goodday_inventory_capture` | `goodday/local/goodday.duckdb` |
