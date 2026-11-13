@@ -12,7 +12,7 @@
   same expression inline.
 -#}
 {% macro source_enabled(source) %}
-  {%- set known = ['goodday', 'google_sheets', 'impact_radius', 'loop_returns', 'shopify_customers', 'shopify_orders'] -%}
+  {%- set known = ['goodday', 'google_sheets', 'impact_radius', 'loop_returns', 'shopify_customers', 'shopify_orders', 'shopify_products'] -%}
   {%- if source not in known -%}
     {{ exceptions.raise_compiler_error("Unknown client.yaml source " ~ source ~ "; expected one of " ~ known | join(', ')) }}
   {%- endif -%}

@@ -1,15 +1,17 @@
-"""Dagster pieces both Shopify sources share (ADR 0024).
+"""Dagster pieces the Shopify sources share (ADR 0024).
 
-Each source has a load job and a reconcile job. A ``schedule`` block for the
-source in client.yaml adds three schedules, all stopped at first:
+Each source has a load job; orders and customers also have a reconcile job. A
+``schedule`` block for the source in client.yaml adds its schedules, all
+stopped at first:
 
 * refresh, on the toolkit cron unless ``schedule.refresh`` overrides it. It
   resumes from the dlt cursor; the first run starts at ``schedule.start``. A
   tick skips while a load run is queued or running, since the next refresh
   resumes from the cursor anyway. Priority 10.
-* one nightly load run (orders look back, customers sweep). It queues rather
-  than skips, since it runs once. Priority -5.
-* reconciliation, which also queues. Priority -5.
+* one nightly load run (orders look back; customers and products sweep). It
+  queues rather than skips, since it runs once. Priority -5.
+* reconciliation, for a source with a reconcile job. It also queues.
+  Priority -5.
 
 Every cadence follows the client's reporting time zone, the calendar dbt
 uses. ``ScheduleSpec`` lists everything that differs between the sources.
@@ -48,14 +50,16 @@ def bound(value: str) -> datetime:
     return parsed
 
 
-def reject_check(report: CycleReport, now: datetime) -> dg.AssetCheckResult:
+def reject_check(
+    report: CycleReport, now: datetime, name: str = REJECT_CHECK
+) -> dg.AssetCheckResult:
     """Warn while any reject is open; fail once one has been open a day."""
     oldest = report.oldest_open_reject
     if oldest is None:
-        return dg.AssetCheckResult(check_name=REJECT_CHECK, passed=True)
+        return dg.AssetCheckResult(check_name=name, passed=True)
     overdue = now - oldest > REJECT_GRACE
     return dg.AssetCheckResult(
-        check_name=REJECT_CHECK,
+        check_name=name,
         passed=False,
         severity=dg.AssetCheckSeverity.ERROR if overdue else dg.AssetCheckSeverity.WARN,
         metadata={
@@ -72,19 +76,20 @@ class ScheduleSpec:
     Schedule names follow the jobs: ``<job without _load>_refresh_schedule``,
     ``<job without _load>_<nightly kind>_schedule`` and
     ``<reconcile job>_schedule``. A ``nightly_window`` of None starts the
-    nightly run at the schedule start, which a sweep ignores."""
+    nightly run at the schedule start, which a sweep ignores. A source
+    without a reconcile job has no reconcile schedule."""
 
     # The source's name in client.yaml.
     source: str
     job: str
     op: str
-    reconcile_job: str
+    reconcile_job: str | None
     # The toolkit default; ``Schedule.refresh`` overrides it.
     refresh_cron: str
     nightly_kind: str
     nightly_cron: str
     nightly_window: timedelta | None
-    reconcile_cron: str
+    reconcile_cron: str | None
 
 
 def build_schedules(
@@ -93,7 +98,7 @@ def build_schedules(
     time_zone: str,
     config: Mapping[str, object] | None = None,
 ) -> list[dg.ScheduleDefinition]:
-    """The three schedules in ``time_zone``, or none without a schedule.
+    """The source's schedules in ``time_zone``, or none without a schedule.
     ``config`` adds run config every scheduled load carries."""
     if schedule is None:
         return []
@@ -128,12 +133,6 @@ def build_schedules(
         window = spec.nightly_window
         return load(spec.nightly_kind, None if window is None else end - window, end)
 
-    def reconcile(context: dg.ScheduleEvaluationContext) -> dg.RunRequest:
-        return dg.RunRequest(
-            run_key=f"{spec.reconcile_job}:{_tick(context).isoformat()}",
-            tags=BACKGROUND_PRIORITY,
-        )
-
     prefix = spec.job.removesuffix("_load")
     try:
         refresh_schedule = dg.ScheduleDefinition(
@@ -149,7 +148,7 @@ def build_schedules(
             f"Invalid refresh schedule in client.yaml "
             f"sources.{spec.source}.schedule.refresh: {error}"
         ) from None
-    return [
+    schedules = [
         refresh_schedule,
         dg.ScheduleDefinition(
             name=f"{prefix}_{spec.nightly_kind}_schedule",
@@ -159,15 +158,27 @@ def build_schedules(
             execution_fn=nightly,
             default_status=dg.DefaultScheduleStatus.STOPPED,
         ),
-        dg.ScheduleDefinition(
-            name=f"{spec.reconcile_job}_schedule",
-            job_name=spec.reconcile_job,
-            cron_schedule=spec.reconcile_cron,
-            execution_timezone=time_zone,
-            execution_fn=reconcile,
-            default_status=dg.DefaultScheduleStatus.STOPPED,
-        ),
     ]
+    reconcile_job, reconcile_cron = spec.reconcile_job, spec.reconcile_cron
+    if reconcile_job is not None and reconcile_cron is not None:
+
+        def reconcile(context: dg.ScheduleEvaluationContext) -> dg.RunRequest:
+            return dg.RunRequest(
+                run_key=f"{reconcile_job}:{_tick(context).isoformat()}",
+                tags=BACKGROUND_PRIORITY,
+            )
+
+        schedules.append(
+            dg.ScheduleDefinition(
+                name=f"{reconcile_job}_schedule",
+                job_name=reconcile_job,
+                cron_schedule=reconcile_cron,
+                execution_timezone=time_zone,
+                execution_fn=reconcile,
+                default_status=dg.DefaultScheduleStatus.STOPPED,
+            )
+        )
+    return schedules
 
 
 def _tick(context: dg.ScheduleEvaluationContext) -> datetime:

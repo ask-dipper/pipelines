@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
-from analytics_ingestion.shopify import customer_model
+from analytics_ingestion.shopify import customer_model, product_model
 from analytics_ingestion.shopify import model as order_model
 from analytics_ingestion.shopify.pipeline import Column
 from analytics_ingestion.shopify.source import REJECT_COLUMNS, REJECTS_TABLE
@@ -37,6 +37,25 @@ CUSTOMER_TABLES: dict[str, Sequence[Column]] = {
     customer_model.INVENTORY_TABLE: customer_model.INVENTORY_COLUMNS,
     customer_model.STATUS_TABLE: customer_model.STATUS_COLUMNS,
 }
+PRODUCT_TABLES: dict[str, Sequence[Column]] = {
+    product_model.PRODUCTS_TABLE: product_model.PRODUCT_COLUMNS,
+    **{
+        "__".join((product_model.PRODUCTS_TABLE, *path)): columns
+        for path, columns in product_model.PRODUCT_NESTED_TABLES.items()
+    },
+    product_model.COLLECTIONS_TABLE: product_model.COLLECTION_COLUMNS,
+    **{
+        "__".join((product_model.COLLECTIONS_TABLE, *path)): columns
+        for path, columns in product_model.COLLECTION_NESTED_TABLES.items()
+    },
+    product_model.PRODUCT_REJECTS_TABLE: product_model.PRODUCT_REJECT_COLUMNS,
+    product_model.COLLECTION_REJECTS_TABLE: product_model.COLLECTION_REJECT_COLUMNS,
+    product_model.PUBLICATIONS_TABLE: product_model.PUBLICATION_COLUMNS,
+    product_model.CHANNELS_TABLE: product_model.CHANNEL_COLUMNS,
+    product_model.EVIDENCE_TABLE: product_model.EVIDENCE_COLUMNS,
+    product_model.PRODUCT_SEEN_TABLE: product_model.PRODUCT_SEEN_COLUMNS,
+    product_model.COLLECTION_SEEN_TABLE: product_model.COLLECTION_SEEN_COLUMNS,
+}
 DATASETS = [
     pytest.param(
         order_model.DATASET_DESCRIPTION,
@@ -49,6 +68,12 @@ DATASETS = [
         customer_model.TABLE_DESCRIPTIONS,
         CUSTOMER_TABLES,
         id="customers",
+    ),
+    pytest.param(
+        product_model.DATASET_DESCRIPTION,
+        product_model.TABLE_DESCRIPTIONS,
+        PRODUCT_TABLES,
+        id="products",
     ),
 ]
 

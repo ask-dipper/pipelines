@@ -1,6 +1,6 @@
 """Explicit runtime configuration, parsed before any source read or write.
 
-Both Shopify sources, orders and customers, read the store's credential from
+Every Shopify source reads the store's credential from
 ``shopify.json`` in the source settings folder (``ANALYTICS_SOURCE_SECRETS_ROOT``).
 """
 
@@ -16,7 +16,7 @@ from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.jsonvalue import load_object
 
 DEFAULT_DATASET = "SHOPIFY_ORDERS_RAW"
-# The settings file's name; the file serves both Shopify sources.
+# The settings file's name; the file serves every Shopify source.
 SETTINGS_NAME = "shopify"
 _DOMAIN = re.compile(r"[a-z0-9][a-z0-9-]*\.myshopify\.com")
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
