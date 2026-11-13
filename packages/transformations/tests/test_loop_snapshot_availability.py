@@ -59,7 +59,7 @@ def test_loop_availability_matches_committed_current_rows(tmp_path: Path) -> Non
         env={
             **os.environ,
             **write_client(tmp_path, "loop_returns"),
-            "DBT_TARGET": "local",
+            "ANALYTICS_ENVIRONMENT": "ci",
             "DBT_NAMESPACE": "ci_loop",
             "DUCKDB_PATH": str(raw),
             "LOOP_RETURNS_DATASET": "raw_loop",

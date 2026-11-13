@@ -8,20 +8,18 @@ if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then
 fi
 setup_primary=$(CDPATH='' cd -- "$1" && pwd)
 setup_destination=$(pwd -P)
-if [ ! -f packages/ingestion/pyproject.toml ] || [ ! -f packages/metrics/package-lock.json ]; then
+if [ ! -f packages/ingestion/pyproject.toml ]; then
     echo 'Run worktree setup from the destination repository root' >&2
     exit 2
 fi
-for setup_tool in uv npm; do
-    if ! command -v "$setup_tool" >/dev/null 2>&1; then
-        echo "Worktree setup requires $setup_tool on PATH" >&2
-        exit 2
-    fi
-done
+if ! command -v uv >/dev/null 2>&1; then
+    echo 'Worktree setup requires uv on PATH' >&2
+    exit 2
+fi
 
 # Explicit local-only allowlist: do not copy remote credentials or runtime state.
 for setup_env in .env deploy/compose/.env.local packages/ingestion/.env \
-    packages/transformations/.env packages/metrics/.env; do
+    packages/transformations/.env; do
     setup_source="$setup_primary/$setup_env"
     setup_target="$setup_destination/$setup_env"
     if [ -f "$setup_source" ] && [ ! -e "$setup_target" ] && [ ! -L "$setup_target" ]; then
@@ -42,5 +40,4 @@ for setup_project in packages/client-config packages/ingestion packages/transfor
     UV_PROJECT_ENVIRONMENT="$setup_destination/$setup_project/.venv" \
         uv sync --project "$setup_project" --frozen
 done
-npm ci --prefix packages/metrics
 echo 'Worktree development dependencies ready'

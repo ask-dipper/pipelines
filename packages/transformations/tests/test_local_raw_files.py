@@ -2,8 +2,9 @@
 
 Loaders write separate raw files under the ingestion state root. With
 ``DBT_RAW_ROOT`` set on the local target, each enabled source with a
-``meta.raw_file`` reads that file through a read-only attachment. Snowflake
-targets and fixture builds without the setting keep reading the target database.
+``meta.raw_file`` reads that file through a read-only attachment. Remote
+targets (DuckLake, also DuckDB, and Snowflake) and fixture builds without the
+setting keep reading the target database.
 """
 
 import json
@@ -52,7 +53,7 @@ def _dbt(*arguments: str, env: dict[str, str]) -> subprocess.CompletedProcess[st
 
 def _local(tmp_path: Path, root: Path) -> dict[str, str]:
     return {
-        "DBT_TARGET": "local",
+        "ANALYTICS_ENVIRONMENT": "ci",
         "DBT_NAMESPACE": "ci_raw_files",
         "DUCKDB_PATH": str(tmp_path / "warehouse.duckdb"),
         "DBT_RAW_ROOT": str(root),
@@ -175,15 +176,31 @@ def _source_relations(target: Path, env: dict[str, str]) -> dict[str, str]:
     return {key: node["relation_name"] for key, node in manifest["sources"].items()}
 
 
-@pytest.mark.parametrize("dbt_target", ["snowflake-development", "production"])
-def test_remote_targets_ignore_local_raw_files(tmp_path: Path, dbt_target: str) -> None:
+@pytest.mark.parametrize("environment", ["development", "production"])
+@pytest.mark.parametrize(
+    ("warehouse", "database"),
+    [("snowflake", "FIXTURE_RAW."), ("ducklake", '"lake".')],
+)
+def test_remote_targets_ignore_local_raw_files(
+    tmp_path: Path, environment: str, warehouse: str, database: str
+) -> None:
+    # Parsing opens no warehouse connection, so fixture credentials suffice.
+    client = tmp_path / "client.yaml"
+    _ = client.write_text(
+        ALL_SOURCES.read_text().replace(
+            "warehouse: ducklake", f"warehouse: {warehouse}"
+        )
+    )
+    password = tmp_path / "catalog_password"
+    _ = password.write_text("fixture")
     env = {
-        "DBT_TARGET": dbt_target,
+        "ANALYTICS_ENVIRONMENT": environment,
         "DBT_NAMESPACE": "candidate",
         "SNOWFLAKE_ACCOUNT": "fixture",
         "SNOWFLAKE_USER": "fixture",
         "SNOWFLAKE_DATABASE": "FIXTURE_RAW",
-        "ANALYTICS_CLIENT_CONFIG": str(ALL_SOURCES),
+        "DUCKLAKE_CATALOG_PASSWORD_PATH": str(password),
+        "ANALYTICS_CLIENT_CONFIG": str(client),
     }
     plain = _source_relations(tmp_path / "plain", env)
     attached = _source_relations(
@@ -191,7 +208,7 @@ def test_remote_targets_ignore_local_raw_files(tmp_path: Path, dbt_target: str) 
     )
 
     assert attached == plain
-    assert all(name.startswith("FIXTURE_RAW.") for name in plain.values()), plain
+    assert all(name.startswith(database) for name in plain.values()), plain
 
 
 def test_local_target_names_attached_files_only_when_configured(

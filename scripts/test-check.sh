@@ -12,14 +12,14 @@ printf '#!/bin/sh\nexit 0\n' > "$repo/scripts/check-versions.sh"
 cp scripts/ci_docs.py "$repo/scripts/"
 printf 'select 1\n' > "$repo/packages/transformations/dbt/models/orders.sql"
 printf '# Guide\n' > "$repo/README.md"
-# The sample client's check: it runs alone, after every package check.
+# The sample client's check: the last lane, in the second pair of checks.
 cat > "$repo/examples/sample-client/check" <<'SH'
 #!/bin/sh
 touch "$CHECK_STATE/sample-client.started"
 printf '%s\n' "$TOOLKIT_VERSION" > "$CHECK_STATE/sample-client.version"
 if [ "${EXPECT_PARALLEL:-0}" = 1 ]; then
-    test -f "$CHECK_STATE/metrics-check.finished" || exit 94
-    test -f "$CHECK_STATE/client-config-check.finished" || exit 95
+    test -f "$CHECK_STATE/ingestion-check.finished" || exit 94
+    test -f "$CHECK_STATE/transformations-check.finished" || exit 95
 fi
 touch "$CHECK_STATE/sample-client.finished"
 case ":${FAIL_SERVICES:-}:" in
@@ -78,7 +78,7 @@ run_check() (
                                 sleep 0.05
                             done
                             ;;
-                        metrics-check)
+                        client-config-check)
                             test -f "$CHECK_STATE/ingestion-check.finished" || return 91
                             test -f "$CHECK_STATE/transformations-check.finished" || return 92
                             ;;
@@ -106,25 +106,25 @@ reset_fixture() {
 
 reset_fixture
 EXPECT_PARALLEL=1 run_check --no-build
-test "$(find "$CHECK_STATE" -name '*.finished' | wc -l)" -eq 5
+test "$(find "$CHECK_STATE" -name '*.finished' | wc -l)" -eq 4
 if grep -q ' build' "$CHECK_TRACE"; then exit 1; fi
 # The sample client runs on the toolkit images built from this checkout.
 grep -qx local "$CHECK_STATE/sample-client.version"
-grep -q 'config --images .*transformations-toolkit metrics-toolkit' "$CHECK_TRACE"
+grep -q 'config --images .*transformations-toolkit$' "$CHECK_TRACE"
 
 for failures in ingestion-check transformations-check ingestion-check:transformations-check \
-    metrics-check sample-client; do
+    client-config-check sample-client; do
     reset_fixture
     if EXPECT_PARALLEL=1 FAIL_SERVICES="$failures" run_check --no-build; then
         echo "Lost failure: $failures" >&2
         exit 1
     fi
-    test "$(find "$CHECK_STATE" -name '*.finished' | wc -l)" -eq 5
+    test "$(find "$CHECK_STATE" -name '*.finished' | wc -l)" -eq 4
 done
 
 reset_fixture
-run_check metrics --no-build
-test -f "$CHECK_STATE/metrics-check.finished"
+run_check client-config --no-build
+test -f "$CHECK_STATE/client-config-check.finished"
 test "$(find "$CHECK_STATE" -name '*.started' | wc -l)" -eq 1
 
 reset_fixture
@@ -135,7 +135,7 @@ fi
 if grep -q ' run ' "$CHECK_TRACE"; then exit 1; fi
 
 reset_fixture
-if MISSING_IMAGE=metrics-toolkit run_check sample-client --no-build; then
+if MISSING_IMAGE=transformations-toolkit run_check sample-client --no-build; then
     echo 'Missing toolkit image unexpectedly passed' >&2
     exit 1
 fi
@@ -149,11 +149,11 @@ fi
 if grep -q ' run ' "$CHECK_TRACE"; then exit 1; fi
 
 reset_fixture
-run_check metrics --no-cache
-grep -q 'build metrics-check --no-cache' "$CHECK_TRACE"
+run_check client-config --no-cache
+grep -q 'build client-config-check --no-cache' "$CHECK_TRACE"
 reset_fixture
 run_check sample-client --no-cache
-grep -q -- '--profile toolkit build transformations-toolkit metrics-toolkit --no-cache' "$CHECK_TRACE"
+grep -q -- '--profile toolkit build transformations-toolkit --no-cache' "$CHECK_TRACE"
 test -f "$CHECK_STATE/sample-client.finished"
 test "$(find "$CHECK_STATE" -name '*.started' | wc -l)" -eq 1
 # Without a base, every package and every dbt test runs (ADR 0026), and only

@@ -10,38 +10,136 @@ from analytics_client_config import ConfigError
 from analytics_transformations.client_dbt import dbt_env, executable
 from tests.client_files import ROOT, write_client
 
+GENERATED = (
+    "ANALYTICS_ENABLED_SOURCES",
+    "ANALYTICS_REPORTING_TIME_ZONE",
+    "DBT_TARGET",
+    "PGPASSWORD",
+)
 
-def test_env_derives_sources_and_zone(tmp_path: Path) -> None:
+
+def test_env_derives_sources_zone_and_target(tmp_path: Path) -> None:
     client = write_client(
         tmp_path, "shopify_orders", "goodday", "loop_returns", zone="Europe/Paris"
     )
-    env = dbt_env({"PATH": "/bin", **client})
+    env = dbt_env({"PATH": "/bin", "ANALYTICS_ENVIRONMENT": "local", **client})
     assert env == {
         "PATH": "/bin",
+        "ANALYTICS_ENVIRONMENT": "local",
         **client,
         "ANALYTICS_ENABLED_SOURCES": "goodday,loop_returns,shopify_orders",
         "ANALYTICS_REPORTING_TIME_ZONE": "Europe/Paris",
+        "DBT_TARGET": "local",
     }
 
 
 def test_no_enabled_sources_is_an_empty_list(tmp_path: Path) -> None:
-    env = dbt_env(write_client(tmp_path))
+    env = dbt_env({"ANALYTICS_ENVIRONMENT": "ci", **write_client(tmp_path)})
     assert env["ANALYTICS_ENABLED_SOURCES"] == ""
 
 
+@pytest.mark.parametrize("environment", ["local", "ci"])
+@pytest.mark.parametrize("warehouse", ["ducklake", "snowflake"])
+def test_local_environments_use_local_duckdb_files(
+    tmp_path: Path, environment: str, warehouse: str
+) -> None:
+    client = write_client(tmp_path, warehouse=warehouse)
+    env = dbt_env({"ANALYTICS_ENVIRONMENT": environment, **client})
+    assert env["DBT_TARGET"] == "local"
+    assert "PGPASSWORD" not in env
+
+
+@pytest.mark.parametrize("environment", ["development", "production"])
+def test_remote_environments_use_snowflake_when_chosen(
+    tmp_path: Path, environment: str
+) -> None:
+    client = write_client(tmp_path, warehouse="snowflake")
+    env = dbt_env({"ANALYTICS_ENVIRONMENT": environment, **client})
+    assert env["DBT_TARGET"] == "snowflake"
+    assert "PGPASSWORD" not in env
+
+
+@pytest.mark.parametrize("environment", ["development", "production"])
+def test_remote_environments_read_the_ducklake_catalog_password_file(
+    tmp_path: Path, environment: str
+) -> None:
+    password = tmp_path / "catalog_password"
+    _ = password.write_text("pg-secret\n")
+    env = dbt_env(
+        {
+            "ANALYTICS_ENVIRONMENT": environment,
+            "DUCKLAKE_CATALOG_PASSWORD_PATH": str(password),
+            **write_client(tmp_path, warehouse="ducklake"),
+        }
+    )
+    assert env["DBT_TARGET"] == "ducklake"
+    assert env["PGPASSWORD"] == "pg-secret"
+
+
 @pytest.mark.parametrize(
-    "name", ["ANALYTICS_ENABLED_SOURCES", "ANALYTICS_REPORTING_TIME_ZONE"]
+    ("contents", "message"),
+    [
+        (None, "must be readable"),
+        ("  \n", "is empty"),
+    ],
 )
+def test_ducklake_password_file_must_hold_a_password(
+    tmp_path: Path, contents: str | None, message: str
+) -> None:
+    password = tmp_path / "catalog_password"
+    if contents is not None:
+        _ = password.write_text(contents)
+    env = {
+        "ANALYTICS_ENVIRONMENT": "production",
+        "DUCKLAKE_CATALOG_PASSWORD_PATH": str(password),
+        **write_client(tmp_path),
+    }
+    with pytest.raises(ConfigError, match=message):
+        _ = dbt_env(env)
+
+
+@pytest.mark.parametrize("path", [None, "", "relative/password"])
+def test_ducklake_password_path_must_be_absolute(
+    tmp_path: Path, path: str | None
+) -> None:
+    env = {"ANALYTICS_ENVIRONMENT": "development", **write_client(tmp_path)}
+    if path is not None:
+        env["DUCKLAKE_CATALOG_PASSWORD_PATH"] = path
+    with pytest.raises(
+        ConfigError, match="DUCKLAKE_CATALOG_PASSWORD_PATH must be an absolute"
+    ):
+        _ = dbt_env(env)
+
+
+@pytest.mark.parametrize("environment", [None, "", "staging"])
+def test_environment_must_be_selected(tmp_path: Path, environment: str | None) -> None:
+    env = write_client(tmp_path)
+    if environment is not None:
+        env["ANALYTICS_ENVIRONMENT"] = environment
+    with pytest.raises(ConfigError, match="ANALYTICS_ENVIRONMENT must be one of"):
+        _ = dbt_env(env)
+
+
+@pytest.mark.parametrize("name", GENERATED)
 def test_generated_variables_are_refused(tmp_path: Path, name: str) -> None:
     # Even an empty or matching value: client.yaml is the only source.
-    env = {**write_client(tmp_path, "shopify_orders"), name: ""}
+    env = {
+        "ANALYTICS_ENVIRONMENT": "local",
+        **write_client(tmp_path, "shopify_orders"),
+        name: "",
+    }
     with pytest.raises(ConfigError, match=f"{name} is generated from client.yaml"):
         _ = dbt_env(env)
 
 
 def test_missing_client_file_fails(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="client configuration is unreadable"):
-        _ = dbt_env({"ANALYTICS_CLIENT_CONFIG": str(tmp_path / "missing.yaml")})
+        _ = dbt_env(
+            {
+                "ANALYTICS_ENVIRONMENT": "local",
+                "ANALYTICS_CLIENT_CONFIG": str(tmp_path / "missing.yaml"),
+            }
+        )
 
 
 def _wrapper(env: dict[str, str], *arguments: str) -> subprocess.CompletedProcess[str]:
@@ -57,8 +155,12 @@ def _wrapper(env: dict[str, str], *arguments: str) -> subprocess.CompletedProces
 
 @pytest.mark.dbt_subprocess
 def test_wrapper_execs_dbt_and_returns_its_exit_code(tmp_path: Path) -> None:
-    env = {**os.environ, **write_client(tmp_path, "shopify_orders")}
-    for name in ("ANALYTICS_ENABLED_SOURCES", "ANALYTICS_REPORTING_TIME_ZONE"):
+    env = {
+        **os.environ,
+        "ANALYTICS_ENVIRONMENT": "ci",
+        **write_client(tmp_path, "shopify_orders"),
+    }
+    for name in GENERATED:
         _ = env.pop(name, None)
     assert _wrapper(env, "--version").returncode == 0
     # dbt's own failure code, not the wrapper's.

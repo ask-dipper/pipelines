@@ -1,15 +1,15 @@
 # shellcheck shell=sh
-# summary: Run offline checks: check [ingestion|transformations|metrics|client-config|sample-client] [--base REV] [--no-build]
+# summary: Run offline checks: check [ingestion|transformations|client-config|sample-client] [--base REV] [--no-build]
 # targets: local ci
 
 sh scripts/check-versions.sh || exit $?
 
 check_package=
 case "${1:-}" in
-    ingestion|transformations|metrics|client-config|sample-client) check_package=$1; shift ;;
+    ingestion|transformations|client-config|sample-client) check_package=$1; shift ;;
     ''|-*) ;;
     *)
-        echo "Unknown check: $1 (expected ingestion, transformations, metrics, client-config, or sample-client)" >&2
+        echo "Unknown check: $1 (expected ingestion, transformations, client-config, or sample-client)" >&2
         exit 2
         ;;
 esac
@@ -46,7 +46,7 @@ check_services=
 check_builds=
 for check_package in $check_packages; do
     if [ "$check_package" = sample-client ]; then
-        check_builds="$check_builds transformations-toolkit metrics-toolkit"
+        check_builds="$check_builds transformations-toolkit"
     else
         check_services="$check_services $check_package-check"
         check_builds="$check_builds $check_package-check"
@@ -68,7 +68,7 @@ fi
 
 # Compose run can implicitly build a missing image. Require all images first,
 # so --no-build cannot silently fall back to a different builder or pull a tag.
-# The sample client check builds only its client layer, FROM these images.
+# The sample client check builds only its client layer, FROM the toolkit image.
 # shellcheck disable=SC2086
 check_images=$(compose --profile checks --profile toolkit config --images $check_builds) || exit $?
 for check_image in $check_images; do
@@ -111,8 +111,8 @@ check_wait() {
 }
 
 # Checks run two at a time, in lane order, using at most 4 GiB combined: each
-# check service has a 2 GiB limit or less, and the sample client runs its two
-# checks one after the other. Wait for every result, even when one fails.
+# check service has a 2 GiB limit or less, and so does the sample client's
+# one check. Wait for every result, even when one fails.
 # Changed dbt tests compare with the base commit's packages/transformations.
 case " $check_services " in
     *" transformations-check "*)

@@ -3,7 +3,7 @@
 version: 1
 client: check-all-sources
 reporting_time_zone: America/New_York
-warehouse: motherduck
+warehouse: ducklake
 sources:
   goodday:
   google_sheets:

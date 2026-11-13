@@ -14,6 +14,7 @@ from analytics_ingestion.shopify.customer_source import (
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.settings import settings_from_env
 from analytics_ingestion.shopify.source import build_pipeline as orders_pipeline
+from tests.client_files import serving
 
 
 def env(tmp_path: Path, **changes: str) -> dict[str, str]:
@@ -73,6 +74,7 @@ def test_remote_key_path_must_be_absolute(tmp_path: Path) -> None:
     values = env(
         tmp_path,
         ANALYTICS_ENVIRONMENT="development",
+        **serving(tmp_path),
         SNOWFLAKE_ACCOUNT="acct",
         SNOWFLAKE_USER="loader",
         SNOWFLAKE_ROLE="LOADER",

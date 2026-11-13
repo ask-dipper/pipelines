@@ -24,7 +24,6 @@ def _env(tmp_path: Path, **overrides: str) -> dict[str, str]:
     return {
         "ANALYTICS_ENVIRONMENT": "local",
         "ANALYTICS_CLIENT_CONFIG": str(CHECK_CLIENT),
-        "DBT_TARGET": "local",
         "DUCKDB_PATH": str(tmp_path / "warehouse.duckdb"),
         "DBT_PROJECT_DIR": str(DBT),
         "COLIBRI_EXECUTABLE": os.environ.get(

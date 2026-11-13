@@ -66,7 +66,6 @@ def build_models(
     env = dict(os.environ)
     env.update(
         ANALYTICS_ENVIRONMENT="ci",
-        DBT_TARGET="local",
         DBT_NAMESPACE=namespace,
         DUCKDB_PATH=str(database),
     )

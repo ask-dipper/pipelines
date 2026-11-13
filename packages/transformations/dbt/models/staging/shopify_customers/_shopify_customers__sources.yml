@@ -543,20 +543,9 @@ sources:
         meta: {pii: false}
       description: UTC instant the run checked access.
       data_type: timestamp with time zone
-  - name: profile_evidence
-    identifier: customer_batch_evidence
-    description: Completed customer incremental profile window; empty successful windows count.
-    config:
-      loaded_at_field: window_end
-      freshness:
-        warn_after:
-          count: 25
-          period: minute
-        error_after:
-          count: 30
-          period: minute
-        filter: kind = 'refresh' and status = 'complete' and completeness = 'complete' and rejects = 0
-    columns: &id001
+  - name: customer_batch_evidence
+    description: One row per completed customer run, with its covered window and coverage.
+    columns:
     - config:
         meta: {pii: false}
       name: shop_id
@@ -585,7 +574,7 @@ sources:
     - config:
         meta: {pii: false}
       name: window_end
-      description: Exclusive UTC end of the covered window; freshness reads it.
+      description: Exclusive UTC end of the covered window.
       data_type: timestamp with time zone
     - config:
         meta: {pii: false}
@@ -652,21 +641,5 @@ sources:
       name: extraction_revision
       description: Raw contract revision of the run's parser.
       data_type: bigint
-  - name: sweep_evidence
-    identifier: customer_batch_evidence
-    description: Completed customer full sweep; source summary and disappearance coverage are separate
-      from incremental profiles.
-    config:
-      loaded_at_field: window_end
-      freshness:
-        warn_after:
-          count: 26
-          period: hour
-        error_after:
-          count: 30
-          period: hour
-        filter: kind = 'sweep' and is_full_sweep and status = 'complete' and completeness = 'complete'
-          and rejects = 0
-    columns: *id001
   config:
     enabled: '{{ ''shopify_customers'' in env_var(''ANALYTICS_ENABLED_SOURCES'').split('','') }}'

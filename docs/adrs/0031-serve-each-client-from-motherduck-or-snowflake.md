@@ -4,6 +4,7 @@ Date: 2026-11-04
 
 ## Status
 
+Superseded by [0038](0038-serve-each-client-from-ducklake-or-snowflake.md).
 Accepted by the owner on 2026-11-04.
 Supersedes [0010](0010-use-snowflake-as-the-warehouse.md) and the target table in
 [0006](0006-isolate-development-and-production-environments.md). Replaces the

@@ -11,8 +11,8 @@ source in client.yaml adds three schedules, all stopped at first:
   than skips, since it runs once. Priority -5.
 * reconciliation, which also queues. Priority -5.
 
-Every cadence follows the client's reporting time zone, the calendar dbt and
-Cube use. ``ScheduleSpec`` lists everything that differs between the sources.
+Every cadence follows the client's reporting time zone, the calendar dbt
+uses. ``ScheduleSpec`` lists everything that differs between the sources.
 """
 
 from collections.abc import Iterator, Mapping

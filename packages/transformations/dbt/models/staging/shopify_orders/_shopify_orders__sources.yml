@@ -2,9 +2,9 @@ sources:
 - name: shopify_orders
   description: Raw Shopify orders loaded by the dlt source in packages/ingestion.
   # Local only (ADR 0029): read the loader's raw file attached read-only.
-  database: '{{ ''raw_shopify_orders'' if target.type == ''duckdb'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  database: '{{ ''raw_shopify_orders'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader lowercases its schema on DuckDB; dbt relation lookups match case.
-  schema: '{{ env_var(''SHOPIFY_ORDERS_DATASET'', ''SHOPIFY_ORDERS_RAW'') | lower if target.type == ''duckdb'' and env_var(''DBT_RAW_ROOT'', '''') else env_var(''SHOPIFY_ORDERS_DATASET'', ''SHOPIFY_ORDERS_RAW'') }}'
+  schema: '{{ env_var(''SHOPIFY_ORDERS_DATASET'', ''SHOPIFY_ORDERS_RAW'') | lower if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else env_var(''SHOPIFY_ORDERS_DATASET'', ''SHOPIFY_ORDERS_RAW'') }}'
   config:
     meta: {raw_file: shopify_orders/local/shopify_orders.duckdb}
     enabled: '{{ ''shopify_orders'' in env_var(''ANALYTICS_ENABLED_SOURCES'').split('','') }}'
@@ -14,16 +14,6 @@ sources:
       window_end is the instant raw orders are current to.
 
       '
-    config:
-      loaded_at_field: window_end
-      freshness:
-        warn_after:
-          count: 25
-          period: minute
-        error_after:
-          count: 30
-          period: minute
-        filter: kind = 'refresh' and status = 'complete' and completeness = 'complete'
     columns:
     - name: shop_id
       config:
@@ -53,7 +43,7 @@ sources:
     - name: window_end
       config:
         meta: {pii: false}
-      description: Exclusive UTC end of the covered window; freshness reads it.
+      description: Exclusive UTC end of the covered window.
       data_type: timestamp with time zone
     - name: status
       config:

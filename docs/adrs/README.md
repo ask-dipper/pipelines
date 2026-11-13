@@ -14,15 +14,15 @@ rules for implementing those choices.
 | 0003 | [Isolate Dagster code locations](0003-isolate-dagster-code-locations.md) | Accepted |
 | 0004 | [Launch Dagster runs in isolated containers](0004-launch-dagster-runs-in-isolated-containers.md) | Accepted |
 | 0005 | [Promote immutable release images](0005-promote-immutable-release-images.md) | Accepted; extended by 0036 |
-| 0006 | [Isolate development and production environments](0006-isolate-development-and-production-environments.md) | Local serving equivalence superseded by 0025; targets superseded by 0031 |
+| 0006 | [Isolate development and production environments](0006-isolate-development-and-production-environments.md) | Local serving equivalence superseded by 0025; targets superseded by 0031, now 0038 |
 | 0007 | [Use a monorepo](0007-use-a-monorepo.md) | Accepted |
 | 0008 | [Isolate package dependencies](0008-isolate-package-dependencies.md) | Accepted |
 | 0009 | [Use Python for data pipelines](0009-use-python-for-data-pipelines.md) | Accepted |
-| 0010 | [Use Snowflake as the warehouse](0010-use-snowflake-as-the-warehouse.md) | Superseded by 0031 |
+| 0010 | [Use Snowflake as the warehouse](0010-use-snowflake-as-the-warehouse.md) | Superseded by 0031, now 0038 |
 | 0011 | [Organize data in medallion layers](0011-organize-data-in-medallion-layers.md) | Accepted |
 | 0012 | [Orchestrate assets with Dagster](0012-orchestrate-assets-with-dagster.md) | Accepted |
 | 0013 | [Transform data with dbt Core](0013-transform-data-with-dbt-core.md) | Accepted |
-| 0014 | [Govern metrics with Cube Core](0014-govern-metrics-with-cube-core.md) | Local serving equivalence superseded by 0025; extended by 0034 |
+| 0014 | [Govern metrics with Cube Core](0014-govern-metrics-with-cube-core.md) | Deprecated by 0039 |
 | 0015 | [Support DuckDB and Snowflake](0015-support-duckdb-and-snowflake.md) | Superseded by 0025 |
 | 0016 | [Parse data at trust boundaries](0016-parse-data-at-trust-boundaries.md) | Accepted |
 | 0017 | [Ingest data with dlt](0017-ingest-data-with-dlt.md) | Accepted |
@@ -36,16 +36,18 @@ rules for implementing those choices.
 | 0025 | [Use DuckDB for deterministic tests](0025-use-duckdb-for-deterministic-tests.md) | Serving restriction superseded by 0028 |
 | 0026 | [Scale dbt checks with the change](0026-scale-dbt-checks-with-the-change.md) | Accepted |
 | 0027 | [Isolate mart publication by consistency group](0027-isolate-mart-publication-by-consistency-group.md) | Superseded by 0037 |
-| 0028 | [Develop locally before shared Snowflake release](0028-develop-locally-before-shared-snowflake-release.md) | Accepted; serving target replaced by 0031 |
+| 0028 | [Develop locally before shared Snowflake release](0028-develop-locally-before-shared-snowflake-release.md) | Accepted; serving target replaced by 0031, now 0038 |
 | 0029 | [Load every source into local DuckDB](0029-load-every-source-into-local-duckdb.md) | Accepted; credentials rule superseded by 0032 |
 | 0030 | [Ship a toolkit with one deployment per client](0030-ship-a-toolkit-with-one-deployment-per-client.md) | Accepted |
-| 0031 | [Serve each client from MotherDuck or Snowflake](0031-serve-each-client-from-motherduck-or-snowflake.md) | Accepted |
+| 0031 | [Serve each client from MotherDuck or Snowflake](0031-serve-each-client-from-motherduck-or-snowflake.md) | Superseded by 0038 |
 | 0032 | [Read secrets from environment files](0032-read-secrets-from-environment-files.md) | Accepted |
-| 0033 | [Check data quality with Elementary](0033-check-data-quality-with-elementary.md) | Accepted |
-| 0034 | [Serve dashboards with Metabase through Cube](0034-serve-dashboards-with-metabase-through-cube.md) | Accepted |
+| 0033 | [Check data quality with Elementary](0033-check-data-quality-with-elementary.md) | Accepted; freshness thresholds narrowed by 0039 |
+| 0034 | [Serve dashboards with Metabase through Cube](0034-serve-dashboards-with-metabase-through-cube.md) | Deprecated by 0039 |
 | 0035 | [Send data to operational tools with dlt](0035-send-data-to-operational-tools-with-dlt.md) | Accepted |
 | 0036 | [Upgrade clients one at a time on pinned toolkit versions](0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md) | Accepted |
 | 0037 | [Build marts in place in the serving warehouse](0037-build-marts-in-place-in-the-serving-warehouse.md) | Accepted |
+| 0038 | [Serve each client from DuckLake or Snowflake](0038-serve-each-client-from-ducklake-or-snowflake.md) | Accepted |
+| 0039 | [Focus the toolkit on source pipelines](0039-focus-the-toolkit-on-source-pipelines.md) | Accepted |
 
 ## Convention
 

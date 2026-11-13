@@ -18,6 +18,3 @@ services:
   transformations:
     image: analytics-transformations:${TOOLKIT_VERSION:?Set the toolkit version}
     build: {labels: *release-labels}
-  cube-api:
-    image: analytics-metrics:${TOOLKIT_VERSION:?Set the toolkit version}
-    build: {labels: *release-labels}

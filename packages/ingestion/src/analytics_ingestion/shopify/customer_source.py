@@ -36,6 +36,7 @@ import dlt
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.runtime import Snowflake
 from analytics_ingestion.shopify.client import (
     ExecutionLimits,
     ShopifyClient,
@@ -533,7 +534,8 @@ def ensure_child_tables(pipeline: Pipeline, settings: Settings) -> None:
     query a store with no addresses, metafields or company contacts. dlt
     creates a nested table only when a row first needs it; a later load finds
     the table, with the same columns dlt would have created, and fills it."""
-    types = _DUCKDB_TYPES if settings.target.snowflake is None else _SNOWFLAKE_TYPES
+    snowflake = isinstance(settings.target.warehouse, Snowflake)
+    types = _SNOWFLAKE_TYPES if snowflake else _DUCKDB_TYPES
     with pipeline.sql_client() as client:
         for path, columns in NESTED_TABLES.items():
             name = client.make_qualified_table_name(f"{ROOT_TABLE}__{'__'.join(path)}")

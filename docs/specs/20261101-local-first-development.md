@@ -4,6 +4,8 @@
 > Cube serving command, the orders marts and the publication mechanism this
 > specification describes. Marts are now built in place under
 > [ADR 0037](../adrs/0037-build-marts-in-place-in-the-serving-warehouse.md).
+> [ADR 0039](../adrs/0039-focus-the-toolkit-on-source-pipelines.md) then removed
+> Cube entirely, so every Cube step below no longer applies.
 > Per-worktree DuckDB files and the deferred Snowflake checks still apply.
 
 ## Decision and boundary

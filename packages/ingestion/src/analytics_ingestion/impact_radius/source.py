@@ -8,7 +8,7 @@ that change upstream are not revisited, a gap of more than one window between
 runs is not backfilled, and nothing is deleted. Only the fields below are
 kept; others (customer contact details and network data) are dropped before
 normalization. All values stay source text.
-Local target only: Snowflake activation needs separate authority.
+Local target only: warehouse activation needs separate authority.
 """
 
 from collections.abc import Mapping

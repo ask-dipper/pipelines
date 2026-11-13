@@ -4,7 +4,8 @@ Date: 2026-11-04
 
 ## Status
 
-Accepted by the owner on 2026-11-04.
+Accepted by the owner on 2026-11-04. Freshness thresholds narrowed by
+[0039](0039-focus-the-toolkit-on-source-pipelines.md): the toolkit sets none.
 
 ## Context
 
