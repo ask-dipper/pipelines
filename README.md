@@ -13,8 +13,9 @@ deployment.
 
 The platform is becoming a reusable toolkit for small D2C brands, with one VM
 and one DuckLake or Snowflake warehouse per client. The [roadmap](ROADMAP.md)
-describes the phases; some content below still describes the earlier
-single-brand setup until Phase 1 lands.
+describes the phases. The current focus is raw data pipelines: dlt loading
+with Dagster assets and schedules, proven on local DuckDB. Server deployment
+and new staging models are paused, and the toolkit has no reporting layer.
 
 - [Roadmap](ROADMAP.md)
 - [Architecture decisions](docs/adrs/README.md)

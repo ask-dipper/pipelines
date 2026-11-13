@@ -27,9 +27,11 @@ The project holds raw sources and staging models only. Staging models are views,
 one per source entity: renamed, cast and lightly normalized raw data. They hold
 no business rules.
 
-Intermediate models and marts are added in
-[Roadmap](../../ROADMAP.md) Phase 4, as each business question needs them. dbt
-builds marts in place in the serving schema; tests run in the same `dbt build`,
+The toolkit adds no intermediate models or marts
+([ADR 0039](../../docs/adrs/0039-focus-the-toolkit-on-source-pipelines.md)); a
+client adds its own. Staging models for newly loaded raw tables wait while the
+[roadmap](../../ROADMAP.md#current-focus-raw-data-pipelines) focuses on raw
+loading. dbt builds a client's marts in place in the serving schema; tests run in the same `dbt build`,
 and a failing test stops the models downstream of it
 ([ADR 0037](../../docs/adrs/0037-build-marts-in-place-in-the-serving-warehouse.md)).
 Nothing in Dagster builds dbt models yet.
