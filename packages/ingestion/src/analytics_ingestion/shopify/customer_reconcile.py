@@ -121,9 +121,9 @@ def reconcile_customers(
     if not sweeps:
         raise ConfigurationError("Reconciliation needs a complete full sweep first")
     # Profile rejects do not imply a traversal gap: each rejected node has a
-    # validated ID. They still fail freshness, but must not block deletion of
-    # unrelated customers. Every candidate, including a reject never loaded,
-    # needs two direct null reads before any personal data can be purged.
+    # validated ID, so they must not block deletion of unrelated customers.
+    # Every candidate, including a reject never loaded, needs two direct null
+    # reads before any personal data can be purged.
     sweep_id, started = str(sweeps[0][0]), sweeps[0][1]
     if not isinstance(started, datetime):
         raise SourceError("Sweep evidence has no start time")

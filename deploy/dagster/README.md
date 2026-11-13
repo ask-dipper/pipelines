@@ -22,8 +22,7 @@ resource value, including named jobs launched manually. Read-only checks and
 jobs with different resource values can use the remaining remote slot. Declare
 these tags in the owning package; instance configuration stays source-agnostic.
 Use the existing queue priorities to choose the next waiting run; running work
-is not preempted. Long snapshots can still violate the reporting deadline; serialization is not
-a freshness guarantee.
+is not preempted. Long snapshots can still delay other runs.
 
 Dagster is the only entry point for Shopify loads, so the shared tag on its
 load and reconcile jobs is what keeps them from writing the same tables at
@@ -33,7 +32,11 @@ itself, as required by
 
 Smoke checks exercise the installed coordinator's configuration and admission
 counter in both control services without connecting to storage or launching
-runs. Artifacts and compute logs use the persistent artifacts volume.
+runs. The webserver then runs `smoke-dagster.py` against its own GraphQL API:
+it waits for both code locations to load, launches `scaffold_check` in each
+and `dbt_docs` in transformations, and checks that the docs site requires its
+password and serves the pages that job wrote. Artifacts and compute logs use
+the persistent artifacts volume.
 
 Dagster pins must match across all three Python projects; package checks verify
 this. SQLAlchemy is pinned to 2.0.54 because Dagster 1.13.25's storage failed

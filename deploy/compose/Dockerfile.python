@@ -46,7 +46,7 @@ COPY --from=build /opt/venv /opt/venv
 COPY --from=lineage /opt/lineage /opt/lineage
 ENV COLIBRI_EXECUTABLE=/opt/lineage/bin/colibri
 COPY deploy/dagster/dagster.yaml deploy/dagster/workspace.yaml /opt/dagster/
-COPY deploy/dagster/check-concurrency.py /opt/dagster/
+COPY deploy/dagster/check-concurrency.py deploy/dagster/smoke-dagster.py /opt/dagster/
 COPY --chmod=755 scripts/container-entrypoint.sh /usr/local/bin/container-entrypoint
 # Transformations: the toolkit's dbt package (ANALYTICS_TOOLKIT_DBT), which a
 # client project installs, and the toolkit-owned dbt targets (DBT_PROFILES_DIR).

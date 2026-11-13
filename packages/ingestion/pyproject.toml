@@ -9,7 +9,7 @@ dependencies = [
     "dagster-postgres==0.29.25",
     # Dagster 1.13.25 storage is incompatible with SQLAlchemy 2.1/psycopg3.
     "sqlalchemy==2.0.54",
-    "dlt[duckdb,motherduck,snowflake]==1.31.0",
+    "dlt[duckdb,ducklake,snowflake]==1.31.0",
     "google-cloud-bigquery==3.40.0",
     "sqlalchemy-bigquery==1.17.3",
     "google-auth==2.49.1",

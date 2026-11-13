@@ -48,7 +48,6 @@ import pytest
 from analytics_client_config import ConfigError
 from dbt.adapters.duckdb.connections import DuckDBConnectionManager
 from dbt.adapters.factory import get_adapter
-from dbt.artifacts.schemas.freshness import FreshnessResult
 from dbt.artifacts.schemas.run import RunExecutionResult
 from dbt.cli.main import dbtRunner
 from dbt.context.query_header import generate_query_header_context
@@ -293,8 +292,6 @@ def _invoke(command: list[str], options: Mapping[str, object]) -> Completed:
             # Inline queries execute the nodes they reference.
             if isinstance(executed.node, SqlNode):
                 _executed.update(executed.node.depends_on.nodes)
-    elif isinstance(result.result, FreshnessResult):
-        _executed.update(source.node.unique_id for source in result.result.results)
     code = 0 if result.success else 2 if result.exception is not None else 1
     stdout, stderr = _outputs(output.getvalue(), options)
     if options.get("check") and code:

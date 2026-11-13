@@ -1136,7 +1136,7 @@ SOURCE_STATUS_COLUMNS = [
     _text("detail", "Evidence for the status, such as the direct-read result.", False),
 ]
 
-# One row per successful run; dbt source freshness reads its covered window.
+# One row per successful run, with its covered window.
 BATCH_EVIDENCE_TABLE = "ingestion_batches"
 BATCH_EVIDENCE_COLUMNS = [
     _text("shop_id", ANCESTOR_DESCRIPTIONS["shop_id"], False),
@@ -1157,7 +1157,7 @@ BATCH_EVIDENCE_COLUMNS = [
         "window_end",
         "timestamp",
         False,
-        description="Exclusive UTC end of the covered window; freshness reads it.",
+        description="Exclusive UTC end of the covered window.",
     ),
     _text(
         "status", "Run status; complete, since only successful runs write rows.", False

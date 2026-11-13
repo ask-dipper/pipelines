@@ -22,7 +22,7 @@ Check the change against those standards and the accepted
 
 A finding blocks the merge when the change:
 
-- lets personal or `restricted` data reach Cube, the docs site, logs, or any
+- lets personal or `restricted` data reach the docs site, logs, or any
   reader that the contract does not allow;
 - puts a secret in source, images, build arguments, output or logs;
 - lets a live, deploy or warehouse command run without an explicit
@@ -39,7 +39,7 @@ A finding blocks the merge when the change:
   does not have yet;
 - imports another package's internals instead of its public API, or joins
   package dependencies or lockfiles;
-- changes a published contract (mart columns, Cube members, raw tables)
+- changes a published contract (mart columns, raw tables)
   without a compatible release path;
 - builds functionality that the standard library, a dependency the project
   already has, or a widely used library provides, or would provide with small
@@ -49,7 +49,7 @@ A finding blocks the merge when the change:
 
 Before accepting new framework code, ask what already does the job. Check, in
 order: this repository, the language's standard library, current
-dependencies (dlt, dbt, Dagster, Cube), then well-known maintained libraries.
+dependencies (dlt, dbt, Dagster), then well-known maintained libraries.
 Require a concrete prevented failure and a contributor-cost justification for
 new governance declarations or validators. Naming preferences are review guidance,
 not blocking checks. Preserve privacy, layer boundaries and consumer contracts.
@@ -71,14 +71,13 @@ Weigh findings by the harm each area can do:
 | --- | --- |
 | Ingestion (`packages/ingestion/`) | Rows are lost, duplicated or loaded twice after a retry |
 | Transformations (`packages/transformations/`) | A mart holds wrong numbers or exposes restricted columns |
-| Metrics (`packages/metrics/`) | A Cube member returns a number that differs from its definition |
 | Deployment (`deploy/`, `scripts/`) | A command touches the wrong environment or leaks a secret |
 | Documentation (`docs/`, READMEs) | It describes behavior the code does not have |
 
 ## Generated and vendored files
 
-Review the generator and its check, not the output. Skim lockfiles (`uv.lock`,
-`package-lock.json`) only to confirm that they were regenerated, and review them
+Review the generator and its check, not the output. Skim lockfiles (`uv.lock`)
+only to confirm that they were regenerated, and review them
 through the dependency change that produced them.
 
 ## Tests and documentation

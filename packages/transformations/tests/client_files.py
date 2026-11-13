@@ -20,7 +20,7 @@ def write_client(
     folder: Path,
     *sources: str,
     zone: str = "America/New_York",
-    warehouse: str = "motherduck",
+    warehouse: str = "ducklake",
 ) -> dict[str, str]:
     """Write a client.yaml enabling ``sources``; return the variable naming it."""
     path = folder / "client.yaml"

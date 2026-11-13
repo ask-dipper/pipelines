@@ -14,16 +14,6 @@ sources:
       window_end is the instant raw orders are current to.
 
       '
-    config:
-      loaded_at_field: window_end
-      freshness:
-        warn_after:
-          count: 25
-          period: minute
-        error_after:
-          count: 30
-          period: minute
-        filter: kind = 'refresh' and status = 'complete' and completeness = 'complete'
     columns:
     - name: shop_id
       config:
@@ -53,7 +43,7 @@ sources:
     - name: window_end
       config:
         meta: {pii: false}
-      description: Exclusive UTC end of the covered window; freshness reads it.
+      description: Exclusive UTC end of the covered window.
       data_type: timestamp with time zone
     - name: status
       config:

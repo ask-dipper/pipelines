@@ -313,7 +313,7 @@ EVIDENCE_COLUMNS = [
     _ts("window_start", "Inclusive UTC start of the covered window.", False),
     _ts(
         "window_end",
-        "Exclusive UTC end of the covered window; freshness reads it.",
+        "Exclusive UTC end of the covered window.",
         False,
     ),
     _t("status", "Run status; complete, since only successful runs write rows.", False),

@@ -4,7 +4,8 @@ Date: 2026-10-07
 
 ## Status
 
-Accepted. Local serving equivalence is superseded by [0025](0025-use-duckdb-for-deterministic-tests.md).
+Deprecated by [0039](0039-focus-the-toolkit-on-source-pipelines.md); a later
+record may bring a metrics layer back. Previously accepted. Local serving equivalence is superseded by [0025](0025-use-duckdb-for-deterministic-tests.md).
 Extended by [0034](0034-serve-dashboards-with-metabase-through-cube.md) for Metabase dashboards.
 
 ## Context

@@ -98,8 +98,8 @@ services:
       start_period: 30s
       start_interval: 1s
 
-  # The toolkit images that the client images build FROM. They never run
-  # here; building a client image builds them first (additional_contexts).
+  # The toolkit image that the client image builds FROM. It never runs
+  # here; building the client image builds it first (additional_contexts).
   transformations-toolkit:
     profiles: [toolkit]
     image: analytics-transformations:local
@@ -107,16 +107,8 @@ services:
       <<: *python-build
       args: {PROJECT_DIR: packages/transformations}
 
-  metrics-toolkit:
-    profiles: [toolkit]
-    image: analytics-metrics:local
-    build:
-      context: ../..
-      dockerfile: packages/metrics/Dockerfile
-      target: runtime
-
-  # Transformations and Cube run the client's images: the toolkit image plus
-  # the client's dbt project or Cube files, as in a client deployment.
+  # Transformations runs the client's image: the toolkit image plus the
+  # client's dbt project, as in a client deployment.
   transformations:
     <<: *service
     image: ${TRANSFORMATIONS_IMAGE:-analytics-client-transformations:local}
@@ -166,34 +158,6 @@ services:
       timeout: 15s
       retries: 3
       start_period: 60s
-      start_interval: 1s
-
-
-  cube-api:
-    <<: *service
-    image: analytics-client-metrics:local
-    build:
-      context: ${CLIENT_DIR}
-      dockerfile: Dockerfile.metrics
-      args: {TOOLKIT_VERSION: local}
-      additional_contexts:
-        "analytics-metrics:local": "service:metrics-toolkit"
-    environment:
-      ANALYTICS_ENVIRONMENT: ${ANALYTICS_ENVIRONMENT}
-      CUBEJS_API_SECRET: ${CUBEJS_API_SECRET:?Set Cube API secret}
-      CUBEJS_DEV_MODE: "false"
-      CUBEJS_TELEMETRY: "false"
-      # One API instance and no pre-aggregations yet: no Cube Store or refresh
-      # worker until the first pre-aggregation needs them (ADR 0014).
-      CUBEJS_CACHE_AND_QUEUE_DRIVER: memory
-      CUBEJS_REFRESH_WORKER: "false"
-    volumes: [*client-config]
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/readyz').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
-      interval: 10s
-      timeout: 10s
-      retries: 12
-      start_period: 30s
       start_interval: 1s
 
   # dbt documentation site, started only where COMPOSE_PROFILES

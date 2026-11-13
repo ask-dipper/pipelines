@@ -5,7 +5,7 @@ Its credentials and plain settings live in one JSON object at
 ``<secrets root>/<source>.json``. The local target loads
 ``<state root>/<source>/local/<source>.duckdb``, which local dbt attaches
 (ADR 0029); development and production load the client's serving warehouse,
-MotherDuck or Snowflake, as client.yaml's ``warehouse`` names (ADR 0031).
+DuckLake or Snowflake, as client.yaml's ``warehouse`` names.
 CI uses fixtures only.
 """
 
@@ -19,13 +19,19 @@ from typing import TypedDict, cast
 
 import dlt
 from analytics_client_config import load
+from dlt.common.configuration.specs.connection_string_credentials import (
+    ConnectionStringCredentials,
+)
 from dlt.common.schema.typing import TLoaderReplaceStrategy
+from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 from dlt.pipeline.pipeline import Pipeline
 
 STATE_ROOT = "/var/lib/analytics/ingestion"
 SECRETS_ROOT = "/run/secrets/sources"
 NAME = re.compile(r"[a-z][a-z0-9_]*")
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# The DuckLake attach name and Postgres metadata schema, shared with dbt.
+LAKE = "lake"
 
 
 def _absolute(env: Mapping[str, str], name: str, default: str) -> Path:
@@ -103,23 +109,51 @@ class Snowflake:
 
 
 @dataclass(frozen=True)
-class MotherDuck:
-    """A MotherDuck database; the access token is in the file at ``token_path``."""
+class DuckLake:
+    """A DuckLake: a Postgres catalog and Parquet files under ``data_path``.
 
+    The catalog password is in the file at ``password_path``. dlt attaches the
+    lake as ``lake`` with metadata schema ``lake``; dbt attaches it the same way.
+    """
+
+    host: str
+    port: int
     database: str
-    token_path: Path
+    user: str
+    password_path: Path
+    data_path: Path
 
-    def token(self) -> str:
-        """The token, read when a load starts; errors never include it."""
+    def password(self) -> str:
+        """The password, read when a load starts; errors never include it."""
         try:
-            token = self.token_path.read_text().strip()
+            password = self.password_path.read_text().strip()
         except OSError:
             raise ValueError(
-                f"MOTHERDUCK_TOKEN_PATH: {self.token_path} must be readable"
+                f"DUCKLAKE_CATALOG_PASSWORD_PATH: {self.password_path} must be readable"
             ) from None
-        if not token:
-            raise ValueError(f"MOTHERDUCK_TOKEN_PATH: {self.token_path} is empty")
-        return token
+        if not password:
+            raise ValueError(
+                f"DUCKLAKE_CATALOG_PASSWORD_PATH: {self.password_path} is empty"
+            )
+        return password
+
+    def credentials(self) -> DuckLakeCredentials:
+        """Credentials for dlt. The password goes to libpq through
+        ``PGPASSWORD``, never into the attach string: DuckDB repeats that
+        string in connection errors, which runs log."""
+        os.environ["PGPASSWORD"] = self.password()
+        catalog = ConnectionStringCredentials(
+            {
+                "drivername": "postgres",
+                "host": self.host,
+                "port": self.port,
+                "database": self.database,
+                "username": self.user,
+            }
+        )
+        return DuckLakeCredentials(
+            ducklake_name=LAKE, catalog=catalog, storage=self.data_path.as_uri()
+        )
 
 
 @dataclass(frozen=True)
@@ -130,7 +164,7 @@ class Target:
     environment: str
     root: Path
     # None selects the local DuckDB file; otherwise client.yaml's warehouse.
-    warehouse: Snowflake | MotherDuck | None = field(repr=False)
+    warehouse: Snowflake | DuckLake | None = field(repr=False)
 
     @property
     def duckdb_path(self) -> Path:
@@ -144,8 +178,8 @@ class Target:
                 return ("duckdb", str(self.duckdb_path))
             case Snowflake(account=account, database=database):
                 return (account, database)
-            case MotherDuck(database=database):
-                return ("motherduck", database)
+            case DuckLake(host=host, port=port, database=database):
+                return ("ducklake", f"{host}:{port}/{database}")
 
     def credential_files(self) -> list[tuple[str, Path]]:
         match self.warehouse:
@@ -153,8 +187,8 @@ class Target:
                 return []
             case Snowflake(private_key_path=path):
                 return [("SNOWFLAKE_PRIVATE_KEY_PATH", path)]
-            case MotherDuck(token_path=path):
-                return [("MOTHERDUCK_TOKEN_PATH", path)]
+            case DuckLake(password_path=path):
+                return [("DUCKLAKE_CATALOG_PASSWORD_PATH", path)]
 
     def pipeline(
         self,
@@ -179,13 +213,9 @@ class Target:
                 destination = dlt.destinations.snowflake(
                     credentials=self.warehouse.credentials(), **options
                 )
-            case MotherDuck():
-                destination = dlt.destinations.motherduck(
-                    credentials={
-                        "database": self.warehouse.database,
-                        "password": self.warehouse.token(),
-                    },
-                    **options,
+            case DuckLake():
+                destination = dlt.destinations.ducklake(
+                    credentials=self.warehouse.credentials(), **options
                 )
         return dlt.pipeline(
             pipeline_name=name,
@@ -234,15 +264,22 @@ def target(env: Mapping[str, str], source: str, *, local_only: bool = False) -> 
             raise ValueError(f"{name} must be an absolute path")
         return path
 
-    if load(env).warehouse == "motherduck":
-        return Target(
-            source,
-            environment,
-            root,
-            MotherDuck(
-                identifier("MOTHERDUCK_DATABASE"), file("MOTHERDUCK_TOKEN_PATH")
-            ),
+    def port(name: str) -> int:
+        value = required(name)
+        if not value.isdigit() or not 0 < int(value) < 65536:
+            raise ValueError(f"{name} must be a port number")
+        return int(value)
+
+    if load(env).warehouse == "ducklake":
+        lake = DuckLake(
+            host=required("DUCKLAKE_CATALOG_HOST"),
+            port=port("DUCKLAKE_CATALOG_PORT"),
+            database=identifier("DUCKLAKE_CATALOG_DATABASE"),
+            user=required("DUCKLAKE_CATALOG_USER"),
+            password_path=file("DUCKLAKE_CATALOG_PASSWORD_PATH"),
+            data_path=file("DUCKLAKE_DATA_PATH"),
         )
+        return Target(source, environment, root, lake)
     key = file("SNOWFLAKE_PRIVATE_KEY_PATH")
     snowflake = Snowflake(
         account=required("SNOWFLAKE_ACCOUNT"),

@@ -3,7 +3,7 @@
 Loaders write separate raw files under the ingestion state root. With
 ``DBT_RAW_ROOT`` set on the local target, each enabled source with a
 ``meta.raw_file`` reads that file through a read-only attachment. Remote
-targets (MotherDuck, also DuckDB, and Snowflake) and fixture builds without the
+targets (DuckLake, also DuckDB, and Snowflake) and fixture builds without the
 setting keep reading the target database.
 """
 
@@ -179,7 +179,7 @@ def _source_relations(target: Path, env: dict[str, str]) -> dict[str, str]:
 @pytest.mark.parametrize("environment", ["development", "production"])
 @pytest.mark.parametrize(
     ("warehouse", "database"),
-    [("snowflake", "FIXTURE_RAW."), ("motherduck", '"fixture_raw".')],
+    [("snowflake", "FIXTURE_RAW."), ("ducklake", '"lake".')],
 )
 def test_remote_targets_ignore_local_raw_files(
     tmp_path: Path, environment: str, warehouse: str, database: str
@@ -188,19 +188,18 @@ def test_remote_targets_ignore_local_raw_files(
     client = tmp_path / "client.yaml"
     _ = client.write_text(
         ALL_SOURCES.read_text().replace(
-            "warehouse: motherduck", f"warehouse: {warehouse}"
+            "warehouse: ducklake", f"warehouse: {warehouse}"
         )
     )
-    token = tmp_path / "motherduck_token"
-    _ = token.write_text("fixture")
+    password = tmp_path / "catalog_password"
+    _ = password.write_text("fixture")
     env = {
         "ANALYTICS_ENVIRONMENT": environment,
         "DBT_NAMESPACE": "candidate",
         "SNOWFLAKE_ACCOUNT": "fixture",
         "SNOWFLAKE_USER": "fixture",
         "SNOWFLAKE_DATABASE": "FIXTURE_RAW",
-        "MOTHERDUCK_DATABASE": "fixture_raw",
-        "MOTHERDUCK_TOKEN_PATH": str(token),
+        "DUCKLAKE_CATALOG_PASSWORD_PATH": str(password),
         "ANALYTICS_CLIENT_CONFIG": str(client),
     }
     plain = _source_relations(tmp_path / "plain", env)

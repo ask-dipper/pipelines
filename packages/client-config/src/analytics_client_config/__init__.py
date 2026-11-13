@@ -24,8 +24,8 @@ CONFIG_VARIABLE = "ANALYTICS_CLIENT_CONFIG"
 DEFAULT_PATH = Path("/etc/analytics/client.yaml")
 VERSION = 1
 
-Warehouse = Literal["motherduck", "snowflake"]
-WAREHOUSES: tuple[Warehouse, ...] = ("motherduck", "snowflake")
+Warehouse = Literal["ducklake", "snowflake"]
+WAREHOUSES: tuple[Warehouse, ...] = ("ducklake", "snowflake")
 
 _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _CRON_FIELD = re.compile(r"[0-9A-Za-z*/,\-?]+")

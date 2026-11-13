@@ -43,6 +43,10 @@ are enforced in review.
 | Orchestration (Dagster) | Cadence, window planning, concurrency, catch-up, running checks and alerting | Freshness thresholds of its own |
 | Transformations (dbt) | Acceptable age, deadlines, warn/fail thresholds, source freshness checks | Extraction logic |
 
+- The toolkit sets no freshness targets. Sources run on a configurable
+  schedule; a client adds freshness thresholds when a business relies on the
+  data. Pipelines should still be efficient, but no freshness guarantee drives
+  their design.
 - Changing a freshness threshold requires no ingestion change.
 - A freshness check treats missing or unknown evidence explicitly; a recent load
   timestamp alone does not pass it.
@@ -101,7 +105,7 @@ blocking weight as consumer safety.
 | Category | Enforcement |
 | --- | --- |
 | Security and correctness | Block missing privacy decisions, unsafe access, failing required tests, incorrect values and namespace/identifier collisions. Keep forward-only layer enforcement. |
-| Consumer interfaces | Marts and Cube members are the consumer interfaces; review every change to them. Internal models are not stable consumer contracts. |
+| Consumer interfaces | Marts are the consumer interfaces; review every change to them. Internal models are not stable consumer contracts. |
 | Internal conventions | Prefer native dbt/SQLFluff configuration and lightweight review. Descriptive naming preferences do not block a change. |
 
 - Before adding a custom declaration or validator, name the concrete failure it
@@ -184,12 +188,10 @@ that deferred gate.
   `pytest.mark.dbt`. Test each rule at its cheapest reliable level, and build
   the whole project only when the whole project is the subject.
 
-## Personal-data classification and Cube exposure
+## Personal-data classification and exposure
 
 - Every root-project dbt model, source, seed and snapshot column declares
-  `config.meta.pii: true` or `config.meta.pii: false`. Every Cube dimension,
-  measure and segment declares boolean `meta.pii`, including hidden members.
-  Strings, nulls, missing declarations and model-wide defaults are not decisions.
+  `config.meta.pii: true` or `config.meta.pii: false`. Strings, nulls, missing declarations and model-wide defaults are not decisions.
 - The initial restricted PII category covers personal names, email, phone,
   street addresses, precise coordinates and free text that can contain personal
   details. Treat tax identifiers and unstructured customer metadata as restricted.
@@ -199,7 +201,7 @@ that deferred gate.
 - Authors make explicit classifications; reviewers assess their accuracy.
   Derived fields need their own decision. Do not infer or propagate classifications
   through lineage.
-- *(checked: transformation model checks; metrics model compilation)* Missing
+- *(checked: transformation model checks)* Missing
   classifications fail, including disabled
   definitions. The current declared-field inventory has no legacy exceptions.
   New or changed fields require declarations and existing declarations cannot be
@@ -211,8 +213,7 @@ that deferred gate.
 - Classification, exposure approval and a user's access grant are separate.
   Until the platform has named-user
   authentication, approved-field access and minimal auditing, restricted PII
-  cannot be modeled in Cube, even as a hidden member. Public Cube members mean
-  query interface exposure, not necessarily internet access.
+  stays out of marts and any consumer-facing interface.
 - The data owner approves initial classifications and exposure decisions and
   records the approval with the change. Existing exposure is not
   automatic approval. Later privacy/legal review, retention, deletion requests
@@ -228,22 +229,26 @@ that deferred gate.
 - Incremental models are introduced only on measured need, with keys, deletion
   behavior, and full-refresh recovery defined.
 
-## DuckDB and Snowflake
+## DuckDB, DuckLake and Snowflake
 
-[ADR 0028](docs/adrs/0028-develop-locally-before-shared-snowflake-release.md).
+[ADR 0028](docs/adrs/0028-develop-locally-before-shared-snowflake-release.md),
+[ADR 0038](docs/adrs/0038-serve-each-client-from-ducklake-or-snowflake.md).
 
 - Single-user development uses local DuckDB files. Deterministic CI fixtures
   remain separate from private real-data experiments.
 - Each worktree owns its writable database and ingestion state. Stop all handles,
   checkpoint and close before making an independent copy. No hot filesystem copy,
   shared writable file, or shared source checkpoint across branches.
-- Keep one set of transformation models and governed metrics across backends.
-  Database-specific SQL remains in adapter-dispatched macros with implementations
-  for both adapters. Ordinary executed checks use DuckDB; compilation does not
+- Keep one set of transformation models across backends. DuckLake runs on the
+  DuckDB adapter, so database-specific SQL remains in adapter-dispatched macros
+  with implementations for DuckDB and Snowflake. Ordinary executed checks use DuckDB; compilation does not
   prove Snowflake compatibility.
 - Before shared Snowflake activation, execute representative type/value parity
   and privacy checks in explicit development targets with an approved compute
   budget. These checks are deferred, not waived or passed by local results.
+- Warehouse credentials never appear in connection strings that a database can
+  repeat in an error. DuckLake catalog passwords reach libpq through
+  `PGPASSWORD`.
 - Local-only work must not make a shared deployment reference mart columns that
   its serving schema does not have yet. Remote inspection/changes need approval.
 
@@ -288,15 +293,15 @@ that deferred gate.
 
 ## Documentation and work tracking
 
-- Follow the [delivery policy](docs/delivery-policy.md) for business outcomes,
+- Follow the [delivery policy](docs/delivery-policy.md) for source delivery,
   stage acceptance, active-work limits, simplicity, and issue structure.
   Technical requirements remain in these standards.
 - Behavior, contract, or procedure changes update the owning documentation in
   the same PR.
-- *(checked: ingestion, transformations and metrics package checks)* Every
+- *(checked: ingestion and transformations package checks)* Every
   maintained data definition has a nonblank description beside its definition:
   raw tables and columns (including evidence tables), dbt layers, models,
-  sources and output columns, and Cube public views, measures and dimensions.
+  sources and output columns.
   Describe meaning, not the name; measures state units and important
   exclusions. Checks cover disabled-by-default definitions. Checks enforce
   presence; review checks accuracy.

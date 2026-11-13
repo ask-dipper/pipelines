@@ -59,7 +59,7 @@ alerts:
   no longer listed fails before it reads anything.
 - **Schedules.** A `schedule` block turns on a Shopify source's schedules, all
   stopped at first; without one the source has none. Every schedule runs in
-  `reporting_time_zone`, the calendar dbt and Cube use for dates.
+  `reporting_time_zone`, the calendar dbt uses for dates.
 - **Options.** Each source's section below describes its options.
 - **Alerts.** With `alerts.slack` set, the code location registers
   `slack_run_failure_alert`, a run failure sensor that runs from the start and
@@ -83,7 +83,7 @@ differ by environment or hold secrets:
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | Folder of settings files, one per system, such as `shopify.json` (default `/run/secrets/sources`) |
 | `SLACK_WEBHOOK_PATH` | File holding the Slack incoming-webhook URL. Required when `alerts.slack` is set; not read otherwise |
 | `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
-| `MOTHERDUCK_DATABASE`, `MOTHERDUCK_TOKEN_PATH` | MotherDuck database and the file holding its access token, when `warehouse: motherduck` |
+| `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | The DuckLake's Postgres catalog, the file holding the catalog password, and the absolute folder for its Parquet files, when `warehouse: ducklake` |
 | `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path, when `warehouse: snowflake` |
 
 The webhook URL is a secret, so it lives in a mounted file rather than an
@@ -135,7 +135,7 @@ Configuration is explicit; nothing falls back to production.
 | `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` | `shop_domain` (`<shop>.myshopify.com`) and `access_token`. Shopify customers read the same file |
 | `ANALYTICS_INGESTION_STATE_ROOT` | Durable state root shared by every source (default `/var/lib/analytics/ingestion`) |
 | `SHOPIFY_ORDERS_DATASET` | Raw schema (default `SHOPIFY_ORDERS_RAW`) |
-| `MOTHERDUCK_DATABASE`, `MOTHERDUCK_TOKEN_PATH` | MotherDuck database and the file holding its access token, when `warehouse: motherduck` |
+| `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | The DuckLake's Postgres catalog, the file holding the catalog password, and the absolute folder for its Parquet files, when `warehouse: ducklake` |
 | `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path, when `warehouse: snowflake` |
 
 The destination, state folder and crash recovery come from the shared kit
@@ -202,15 +202,14 @@ The `raw/shopify/shopify_orders_raw` materialization reports orders, rejects,
 re-reads, open rejects, pages, requests, throttled requests, requested and
 actual query cost, the lowest available throttle points and extraction seconds.
 After the orders load succeeds, a second load appends one `ingestion_batches`
-row with the covered window, so a failed run leaves no evidence and dbt source
-freshness can trust `window_end`.
+row with the covered window, so a failed run leaves no evidence and
+`window_end` can be trusted.
 
 ### Scheduling
 
 With a `schedule` block for `shopify_orders` in `client.yaml`, the code
 location adds three schedules, all stopped at first. All three run in the
-client's `reporting_time_zone`, the same calendar dbt and Cube use for order
-dates.
+client's `reporting_time_zone`, the same calendar dbt uses for order dates.
 
 | Schedule | Cadence | Run |
 | --- | --- | --- |
@@ -228,10 +227,6 @@ tick skips while any `shopify_orders_dlt_load` run is queued or running;
 lookback and reconcile queue instead, since they run once. Both jobs carry the
 `analytics/exclusive-resource=shopify-orders` tag, so Dagster runs one at a
 time.
-
-The [transformation-owned freshness check](../transformations/README.md#raw-shopify-validation)
-runs `dbt source freshness` on the latest complete refresh window; refresh
-success alone is not a freshness verdict.
 
 ### Count reconciliation
 
@@ -267,7 +262,7 @@ The runtime reserves `/var/lib/analytics/ingestion` for pipeline working state.
 Each future source must declare pipeline identity, destination credentials,
 checkpoint ownership, and recovery behavior explicitly. Remote containers
 receive the warehouse configuration and a read-only credential mount (the
-MotherDuck token or the Snowflake key); source code must
+DuckLake catalog password or the Snowflake key); source code must
 parse those values into the destination's credential contract.
 
 See [ingestion](../../docs/adrs/0017-ingest-data-with-dlt.md) and
@@ -279,8 +274,8 @@ independent dlt pipeline, dataset and state. It never requires order scopes:
 the credential needs `read_customers` and, for names, email, phone, addresses
 and notes, Shopify's protected customer data approval. The source does not
 calculate customer behavior. Shopify-provided summaries are kept as read.
-Freshness thresholds and verdicts belong to transformations; this package only
-reports coverage and access evidence.
+This package reports coverage and access evidence; it sets no freshness
+thresholds.
 
 | Module | Responsibility |
 | --- | --- |
@@ -438,8 +433,7 @@ for repair; neither advances the refresh cursor. Order schedules are unchanged.
 
 The load job uses one exclusive slot for sweeps and refreshes. Before enabling
 schedules, measure a full-store sweep and refresh, including scheduler wait.
-Check the sweep's blocking time against the transformation-owned profile freshness
-budget in the [activation procedure](../transformations/README.md#customer-activation).
+See the [activation procedure](../transformations/README.md#customer-activation).
 A bounded single-page cost probe does not prove full-sweep throughput. Schedules
 remain stopped until the activation checks pass. On an existing deployment,
 stop `shopify_customers_dlt_lookback_schedule` and let its queued or active runs
@@ -451,8 +445,8 @@ Shopify has no deletion feed for customers. `shopify_customers_reconcile` uses
 the newest complete full traversal. Candidates are raw customers that sweep
 did not load, plus unresolved rejects, including customers never loaded.
 Destination SQL finds these IDs without loading the customer population into
-memory. A profile parse rejection does not imply a traversal gap. It still
-fails freshness, but cannot block deletion of unrelated customers.
+memory. A profile parse rejection does not imply a traversal gap, so it cannot
+block deletion of unrelated customers.
 Access denial, a partial traversal, a limit or one missing read never
 confirm a deletion:
 
@@ -478,7 +472,7 @@ reconciliation extends that interval.
 
 Coverage evidence counts unresolved rejects even when duplicate reject events
 are suppressed. A customer that disappears during child pagination makes the
-coverage `partial`; transformation freshness checks require `complete` coverage.
+coverage `partial`.
 Tax IDs remain excluded until a reporting purpose is approved and
 `collect_tax_id: true` is set explicitly in `client.yaml`.
 
@@ -519,8 +513,8 @@ serializes Loop writers.
 The candidate uses `<LOOP_RETURNS_DATASET>_candidate` in the same destination and
 its own `loop_returns_dlt_<environment>_<shop>_candidate` pipeline in the kit
 state folder, `<state root>/loop_returns/<environment>/`. It contains only the
-same parsed header columns, never raw customer payloads. No dbt source or Cube
-model reads the candidate. Completed window rows and their native dlt checkpoint
+same parsed header columns, never raw customer payloads. No dbt source or model
+reads the candidate. Completed window rows and their native dlt checkpoint
 survive a killed step; pending packages finish before destination synchronization
 or another extraction. A rerun resumes the original frozen cutoff, not a new
 cutoff silently combined with earlier windows. Changed shop, target, history
@@ -646,11 +640,11 @@ No deployment file changes. These conventions replace per-source settings:
 | Settings | One JSON object, `<source>.json`, in `ANALYTICS_SOURCE_SECRETS_ROOT` (default `/run/secrets/sources`). It holds credentials and plain settings. Errors name the file, never its contents. Shopify and Loop Returns use the same folder: `shopify.json` and `loop_returns.json` |
 | State | `<ANALYTICS_INGESTION_STATE_ROOT>/<source>/<environment>/` (default root `/var/lib/analytics/ingestion`) |
 | Local raw file | `<source>.duckdb` in that state folder, the file local dbt attaches |
-| Remote destination | The warehouse `client.yaml` names, unless the source is local-only: MotherDuck from `MOTHERDUCK_DATABASE` and the token file at `MOTHERDUCK_TOKEN_PATH`, or Snowflake from the `SNOWFLAKE_*` settings ([ADR 0031](../../docs/adrs/0031-serve-each-client-from-motherduck-or-snowflake.md)). A missing setting stops the run; nothing falls back to another target |
+| Remote destination | The warehouse `client.yaml` names, unless the source is local-only: DuckLake from the `DUCKLAKE_*` settings, or Snowflake from the `SNOWFLAKE_*` settings ([ADR 0038](../../docs/adrs/0038-serve-each-client-from-ducklake-or-snowflake.md)). The DuckLake attaches as `lake` with Postgres metadata schema `lake`, as dbt attaches it; the catalog password reaches libpq through `PGPASSWORD`, so it never appears in the attach string that DuckDB repeats in errors. A missing setting stops the run; nothing falls back to another target |
 | Environment | `ANALYTICS_ENVIRONMENT` must be `local`, `development` or `production`; CI is refused |
 
-Activation checks that the settings file, and remotely the MotherDuck token or
-Snowflake key, is
+Activation checks that the settings file, and remotely the DuckLake catalog
+password or Snowflake key, is
 readable. It makes no network calls. A listed source with a missing file stops
 the code location from loading. Only the local stack mounts the settings folder
 today; remote kit sources need their own secret delivery first.
@@ -788,8 +782,8 @@ List `goodday` in `client.yaml` to register the job. It uses the
 
 Remote targets also need the warehouse settings; local ignores them. The raw schema is `raw_goodday`. State lives under
 `<state root>/goodday/<environment>/<pipeline-name>/`. The pipeline name
-includes a digest of environment, source relation, destination (MotherDuck
-database, Snowflake account/database, or the local DuckDB file),
+includes a digest of environment, source relation, destination (DuckLake
+catalog host/port/database, Snowflake account/database, or the local DuckDB file),
 and raw schema, preventing accidental checkpoint reuse across those identities.
 Only the local stack mounts kit settings today, so remote GoodDay runs need a
 remote settings delivery first.
@@ -932,7 +926,7 @@ The raw key is observation plus physical row, not a business key. `<table>_captu
 records immutable capture identity, spreadsheet/tab identity, `started_at`,
 `observed_at` and `row_count`. Both relations and every source/metadata column have
 dlt schema descriptions. Schema drift fails rather than coercing selected types.
-These raw fields are not approved Cube exposures; privacy classification and
+These raw fields are not approved for reporting; privacy classification and
 business models remain transformation and consumer work.
 
 `observed_at` is the UTC instant after the data response, never planned midnight

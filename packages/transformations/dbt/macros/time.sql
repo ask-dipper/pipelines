@@ -33,7 +33,7 @@
 {% endmacro %}
 
 {#-
-  Reporting dates use the client's zone from client.yaml, shared with Cube.
+  Reporting dates use the client's zone from client.yaml.
   analytics-dbt sets the variable; it has no default, so a run without the
   client configuration fails instead of using another client's calendar.
 -#}

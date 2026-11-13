@@ -4,7 +4,8 @@ Date: 2026-11-04
 
 ## Status
 
-Accepted by the owner on 2026-11-04.
+Deprecated by [0039](0039-focus-the-toolkit-on-source-pipelines.md); a later
+record may bring a dashboard layer back. Accepted by the owner on 2026-11-04.
 Extends [0014](0014-govern-metrics-with-cube-core.md).
 
 ## Context

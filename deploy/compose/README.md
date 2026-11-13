@@ -17,7 +17,7 @@ Each checkout gets its own local stack, named `analytics-<checkout folder>`
 network. Stacks started before this default were named `analytics-local`; set
 `ANALYTICS_PROJECT=analytics-local` to keep using their volumes. Set
 `ANALYTICS_PROJECT` to choose another name, and
-`DAGSTER_PORT`/`CUBE_PORT`/`DOCS_PORT` to select different local ports.
+`DAGSTER_PORT`/`DOCS_PORT` to select different local ports.
 
 ## One configuration path for code locations and runs
 
@@ -76,11 +76,12 @@ not enter the Dagster/dbt environment. Ingestion does not install that tool.
 In the transformation image, dbt writes its artifacts to
 `/var/lib/analytics/artifacts/dbt` and its logs to
 `/var/lib/analytics/artifacts/dbt-logs`, on the artifacts volume. The docs site
-and Cube do not mount that volume. dbt errors can contain data values, so do not
+does not mount that volume. dbt errors can contain data values, so do not
 serve these files or copy them into tickets.
 
-The two Python package checks run concurrently, each in its own container with
-a 2 GiB memory limit; metrics runs after both finish. Every package's status is
+Checks run two at a time, each in its own container with a 2 GiB memory limit
+or less: ingestion and transformations first, then client-config and the sample
+client. Every package's status is
 collected, so one failure cannot hide another. Output is grouped by package.
 Focused checks still run only the selected package.
 
@@ -106,7 +107,7 @@ The router chooses the dbt tests for that check:
 
 | Changed paths | dbt project tests |
 | --- | --- |
-| No dbt-affecting path, such as Dagster, ingestion, metrics, or deployment timing | None |
+| No dbt-affecting path, such as Dagster, ingestion, or deployment timing | None |
 | dbt `models/`, `macros/`, `tests/`, `seeds/`, `snapshots/`, `analyses/`, or package Python | Changed: tests whose dbt nodes or imported test and package code differ from the PR base |
 | Other dbt project or package files, dependencies, the check image, or check scripts | All |
 | Missing history | All |
@@ -125,10 +126,6 @@ CLI checks load Python packages and can consume a full CPU thread for several
 seconds even on an idle stack. Readiness and liveness tests, timeouts, and
 startup grace periods are unchanged. Failure detection takes roughly three to
 four minutes, including check time and timeouts.
-
-Local/CI Cube uses `/livez`; its smoke check separately compiles `/meta`.
-Remote Cube retains `/readyz`, including warehouse connection readiness.
-This is deliberate: the offline scaffold does not serve business queries.
 
 All health checks probe every second during their start period in every
 environment, so `up --wait` finishes as soon as services are ready. They return
@@ -152,7 +149,7 @@ Run relevant checks locally and fix failures before pushing; GitHub does not run
 them. For package changes, start with
 `./scripts/platform ci check --base origin/main`, which runs the checks the
 change needs, or name a package: `./scripts/platform ci check ingestion`
-(or `transformations` / `metrics`).
+(or `transformations` / `client-config` / `sample-client`).
 For container, dependency, deployment, or orchestration changes, run the full
 flow from the repository root:
 
@@ -213,9 +210,8 @@ continue to run in their isolated containers.
 Startup initializes volume ownership. dbt creates its working file when needed.
 `down` retains named volumes.
 
-Local/CI Cube compiles metadata with Snowflake configuration but no warehouse
-credentials. Scaffold smoke checks verify code loading, metadata and scaffold
-runs, not business serving. Deterministic DuckDB checks run in package containers.
+Scaffold smoke checks verify code loading, scaffold runs and the docs site, not
+business serving. Deterministic DuckDB checks run in package containers.
 Snowflake acceptance tests run only against explicitly selected, isolated
 development schemas before shared activation. See
 [ADR 0028](../../docs/adrs/0028-develop-locally-before-shared-snowflake-release.md).
@@ -226,8 +222,8 @@ A deployment reads settings from three places:
 
 - **`client.yaml`** in the client repository (`CLIENT_DIR`): the sources to
   run, their schedules, the warehouse, the reporting time zone and alerts.
-  These settings are not secret. `ingestion`, `transformations` and
-  `cube-api` mount the file read-only at `/etc/analytics/client.yaml`
+  These settings are not secret. `ingestion` and `transformations` mount the
+  file read-only at `/etc/analytics/client.yaml`
   (`ANALYTICS_CLIENT_CONFIG` names another path).
 - **The env file** (`ANALYTICS_ENV_FILE`): passwords, API secrets and the host
   paths of secret files. It never enters Git or an image
@@ -241,28 +237,26 @@ A deployment reads settings from three places:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `CLIENT_DIR` | `examples/sample-client` | The client repository: its `client.yaml`, dbt project and Cube files |
+| `CLIENT_DIR` | `examples/sample-client` | The client repository: its `client.yaml` and dbt project |
 | `ANALYTICS_ENV_FILE` | See [above](#docker-compose-deployment) | The env file to read |
 | `ANALYTICS_PROJECT` | `analytics-<checkout folder>`; `analytics-ci` for `ci` | Compose project, volume and network name |
 
 `scripts/platform` sets `ANALYTICS_ENVIRONMENT` to the target (`local` or
 `ci`). On Linux it also sets `DOCKER_SOCKET_GID`. Do not set these yourself.
-dbt's target and Cube's database follow from `ANALYTICS_ENVIRONMENT` and the
-`client.yaml` `warehouse` (see `packages/transformations/README.md` and
-`packages/metrics/README.md`).
+dbt's target follows from `ANALYTICS_ENVIRONMENT` and the `client.yaml`
+`warehouse` (see `packages/transformations/README.md`).
 
 ### Set in the env file
 
 | Setting | Required | Read by | Meaning |
 | --- | --- | --- | --- |
 | `DAGSTER_POSTGRES_PASSWORD` | Yes | `postgres`, Dagster services and their runs | Password of Dagster's run-history database |
-| `CUBEJS_API_SECRET` | Yes | `cube-api` | Signs Cube API tokens; at least 32 random characters |
 | `COMPOSE_PROFILES` | No | Compose | `docs` starts the dbt documentation site |
 | `DOCS_SITE_ADDRESS` | With `docs` | `docs` | Address Caddy serves, such as `http://:8080` |
 | `DOCS_PASSWORD_HASH` | With `docs` | `docs` | Base64 bcrypt hash of the docs password; see [below](#dbt-documentation-site) |
 | `SOURCE_SETTINGS_HOST_DIR` | To load sources | `ingestion` (local) | Host folder of source settings files, one per system; see [live local loads](#live-local-loads-adr-0029) |
 | `SLACK_WEBHOOK_HOST_PATH` | With `alerts.slack` | `ingestion` (local) | Host file holding one Slack incoming-webhook URL |
-| `DAGSTER_PORT`, `CUBE_PORT`, `DOCS_PORT` | No | Local target | Host ports (defaults 3000, 4000 and 8080) |
+| `DAGSTER_PORT`, `DOCS_PORT` | No | Local target | Host ports (defaults 3000 and 8080) |
 
 ### Inside each container
 
@@ -276,7 +270,6 @@ service's environment and mounts ([one configuration path](#one-configuration-pa
 | `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_MAX_CONCURRENT_RUNS`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local adds the settings folder at `/run/secrets/sources` and the webhook file at `/run/secrets/slack_webhook` |
 | `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only |
 | `webserver`, `daemon` | The shared Dagster values, and `ANALYTICS_NETWORK` | Docker socket; `artifacts` volume |
-| `cube-api` | `ANALYTICS_ENVIRONMENT`, `CUBEJS_API_SECRET` and fixed Cube values | `client.yaml` |
 | `docs` | `DOCS_SITE_ADDRESS`, `DOCS_PASSWORD_HASH` | `Caddyfile`; `docs` volume, read-only; `docs-state` volume |
 
 ### Read with defaults
@@ -286,7 +279,7 @@ defaults; a shared Snowflake deployment sets them in its own Compose override.
 
 | Setting | Read by | Default | Meaning |
 | --- | --- | --- | --- |
-| `ANALYTICS_CLIENT_CONFIG` | `ingestion`, `transformations`, `cube-api` | `/etc/analytics/client.yaml` | Path of `client.yaml` |
+| `ANALYTICS_CLIENT_CONFIG` | `ingestion`, `transformations` | `/etc/analytics/client.yaml` | Path of `client.yaml` |
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | `ingestion` | `/run/secrets/sources` | Folder of source settings files |
 | `ANALYTICS_INGESTION_STATE_ROOT` | `ingestion` | `/var/lib/analytics/ingestion` | Durable state of every source |
 | `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `LOOP_RETURNS_DATASET` | `ingestion` | `*_RAW` names | Raw Snowflake schema of each source |
@@ -430,7 +423,7 @@ file. It serves the dbt documentation and column lineage at
 `.env.local.example`. `local smoke` checks that login with the fixture password,
 so keep the example's `DOCS_PASSWORD_HASH` in a local env file you smoke-test.
 Caddy serves the `docs` volume read-only and proxies
-nothing, so Dagster and Cube stay on loopback. Its content security policy
+nothing, so Dagster stays on loopback. Its content security policy
 allows only the pages' inline code and blocks every network connection, which
 also blocks the usage tracking bundled in both pages.
 The [transformations `dbt_docs` job](../../packages/transformations/README.md#dbt-documentation-site)

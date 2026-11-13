@@ -3,6 +3,6 @@
 version: 1
 client: check-client
 reporting_time_zone: America/New_York
-warehouse: motherduck
+warehouse: ducklake
 sources:
   shopify_orders:

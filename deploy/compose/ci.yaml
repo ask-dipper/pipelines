@@ -9,8 +9,6 @@ x-client-config: &client-config
 services:
   webserver:
     ports: !reset []
-  cube-api:
-    ports: !reset []
   docs:
     ports: !reset []
   # CI stays fixture-only (ADR 0029): no source credentials, raw-file

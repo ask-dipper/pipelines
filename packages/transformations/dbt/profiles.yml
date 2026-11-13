@@ -10,15 +10,26 @@ analytics:
       threads: 1
     # dbt renders unused outputs too, so the warehouse outputs default to empty
     # values. Development and production differ only in their credentials.
-    motherduck:
+    # The lake attaches as `lake`, with metadata schema `lake`, as the loaders
+    # attach it. libpq reads the catalog password from PGPASSWORD, which
+    # analytics-dbt sets, so it never appears in the attach string.
+    ducklake:
       type: duckdb
-      path: "md:{{ env_var('MOTHERDUCK_DATABASE', '') }}"
+      path: ":memory:"
+      database: lake
       schema: main
       threads: 1
-      plugins:
-        - module: motherduck
-          config:
-            motherduck_token: "{{ env_var('DBT_ENV_SECRET_MOTHERDUCK_TOKEN', '') }}"
+      extensions: [ducklake, postgres]
+      attach:
+        - path: >-
+            ducklake:postgres:host={{ env_var('DUCKLAKE_CATALOG_HOST', '') }}
+            port={{ env_var('DUCKLAKE_CATALOG_PORT', '') }}
+            dbname={{ env_var('DUCKLAKE_CATALOG_DATABASE', '') }}
+            user={{ env_var('DUCKLAKE_CATALOG_USER', '') }}
+          alias: lake
+          options:
+            data_path: "{{ env_var('DUCKLAKE_DATA_PATH', '') }}"
+            metadata_schema: lake
     snowflake:
       type: snowflake
       account: "{{ env_var('SNOWFLAKE_ACCOUNT', '') }}"
