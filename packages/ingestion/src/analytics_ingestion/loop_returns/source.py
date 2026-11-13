@@ -102,8 +102,8 @@ def _scope(settings: LoopSettings, hours: int, end: datetime | None) -> str:
     target = settings.target
     identity = (
         str(target.duckdb_path.resolve())
-        if target.snowflake is None
-        else f"{target.snowflake['host']}/{target.snowflake['database']}"
+        if target.warehouse is None
+        else "/".join(target.identity)
     )
     values = [
         settings.environment,

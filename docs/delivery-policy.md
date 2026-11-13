@@ -1,143 +1,121 @@
 # Delivery policy
 
-Deliver useful, trusted answers through ingestion, dbt, and Cube. About 20
-reliable sources is a coverage target, not the definition of product success.
-Deliver one business outcome through the required layers before expanding scope.
+Deliver reliable, configurable pipelines for common direct-to-consumer (D2C)
+sources: each source loads, recovers from failure, lands in staging models and
+runs on a schedule for at least one client. The toolkit does not own metrics,
+dashboards or business-question marts
+([ADR 0039](adrs/0039-focus-the-toolkit-on-source-pipelines.md)); clients build
+those on top. About 20 reliable sources is a coverage target, not the
+definition of success.
 
 This policy owns delivery and acceptance. [Engineering standards](../engineering-standards.md)
 own technical requirements. Use whichever issue tracker your team prefers;
 GitHub Issues works well. "Issue" below means an item in that tracker.
 
-## Plan around business questions
+## Plan around sources
 
-- Use a tracker project or milestone for a larger business initiative, not for each connector
-  or technical layer.
-- Use a parent issue for one useful outcome: a named user can answer a specific
-  question and make a decision.
-- Use sub-issues for independently verifiable work needed for that outcome.
-  Small steps can remain a checklist; do not create tickets for every action.
-- Track shared work once and link it as a dependency of each affected outcome.
-  Reuse existing issues instead of duplicating them.
-- Name the entities, history, models, and metrics the question needs, and refine
-  them as the work shows what is needed. Do not ingest every table or expose every
-  table in Cube by default.
-- Keep fixes and necessary platform work as concrete issues. State the current
-  delivery blocker or risk they address; do not invent a business parent.
+- Use one parent issue per source system, such as Klaviyo or Meta Ads. Its
+  outcome is that a client can switch the source on in `client.yaml` and rely
+  on its raw tables and staging models.
+- Use sub-issues for independently verifiable work, such as a new entity or
+  incremental loading. Small steps can remain a checklist; do not create
+  tickets for every action.
+- Track shared platform work once and link it as a dependency of each affected
+  source. Reuse existing issues instead of duplicating them.
+- Name the entities and history each source needs, and refine them as the work
+  shows what is needed. Do not ingest every table by default; start with the
+  entities common D2C questions use.
+- Keep fixes and necessary platform work as concrete issues. State the
+  reliability problem or risk they address.
 
-Use this outline for an outcome issue:
+Use this outline for a source issue:
 
 ```text
-Question and intended user:
-Acceptance owner:
-Required sources, models, and metrics:
-Availability:
-Acceptance reference (what the answer is compared against):
+Source and first client:
+Entities and history:
+Keys, cursor, updates and deletions:
+Default schedule:
 Acceptance evidence:
 Sub-issues:
 ```
 
 Fill in what is known and mark the rest "Not yet agreed". Work can start before
-every field is settled; settle them before acceptance. The acceptance owner can
-be the operator working with the client. Record acceptance results in the issue,
-including the environment and any known differences from the reference.
-Do not treat development acceptance as production availability.
+every field is settled; settle them before acceptance. Record acceptance
+results in the issue, including the environment and any known coverage limits.
 
-## Availability for every question
+## Schedules, not freshness targets
 
-Every business-question specification and outcome issue has an explicit
-availability section: when the user can rely on the answer, not merely when a
-pipeline runs. Placeholders can say "Not yet agreed"; resolve the requirement
-before acceptance. Do not invent a default deadline or imply real-time data.
-
-Record:
-
-- Ready-by time or on-demand expectation, time zone, and applicable days.
-- Reporting period and required coverage, plus the maximum acceptable data age.
-- Where the user accesses the answer and in which environment.
-- What the user sees when data is late, incomplete, or unavailable. Do not silently
-  present stale or partial data as a complete answer.
-- Whether later refunds, corrections, or late records revise prior answers, and
-  the agreed update expectation.
-
-For daily reporting, distinguish the deadline for yesterday's complete answer
-from the age of the latest source changes it includes. For current inventory,
-state a maximum data age rather than using "right now" without a measurable limit.
-For monthly reporting, distinguish an initial answer from any later finalization.
-
-Acceptance evidence checks the user-visible answer against this requirement.
-A successful extraction or a recent load timestamp alone does not establish
-availability. Follow the existing freshness ownership in engineering standards;
-this section defines the business requirement, not a second scheduling policy.
+Each source runs on a schedule that a client can change in `client.yaml`. The
+toolkit sets no freshness targets or guarantees. A client sets them later, when
+a business relies on the data and can say how old it may be. Build pipelines to
+be efficient, so they can run often and cheaply, but do not design them around
+a particular freshness promise.
 
 ## Definition of done
 
 | Stage | Required evidence |
 | --- | --- |
-| Raw reliable | Required history and entities load; keys, updates, deletions, and coverage limits are defined; failed loads can recover; completeness and freshness evidence meet the agreed scope. |
-| Modeled | Meaning, row grain, and keys are clear; required correctness checks pass; results match the acceptance reference, or each difference is explained; outputs are built in the client's warehouse. |
-| Metrics available | Definitions are agreed; Cube queries return verified results; intended users have appropriate access; the agreed availability and freshness requirements are met. |
-| Accepted | The acceptance owner confirms that the answer supports the intended decision, with evidence linked in the issue. |
+| Raw reliable | Required history and entities load; keys, updates, deletions, and coverage limits are defined; failed loads can recover; offline fixtures cover pagination, nested data and recovery. |
+| Staged | Staging models rename, type and key the raw data, with descriptions and personal-data classification; required tests pass on DuckDB and Snowflake. |
+| Running | The source runs on its schedule in a client's warehouse, and failed runs alert the operator. |
+| Accepted | The operator confirms the source meets its issue's scope, with evidence linked in the issue. |
 
-Apply the technical checks in engineering standards; these stages do not replace
-or weaken them. A merged connector is not an accepted business outcome.
+Apply the technical checks in engineering standards; these stages do not
+replace or weaken them. A merged connector is not a running source.
 
 Work can be checked first in local DuckDB under
 [ADR 0028](adrs/0028-develop-locally-before-shared-snowflake-release.md). Local
-results never prove the client's MotherDuck or Snowflake warehouse
-([ADR 0031](adrs/0031-serve-each-client-from-motherduck-or-snowflake.md)); an
-outcome is accepted only when the client sees the answer from their own
-deployment.
+results never prove the client's DuckLake or Snowflake warehouse
+([ADR 0038](adrs/0038-serve-each-client-from-ducklake-or-snowflake.md)); a
+source is running only when it runs in a client's own deployment.
 
-A sub-issue can finish when its own acceptance checks pass. For example, an
-ingestion sub-issue needs raw reliability, not a new metric. The parent remains
-open until all required stages and business acceptance are complete. Mark a stage
-not applicable only with a stated reason. Applicable PRs must merge before the
-associated issue is Done; checked but unmerged work remains In Review.
+A sub-issue can finish when its own acceptance checks pass. The parent remains
+open until all stages are complete. Mark a stage not applicable only with a
+stated reason. Applicable PRs must merge before the associated issue is Done;
+checked but unmerged work remains In Review.
 
 ## Keep focus
 
-- Keep one business outcome in active delivery and one next outcome in preparation.
-  Preparation covers access, source discovery, definitions, and acceptance scope,
-  not a second implementation stream.
-- Parallelize independent tasks within the active outcome and preparation work.
+- Keep one source in active delivery and one next source in preparation.
+  Preparation covers access, API discovery and entity scope, not a second
+  implementation stream.
+- Parallelize independent tasks within the active source and preparation work.
 - New requests enter the backlog or explicitly replace a current priority.
   They do not silently expand active scope.
-- When urgent reliability or security work interrupts delivery, record the reason,
-  the paused outcome, and the condition for resuming it.
-- Review weekly: what becomes usable, what blocks it, what stops or moves later,
-  and whether the next outcome is ready.
+- When urgent reliability or security work interrupts delivery, record the
+  reason, the paused source, and the condition for resuming it.
+- Review weekly: what became reliable, what blocks it, what stops or moves
+  later, and whether the next source is ready.
 
 ## Keep the implementation simple
 
-- Build only the data and metrics required for an agreed use case. Record a reason
-  for exceptions, such as preserving history before a source removes it.
-- Reuse the stage checklist and established source patterns. Keep source-specific
-  exceptions local.
+- Load only the entities a source issue names. Record a reason for exceptions,
+  such as preserving history before a source removes it.
+- Reuse the stage checklist and established source patterns. Keep
+  source-specific exceptions local.
 - Add shared abstractions only when repeated concrete needs justify them.
 - Add infrastructure only for a current delivery blocker or a concrete risk.
-- Give each metric one agreed definition and clear implementation ownership across
-  dbt and Cube. Do not duplicate business rules across layers.
+- Keep business rules out of staging models; they belong in a client's marts.
 - Keep accepted architecture choices stable unless new evidence warrants review.
   Simplicity does not waive correctness, security, or recovery requirements.
 
 ## Track progress once
 
-The issue tracker owns priorities, progress, blockers, and acceptance evidence. Repository
-documentation owns durable behavior, contracts, and procedures. Do not maintain
-parallel status reports in repository files or a spreadsheet.
+The issue tracker owns priorities, progress, blockers, and acceptance evidence.
+Repository documentation owns durable behavior, contracts, and procedures. Do
+not maintain parallel status reports in repository files or a spreadsheet.
 
 Keep a source coverage table in one tracker document. Link to it from other
 projects rather than copying it. Add known sources as their scope is assessed;
 do not create placeholder tickets solely to reach 20.
 
-| Source | Business outcome links | Now / next / later | Entities and history | Access ready | Raw reliable | Modeled | Metrics available | Owner and blocker |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Source | Now / next / later | Entities and history | Access ready | Raw reliable | Staged | Running | Owner and blocker |
+| --- | --- | --- | --- | --- | --- | --- | --- |
 
-Use separate stage fields because reliable ingestion does not imply usable
-metrics. Link evidence to the relevant issues. Count each source system once for
-coverage, not each table or connector job. State the accepted scope and any gaps.
+Count each source system once for coverage, not each table or connector job.
+State the accepted scope and any gaps.
 
-At the weekly review, check reliable-source coverage against the target, accepted
-business questions, and elapsed time from starting an outcome to acceptance.
-Review freshness failures and manual recovery work alongside these indicators.
-Do not use closed-ticket counts as a substitute for useful results.
+At the weekly review, check reliable-source coverage against the target, and
+elapsed time from starting a source to acceptance. Review failed runs and
+manual recovery work alongside these indicators. Do not use closed-ticket
+counts as a substitute for running sources.

@@ -1,14 +1,18 @@
 """The shared source kit: settings files, destination and job."""
 
 import json
+import os
 from pathlib import Path
+from typing import cast
 
 import dagster as dg
 import pytest
+from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 
 from analytics_ingestion.kit.dagster import manual_capture
-from analytics_ingestion.kit.runtime import read_settings, target
+from analytics_ingestion.kit.runtime import DuckLake, read_settings, target
 from tests.client_files import listing
+from tests.client_files import serving as client_serving
 
 
 def secrets(root: Path, source: str, value: object) -> dict[str, str]:
@@ -47,7 +51,7 @@ def test_local_target_uses_the_raw_file_local_dbt_attaches(tmp_path: Path) -> No
     local = target(env, "fixture")
     assert local.duckdb_path == tmp_path / "state/fixture/local/fixture.duckdb"
     assert local.identity == ("duckdb", str(local.duckdb_path))
-    assert local.snowflake is None
+    assert local.warehouse is None
 
 
 @pytest.mark.parametrize("environment", ["", "ci", "prod"])
@@ -59,22 +63,139 @@ def test_live_targets_need_an_explicit_environment(
         _ = target(env, "fixture")
 
 
-def test_remote_target_loads_snowflake(tmp_path: Path) -> None:
-    env = secrets(tmp_path, "fixture", {}) | {
-        "ANALYTICS_ENVIRONMENT": "development",
-        "SNOWFLAKE_ACCOUNT": "account",
-        "SNOWFLAKE_USER": "loader",
-        "SNOWFLAKE_ROLE": "loader_role",
-        "SNOWFLAKE_DATABASE": "development",
-        "SNOWFLAKE_WAREHOUSE": "loader_warehouse",
-        "SNOWFLAKE_PRIVATE_KEY_PATH": str(tmp_path / "key.pem"),
-    }
+def serving(root: Path, warehouse: str) -> dict[str, str]:
+    """A development environment whose client.yaml serves from ``warehouse``."""
+    return (
+        secrets(root, "fixture", {})
+        | client_serving(root, warehouse)
+        | {"ANALYTICS_ENVIRONMENT": "development"}
+    )
+
+
+SNOWFLAKE = {
+    "SNOWFLAKE_ACCOUNT": "account",
+    "SNOWFLAKE_USER": "loader",
+    "SNOWFLAKE_ROLE": "loader_role",
+    "SNOWFLAKE_DATABASE": "development",
+    "SNOWFLAKE_WAREHOUSE": "loader_warehouse",
+}
+
+
+def test_remote_target_loads_snowflake_when_client_yaml_names_it(
+    tmp_path: Path,
+) -> None:
+    env = serving(tmp_path, "snowflake") | SNOWFLAKE
+    env["SNOWFLAKE_PRIVATE_KEY_PATH"] = str(tmp_path / "key.pem")
     remote = target(env, "fixture")
     assert remote.identity == ("account", "development")
+    assert remote.credential_files() == [
+        ("SNOWFLAKE_PRIVATE_KEY_PATH", tmp_path / "key.pem")
+    ]
+    assert remote.pipeline("fixture", "raw_fixture").destination.destination_type == (
+        "dlt.destinations.snowflake"
+    )
     with pytest.raises(ValueError, match="local target"):
         _ = target(env, "fixture", local_only=True)
     del env["SNOWFLAKE_ROLE"]
     with pytest.raises(ValueError, match="SNOWFLAKE_ROLE"):
+        _ = target(env, "fixture")
+
+
+DUCKLAKE = {
+    "DUCKLAKE_CATALOG_HOST": "postgres",
+    "DUCKLAKE_CATALOG_PORT": "5432",
+    "DUCKLAKE_CATALOG_DATABASE": "lake_development",
+    "DUCKLAKE_CATALOG_USER": "loader",
+}
+
+
+def ducklake(root: Path) -> dict[str, str]:
+    """A development environment on DuckLake, with a catalog password file."""
+    password = root / "catalog_password"
+    _ = password.write_text("pg s3cr3t/pass\n")
+    return (
+        serving(root, "ducklake")
+        | DUCKLAKE
+        | {
+            "DUCKLAKE_CATALOG_PASSWORD_PATH": str(password),
+            "DUCKLAKE_DATA_PATH": str(root / "lake"),
+        }
+    )
+
+
+def test_remote_target_loads_ducklake_when_client_yaml_names_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("PGPASSWORD", raising=False)
+    env = ducklake(tmp_path) | SNOWFLAKE
+    remote = target(env, "fixture")
+    assert remote.warehouse == DuckLake(
+        host="postgres",
+        port=5432,
+        database="lake_development",
+        user="loader",
+        password_path=tmp_path / "catalog_password",
+        data_path=tmp_path / "lake",
+    )
+    assert remote.identity == ("ducklake", "postgres:5432/lake_development")
+    assert remote.credential_files() == [
+        ("DUCKLAKE_CATALOG_PASSWORD_PATH", tmp_path / "catalog_password")
+    ]
+    assert "s3cr3t" not in repr(remote)
+    destination = remote.pipeline("fixture", "raw_fixture").destination
+    assert destination.destination_type == "dlt.destinations.ducklake"
+    credentials = cast(object, destination.config_params["credentials"])
+    assert isinstance(credentials, DuckLakeCredentials)
+    assert credentials.ducklake_name == "lake"
+    assert credentials.catalog.drivername == "postgres"
+    assert credentials.catalog.host == "postgres"
+    assert credentials.catalog.port == 5432
+    assert credentials.catalog.database == "lake_development"
+    assert credentials.catalog.username == "loader"
+    assert credentials.catalog.password is None
+    assert os.environ["PGPASSWORD"] == "pg s3cr3t/pass"
+    assert credentials.storage.bucket_url == (tmp_path / "lake").as_uri()
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"DUCKLAKE_CATALOG_HOST": ""}, "Set DUCKLAKE_CATALOG_HOST"),
+        ({"DUCKLAKE_CATALOG_PORT": "pg"}, "DUCKLAKE_CATALOG_PORT must be a port"),
+        ({"DUCKLAKE_CATALOG_PORT": "70000"}, "DUCKLAKE_CATALOG_PORT must be a port"),
+        ({"DUCKLAKE_CATALOG_DATABASE": "lake-dev"}, "DATABASE must be an identifier"),
+        ({"DUCKLAKE_CATALOG_USER": ""}, "Set DUCKLAKE_CATALOG_USER"),
+        ({"DUCKLAKE_CATALOG_PASSWORD_PATH": "pw"}, "PASSWORD_PATH must be an absolute"),
+        ({"DUCKLAKE_DATA_PATH": "lake"}, "DUCKLAKE_DATA_PATH must be an absolute"),
+        ({"DUCKLAKE_DATA_PATH": "s3://bucket/lake"}, "DATA_PATH must be an absolute"),
+    ],
+)
+def test_ducklake_target_needs_every_catalog_value(
+    tmp_path: Path, change: dict[str, str], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        _ = target(ducklake(tmp_path) | change, "fixture")
+
+
+@pytest.mark.parametrize("content", [None, "  \n"])
+def test_unusable_catalog_password_stops_the_load(
+    tmp_path: Path, content: str | None
+) -> None:
+    env = ducklake(tmp_path)
+    password = Path(env["DUCKLAKE_CATALOG_PASSWORD_PATH"])
+    if content is None:
+        password.unlink()
+    else:
+        _ = password.write_text(content)
+    remote = target(env, "fixture")
+    with pytest.raises(ValueError, match="DUCKLAKE_CATALOG_PASSWORD_PATH"):
+        _ = remote.pipeline("fixture", "raw_fixture")
+
+
+def test_remote_target_needs_the_client_configuration(tmp_path: Path) -> None:
+    env = serving(tmp_path, "ducklake")
+    env["ANALYTICS_CLIENT_CONFIG"] = str(tmp_path / "missing.yaml")
+    with pytest.raises(ValueError, match="client configuration is unreadable"):
         _ = target(env, "fixture")
 
 
@@ -126,4 +247,14 @@ def test_activation_requires_a_readable_settings_file(
 ) -> None:
     env = secrets(tmp_path, "other", {})
     with pytest.raises(ValueError, match=rf"{SOURCE}\.json"):
+        _ = build(monkeypatch, tmp_path, SOURCE, env=env)
+
+
+def test_remote_activation_requires_a_readable_catalog_password(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = ducklake(tmp_path)
+    Path(env["DUCKLAKE_CATALOG_PASSWORD_PATH"]).unlink()
+    _ = secrets(tmp_path, SOURCE, {})
+    with pytest.raises(ValueError, match="DUCKLAKE_CATALOG_PASSWORD_PATH"):
         _ = build(monkeypatch, tmp_path, SOURCE, env=env)

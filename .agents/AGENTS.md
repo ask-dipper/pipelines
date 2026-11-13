@@ -5,8 +5,8 @@ Paths in this guide are relative to the repository root. Read the scoped
 
 ## Repository context
 
-This monorepo contains dlt ingestion, dbt Core transformations, Cube metrics,
-and Dagster orchestration, using Snowflake and local DuckDB targets.
+This monorepo contains dlt ingestion, dbt Core transformations and Dagster
+orchestration, using Snowflake and local DuckDB targets.
 Read `README.md`, `engineering-standards.md`, and the relevant accepted records
 in `docs/adrs/` before changing a component. Accepted ADRs and engineering
 standards define the direction.
@@ -34,7 +34,6 @@ The platform runs only locally, including in Docker on a developer machine.
 | `packages/` | Independently buildable components and dependency boundaries |
 | `packages/ingestion/` | Source extraction, loading, state, and recovery |
 | `packages/transformations/` | dbt project, models, tests, and published marts |
-| `packages/metrics/` | Cube definitions and service configuration |
 | `deploy/` | Deployment configuration and runtime topology |
 | `deploy/dagster/` | Control-plane configuration and code-location registration |
 | `deploy/compose/` | Container builds and environment-specific service wiring |
@@ -53,9 +52,8 @@ The platform runs only locally, including in Docker on a developer machine.
   for dlt, Dagster, dbt, Snowflake, or architectural decision work.
 - For nontrivial behavior changes, start with a meaningful failing test. Run
   relevant checks in the owning component's container and update its documentation.
-  `scripts/check-python.sh` contains the Python validation gates;
-  `packages/metrics/package.json` defines the metrics check. Check the current
-  deployment files for supported build and execution commands.
+  `scripts/check-python.sh` contains the Python validation gates. Check the
+  current deployment files for supported build and execution commands.
 - Before pushing, run relevant checks locally through `scripts/platform` and fix
   failures. GitHub runs only a secret scan, so local checks are the gate. Use
   focused package checks for package changes; run `ci verify` for container,

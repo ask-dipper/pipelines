@@ -41,7 +41,6 @@ run_launcher:
     env_vars:
       - DAGSTER_POSTGRES_PASSWORD
       - ANALYTICS_ENVIRONMENT
-      - DBT_TARGET
       - DAGSTER_MAX_CONCURRENT_RUNS
     container_kwargs:
       user: "10001:10001"

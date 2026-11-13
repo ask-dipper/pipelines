@@ -37,9 +37,9 @@ def is_doc(name: str) -> bool:
     )
 
 
-PACKAGES = ("ingestion", "transformations", "metrics", "client-config")
-# The sample client's checks, run on images built from the toolkit's
-# transformations and metrics packages.
+PACKAGES = ("ingestion", "transformations", "client-config")
+# The sample client's checks, run on an image built from the toolkit's
+# transformations package.
 SAMPLE_CLIENT = "sample-client"
 LANES = (*PACKAGES, SAMPLE_CLIENT)
 
@@ -68,7 +68,7 @@ def select_lanes(names: list[str]) -> tuple[list[str], bool]:
                 selected.add(package)
                 runtime = not name.startswith(f"packages/{package}/tests/")
                 integration |= runtime
-                if runtime and package in ("transformations", "metrics"):
+                if runtime and package == "transformations":
                     selected.add(SAMPLE_CLIENT)
                 break
         else:

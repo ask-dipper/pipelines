@@ -1,7 +1,8 @@
 """Explicit live GoodDay configuration from the kit settings file ``goodday.json``.
 
-Remote targets load Snowflake. The local target loads one raw DuckDB file under
-the state root, which local dbt attaches (ADR 0029). CI uses fixtures only.
+Remote targets load the client's warehouse. The local target loads one raw
+DuckDB file under the state root, which local dbt attaches (ADR 0029). CI uses
+fixtures only.
 """
 
 import hashlib

@@ -8,6 +8,7 @@ import pytest
 
 from analytics_ingestion.goodday.bigquery import SourceSettings
 from analytics_ingestion.goodday.runtime import settings_from_env
+from tests.client_files import serving
 
 SETTINGS: dict[str, object] = {
     "project": "source-project",
@@ -30,6 +31,7 @@ def environment(root: Path) -> dict[str, str]:
         "ANALYTICS_ENVIRONMENT": "development",
         "ANALYTICS_SOURCE_SECRETS_ROOT": str(root / "secrets"),
         "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
+        **serving(root),
         "SNOWFLAKE_ACCOUNT": "account",
         "SNOWFLAKE_USER": "loader",
         "SNOWFLAKE_ROLE": "loader_role",

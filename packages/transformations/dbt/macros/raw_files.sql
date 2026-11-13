@@ -6,7 +6,7 @@
 -#}
 {% macro attach_raw_files() %}
   {%- set root = env_var('DBT_RAW_ROOT', '') -%}
-  {%- if not execute or target.type != 'duckdb' or not root -%}{{ return('') }}{%- endif -%}
+  {%- if not execute or target.name != 'local' or not root -%}{{ return('') }}{%- endif -%}
   {%- set files = {} -%}
   {%- for source in graph.sources.values() if source.database != target.database -%}
     {%- if not source.meta.get('raw_file') -%}
@@ -47,7 +47,7 @@
 -#}
 {% macro sparse_source(source_name, table_name) %}
   {%- set relation = source(source_name, table_name) -%}
-  {%- if execute and target.type == 'duckdb' and env_var('DBT_RAW_ROOT', '')
+  {%- if execute and target.name == 'local' and env_var('DBT_RAW_ROOT', '')
       and adapter.get_relation(database=relation.database, schema=relation.schema, identifier=relation.identifier) is none -%}
     {%- set declared = graph.sources.values() | selectattr('source_name', 'equalto', source_name) | selectattr('name', 'equalto', table_name) | first -%}
     {%- if not declared.columns -%}

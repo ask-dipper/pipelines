@@ -156,7 +156,7 @@ def test_executed_identifiers_and_independent_namespaces(
         | {
             "DBT_NAMESPACE": name,
             "DUCKDB_PATH": str(database),
-            "DBT_TARGET": "local" if backend == "duckdb" else "snowflake-development",
+            "DBT_TARGET": "local" if backend == "duckdb" else "snowflake",
             "SNOWFLAKE_SCHEMA": name + "_marts",
             "DBT_STATEMENT_TIMEOUT_SECONDS": "60",
             "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",

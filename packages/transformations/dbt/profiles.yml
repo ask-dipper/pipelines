@@ -1,13 +1,36 @@
 analytics:
-  target: "{{ env_var('DBT_TARGET', 'local') }}"
+  # analytics-dbt sets DBT_TARGET from ANALYTICS_ENVIRONMENT and client.yaml's
+  # warehouse; plain dbt has no default target.
+  target: "{{ env_var('DBT_TARGET') }}"
   outputs:
     local:
       type: duckdb
       path: "{{ env_var('DUCKDB_PATH', '/var/lib/analytics/working/warehouse.duckdb') }}"
       schema: main
       threads: 1
-    # dbt renders unused outputs too; Compose requires these values for live targets.
-    snowflake-development: &snowflake
+    # dbt renders unused outputs too, so the warehouse outputs default to empty
+    # values. Development and production differ only in their credentials.
+    # The lake attaches as `lake`, with metadata schema `lake`, as the loaders
+    # attach it. libpq reads the catalog password from PGPASSWORD, which
+    # analytics-dbt sets, so it never appears in the attach string.
+    ducklake:
+      type: duckdb
+      path: ":memory:"
+      database: lake
+      schema: main
+      threads: 1
+      extensions: [ducklake, postgres]
+      attach:
+        - path: >-
+            ducklake:postgres:host={{ env_var('DUCKLAKE_CATALOG_HOST', '') }}
+            port={{ env_var('DUCKLAKE_CATALOG_PORT', '') }}
+            dbname={{ env_var('DUCKLAKE_CATALOG_DATABASE', '') }}
+            user={{ env_var('DUCKLAKE_CATALOG_USER', '') }}
+          alias: lake
+          options:
+            data_path: "{{ env_var('DUCKLAKE_DATA_PATH', '') }}"
+            metadata_schema: lake
+    snowflake:
       type: snowflake
       account: "{{ env_var('SNOWFLAKE_ACCOUNT', '') }}"
       user: "{{ env_var('SNOWFLAKE_USER', '') }}"
@@ -20,4 +43,3 @@ analytics:
       session_parameters:
         TIMEZONE: UTC
         STATEMENT_TIMEOUT_IN_SECONDS: "{{ env_var('DBT_STATEMENT_TIMEOUT_SECONDS', '0') | int }}"
-    production: *snowflake

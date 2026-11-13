@@ -25,6 +25,18 @@ def write_client(
     return path
 
 
+def serving(folder: Path, warehouse: str = "snowflake") -> dict[str, str]:
+    """Select a client.yaml that serves from ``warehouse``, in an environment
+    mapping: remote targets read the warehouse from it. It sits beside, not
+    over, the file ``write_client`` writes."""
+    path = folder / "serving.yaml"
+    _ = path.write_text(
+        "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"
+        f"warehouse: {warehouse}\n"
+    )
+    return {"ANALYTICS_CLIENT_CONFIG": str(path)}
+
+
 def client(
     monkeypatch: pytest.MonkeyPatch,
     folder: Path,

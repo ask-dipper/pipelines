@@ -20,12 +20,11 @@ from pathlib import Path
 
 import dagster as dg
 
-from analytics_transformations.client_dbt import executable
+from analytics_transformations.client_dbt import ENVIRONMENTS, executable
 from analytics_transformations.manifest_values import mapping, read_json, text
 
 JOB_NAME = "dbt_docs"
 SENSOR_NAME = "dbt_docs_release_sensor"
-ENVIRONMENTS = frozenset({"local", "ci", "development", "production"})
 DOCS_DIR = Path("/var/lib/analytics/docs")
 TIMEOUT_SECONDS = 600
 

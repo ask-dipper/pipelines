@@ -14,7 +14,6 @@ class RoutingTests(unittest.TestCase):
         all_lanes = [
             "ingestion",
             "transformations",
-            "metrics",
             "client-config",
             "sample-client",
         ]
@@ -22,25 +21,23 @@ class RoutingTests(unittest.TestCase):
             (["README.md"], ([], False)),
             (["packages/ingestion/tests/test_source.py"], (["ingestion"], False)),
             (
-                ["packages/metrics/tests/config.test.cjs", "README.md"],
-                (["metrics"], False),
-            ),
-            (
                 ["packages/transformations/dbt/models/orders.sql"],
                 (["transformations", "sample-client"], True),
             ),
-            (["packages/metrics/cube.js"], (["metrics", "sample-client"], True)),
             (["packages/ingestion/uv.lock"], (["ingestion"], True)),
             (
                 [
                     "packages/ingestion/tests/test_source.py",
-                    "packages/metrics/tests/config.test.cjs",
+                    "packages/transformations/tests/test_orders.py",
                 ],
-                (["ingestion", "metrics"], False),
+                (["ingestion", "transformations"], False),
             ),
             (
-                ["packages/ingestion/tests/test_source.py", "packages/metrics/cube.js"],
-                (["ingestion", "metrics", "sample-client"], True),
+                [
+                    "packages/ingestion/tests/test_source.py",
+                    "packages/transformations/dbt/models/orders.sql",
+                ],
+                (["ingestion", "transformations", "sample-client"], True),
             ),
             # The transformations tests also check the sample client's project.
             (
@@ -68,7 +65,6 @@ class RoutingTests(unittest.TestCase):
             (["README.md"], "none"),
             (["packages/transformations/README.md"], "none"),
             (["packages/ingestion/src/source.py"], "none"),
-            (["packages/metrics/cube.js"], "none"),
             (["deploy/dagster/workspace.yaml"], "none"),
             (["deploy/compose/compose.yaml"], "none"),
             (["scripts/run_context.py"], "none"),
@@ -124,7 +120,7 @@ class RoutingTests(unittest.TestCase):
             "README.md",
             "REVIEW.md",
             "docs/adrs/example.md",
-            "packages/metrics/README.md",
+            "packages/ingestion/README.md",
             "examples/sample-client/README.md",
             "examples/sample-client/dbt/README.md",
             ".agents/AGENTS.md",
@@ -134,7 +130,7 @@ class RoutingTests(unittest.TestCase):
 
     def test_runtime_and_unknown_paths(self) -> None:
         for path in [
-            "packages/metrics/model/schema.yml",
+            "packages/transformations/dbt/models/schema.yml",
             ".agents/mcp.json",
             ".agents/skills/tool/run.py",
             "docs/tool.py",
@@ -292,7 +288,7 @@ class RoutingTests(unittest.TestCase):
             result = route()
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(
-                'packages=["ingestion", "transformations", "metrics", "client-config", '
+                'packages=["ingestion", "transformations", "client-config", '
                 '"sample-client"]',
                 result.stdout,
             )

@@ -22,58 +22,33 @@ with a reason and next evidence needed; a small spike can answer its question wh
 leaving rollout checks pending. Follow [engineering standards](../../engineering-standards.md)
 and [ADR 0017](../adrs/0017-ingest-data-with-dlt.md).
 
-## Freshness contract and scenario evidence
+## Schedule, runtime and scenario evidence
 
 This section validates the platform around ingestion. Ingestion owns extraction
 windows, cursor/version ordering, completeness, progress and recovery, and emits
 the timing and coverage evidence. Dagster owns scheduling and execution deadlines.
-Transformations/dbt owns freshness expectations and warning/failure checks,
-including contracts on raw sources; Dagster runs checks and acts on their results.
-Consumer-specific serving checks extend that contract. C05 and R05 are platform
-acceptance checks, not source/loader business rules. Keep technical batch completion
-independent of the freshness verdict. Follow the repository-wide
+The toolkit sets no freshness targets; a client adds them later, when a business
+relies on the data. Follow the repository-wide
 [freshness ownership standard](../../engineering-standards.md#freshness-ownership).
 
-Use [maximum data age](../../GLOSSARY.md) consistently: a 30-minute requirement
-means that at any query time, in-scope changes older than 30 minutes are reflected
-in the consumer's dataset. Old unchanged records remain valid. This is an end-to-end
-requirement, including source visibility delay, polling, queueing, extraction,
-loading, transformations, publication, and consumer cache refresh where applicable.
-
-Measure age from the source coverage cutoff established for that publication.
 The newest record timestamp and successful job completion alone do not establish
-coverage. For a dataset combining required inputs, use the oldest applicable
-coverage cutoff; a fresh input cannot hide a stale dependency. Empty successful
-polls may establish newer coverage when the source contract supports that conclusion.
-Unknown coverage must be reported as unknown, rather than assigned a fresh timestamp.
-Document completeness limitations and separately measure accuracy discrepancies.
+coverage. Empty successful polls may establish newer coverage when the source
+contract supports that conclusion. Unknown coverage must be reported as unknown,
+rather than assigned a fresh timestamp. Document completeness limitations and
+separately measure accuracy discrepancies.
 
 For each new pipeline or independently refreshed resource group, document:
 
-- The consumer and relation/API where data must be queryable.
-- How source change times and coverage are established. If an API only exposes
-  availability time, record that measurement limitation without silently weakening
-  the end-to-end promise. State completed-reporting-period deadlines separately.
-- Maximum acceptable age or completion deadline, reporting timezone, polling cadence,
-  normal runtime target, maximum acceptable routine runtime, and reserved headroom.
-- Expected normal/peak volumes, overlap size, dependency/queue delays, and the time
-  allowed to recover a missed run. Explain behavior when the promise cannot be met.
+- How source change times and coverage are established.
+- The default schedule, normal runtime and maximum routine runtime.
+- Expected normal/peak volumes, overlap size, dependency/queue delays, and how a
+  missed run is recovered.
 - How repeated runs will establish consistency: measurement period, run count,
-  median, p95 where the sample supports it, maximum, deadline misses, and backlog.
-  Include failures and retries rather than reporting only successful-run averages.
+  median, p95 where the sample supports it, maximum, and backlog. Include
+  failures and retries rather than reporting only successful-run averages.
 
-Target roughly **30–40% time headroom** as a starting design preference, with the
-actual budget stated explicitly. For a 30-minute refresh cycle, routine processing
-should consistently finish within **15–20 minutes**, leaving 10–15 minutes for
-variation. The example allows more headroom than the baseline preference. Measure
-through the consumer's queryable result, including required transformations and
-publication; raw loading alone does not establish freshness.
-
-A 30-minute polling schedule plus 20-minute processing can leave a change waiting
-nearly 50 minutes. If the promise is a maximum 30-minute source-to-queryable lag,
-polling wait, source visibility, queueing, processing, and publication must fit
-inside that total. Schedule frequency and runtime headroom must satisfy both the
-freshness promise and sustainable throughput without an accumulating backlog.
+Build pipelines to be efficient, so they can run often and cheaply. A routine run
+should finish well inside its schedule interval, without an accumulating backlog.
 
 Run concrete scenarios and record starting state, event/fault, expected result,
 time/request budget, and observed result. At minimum exercise:
@@ -84,7 +59,7 @@ time/request budget, and observed result. At minimum exercise:
 | Normal cycle, including no changes | Meets the routine budget without unnecessary full rereads |
 | Peak expected volume | Meets the stated headroom target or identifies a measured capacity limit |
 | Source changes during reading | Overlap recovers the change under the declared consistency contract |
-| Throttling or slow source | Shared retries remain bounded; freshness impact is visible |
+| Throttling or slow source | Shared retries remain bounded; the run delay is visible |
 | Storage/load/transformation failure | Completed upstream work is reused and recovery cost is measured |
 | Missed cycle or restart | Catch-up has an explicit bound and does not create a growing backlog |
 | Backfill/reconciliation alongside routine work | Historical work cannot silently starve frequent data |
@@ -105,8 +80,8 @@ establish mechanisms, while representative repeated runs establish capacity.
 - [ ] **C04 — Secret handling:** Credentials reach only the required runtime;
   rotation/reload works; values and sensitive payloads stay out of logs, images,
   committed fixtures, and shared artifacts.
-- [ ] **C05 — Freshness budget:** Document the consumer-visible freshness contract,
-  routine runtime budget and headroom, workload assumptions, and recovery deadline.
+- [ ] **C05 — Runtime budget:** Document the default schedule, routine runtime,
+  workload assumptions, and how a missed run is recovered.
 
 ## Extraction and source change
 
@@ -188,11 +163,11 @@ establish mechanisms, while representative repeated runs establish capacity.
   compare identity sets and values as well as counts. Explain known reference limits.
 - [ ] **R02 — Convergence:** Measure initial, overlapping, and reconciled results;
   retain unexplained differences instead of hiding them in net aggregate totals.
-- [ ] **R03 — Freshness vs validity:** Frozen fixtures can pass validity checks;
-  operational checks assess the selected environment's actual freshness expectation.
+- [ ] **R03 — Fixtures vs live runs:** Frozen fixtures can pass validity checks;
+  operational checks run against the selected environment's live data.
 - [ ] **R04 — Publication:** Consumers can distinguish provisional, last-good, and
   failed/incomplete data according to the source's declared publication behavior.
 - [ ] **R05 — Readiness:** Representative-volume, repeated runs establish the intended
-  availability deadline and runtime headroom across the applicable scenarios above.
+  schedule and runtime across the applicable scenarios above.
   Report timing distribution, misses, failures, and backlog; record remaining gaps
   before claiming production readiness.

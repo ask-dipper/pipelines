@@ -6,8 +6,7 @@ Nothing registers unless client.yaml lists ``shopify_customers``; its
 ``schedule`` block adds the refresh, nightly sweep and daily reconcile
 schedules, and its ``collect_tax_id`` and ``approved_metafields`` options
 apply to every load. Both jobs share one exclusive resource, independent of
-orders. Freshness thresholds belong to transformations; this module only
-reports coverage and access evidence.
+orders. This module reports coverage and access evidence.
 """
 
 import os

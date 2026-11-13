@@ -18,7 +18,7 @@ def customer_settings_from_env(env: Mapping[str, str]) -> Settings:
 
     Customers read the store's shopify.json, like orders. They are their own
     kit source: their own state folder, local raw file and dataset, in the same
-    Snowflake database as orders.
+    warehouse database as orders.
     """
     dataset = env.get("SHOPIFY_CUSTOMERS_DATASET", DEFAULT_CUSTOMERS_DATASET)
     if not _IDENTIFIER.fullmatch(dataset):

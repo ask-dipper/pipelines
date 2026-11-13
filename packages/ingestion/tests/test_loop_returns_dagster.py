@@ -206,7 +206,7 @@ def test_trial_settings_isolate_dataset_state_and_date(tmp_path: Path) -> None:
     assert trial.dataset != original.dataset
     assert trial.target.root != original.target.root
     assert end - trial.history_start == timedelta(days=1)
-    assert trial.target.snowflake == original.target.snowflake
+    assert trial.target.warehouse == original.target.warehouse
 
 
 def test_trial_refuses_production_and_future_dates(tmp_path: Path) -> None:

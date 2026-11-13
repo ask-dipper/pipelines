@@ -28,7 +28,7 @@ if ! git show "$release_rev:CHANGELOG.md" 2>/dev/null | grep -Fqx "## $release_v
     exit 1
 fi
 
-release_components="control-plane ingestion transformations metrics"
+release_components="control-plane ingestion transformations"
 release_missing=
 for release_component in $release_components; do
     release_image="analytics-$release_component:$release_version"
@@ -61,14 +61,14 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 git archive "$release_rev" | tar -x -C "$release_tree"
 
-# Webserver and daemon share the control-plane image; cube-api owns metrics.
+# Webserver and daemon share the control-plane image.
 TOOLKIT_VERSION=$release_version TOOLKIT_REVISION=$release_rev docker compose \
     --project-directory "$release_tree/deploy/compose" \
     --project-name "$ANALYTICS_PROJECT-release" \
     --env-file "$release_tree/deploy/compose/.env.local.example" \
     -f "$release_tree/deploy/compose/compose.yaml" \
     -f "$release_tree/deploy/compose/release.yaml" \
-    build webserver ingestion transformations cube-api || exit
+    build webserver ingestion transformations || exit
 
 for release_component in $release_components; do
     release_image="analytics-$release_component:$release_version"

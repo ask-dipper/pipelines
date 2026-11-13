@@ -139,6 +139,8 @@ def check_client(env: Mapping[str, str], work: Path) -> None:
 
     Raises ``CheckFailed`` at the first failed step.
     """
+    # The check builds local DuckDB files, whatever the runtime environment.
+    env = {**env, "ANALYTICS_ENVIRONMENT": "ci"}
     try:
         _ = dbt_env(env)
     except ConfigError as error:
@@ -160,7 +162,6 @@ def check_client(env: Mapping[str, str], work: Path) -> None:
     scratch = {
         **env,
         "DBT_PROJECT_DIR": str(project),
-        "DBT_TARGET": "local",
         "DBT_NAMESPACE": NAMESPACE,
         "DUCKDB_PATH": str(work / "warehouse.duckdb"),
         "DBT_RAW_ROOT": str(work / "raw"),

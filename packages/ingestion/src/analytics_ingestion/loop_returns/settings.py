@@ -1,8 +1,8 @@
 """Explicit runtime configuration, parsed before any API call or write.
 
 The destination is the shared kit target: local loads DuckDB; development and
-production write Snowflake only when every Snowflake value is set. No value
-falls back to a production target.
+production write the client's warehouse only when every value it needs is set.
+No value falls back to a production target.
 """
 
 from __future__ import annotations

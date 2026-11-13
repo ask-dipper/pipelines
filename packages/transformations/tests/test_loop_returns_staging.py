@@ -66,7 +66,7 @@ def test_headers_require_matching_completed_load(tmp_path: Path) -> None:
         env=os.environ
         | write_client(tmp_path, "loop_returns")
         | {
-            "DBT_TARGET": "local",
+            "ANALYTICS_ENVIRONMENT": "ci",
             "DBT_NAMESPACE": "loop",
             "DUCKDB_PATH": str(raw),
             "LOOP_RETURNS_DATASET": "raw_loop",

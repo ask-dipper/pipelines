@@ -1,7 +1,7 @@
 """One manual, serialized Dagster job per kit source.
 
 The job exists only when client.yaml lists the source and its settings file
-(and, remotely, the Snowflake key) is readable. No schedule is registered.
+(and, remotely, the warehouse credential file) is readable. No schedule is registered.
 """
 
 import os

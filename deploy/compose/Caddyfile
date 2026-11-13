@@ -1,7 +1,7 @@
 # Password-protected dbt documentation site. Caddy serves only the
 # static page that the transformations `dbt_docs` job writes to the docs
-# volume, mounted read-only. It proxies nothing: Dagster and Cube stay on
-# loopback. DOCS_SITE_ADDRESS is `http://:8080` locally and in CI, and the
+# volume, mounted read-only. It proxies nothing: Dagster stays on loopback.
+# DOCS_SITE_ADDRESS is `http://:8080` locally and in CI, and the
 # development host's nip.io name remotely, where Caddy obtains a certificate.
 # DOCS_PASSWORD_HASH is a base64-encoded bcrypt hash; an empty value fails
 # to load, so the site never starts without a password.

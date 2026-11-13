@@ -9,6 +9,10 @@ in `packages/ingestion` with a minimal dlt-native pipeline. Section 4 records
 the migration. The [raw field contract](20261009-shopify-raw-ingestion.md),
 including its revision-2 tables, stays in force.
 
+> **Superseded in part.** [ADR 0039](../adrs/0039-focus-the-toolkit-on-source-pipelines.md)
+> removed the toolkit's freshness limits and the raw validation job. The
+> `ingestion_batches` evidence table remains.
+
 ## 1. Target shape
 
 | Concern | Target |
