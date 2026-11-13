@@ -9,7 +9,8 @@ stopped at first:
   tick skips while a load run is queued or running, since the next refresh
   resumes from the cursor anyway. Priority 10.
 * one nightly load run (orders look back; customers and products sweep). It
-  queues rather than skips, since it runs once. Priority -5.
+  queues rather than skips, since it runs once. Priority -5. Inventory has
+  none: its frequent run is already a sweep (``refresh_kind``).
 * reconciliation, for a source with a reconcile job. It also queues.
   Priority -5.
 
@@ -77,7 +78,9 @@ class ScheduleSpec:
     ``<job without _load>_<nightly kind>_schedule`` and
     ``<reconcile job>_schedule``. A ``nightly_window`` of None starts the
     nightly run at the schedule start, which a sweep ignores. A source
-    without a reconcile job has no reconcile schedule."""
+    without a reconcile job, or a nightly cron, has no such schedule. A
+    source whose frequent run is not a refresh names its kind in
+    ``refresh_kind``; the schedule is named after that kind."""
 
     # The source's name in client.yaml.
     source: str
@@ -87,9 +90,10 @@ class ScheduleSpec:
     # The toolkit default; ``Schedule.refresh`` overrides it.
     refresh_cron: str
     nightly_kind: str
-    nightly_cron: str
+    nightly_cron: str | None
     nightly_window: timedelta | None
     reconcile_cron: str | None
+    refresh_kind: str = "refresh"
 
 
 def build_schedules(
@@ -115,7 +119,7 @@ def build_schedules(
         return dg.RunRequest(
             run_key=f"{spec.job}:{kind}:{end.isoformat()}",
             run_config={"ops": {spec.op: {"config": run_config}}},
-            tags=REFRESH_PRIORITY if kind == "refresh" else BACKGROUND_PRIORITY,
+            tags=REFRESH_PRIORITY if kind == spec.refresh_kind else BACKGROUND_PRIORITY,
         )
 
     def refresh(
@@ -126,7 +130,7 @@ def build_schedules(
         ):
             yield dg.SkipReason(f"A dlt {spec.source} run is queued or running")
             return
-        yield load("refresh", None, _tick(context))
+        yield load(spec.refresh_kind, None, _tick(context))
 
     def nightly(context: dg.ScheduleEvaluationContext) -> dg.RunRequest:
         end = _tick(context)
@@ -136,7 +140,7 @@ def build_schedules(
     prefix = spec.job.removesuffix("_load")
     try:
         refresh_schedule = dg.ScheduleDefinition(
-            name=f"{prefix}_refresh_schedule",
+            name=f"{prefix}_{spec.refresh_kind}_schedule",
             job_name=spec.job,
             cron_schedule=schedule.refresh or spec.refresh_cron,
             execution_timezone=time_zone,
@@ -148,17 +152,18 @@ def build_schedules(
             f"Invalid refresh schedule in client.yaml "
             f"sources.{spec.source}.schedule.refresh: {error}"
         ) from None
-    schedules = [
-        refresh_schedule,
-        dg.ScheduleDefinition(
-            name=f"{prefix}_{spec.nightly_kind}_schedule",
-            job_name=spec.job,
-            cron_schedule=spec.nightly_cron,
-            execution_timezone=time_zone,
-            execution_fn=nightly,
-            default_status=dg.DefaultScheduleStatus.STOPPED,
-        ),
-    ]
+    schedules = [refresh_schedule]
+    if spec.nightly_cron is not None:
+        schedules.append(
+            dg.ScheduleDefinition(
+                name=f"{prefix}_{spec.nightly_kind}_schedule",
+                job_name=spec.job,
+                cron_schedule=spec.nightly_cron,
+                execution_timezone=time_zone,
+                execution_fn=nightly,
+                default_status=dg.DefaultScheduleStatus.STOPPED,
+            )
+        )
     reconcile_job, reconcile_cron = spec.reconcile_job, spec.reconcile_cron
     if reconcile_job is not None and reconcile_cron is not None:
 

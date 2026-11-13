@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
-from analytics_ingestion.shopify import customer_model, product_model
+from analytics_ingestion.shopify import customer_model, inventory_model, product_model
 from analytics_ingestion.shopify import model as order_model
 from analytics_ingestion.shopify.pipeline import Column
 from analytics_ingestion.shopify.source import REJECT_COLUMNS, REJECTS_TABLE
@@ -56,6 +56,34 @@ PRODUCT_TABLES: dict[str, Sequence[Column]] = {
     product_model.PRODUCT_SEEN_TABLE: product_model.PRODUCT_SEEN_COLUMNS,
     product_model.COLLECTION_SEEN_TABLE: product_model.COLLECTION_SEEN_COLUMNS,
 }
+INVENTORY_TABLES: dict[str, Sequence[Column]] = {
+    inventory_model.LOCATIONS_TABLE: inventory_model.LOCATION_COLUMNS,
+    inventory_model.ITEMS_TABLE: inventory_model.ITEM_COLUMNS,
+    **{
+        "__".join((inventory_model.ITEMS_TABLE, *path)): columns
+        for path, columns in inventory_model.ITEM_NESTED_TABLES.items()
+    },
+    inventory_model.LEVELS_TABLE: inventory_model.LEVEL_COLUMNS,
+    inventory_model.TRANSFERS_TABLE: inventory_model.TRANSFER_COLUMNS,
+    **{
+        "__".join((inventory_model.TRANSFERS_TABLE, *path)): columns
+        for path, columns in inventory_model.TRANSFER_NESTED_TABLES.items()
+    },
+    inventory_model.SHIPMENTS_TABLE: inventory_model.SHIPMENT_COLUMNS,
+    **{
+        "__".join((inventory_model.SHIPMENTS_TABLE, *path)): columns
+        for path, columns in inventory_model.SHIPMENT_NESTED_TABLES.items()
+    },
+    inventory_model.EVIDENCE_TABLE: inventory_model.EVIDENCE_COLUMNS,
+    **{
+        table: columns
+        for record, (_, seen, rejects) in inventory_model.RECORDS.items()
+        for table, columns in (
+            (inventory_model.seen_table(record), seen),
+            (inventory_model.rejects_table(record), rejects),
+        )
+    },
+}
 DATASETS = [
     pytest.param(
         order_model.DATASET_DESCRIPTION,
@@ -74,6 +102,12 @@ DATASETS = [
         product_model.TABLE_DESCRIPTIONS,
         PRODUCT_TABLES,
         id="products",
+    ),
+    pytest.param(
+        inventory_model.DATASET_DESCRIPTION,
+        inventory_model.TABLE_DESCRIPTIONS,
+        INVENTORY_TABLES,
+        id="inventory",
     ),
 ]
 
