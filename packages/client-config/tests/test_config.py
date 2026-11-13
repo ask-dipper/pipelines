@@ -8,6 +8,7 @@ from analytics_client_config import (
     LoopReturns,
     Schedule,
     ShopifyCustomers,
+    ShopifyInventory,
     ShopifyOrders,
     ShopifyProducts,
     SlackAlerts,
@@ -44,6 +45,8 @@ sources:
       - {namespace: custom, key: birthday}
   shopify_products:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: "0 * * * *"}
+  shopify_inventory:
+    schedule: {start: "2024-01-01T00:00:00+00:00"}
   loop_returns:
     shop_id: gid://shopify/Shop/123
     history_start: 2024-06-01T00:00:00Z
@@ -69,6 +72,7 @@ def test_full_file_parses_every_setting() -> None:
         "impact_radius",
         "loop_returns",
         "shopify_customers",
+        "shopify_inventory",
         "shopify_orders",
         "shopify_products",
     )
@@ -85,6 +89,7 @@ def test_full_file_parses_every_setting() -> None:
     assert config.sources.shopify_products == ShopifyProducts(
         Schedule(START, "0 * * * *")
     )
+    assert config.sources.shopify_inventory == ShopifyInventory(Schedule(START, None))
     assert config.sources.loop_returns == LoopReturns(
         "gid://shopify/Shop/123", datetime(2024, 6, 1, tzinfo=UTC), 0
     )
