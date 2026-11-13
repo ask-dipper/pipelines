@@ -30,11 +30,35 @@ toolkit version and holds its own configuration and custom models
 
 The project has one real client so far.
 
+## Current focus: raw data pipelines
+
+Set by the owner on 2026-11-12. Work now goes into loading raw data: dlt
+extraction and loading, with Dagster assets, schedules and recovery, for as
+much of each source as its API offers.
+
+- **Active now:** the raw-loading part of Phase 6, starting with comprehensive
+  Shopify raw data: every entity the Admin API offers a store, not only orders
+  and customers.
+- **Evidence:** a raw pipeline is proven on local DuckDB with offline fixtures,
+  plus a read against the live source where credentials exist. It does not
+  need to reach a serving warehouse or a mart yet
+  ([delivery policy](docs/delivery-policy.md#current-focus-raw-reliable)).
+- **Paused, not dropped:** the rest of Phase 3 (warehouse credentials in the
+  containers), Phase 4 (server deployment), Phase 5 (Elementary) and Phase 7
+  (reverse ETL). Staging models for newly loaded raw tables also wait. Existing
+  staging models stay and keep passing their checks.
+- **Kept open:** `client.yaml`, the client repository split and the choice of
+  DuckLake or Snowflake stay as built. New raw pipelines use the shared
+  ingestion target and take their switches and schedules from `client.yaml`,
+  so later phases need no rework.
+
+The reporting layer stays out of the toolkit under ADR 0039.
+
 ## Where the repository stands
 
 - Containers, Dagster code locations, dlt loaders and package checks work locally.
-- Connectors exist for Shopify orders and customers, Loop Returns, Impact
-  Radius, GoodDay inventory and Google Sheets. All stay in the toolkit.
+- Connectors exist for Shopify orders, customers and products, Loop Returns,
+  Impact Radius, GoodDay inventory and Google Sheets. All stay in the toolkit.
 - dbt holds only raw sources and staging models. Cube was removed under
   ADR 0039; there is no metrics or dashboard layer.
 - Phase 2 split the toolkit from its clients. Each client repository keeps a
@@ -49,8 +73,9 @@ The project has one real client so far.
 
 ## Phases
 
-Each phase ends with a check that a person can run. Work one phase at a time
-unless a later item is independent and small.
+Each phase ends with a check that a person can run. Phase numbers are stable
+names, not the working order; the current focus above says which phase is
+active.
 
 ### Phase 1: Strip back to the core (done)
 
@@ -89,7 +114,7 @@ models, and no file mentions 1Password.
 **Done when** the sample client builds against a pinned toolkit version and
 passes its checks offline.
 
-### Phase 3: Serve from DuckLake or Snowflake
+### Phase 3: Serve from DuckLake or Snowflake (remaining wiring paused)
 
 - One `warehouse` setting in `client.yaml` drives dlt and dbt. *(done)*
 - DuckLake support in the loaders and the dbt profile, with a Postgres catalog
@@ -104,7 +129,7 @@ passes its checks offline.
 **Done when** the sample client loads and builds on a DuckLake development
 target with a Postgres catalog, and on a Snowflake development target.
 
-### Phase 4: Run the first client on a server
+### Phase 4: Run the first client on a server (paused)
 
 - Compose deployment for one server: Caddy with HTTPS, Postgres (separate
   databases for Dagster and the DuckLake catalog), Dagster, and the lake's
@@ -118,7 +143,7 @@ target with a Postgres catalog, and on a Snowflake development target.
 **Done when** a fresh server goes from nothing to a scheduled Shopify run with
 one documented command, and a restore from backup brings back the lake.
 
-### Phase 5: Data quality with Elementary
+### Phase 5: Data quality with Elementary (paused)
 
 - Add the Elementary dbt package and prove it on DuckDB, DuckLake and Snowflake.
 - Volume checks on every enabled source; schema-change checks on staging.
@@ -130,17 +155,26 @@ one documented command, and a restore from backup brings back the lake.
 **Done when** a deliberately broken source on the client's development target, such
 as an unexpected schema change, raises a Slack alert and shows in the report.
 
-### Phase 6: Grow the source library
+### Phase 6: Grow the source library (active: raw loading)
 
-- Sources, in rough priority: Klaviyo, Meta Ads, Google Ads, GA4, Recharge or
-  Stripe, Amazon Seller, TikTok Ads. Use dlt verified sources where they fit.
-- Each source loads incrementally, recovers from a failed load, and has
-  staging models with keys, types and personal-data classification.
+- First, comprehensive Shopify raw data beyond orders and customers. Products,
+  variants and collections load; inventory is next.
+- Then new sources, in rough priority: Klaviyo, Meta Ads, Google Ads, GA4,
+  Recharge or Stripe, Amazon Seller, TikTok Ads. Use dlt verified sources where
+  they fit.
+- Each source loads incrementally, recovers from a failed load, and describes
+  every raw table and column.
+- Later, when the pause ends: staging models with keys, types and
+  personal-data classification, and a scheduled run for a client.
 
-**Done when** each new source has offline fixtures, staging models, docs and
-tests on both adapters, and is switched on for at least one client.
+**Done for the current focus when** each source has offline fixtures, raw
+table documentation, a Dagster asset with a schedule a client can set, and a
+passing load into local DuckDB.
 
-### Phase 7: Reverse ETL
+**Fully done when** each source also has staging models with tests on both
+adapters, and is switched on for at least one client.
+
+### Phase 7: Reverse ETL (paused)
 
 - dlt custom destinations run as Dagster assets, with dry-run mode and recorded
   API responses for offline tests.

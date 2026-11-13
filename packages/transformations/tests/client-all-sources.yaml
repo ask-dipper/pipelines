@@ -13,3 +13,4 @@ sources:
     history_start: 2024-01-01T00:00:00Z
   shopify_customers:
   shopify_orders:
+  shopify_products:

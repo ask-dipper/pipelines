@@ -5,7 +5,7 @@ orchestration, dbt Core for transformations and Snowflake as the warehouse.
 Single-user development loads and transforms data in local DuckDB files;
 Snowflake remains the shared release target.
 
-The repository includes source connectors (Shopify orders and customers, Loop
+The repository includes source connectors (Shopify orders, customers and products, Loop
 Returns, Impact Radius, GoodDay inventory and Google Sheets), dbt staging
 models, a local Docker Compose stack and independent package checks. It ships
 only the local and CI targets; running it on a shared host needs your own
@@ -13,8 +13,9 @@ deployment.
 
 The platform is becoming a reusable toolkit for small D2C brands, with one VM
 and one DuckLake or Snowflake warehouse per client. The [roadmap](ROADMAP.md)
-describes the phases; some content below still describes the earlier
-single-brand setup until Phase 1 lands.
+describes the phases. The current focus is raw data pipelines: dlt loading
+with Dagster assets and schedules, proven on local DuckDB. Server deployment
+and new staging models are paused, and the toolkit has no reporting layer.
 
 - [Roadmap](ROADMAP.md)
 - [Architecture decisions](docs/adrs/README.md)

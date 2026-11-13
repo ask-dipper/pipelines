@@ -1,4 +1,4 @@
-"""The load cycle both Shopify sources share, exercised through orders.
+"""The load cycle the Shopify sources share, exercised through orders.
 
 The customer tests cover the same cycle through the customer source.
 """

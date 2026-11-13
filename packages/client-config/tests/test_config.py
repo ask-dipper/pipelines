@@ -9,6 +9,7 @@ from analytics_client_config import (
     Schedule,
     ShopifyCustomers,
     ShopifyOrders,
+    ShopifyProducts,
     SlackAlerts,
     load,
     parse,
@@ -42,6 +43,8 @@ sources:
     collect_tax_id: true
     approved_metafields:
       - {namespace: custom, key: birthday}
+  shopify_products:
+    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: "0 * * * *"}
   loop_returns:
     shop_id: gid://shopify/Shop/123
     history_start: 2024-06-01T00:00:00Z
@@ -68,6 +71,7 @@ def test_full_file_parses_every_setting() -> None:
         "loop_returns",
         "shopify_customers",
         "shopify_orders",
+        "shopify_products",
     )
     assert config.enabled("goodday")
     assert not config.enabled("google_sheets")
@@ -80,6 +84,9 @@ def test_full_file_parses_every_setting() -> None:
         Schedule(START, None),
         collect_tax_id=True,
         approved_metafields=frozenset({("custom", "birthday")}),
+    )
+    assert config.sources.shopify_products == ShopifyProducts(
+        Schedule(START, "0 * * * *")
     )
     assert config.sources.loop_returns == LoopReturns(
         "gid://shopify/Shop/123", datetime(2024, 6, 1, tzinfo=UTC), 0

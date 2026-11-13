@@ -12,6 +12,23 @@ This policy owns delivery and acceptance. [Engineering standards](../engineering
 own technical requirements. Use whichever issue tracker your team prefers;
 GitHub Issues works well. "Issue" below means an item in that tracker.
 
+## Current focus: raw reliable
+
+Set by the owner on 2026-11-12; the [roadmap](../ROADMAP.md) names the active
+work. Until the owner lifts it:
+
+- Work targets the **Raw reliable** stage: dlt loading with Dagster assets,
+  schedules and recovery. The Staged, Running and Accepted stages are paused.
+- Raw reliable is shown on local DuckDB with offline fixtures, plus a read
+  against the live source where credentials exist. No serving warehouse or
+  mart is required.
+- A source issue closes at Raw reliable and records the stages it leaves
+  open. Those stages get their own issues when the pause ends.
+- Raw coverage of a source can be comprehensive. Staging and anything built on
+  it still start from the entities common D2C questions use.
+- New pipelines keep using the shared ingestion target and `client.yaml`, so
+  the paused stages need no rework.
+
 ## Plan around sources
 
 - Use one parent issue per source system, such as Klaviyo or Meta Ads. Its
@@ -23,8 +40,9 @@ GitHub Issues works well. "Issue" below means an item in that tracker.
 - Track shared platform work once and link it as a dependency of each affected
   source. Reuse existing issues instead of duplicating them.
 - Name the entities and history each source needs, and refine them as the work
-  shows what is needed. Do not ingest every table by default; start with the
-  entities common D2C questions use.
+  shows what is needed. When an issue asks for comprehensive raw coverage,
+  list every entity the API offers and record a reason for each one left out.
+  Otherwise start with the entities common D2C questions use.
 - Keep fixes and necessary platform work as concrete issues. State the
   reliability problem or risk they address.
 
@@ -70,7 +88,8 @@ results never prove the client's DuckLake or Snowflake warehouse
 source is running only when it runs in a client's own deployment.
 
 A sub-issue can finish when its own acceptance checks pass. The parent remains
-open until all stages are complete. Mark a stage not applicable only with a
+open until all stages are complete, or until Raw reliable while the
+[current focus](#current-focus-raw-reliable) applies. Mark a stage not applicable only with a
 stated reason. Applicable PRs must merge before the associated issue is Done;
 checked but unmerged work remains In Review.
 

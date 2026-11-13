@@ -13,6 +13,9 @@ sources:
   shopify_customers:
     schedule:
       start: "2026-01-01T00:00:00Z"
+  shopify_products:
+    schedule:
+      start: "2026-01-01T00:00:00Z"
   loop_returns:
     shop_id: gid://shopify/Shop/1
     history_start: "2026-01-01T00:00:00Z"

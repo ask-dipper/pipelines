@@ -78,7 +78,6 @@ from analytics_ingestion.shopify.errors import (
     QueryRejected,
     SourceError,
 )
-from analytics_ingestion.shopify.extract import next_cursor
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_list,
@@ -110,13 +109,13 @@ from analytics_ingestion.shopify.pipeline import (
     ensure_child_tables,
     pipeline,
 )
-from analytics_ingestion.shopify.queries import API_VERSION, format_instant
+from analytics_ingestion.shopify.queries import API_VERSION
 from analytics_ingestion.shopify.settings import Settings
+from analytics_ingestion.shopify.windows import MAX_WINDOW_NODES, WindowRoots, follow
 
 EXTRACTION_REVISION = 1
 REQUIRED_SCOPES = frozenset({"read_customers"})
-# Shopify cannot page past about 25,000 nodes of one connection.
-MAX_WINDOW_CUSTOMERS = 25_000
+MAX_WINDOW_CUSTOMERS = MAX_WINDOW_NODES
 READER_LIMITS = ExecutionLimits(
     max_requests=200_000, max_source_bytes=2 * 1024**3, max_active_seconds=4 * 3600
 )
@@ -169,7 +168,6 @@ class Observed:
     customers: int = 0
     pages: int = 0
     moved: int = 0
-    outside_window: int = 0
     inventory: Inventory = field(default_factory=dict)
 
 
@@ -192,10 +190,6 @@ def probe_groups(client: ShopifyClient, collect_tax_id: bool) -> dict[str, str]:
     return status
 
 
-def _updated(node: JsonObject) -> datetime:
-    return parse_instant(required_str(node, "updatedAt"), "updatedAt")
-
-
 class CustomerReader:
     """Reads customers page by page with complete children. One per client.
     A window read stores its metafield inventory in ``inventory``; a read by
@@ -212,86 +206,24 @@ class CustomerReader:
     ) -> None:
         self.approved_metafields = approved_metafields
         self.inventory = inventory
-        self.window_cap = window_cap
+        self.roots = WindowRoots(
+            client, "customers", customers_page_query(groups), window_cap
+        )
         self.client = client
         self.shop_id = shop_id
         self.groups = groups
         self.observed = Observed()
 
     def read(self, window: Window) -> Iterator[Page]:
-        """Customers updated in the window (a ``start`` of None means all time).
-
-        Shopify stops a connection near 25,000 nodes, sometimes without an
-        error. Each read is therefore capped at ``window_cap`` roots sorted by
-        ``updated_at``. A capped read keeps only the roots strictly before the
-        second of its last root, and the next read starts at that second, so
-        every customer is read once and no read relies on a truncated cursor.
-        If one second holds a whole cap of customers the window cannot be
-        split and the run fails."""
-        start, end = window.start, window.end
-
-        def accept(node: JsonObject) -> bool:
-            updated = _updated(node)
-            return (window.start is None or window.start <= updated) and updated < end
-
-        while True:
-            roots, capped = self._fetch(start, end)
-            floor = None
-            if capped:
-                floor = _updated(roots[-1]).replace(microsecond=0)
-                roots = [r for r in roots if _updated(r) < floor]
-                if not roots:
-                    raise SourceError(
-                        f"At least {self.window_cap} customers share one updated_at "
-                        "second; the window cannot be split"
-                    )
-            kept: list[JsonObject] = []
-            for node in roots:
-                if accept(node):
-                    kept.append(node)
-                else:
-                    self.observed.outside_window += 1
+        """Customers updated in the window (a ``start`` of None means all
+        time), in reads that stay under Shopify's connection cap."""
+        for kept in self.roots.read(window):
             for offset in range(0, len(kept), CUSTOMER_PAGE_SIZE):
                 yield self._complete(
                     kept[offset : offset + CUSTOMER_PAGE_SIZE], datetime.now(UTC)
                 )
-            if floor is None:
-                break
-            start = floor
         if self.inventory is not None:
             self.inventory.update(self.observed.inventory)
-
-    def _fetch(
-        self, start: datetime | None, end: datetime
-    ) -> tuple[list[JsonObject], bool]:
-        """Root nodes of one window in ascending ``updated_at`` order. The flag
-        is true when the cap was reached, so the window may hold more."""
-        search = f'updated_at:<"{format_instant(end)}"'
-        if start is not None:
-            search = f'updated_at:>="{format_instant(start)}" {search}'
-        cursors: set[str] = set()
-        cursor: str | None = None
-        roots: list[JsonObject] = []
-        previous: datetime | None = None
-        while True:
-            data = self.client.query(
-                customers_page_query(self.groups),
-                {"search": search, "after": cursor},
-                path="customers_page",
-            )
-            page = as_object(data.get("customers"), "customers")
-            self.observed.pages += 1
-            for node in objects(page.get("nodes"), "customers"):
-                updated = _updated(node)
-                if previous is not None and updated < previous:
-                    raise SourceError("Customers page is not sorted by updated_at")
-                previous = updated
-                roots.append(node)
-            if len(roots) >= self.window_cap:
-                return roots, True
-            cursor = next_cursor(page, cursors, "customers")
-            if cursor is None:
-                return roots, False
 
     def read_ids(self, ids: Sequence[str]) -> Iterator[Page]:
         """Current versions of these customers; a deleted customer is absent."""
@@ -314,9 +246,9 @@ class CustomerReader:
         observed = self.observed
         return Tally(
             records=observed.customers,
-            pages=observed.pages,
+            pages=observed.pages + self.roots.pages,
             moved=observed.moved,
-            outside_window=observed.outside_window,
+            outside_window=self.roots.outside_window,
             rejects=observed.rejects,
         )
 
@@ -396,23 +328,9 @@ class CustomerReader:
         self, parent_id: str, name: str, root: JsonObject, document: str
     ) -> list[JsonObject] | None:
         """Every node of one connection, or None if the customer vanished."""
-        page = as_object(root.get(name), name)
-        nodes = objects(page.get("nodes"), name)
-        cursors: set[str] = set()
-        while (cursor := next_cursor(page, cursors, name)) is not None:
-            data = self.client.query(
-                document,
-                {"id": parent_id, "after": cursor},
-                path=f"customer_page:{name}",
-            )
-            if data.get("node") is None:
-                return None
-            parent = as_object(data.get("node"), "customer page")
-            if parent.get("id") != parent_id:
-                raise SourceError("Customer page returned another identity")
-            page = as_object(parent.get(name), name)
-            nodes.extend(objects(page.get("nodes"), name))
-        return nodes
+        return follow(
+            self.client, parent_id, name, root, document, f"customer_page:{name}"
+        )
 
     def _contacts(
         self, root: JsonObject
