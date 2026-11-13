@@ -32,8 +32,8 @@ select the new fields on every page. Parser and raw-schema compatibility tests
 cover the additive fields and missing selections.
 
 Revision 4 does not re-extract history by itself. After deployment,
-use the existing Dagster re-extraction job for the agreed reporting creation
-windows. Estimate runtime and warehouse cost before that operation. Do not
+backfill the weekly history job over the agreed reporting creation
+weeks. Estimate runtime and warehouse cost before that operation. Do not
 infer coverage from the most recent extraction timestamp alone. Transformations
 handle both absent physical columns before the first revision-4 load and null
 values in older rows.
@@ -155,7 +155,7 @@ duplicate identities fail extraction. Each merged order replaces its complete
 selected child sets.
 
 Deploying this code does not enrich unchanged history. Follow the
-[re-extraction procedure](../../packages/ingestion/README.md#recovery)
+[history load procedure](../../packages/ingestion/README.md#history-loads)
 after release, beginning with a bounded development run. Revenue rules, fee
 classification, failed-payment reversal classification and financial component
 reconciliation remain transformation work; ingestion preserves their evidence.

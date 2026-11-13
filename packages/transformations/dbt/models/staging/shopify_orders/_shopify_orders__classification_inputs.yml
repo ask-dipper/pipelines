@@ -50,7 +50,8 @@ models:
     data_type: varchar
     description: Tag with surrounding whitespace removed and lowercased, for classification rules.
 - name: stg_shopify_orders__order_discount_codes
-  description: Discount codes applied to Shopify orders, one row per source code. Rows exist only
+  description: Discount codes applied to Shopify orders, one row per order and source code; a code
+    Shopify lists twice on one order is kept once. Rows exist only
     for observations at extraction revision 2 or later; an order at those revisions without rows
     has no discount codes.
   config:
@@ -100,3 +101,20 @@ models:
     data_type: varchar
     description: Discount code with surrounding whitespace removed and lowercased, for classification
       rules.
+unit_tests:
+- name: order_discount_codes_drop_repeated_codes
+  description: 'Shopify can list one code twice on an order (order 2016857 lists BF50 twice), which
+    stays one row per order and code.'
+  model: stg_shopify_orders__order_discount_codes
+  given:
+  - input: source('shopify_orders', 'orders__discount_codes')
+    rows:
+    - {shop_id: s, order_id: o1, code: BF50}
+    - {shop_id: s, order_id: o1, code: BF50}
+    - {shop_id: s, order_id: o1, code: bf50}
+    - {shop_id: s, order_id: o2, code: BF50}
+  expect:
+    rows:
+    - {shop_id: s, order_id: o1, discount_code: BF50, normalized_discount_code: bf50}
+    - {shop_id: s, order_id: o1, discount_code: bf50, normalized_discount_code: bf50}
+    - {shop_id: s, order_id: o2, discount_code: BF50, normalized_discount_code: bf50}

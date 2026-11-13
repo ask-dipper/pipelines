@@ -36,6 +36,7 @@ sources:
       start: "2026-10-14T15:00:00Z"  # the first refresh's start
       refresh: "*/5 * * * *"         # optional; the toolkit default otherwise
     refresh_workers: 4
+    history_start: "2023-03-01T00:00:00Z"  # optional; turns on weekly history loads
   shopify_customers:
     schedule:
       start: "2026-10-14T15:00:00Z"
@@ -107,13 +108,13 @@ defines the tables and columns.
 | --- | --- |
 | `queries`, `client` | Pinned 2026-10 queries; GraphQL client with a request/time/byte budget |
 | `model` | Source rows to raw tables with exact decimals and ancestor IDs |
-| `source` | The orders reader: paged reads in parallel slices, follow-up completion and rejects |
+| `source` | The orders reader: paged reads of count-balanced pieces in parallel, follow-up completion and rejects |
 | `pipeline` | Column hints, write settings and the dlt pipeline shared with the customer source |
 | `load_cycle` | What both sources share: the Shopify connection, run report and dlt resources, and the run steps (reject re-reads, the window load, evidence and reject closure) written through `kit.writes` |
 | `dagster` | Run bounds, the `open_rejects` check and the three schedules both sources share |
 | `reconcile` | Monthly count comparison and confirmed-deletion marks |
 | `extract` | Shop identity, order counts and cursor paging shared by the two above |
-| `defs/shopify_orders.py` | Dagster assets, two jobs and three schedules (all stopped by default) |
+| `defs/shopify_orders.py` | Dagster assets, three jobs and three schedules (all stopped by default) |
 
 Each raw dataset, table and column declaration in `model`, `customer_model`
 and `source` (including rejects and evidence tables) carries a description.
@@ -131,6 +132,7 @@ Configuration is explicit; nothing falls back to production.
 | `schedule.start` | The first refresh's start (instant with offset, whole seconds). Later refreshes resume from the dlt cursor. No `schedule` block means no schedules |
 | `schedule.refresh` | Refresh cron (default `*/5 * * * *`). Dagster must accept it, or the code location stops loading |
 | `refresh_workers` | Concurrent readers per scheduled run (default 4, at least 1). Four keep a refresh inside its tick at about four times the 2026-08-18 peak hour |
+| `history_start` | Optional instant with offset. Adds the [weekly history job](#history-loads), starting with the week that holds it. Without it the job does not register |
 | `ANALYTICS_ENVIRONMENT` | `local` loads DuckDB under the state root; `development`/`production` load the warehouse `client.yaml` names; `ci` is refused |
 | `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` | `shop_domain` (`<shop>.myshopify.com`) and `access_token`. Shopify customers read the same file |
 | `ANALYTICS_INGESTION_STATE_ROOT` | Durable state root shared by every source (default `/var/lib/analytics/ingestion`) |
@@ -164,8 +166,8 @@ for query provenance and the required separate re-extraction operation.
 follow-up reads, parses it with the field contract and loads it with dlt `merge`
 on `(shop_id, order_id)`. Refresh runs keep a dlt `updated_at` cursor with a
 two-minute lag; lookback reads an explicit `[start, end)` window by
-`updated_at`, and re-extraction reads one by `created_at`, so choose
-re-extraction windows from order creation times, not from `updated_at`. An order that fails the field contract is written to
+`updated_at`, and a [history load](#history-loads) reads one week by
+`created_at`. An order that fails the field contract is written to
 `shopify_order_rejects` and the rest of the run loads; any other incomplete
 order fails the run before anything is written. A reject stays open until a
 version at least as new loads, or until [count reconciliation](#count-reconciliation)
@@ -191,16 +193,18 @@ the same way for both. `tests/test_shopify_raw_output.py` compares what both
 sources write with a committed snapshot. Orders hold contact email, phone and addresses; the shared
 [write policy](#write-policy) removes the job files of each loaded package.
 
-Launch a window by hand with the `shopify_orders_dlt_load` job:
+The `shopify_orders_dlt_load` job keeps raw orders current; the schedules
+below run it. To re-read the orders updated in a window by hand, for example
+after an outage, launch it with a `lookback` run:
 
 ```yaml
 ops:
   raw__shopify__shopify_orders_raw:
     config:
-      kind: reextract        # refresh | lookback | reextract
+      kind: lookback         # refresh | lookback
       start: "2026-08-18T16:19:00+00:00"
       end: "2026-08-18T16:29:00+00:00"
-      workers: 4             # concurrent time slices
+      workers: 4             # concurrent readers
 ```
 
 The `raw/shopify/shopify_orders_raw` materialization reports orders, rejects,
@@ -222,8 +226,13 @@ client's `reporting_time_zone`, the same calendar dbt uses for order dates.
 | `shopify_orders_dlt_lookback_schedule` | 00:15 reporting time zone | `lookback` over the last 26 hours, cursor untouched, for orders Shopify indexed after the two-minute lag. Priority -5 |
 | `shopify_orders_reconcile_counts_schedule` | Sunday 07:00 reporting time zone | Count reconciliation, below. Priority -5 |
 
-Each scheduled run splits its window into `refresh_workers` time slices
-read concurrently. Readers hand each page to dlt as they read it, so a run's
+Each scheduled run reads its window with `refresh_workers` concurrent
+readers. A window holding at most 2,000 orders per reader is split into one
+even time slice per reader. A larger one is halved by time, using Shopify's
+order counts, until no piece holds more than a sixteenth of the window's
+orders at eight readers (`1 / (2 × workers)`) or 2,000, and each reader takes
+the next piece until none remain. A sale day therefore cannot leave one
+reader most of a run; the counts add one request to a small window. Readers hand each page to dlt as they read it, so a run's
 memory does not grow with its window; when an order is read twice, the merge
 keeps the newest `updated_at`. A failure anywhere discards the run's extract
 and its cursor. Each reader may read up to 1 GiB of source data in one hour of
@@ -246,13 +255,40 @@ order's older rejects. Reconciliation reads only orders raw holds, so the
 reject of an order that never loaded stays open after Shopify deletes it.
 More than 500 candidates marks nothing
 and fails the run, since that suggests lost access rather than deletions.
-Shopify's count minus the raw orders it still returns is the gap a `reextract`
-must fill. The `counts_match` check fails while any gap or unconfirmed absence
+Shopify's count minus the raw orders it still returns is the gap a
+[history load](#history-loads) must fill. The `counts_match` check fails while any gap or unconfirmed absence
 remains. A deletion and a gap in the same month cancel in the counts, so
 neither is found until one of them changes. It takes no run config, so it can
 also be launched by hand. It refuses to start while the orders pipeline has a
 pending package, or a loaded package with failed jobs, because dlt would load
 that package in place of the new marks. The next load run finishes the package.
+
+### History loads
+
+With `history_start` set, the `shopify_orders_history` job reloads the orders
+created in one week, Monday to Monday in the reporting time zone. It has one
+Dagster partition per finished week, from the week that holds
+`history_start`; the refresh covers the current week. To load or reload
+history, open the job in Dagster, choose **Materialize** or **Launch
+backfill**, and pick a first and last week. Each week runs on its own, one at
+a time, with eight readers, and the partition grid shows which weeks have
+loaded. Rerun failed weeks from the backfill page. A range that starts or ends
+mid-week loads those whole weeks: a week's orders load together or not at
+all, so the grid never marks a week loaded that is not.
+
+A history load never moves the refresh cursor. It rewrites the week's orders
+by key, so reloading a week replaces its rows and never duplicates them. Use
+it for a new brand's history, after a change to the query or parsing that
+affects existing rows ([ADR 0021](../../docs/adrs/0021-run-data-changes-as-orchestrated-pipeline-work.md)),
+and for gaps found by [count reconciliation](#count-reconciliation). For a new
+brand, set `history_start` to the first order's week and `schedule.start` to
+the start of the current week, so the two meet without a gap.
+
+Weeks follow the calendar, not order volume, so the busiest week sets the
+size. On 2026-11-13 the client's busiest week, 125,336 orders with 105,383 of them
+on one sale day, loaded in 24 minutes at eight readers; its neighbours, 31,686
+and 102,575 orders, took 6 and 18 minutes. Each reader may run an hour, so a
+week of about twice that volume still fits.
 
 ### Recovery
 

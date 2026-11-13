@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import dataclasses
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 import duckdb
 import pytest
 
+from analytics_ingestion.shopify import source
 from analytics_ingestion.shopify.client import Budget, ExecutionLimits, ShopifyClient
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.jsonvalue import JsonObject, objects
@@ -17,13 +18,16 @@ from analytics_ingestion.shopify.model import NESTED_TABLES
 from analytics_ingestion.shopify.queries import PAGE_SIZE
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.source import (
+    PIECE_ORDERS,
     READER_LIMITS,
     REJECTS_TABLE,
     OrdersRun,
     PageReader,
     RunReport,
+    balanced,
     build_pipeline,
     load_orders,
+    slices,
 )
 from tests.shopify_fakes import (
     SHOP,
@@ -301,6 +305,67 @@ def test_concurrent_slices_load_the_same_rows(tmp_path: Path) -> None:
     run(one, shop(), workers=1)
     report = run(many, shop(), workers=4)
     assert report.orders == 39
+    sql = "select order_id, updated_at from {s}.orders order by 1"
+    assert rows(one, sql) == rows(many, sql)
+
+
+def counter(instants: list[datetime], calls: list[int] | None = None) -> source.Counter:
+    def count(start: datetime, end: datetime) -> tuple[int, bool]:
+        if calls is not None:
+            calls.append(1)
+        return sum(start <= instant < end for instant in instants), True
+
+    return count
+
+
+def test_one_reader_never_counts() -> None:
+    calls: list[int] = []
+    assert balanced(counter([], calls), START, END, 1) == [(START, END)]
+    assert not calls
+
+
+def test_a_small_window_keeps_one_even_slice_per_reader() -> None:
+    calls: list[int] = []
+    orders = [START] * (4 * PIECE_ORDERS)
+    assert balanced(counter(orders, calls), START, END, 4) == slices(START, END, 4)
+    assert len(calls) == 1
+
+
+def test_a_dense_burst_is_split_so_no_piece_holds_too_many_orders() -> None:
+    # A sale: 30,000 orders in ten minutes of a week, 700 spread elsewhere.
+    week = START + timedelta(days=7)
+    sale = START + timedelta(days=6)
+    orders = [sale + timedelta(seconds=i % 600) for i in range(30_000)]
+    orders += [START + timedelta(minutes=14 * i) for i in range(700)]
+    pieces = balanced(counter(orders), START, week, 8)
+    assert pieces[0][0] == START and pieces[-1][1] == week
+    assert all(a[1] == b[0] for a, b in zip(pieces, pieces[1:], strict=False))
+    target = max(len(orders) // 16, PIECE_ORDERS)
+    held = [sum(a <= o < b for o in orders) for a, b in pieces]
+    assert max(held) <= target
+    assert sum(held) == len(orders)
+
+
+def test_balanced_pieces_load_the_same_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(source, "PIECE_ORDERS", 2)
+
+    def shop() -> FakeShop:
+        fake = FakeShop()
+        # Most orders in one minute, so even slices would leave one reader
+        # nearly all of them.
+        for number in range(1, 40):
+            fake.add(order(number, updated=minute(50 + number % 3)), [line(number)])
+        fake.add(order(40, updated=minute(5)), [line(40)])
+        return fake
+
+    one, many = tmp_path / "one", tmp_path / "many"
+    run(one, shop(), workers=1)
+    dense = shop()
+    report = run(many, dense, workers=4)
+    assert report.orders == 40
+    assert dense.calls.count("count") > 1
     sql = "select order_id, updated_at from {s}.orders order by 1"
     assert rows(one, sql) == rows(many, sql)
 
