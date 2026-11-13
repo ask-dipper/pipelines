@@ -5,7 +5,7 @@ orchestration, dbt Core for transformations and Snowflake as the warehouse.
 Single-user development loads and transforms data in local DuckDB files;
 Snowflake remains the shared release target.
 
-The repository includes source connectors (Shopify orders and customers, Loop
+The repository includes source connectors (Shopify orders, customers and products, Loop
 Returns, Impact Radius, GoodDay inventory and Google Sheets), dbt staging
 models, a local Docker Compose stack and independent package checks. It ships
 only the local and CI targets; running it on a shared host needs your own

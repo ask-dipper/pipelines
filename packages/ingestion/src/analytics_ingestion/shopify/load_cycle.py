@@ -1,6 +1,6 @@
 """The load cycle every Shopify source runs (ADR 0024).
 
-Orders and customers load the same way. Each source supplies a ``Reader``, its
+Orders, customers and products load the same way. Each source supplies a ``Reader``, its
 table declarations (``RawTables``) and its evidence rows; this module builds
 the dlt resources, owns the Shopify connection and the shared run report, and
 runs the steps in order:
@@ -24,6 +24,11 @@ A source maps each of its run types onto one read mode:
 
 A reject stays open until a version at least as new loads, or until
 reconciliation confirms the record deleted at source after the reject.
+
+A source keeps either the current version of each record, or every version it
+reads (``RawTables.keep_versions``). With versions kept the record key includes
+``updated_at``: a version read again replaces itself and its children, and a
+new version adds rows beside the older ones.
 
 ``kit.writes`` owns the pending-package, loader-setting and payload-file rules.
 """
@@ -138,21 +143,28 @@ class Reader(Protocol):
 @dataclass(frozen=True)
 class RejectLedger:
     """Where a source records rejects and what closes one. ``key`` names the
-    record identity in all three tables."""
+    record identity in all three tables. A newer loaded version closes a
+    reject. So does a confirmed deletion, for a source with a status table, or
+    a later complete full sweep of ``entity``, for one with ``sweeps``: that
+    sweep read every record, so a record it did not load no longer exists."""
 
     table: str
     records: str
     key: str
-    status_table: str
-    deleted_status: str
-    checked_at: str
+    status_table: str | None = None
+    deleted_status: str = ""
+    checked_at: str = ""
+    # The evidence table of the source's sweeps, and the entity swept.
+    sweeps: str | None = None
+    entity: str = ""
 
 
 @dataclass(frozen=True)
 class RawTables:
     """A source's raw tables. The record table is ``rejects.records``, merged on
-    (shop_id, ``rejects.key``); ``null_columns`` are declared metadata
-    columns the source never fills."""
+    (shop_id, ``rejects.key``), and on ``updated_at`` too when
+    ``keep_versions`` is set; ``null_columns`` are declared metadata columns
+    the source never fills."""
 
     rejects: RejectLedger
     columns: Sequence[Column]
@@ -161,6 +173,7 @@ class RawTables:
     query_version: str
     extraction_revision: int
     null_columns: Sequence[str] = ()
+    keep_versions: bool = False
 
 
 @dataclass
@@ -286,13 +299,22 @@ def run_load_cycle(
             known = open_rejects(pipeline, shop_id, ledger)
         window = _resource(run, tables, shop_id, reader(), _versions(known), report)
         report.load_ids += writes.run(window).loads_ids
+    _count_open_rejects(pipeline, shop_id, ledger, report)
+    if report.observed_started_at is not None:
+        _ = writes.run(list(evidence()))
+        if ledger.sweeps is not None:
+            # The evidence just loaded may close rejects.
+            _count_open_rejects(pipeline, shop_id, ledger, report)
+
+
+def _count_open_rejects(
+    pipeline: Pipeline, shop_id: str, ledger: RejectLedger, report: CycleReport
+) -> None:
     still_open = open_rejects(pipeline, shop_id, ledger)
     report.open_rejects = len(still_open)
     report.oldest_open_reject = min(
         (first for _, first in still_open.values()), default=None
     )
-    if report.observed_started_at is not None:
-        _ = writes.run(list(evidence()))
 
 
 def _versions(known: Mapping[str, tuple[datetime, datetime]]) -> Recorded:
@@ -324,14 +346,15 @@ def _resource(
     report: CycleReport,
     ids: Sequence[str] = (),
 ) -> DltResource:
-    """Merge resource on (shop_id, key); rejects go to an append table.
+    """Merge resource on (shop_id, key), or on (shop_id, key, updated_at) when
+    the source keeps versions; rejects go to an append table.
 
     Without ``ids`` it reads the run's window and fills ``report``. With
     ``ids`` it re-reads those records without a cursor, so dlt keeps rows older
     than the refresh cursor, and only counts rejects. A record read twice keeps
-    its newest ``updated_at`` through dlt's dedup. ``recorded`` maps open
-    rejects to their newest rejected version, so a record that fails again at
-    that version is not appended twice."""
+    its newest ``updated_at`` through dlt's dedup, unless versions are kept.
+    ``recorded`` maps open rejects to their newest rejected version, so a
+    record that fails again at that version is not appended twice."""
     ledger = tables.rejects
     nulls: Mapping[str, None] = dict.fromkeys(tables.null_columns, None)
     cursor = None if ids else _cursor(run)
@@ -397,7 +420,11 @@ def _resource(
             )
 
     columns = column_hints(tables.columns)
-    columns["updated_at"]["dedup_sort"] = "desc"
+    key: tuple[str, ...] = ("shop_id", ledger.key)
+    if tables.keep_versions:
+        key = (*key, "updated_at")
+    else:
+        columns["updated_at"]["dedup_sort"] = "desc"
     nested: dict[TTableNames, TResourceNestedHints] = {
         path: {"columns": column_hints(declared)}
         for path, declared in tables.nested.items()
@@ -406,7 +433,7 @@ def _resource(
         rows,
         name=ledger.records,
         write_disposition=MERGE,
-        primary_key=("shop_id", ledger.key),
+        primary_key=key,
         columns=columns,
         nested_hints=nested,
         schema_contract=SCHEMA_CONTRACT,
@@ -429,25 +456,43 @@ def open_rejects(
     pipeline: Pipeline, shop_id: str, ledger: RejectLedger
 ) -> dict[str, tuple[datetime, datetime]]:
     """Record ID to (newest rejected version, first rejected_at) for rejects
-    that no loaded version supersedes and that no later confirmed deletion
-    closes. Empty before the first rejects are written."""
+    that no loaded version supersedes and that no later confirmed deletion or
+    complete sweep closes. Empty before the first rejects are written."""
     with pipeline.sql_client() as client:
+
+        def exists(table: str) -> bool:
+            try:
+                client.execute_sql(f"select 1 from {table} where 1 = 0")
+            except DestinationUndefinedEntity:
+                return False
+            return True
+
         rejects = client.make_qualified_table_name(ledger.table)
         records = client.make_qualified_table_name(ledger.records)
-        status = client.make_qualified_table_name(ledger.status_table)
         key = ledger.key
-        # The status table appears with the first reconciliation. Keep the
-        # resolution in SQL so deletion history is not read into memory.
-        try:
-            client.execute_sql(f"select {key} from {status} where 1 = 0")
-        except DestinationUndefinedEntity:
-            resolved = ""
-        else:
-            resolved = f"""and not exists (
-                select 1 from {status} s where s.shop_id = r.shop_id
-                and s.{key} = r.{key} and s.status = %s
-                and s.{ledger.checked_at} >= r.rejected_at)"""
-        arguments = (shop_id, ledger.deleted_status) if resolved else (shop_id,)
+        resolved = ""
+        closing = ""
+        # The status or evidence table appears with the first reconciliation
+        # or load. Keep the resolution in SQL so its history is not read into
+        # memory.
+        if ledger.status_table is not None:
+            status = client.make_qualified_table_name(ledger.status_table)
+            if exists(status):
+                closing = ledger.deleted_status
+                resolved = f"""and not exists (
+                    select 1 from {status} s where s.shop_id = r.shop_id
+                    and s.{key} = r.{key} and s.status = %s
+                    and s.{ledger.checked_at} >= r.rejected_at)"""
+        elif ledger.sweeps is not None:
+            sweeps = client.make_qualified_table_name(ledger.sweeps)
+            if exists(sweeps):
+                closing = ledger.entity
+                resolved = f"""and not exists (
+                    select 1 from {sweeps} s where s.shop_id = r.shop_id
+                    and s.entity = %s and s.is_full_sweep
+                    and s.completeness = 'complete'
+                    and s.observed_started_at >= r.rejected_at)"""
+        arguments = (shop_id, closing) if resolved else (shop_id,)
         try:
             rows: Sequence[Sequence[object]] | None = client.execute_sql(
                 f"""select r.{key}, max(r.updated_at), min(r.rejected_at)

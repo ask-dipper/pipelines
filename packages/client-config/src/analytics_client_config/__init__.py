@@ -61,6 +61,11 @@ class ShopifyCustomers:
 
 
 @dataclass(frozen=True)
+class ShopifyProducts:
+    schedule: Schedule | None
+
+
+@dataclass(frozen=True)
 class LoopReturns:
     shop_id: str
     history_start: datetime
@@ -73,6 +78,7 @@ class Sources:
 
     shopify_orders: ShopifyOrders | None
     shopify_customers: ShopifyCustomers | None
+    shopify_products: ShopifyProducts | None
     loop_returns: LoopReturns | None
     goodday: bool
     google_sheets: bool
@@ -88,6 +94,7 @@ class Sources:
             "loop_returns": self.loop_returns,
             "shopify_customers": self.shopify_customers,
             "shopify_orders": self.shopify_orders,
+            "shopify_products": self.shopify_products,
         }
         return tuple(
             name for name, value in values.items() if value not in (None, False)
@@ -127,6 +134,7 @@ SOURCE_NAMES = (
     "loop_returns",
     "shopify_customers",
     "shopify_orders",
+    "shopify_products",
 )
 
 
@@ -260,6 +268,10 @@ def _sources(reader: _Reader) -> Sources:
             source.boolean("collect_tax_id", False),
             _metafields(source),
         )
+    products = None
+    if (source := options("shopify_products")) is not None:
+        source.only("schedule")
+        products = ShopifyProducts(_schedule(source))
     loop = None
     if (source := options("loop_returns")) is not None:
         source.only("shop_id", "history_start", "max_removed_rows")
@@ -276,6 +288,7 @@ def _sources(reader: _Reader) -> Sources:
     return Sources(
         orders,
         customers,
+        products,
         loop,
         goodday=kit["goodday"],
         google_sheets=kit["google_sheets"],
@@ -353,6 +366,7 @@ __all__ = [
     "Schedule",
     "ShopifyCustomers",
     "ShopifyOrders",
+    "ShopifyProducts",
     "SlackAlerts",
     "Sources",
     "Warehouse",

@@ -16,7 +16,7 @@ First toolkit version: the toolkit and its clients are separate.
 - A client's Cube models sit in their own folder beside the toolkit's.
 - Client images build on the pinned toolkit images.
 - Every source reads its credentials and settings from one folder of JSON
-  files, one per system: `shopify.json` (orders and customers),
+  files, one per system: `shopify.json` (orders, customers and products),
   `loop_returns.json`, `goodday.json`, `google_sheets.json` and
   `impact_radius.json`.
 

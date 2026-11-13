@@ -42,6 +42,9 @@ sources:
     collect_tax_id: false
     approved_metafields:
       - {namespace: custom, key: loyalty_tier}
+  shopify_products:
+    schedule:
+      start: "2026-10-14T15:00:00Z"
   loop_returns:
     shop_id: gid://shopify/Shop/1
     history_start: "2024-06-01T00:00:00Z"
@@ -82,7 +85,7 @@ differ by environment or hold secrets:
 | `ANALYTICS_INGESTION_STATE_ROOT` | Durable state root shared by every source (default `/var/lib/analytics/ingestion`) |
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | Folder of settings files, one per system, such as `shopify.json` (default `/run/secrets/sources`) |
 | `SLACK_WEBHOOK_PATH` | File holding the Slack incoming-webhook URL. Required when `alerts.slack` is set; not read otherwise |
-| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
+| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
 | `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | The DuckLake's Postgres catalog, the file holding the catalog password, and the absolute folder for its Parquet files, when `warehouse: ducklake` |
 | `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path, when `warehouse: snowflake` |
 
@@ -486,6 +489,106 @@ profile rejects. Each candidate still requires two direct null reads, with shop
 and scope revalidation between them. A confirmed-unavailable status closes older
 rejects; a later rejection reopens them. The combined loaded, rejected and
 interrupted-purge candidate set remains subject to the deletion limit.
+
+## Shopify products
+
+The product catalog is a third Shopify source with its own pipeline, dataset
+and state. It loads two entities with the shared load cycle
+([ADR 0024](../../docs/adrs/0024-load-shopify-orders-with-dlt-incremental-merge.md)):
+products with their variants, and collections with their products. A full
+sweep also loads the shop's publications and sales channels. The credential
+needs the `read_products` and `read_publications` scopes.
+
+| Module | Responsibility |
+| --- | --- |
+| `product_model` | Table and column declarations |
+| `product_queries` | Pinned 2026-10 selections, page sizes and the query version |
+| `product_parse` | Source product, collection and publication to rows |
+| `product_source` | The catalog reader: paged reads, child completion, rejects; evidence rows |
+| `product_settings` | Product dataset and credential selection |
+| `defs/shopify_products.py` | Asset, one job, two schedules (stopped by default) |
+
+| Setting | Meaning |
+| --- | --- |
+| `sources.shopify_products` in `client.yaml` | Lists the source; without it nothing registers |
+| `schedule.start` | First refresh start (instant with offset, whole seconds). No `schedule` block means no schedules |
+| `schedule.refresh` | Refresh cron (default `5 * * * *`), in the reporting time zone |
+| `SHOPIFY_PRODUCTS_DATASET` | Raw schema (default `SHOPIFY_PRODUCTS_RAW`) |
+
+Local runs load `<state root>/shopify_products/local/shopify_products.duckdb`.
+The pipeline is `shopify_products_dlt_<environment>_<shop>`, and the job
+carries `analytics/exclusive-resource=shopify-products`. No dbt model reads
+the dataset yet.
+
+### Every version is kept
+
+Shopify serves only the current catalog. The source therefore keeps every
+version it reads: the key of `products` and `collections` is the record ID and
+`updated_at`, and every child row carries both. A version read again replaces
+itself and its children; a new version adds rows beside the older ones.
+History starts at the first load and holds only the versions a run read, so a
+record that changes twice between two refreshes keeps the second change only.
+
+Shopify advances a product's `updatedAt` when its stock changes, so a product
+that sells gains a version at every refresh. The refresh cadence sets how many
+versions raw keeps.
+
+| Tables | Content |
+| --- | --- |
+| `products`, `products__tags`, `products__option_values`, `products__media`, `products__metafields`, `products__publications` | A product version and its children |
+| `products__variants`, `products__variants__selected_options`, `products__variants__metafields` | The variants of a product version |
+| `collections`, `collections__rules`, `collections__metafields`, `collections__products`, `collections__publications` | A collection version, its rules and its products in order |
+| `publications`, `publication_channels` | Publications and sales channels, one set per sweep |
+| `product_batch_evidence` | One row per entity per successful run |
+| `shopify_product_rejects`, `shopify_collection_rejects` | Versions that failed the field contract |
+
+Metafield values are collected unless the namespace can hold credentials
+(`secret`, `$app:`, `multipass`, `password`, `token`). Inventory items, levels
+and locations are not part of this source.
+
+### Product loading
+
+Launch a run by hand with the `shopify_products_dlt_load` job:
+
+```yaml
+ops:
+  raw__shopify__shopify_products_raw:
+    config:
+      kind: sweep            # refresh | reextract | sweep
+      start: "2026-10-01T00:00:00+00:00"
+      end: "2026-10-02T00:00:00+00:00"
+```
+
+| Schedule | Cadence | Run |
+| --- | --- | --- |
+| `shopify_products_dlt_refresh_schedule` | `schedule.refresh` (default hourly at :05) | `refresh`; skips while a product run is active |
+| `shopify_products_dlt_sweep_schedule` | 01:45 reporting time zone | `sweep` |
+
+A `reextract` reads an explicit window by `updated_at` and leaves the refresh
+cursors alone. A sweep reads every record, including those Shopify changes
+while it runs, so it can load a version newer than the run's `end`. It also
+reads again what does not advance `updatedAt`, such as the products of a
+smart collection. The asset has one reject check per entity,
+`open_product_rejects` and `open_collection_rejects`; a refresh reads open
+rejects again by ID. A reject closes when a version at least as new loads, or
+when a later complete sweep shows the record is gone.
+
+### Deleted products and collections
+
+The source has no reconcile job and never removes rows. A record whose newest
+`_observed_at` is before the `observed_started_at` of the latest sweep of its
+entity with `completeness = 'complete'` in `product_batch_evidence` no longer
+exists in Shopify. Each run writes one evidence row per entity, so compare
+products only with rows where `entity = 'products'`. A sweep is `partial` when
+it rejected a record, or when a record vanished or kept changing during the
+read. A complete sweep also closes the open rejects of records it did not
+load.
+
+Children beyond a connection's first page come from later requests. The reader
+then reads the record again, and if it changed meanwhile, loads the new
+version instead, so a version never holds children of two versions. A
+collection's products are the exception: Shopify can change them without
+advancing `updatedAt`.
 
 ## Loop Returns headers
 `analytics_ingestion.loop_returns` provides the manual

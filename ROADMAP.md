@@ -57,8 +57,8 @@ The reporting layer stays out of the toolkit under ADR 0039.
 ## Where the repository stands
 
 - Containers, Dagster code locations, dlt loaders and package checks work locally.
-- Connectors exist for Shopify orders and customers, Loop Returns, Impact
-  Radius, GoodDay inventory and Google Sheets. All stay in the toolkit.
+- Connectors exist for Shopify orders, customers and products, Loop Returns,
+  Impact Radius, GoodDay inventory and Google Sheets. All stay in the toolkit.
 - dbt holds only raw sources and staging models. Cube was removed under
   ADR 0039; there is no metrics or dashboard layer.
 - Phase 2 split the toolkit from its clients. Each client repository keeps a
@@ -155,7 +155,8 @@ as an unexpected schema change, raises a Slack alert and shows in the report.
 
 ### Phase 6: Grow the source library (active: raw loading)
 
-- First, comprehensive Shopify raw data beyond orders and customers.
+- First, comprehensive Shopify raw data beyond orders and customers. Products,
+  variants and collections load; inventory is next.
 - Then new sources, in rough priority: Klaviyo, Meta Ads, Google Ads, GA4,
   Recharge or Stripe, Amazon Seller, TikTok Ads. Use dlt verified sources where
   they fit.

@@ -83,6 +83,29 @@ def required_bool(data: JsonObject, field: str) -> bool:
     return value
 
 
+def optional_bool(data: JsonObject, field: str) -> bool | None:
+    value = selected_value(data, field)
+    if value is None:
+        return None
+    if not isinstance(value, bool):
+        raise ContractError(f"Expected boolean or null: {field}")
+    return value
+
+
+def optional_int(data: JsonObject, field: str) -> int | None:
+    value = selected_value(data, field)
+    if value is None:
+        return None
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ContractError(f"Expected integer or null: {field}")
+    return value
+
+
+def optional_object(data: JsonObject, field: str) -> JsonObject | None:
+    value = selected_value(data, field)
+    return None if value is None else as_object(value, field)
+
+
 def required_int(data: JsonObject, field: str) -> int:
     value = data.get(field)
     if not isinstance(value, int) or isinstance(value, bool):

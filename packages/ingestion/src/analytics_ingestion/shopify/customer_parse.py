@@ -23,7 +23,9 @@ from analytics_ingestion.shopify.jsonvalue import (
     as_list,
     as_object,
     gid,
+    optional_bool,
     optional_instant,
+    optional_object,
     optional_ref,
     optional_str,
     parse_decimal,
@@ -60,15 +62,6 @@ class ParsedCustomer:
     content: Row
 
 
-def _bool_or_none(data: JsonObject, field: str) -> bool | None:
-    value = selected_value(data, field)
-    if value is None:
-        return None
-    if not isinstance(value, bool):
-        raise ContractError(f"Expected boolean or null: {field}")
-    return value
-
-
 def _coordinate(data: JsonObject, field: str) -> Decimal | None:
     value = selected_value(data, field)
     if value is None:
@@ -102,16 +95,11 @@ def _consent(prefix: str, node: JsonObject | None) -> Row:
     }
 
 
-def _object_or_none(data: JsonObject, field: str) -> JsonObject | None:
-    value = selected_value(data, field)
-    return None if value is None else as_object(value, field)
-
-
 def parse_address(
     shop_id: str, customer_id: str, node: JsonObject, default: str | None
 ) -> Row:
     address_id = address_gid(node.get("id"), "address.id")
-    validated = _bool_or_none(node, "coordinatesValidated")
+    validated = optional_bool(node, "coordinatesValidated")
     return {
         "shop_id": shop_id,
         "customer_id": customer_id,
@@ -179,7 +167,7 @@ def parse_contact(
             "company_contact_id": contact_id,
             "company_id": company_id,
             "company_location_id": location,
-            "is_main_contact": _bool_or_none(node, "isMainContact"),
+            "is_main_contact": optional_bool(node, "isMainContact"),
             "title": optional_str(node, "title"),
         }
         for location in location_ids or [""]
@@ -222,10 +210,10 @@ def parse_customer(
         "updated_at": updated_at,
         "locale": optional_str(node, "locale"),
         "account_state": optional_str(node, "state"),
-        "is_email_verified": _bool_or_none(node, "verifiedEmail"),
+        "is_email_verified": optional_bool(node, "verifiedEmail"),
         "product_subscriber_status": optional_str(node, "productSubscriberStatus"),
-        "is_data_sale_opted_out": _bool_or_none(node, "dataSaleOptOut"),
-        "is_tax_exempt": _bool_or_none(node, "taxExempt"),
+        "is_data_sale_opted_out": optional_bool(node, "dataSaleOptOut"),
+        "is_tax_exempt": optional_bool(node, "taxExempt"),
         "default_address_id": default_address,
         "first_name": None,
         "last_name": None,
@@ -260,10 +248,10 @@ def parse_customer(
         row["display_name"] = optional_str(node, "displayName")
         row["customer_note"] = optional_str(node, "note")
     if "email" in groups:
-        email = _object_or_none(node, "defaultEmailAddress")
+        email = optional_object(node, "defaultEmailAddress")
         if email is not None:
             row["email_address"] = optional_str(email, "emailAddress")
-            row["is_email_format_valid"] = _bool_or_none(email, "validFormat")
+            row["is_email_format_valid"] = optional_bool(email, "validFormat")
             row["email_marketing_state"] = optional_str(email, "marketingState")
             row["email_marketing_opt_in_level"] = optional_str(
                 email, "marketingOptInLevel"
@@ -276,20 +264,20 @@ def parse_customer(
             )
             row["email_open_tracking_level"] = optional_str(email, "openTrackingLevel")
     if groups & {"phone", "whatsapp_consent"}:
-        phone = _object_or_none(node, "defaultPhoneNumber")
+        phone = optional_object(node, "defaultPhoneNumber")
         if phone is not None:
             if "phone" in groups:
                 row["phone_number"] = optional_str(phone, "phoneNumber")
                 row.update(
                     _consent(
-                        "sms_marketing", _object_or_none(phone, "smsMarketingConsent")
+                        "sms_marketing", optional_object(phone, "smsMarketingConsent")
                     )
                 )
             if "whatsapp_consent" in groups:
                 row.update(
                     _consent(
                         "whatsapp_marketing",
-                        _object_or_none(phone, "whatsAppMarketingConsent"),
+                        optional_object(phone, "whatsAppMarketingConsent"),
                     )
                 )
     if "summaries" in groups:
@@ -297,7 +285,7 @@ def parse_customer(
         if count is not None and not count.isdigit():
             raise ContractError("Expected unsigned integer: numberOfOrders")
         row["shopify_order_count"] = None if count is None else int(count)
-        spent = _object_or_none(node, "amountSpent")
+        spent = optional_object(node, "amountSpent")
         if spent is not None:
             row["shopify_lifetime_spent_amount"] = parse_decimal(
                 spent.get("amount"), "amountSpent.amount"
@@ -307,14 +295,14 @@ def parse_customer(
             )
         row["shopify_last_order_id"] = optional_ref(node, "lastOrder", "Order")
     if "statistics" in groups:
-        stats = _object_or_none(node, "statistics")
+        stats = optional_object(node, "statistics")
         if stats is not None:
             row["shopify_predicted_spend_tier"] = optional_str(
                 stats, "predictedSpendTier"
             )
             row["shopify_rfm_group"] = optional_str(stats, "rfmGroup")
     if "tax_id" in groups:
-        settings = _object_or_none(node, "taxSettings")
+        settings = optional_object(node, "taxSettings")
         if settings is not None:
             row["tax_id"] = optional_str(settings, "taxId")
     if "tags" in groups:
