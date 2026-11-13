@@ -11,7 +11,9 @@ the read and the dlt resources: reject re-reads, reject closure and evidence.
 
 Windows are closed at the start and open at the end. Shopify's ``<`` matches
 the whole end second, so rows at or after the end are dropped here. Several
-workers can read contiguous slices of one window, each with its own client.
+workers can read one window: it is cut into contiguous pieces balanced by
+Shopify's order counts, and each worker takes the next piece with its own
+client, so a sale day cannot leave one reader most of a run.
 
 It writes the environment's raw dataset.
 """
@@ -23,7 +25,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from queue import SimpleQueue
+from queue import Empty, SimpleQueue
 from threading import Event
 from typing import ClassVar, Literal
 
@@ -40,7 +42,7 @@ from analytics_ingestion.shopify.errors import (
     ConfigurationError,
     SourceError,
 )
-from analytics_ingestion.shopify.extract import next_cursor
+from analytics_ingestion.shopify.extract import count_orders, next_cursor
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_list,
@@ -84,6 +86,7 @@ from analytics_ingestion.shopify.pipeline import (
     Column,
     Row,
     column_hints,
+    ensure_child_tables,
     pipeline,
 )
 from analytics_ingestion.shopify.queries import (
@@ -114,6 +117,13 @@ READER_LIMITS = ExecutionLimits(
     max_source_bytes=1024 * 1024 * 1024, max_active_seconds=60 * 60
 )
 ExtractionKind = Literal["refresh", "lookback", "reextract"]
+# A window over ``workers`` times this many orders is cut into pieces of at
+# most ``max(total / (2 * workers), PIECE_ORDERS)`` orders, so readers finish
+# together; a smaller one keeps one even time slice per reader.
+PIECE_ORDERS = 2_000
+# High enough that a window's ordersCount stays exact.
+COUNT_LIMIT = 10_000_000
+type Counter = Callable[[datetime, datetime], tuple[int, bool]]
 # A reject closes once a version at least as new loads, or once count
 # reconciliation marks the order unavailable after the reject.
 REJECTS = RejectLedger(
@@ -447,9 +457,40 @@ def slices(
     return list(zip(bounds, [*bounds[1:], end], strict=True))
 
 
+def balanced(
+    count: Counter, start: datetime, end: datetime, workers: int
+) -> list[tuple[datetime, datetime]]:
+    """Contiguous whole-second pieces covering ``[start, end)``.
+
+    A window holding more than ``workers * PIECE_ORDERS`` orders is halved by
+    time until each piece holds at most the target (see PIECE_ORDERS) or spans
+    under two seconds; counts only balance the work, so orders that move
+    between counting and reading are still read. A count that is not exact
+    counts as over the target. One worker never counts."""
+    even = slices(start, end, workers)
+    if workers == 1:
+        return even
+    total, exact = count(start, end)
+    if exact and total <= workers * PIECE_ORDERS:
+        return even
+    target = max(total // (2 * workers), PIECE_ORDERS)
+    pieces: list[tuple[datetime, datetime]] = []
+
+    def cut(low: datetime, high: datetime, held: int, exact: bool) -> None:
+        if (exact and held <= target) or high - low < timedelta(seconds=2):
+            pieces.append((low, high))
+            return
+        for part in slices(low, high, 2):
+            cut(*part, *count(*part))
+
+    cut(start, end, total, exact)
+    return pieces
+
+
 class OrdersReader:
-    """The cycle's reader for orders. A window is split into ``workers``
-    contiguous slices, each read by its own ``PageReader`` and client; pages
+    """The cycle's reader for orders. A window is cut into balanced pieces
+    (see ``balanced``); up to ``workers`` readers, each with its own
+    ``PageReader`` and client, take the next piece until none remain. Pages
     reach dlt as any reader hands them over."""
 
     def __init__(self, connection: Connection, workers: int, report: RunReport) -> None:
@@ -459,29 +500,46 @@ class OrdersReader:
         self.observed = Observed()
 
     def read(self, window: Window) -> Iterator[Page]:
-        parts = slices(window.start or EPOCH, window.end, self.workers)
-        self.report.workers = len(parts)
-        readers = [self._page_reader() for _ in parts]
+        start = window.start or EPOCH
+        counter = self.connection.client()
+
+        def count(low: datetime, high: datetime) -> tuple[int, bool]:
+            return count_orders(
+                counter, search_window(window.field, low, high), COUNT_LIMIT
+            )
+
+        parts = balanced(count, start, window.end, self.workers)
+        pending: SimpleQueue[tuple[datetime, datetime]] = SimpleQueue()
+        for part in parts:
+            pending.put(part)
+        self.report.workers = min(self.workers, len(parts))
+        readers = [self._page_reader() for _ in range(self.report.workers)]
         # Readers hand over pages as they read them, then their evidence when
-        # done; the first failure stops every reader at its next page.
+        # no piece remains; the first failure stops every reader at its next
+        # page.
         handed: SimpleQueue[OrderPage | Observed | Exception] = SimpleQueue()
         stop = Event()
 
-        def work(reader: PageReader, part: tuple[datetime, datetime]) -> None:
+        def work(reader: PageReader) -> None:
             try:
-                for page in reader.read(window.field, *part):
-                    if stop.is_set():
-                        return
-                    handed.put(page)
+                while True:
+                    try:
+                        part = pending.get_nowait()
+                    except Empty:
+                        break
+                    for page in reader.read(window.field, *part):
+                        if stop.is_set():
+                            return
+                        handed.put(page)
                 handed.put(reader.observed)
             except Exception as error:
                 handed.put(error)
 
-        with ThreadPoolExecutor(max_workers=len(parts)) as pool:
-            for reader, part in zip(readers, parts, strict=True):
-                pool.submit(work, reader, part)
+        with ThreadPoolExecutor(max_workers=len(readers)) as pool:
+            for reader in readers:
+                pool.submit(work, reader)
             try:
-                running = len(parts)
+                running = len(readers)
                 while running:
                     item = handed.get()
                     if isinstance(item, Exception):
@@ -560,14 +618,20 @@ def load_orders(
     )
     report = RunReport(run.run_id, run.kind)
     mode: ReadMode = "refresh" if run.kind == "refresh" else "bounded"
+    pipeline = build_pipeline(settings)
+
+    def evidence() -> list[DltResource]:
+        ensure_child_tables(pipeline, settings, ROOT_TABLE, NESTED_TABLES)
+        return [evidence_resource(run, connection.shop_id, report)]
+
     run_load_cycle(
-        build_pipeline(settings),
+        pipeline,
         connection,
         Run(run.run_id, run.kind, mode, run.field, run.start, run.end),
         ORDER_TABLES,
         report,
         reader=lambda: OrdersReader(connection, run.workers, report),
-        evidence=lambda: [evidence_resource(run, connection.shop_id, report)],
+        evidence=evidence,
     )
     return report
 

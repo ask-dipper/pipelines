@@ -119,9 +119,11 @@ passes its checks offline.
 - One `warehouse` setting in `client.yaml` drives dlt and dbt. *(done)*
 - DuckLake support in the loaders and the dbt profile, with a Postgres catalog
   and a data folder on the server. *(done)*
-- Wire warehouse credentials into Compose and the Dagster run launcher, add a
-  `development` target to `scripts/platform`, and make the DuckDB `ducklake`
-  and `postgres` extensions available in the images.
+- A `development` target in `scripts/platform` that wires DuckLake into Compose
+  and the Dagster run containers, with the catalog in the stack's Postgres and
+  the DuckDB `ducklake` and `postgres` extensions installed in the images.
+  *(done)*
+- Wire Snowflake credentials into the `development` target.
 - Keep dbt tests running on both DuckDB and Snowflake adapters.
 
 **Done when** the sample client loads and builds on a DuckLake development

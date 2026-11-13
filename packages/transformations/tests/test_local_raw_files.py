@@ -24,7 +24,6 @@ pytestmark = pytest.mark.dbt(
     "+stg_goodday__inventory_items",
     "stg_shopify_orders__orders",
     "+stg_shopify_orders__ingestion_batches",
-    "+stg_shopify_orders__refund_duties",
 )
 
 ROOT = Path(__file__).parents[1]
@@ -117,11 +116,10 @@ def test_missing_raw_file_fails_the_dependent_build_clearly(tmp_path: Path) -> N
     assert list(root.iterdir()) == []
 
 
-def test_loader_shaped_shopify_file_builds_without_sparse_child_tables(
+def test_loader_shaped_shopify_file_reads_its_lowercase_schema(
     tmp_path: Path,
 ) -> None:
-    """The loader lowercases its default schema, and dlt creates a nested table
-    only once a row needs it: a short live window may have no refund duties."""
+    """The loader lowercases its default schema on DuckDB."""
     root = tmp_path / "ingestion"
     raw = root / SHOPIFY_FILE
     raw.parent.mkdir(parents=True)
@@ -146,7 +144,7 @@ def test_loader_shaped_shopify_file_builds_without_sparse_child_tables(
         "--target-path",
         str(tmp_path / "target"),
         "--select",
-        "stg_shopify_orders__ingestion_batches stg_shopify_orders__refund_duties",
+        "stg_shopify_orders__ingestion_batches",
         env=_local(tmp_path, root),
     )
 
@@ -155,15 +153,6 @@ def test_loader_shaped_shopify_file_builds_without_sparse_child_tables(
         _ = db.execute(f"attach '{raw}' as raw_shopify_orders (read_only)")
         batches = "ci_raw_files_staging.stg_shopify_orders__ingestion_batches"
         assert db.execute(f"select batch_id from {batches}").fetchall() == [("b1",)]
-        duties = db.execute(
-            "select * from ci_raw_files_staging.stg_shopify_orders__refund_duties"
-        )
-        assert duties.fetchall() == []
-        assert [column[0] for column in duties.description][:3] == [
-            "shop_id",
-            "order_id",
-            "refund_id",
-        ]
 
 
 def _source_relations(target: Path, env: dict[str, str]) -> dict[str, str]:

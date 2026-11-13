@@ -152,11 +152,10 @@ Commands without hooks, such as `dbt show`, do not attach the files. Staging
 views in `warehouse.duckdb` name the attached databases, so read them through
 dbt or attach the same files.
 
-The Shopify orders loader lowercases its schema on DuckDB, so the source does
-too when `DBT_RAW_ROOT` is set. dlt creates a nested table only once a loaded
-order needs it, and a short live window can lack one, such as refund duties.
-Order child sources are read through `sparse_source`, which turns a missing
-table into no rows with the declared columns on this target only.
+The Shopify orders loader lowercases its schema on DuckDB and DuckLake, so the
+source does too on those targets. The loader creates every declared order child
+table, empty if no loaded order has rows for it, so a short live window without
+refund duties still has the table.
 Without `DBT_RAW_ROOT`, and on Snowflake targets, sources read the target
 database. The Shopify customers and Loop Returns sources name no raw file yet.
 
@@ -310,7 +309,7 @@ Raw schemas belong to ingestion.
 The check also scans model and snapshot SQL with a pattern check, not a SQL
 parser. Each FROM or JOIN target must be one of:
 
-- `{{ ref(...) }}`, `{{ source(...) }}`, `{{ sparse_source(...) }}` or `{{ this }}`;
+- `{{ ref(...) }}`, `{{ source(...) }}` or `{{ this }}`;
 - a CTE name defined anywhere in the query;
 - a subquery;
 - a row-generating table function: `unnest`, `flatten` (also inside

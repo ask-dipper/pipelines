@@ -8,10 +8,13 @@ Use the repository-root `scripts/platform` dispatcher; `help` lists commands.
 | --- | --- | --- |
 | local | compose.yaml + local.yaml | Offline fixtures and metadata-only scaffold |
 | ci | compose.yaml + local.yaml + ci.yaml | Offline checks; Compose services publish no ports |
+| development | compose.yaml + development.yaml + the warehouse's overlay | The client's real warehouse, from this machine; see [development](#development-target) |
 
 The `local` target reads the ignored `deploy/compose/.env.local` when it exists
 and otherwise the fixture-only `.env.local.example`; the `ci` target always uses
-the example. Set `ANALYTICS_ENV_FILE` to choose another file.
+the example. The `development` target reads the ignored
+`deploy/compose/.env.development` and stops if it is missing. Set
+`ANALYTICS_ENV_FILE` to choose another file.
 Each checkout gets its own local stack, named `analytics-<checkout folder>`
 (for example `analytics-pipelines`), so worktrees do not share volumes or a
 network. Stacks started before this default were named `analytics-local`; set
@@ -206,6 +209,7 @@ continue to run in their isolated containers.
 | working | Ingestion/dbt writable DuckDB database | Rebuild from declared source checkpoints and transformations |
 | docs | dbt documentation page for the docs site | Rerun the `dbt_docs` job |
 | docs-state | Caddy's state | Caddy recreates it on start |
+| lake | DuckLake Parquet data files (DuckLake clients on `development`) | Back up with the `postgres` volume, which holds the catalog; one without the other cannot be restored |
 
 Startup initializes volume ownership. dbt creates its working file when needed.
 `down` retains named volumes.
@@ -239,10 +243,10 @@ A deployment reads settings from three places:
 | --- | --- | --- |
 | `CLIENT_DIR` | `examples/sample-client` | The client repository: its `client.yaml` and dbt project |
 | `ANALYTICS_ENV_FILE` | See [above](#docker-compose-deployment) | The env file to read |
-| `ANALYTICS_PROJECT` | `analytics-<checkout folder>`; `analytics-ci` for `ci` | Compose project, volume and network name |
+| `ANALYTICS_PROJECT` | `analytics-<checkout folder>`; `analytics-ci` for `ci`; `analytics-<checkout folder>-development` for `development` | Compose project, volume and network name |
 
-`scripts/platform` sets `ANALYTICS_ENVIRONMENT` to the target (`local` or
-`ci`). On Linux it also sets `DOCKER_SOCKET_GID`. Do not set these yourself.
+`scripts/platform` sets `ANALYTICS_ENVIRONMENT` to the target (`local`, `ci`
+or `development`). On Linux it also sets `DOCKER_SOCKET_GID`. Do not set these yourself.
 dbt's target follows from `ANALYTICS_ENVIRONMENT` and the `client.yaml`
 `warehouse` (see `packages/transformations/README.md`).
 
@@ -254,9 +258,10 @@ dbt's target follows from `ANALYTICS_ENVIRONMENT` and the `client.yaml`
 | `COMPOSE_PROFILES` | No | Compose | `docs` starts the dbt documentation site |
 | `DOCS_SITE_ADDRESS` | With `docs` | `docs` | Address Caddy serves, such as `http://:8080` |
 | `DOCS_PASSWORD_HASH` | With `docs` | `docs` | Base64 bcrypt hash of the docs password; see [below](#dbt-documentation-site) |
-| `SOURCE_SETTINGS_HOST_DIR` | To load sources | `ingestion` (local) | Host folder of source settings files, one per system; see [live local loads](#live-local-loads-adr-0029) |
-| `SLACK_WEBHOOK_HOST_PATH` | With `alerts.slack` | `ingestion` (local) | Host file holding one Slack incoming-webhook URL |
-| `DAGSTER_PORT`, `DOCS_PORT` | No | Local target | Host ports (defaults 3000 and 8080) |
+| `SOURCE_SETTINGS_HOST_DIR` | To load sources; always on `development` | `ingestion` (local, development) | Host folder of source settings files, one per system; see [live local loads](#live-local-loads-adr-0029) |
+| `SLACK_WEBHOOK_HOST_PATH` | With `alerts.slack` | `ingestion` (local, development) | Host file holding one Slack incoming-webhook URL |
+| `DUCKLAKE_CATALOG_PASSWORD_HOST_PATH` | DuckLake on `development` | `postgres`, `ingestion`, `transformations` | Host file holding the DuckLake catalog role's password, one line |
+| `DAGSTER_PORT`, `DOCS_PORT` | No | Local and development targets | Host ports (defaults 3000 and 8080) |
 
 ### Inside each container
 
@@ -266,9 +271,9 @@ service's environment and mounts ([one configuration path](#one-configuration-pa
 | Service | Environment | Mounts |
 | --- | --- | --- |
 | `permissions` | None | Every named volume, to give UID 10001 ownership once |
-| `postgres` | `POSTGRES_PASSWORD` from `DAGSTER_POSTGRES_PASSWORD` | `postgres` volume |
-| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_MAX_CONCURRENT_RUNS`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local adds the settings folder at `/run/secrets/sources` and the webhook file at `/run/secrets/slack_webhook` |
-| `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only |
+| `postgres` | `POSTGRES_PASSWORD` from `DAGSTER_POSTGRES_PASSWORD` | `postgres` volume. DuckLake adds the catalog password file and `ducklake-catalog.sql` |
+| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_MAX_CONCURRENT_RUNS`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local and development add the settings folder at `/run/secrets/sources` and the webhook file at `/run/secrets/slack_webhook`. DuckLake adds the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
+| `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only. DuckLake adds the same lake settings and mounts as `ingestion` |
 | `webserver`, `daemon` | The shared Dagster values, and `ANALYTICS_NETWORK` | Docker socket; `artifacts` volume |
 | `docs` | `DOCS_SITE_ADDRESS`, `DOCS_PASSWORD_HASH` | `Caddyfile`; `docs` volume, read-only; `docs-state` volume |
 
@@ -286,6 +291,7 @@ defaults; a shared Snowflake deployment sets them in its own Compose override.
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_PRIVATE_KEY_PATH` | `ingestion`, `transformations` | None | Snowflake identity; the key is a mounted file |
 | `SNOWFLAKE_SCHEMA`, `DBT_STATEMENT_TIMEOUT_SECONDS` | `transformations` | See the [transformations guide](../../packages/transformations/README.md) | dbt's Snowflake target |
 | `DUCKDB_PATH` | `transformations` | `/var/lib/analytics/working/warehouse.duckdb` | dbt's local warehouse file |
+| `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | `ingestion`, `transformations` | Set by `ducklake.yaml` | DuckLake catalog connection and data folder; the password is a mounted file |
 
 The toolkit sets the remaining values itself, such as
 `ANALYTICS_REPORTING_TIME_ZONE` and `ANALYTICS_ENABLED_SOURCES`, which it
@@ -341,7 +347,7 @@ sharing.
 
 | Source | Settings file | Job | Raw file under the state volume |
 | --- | --- | --- | --- |
-| Shopify orders | `shopify.json` | `shopify_orders_dlt_load` | `shopify_orders/local/shopify_orders.duckdb` |
+| Shopify orders | `shopify.json` | `shopify_orders_dlt_load`, `shopify_orders_history` with `history_start` | `shopify_orders/local/shopify_orders.duckdb` |
 | Shopify customers | `shopify.json` | `shopify_customers_dlt_load` | `shopify_customers/local/shopify_customers.duckdb` |
 | Shopify products | `shopify.json` | `shopify_products_dlt_load` | `shopify_products/local/shopify_products.duckdb` |
 | Shopify inventory | `shopify.json` | `shopify_inventory_dlt_load` | `shopify_inventory/local/shopify_inventory.duckdb` |
@@ -438,9 +444,43 @@ docker run --rm caddy:2.11.7-alpine caddy hash-password --plaintext '<password>'
 
 `ci smoke` builds the docs and checks the login.
 
+## Development target
+
+`development` runs the whole stack on this machine against the client's real
+warehouse and real source credentials. Its stack is separate from the
+checkout's local one. The dispatcher reads `warehouse` from the client's
+`client.yaml` and adds that warehouse's overlay; only `ducklake.yaml` exists
+so far, so a Snowflake client stops with an error.
+
+`ducklake.yaml` keeps the whole lake inside the stack:
+
+- The catalog is a `ducklake` database, owned by a `ducklake` login role, in the
+  stack's Postgres. `ducklake-catalog.sql` creates both the first time Postgres
+  starts on an empty volume, with the password from
+  `DUCKLAKE_CATALOG_PASSWORD_HOST_PATH`.
+- The Parquet data files live in the `lake` volume, at the same path in
+  `ingestion`, `transformations` and their runs, because the catalog records it.
+- The images install DuckDB's `ducklake` and `postgres` extensions at build
+  time, so runs never download them. `smoke` checks that they load.
+
+```sh
+cp deploy/compose/.env.development.example deploy/compose/.env.development
+# Fill it in, then:
+./scripts/platform development up
+DBT_NAMESPACE=dev ./scripts/platform development dbt build
+./scripts/platform development down       # keeps the lake
+./scripts/platform development down -v    # deletes the lake, its catalog and run history
+```
+
+The lake holds real source data, including personal data such as order contact
+details. It stays in this machine's Docker volumes until `down -v` removes
+them. If `ducklake-catalog.sql` fails, Postgres still starts on the next try,
+without the catalog; remove the volumes and start again. Changing the catalog
+password works the same way. `smoke` does not run on `development` yet.
+
 ## Shared environments
 
-This repository ships only the `local` and `ci` targets. To run the platform on
+This repository ships the `local`, `ci` and `development` targets. To run the platform on
 a shared host against Snowflake, write your own Compose override for that host.
 Give it separate identities, databases, schemas, metadata passwords and API
 secrets, and mount credential files read-only for UID 10001. Follow

@@ -11,8 +11,14 @@ cp "$platform_source" "$checkout/scripts/platform"
 cat > "$checkout/scripts/platform.d/print.sh" <<'SH'
 # shellcheck shell=sh
 # summary: Print resolved defaults
-# targets: local ci
+# targets: local ci development
 echo "$env_file $ANALYTICS_PROJECT $CLIENT_DIR"
+SH
+cat > "$checkout/scripts/platform.d/overlays.sh" <<'SH'
+# shellcheck shell=sh
+# summary: Print the Compose overlays
+# targets: local ci development
+echo "$overlays"
 SH
 
 resolved() {
@@ -60,4 +66,39 @@ if CLIENT_DIR="$defaults_fixture/missing" sh "$checkout/scripts/platform" local 
     exit 1
 fi
 grep -q 'CLIENT_DIR' "$defaults_fixture/missing.err"
+# Each target adds its overlays to compose.yaml.
+expect "$(resolved sh "$checkout/scripts/platform" local overlays)" "local"
+expect "$(resolved sh "$checkout/scripts/platform" ci overlays)" "local ci"
+
+# Development reads only its own env file, which must exist, and gets its own
+# stack beside the checkout's local one.
+if resolved sh "$checkout/scripts/platform" development print \
+    >/dev/null 2>"$defaults_fixture/development.err"; then
+    echo 'Development without its env file must fail' >&2
+    exit 1
+fi
+grep -q 'deploy/compose/.env.development' "$defaults_fixture/development.err"
+touch "$checkout/deploy/compose/.env.development" "$checkout/deploy/compose/ducklake.yaml"
+printf 'version: 1\nwarehouse: ducklake  # the lake\n' > "$sample/client.yaml"
+expect "$(resolved sh "$checkout/scripts/platform" development print)" \
+    "deploy/compose/.env.development analytics-my-change-2-development $sample"
+
+# Development adds the overlay for the warehouse client.yaml names.
+expect "$(resolved sh "$checkout/scripts/platform" development overlays)" \
+    "development ducklake"
+touch "$checkout/deploy/compose/snowflake.yaml"
+printf 'version: 1\nwarehouse: "snowflake"\n' > "$sample/client.yaml"
+expect "$(resolved sh "$checkout/scripts/platform" development overlays)" \
+    "development snowflake"
+rm "$checkout/deploy/compose/snowflake.yaml"
+# A warehouse without an overlay, or an unknown one, stops before any command.
+for warehouse in snowflake motherduck; do
+    printf 'version: 1\nwarehouse: %s\n' "$warehouse" > "$sample/client.yaml"
+    if resolved sh "$checkout/scripts/platform" development overlays \
+        >/dev/null 2>"$defaults_fixture/warehouse.err"; then
+        echo "Warehouse $warehouse must fail" >&2
+        exit 1
+    fi
+    grep -q 'warehouse' "$defaults_fixture/warehouse.err"
+done
 echo 'Platform defaults PASS'

@@ -48,8 +48,12 @@ class Schedule:
 
 @dataclass(frozen=True)
 class ShopifyOrders:
+    """``history_start`` turns on weekly history loads from that instant's
+    week; None registers none."""
+
     schedule: Schedule | None
     refresh_workers: int
+    history_start: datetime | None
 
 
 @dataclass(frozen=True)
@@ -264,9 +268,11 @@ def _sources(reader: _Reader) -> Sources:
 
     orders = None
     if (source := options("shopify_orders")) is not None:
-        source.only("schedule", "refresh_workers")
+        source.only("schedule", "refresh_workers", "history_start")
         orders = ShopifyOrders(
-            _schedule(source), source.integer("refresh_workers", 4, minimum=1)
+            _schedule(source),
+            source.integer("refresh_workers", 4, minimum=1),
+            source.instant("history_start") if source.has("history_start") else None,
         )
     customers = None
     if (source := options("shopify_customers")) is not None:

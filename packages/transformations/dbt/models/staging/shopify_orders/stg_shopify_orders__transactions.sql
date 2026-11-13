@@ -1,5 +1,5 @@
 with source as (
-    select * from {{ sparse_source('shopify_orders', 'orders__transactions') }}
+    select * from {{ source('shopify_orders', 'orders__transactions') }}
 ),
 
 renamed as (
