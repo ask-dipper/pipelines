@@ -1,15 +1,20 @@
 """Jobs and schedules for the dlt-native orders source (ADR 0024).
 
-The load job reads an explicit ``[start, end)`` window into the environment's
-raw dataset; the reconcile job compares creation-month counts and marks
+The load job keeps raw orders current: a refresh from the dlt cursor, or a
+lookback over an explicit ``[start, end)`` of ``updated_at``. The history job
+reloads orders by creation date, one partition per week in the reporting time
+zone from ``history_start``, so a backfill over any range of weeks runs one
+week per run. The reconcile job compares creation-month counts and marks
 confirmed deletions. Nothing registers unless client.yaml lists
 ``shopify_orders``; its ``schedule`` block adds the refresh, nightly lookback
-and weekly reconcile schedules. Both jobs share one exclusive resource, so
-they never write at once.
+and weekly reconcile schedules, and ``history_start`` adds the history job.
+All three jobs share one exclusive resource, so they never write at once.
 """
 
 import os
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import dagster as dg
 
@@ -33,6 +38,11 @@ from analytics_ingestion.shopify.source import (
 
 JOB_NAME = "shopify_orders_dlt_load"
 OP_NAME = "raw__shopify__shopify_orders_raw"
+HISTORY_JOB_NAME = "shopify_orders_history"
+HISTORY_OP_NAME = "shopify_orders_history_week"
+# 2026-11-13: Lola's busiest week, 125,336 orders with 105,383 of them in one
+# day, loaded in 24 minutes at eight readers, within an hour per reader.
+HISTORY_WORKERS = 8
 ASSET_KEY = dg.AssetKey(["raw", "shopify", "shopify_orders_raw"])
 RECONCILE_JOB_NAME = "shopify_orders_reconcile_counts"
 STATUS_KEY = dg.AssetKey(["raw", "shopify", "shopify_order_source_status"])
@@ -56,10 +66,18 @@ SCHEDULES = ScheduleSpec(
 
 
 class ShopifyOrdersDltConfig(dg.Config):
+    kind: str
     start: str
     end: str
-    kind: str = "reextract"
     workers: int = 4
+
+
+class ShopifyOrdersHistoryConfig(dg.Config):
+    """One week by creation date; the job's partition sets the bounds."""
+
+    start: str
+    end: str
+    workers: int = HISTORY_WORKERS
 
 
 class ShopifyOrdersDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]
@@ -86,13 +104,39 @@ def shopify_orders_raw(  # pyright: ignore[reportUnknownParameterType]
     config: ShopifyOrdersDltConfig,
     shopify_orders: ShopifyOrdersDltResource,
 ) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]
-    try:
-        report = shopify_orders.load(_run(context.run_id, config))
-    except (ValueError, ConfigurationError) as error:
-        raise dg.Failure(str(error), allow_retries=False) from None
+    report = _load(shopify_orders, lambda: _run(context.run.run_id, config))
     return dg.MaterializeResult(
         metadata=dict(report.metadata()),
         check_results=[reject_check(report, datetime.now(UTC))],
+    )
+
+
+@dg.op(name=HISTORY_OP_NAME, out={})
+def shopify_orders_history_week(
+    context: dg.OpExecutionContext,
+    config: ShopifyOrdersHistoryConfig,
+    shopify_orders: ShopifyOrdersDltResource,
+) -> Iterator[dg.AssetMaterialization | dg.AssetCheckEvaluation]:
+    """Reload the orders created in one week and report them as a
+    materialization of the raw orders asset, which the load job owns."""
+    report = _load(
+        shopify_orders,
+        lambda: OrdersRun(
+            context.run.run_id,
+            "reextract",
+            bound(config.start),
+            bound(config.end),
+            config.workers,
+        ),
+    )
+    yield dg.AssetMaterialization(asset_key=ASSET_KEY, metadata=dict(report.metadata()))
+    check = reject_check(report, datetime.now(UTC))
+    yield dg.AssetCheckEvaluation(
+        asset_key=ASSET_KEY,
+        check_name=check.check_name or REJECT_CHECK,
+        passed=check.passed,
+        severity=check.severity,
+        metadata=check.metadata,
     )
 
 
@@ -127,12 +171,19 @@ def shopify_order_source_status(  # pyright: ignore[reportUnknownParameterType]
     )
 
 
+def _load(
+    resource: ShopifyOrdersDltResource, run: Callable[[], OrdersRun]
+) -> RunReport:
+    """Load ``run``; bad run config fails without retries."""
+    try:
+        return resource.load(run())
+    except (ValueError, ConfigurationError) as error:
+        raise dg.Failure(str(error), allow_retries=False) from None
+
+
 def _run(run_id: str, config: ShopifyOrdersDltConfig) -> OrdersRun:
-    kinds: dict[str, ExtractionKind] = {
-        "refresh": "refresh",
-        "lookback": "lookback",
-        "reextract": "reextract",
-    }
+    # Reloading by creation date is the history job's.
+    kinds: dict[str, ExtractionKind] = {"refresh": "refresh", "lookback": "lookback"}
     kind = kinds.get(config.kind)
     if kind is None:
         raise ValueError(f"kind must be one of {', '.join(kinds)}")
@@ -147,7 +198,8 @@ JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType, reportAny
     selection=[shopify_orders_raw],
     tags=EXCLUSIVE,
     executor_def=dg.in_process_executor,
-    description="Load one window with the dlt-native orders source (manual).",
+    description="Keep raw orders current: refresh from the cursor, or look back "
+    "over an updated_at window.",
 )
 RECONCILE_JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType, reportAny]
     name=RECONCILE_JOB_NAME,
@@ -174,12 +226,46 @@ def build_schedules(config: ClientConfig) -> list[dg.ScheduleDefinition]:
     )
 
 
+def build_history_job(config: ClientConfig) -> dg.JobDefinition | None:
+    """Weekly creation-date reloads from the week holding ``history_start``,
+    Monday to Monday in the reporting time zone, or None without it. Only
+    finished weeks are partitions; the refresh covers the current one."""
+    orders = config.sources.shopify_orders
+    if orders is None or orders.history_start is None:
+        return None
+    local = orders.history_start.astimezone(ZoneInfo(config.reporting_time_zone))
+    monday = (local - timedelta(days=local.weekday())).date()
+
+    @dg.weekly_partitioned_config(
+        start_date=monday.isoformat(),
+        timezone=config.reporting_time_zone,
+        day_offset=1,
+    )
+    def week(start: datetime, end: datetime) -> dict[str, object]:
+        bounds = {"start": start.isoformat(), "end": end.isoformat()}
+        return {"ops": {HISTORY_OP_NAME: {"config": bounds}}}
+
+    @dg.job(  # pyright: ignore[reportUnknownMemberType]
+        name=HISTORY_JOB_NAME,
+        config=week,
+        tags=EXCLUSIVE,
+        executor_def=dg.in_process_executor,
+        description="Reload the orders created in one week. Backfill a range of "
+        "weeks to load or reload history; each week loads in its own run.",
+    )
+    def history() -> None:
+        shopify_orders_history_week()
+
+    return history
+
+
 def build_definitions(config: ClientConfig) -> dg.Definitions:
     if not config.enabled("shopify_orders"):
         return dg.Definitions()
+    history = build_history_job(config)
     return dg.Definitions(
         assets=[shopify_orders_raw, shopify_order_source_status],
-        jobs=[JOB, RECONCILE_JOB],
+        jobs=[JOB, RECONCILE_JOB, *([history] if history else [])],
         schedules=build_schedules(config),
         resources={"shopify_orders": ShopifyOrdersDltResource()},
     )

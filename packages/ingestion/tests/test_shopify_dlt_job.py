@@ -11,12 +11,17 @@ import pytest
 
 from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.defs.shopify_orders import (
+    ASSET_KEY,
+    HISTORY_JOB_NAME,
+    HISTORY_OP_NAME,
     JOB,
     JOB_NAME,
     OP_NAME,
     RECONCILE_JOB,
     RECONCILE_JOB_NAME,
     ShopifyOrdersDltResource,
+    build_definitions,
+    build_history_job,
     build_schedules,
     reject_check,
     shopify_order_source_status,
@@ -30,6 +35,7 @@ from tests.shopify_fakes import FakeShop, order, settings
 
 SHOPS: dict[str, FakeShop] = {}
 CONFIG: dict[str, object] = {
+    "kind": "lookback",
     "start": "2026-10-01T00:00:00+00:00",
     "end": "2026-10-01T01:00:00+00:00",
     "workers": 2,
@@ -72,8 +78,8 @@ def launch(
 
 def test_job_loads_the_window_and_reports_counts(tmp_path: Path) -> None:
     shop = FakeShop()
-    shop.add(order(1, created="2026-10-01T00:10:00Z"))
-    shop.add(order(2, created="2026-10-01T00:20:00Z"))
+    shop.add(order(1, updated="2026-10-01T00:10:00Z"))
+    shop.add(order(2, updated="2026-10-01T00:20:00Z"))
     SHOPS[str(tmp_path)] = shop
 
     result = launch(tmp_path, CONFIG)
@@ -82,7 +88,7 @@ def test_job_loads_the_window_and_reports_counts(tmp_path: Path) -> None:
     [materialization] = result.get_asset_materialization_events()
     metadata = materialization.materialization.metadata
     assert metadata["orders"].value == 2
-    assert metadata["kind"].value == "reextract"
+    assert metadata["kind"].value == "lookback"
     assert metadata["workers"].value == 2
     [check] = result.get_asset_check_evaluations()
     assert (check.check_name, check.passed) == ("open_rejects", True)
@@ -113,7 +119,8 @@ def test_reconcile_job_marks_deletions_and_fails_its_check_on_gaps(
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"kind": "backfill"}, "kind"),
+        # Reloading by creation date is the weekly history job's.
+        ({"kind": "reextract"}, "kind"),
         ({"end": "2026-10-01T01:00:00"}, "UTC offset"),
         ({"start": "2026-10-01T00:00:00.5+00:00"}, "whole seconds"),
     ],
@@ -133,10 +140,14 @@ def test_bad_config_fails_without_retries(
     )
 
 
-def test_writers_share_one_exclusive_resource() -> None:
+def test_writers_share_one_exclusive_resource(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    history = build_history_job(client(monkeypatch, tmp_path, HISTORY))
+    assert history is not None
     resources = {
         str((job.tags or {})["analytics/exclusive-resource"])
-        for job in [JOB, RECONCILE_JOB]
+        for job in [JOB, RECONCILE_JOB, history]
     }
     assert resources == {"shopify-orders"}
 
@@ -149,6 +160,8 @@ sources:
       refresh: "*/15 9-16 * * *"
 """
 TICK = datetime(2026, 10, 14, 16, 15, 0, 250000, tzinfo=UTC)
+# A Thursday; history weeks start on the Monday before, 2026-10-05.
+HISTORY = ORDERS + '    history_start: "2026-10-08T12:00:00+00:00"\n'
 
 
 @pytest.fixture
@@ -296,3 +309,69 @@ def test_open_rejects_warn_and_fail_after_a_day() -> None:
     report.oldest_open_reject = now - timedelta(hours=25)
     failure = reject_check(report, now)
     assert (failure.passed, failure.severity) == (False, dg.AssetCheckSeverity.ERROR)
+
+
+def test_history_is_off_without_history_start(config: ClientConfig) -> None:
+    assert build_history_job(config) is None
+    with pytest.raises(dg.DagsterInvariantViolationError):
+        _ = build_definitions(config).resolve_job_def(HISTORY_JOB_NAME)
+
+
+def test_history_has_one_partition_per_finished_week_in_the_reporting_zone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config = client(monkeypatch, tmp_path, HISTORY, zone="America/New_York")
+    job = build_definitions(config).resolve_job_def(HISTORY_JOB_NAME)
+    assert job.partitions_def is not None and job.partitioned_config is not None
+    with dg.instance_for_test() as instance:
+        keys = job.partitions_def.get_partition_keys(
+            current_time=datetime(2026, 10, 20, tzinfo=UTC),
+            dynamic_partitions_store=instance,
+        )
+    # The week holding history_start is whole; the unfinished week is absent.
+    assert keys == ["2026-10-05", "2026-10-12"]
+    run_config = job.partitioned_config.get_run_config_for_partition_key("2026-10-05")
+    assert run_config["ops"] == {
+        HISTORY_OP_NAME: {
+            "config": {
+                "start": "2026-10-05T00:00:00-04:00",
+                "end": "2026-10-12T00:00:00-04:00",
+            }
+        }
+    }
+
+
+def test_history_week_reloads_the_orders_created_in_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config = client(monkeypatch, tmp_path, HISTORY, zone="America/New_York")
+    shop = FakeShop()
+    late = "2026-10-20T00:00:00Z"
+    shop.add(order(1, created="2026-10-05T04:00:00Z", updated=late))
+    shop.add(order(2, created="2026-10-05T03:59:59Z", updated=late))
+    shop.add(order(3, created="2026-10-12T03:59:59Z", updated=late))
+    SHOPS[str(tmp_path)] = shop
+    history = build_history_job(config)
+    assert history is not None
+    job = dg.Definitions(
+        jobs=[history],
+        resources={"shopify_orders": FakeDltOrders(root=str(tmp_path))},
+    ).resolve_job_def(HISTORY_JOB_NAME)
+
+    with dg.instance_for_test() as instance:
+        result = job.execute_in_process(
+            instance=instance, partition_key="2026-10-05", raise_on_error=False
+        )
+
+    assert result.success
+    [event] = result.get_asset_materialization_events()
+    assert event.asset_key == ASSET_KEY
+    metadata = event.materialization.metadata
+    assert (metadata["orders"].value, metadata["kind"].value) == (2, "reextract")
+    assert metadata["workers"].value == 8
+    [check] = result.get_asset_check_evaluations()
+    assert (check.asset_key, check.check_name, check.passed) == (
+        ASSET_KEY,
+        "open_rejects",
+        True,
+    )
