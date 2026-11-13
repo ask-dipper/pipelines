@@ -2125,6 +2125,438 @@
      "updated_at": "TIMESTAMP WITH TIME ZONE"
     },
     "rows": []
+   },
+   "orders__agreements": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "agreement_id": "VARCHAR",
+     "happened_at": "TIMESTAMP WITH TIME ZONE",
+     "order_id": "VARCHAR",
+     "reason": "VARCHAR",
+     "refund_id": "VARCHAR",
+     "return_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "type": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__agreements__sales": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "action_type": "VARCHAR",
+     "additional_fee_id": "VARCHAR",
+     "additional_fee_name": "VARCHAR",
+     "additional_fee_price_presentment_amount": "DECIMAL(38,9)",
+     "additional_fee_price_presentment_currency": "VARCHAR",
+     "additional_fee_price_shop_amount": "DECIMAL(38,9)",
+     "additional_fee_price_shop_currency": "VARCHAR",
+     "agreement_id": "VARCHAR",
+     "duty_id": "VARCHAR",
+     "fee_id": "VARCHAR",
+     "fee_type": "VARCHAR",
+     "line_item_id": "VARCHAR",
+     "line_type": "VARCHAR",
+     "order_id": "VARCHAR",
+     "quantity": "BIGINT",
+     "sale_id": "VARCHAR",
+     "shipping_line_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "total_amount_presentment_amount": "DECIMAL(38,9)",
+     "total_amount_presentment_currency": "VARCHAR",
+     "total_amount_shop_amount": "DECIMAL(38,9)",
+     "total_amount_shop_currency": "VARCHAR",
+     "total_discount_amount_after_taxes_presentment_amount": "DECIMAL(38,9)",
+     "total_discount_amount_after_taxes_presentment_currency": "VARCHAR",
+     "total_discount_amount_after_taxes_shop_amount": "DECIMAL(38,9)",
+     "total_discount_amount_after_taxes_shop_currency": "VARCHAR",
+     "total_discount_amount_before_taxes_presentment_amount": "DECIMAL(38,9)",
+     "total_discount_amount_before_taxes_presentment_currency": "VARCHAR",
+     "total_discount_amount_before_taxes_shop_amount": "DECIMAL(38,9)",
+     "total_discount_amount_before_taxes_shop_currency": "VARCHAR",
+     "total_tax_amount_presentment_amount": "DECIMAL(38,9)",
+     "total_tax_amount_presentment_currency": "VARCHAR",
+     "total_tax_amount_shop_amount": "DECIMAL(38,9)",
+     "total_tax_amount_shop_currency": "VARCHAR",
+     "type": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__agreements__sales__taxes": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "agreement_id": "VARCHAR",
+     "amount_presentment_amount": "DECIMAL(38,9)",
+     "amount_presentment_currency": "VARCHAR",
+     "amount_shop_amount": "DECIMAL(38,9)",
+     "amount_shop_currency": "VARCHAR",
+     "channel_liable": "BOOLEAN",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "price_presentment_amount": "DECIMAL(38,9)",
+     "price_presentment_currency": "VARCHAR",
+     "price_shop_amount": "DECIMAL(38,9)",
+     "price_shop_currency": "VARCHAR",
+     "rate": "DECIMAL(38,9)",
+     "sale_id": "VARCHAR",
+     "sale_tax_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "title": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__discount_applications": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "allocation_method": "VARCHAR",
+     "application_index": "BIGINT",
+     "code": "VARCHAR",
+     "description": "VARCHAR",
+     "order_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "target_selection": "VARCHAR",
+     "target_type": "VARCHAR",
+     "title": "VARCHAR",
+     "type": "VARCHAR",
+     "value_amount": "DECIMAL(38,9)",
+     "value_currency": "VARCHAR",
+     "value_percentage": "DECIMAL(38,9)",
+     "value_type": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__discount_codes": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "code": "VARCHAR",
+     "order_id": "VARCHAR",
+     "shop_id": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "current_quantity": "BIGINT",
+     "discounted_total_presentment_amount": "DECIMAL(38,9)",
+     "discounted_total_presentment_currency": "VARCHAR",
+     "discounted_total_shop_amount": "DECIMAL(38,9)",
+     "discounted_total_shop_currency": "VARCHAR",
+     "is_gift_card": "BOOLEAN",
+     "line_item_id": "VARCHAR",
+     "name": "VARCHAR",
+     "non_fulfillable_quantity": "BIGINT",
+     "order_id": "VARCHAR",
+     "original_unit_price_presentment_amount": "DECIMAL(38,9)",
+     "original_unit_price_presentment_currency": "VARCHAR",
+     "original_unit_price_shop_amount": "DECIMAL(38,9)",
+     "original_unit_price_shop_currency": "VARCHAR",
+     "product_id": "VARCHAR",
+     "quantity": "BIGINT",
+     "requires_shipping": "BOOLEAN",
+     "shop_id": "VARCHAR",
+     "sku": "VARCHAR",
+     "title": "VARCHAR",
+     "unfulfilled_quantity": "BIGINT",
+     "variant_id": "VARCHAR",
+     "variant_title": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__lines__discount_allocations": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "allocated_amount_presentment_amount": "DECIMAL(38,9)",
+     "allocated_amount_presentment_currency": "VARCHAR",
+     "allocated_amount_shop_amount": "DECIMAL(38,9)",
+     "allocated_amount_shop_currency": "VARCHAR",
+     "application_index": "BIGINT",
+     "line_item_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "shop_id": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__lines__tax_lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "channel_liable": "BOOLEAN",
+     "line_item_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "price_presentment_amount": "DECIMAL(38,9)",
+     "price_presentment_currency": "VARCHAR",
+     "price_shop_amount": "DECIMAL(38,9)",
+     "price_shop_currency": "VARCHAR",
+     "rate": "DECIMAL(38,9)",
+     "shop_id": "VARCHAR",
+     "title": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__refunds": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "created_at": "TIMESTAMP WITH TIME ZONE",
+     "note": "VARCHAR",
+     "order_id": "VARCHAR",
+     "processed_at": "TIMESTAMP WITH TIME ZONE",
+     "refund_id": "VARCHAR",
+     "return_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "total_refunded_presentment_amount": "DECIMAL(38,9)",
+     "total_refunded_presentment_currency": "VARCHAR",
+     "total_refunded_shop_amount": "DECIMAL(38,9)",
+     "total_refunded_shop_currency": "VARCHAR",
+     "updated_at": "TIMESTAMP WITH TIME ZONE"
+    },
+    "rows": []
+   },
+   "orders__refunds__adjustments": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "adjustment_id": "VARCHAR",
+     "amount_presentment_amount": "DECIMAL(38,9)",
+     "amount_presentment_currency": "VARCHAR",
+     "amount_shop_amount": "DECIMAL(38,9)",
+     "amount_shop_currency": "VARCHAR",
+     "order_id": "VARCHAR",
+     "reason": "VARCHAR",
+     "refund_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "tax_amount_presentment_amount": "DECIMAL(38,9)",
+     "tax_amount_presentment_currency": "VARCHAR",
+     "tax_amount_shop_amount": "DECIMAL(38,9)",
+     "tax_amount_shop_currency": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__refunds__duties": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "amount_presentment_amount": "DECIMAL(38,9)",
+     "amount_presentment_currency": "VARCHAR",
+     "amount_shop_amount": "DECIMAL(38,9)",
+     "amount_shop_currency": "VARCHAR",
+     "duty_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "refund_id": "VARCHAR",
+     "shop_id": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__refunds__lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "line_item_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "quantity": "BIGINT",
+     "refund_id": "VARCHAR",
+     "refund_line_item_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "subtotal_presentment_amount": "DECIMAL(38,9)",
+     "subtotal_presentment_currency": "VARCHAR",
+     "subtotal_shop_amount": "DECIMAL(38,9)",
+     "subtotal_shop_currency": "VARCHAR",
+     "total_tax_presentment_amount": "DECIMAL(38,9)",
+     "total_tax_presentment_currency": "VARCHAR",
+     "total_tax_shop_amount": "DECIMAL(38,9)",
+     "total_tax_shop_currency": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__refunds__shipping_lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "refund_id": "VARCHAR",
+     "refund_shipping_line_id": "VARCHAR",
+     "shipping_line_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "subtotal_amount_presentment_amount": "DECIMAL(38,9)",
+     "subtotal_amount_presentment_currency": "VARCHAR",
+     "subtotal_amount_shop_amount": "DECIMAL(38,9)",
+     "subtotal_amount_shop_currency": "VARCHAR",
+     "tax_amount_presentment_amount": "DECIMAL(38,9)",
+     "tax_amount_presentment_currency": "VARCHAR",
+     "tax_amount_shop_amount": "DECIMAL(38,9)",
+     "tax_amount_shop_currency": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__refunds__transactions": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "refund_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "transaction_id": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__shipping_lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "code": "VARCHAR",
+     "current_discounted_price_presentment_amount": "DECIMAL(38,9)",
+     "current_discounted_price_presentment_currency": "VARCHAR",
+     "current_discounted_price_shop_amount": "DECIMAL(38,9)",
+     "current_discounted_price_shop_currency": "VARCHAR",
+     "discounted_price_presentment_amount": "DECIMAL(38,9)",
+     "discounted_price_presentment_currency": "VARCHAR",
+     "discounted_price_shop_amount": "DECIMAL(38,9)",
+     "discounted_price_shop_currency": "VARCHAR",
+     "is_removed": "BOOLEAN",
+     "order_id": "VARCHAR",
+     "original_price_presentment_amount": "DECIMAL(38,9)",
+     "original_price_presentment_currency": "VARCHAR",
+     "original_price_shop_amount": "DECIMAL(38,9)",
+     "original_price_shop_currency": "VARCHAR",
+     "shipping_line_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "source": "VARCHAR",
+     "title": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__shipping_lines__discount_allocations": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "allocated_amount_presentment_amount": "DECIMAL(38,9)",
+     "allocated_amount_presentment_currency": "VARCHAR",
+     "allocated_amount_shop_amount": "DECIMAL(38,9)",
+     "allocated_amount_shop_currency": "VARCHAR",
+     "application_index": "BIGINT",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "shipping_line_id": "VARCHAR",
+     "shop_id": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__shipping_lines__tax_lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "channel_liable": "BOOLEAN",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "price_presentment_amount": "DECIMAL(38,9)",
+     "price_presentment_currency": "VARCHAR",
+     "price_shop_amount": "DECIMAL(38,9)",
+     "price_shop_currency": "VARCHAR",
+     "rate": "DECIMAL(38,9)",
+     "shipping_line_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "title": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__tags": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "tag": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__tax_lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "channel_liable": "BOOLEAN",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "price_presentment_amount": "DECIMAL(38,9)",
+     "price_presentment_currency": "VARCHAR",
+     "price_shop_amount": "DECIMAL(38,9)",
+     "price_shop_currency": "VARCHAR",
+     "rate": "DECIMAL(38,9)",
+     "shop_id": "VARCHAR",
+     "title": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__transactions": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "amount_presentment_amount": "DECIMAL(38,9)",
+     "amount_presentment_currency": "VARCHAR",
+     "amount_shop_amount": "DECIMAL(38,9)",
+     "amount_shop_currency": "VARCHAR",
+     "created_at": "TIMESTAMP WITH TIME ZONE",
+     "error_code": "VARCHAR",
+     "gateway": "VARCHAR",
+     "kind": "VARCHAR",
+     "order_id": "VARCHAR",
+     "parent_transaction_id": "VARCHAR",
+     "processed_at": "TIMESTAMP WITH TIME ZONE",
+     "shop_id": "VARCHAR",
+     "status": "VARCHAR",
+     "test": "BOOLEAN",
+     "transaction_id": "VARCHAR"
+    },
+    "rows": []
    }
   }
  },
@@ -2860,6 +3292,128 @@
      }
     ]
    },
+   "orders__agreements": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "agreement_id": "VARCHAR",
+     "happened_at": "TIMESTAMP WITH TIME ZONE",
+     "order_id": "VARCHAR",
+     "reason": "VARCHAR",
+     "refund_id": "VARCHAR",
+     "return_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "type": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__agreements__sales": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "action_type": "VARCHAR",
+     "additional_fee_id": "VARCHAR",
+     "additional_fee_name": "VARCHAR",
+     "additional_fee_price_presentment_amount": "DECIMAL(38,9)",
+     "additional_fee_price_presentment_currency": "VARCHAR",
+     "additional_fee_price_shop_amount": "DECIMAL(38,9)",
+     "additional_fee_price_shop_currency": "VARCHAR",
+     "agreement_id": "VARCHAR",
+     "duty_id": "VARCHAR",
+     "fee_id": "VARCHAR",
+     "fee_type": "VARCHAR",
+     "line_item_id": "VARCHAR",
+     "line_type": "VARCHAR",
+     "order_id": "VARCHAR",
+     "quantity": "BIGINT",
+     "sale_id": "VARCHAR",
+     "shipping_line_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "total_amount_presentment_amount": "DECIMAL(38,9)",
+     "total_amount_presentment_currency": "VARCHAR",
+     "total_amount_shop_amount": "DECIMAL(38,9)",
+     "total_amount_shop_currency": "VARCHAR",
+     "total_discount_amount_after_taxes_presentment_amount": "DECIMAL(38,9)",
+     "total_discount_amount_after_taxes_presentment_currency": "VARCHAR",
+     "total_discount_amount_after_taxes_shop_amount": "DECIMAL(38,9)",
+     "total_discount_amount_after_taxes_shop_currency": "VARCHAR",
+     "total_discount_amount_before_taxes_presentment_amount": "DECIMAL(38,9)",
+     "total_discount_amount_before_taxes_presentment_currency": "VARCHAR",
+     "total_discount_amount_before_taxes_shop_amount": "DECIMAL(38,9)",
+     "total_discount_amount_before_taxes_shop_currency": "VARCHAR",
+     "total_tax_amount_presentment_amount": "DECIMAL(38,9)",
+     "total_tax_amount_presentment_currency": "VARCHAR",
+     "total_tax_amount_shop_amount": "DECIMAL(38,9)",
+     "total_tax_amount_shop_currency": "VARCHAR",
+     "type": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__agreements__sales__taxes": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "agreement_id": "VARCHAR",
+     "amount_presentment_amount": "DECIMAL(38,9)",
+     "amount_presentment_currency": "VARCHAR",
+     "amount_shop_amount": "DECIMAL(38,9)",
+     "amount_shop_currency": "VARCHAR",
+     "channel_liable": "BOOLEAN",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "price_presentment_amount": "DECIMAL(38,9)",
+     "price_presentment_currency": "VARCHAR",
+     "price_shop_amount": "DECIMAL(38,9)",
+     "price_shop_currency": "VARCHAR",
+     "rate": "DECIMAL(38,9)",
+     "sale_id": "VARCHAR",
+     "sale_tax_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "title": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__discount_applications": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "allocation_method": "VARCHAR",
+     "application_index": "BIGINT",
+     "code": "VARCHAR",
+     "description": "VARCHAR",
+     "order_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "target_selection": "VARCHAR",
+     "target_type": "VARCHAR",
+     "title": "VARCHAR",
+     "type": "VARCHAR",
+     "value_amount": "DECIMAL(38,9)",
+     "value_currency": "VARCHAR",
+     "value_percentage": "DECIMAL(38,9)",
+     "value_type": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__discount_codes": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "code": "VARCHAR",
+     "order_id": "VARCHAR",
+     "shop_id": "VARCHAR"
+    },
+    "rows": []
+   },
    "orders__lines": {
     "columns": {
      "_dlt_id": "VARCHAR",
@@ -3037,6 +3591,260 @@
       "variant_title": null
      }
     ]
+   },
+   "orders__lines__discount_allocations": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "allocated_amount_presentment_amount": "DECIMAL(38,9)",
+     "allocated_amount_presentment_currency": "VARCHAR",
+     "allocated_amount_shop_amount": "DECIMAL(38,9)",
+     "allocated_amount_shop_currency": "VARCHAR",
+     "application_index": "BIGINT",
+     "line_item_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "shop_id": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__lines__tax_lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "channel_liable": "BOOLEAN",
+     "line_item_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "price_presentment_amount": "DECIMAL(38,9)",
+     "price_presentment_currency": "VARCHAR",
+     "price_shop_amount": "DECIMAL(38,9)",
+     "price_shop_currency": "VARCHAR",
+     "rate": "DECIMAL(38,9)",
+     "shop_id": "VARCHAR",
+     "title": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__refunds": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "created_at": "TIMESTAMP WITH TIME ZONE",
+     "note": "VARCHAR",
+     "order_id": "VARCHAR",
+     "processed_at": "TIMESTAMP WITH TIME ZONE",
+     "refund_id": "VARCHAR",
+     "return_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "total_refunded_presentment_amount": "DECIMAL(38,9)",
+     "total_refunded_presentment_currency": "VARCHAR",
+     "total_refunded_shop_amount": "DECIMAL(38,9)",
+     "total_refunded_shop_currency": "VARCHAR",
+     "updated_at": "TIMESTAMP WITH TIME ZONE"
+    },
+    "rows": []
+   },
+   "orders__refunds__adjustments": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "adjustment_id": "VARCHAR",
+     "amount_presentment_amount": "DECIMAL(38,9)",
+     "amount_presentment_currency": "VARCHAR",
+     "amount_shop_amount": "DECIMAL(38,9)",
+     "amount_shop_currency": "VARCHAR",
+     "order_id": "VARCHAR",
+     "reason": "VARCHAR",
+     "refund_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "tax_amount_presentment_amount": "DECIMAL(38,9)",
+     "tax_amount_presentment_currency": "VARCHAR",
+     "tax_amount_shop_amount": "DECIMAL(38,9)",
+     "tax_amount_shop_currency": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__refunds__duties": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "amount_presentment_amount": "DECIMAL(38,9)",
+     "amount_presentment_currency": "VARCHAR",
+     "amount_shop_amount": "DECIMAL(38,9)",
+     "amount_shop_currency": "VARCHAR",
+     "duty_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "refund_id": "VARCHAR",
+     "shop_id": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__refunds__lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "line_item_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "quantity": "BIGINT",
+     "refund_id": "VARCHAR",
+     "refund_line_item_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "subtotal_presentment_amount": "DECIMAL(38,9)",
+     "subtotal_presentment_currency": "VARCHAR",
+     "subtotal_shop_amount": "DECIMAL(38,9)",
+     "subtotal_shop_currency": "VARCHAR",
+     "total_tax_presentment_amount": "DECIMAL(38,9)",
+     "total_tax_presentment_currency": "VARCHAR",
+     "total_tax_shop_amount": "DECIMAL(38,9)",
+     "total_tax_shop_currency": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__refunds__shipping_lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "refund_id": "VARCHAR",
+     "refund_shipping_line_id": "VARCHAR",
+     "shipping_line_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "subtotal_amount_presentment_amount": "DECIMAL(38,9)",
+     "subtotal_amount_presentment_currency": "VARCHAR",
+     "subtotal_amount_shop_amount": "DECIMAL(38,9)",
+     "subtotal_amount_shop_currency": "VARCHAR",
+     "tax_amount_presentment_amount": "DECIMAL(38,9)",
+     "tax_amount_presentment_currency": "VARCHAR",
+     "tax_amount_shop_amount": "DECIMAL(38,9)",
+     "tax_amount_shop_currency": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__refunds__transactions": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "refund_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "transaction_id": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__shipping_lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "code": "VARCHAR",
+     "current_discounted_price_presentment_amount": "DECIMAL(38,9)",
+     "current_discounted_price_presentment_currency": "VARCHAR",
+     "current_discounted_price_shop_amount": "DECIMAL(38,9)",
+     "current_discounted_price_shop_currency": "VARCHAR",
+     "discounted_price_presentment_amount": "DECIMAL(38,9)",
+     "discounted_price_presentment_currency": "VARCHAR",
+     "discounted_price_shop_amount": "DECIMAL(38,9)",
+     "discounted_price_shop_currency": "VARCHAR",
+     "is_removed": "BOOLEAN",
+     "order_id": "VARCHAR",
+     "original_price_presentment_amount": "DECIMAL(38,9)",
+     "original_price_presentment_currency": "VARCHAR",
+     "original_price_shop_amount": "DECIMAL(38,9)",
+     "original_price_shop_currency": "VARCHAR",
+     "shipping_line_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "source": "VARCHAR",
+     "title": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__shipping_lines__discount_allocations": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "allocated_amount_presentment_amount": "DECIMAL(38,9)",
+     "allocated_amount_presentment_currency": "VARCHAR",
+     "allocated_amount_shop_amount": "DECIMAL(38,9)",
+     "allocated_amount_shop_currency": "VARCHAR",
+     "application_index": "BIGINT",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "shipping_line_id": "VARCHAR",
+     "shop_id": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__shipping_lines__tax_lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "channel_liable": "BOOLEAN",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "price_presentment_amount": "DECIMAL(38,9)",
+     "price_presentment_currency": "VARCHAR",
+     "price_shop_amount": "DECIMAL(38,9)",
+     "price_shop_currency": "VARCHAR",
+     "rate": "DECIMAL(38,9)",
+     "shipping_line_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "title": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__tags": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "order_id": "VARCHAR",
+     "shop_id": "VARCHAR",
+     "tag": "VARCHAR"
+    },
+    "rows": []
+   },
+   "orders__tax_lines": {
+    "columns": {
+     "_dlt_id": "VARCHAR",
+     "_dlt_list_idx": "BIGINT",
+     "_dlt_parent_id": "VARCHAR",
+     "_dlt_root_id": "VARCHAR",
+     "channel_liable": "BOOLEAN",
+     "order_id": "VARCHAR",
+     "position": "BIGINT",
+     "price_presentment_amount": "DECIMAL(38,9)",
+     "price_presentment_currency": "VARCHAR",
+     "price_shop_amount": "DECIMAL(38,9)",
+     "price_shop_currency": "VARCHAR",
+     "rate": "DECIMAL(38,9)",
+     "shop_id": "VARCHAR",
+     "title": "VARCHAR"
+    },
+    "rows": []
    },
    "orders__transactions": {
     "columns": {

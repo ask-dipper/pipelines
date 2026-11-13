@@ -84,6 +84,7 @@ from analytics_ingestion.shopify.pipeline import (
     Column,
     Row,
     column_hints,
+    ensure_child_tables,
     pipeline,
 )
 from analytics_ingestion.shopify.queries import (
@@ -560,14 +561,20 @@ def load_orders(
     )
     report = RunReport(run.run_id, run.kind)
     mode: ReadMode = "refresh" if run.kind == "refresh" else "bounded"
+    pipeline = build_pipeline(settings)
+
+    def evidence() -> list[DltResource]:
+        ensure_child_tables(pipeline, settings, ROOT_TABLE, NESTED_TABLES)
+        return [evidence_resource(run, connection.shop_id, report)]
+
     run_load_cycle(
-        build_pipeline(settings),
+        pipeline,
         connection,
         Run(run.run_id, run.kind, mode, run.field, run.start, run.end),
         ORDER_TABLES,
         report,
         reader=lambda: OrdersReader(connection, run.workers, report),
-        evidence=lambda: [evidence_resource(run, connection.shop_id, report)],
+        evidence=evidence,
     )
     return report
 

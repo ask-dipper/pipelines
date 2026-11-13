@@ -13,6 +13,7 @@ import pytest
 from analytics_ingestion.shopify.client import Budget, ExecutionLimits, ShopifyClient
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.jsonvalue import JsonObject, objects
+from analytics_ingestion.shopify.model import NESTED_TABLES
 from analytics_ingestion.shopify.queries import PAGE_SIZE
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.source import (
@@ -193,6 +194,27 @@ def test_merge_replaces_children_and_keeps_newest_version(tmp_path: Path) -> Non
         ("gid://shopify/LineItem/1",)
     ]
     assert rows(tmp_path, "select count(*) from {s}.orders__refunds") == [(0,)]
+
+
+def test_child_tables_exist_for_orders_without_children(tmp_path: Path) -> None:
+    """A short window may have no refund duties; the table exists, empty, with
+    the declared columns and dlt's own, so consumers read no rows."""
+    shop = FakeShop()
+    shop.add(order(1, updated=minute(10)), [line(1)])
+    run(tmp_path, shop)
+
+    for path, columns in NESTED_TABLES.items():
+        table = "orders__" + "__".join(path)
+        names = {
+            str(name)
+            for (name,) in rows(
+                tmp_path,
+                "select column_name from information_schema.columns where "
+                f"table_schema = '{{s}}' and table_name = '{table}'",
+            )
+        }
+        assert {c.name for c in columns} | {"_dlt_root_id", "_dlt_id"} <= names, table
+    assert rows(tmp_path, "select count(*) from {s}.orders__refunds__duties") == [(0,)]
 
 
 def test_order_updated_during_paging_keeps_the_newer_observation(

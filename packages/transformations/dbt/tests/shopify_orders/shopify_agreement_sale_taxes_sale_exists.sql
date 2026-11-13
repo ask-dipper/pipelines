@@ -9,10 +9,10 @@ select
     taxes.agreement_id,
     taxes.sale_id
 from {{
-    sparse_source('shopify_orders', 'orders__agreements__sales__taxes')
+    source('shopify_orders', 'orders__agreements__sales__taxes')
 }} as taxes
 left join {{
-    sparse_source('shopify_orders', 'orders__agreements__sales')
+    source('shopify_orders', 'orders__agreements__sales')
 }} as sales
     on
         taxes.shop_id = sales.shop_id

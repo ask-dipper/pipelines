@@ -20,7 +20,7 @@ select
     c.shop_id,
     c.order_id,
     'stg_shopify_orders__agreement_sales' as model_name
-from {{ sparse_source('shopify_orders', 'orders__agreements__sales') }} as c
+from {{ source('shopify_orders', 'orders__agreements__sales') }} as c
 left join orders as o
     on c.shop_id = o.shop_id and c.order_id = o.order_id
 where
@@ -71,7 +71,7 @@ select
     c.order_id,
     'stg_shopify_orders__agreement_sale_taxes' as model_name
 from {{
-    sparse_source('shopify_orders', 'orders__agreements__sales__taxes')
+    source('shopify_orders', 'orders__agreements__sales__taxes')
 }} as c
 left join orders as o
     on c.shop_id = o.shop_id and c.order_id = o.order_id
@@ -98,7 +98,7 @@ select
     c.shop_id,
     c.order_id,
     'stg_shopify_orders__refund_lines' as model_name
-from {{ sparse_source('shopify_orders', 'orders__refunds__lines') }} as c
+from {{ source('shopify_orders', 'orders__refunds__lines') }} as c
 left join orders as o
     on c.shop_id = o.shop_id and c.order_id = o.order_id
 where
@@ -124,7 +124,7 @@ select
     c.shop_id,
     c.order_id,
     'stg_shopify_orders__refund_adjustments' as model_name
-from {{ sparse_source('shopify_orders', 'orders__refunds__adjustments') }} as c
+from {{ source('shopify_orders', 'orders__refunds__adjustments') }} as c
 left join orders as o
     on c.shop_id = o.shop_id and c.order_id = o.order_id
 where
@@ -151,7 +151,7 @@ select
     c.order_id,
     'stg_shopify_orders__refund_shipping_lines' as model_name
 from {{
-    sparse_source('shopify_orders', 'orders__refunds__shipping_lines')
+    source('shopify_orders', 'orders__refunds__shipping_lines')
 }} as c
 left join orders as o
     on c.shop_id = o.shop_id and c.order_id = o.order_id
@@ -178,7 +178,7 @@ select
     c.shop_id,
     c.order_id,
     'stg_shopify_orders__refund_duties' as model_name
-from {{ sparse_source('shopify_orders', 'orders__refunds__duties') }} as c
+from {{ source('shopify_orders', 'orders__refunds__duties') }} as c
 left join orders as o
     on c.shop_id = o.shop_id and c.order_id = o.order_id
 where
@@ -196,7 +196,7 @@ select
     c.shop_id,
     c.order_id,
     'stg_shopify_orders__shipping_lines' as model_name
-from {{ sparse_source('shopify_orders', 'orders__shipping_lines') }} as c
+from {{ source('shopify_orders', 'orders__shipping_lines') }} as c
 left join orders as o
     on c.shop_id = o.shop_id and c.order_id = o.order_id
 where
@@ -231,7 +231,7 @@ select
     c.order_id,
     'stg_shopify_orders__line_discount_allocations' as model_name
 from {{
-    sparse_source('shopify_orders', 'orders__lines__discount_allocations')
+    source('shopify_orders', 'orders__lines__discount_allocations')
 }} as c
 left join orders as o
     on c.shop_id = o.shop_id and c.order_id = o.order_id
@@ -251,7 +251,7 @@ select
     c.order_id,
     'stg_shopify_orders__shipping_line_discount_allocations' as model_name
 from {{
-        sparse_source('shopify_orders', 'orders__shipping_lines__discount_allocations')
+        source('shopify_orders', 'orders__shipping_lines__discount_allocations')
     }} as c
 left join orders as o
     on c.shop_id = o.shop_id and c.order_id = o.order_id
@@ -270,7 +270,7 @@ select
     c.shop_id,
     c.order_id,
     'stg_shopify_orders__line_tax_lines' as model_name
-from {{ sparse_source('shopify_orders', 'orders__lines__tax_lines') }} as c
+from {{ source('shopify_orders', 'orders__lines__tax_lines') }} as c
 left join orders as o
     on c.shop_id = o.shop_id and c.order_id = o.order_id
 where
@@ -289,7 +289,7 @@ select
     c.order_id,
     'stg_shopify_orders__shipping_line_tax_lines' as model_name
 from {{
-    sparse_source('shopify_orders', 'orders__shipping_lines__tax_lines')
+    source('shopify_orders', 'orders__shipping_lines__tax_lines')
 }} as c
 left join orders as o
     on c.shop_id = o.shop_id and c.order_id = o.order_id
