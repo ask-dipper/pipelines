@@ -12,7 +12,7 @@ command_field() {
 }
 
 usage() {
-    echo "Usage: $0 <local|ci> <command> [arguments]"
+    echo "Usage: $0 <local|ci|development> <command> [arguments]"
     echo
     echo "Commands:"
     for command_file in "$commands_dir"/*.sh; do
@@ -56,18 +56,44 @@ if ! CLIENT_DIR=$(CDPATH='' cd -- "$client_dir" 2>/dev/null && pwd); then
 fi
 export CLIENT_DIR
 
+# Each checkout gets its own stacks, so worktrees do not share volumes.
+checkout=$(basename "$repo_root" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_\n-' '-')
+# Compose files added to deploy/compose/compose.yaml, in order.
 case "$target" in
     local)
-        # Each checkout gets its own stack and uses its local env file if present.
-        checkout=$(basename "$repo_root" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_\n-' '-')
+        # Uses the checkout's local env file if present.
         export ANALYTICS_PROJECT="${ANALYTICS_PROJECT:-analytics-$checkout}"
         env_file=deploy/compose/.env.local
         [ -f "$env_file" ] || env_file=deploy/compose/.env.local.example
         env_file=${ANALYTICS_ENV_FILE:-$env_file}
+        overlays=local
         ;;
     ci)
         export ANALYTICS_PROJECT="${ANALYTICS_PROJECT:-analytics-ci}"
         env_file=${ANALYTICS_ENV_FILE:-deploy/compose/.env.local.example}
+        overlays="local ci"
+        ;;
+    development)
+        # The client's real warehouse, with real credentials, so there is no
+        # fixture fallback: the env file must exist.
+        export ANALYTICS_PROJECT="${ANALYTICS_PROJECT:-analytics-$checkout-development}"
+        env_file=${ANALYTICS_ENV_FILE:-deploy/compose/.env.development}
+        if [ ! -f "$env_file" ]; then
+            echo "Create $env_file from deploy/compose/.env.development.example" >&2
+            exit 2
+        fi
+        # The warehouse's own overlay wires its catalog, storage and credentials.
+        if [ ! -f "$CLIENT_DIR/client.yaml" ]; then
+            echo "CLIENT_DIR: $CLIENT_DIR has no client.yaml" >&2
+            exit 2
+        fi
+        warehouse=$(sed -n "s/^warehouse:[[:space:]]*[\"']\{0,1\}\([a-z]*\).*/\1/p" \
+            "$CLIENT_DIR/client.yaml")
+        if [ -z "$warehouse" ] || [ ! -f "deploy/compose/$warehouse.yaml" ]; then
+            echo "client.yaml warehouse '$warehouse' has no development wiring" >&2
+            exit 2
+        fi
+        overlays="development $warehouse"
         ;;
     *)
         echo "Unknown target: $target" >&2
@@ -86,10 +112,10 @@ esac
 
 # Command files call compose to use this target's files and environment.
 compose() {
-    case "$target" in
-        local) set -- -f deploy/compose/compose.yaml -f deploy/compose/local.yaml -- "$@" ;;
-        ci) set -- -f deploy/compose/compose.yaml -f deploy/compose/local.yaml -f deploy/compose/ci.yaml -- "$@" ;;
-    esac
+    # Overlay names contain no spaces; split them into -f arguments.
+    # shellcheck disable=SC2046,SC2086
+    set -- -f deploy/compose/compose.yaml \
+        $(printf -- '-f deploy/compose/%s.yaml ' $overlays) -- "$@"
     python3 scripts/run_context.py --env-file "$env_file" --project-name "$ANALYTICS_PROJECT" "$@"
 }
 

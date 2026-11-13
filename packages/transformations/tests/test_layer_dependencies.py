@@ -107,8 +107,6 @@ def test_hard_coded_relations_are_reported_with_their_names(tmp_path: Path) -> N
     "sql",
     [
         "select * from {{ ref('o') }} join {{ source('shop', 't') }} as t on true",
-        # A project macro that wraps source() for sparse local raw tables.
-        "select * from {{ sparse_source('shop', 'orders__duties') }}",
         "with a as (select 1 as x), b (x) as (select x from a) select * from b, a",
         "select extract(year from at), trim(both ' ' from name) from {{ ref('o') }}",
         "select * from {{ ref('o') }} where a is not distinct from b",

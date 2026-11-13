@@ -2,7 +2,7 @@
 -- extraction revision 2 or later with no rows here has no discount codes.
 with source as (
     select * from {{
-        sparse_source('shopify_orders', 'orders__discount_codes')
+        source('shopify_orders', 'orders__discount_codes')
     }}
 )
 

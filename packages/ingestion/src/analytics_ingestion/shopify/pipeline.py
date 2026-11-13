@@ -7,7 +7,7 @@ so state and load packages stay separate.
 
 from __future__ import annotations
 
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal
@@ -21,6 +21,7 @@ from dlt.common.schema.typing import (
 from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.runtime import Snowflake
 from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.jsonvalue import DECIMAL_PRECISION, DECIMAL_SCALE
 from analytics_ingestion.shopify.settings import Settings
@@ -86,3 +87,51 @@ def source_failures() -> Generator[None]:
         if cause is None:
             raise
         raise cause from error
+
+
+_DUCKDB_TYPES = {
+    "text": "varchar",
+    "timestamp": "timestamp with time zone",
+    "bool": "boolean",
+    "bigint": "bigint",
+    "decimal": f"decimal({DECIMAL_PRECISION}, {DECIMAL_SCALE})",
+}
+_SNOWFLAKE_TYPES = {
+    "text": "varchar",
+    "timestamp": "timestamp_tz",
+    "bool": "boolean",
+    "bigint": "number(19, 0)",
+    "decimal": f"number({DECIMAL_PRECISION}, {DECIMAL_SCALE})",
+}
+_DLT_CHILD_COLUMNS = ("_dlt_root_id", "_dlt_parent_id", "_dlt_list_idx", "_dlt_id")
+
+
+def ensure_child_tables(
+    pipeline: Pipeline,
+    settings: Settings,
+    root: str,
+    children: Mapping[tuple[str, ...], Sequence[Column]],
+) -> None:
+    """Create declared child tables of ``root`` that no row has needed yet, so
+    consumers can query a store or window with no rows for them, such as
+    customer addresses or refund duties. dlt creates a nested table only when a
+    row first needs it; a later load finds the table, with the same columns dlt
+    would have created, and fills it."""
+    snowflake = isinstance(settings.target.warehouse, Snowflake)
+    types = _SNOWFLAKE_TYPES if snowflake else _DUCKDB_TYPES
+    with pipeline.sql_client() as client:
+        for path, columns in children.items():
+            name = client.make_qualified_table_name(f"{root}__{'__'.join(path)}")
+            declared = [
+                f"{client.escape_column_name(c.name)} {types[c.data_type]}"
+                for c in columns
+            ]
+            dlt_columns = [
+                f"{client.escape_column_name(c)} "
+                f"{types['bigint'] if c == '_dlt_list_idx' else types['text']}"
+                for c in _DLT_CHILD_COLUMNS
+            ]
+            client.execute_sql(
+                f"create table if not exists {name} "
+                f"({', '.join([*declared, *dlt_columns])})"
+            )
