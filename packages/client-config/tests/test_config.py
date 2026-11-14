@@ -11,6 +11,7 @@ from analytics_client_config import (
     GoogleAds,
     Klaviyo,
     LoopReturns,
+    MetaAds,
     Refresh,
     Schedule,
     ShopifyCustomers,
@@ -85,6 +86,8 @@ sources:
   impact_radius:
   klaviyo:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: "0 3 * * *"}
+  meta_ads:
+    schedule: {start: "2024-01-01T00:00:00Z"}
 """
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
@@ -115,6 +118,7 @@ def test_full_file_parses_every_setting() -> None:
         "impact_radius",
         "klaviyo",
         "loop_returns",
+        "meta_ads",
         "shopify_customers",
         "shopify_discounts",
         "shopify_inventory",
@@ -161,6 +165,7 @@ def test_full_file_parses_every_setting() -> None:
     )
     assert config.sources.tiktok_ads == TikTokAds(Schedule(START, "0 7 * * *"))
     assert config.sources.google_ads == GoogleAds(Schedule(START, "0 7 * * *"))
+    assert config.sources.meta_ads == MetaAds(Schedule(START, None))
     assert config.sources.ga4 == Ga4(date(2024, 2, 1), Refresh("0 8 * * *"))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
@@ -180,8 +185,9 @@ def test_ga4_keeps_iso_date_forms_alongside_shopify_reports(value: str) -> None:
 def test_source_without_schedule_registers_none() -> None:
     config = parse(MINIMAL + "sources:\n  shopify_orders: {}\n")
     assert config.sources.shopify_orders == ShopifyOrders(None, 4, None)
-    config = parse(MINIMAL + "sources:\n  tiktok_ads:\n")
+    config = parse(MINIMAL + "sources:\n  tiktok_ads:\n  meta_ads:\n")
     assert config.sources.tiktok_ads == TikTokAds(None)
+    assert config.sources.meta_ads == MetaAds(None)
     config = parse(MINIMAL + "sources:\n  google_ads:\n")
     assert config.sources.google_ads == GoogleAds(None)
     config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
@@ -307,6 +313,10 @@ def test_source_without_schedule_registers_none() -> None:
             "sources:\n  ga4:\n    history_start: 2024-01-01\n"
             "    schedule: {refresh: daily}\n",
             r"sources\.ga4\.schedule\.refresh must be a five-field cron",
+        ),
+        (
+            "sources:\n  meta_ads: {history_start: 2024-01-01}\n",
+            r"meta_ads\.history_start is not a setting",
         ),
         ("alerts:\n  slack: {dagster_url: dagster}\n", r"dagster_url must match"),
         ("alerts:\n  email: {}\n", r"alerts\.email is not a setting"),

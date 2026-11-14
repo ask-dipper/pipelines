@@ -170,6 +170,13 @@ class GoogleAds:
 
 
 @dataclass(frozen=True)
+class MetaAds:
+    """``schedule.start`` is the first insights day, read in its own offset."""
+
+    schedule: Schedule | None
+
+
+@dataclass(frozen=True)
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
@@ -185,6 +192,7 @@ class Sources:
     tiktok_ads: TikTokAds | None
     ga4: Ga4 | None
     google_ads: GoogleAds | None
+    meta_ads: MetaAds | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: bool
@@ -201,6 +209,7 @@ class Sources:
             "impact_radius": self.impact_radius,
             "klaviyo": self.klaviyo,
             "loop_returns": self.loop_returns,
+            "meta_ads": self.meta_ads,
             "shopify_customers": self.shopify_customers,
             "shopify_discounts": self.shopify_discounts,
             "shopify_inventory": self.shopify_inventory,
@@ -249,6 +258,7 @@ SOURCE_NAMES = (
     "impact_radius",
     "klaviyo",
     "loop_returns",
+    "meta_ads",
     "shopify_customers",
     "shopify_discounts",
     "shopify_inventory",
@@ -512,6 +522,10 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("google_ads")) is not None:
         source.only("schedule")
         google_ads = GoogleAds(_schedule(source))
+    meta = None
+    if (source := options("meta_ads")) is not None:
+        source.only("schedule")
+        meta = MetaAds(_schedule(source))
     ga4 = None
     if (source := options("ga4")) is not None:
         source.only("history_start", "schedule")
@@ -539,6 +553,7 @@ def _sources(reader: _Reader) -> Sources:
         tiktok,
         ga4,
         google_ads,
+        meta,
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=kit["google_sheets"],
         impact_radius=kit["impact_radius"],
@@ -619,6 +634,7 @@ __all__ = [
     "GoogleAds",
     "Klaviyo",
     "LoopReturns",
+    "MetaAds",
     "Refresh",
     "Schedule",
     "ShopifyCustomers",

@@ -18,8 +18,8 @@ First toolkit version: the toolkit and its clients are separate.
 - Every source reads its credentials and settings from one folder of JSON
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
-  `impact_radius.json`, `klaviyo.json`, `tiktok_ads.json`, `google_ads.json`
-  and `ga4.json`.
+  `impact_radius.json`, `klaviyo.json`, `tiktok_ads.json`, `google_ads.json`,
+  `ga4.json` and `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
@@ -28,6 +28,8 @@ First toolkit version: the toolkit and its clients are separate.
 - Google Ads loads the account, campaigns, ad groups, ads and daily reports by
   campaign, ad, shopping product, keyword and country for one Ads account; a
   `schedule` block in `client.yaml` runs it daily.
+- Meta Ads loads one ad account's objects and daily ad insights; a `schedule`
+  block in `client.yaml` sets its history start and runs it daily.
 - `client.yaml` lists BigQuery tables under `sources.bigquery`, as named
   connections. Each table loads as a retained snapshot, as SCD2 row history,
   or by change timestamp. GoodDay inventory is the connection `goodday`.
