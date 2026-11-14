@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from typing import cast
 
+import duckdb
 import pytest
 from dlt.destinations.impl.duckdb.sql_client import DuckDbSqlClient
 
@@ -31,11 +33,50 @@ from tests.test_customer_source import END, START, query, run
 GONE = "gid://shopify/Customer/2"
 
 
-def seed(tmp_path: Path) -> FakeCustomerShop:
+def customer_shop() -> FakeCustomerShop:
     shop = FakeCustomerShop()
     shop.add(customer(1))
     shop.add(customer(2, addresses=[address(2)], metafields=[metafield(1)]))
-    run(tmp_path, shop, "sweep", "sweep-1", end=END)
+    return shop
+
+
+@pytest.fixture(scope="module")
+def loaded_snapshot(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("customer-reconcile-snapshot")
+    run(root, customer_shop(), "sweep", "sweep-1", end=END)
+    # The load has closed its clients. Flush and close before copying the
+    # database together with its completed dlt state.
+    with duckdb.connect(str(root / "shopify_customers.duckdb")) as db:
+        _ = db.execute("CHECKPOINT")
+    return root
+
+
+@pytest.fixture
+def seeded_shop(tmp_path: Path, loaded_snapshot: Path) -> FakeCustomerShop:
+    _ = shutil.copytree(loaded_snapshot, tmp_path, dirs_exist_ok=True)
+    return customer_shop()
+
+
+@pytest.fixture(scope="module")
+def missing_snapshot(
+    tmp_path_factory: pytest.TempPathFactory, loaded_snapshot: Path
+) -> Path:
+    root = tmp_path_factory.mktemp("customer-reconcile-missing-snapshot")
+    _ = shutil.copytree(loaded_snapshot, root, dirs_exist_ok=True)
+    shop = customer_shop()
+    del shop.customers[GONE]
+    sweep_again(root, shop)
+    # Flush and close the second completed sweep before making per-test copies.
+    with duckdb.connect(str(root / "shopify_customers.duckdb")) as db:
+        _ = db.execute("CHECKPOINT")
+    return root
+
+
+@pytest.fixture
+def missing_shop(tmp_path: Path, missing_snapshot: Path) -> FakeCustomerShop:
+    _ = shutil.copytree(missing_snapshot, tmp_path, dirs_exist_ok=True)
+    shop = customer_shop()
+    del shop.customers[GONE]
     return shop
 
 
@@ -64,10 +105,9 @@ def sweep_again(tmp_path: Path, shop: FakeCustomerShop) -> None:
 
 def test_confirmed_deletion_purges_personal_data_and_keeps_status(
     tmp_path: Path,
+    missing_shop: FakeCustomerShop,
 ) -> None:
-    shop = seed(tmp_path)
-    del shop.customers[GONE]
-    sweep_again(tmp_path, shop)
+    shop = missing_shop
 
     report = reconcile(tmp_path, shop)
 
@@ -80,8 +120,7 @@ def test_confirmed_deletion_purges_personal_data_and_keeps_status(
     ):
         assert query(
             tmp_path,
-            f"select count(*) from shopify_customers_raw.{table}"
-            " where customer_id = %s",
+            f"select count(*) from shopify_customers_raw.{table} where customer_id = ?",
             GONE,
         ) == [(0,)], table
     assert query(
@@ -93,8 +132,10 @@ def test_confirmed_deletion_purges_personal_data_and_keeps_status(
     ]
 
 
-def test_customer_missing_from_sweep_but_readable_is_kept(tmp_path: Path) -> None:
-    shop = seed(tmp_path)
+def test_customer_missing_from_sweep_but_readable_is_kept(
+    tmp_path: Path, seeded_shop: FakeCustomerShop
+) -> None:
+    shop = seeded_shop
     shop.hidden.add(GONE)
     sweep_again(tmp_path, shop)
 
@@ -109,10 +150,10 @@ def test_customer_missing_from_sweep_but_readable_is_kept(tmp_path: Path) -> Non
     ) == [("unknown",)]
 
 
-def test_access_denial_never_marks_a_deletion(tmp_path: Path) -> None:
-    shop = seed(tmp_path)
-    del shop.customers[GONE]
-    sweep_again(tmp_path, shop)
+def test_access_denial_never_marks_a_deletion(
+    tmp_path: Path, missing_shop: FakeCustomerShop
+) -> None:
+    shop = missing_shop
     shop.deny_reads = True
 
     with pytest.raises(AccessDenied):
@@ -123,18 +164,20 @@ def test_access_denial_never_marks_a_deletion(tmp_path: Path) -> None:
     ]
 
 
-def test_lost_scope_blocks_marks(tmp_path: Path) -> None:
-    shop = seed(tmp_path)
-    del shop.customers[GONE]
-    sweep_again(tmp_path, shop)
+def test_lost_scope_blocks_marks(
+    tmp_path: Path, missing_shop: FakeCustomerShop
+) -> None:
+    shop = missing_shop
     shop.scopes = []
 
     with pytest.raises(SourceError, match="read_customers"):
         reconcile(tmp_path, shop)
 
 
-def test_too_many_candidates_mark_nothing(tmp_path: Path) -> None:
-    shop = seed(tmp_path)
+def test_too_many_candidates_mark_nothing(
+    tmp_path: Path, seeded_shop: FakeCustomerShop
+) -> None:
+    shop = seeded_shop
     shop.customers.clear()
     sweep_again(tmp_path, shop)
 
@@ -154,10 +197,11 @@ def test_window_runs_are_not_sweeps(tmp_path: Path) -> None:
         reconcile(tmp_path, shop)
 
 
-def test_customer_read_by_a_later_sweep_is_available_again(tmp_path: Path) -> None:
-    shop = seed(tmp_path)
-    saved = shop.customers.pop(GONE)
-    sweep_again(tmp_path, shop)
+def test_customer_read_by_a_later_sweep_is_available_again(
+    tmp_path: Path, missing_shop: FakeCustomerShop
+) -> None:
+    shop = missing_shop
+    saved = customer_shop().customers[GONE]
     reconcile(tmp_path, shop)
 
     shop.customers[GONE] = saved
@@ -168,7 +212,7 @@ def test_customer_read_by_a_later_sweep_is_available_again(tmp_path: Path) -> No
     assert query(
         tmp_path,
         "select status from shopify_customers_raw.customer_source_status"
-        " where customer_id = %s",
+        " where customer_id = ?",
         GONE,
     ) == [("available",)]
 
@@ -176,7 +220,7 @@ def test_customer_read_by_a_later_sweep_is_available_again(tmp_path: Path) -> No
 def count(tmp_path: Path, table: str) -> int:
     [(n,)] = query(
         tmp_path,
-        f"select count(*) from shopify_customers_raw.{table} where customer_id = %s",
+        f"select count(*) from shopify_customers_raw.{table} where customer_id = ?",
         GONE,
     )
     return int(str(n))
@@ -184,9 +228,12 @@ def count(tmp_path: Path, table: str) -> int:
 
 @pytest.mark.parametrize("rejected_after_sweep", [False, True])
 def test_interrupted_purge_keeps_root_and_retry_recovers(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rejected_after_sweep: bool
+    tmp_path: Path,
+    seeded_shop: FakeCustomerShop,
+    monkeypatch: pytest.MonkeyPatch,
+    rejected_after_sweep: bool,
 ) -> None:
-    shop = seed(tmp_path)
+    shop = seeded_shop
     if rejected_after_sweep:
         shop.customers[GONE]["numberOfOrders"] = "invalid"
         shop.customers[GONE]["updatedAt"] = "2026-10-01T00:45:00Z"
@@ -238,11 +285,9 @@ class MalformedShop(FakeCustomerShop):
     "node", [{}, {"id": "gid://shopify/Customer/99"}, "x", 0, [], {"id": None}]
 )
 def test_malformed_direct_read_raises_and_purges_nothing(
-    tmp_path: Path, node: object
+    tmp_path: Path, missing_shop: FakeCustomerShop, node: object
 ) -> None:
-    shop = seed(tmp_path)
-    del shop.customers[GONE]
-    sweep_again(tmp_path, shop)
+    shop = missing_shop
     bad = MalformedShop()
     bad.customers = shop.customers
     bad.scopes = shop.scopes
@@ -264,11 +309,9 @@ def test_malformed_direct_read_raises_and_purges_nothing(
     "assignment", ["completeness = 'partial'", "status = 'failed'"]
 )
 def test_sweep_with_incomplete_evidence_is_not_used(
-    tmp_path: Path, assignment: str
+    tmp_path: Path, missing_shop: FakeCustomerShop, assignment: str
 ) -> None:
-    shop = seed(tmp_path)
-    del shop.customers[GONE]
-    sweep_again(tmp_path, shop)
+    shop = missing_shop
     pipeline = build_pipeline(customer_settings(tmp_path))
     with pipeline.sql_client() as client:
         client.execute_sql(
@@ -281,10 +324,12 @@ def test_sweep_with_incomplete_evidence_is_not_used(
     assert count(tmp_path, "customers") == 1
 
 
-def test_reconcile_blocks_pending_customer_packages(tmp_path: Path) -> None:
+def test_reconcile_blocks_pending_customer_packages(
+    tmp_path: Path, seeded_shop: FakeCustomerShop
+) -> None:
     import dlt
 
-    shop = seed(tmp_path)
+    shop = seeded_shop
     pipeline = build_pipeline(customer_settings(tmp_path))
     pipeline.extract(
         dlt.resource([{"email": "pending@example.invalid"}], name="pending")
@@ -294,12 +339,14 @@ def test_reconcile_blocks_pending_customer_packages(tmp_path: Path) -> None:
     assert pipeline.has_pending_data
 
 
-def test_reconcile_removes_legacy_completed_payload_jobs(tmp_path: Path) -> None:
+def test_reconcile_removes_legacy_completed_payload_jobs(
+    tmp_path: Path, seeded_shop: FakeCustomerShop
+) -> None:
     import dlt
 
     from tests.test_kit_writes import holders
 
-    shop = seed(tmp_path)
+    shop = seeded_shop
     pipeline = build_pipeline(customer_settings(tmp_path))
     needle = b"legacy@example.invalid"
     pipeline.run(dlt.resource([{"email": needle.decode()}], name="legacy"))

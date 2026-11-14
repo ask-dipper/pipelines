@@ -11,9 +11,16 @@ services:
     ports: !reset []
   docs:
     ports: !reset []
+  # These probes import Dagster. Avoid repeatedly competing with startup for
+  # CPU; CI can wait up to ten seconds to observe readiness.
+  daemon:
+    healthcheck:
+      start_interval: 10s
   # CI stays fixture-only (ADR 0029): no source credentials, raw-file
   # attachment or ingestion state in dbt.
   ingestion:
+    healthcheck:
+      start_interval: 10s
     environment:
       SLACK_WEBHOOK_PATH: ""
     volumes: !override
@@ -21,6 +28,8 @@ services:
       - ingestion-state:/var/lib/analytics/ingestion
       - artifacts:/var/lib/analytics/artifacts
   transformations:
+    healthcheck:
+      start_interval: 10s
     environment:
       DBT_RAW_ROOT: ""
     volumes: !override

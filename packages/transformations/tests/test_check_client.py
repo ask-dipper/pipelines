@@ -1,17 +1,24 @@
 """analytics-check-client checks a client's dbt project offline."""
 
+import json
 import os
 import shutil
+import subprocess
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import cast
 
 import duckdb
 import pytest
 
+from analytics_transformations import check_client as check_client_module
 from analytics_transformations.check_client import (
     CheckFailed,
     check_client,
     create_raw,
 )
+from analytics_transformations.client_dbt import executable
+from analytics_transformations.manifest_values import mapping, read_json, sequence
 
 ROOT = Path(__file__).parents[1]
 SAMPLE = ROOT.parents[1] / "examples" / "sample-client"
@@ -97,11 +104,76 @@ CLIENT_BUILD = pytest.mark.dbt("fqn:*", "source:*")
 
 
 @CLIENT_BUILD
-def test_sample_client_passes(tmp_path: Path) -> None:
+def test_sample_client_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _, env = _client(tmp_path)
-    check_client(env, tmp_path / "work")
-    # The check leaves the client's checkout untouched.
+    work = tmp_path / "work"
+    calls: list[tuple[object, dict[str, object]]] = []
+    run = cast(
+        Callable[..., subprocess.CompletedProcess[str | bytes | None]], subprocess.run
+    )
+
+    def record(
+        *args: object, **options: object
+    ) -> subprocess.CompletedProcess[str | bytes | None]:
+        calls.append((args[0] if args else options.get("args"), options))
+        return run(*args, **options)
+
+    monkeypatch.setattr(check_client_module.subprocess, "run", record)
+    check_client(env, work)
+    # Reuse the real commands' environments and generated lint config below;
+    # do not repeat deps, parse, raw-table setup or the full build for failures.
+    model = work / "project/models/marts/fct_orders__daily.sql"
+    lint = [
+        executable("sqlfluff"),
+        "lint",
+        "--config",
+        str(work / "sqlfluff.cfg"),
+        str(model),
+    ]
+    assert lint in [command for command, _ in calls]
+    lint_options = next(options for command, options in calls if command == lint)
+    build = [
+        executable("analytics-dbt"),
+        "build",
+        "--project-dir",
+        str(work / "project"),
+    ]
+    build_options = next(options for command, options in calls if command == build)
+    results = mapping(read_json(work / "target/run_results.json"))
+    assert any(
+        result.get("status") == "pass"
+        and str(result.get("unique_id", "")).endswith(
+            ".fct_orders__daily.fct_orders__daily_counts_non_test_orders_per_day"
+        )
+        for result in map(mapping, sequence(results["results"]))
+    )
+    original = model.read_text()
+    assert "select" in original
+    _ = model.write_text(original.replace("select", "SELECT", 1))
+    assert run(lint, **lint_options, timeout=120).returncode != 0
+
+    # Restore the lint mutation, then break only the non-test-order filter.
+    assert "where not is_test" in original
+    _ = model.write_text(original.replace("where not is_test", "where true"))
+    result = run(
+        [build[0], "test", *build[2:], "--select", "test_type:unit"],
+        **build_options,
+        timeout=120,
+    )
+    assert result.returncode != 0
+    results = mapping(read_json(work / "target/run_results.json"))
+    assert any(
+        result.get("status") == "fail"
+        and str(result.get("unique_id", "")).endswith(
+            ".fct_orders__daily.fct_orders__daily_counts_non_test_orders_per_day"
+        )
+        for result in map(mapping, sequence(results["results"]))
+    )
+    # The check and mutations leave the client's checkout untouched.
     assert not (Path(env["DBT_PROJECT_DIR"]) / "dbt_packages").exists()
+    assert (
+        Path(env["DBT_PROJECT_DIR"]) / model.relative_to(work / "project")
+    ).read_text() == original
 
 
 def test_invalid_client_yaml_fails(tmp_path: Path) -> None:
@@ -122,19 +194,83 @@ def test_layer_violation_fails_the_manifest_checks(tmp_path: Path) -> None:
         check_client(env, tmp_path / "work")
 
 
-@CLIENT_BUILD
-def test_lint_failure_fails(tmp_path: Path) -> None:
-    client, env = _client(tmp_path)
-    model = client / "dbt/models/marts/fct_orders__daily.sql"
-    _ = model.write_text(model.read_text().replace("select", "SELECT", 1))
-    with pytest.raises(CheckFailed, match="sqlfluff lint failed"):
-        check_client(env, tmp_path / "work")
+@pytest.mark.parametrize("failed_step", ["deps", "parse", "lint", "build"])
+def test_subprocess_failure_stops_client_checks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed_step: str
+) -> None:
+    client, original_env = _client(tmp_path)
+    original_env.update(
+        ANALYTICS_ENVIRONMENT="production",
+        DBT_TARGET_PATH=str(client / "target"),
+        DUCKDB_PATH=str(client / "warehouse.duckdb"),
+    )
+    before = original_env.copy()
+    work = tmp_path / "work"
+    project = work / "project"
+    model = "models/marts/fct_orders__daily.sql"
+    manifest: dict[str, object] = {
+        "metadata": {"project_name": "client"},
+        "nodes": {
+            "model.client.fct_orders__daily": {
+                "resource_type": "model",
+                "package_name": "client",
+                "original_file_path": model,
+            }
+        },
+        "sources": {},
+    }
+    calls: list[tuple[str, str]] = []
 
+    def run(
+        command: list[str], *, env: Mapping[str, str], check: bool
+    ) -> subprocess.CompletedProcess[str]:
+        step = command[1]
+        calls.append((Path(command[0]).name, step))
+        assert not check
+        assert env["ANALYTICS_ENVIRONMENT"] == "ci"
+        assert env["DBT_PROJECT_DIR"] == str(project)
+        assert env["DBT_NAMESPACE"] == "client_check"
+        assert env["DUCKDB_PATH"] == str(work / "warehouse.duckdb")
+        assert env["DBT_RAW_ROOT"] == str(work / "raw")
+        assert env["DBT_TARGET_PATH"] == str(work / "target")
+        assert env["DBT_LOG_PATH"] == str(work / "logs")
+        assert env["DBT_PROFILES_DIR"] == original_env["DBT_PROFILES_DIR"]
+        assert (project / model).read_text() == (client / "dbt" / model).read_text()
+        if step == "lint":
+            assert env["DBT_TARGET"] == "local"
+            assert command[2:] == [
+                "--config",
+                str(work / "sqlfluff.cfg"),
+                str(project / model),
+            ]
+        else:
+            assert command[2:] == ["--project-dir", str(project)]
+        returncode = 17 if step == failed_step else 0
+        if step == "parse" and not returncode:
+            target = Path(env["DBT_TARGET_PATH"])
+            target.mkdir()
+            _ = (target / "manifest.json").write_text(json.dumps(manifest))
+        return subprocess.CompletedProcess(command, returncode)
 
-@CLIENT_BUILD
-def test_failing_unit_test_fails_the_build(tmp_path: Path) -> None:
-    client, env = _client(tmp_path)
-    model = client / "dbt/models/marts/fct_orders__daily.sql"
-    _ = model.write_text(model.read_text().replace("where not is_test", "where true"))
-    with pytest.raises(CheckFailed, match="dbt build failed"):
-        check_client(env, tmp_path / "work")
+    # Real manifest checks stay covered by the passing client and layer failure.
+    # Real SQL lint and dbt unit tests stay in the sample and passing-client lanes;
+    # only the tools' nonzero returns are injected here.
+    def check_manifest(value: object, *, namespace: str) -> None:
+        assert value == manifest
+        assert namespace == "client_check"
+
+    monkeypatch.setattr(check_client_module.subprocess, "run", run)
+    monkeypatch.setattr(check_client_module, "check_manifest", check_manifest)
+    tool = "sqlfluff" if failed_step == "lint" else "dbt"
+    with pytest.raises(CheckFailed) as failure:
+        check_client(original_env, work)
+    assert str(failure.value) == f"{tool} {failed_step} failed (exit 17); see above"
+    steps = ["deps", "parse", "lint", "build"]
+    assert calls == [
+        ("sqlfluff" if step == "lint" else "analytics-dbt", step)
+        for step in steps[: steps.index(failed_step) + 1]
+    ]
+    assert original_env == before
+    assert not (client / "target").exists()
+    assert not (client / "warehouse.duckdb").exists()
+    assert not (client / "dbt/dbt_packages").exists()

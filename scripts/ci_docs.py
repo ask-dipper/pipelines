@@ -97,14 +97,23 @@ def dbt_checks(name: str) -> str:
     """Which dbt project tests a changed path needs: none, changed, or all."""
     if name in DBT_ENVIRONMENT:
         return "all"
-    if is_doc(name) or not name.startswith(TRANSFORMATIONS):
+    if is_doc(name):
+        return "none"
+    # These inputs sit outside the dbt project and its Python import graph.
+    # Client configuration drives sources/targets; sample files are test fixtures.
+    if name.startswith("examples/sample-client/") or (
+        name.startswith("packages/client-config/")
+        and not name.startswith("packages/client-config/tests/")
+    ):
+        return "all"
+    if not name.startswith(TRANSFORMATIONS):
         return "none"
     path = name.removeprefix(TRANSFORMATIONS)
     if path.startswith("dbt/"):
         nodes = path.removeprefix("dbt/").startswith(DBT_NODE_FOLDERS)
         return "changed" if nodes else "all"
     # Tests compare the Python modules they import with the base.
-    if path.startswith(("tests/", "src/")) and not path.startswith("tests/fixtures/"):
+    if path.startswith("tests/") and not path.startswith("tests/fixtures/"):
         return "changed" if path.endswith(".py") else "all"
     return "all"
 

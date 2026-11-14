@@ -14,6 +14,7 @@ from analytics_ingestion.shopify import source
 from analytics_ingestion.shopify.client import Budget, ExecutionLimits, ShopifyClient
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.jsonvalue import JsonObject, objects
+from analytics_ingestion.shopify.load_cycle import Window, connect
 from analytics_ingestion.shopify.model import NESTED_TABLES
 from analytics_ingestion.shopify.queries import PAGE_SIZE
 from analytics_ingestion.shopify.settings import Settings
@@ -21,6 +22,7 @@ from analytics_ingestion.shopify.source import (
     PIECE_ORDERS,
     READER_LIMITS,
     REJECTS_TABLE,
+    OrdersReader,
     OrdersRun,
     PageReader,
     RunReport,
@@ -66,9 +68,16 @@ def run(
     )
 
 
+def reader(root: Path, shop: FakeShop, workers: int = 1) -> OrdersReader:
+    connection = connect(
+        isolated(root), limits=READER_LIMITS, transport=shop, sleeper=lambda _: None
+    )
+    return OrdersReader(connection, workers, RunReport("reader", "lookback"))
+
+
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
     with duckdb.connect(
-        str(root / "shopify_orders.duckdb"), read_only=True
+        str(root / "shopify_orders.duckdb"), read_only=True, config={"threads": 1}
     ) as connection:
         return connection.execute(sql.replace("{s}", SCHEMA)).fetchall()
 
@@ -87,6 +96,10 @@ def test_loads_the_environment_dataset(tmp_path: Path) -> None:
         sleeper=lambda _: None,
     )
     assert report.orders == 1
+    metadata: JsonObject = dict(report.metadata())
+    assert metadata["orders"] == 1
+    assert metadata["requests"] == 2  # identity + one page
+    assert "extract_seconds" in metadata
 
 
 def test_pages_and_follow_ups_load_complete_orders_with_exact_money(
@@ -143,12 +156,15 @@ def test_end_bound_is_exclusive_and_start_inclusive(tmp_path: Path) -> None:
         *original(search),
         ("gid://shopify/Order/2", shop.orders["gid://shopify/Order/2"]),
     ]
-    report = run(tmp_path, shop)
-    assert report.orders == 1
-    assert report.outside_window == 1
-    assert rows(tmp_path, "select order_id from {s}.orders") == [
-        ("gid://shopify/Order/1",)
+    reading = reader(tmp_path, shop)
+    found = [
+        row
+        for page in reading.read(Window("updated_at", START, END))
+        for row, _ in page
     ]
+    assert reading.tally().records == 1
+    assert reading.tally().outside_window == 1
+    assert [row["order_id"] for row in found] == ["gid://shopify/Order/1"]
 
 
 def test_incomplete_order_fails_the_run_and_loads_nothing(tmp_path: Path) -> None:
@@ -178,6 +194,22 @@ def test_contract_failure_is_rejected_while_the_rest_loads(tmp_path: Path) -> No
         tmp_path,
         f"select order_id, run_id, error like 'contract:%' from {{s}}.{REJECTS_TABLE}",
     ) == [("gid://shopify/Order/2", "run-lookback-0100", True)]
+    assert rows(tmp_path, EVIDENCE) == [
+        (
+            "run-lookback-0100",
+            "lookback",
+            "updated_at",
+            START,
+            END,
+            "complete",
+            "complete",
+            1,
+            1,
+            4,
+            True,
+            True,
+        )
+    ]
 
 
 def test_nonadvancing_cursor_fails(tmp_path: Path) -> None:
@@ -185,7 +217,7 @@ def test_nonadvancing_cursor_fails(tmp_path: Path) -> None:
     shop.add(order(1, updated=minute(1)))
     shop.page_info = {"hasNextPage": True, "endCursor": "0"}
     with pytest.raises(SourceError, match="Nonadvancing"):
-        run(tmp_path, shop)
+        list(reader(tmp_path, shop).read(Window("updated_at", START, END)))
 
 
 def test_merge_replaces_children_and_keeps_newest_version(tmp_path: Path) -> None:
@@ -249,6 +281,13 @@ def test_refresh_advances_the_cursor_with_lag(tmp_path: Path) -> None:
     second = run(tmp_path, shop, kind="refresh", end=at("2026-10-01T02:00:00Z"))
     assert second.window_start == at("2026-10-01T00:28:00Z")
     assert rows(tmp_path, "select count(*) from {s}.orders") == [(2,)]
+    assert rows(
+        tmp_path,
+        "select window_start, window_end from {s}.ingestion_batches order by 2",
+    ) == [
+        (START, END),
+        (at("2026-10-01T00:28:00Z"), at("2026-10-01T02:00:00Z")),
+    ]
 
 
 def test_reader_hands_on_each_page_before_reading_the_next() -> None:
@@ -288,6 +327,7 @@ def test_failure_after_streamed_pages_loads_nothing_and_keeps_the_cursor(
     with pytest.raises(SourceError, match="transactions_unverified"):
         run(tmp_path, shop, kind="refresh", end=later)
     assert rows(tmp_path, "select count(*) from {s}.orders") == [(1,)]
+    assert rows(tmp_path, "select count(*) from {s}.ingestion_batches") == [(1,)]
     bad["transactionsCount"] = good
     report = run(tmp_path, shop, kind="refresh", end=later)
     assert report.window_start == at("2026-10-01T00:28:00Z")
@@ -301,12 +341,13 @@ def test_concurrent_slices_load_the_same_rows(tmp_path: Path) -> None:
             fake.add(order(number, updated=minute(number)), [line(number)])
         return fake
 
-    one, many = tmp_path / "one", tmp_path / "many"
-    run(one, shop(), workers=1)
-    report = run(many, shop(), workers=4)
+    report = run(tmp_path, shop(), workers=4)
     assert report.orders == 39
-    sql = "select order_id, updated_at from {s}.orders order by 1"
-    assert rows(one, sql) == rows(many, sql)
+    assert rows(
+        tmp_path, "select order_id, updated_at from {s}.orders order by 1"
+    ) == sorted(
+        (f"gid://shopify/Order/{number}", at(minute(number))) for number in range(1, 40)
+    )
 
 
 def counter(instants: list[datetime], calls: list[int] | None = None) -> source.Counter:
@@ -346,7 +387,7 @@ def test_a_dense_burst_is_split_so_no_piece_holds_too_many_orders() -> None:
     assert sum(held) == len(orders)
 
 
-def test_balanced_pieces_load_the_same_rows(
+def test_balanced_pieces_read_the_same_rows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(source, "PIECE_ORDERS", 2)
@@ -360,24 +401,23 @@ def test_balanced_pieces_load_the_same_rows(
         fake.add(order(40, updated=minute(5)), [line(40)])
         return fake
 
-    one, many = tmp_path / "one", tmp_path / "many"
-    run(one, shop(), workers=1)
     dense = shop()
-    report = run(many, dense, workers=4)
-    assert report.orders == 40
+    reading = reader(tmp_path, dense, workers=4)
+    found = [
+        row
+        for page in reading.read(Window("updated_at", START, END))
+        for row, _ in page
+    ]
+    assert reading.tally().records == 40
+    assert reading.report.workers == 4
     assert dense.calls.count("count") > 1
-    sql = "select order_id, updated_at from {s}.orders order by 1"
-    assert rows(one, sql) == rows(many, sql)
-
-
-def test_report_exposes_request_and_cost_counts(tmp_path: Path) -> None:
-    shop = FakeShop()
-    shop.add(order(1, updated=minute(1)))
-    report = run(tmp_path, shop)
-    metadata: JsonObject = dict(report.metadata())
-    assert metadata["orders"] == 1
-    assert metadata["requests"] == 2  # identity + one page
-    assert "extract_seconds" in metadata
+    assert sorted((row["order_id"], row["updated_at"]) for row in found) == sorted(
+        [
+            (f"gid://shopify/Order/{number}", at(minute(50 + number % 3)))
+            for number in range(1, 40)
+        ]
+        + [("gid://shopify/Order/40", at(minute(5)))]
+    )
 
 
 EVIDENCE = (
@@ -386,58 +426,6 @@ EVIDENCE = (
     " observed_started_at <= observed_finished_at, load_ids is not null"
     " from {s}.ingestion_batches order by window_end, completed_at"
 )
-
-
-def test_successful_run_appends_one_evidence_row(tmp_path: Path) -> None:
-    shop = FakeShop()
-    shop.add(order(1, updated=minute(1)))
-    bad = order(2, updated=minute(2))
-    bad["totalPriceSet"] = money("not-a-number")
-    shop.add(bad)
-    run(tmp_path, shop)
-    assert rows(tmp_path, EVIDENCE) == [
-        (
-            "run-lookback-0100",
-            "lookback",
-            "updated_at",
-            START,
-            END,
-            "complete",
-            "complete",
-            1,
-            1,
-            4,
-            True,
-            True,
-        )
-    ]
-
-
-def test_failed_run_writes_no_evidence(tmp_path: Path) -> None:
-    shop = FakeShop()
-    shop.add(order(1, updated=minute(1)))
-    run(tmp_path, shop)
-    bad = order(2, updated=minute(2))
-    bad["transactionsCount"] = {"count": 3, "precision": "EXACT"}
-    shop.add(bad)
-    with pytest.raises(SourceError):
-        run(tmp_path, shop, end=at("2026-10-01T02:00:00Z"))
-    assert rows(tmp_path, "select count(*) from {s}.ingestion_batches") == [(1,)]
-
-
-def test_each_refresh_records_the_window_it_covered(tmp_path: Path) -> None:
-    shop = FakeShop()
-    shop.add(order(1, updated=minute(30)))
-    run(tmp_path, shop, kind="refresh")
-    run(tmp_path, shop, kind="refresh", end=at("2026-10-01T02:00:00Z"))
-    windows = rows(
-        tmp_path,
-        "select window_start, window_end from {s}.ingestion_batches order by 2",
-    )
-    assert windows == [
-        (START, END),
-        (at("2026-10-01T00:28:00Z"), at("2026-10-01T02:00:00Z")),
-    ]
 
 
 def test_package_left_by_a_crash_is_loaded_before_the_run(tmp_path: Path) -> None:
@@ -534,7 +522,7 @@ def test_duplicate_commercial_children_are_rejected(
     values = objects(shop.orders["gid://shopify/Order/1"][connection], connection)
     shop.orders["gid://shopify/Order/1"][connection] = [*values, values[0]]
     with pytest.raises(SourceError, match="duplicate"):
-        run(tmp_path, shop)
+        list(reader(tmp_path, shop).read(Window("updated_at", START, END)))
 
 
 def test_repeated_sales_identity_across_pages_is_rejected(tmp_path: Path) -> None:
@@ -545,7 +533,7 @@ def test_repeated_sales_identity_across_pages_is_rejected(tmp_path: Path) -> Non
     agreements[0]["sales"] = [*sales, sales[0]]
     source["agreements"] = agreements
     with pytest.raises(SourceError, match="duplicate sales"):
-        run(tmp_path, shop)
+        list(reader(tmp_path, shop).read(Window("updated_at", START, END)))
 
 
 def test_unsafe_loader_configuration_is_refused_before_loading(

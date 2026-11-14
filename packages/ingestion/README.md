@@ -232,6 +232,12 @@ and reject tables, run metadata columns and Dagster run metadata are written
 the same way for both. `tests/test_shopify_raw_output.py` compares what both
 sources write with a committed snapshot. Orders hold contact email, phone and addresses; the shared
 [write policy](#write-policy) removes the job files of each loaded package.
+On local DuckDB, the shared cycle keeps one connection open after the write
+policy accepts the settings, avoiding repeated database startup between dlt
+clients. It closes on success or failure; each load still commits separately
+and loader workers keep their own connections. The file lock stays held during
+the source read, so external readers must wait for the cycle to finish.
+Snowflake and DuckLake connection handling is unchanged.
 
 The `shopify_orders_dlt_load` job keeps raw orders current; the schedules
 below run it. To re-read the orders updated in a window by hand, for example

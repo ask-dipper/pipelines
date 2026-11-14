@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -44,9 +45,10 @@ TABLES = RawTables(
         _column("shop_id"),
         _column("item_id"),
         _column("updated_at", "timestamp"),
+        _column("title"),
         _column("_unused"),
     ],
-    {("parts",): [_column("part_id")]},
+    {("parts",): [_column("part_id"), _column("item_updated_at", "timestamp")]},
     [
         _column("shop_id"),
         _column("item_id"),
@@ -61,16 +63,33 @@ TABLES = RawTables(
 )
 
 
+VERSIONED_TABLES = replace(
+    TABLES,
+    rejects=replace(TABLES.rejects, seen="item_observations"),
+    seen_columns=[
+        _column("shop_id"),
+        _column("item_id"),
+        _column("updated_at", "timestamp"),
+        _column("content_hash"),
+        _column("_batch_id"),
+        _column("_observed_at", "timestamp"),
+        _column("_extraction_kind"),
+    ],
+)
+
+
 class Shop:
-    """Items by ID: (updated_at, whether the version fails parsing)."""
+    """Items by ID: (updated_at, whether parsing fails, title)."""
 
     def __init__(self) -> None:
-        self.items: dict[str, tuple[datetime, bool]] = {}
+        self.items: dict[str, tuple[datetime, bool, str]] = {}
         self.windows: list[Window] = []
         self.id_reads: list[list[str]] = []
 
-    def add(self, number: int, updated: datetime, bad: bool = False) -> None:
-        self.items[f"item/{number}"] = (updated, bad)
+    def add(
+        self, number: int, updated: datetime, bad: bool = False, title: str = "A"
+    ) -> None:
+        self.items[f"item/{number}"] = (updated, bad, title)
 
 
 class FakeReader:
@@ -84,7 +103,7 @@ class FakeReader:
         self.shop.windows.append(window)
         yield self._page(
             item_id
-            for item_id, (updated, _) in self.shop.items.items()
+            for item_id, (updated, _, _) in self.shop.items.items()
             if (window.start is None or window.start <= updated)
             and updated < window.end
         )
@@ -100,7 +119,7 @@ class FakeReader:
         self.pages += 1
         page: list[tuple[Row, datetime]] = []
         for item_id in sorted(ids):
-            updated, bad = self.shop.items[item_id]
+            updated, bad, title = self.shop.items[item_id]
             if bad:
                 self.rejects.append(Reject(item_id, updated, "contract: broken"))
                 continue
@@ -109,7 +128,8 @@ class FakeReader:
                 "shop_id": SHOP,
                 "item_id": item_id,
                 "updated_at": updated,
-                "parts": [{"part_id": f"{item_id}/p"}],
+                "title": title,
+                "parts": [{"part_id": f"{item_id}/p", "item_updated_at": updated}],
             }
             page.append((row, updated))
         return page
@@ -122,6 +142,7 @@ def cycle(
     start: datetime = START,
     end: datetime = END,
     run_id: str = "run",
+    tables: RawTables = TABLES,
 ) -> CycleReport:
     report = CycleReport(run_id, f"kind-{mode}")
     connection = Connection(SHOP, [], lambda: pytest.fail("no client is needed"))
@@ -139,7 +160,7 @@ def cycle(
         pipeline(settings(root), "cycle"),
         connection,
         Run(run_id, f"kind-{mode}", mode, "updated_at", start, end),
-        TABLES,
+        tables,
         report,
         reader=lambda: FakeReader(shop),
         evidence=evidence,
@@ -186,6 +207,80 @@ def test_refresh_resumes_from_the_cursor_less_the_lag(tmp_path: Path) -> None:
     resumed = START + timedelta(minutes=28)
     assert shop.windows[-1] == Window("updated_at", resumed, later)
     assert report.window_start == resumed
+
+
+def test_a_change_of_time_alone_adds_no_version(tmp_path: Path) -> None:
+    shop = Shop()
+    shop.add(1, at("2026-10-01T00:30:00Z"))
+    _ = cycle(tmp_path, shop, "refresh", run_id="run-1", tables=VERSIONED_TABLES)
+
+    # Parent and nested parent-version times change without a content change.
+    shop.add(1, at("2026-10-01T00:40:00Z"))
+    same = cycle(tmp_path, shop, "refresh", run_id="run-2", tables=VERSIONED_TABLES)
+
+    assert (same.records, same.versions) == (1, 0)
+    assert query(tmp_path, "select updated_at, _batch_id from {s}.items") == [
+        (at("2026-10-01T00:30:00Z"), "run-1")
+    ]
+    assert query(
+        tmp_path, "select updated_at, _batch_id from {s}.item_observations"
+    ) == [(at("2026-10-01T00:40:00Z"), "run-2")]
+
+    # The next refresh resumes from the observation, not the last new version.
+    shop.add(1, at("2026-10-01T00:45:00Z"), title="B")
+    changed = cycle(tmp_path, shop, "refresh", run_id="run-3", tables=VERSIONED_TABLES)
+    assert changed.window_start == at("2026-10-01T00:38:00Z")
+    assert changed.versions == 1
+
+    # Content that returns to an earlier state is a new version.
+    shop.add(1, at("2026-10-01T00:50:00Z"))
+    back = cycle(tmp_path, shop, "refresh", run_id="run-4", tables=VERSIONED_TABLES)
+
+    assert back.versions == 1
+    assert query(tmp_path, "select title, updated_at from {s}.items order by 2") == [
+        ("A", at("2026-10-01T00:30:00Z")),
+        ("B", at("2026-10-01T00:45:00Z")),
+        ("A", at("2026-10-01T00:50:00Z")),
+    ]
+
+
+def test_a_reject_closes_when_the_record_is_read_whole_without_a_new_version(
+    tmp_path: Path,
+) -> None:
+    shop = Shop()
+    shop.add(1, at("2026-10-01T00:30:00Z"))
+    _ = cycle(tmp_path, shop, "refresh", run_id="run-1", tables=VERSIONED_TABLES)
+
+    shop.add(1, at("2026-10-01T01:10:00Z"), bad=True)
+    rejected = cycle(
+        tmp_path,
+        shop,
+        "refresh",
+        run_id="run-2",
+        end=at("2026-10-01T02:00:00Z"),
+        tables=VERSIONED_TABLES,
+    )
+    assert rejected.open_rejects == 1
+
+    shop.add(1, at("2026-10-01T01:10:00Z"))
+    fixed = cycle(
+        tmp_path,
+        shop,
+        "refresh",
+        run_id="run-3",
+        end=at("2026-10-01T03:00:00Z"),
+        tables=VERSIONED_TABLES,
+    )
+
+    assert (fixed.rereads, fixed.open_rejects, fixed.versions) == (1, 0, 0)
+    assert shop.id_reads == [["item/1"]]
+    assert query(tmp_path, "select updated_at, _batch_id from {s}.items") == [
+        (at("2026-10-01T00:30:00Z"), "run-1")
+    ]
+    assert query(
+        tmp_path, "select updated_at, _batch_id from {s}.item_observations"
+    ) == [(at("2026-10-01T01:10:00Z"), "run-3")]
+    assert query(tmp_path, "select count(*) from {s}.item_rejects") == [(1,)]
 
 
 def test_sweep_reads_all_time_without_a_cursor(tmp_path: Path) -> None:

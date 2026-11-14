@@ -1,6 +1,7 @@
 """Build payment evidence from raw fixtures without applying eligibility rules."""
 
 import os
+import shutil
 import subprocess
 from datetime import datetime
 from decimal import Decimal
@@ -8,6 +9,8 @@ from pathlib import Path
 
 import duckdb
 import pytest
+
+from analytics_transformations.manifest_values import mapping, read_json, sequence, text
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt("+path:models/staging/shopify_orders")
@@ -67,11 +70,11 @@ def _raw(path: Path) -> None:
         """)
 
 
-def _build(path: Path, target: Path) -> subprocess.CompletedProcess[str]:
+def _dbt(command: str, path: Path, target: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             "analytics-dbt",
-            "build",
+            command,
             "--select",
             *MODELS,
             "--exclude",
@@ -102,12 +105,25 @@ def _build(path: Path, target: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_staging_preserves_payment_evidence(tmp_path: Path) -> None:
-    raw = tmp_path / "warehouse.duckdb"
+@pytest.fixture(scope="module")
+def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """One staged fixture; staging views in each copy follow its raw edits."""
+    raw = tmp_path_factory.mktemp("payment") / "warehouse.duckdb"
     _raw(raw)
-    result = _build(raw, tmp_path / "target")
+    result = _dbt("build", raw, raw.parent / "target")
     assert result.returncode == 0, result.stdout + result.stderr
-    with duckdb.connect(str(raw), read_only=True) as db:
+    return raw
+
+
+def _copy(built: Path, tmp_path: Path) -> Path:
+    # Same file name: the views name the database after it.
+    raw = tmp_path / built.name
+    _ = shutil.copyfile(built, raw)
+    return raw
+
+
+def test_staging_preserves_payment_evidence(built: Path) -> None:
+    with duckdb.connect(str(built), read_only=True) as db:
         rows = db.execute("""
             select transaction_id, kind, status, is_test
             from payment_staging.stg_shopify_orders__transactions
@@ -158,34 +174,66 @@ def test_staging_preserves_payment_evidence(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "table",
+    ("defect", "expected"),
     [
-        "orders__transactions",
-        "orders__refunds",
-        "orders__refunds__transactions",
+        (
+            "duplicate",
+            {
+                "shopify_staged_transactions_unique_key",
+                "shopify_staged_refunds_unique_key",
+                "shopify_staged_refund_transactions_unique_key",
+            },
+        ),
+        (
+            "null_key",
+            {
+                "not_null_stg_shopify_orders__transactions_shop_id",
+                "not_null_stg_shopify_orders__refunds_shop_id",
+                "not_null_stg_shopify_orders__refund_transactions_shop_id",
+            },
+        ),
     ],
 )
-@pytest.mark.parametrize("defect", ["duplicate", "null_key"])
-def test_staging_rejects_invalid_keys(tmp_path: Path, table: str, defect: str) -> None:
-    raw = tmp_path / "warehouse.duckdb"
-    _raw(raw)
+def test_staging_rejects_invalid_keys(
+    built: Path, tmp_path: Path, defect: str, expected: set[str]
+) -> None:
+    raw = _copy(built, tmp_path)
     with duckdb.connect(str(raw)) as db:
-        if defect == "duplicate":
-            _ = db.execute(f"insert into raw.{table} select * from raw.{table} limit 1")
-        else:
-            _ = db.execute(f"update raw.{table} set shop_id = null")
-    result = _build(raw, tmp_path / "target")
-    assert result.returncode != 0
-    expected = "unique" if defect == "duplicate" else "not_null"
-    assert expected in result.stdout, result.stdout + result.stderr
+        for table in (
+            "orders__transactions",
+            "orders__refunds",
+            "orders__refunds__transactions",
+        ):
+            if defect == "duplicate":
+                _ = db.execute(
+                    f"insert into raw.{table} select * from raw.{table} limit 1"
+                )
+            else:
+                _ = db.execute(f"update raw.{table} set shop_id = null")
+    target = tmp_path / "target"
+    result = _dbt("test", raw, target)
+    assert result.returncode != 0, result.stdout + result.stderr
+    results = [
+        mapping(item)
+        for item in sequence(mapping(read_json(target / "run_results.json"))["results"])
+    ]
+    # Hooks report success; query errors and skipped tests cannot prove rejection.
+    assert all(item["status"] in ("pass", "fail", "success") for item in results), (
+        results
+    )
+    failed = {
+        text(item["unique_id"]).split(".")[2]
+        for item in results
+        if item["status"] == "fail"
+    }
+    assert failed == expected, results
 
 
 @pytest.mark.parametrize("empty", [False, True])
 def test_staging_accepts_scoped_keys_and_empty_sources(
-    tmp_path: Path, empty: bool
+    built: Path, tmp_path: Path, empty: bool
 ) -> None:
-    raw = tmp_path / "warehouse.duckdb"
-    _raw(raw)
+    raw = _copy(built, tmp_path)
     with duckdb.connect(str(raw)) as db:
         for table in (
             "orders__transactions",
@@ -199,7 +247,7 @@ def test_staging_accepts_scoped_keys_and_empty_sources(
                     f"insert into raw.{table} "
                     f"select * replace ('shop-2' as shop_id) from raw.{table}"
                 )
-    result = _build(raw, tmp_path / "target")
+    result = _dbt("test", raw, tmp_path / "target")
     assert result.returncode == 0, result.stdout + result.stderr
     with duckdb.connect(str(raw), read_only=True) as db:
         for model, count in zip(MODELS, (10, 2, 2), strict=True):
