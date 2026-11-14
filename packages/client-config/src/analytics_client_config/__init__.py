@@ -82,6 +82,11 @@ class LoopReturns:
 
 
 @dataclass(frozen=True)
+class TikTokAds:
+    schedule: Schedule | None
+
+
+@dataclass(frozen=True)
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
@@ -90,6 +95,7 @@ class Sources:
     shopify_products: ShopifyProducts | None
     shopify_inventory: ShopifyInventory | None
     loop_returns: LoopReturns | None
+    tiktok_ads: TikTokAds | None
     goodday: bool
     google_sheets: bool
     impact_radius: bool
@@ -106,6 +112,7 @@ class Sources:
             "shopify_inventory": self.shopify_inventory,
             "shopify_orders": self.shopify_orders,
             "shopify_products": self.shopify_products,
+            "tiktok_ads": self.tiktok_ads,
         }
         return tuple(
             name for name, value in values.items() if value not in (None, False)
@@ -147,6 +154,7 @@ SOURCE_NAMES = (
     "shopify_inventory",
     "shopify_orders",
     "shopify_products",
+    "tiktok_ads",
 )
 
 
@@ -298,6 +306,10 @@ def _sources(reader: _Reader) -> Sources:
             source.instant("history_start"),
             source.integer("max_removed_rows", 0, minimum=0),
         )
+    tiktok = None
+    if (source := options("tiktok_ads")) is not None:
+        source.only("schedule")
+        tiktok = TikTokAds(_schedule(source))
     kit: dict[str, bool] = {}
     for name in ("goodday", "google_sheets", "impact_radius"):
         if (source := options(name)) is not None:
@@ -309,6 +321,7 @@ def _sources(reader: _Reader) -> Sources:
         products,
         inventory,
         loop,
+        tiktok,
         goodday=kit["goodday"],
         google_sheets=kit["google_sheets"],
         impact_radius=kit["impact_radius"],
@@ -389,6 +402,7 @@ __all__ = [
     "ShopifyProducts",
     "SlackAlerts",
     "Sources",
+    "TikTokAds",
     "Warehouse",
     "config_path",
     "load",

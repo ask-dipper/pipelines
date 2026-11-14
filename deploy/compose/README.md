@@ -307,8 +307,8 @@ in the ingestion-state volume, and local dbt reads those files
 Nothing is scheduled. Launch each load by hand in the local Dagster UI.
 
 Every source reads its credentials and settings from one folder of JSON
-files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `goodday.json`, `google_sheets.json`
-and `impact_radius.json`. The
+files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `goodday.json`, `google_sheets.json`,
+`impact_radius.json` and `tiktok_ads.json`. The
 [ingestion guide](../../packages/ingestion/README.md) lists each file's keys.
 
 Keep the folder outside the checkout, readable only by you. Put each file in
@@ -355,6 +355,7 @@ sharing.
 | GoodDay inventory | `goodday.json` | `goodday_inventory_capture` | `goodday/local/goodday.duckdb` |
 | Google Sheets | `google_sheets.json` | `google_sheets_capture` | `google_sheets/local/google_sheets.duckdb` |
 | Impact Radius actions | `impact_radius.json` | `impact_radius_actions_load` | `impact_radius/local/impact_radius.duckdb` |
+| TikTok Ads | `tiktok_ads.json` | `tiktok_ads_load` | `tiktok_ads/local/tiktok_ads.duckdb` |
 
 Adding another kit source needs no change to these Compose files: list it in
 `ANALYTICS_SOURCES` and add its settings file.
@@ -404,6 +405,11 @@ capture per tab. No dbt models read these tables yet.
 
 Impact Radius reads the last three days of actions for the program in
 `impact_radius.json` and has no dbt models yet.
+
+TikTok Ads reads campaigns, ad groups, ads and the daily ad report for the
+account in `tiktok_ads.json`, as the
+[TikTok Ads section](../../packages/ingestion/README.md#tiktok-ads) describes.
+It has no dbt models yet.
 
 After the loads, build every enabled model from the checkout with
 `./scripts/platform local dbt build`.
