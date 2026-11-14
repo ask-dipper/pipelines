@@ -78,7 +78,8 @@ def tag_rows(keys: Row, node: JsonObject) -> list[Row]:
     ]
 
 
-def _metafields(keys: Row, node: JsonObject) -> list[Row]:
+def metafield_rows(keys: Row, node: JsonObject) -> list[Row]:
+    """Collected metafields of ``node``, each with ``keys``."""
     return [
         {
             **keys,
@@ -225,7 +226,7 @@ def _variant(keys: Row, node: JsonObject) -> Row:
                 objects(node.get("selectedOptions"), "selectedOptions")
             )
         ],
-        "metafields": _metafields(variant_keys, node),
+        "metafields": metafield_rows(variant_keys, node),
     }
 
 
@@ -299,7 +300,7 @@ def parse_product(shop_id: str, node: JsonObject) -> Row:
         "tags": tag_rows(keys, node),
         "option_values": _option_values(keys, node),
         "media": _media(keys, node),
-        "metafields": _metafields(keys, node),
+        "metafields": metafield_rows(keys, node),
         "publications": _publications(keys, node),
         "variants": [
             _variant(keys, variant)
@@ -366,7 +367,7 @@ def parse_collection(shop_id: str, node: JsonObject) -> Row:
         "product_count": _count(node, "productsCount"),
         "created_at": optional_instant(node, "createdAt"),
         "rules": _rules(keys, rule_set),
-        "metafields": _metafields(keys, node),
+        "metafields": metafield_rows(keys, node),
         "products": [
             {
                 **keys,
