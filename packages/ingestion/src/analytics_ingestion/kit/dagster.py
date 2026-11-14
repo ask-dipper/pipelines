@@ -2,11 +2,11 @@
 
 ``manual_capture`` gives a kit source one serialized job. The job exists only
 when client.yaml lists the source and its settings file (and, remotely, the
-warehouse credential file) is readable. A source that passes a ``schedule``
-from client.yaml also gets one schedule for the job, named like Shopify's
-``<job without _load>_refresh_schedule``, on ``schedule.refresh`` or the
-source's default cron, in the client's reporting time zone and stopped at
-first. Without one, the job runs only by hand.
+warehouse credential file) is readable (``require_files``). A source that
+passes a ``schedule`` from client.yaml also gets one schedule for the job,
+named like Shopify's ``<job without _load>_refresh_schedule``, on
+``schedule.refresh`` or the source's default cron, in the client's reporting
+time zone and stopped at first. Without one, the job runs only by hand.
 
 ``build_schedules`` gives a source with a load job its schedules (ADR 0024). A
 ``schedule`` block for the source in client.yaml adds them, all stopped at
@@ -60,13 +60,7 @@ def manual_capture(
     A ``schedule`` needs the source's ``default_cron``."""
     if not config.enabled(source):
         return dg.Definitions()
-    files = [
-        ("ANALYTICS_SOURCE_SECRETS_ROOT", settings_path(env, source)),
-        *target(env, source, local_only=local_only).credential_files(),
-    ]
-    for name, path in files:
-        if not readable(path):
-            raise ValueError(f"{name}: {path} must be readable before activation")
+    require_files(env, source, local_only=local_only)
 
     @dg.asset(
         name=asset,
@@ -108,6 +102,20 @@ def manual_capture(
             f"{error}"
         ) from None
     return dg.Definitions(assets=[materialize], jobs=[capture], schedules=[timer])
+
+
+def require_files(
+    env: Mapping[str, str], source: str, *, local_only: bool = False
+) -> None:
+    """Fail definition load unless the source's settings file and, remotely,
+    the warehouse credential file are readable."""
+    files = [
+        ("ANALYTICS_SOURCE_SECRETS_ROOT", settings_path(env, source)),
+        *target(env, source, local_only=local_only).credential_files(),
+    ]
+    for name, path in files:
+        if not readable(path):
+            raise ValueError(f"{name}: {path} must be readable before activation")
 
 
 ACTIVE = [

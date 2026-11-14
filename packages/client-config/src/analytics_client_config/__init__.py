@@ -79,6 +79,11 @@ class ShopifyInventory:
 
 
 @dataclass(frozen=True)
+class Klaviyo:
+    schedule: Schedule | None
+
+
+@dataclass(frozen=True)
 class LoopReturns:
     shop_id: str
     history_start: datetime
@@ -133,6 +138,7 @@ class Sources:
     shopify_customers: ShopifyCustomers | None
     shopify_products: ShopifyProducts | None
     shopify_inventory: ShopifyInventory | None
+    klaviyo: Klaviyo | None
     loop_returns: LoopReturns | None
     tiktok_ads: TikTokAds | None
     google_ads: GoogleAds | None
@@ -149,6 +155,7 @@ class Sources:
             "google_ads": self.google_ads,
             "google_sheets": self.google_sheets,
             "impact_radius": self.impact_radius,
+            "klaviyo": self.klaviyo,
             "loop_returns": self.loop_returns,
             "shopify_customers": self.shopify_customers,
             "shopify_inventory": self.shopify_inventory,
@@ -192,6 +199,7 @@ SOURCE_NAMES = (
     "google_ads",
     "google_sheets",
     "impact_radius",
+    "klaviyo",
     "loop_returns",
     "shopify_customers",
     "shopify_inventory",
@@ -397,6 +405,10 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("shopify_inventory")) is not None:
         source.only("schedule")
         inventory = ShopifyInventory(_schedule(source))
+    klaviyo = None
+    if (source := options("klaviyo")) is not None:
+        source.only("schedule")
+        klaviyo = Klaviyo(_schedule(source))
     loop = None
     if (source := options("loop_returns")) is not None:
         source.only("shop_id", "history_start", "max_removed_rows")
@@ -423,6 +435,7 @@ def _sources(reader: _Reader) -> Sources:
         customers,
         products,
         inventory,
+        klaviyo,
         loop,
         tiktok,
         google_ads,
@@ -503,6 +516,7 @@ __all__ = [
     "ClientConfig",
     "ConfigError",
     "GoogleAds",
+    "Klaviyo",
     "LoopReturns",
     "Schedule",
     "ShopifyCustomers",

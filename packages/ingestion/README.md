@@ -69,6 +69,9 @@ sources:
         inventory_by_item: {mode: snapshot}
   google_sheets:
   impact_radius:
+  klaviyo:
+    schedule:
+      start: "2026-11-14T00:00:00Z"
 alerts:
   slack:
     dagster_url: https://dagster.example.com
@@ -78,8 +81,8 @@ alerts:
   `sources` lists it. A customer load, Loop Returns snapshot or BigQuery load
   whose source is no longer listed fails before it reads anything.
 - **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
-  TikTok Ads, Google Ads or a BigQuery connection, all stopped at first;
-  without one the source has none. Every schedule runs in
+  TikTok Ads, Google Ads, Klaviyo or a BigQuery connection, all stopped at
+  first; without one the source has none. Every schedule runs in
   `reporting_time_zone`, the calendar dbt uses for dates.
 - **Options.** Each source's section below describes its options.
 - **Alerts.** With `alerts.slack` set, the code location registers
@@ -863,7 +866,8 @@ named `<source>` needs:
   Such a source needs its own `client.yaml` options in `packages/client-config`.
   A source with several run kinds, such as refresh and sweep, builds its own
   asset and job instead and gets its schedules from `kit.dagster.build_schedules`
-  (see [Scheduling](#scheduling)), as the Shopify sources do.
+  (see [Scheduling](#scheduling)) after checking its files with
+  `kit.dagster.require_files`, as Klaviyo and the Shopify sources do.
 - The source name in the client configuration's `SOURCE_NAMES`, in
   `packages/client-config`.
 - Offline fixture tests. CI never reads a live source.
@@ -985,6 +989,71 @@ names, the `primary_status` filter on `campaign/get/` and `ad/get/` (documented
 for ad groups), the rate limit codes, and whether an `end_date` on the
 advertiser's tomorrow is accepted for accounts behind UTC. Check them in the
 first live load.
+
+## Klaviyo
+`analytics_ingestion.klaviyo.source.load(env, run)` reads Klaviyo's REST API at
+revision `2026-10-15` with dlt's declarative REST API source and loads dataset
+`raw_klaviyo`. It loads to the client's warehouse remotely, like the other kit
+sources, and has no dbt models yet. This first slice reads the account and
+metrics; campaigns, flows, lists, segments, profiles, events, membership and
+the catalog follow in later issues (#19).
+
+| Module | Responsibility |
+| --- | --- |
+| `klaviyo/source.py` | Entity and column declarations, requests, rows and evidence |
+| `defs/klaviyo.py` | Asset `raw/klaviyo/klaviyo_raw`, job `klaviyo_load`, one sweep schedule (stopped by default) |
+
+| Setting | Meaning |
+| --- | --- |
+| `sources.klaviyo` in `client.yaml` | Lists the source; without it nothing registers |
+| `schedule.start` | Required in a `schedule` block; a sweep reads everything, so it only turns the schedule on |
+| `schedule.refresh` | Sweep cron (default `0 3 * * *`), in the reporting time zone. When hourly event refreshes arrive (#24) it will set their cron instead |
+| `klaviyo.json` | `{"api_key": "pk_..."}`: a private API key with read-only scopes |
+
+- **Requests.** Every request sends `revision: 2026-10-15` and
+  `Authorization: Klaviyo-API-Key <key>`, follows `links.next`, and names the
+  declared fields (`fields[<type>]`). A field Klaviyo adds is ignored until it
+  is declared in `klaviyo.source.ENTITIES`. dlt's HTTP session retries rate
+  limits and server errors and honours `Retry-After`.
+- **Contract.** Each table and column carries a description in the dlt schema.
+  Nested objects, such as a metric's `integration`, are single JSON columns. A
+  value that no longer fits its declared type fails the run, and the run loads
+  nothing.
+- **Keys and repeats.** Rows merge on Klaviyo `id`, so a rerun updates rows and
+  never duplicates them. A to-one relationship is kept as the related ID, such
+  as `mapped_metrics.metric_id`.
+- **Deletions.** Every run is a sweep. Each row carries `_seen_at`, the start of
+  the last run that read it. After an entity's last page, the same load package
+  appends one `klaviyo_batch_evidence` row with that `seen_at` and the row
+  count. A sweep counts only when the evidence row's `_dlt_load_id` is in
+  `_dlt_loads` with status 0. A row whose `_seen_at` is older than its entity's
+  latest counted sweep is a record Klaviyo no longer returns; the row stays.
+- **Recovery.** A failed read loads nothing. A failed load keeps its package,
+  and the next run loads it before reading.
+
+| Table | Content |
+| --- | --- |
+| `account` | The account the key belongs to: contact details, time zone, currency |
+| `metrics` | Event types, such as Opened Email, and the integration that sends them |
+| `custom_metrics` | Named combinations of metrics |
+| `mapped_metrics` | Klaviyo's built-in metric roles, such as revenue, and the metric mapped to each |
+| `klaviyo_batch_evidence` | One row per entity per completed read |
+
+Local runs load `<state root>/klaviyo/local/klaviyo.duckdb`. The job carries
+`analytics/exclusive-resource=klaviyo`, so one Klaviyo run runs at a time, and
+run monitoring stops it after an hour. Launch it by hand with no config; a
+scheduled run's `start` and `end` are ignored.
+
+## GoodDay inventory
+`analytics_ingestion.goodday` reads the vendor's BigQuery `inventory_by_item`
+view with dlt's built-in `sql_database` source, through the `sqlalchemy-bigquery`
+driver, and loads it with dlt. dlt reflects the view's column types and streams
+the query result in chunks of 1,000 rows.
+The client's warehouse is the remote destination. The `local` target loads
+`<state root>/goodday/local/goodday.duckdb`, the file local dbt attaches
+([ADR 0029](../../docs/adrs/0029-load-every-source-into-local-duckdb.md)); tests
+use a SQLite stand-in for the view and DuckDB for the destination. No separate GCS export service, reference-table loads, transformations,
+Shopify joins, or schedules are introduced.
 
 ## Google Ads
 `google_ads.source.load_google_ads(env)` reads one Google Ads account through
