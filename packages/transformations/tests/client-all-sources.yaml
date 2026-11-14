@@ -6,6 +6,7 @@ reporting_time_zone: America/New_York
 warehouse: ducklake
 sources:
   goodday:
+  google_ads:
   google_sheets:
   impact_radius:
   loop_returns:
