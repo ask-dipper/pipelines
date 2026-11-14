@@ -10,6 +10,7 @@ import os
 from analytics_client_config import (
     ClientConfig,
     ConfigError,
+    GoogleAds,
     LoopReturns,
     Schedule,
     ShopifyCustomers,
@@ -35,6 +36,7 @@ def not_listed(source: str) -> str:
 __all__ = [
     "ClientConfig",
     "ConfigError",
+    "GoogleAds",
     "LoopReturns",
     "Schedule",
     "ShopifyCustomers",
