@@ -58,12 +58,10 @@ The platform runs only locally, including in Docker on a developer machine.
   relevant checks in the owning component's container and update its documentation.
   `scripts/check-python.sh` contains the Python validation gates. Check the
   current deployment files for supported build and execution commands.
-- Before pushing, run relevant checks locally through `scripts/platform` and fix
-  failures. GitHub runs only a secret scan, so local checks are the gate. Use
-  focused package checks for package changes; run `ci verify` for container,
-  dependency, deployment, or orchestration changes. Follow the
-  [local CI procedure](../deploy/compose/README.md#local-validation-before-pushing).
-  Report checks you could not run.
+- GitHub runs the platform checks on every pull request and push to `main`
+  (`.github/workflows/check.yml`), so CI is the gate. Running them locally
+  before pushing is optional; use it for faster feedback while iterating. See
+  [CI checks](../deploy/compose/README.md#ci-checks). Report the CI result.
 - For documentation-only changes, verify paths, links, and instruction symlinks.
   Report checks actually run and distinguish local validation from deployment.
 - Keep secrets out of source and output. Live integration and deployment commands
