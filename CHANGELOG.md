@@ -17,7 +17,9 @@ First toolkit version: the toolkit and its clients are separate.
 - Client images build on the pinned toolkit images.
 - Every source reads its credentials and settings from one folder of JSON
   files, one per system: `shopify.json` (orders, customers and products),
-  `loop_returns.json`, `goodday.json`, `google_sheets.json` and
-  `impact_radius.json`.
+  `loop_returns.json`, `goodday.json`, `google_sheets.json`,
+  `impact_radius.json` and `tiktok_ads.json`.
+- TikTok Ads loads campaigns, ad groups, ads and a daily ad report for one
+  advertiser account; a `schedule` block in `client.yaml` runs it daily.
 
 **Upgrade steps:** none. This is the first version.

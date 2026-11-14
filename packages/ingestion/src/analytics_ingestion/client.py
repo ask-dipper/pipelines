@@ -17,6 +17,7 @@ from analytics_client_config import (
     ShopifyOrders,
     ShopifyProducts,
     SlackAlerts,
+    TikTokAds,
     config_path,
     load,
 )
@@ -41,6 +42,7 @@ __all__ = [
     "ShopifyInventory",
     "ShopifyProducts",
     "SlackAlerts",
+    "TikTokAds",
     "client_config",
     "not_listed",
 ]

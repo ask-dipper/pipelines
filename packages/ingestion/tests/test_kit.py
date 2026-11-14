@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
@@ -9,9 +10,10 @@ import dagster as dg
 import pytest
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 
+from analytics_ingestion.client import Schedule
 from analytics_ingestion.kit.dagster import manual_capture
 from analytics_ingestion.kit.runtime import DuckLake, read_settings, target
-from tests.client_files import listing
+from tests.client_files import client, listing
 from tests.client_files import serving as client_serving
 
 
@@ -208,6 +210,8 @@ def build(
     tmp_path: Path,
     *listed: str,
     env: dict[str, str] | None = None,
+    schedule: Schedule | None = None,
+    default_cron: str | None = None,
 ) -> dg.Definitions:
     """Build the job with ``listed`` sources in client.yaml."""
     return manual_capture(
@@ -219,6 +223,8 @@ def build(
         kinds={"dlt"},
         description="Fixture capture.",
         run=lambda _env: {"rows": 1},
+        schedule=schedule,
+        default_cron=default_cron,
     )
 
 
@@ -258,3 +264,72 @@ def test_remote_activation_requires_a_readable_catalog_password(
     _ = secrets(tmp_path, SOURCE, {})
     with pytest.raises(ValueError, match="DUCKLAKE_CATALOG_PASSWORD_PATH"):
         _ = build(monkeypatch, tmp_path, SOURCE, env=env)
+
+
+START = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def test_a_schedule_runs_the_job_on_the_default_or_client_cron(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    definitions = build(
+        monkeypatch,
+        tmp_path,
+        SOURCE,
+        schedule=Schedule(START, None),
+        default_cron="0 6 * * *",
+    )
+    (timer,) = definitions.schedules or []
+    assert isinstance(timer, dg.ScheduleDefinition)
+    assert timer.name == "fixture_capture_refresh_schedule"
+    assert timer.job_name == "fixture_capture"
+    assert timer.cron_schedule == "0 6 * * *"
+    assert timer.execution_timezone == "UTC"
+    assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
+
+    override = build(
+        monkeypatch,
+        tmp_path,
+        SOURCE,
+        schedule=Schedule(START, "30 2 * * 1"),
+        default_cron="0 6 * * *",
+    )
+    (timer,) = override.schedules or []
+    assert isinstance(timer, dg.ScheduleDefinition)
+    assert timer.cron_schedule == "30 2 * * 1"
+
+
+def test_a_schedule_follows_the_reporting_time_zone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config = client(
+        monkeypatch, tmp_path, f"sources:\n  {SOURCE}:\n", "America/New_York"
+    )
+    definitions = manual_capture(
+        config,
+        secrets(tmp_path, SOURCE, {}),
+        source=SOURCE,
+        asset="fixture_raw",
+        job="fixture_capture",
+        kinds={"dlt"},
+        description="Fixture capture.",
+        run=lambda _env: {"rows": 1},
+        schedule=Schedule(START, None),
+        default_cron="0 6 * * *",
+    )
+    (timer,) = definitions.schedules or []
+    assert isinstance(timer, dg.ScheduleDefinition)
+    assert timer.execution_timezone == "America/New_York"
+
+
+def test_an_invalid_cron_names_the_client_setting(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    with pytest.raises(ValueError, match=rf"sources\.{SOURCE}\.schedule\.refresh"):
+        _ = build(
+            monkeypatch,
+            tmp_path,
+            SOURCE,
+            schedule=Schedule(START, "99 * * * *"),
+            default_cron="0 6 * * *",
+        )
