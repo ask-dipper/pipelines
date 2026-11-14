@@ -26,6 +26,8 @@ sources:
   shopify_customers:
   shopify_discounts:
   shopify_inventory:
+  shopify_landing_pages:
   shopify_orders:
   shopify_products:
+  shopify_sessions:
   tiktok_ads:

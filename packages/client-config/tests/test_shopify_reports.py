@@ -1,0 +1,84 @@
+"""Independent report configuration and shop-calendar history labels."""
+
+from datetime import UTC, date, datetime
+
+import pytest
+
+from analytics_client_config import ConfigError, Schedule, parse
+
+BASE = """version: 1
+client: example
+reporting_time_zone: America/New_York
+warehouse: ducklake
+"""
+
+
+def test_reports_are_independently_enabled_and_manual_by_default() -> None:
+    empty = parse(BASE)
+    assert not empty.enabled("shopify_sessions")
+    assert not empty.enabled("shopify_landing_pages")
+    config = parse(BASE + "sources:\n  shopify_sessions:\n")
+    assert config.sources.enabled == ("shopify_sessions",)
+    assert config.sources.shopify_sessions is not None
+    assert config.sources.shopify_sessions.schedule is None
+    assert config.sources.shopify_sessions.history_start is None
+    assert config.sources.shopify_landing_pages is None
+
+
+@pytest.mark.parametrize("quoted", [False, True])
+def test_reports_parse_dates_separately_from_schedule_instants(quoted: bool) -> None:
+    label = '"2024-03-10"' if quoted else "2024-03-10"
+    config = parse(
+        BASE + "sources:\n  shopify_sessions:\n"
+        f"    history_start: {label}\n"
+        "    schedule: {start: '2024-03-10T05:00:00Z'}\n"
+        "  shopify_landing_pages:\n"
+        "    schedule: {start: '2024-03-10T05:00:00Z', refresh: '0 3 * * *'}\n"
+    )
+    sessions = config.sources.shopify_sessions
+    landing = config.sources.shopify_landing_pages
+    assert sessions is not None and landing is not None
+    assert sessions.history_start == date(2024, 3, 10)
+    assert sessions.schedule == Schedule(datetime(2024, 3, 10, 5, tzinfo=UTC), None)
+    assert landing.history_start is None
+    assert landing.schedule == Schedule(
+        datetime(2024, 3, 10, 5, tzinfo=UTC), "0 3 * * *"
+    )
+    assert config.sources.enabled == ("shopify_landing_pages", "shopify_sessions")
+
+
+@pytest.mark.parametrize("source", ["shopify_sessions", "shopify_landing_pages"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "'2024-02-30'",
+        "2024-02-30",
+        "'20240310'",
+        "'2024-W10-7'",
+        "'2024-3-10'",
+        "2024-03-10T00:00:00Z",
+        "'2024-03-10T00:00:00Z'",
+        "null",
+        "true",
+        "123",
+    ],
+)
+def test_history_start_rejects_non_dates(source: str, value: str) -> None:
+    with pytest.raises(
+        ConfigError, match=rf"sources\.{source}\.history_start.*YYYY-MM-DD"
+    ):
+        _ = parse(BASE + f"sources:\n  {source}:\n    history_start: {value}\n")
+
+
+@pytest.mark.parametrize("source", ["shopify_sessions", "shopify_landing_pages"])
+def test_report_schedule_requires_an_aware_instant(source: str) -> None:
+    with pytest.raises(ConfigError, match=rf"sources\.{source}\.schedule\.start"):
+        _ = parse(
+            BASE + f"sources:\n  {source}:\n    schedule: {{start: 2024-03-10}}\n"
+        )
+
+
+@pytest.mark.parametrize("source", ["shopify_sessions", "shopify_landing_pages"])
+def test_report_options_reject_unknown_fields(source: str) -> None:
+    with pytest.raises(ConfigError, match=rf"sources\.{source}\.zone is not a setting"):
+        _ = parse(BASE + f"sources:\n  {source}: {{zone: UTC}}\n")
