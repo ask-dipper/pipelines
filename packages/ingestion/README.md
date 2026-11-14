@@ -861,6 +861,9 @@ named `<source>` needs:
   as for Shopify. It is stopped at first, runs in `reporting_time_zone`, and
   uses `schedule.refresh` when set.
   Such a source needs its own `client.yaml` options in `packages/client-config`.
+  A source with several run kinds, such as refresh and sweep, builds its own
+  asset and job instead and gets its schedules from `kit.dagster.build_schedules`
+  (see [Scheduling](#scheduling)), as the Shopify sources do.
 - The source name in the client configuration's `SOURCE_NAMES`, in
   `packages/client-config`.
 - Offline fixture tests. CI never reads a live source.
