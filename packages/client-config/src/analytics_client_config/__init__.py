@@ -121,6 +121,11 @@ class TikTokAds:
 
 
 @dataclass(frozen=True)
+class GoogleAds:
+    schedule: Schedule | None
+
+
+@dataclass(frozen=True)
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
@@ -130,6 +135,7 @@ class Sources:
     shopify_inventory: ShopifyInventory | None
     loop_returns: LoopReturns | None
     tiktok_ads: TikTokAds | None
+    google_ads: GoogleAds | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: bool
@@ -140,6 +146,7 @@ class Sources:
         """Names of the enabled sources, sorted."""
         values: dict[str, object] = {
             **{f"bigquery.{name}": True for name in self.bigquery},
+            "google_ads": self.google_ads,
             "google_sheets": self.google_sheets,
             "impact_radius": self.impact_radius,
             "loop_returns": self.loop_returns,
@@ -182,6 +189,7 @@ class ClientConfig:
 
 SOURCE_NAMES = (
     "bigquery",
+    "google_ads",
     "google_sheets",
     "impact_radius",
     "loop_returns",
@@ -401,6 +409,10 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("tiktok_ads")) is not None:
         source.only("schedule")
         tiktok = TikTokAds(_schedule(source))
+    google_ads = None
+    if (source := options("google_ads")) is not None:
+        source.only("schedule")
+        google_ads = GoogleAds(_schedule(source))
     kit: dict[str, bool] = {}
     for name in ("google_sheets", "impact_radius"):
         if (source := options(name)) is not None:
@@ -413,6 +425,7 @@ def _sources(reader: _Reader) -> Sources:
         inventory,
         loop,
         tiktok,
+        google_ads,
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=kit["google_sheets"],
         impact_radius=kit["impact_radius"],
@@ -489,6 +502,7 @@ __all__ = [
     "BigQueryTable",
     "ClientConfig",
     "ConfigError",
+    "GoogleAds",
     "LoopReturns",
     "Schedule",
     "ShopifyCustomers",
