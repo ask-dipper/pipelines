@@ -1,0 +1,18 @@
+{
+  "jobs": [
+    {
+      "id": "0cxM0gVo89",
+      "name": "job-lNX8U9",
+      "schedule": "2026-11-14T02:47:34.677Z",
+      "prompt": "Check /tmp/bq-verify2.log (background `./scripts/platform ci verify` for the BigQuery pipeline change). If it ends with exit=, report the result and fix failures; otherwise schedule another check in 20 minutes.",
+      "enabled": false,
+      "type": "once",
+      "createdAt": "2026-11-14T02:27:34.677Z",
+      "runCount": 1,
+      "session": "01a1d7bf-4620-7332-af8a-39bd72416bfc",
+      "lastStatus": "success",
+      "lastRun": "2026-11-14T02:47:34.703Z"
+    }
+  ],
+  "version": 1
+}
