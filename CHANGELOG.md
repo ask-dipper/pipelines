@@ -16,10 +16,13 @@ First toolkit version: the toolkit and its clients are separate.
 - A client's Cube models sit in their own folder beside the toolkit's.
 - Client images build on the pinned toolkit images.
 - Every source reads its credentials and settings from one folder of JSON
-  files, one per system: `shopify.json` (orders, customers and products),
+  files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
   `impact_radius.json`, `klaviyo.json`, `tiktok_ads.json`, `google_ads.json`,
   `ga4.json` and `meta_ads.json`.
+- Shopify sessions and landing pages load independently, replacing each complete
+  shop-local day, including empty results. Each source supports an optional
+  `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
 - TikTok Ads loads campaigns, ad groups, ads and a daily ad report for one
   advertiser account; a `schedule` block in `client.yaml` runs it daily.
 - Google Ads loads the account, campaigns, ad groups, ads and daily reports by

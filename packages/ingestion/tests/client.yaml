@@ -20,6 +20,14 @@ sources:
   shopify_inventory:
     schedule:
       start: "2026-01-01T00:00:00Z"
+  shopify_sessions:
+    schedule:
+      start: "2026-01-01T00:00:00Z"
+    history_start: "2025-01-01"
+  shopify_landing_pages:
+    schedule:
+      start: "2026-01-01T00:00:00Z"
+    history_start: "2025-01-01"
   shopify_discounts:
     schedule:
       start: "2026-01-01T00:00:00Z"

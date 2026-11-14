@@ -26,7 +26,7 @@ from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.jsonvalue import DECIMAL_PRECISION, DECIMAL_SCALE
 from analytics_ingestion.shopify.settings import Settings
 
-ColumnType = Literal["text", "timestamp", "bool", "bigint", "decimal"]
+ColumnType = Literal["text", "timestamp", "date", "bool", "bigint", "decimal"]
 Row = dict[str, object]
 
 SCHEMA_CONTRACT: TSchemaContract = {
@@ -77,6 +77,7 @@ def pipeline(settings: Settings, name: str) -> Pipeline:
 _DUCKDB_TYPES = {
     "text": "varchar",
     "timestamp": "timestamp with time zone",
+    "date": "date",
     "bool": "boolean",
     "bigint": "bigint",
     "decimal": f"decimal({DECIMAL_PRECISION}, {DECIMAL_SCALE})",
@@ -84,6 +85,7 @@ _DUCKDB_TYPES = {
 _SNOWFLAKE_TYPES = {
     "text": "varchar",
     "timestamp": "timestamp_tz",
+    "date": "date",
     "bool": "boolean",
     "bigint": "number(19, 0)",
     "decimal": f"number({DECIMAL_PRECISION}, {DECIMAL_SCALE})",

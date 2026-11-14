@@ -358,6 +358,8 @@ sharing.
 | --- | --- | --- | --- |
 | Shopify orders | `shopify.json` | `shopify_orders_dlt_load`, `shopify_orders_history` with `history_start` | `shopify_orders/local/shopify_orders.duckdb` |
 | Shopify customers | `shopify.json` | `shopify_customers_dlt_load` | `shopify_customers/local/shopify_customers.duckdb` |
+| Shopify sessions | `shopify.json` | `shopify_sessions_dlt_load`, `shopify_sessions_history` with `history_start` | `shopify_sessions/local/shopify_sessions.duckdb` |
+| Shopify landing pages | `shopify.json` | `shopify_landing_pages_dlt_load`, `shopify_landing_pages_history` with `history_start` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
 | Shopify products | `shopify.json` | `shopify_products_dlt_load` | `shopify_products/local/shopify_products.duckdb` |
 | Shopify inventory | `shopify.json` | `shopify_inventory_dlt_load` | `shopify_inventory/local/shopify_inventory.duckdb` |
 | Shopify discounts | `shopify.json` | `shopify_discounts_dlt_load` | `shopify_discounts/local/shopify_discounts.duckdb` |

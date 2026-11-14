@@ -170,6 +170,18 @@ def test_full_file_parses_every_setting() -> None:
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
 
+@pytest.mark.parametrize("value", ["2024-03-10", "'20240310'", "'2024-W10-7'"])
+def test_ga4_keeps_iso_date_forms_alongside_shopify_reports(value: str) -> None:
+    config = parse(
+        MINIMAL + "sources:\n"
+        f"  ga4: {{history_start: {value}}}\n"
+        "  shopify_sessions: {history_start: 2024-03-10}\n"
+    )
+    assert config.sources.ga4 == Ga4(date(2024, 3, 10), None)
+    assert config.sources.shopify_sessions is not None
+    assert config.sources.shopify_sessions.history_start == date(2024, 3, 10)
+
+
 def test_source_without_schedule_registers_none() -> None:
     config = parse(MINIMAL + "sources:\n  shopify_orders: {}\n")
     assert config.sources.shopify_orders == ShopifyOrders(None, 4, None)
