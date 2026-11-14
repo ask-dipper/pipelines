@@ -49,6 +49,9 @@ sources:
   shopify_inventory:
     schedule:
       start: "2026-10-14T15:00:00Z"
+  shopify_discounts:
+    schedule:
+      start: "2026-10-14T15:00:00Z"
   loop_returns:
     shop_id: gid://shopify/Shop/1
     history_start: "2024-06-01T00:00:00Z"
@@ -69,6 +72,12 @@ sources:
         inventory_by_item: {mode: snapshot}
   google_sheets:
   impact_radius:
+  klaviyo:
+    schedule:
+      start: "2026-11-14T00:00:00Z"
+  ga4:
+    history_start: 2024-01-01
+    schedule: {}
   meta_ads:
     schedule:
       start: "2026-01-01T00:00:00-05:00"  # its date is the first insights day
@@ -81,8 +90,8 @@ alerts:
   `sources` lists it. A customer load, Loop Returns snapshot or BigQuery load
   whose source is no longer listed fails before it reads anything.
 - **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
-  TikTok Ads, Google Ads, Meta Ads or a BigQuery connection, all stopped at
-  first; without one the source has none. Every schedule runs in
+  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4 or a BigQuery connection, all
+  stopped at first; without one the source has none. Every schedule runs in
   `reporting_time_zone`, the calendar dbt uses for dates.
 - **Options.** Each source's section below describes its options.
 - **Alerts.** With `alerts.slack` set, the code location registers
@@ -106,7 +115,7 @@ differ by environment or hold secrets:
 | `ANALYTICS_INGESTION_STATE_ROOT` | Durable state root shared by every source (default `/var/lib/analytics/ingestion`) |
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | Folder of settings files, one per system, such as `shopify.json` (default `/run/secrets/sources`) |
 | `SLACK_WEBHOOK_PATH` | File holding the Slack incoming-webhook URL. Required when `alerts.slack` is set; not read otherwise |
-| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
+| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `SHOPIFY_DISCOUNTS_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
 | `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | The DuckLake's Postgres catalog, the file holding the catalog password, and the absolute folder for its Parquet files, when `warehouse: ducklake` |
 | `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path, when `warehouse: snowflake` |
 
@@ -718,6 +727,84 @@ The asset has one reject check per entity, such as
 record whose `_observed_at` is before the latest complete sweep of its entity
 no longer exists in Shopify.
 
+## Shopify discounts
+
+Discounts are a fifth Shopify source with their own pipeline, dataset and
+state. They let an order's discount code be joined to the deal it stood for.
+The source loads two entities with the shared load cycle: code and automatic
+discounts with their item lists and metafields, then the redeem codes of code
+discounts. The credential needs the `read_discounts` scope.
+
+| Module | Responsibility |
+| --- | --- |
+| `discount_model` | Table and column declarations |
+| `discount_queries` | Pinned 2026-10 selections, page sizes and the query version |
+| `discount_parse` | Source discount and redeem code to rows |
+| `discount_source` | The reader: windowed reads, item completion, appended codes, rejects; evidence rows |
+| `discount_settings` | Discount dataset and credential selection |
+| `defs/shopify_discounts.py` | Asset, one job, one daily refresh schedule (stopped by default) |
+
+| Setting | Meaning |
+| --- | --- |
+| `sources.shopify_discounts` in `client.yaml` | Lists the source; without it nothing registers |
+| `schedule.start` | First refresh start (instant with offset, whole seconds). No `schedule` block means no schedule |
+| `schedule.refresh` | Refresh cron (default `15 2 * * *`, daily), in the reporting time zone |
+| `SHOPIFY_DISCOUNTS_DATASET` | Raw schema (default `SHOPIFY_DISCOUNTS_RAW`) |
+
+Local runs load `<state root>/shopify_discounts/local/shopify_discounts.duckdb`.
+The job `shopify_discounts_dlt_load` carries
+`analytics/exclusive-resource=shopify-discounts`. Launch it by hand with
+`ops.raw__shopify__shopify_discounts_raw.config` set to `start`, `end` and
+`kind` (`refresh`, `reextract` or `sweep`, default `reextract`). No dbt model
+reads the dataset yet.
+
+Discounts keep versions like products: the key is the discount ID and
+`updated_at`, and a version loads only when its content hash differs from the
+last read. Status and usage counts are not read, so a sale or an expiry adds
+no version; `starts_at` and `ends_at` say when a version applies.
+
+Redeem codes are appended rather than versioned. A bulk discount can hold
+hundreds of thousands of codes, so each run adds only codes newer than the
+newest code stored for that discount, and a code is never changed or
+removed. Shopify does not always advance a discount's `updatedAt` when an app
+adds codes, so a refresh reads new codes of every active code discount, not
+only of the discounts it reads.
+
+| Run | Reads |
+| --- | --- |
+| `refresh` | Discounts updated since the cursor (two-minute lag; the first run starts at `schedule.start`), their new codes, and new codes of every active code discount |
+| `reextract` | Discounts updated in `[start, end)` and their new codes; the refresh cursor is untouched |
+| `sweep` | Every discount and every new code. Run by hand: the first sweep of a large shop reads every discount once, an estimated one to one and a half hours for one shop with about 460,000 discounts |
+
+A refresh reads only discounts changed since `schedule.start`, but orders
+often use codes of older discounts. Run one `sweep` by hand before turning on
+the refresh schedule, so every existing discount and code is stored.
+
+Discounts and codes commit separately. A refresh reads codes of discounts
+changed since the end of the last finished code read, less the two-minute
+lag, even if a failed run already moved the discount cursor past them.
+
+| Tables | Content |
+| --- | --- |
+| `discounts` | A discount version: type, title, value, minimum, limits, combining rules, `starts_at`, `ends_at` |
+| `discounts__tags`, `discounts__classes`, `discounts__buyers`, `discounts__items`, `discounts__countries`, `discounts__metafields` | The children of a discount version |
+| `discount_codes` | One row per redeem code: its discount, code text and creation time |
+| `discount_observations` | One row per discount: the last read |
+| `discount_batch_evidence` | One row per entity each time its records load; a run whose codes fail still leaves its discounts row |
+| `shopify_discount_rejects` | Discount versions that failed the field contract |
+| `shopify_discount_code_rejects` | Always empty: a code that fails the contract fails the run, because a code cannot be read again by its own ID |
+
+To find what an order's code meant, match `discount_codes.code`, then take the
+discount version whose `updated_at` is the latest at or before the order.
+After a discount is deleted, Shopify lets a new discount reuse its codes, so
+one code can belong to more than one discount. Prefer the discount whose
+`starts_at` and `ends_at` cover the order.
+
+The asset has one reject check, `open_discount_rejects`. Deleted discounts
+follow the product rule: a discount whose `_observed_at` is before the latest
+complete sweep with `entity = 'discounts'` no longer exists in Shopify. Only a
+sweep finds codes added to a discount after it ended.
+
 ## Loop Returns headers
 `analytics_ingestion.loop_returns` provides the manual
 `loop_returns_dlt_snapshot` job. The code location registers it when
@@ -846,10 +933,10 @@ schedule a snapshot.
 Follow [ADR 0017](../../docs/adrs/0017-ingest-data-with-dlt.md)'s order: a
 verified dlt connector, then dlt's declarative REST API source, then custom code.
 The shared kit in `analytics_ingestion.kit` supplies everything else. BigQuery,
-Google Sheets, Impact Radius, TikTok Ads, Google Ads and Meta Ads use all of
-it. Shopify orders, Shopify customers and Loop Returns use its target and write
-policy, and keep their own credential files and `client.yaml` options. A new
-source named `<source>` needs:
+Google Sheets, Impact Radius, TikTok Ads, Google Ads, Meta Ads and GA4 use all
+of it. Shopify orders, Shopify customers and Loop Returns use its target and
+write policy, and keep their own credential files and `client.yaml` options. A
+new source named `<source>` needs:
 
 - A source module that reads its settings with `kit.runtime.read_settings`,
   picks its destination with `kit.runtime.target`, and runs a dlt pipeline from
@@ -864,6 +951,10 @@ source named `<source>` needs:
   as for Shopify. It is stopped at first, runs in `reporting_time_zone`, and
   uses `schedule.refresh` when set.
   Such a source needs its own `client.yaml` options in `packages/client-config`.
+  A source with several run kinds, such as refresh and sweep, builds its own
+  asset and job instead and gets its schedules from `kit.dagster.build_schedules`
+  (see [Scheduling](#scheduling)) after checking its files with
+  `kit.dagster.require_files`, as Klaviyo and the Shopify sources do.
 - The source name in the client configuration's `SOURCE_NAMES`, in
   `packages/client-config`.
 - Offline fixture tests. CI never reads a live source.
@@ -901,6 +992,71 @@ and then through the `Writes.run` it returns, never through dlt's
   decided them. `Writes.run` refuses to write while a package is pending.
 - Payload files. A loaded package keeps no job files, because several sources
   hold personal data. Failed and pending packages keep theirs for recovery.
+
+## GA4 reports
+`ga4.source.load_ga4(env)` reads a fixed set of daily reports for one GA4
+property through the Google Analytics Data API v1beta (`runReport` and
+`getMetadata`). It is our own small client, not dlt's verified
+`google_analytics` source: that source only appends days after the last load,
+so it never corrects days GA4 is still processing, and it reads its settings
+from dlt's secrets file. With `ga4` listed in `client.yaml`, the code location
+registers the manual `ga4_reports_load` job, which run monitoring stops after
+1,800 seconds. A `schedule` block adds `ga4_reports_refresh_schedule`, daily
+at 06:00 in `reporting_time_zone` and stopped at first, unless
+`schedule.refresh` overrides the cron. GA4's block takes only `refresh`: the
+first day comes from `history_start`.
+
+```yaml
+sources:
+  ga4:
+    history_start: 2024-01-01  # first day to load, in the property's time zone
+    schedule:                  # optional; omit to run only by hand
+      refresh: "0 6 * * *"     # optional; the default
+```
+
+`ga4.json` holds `property_id`, the numeric property ID as a string (not a
+`G-` measurement ID), and `service_account`, the service-account key JSON as
+an object. Add the service account's email as a Viewer on the property. The
+credential asks Google only for the `analytics.readonly` scope.
+
+| Table | One row per | Holds |
+| --- | --- | --- |
+| `traffic_acquisition` | Day, session source, medium, campaign and default channel group | Sessions, engaged sessions, users, new users, page views, key events, purchases, revenue, engagement time |
+| `landing_pages` | Day and landing page, without its query string | Sessions, engaged sessions, users, new users, key events, purchases, revenue |
+| `ecommerce_items` | Day, item ID, name, brand and category | Items viewed, added to cart and purchased; item revenue |
+| `events` | Day and event name | Event count, users, event value |
+| `devices_geo` | Day, device category and country | Sessions, engaged sessions, users, new users, key events, purchases, revenue |
+| `report_evidence` | Report, day and run | Row count; whether GA4 thresholded, sampled, truncated or folded rows into `(other)`; the property's time zone and currency |
+| `dimensions`, `metrics` | Field in the property's catalog, custom fields included | Replaced in full by each run's first batch |
+
+`model.REPORTS` defines the reports. Every column has a description. User
+counts are distinct users within one row, so they never add up across rows or
+days. Revenue is in the property's currency, recorded in `report_evidence`.
+
+- **Window.** Each run rereads the last 14 days, because GA4 processes a day
+  for 24 to 48 hours and changes key-event attribution for up to 12 days. Days
+  end at yesterday in the property's time zone. One run reads at most 90 days,
+  so a long history catches up over several runs.
+- **Updates.** A reread day replaces every row of that report and day (merge,
+  delete-insert on `date`), so a row whose dimension values changed, such as
+  `(not set)` becoming a real source, does not survive. A day that GA4 now
+  returns empty keeps its older rows; its evidence row records the zero.
+  Nothing else is deleted.
+- **Pages.** One request per report and day, 100,000 rows per page, ordered by
+  every dimension so offset pages never overlap.
+- **Progress.** Days load in batches of seven. Each batch is one dlt load that
+  also saves its loaded-through date in dlt source state, so progress advances
+  only with its rows. Moving `history_start` reloads from the new start.
+- **Requests.** Rate limits (429) and server errors get at most four retries
+  that honour `Retry-After`; then the run fails with Google's message. Each
+  request has a 10-second connect and 120-second read timeout.
+- **Recovery.** A failed read keeps the batches already loaded. A failed load
+  keeps its package, and the next run loads it before reading again.
+- **Limits.** One property per client. Realtime and funnel reports, the
+  BigQuery event export, and OAuth user sign-in are out of scope.
+
+The run loads the `raw_ga4` tables in `<state root>/ga4/local/ga4.duckdb`.
+The tests use a fake Data API; no live read has run yet.
 
 ## Impact Radius actions
 `impact_radius.source.load_actions(env)` reads the Impact v14 `Actions` list
@@ -985,6 +1141,71 @@ names, the `primary_status` filter on `campaign/get/` and `ad/get/` (documented
 for ad groups), the rate limit codes, and whether an `end_date` on the
 advertiser's tomorrow is accepted for accounts behind UTC. Check them in the
 first live load.
+
+## Klaviyo
+`analytics_ingestion.klaviyo.source.load(env, run)` reads Klaviyo's REST API at
+revision `2026-10-15` with dlt's declarative REST API source and loads dataset
+`raw_klaviyo`. It loads to the client's warehouse remotely, like the other kit
+sources, and has no dbt models yet. This first slice reads the account and
+metrics; campaigns, flows, lists, segments, profiles, events, membership and
+the catalog follow in later issues (#19).
+
+| Module | Responsibility |
+| --- | --- |
+| `klaviyo/source.py` | Entity and column declarations, requests, rows and evidence |
+| `defs/klaviyo.py` | Asset `raw/klaviyo/klaviyo_raw`, job `klaviyo_load`, one sweep schedule (stopped by default) |
+
+| Setting | Meaning |
+| --- | --- |
+| `sources.klaviyo` in `client.yaml` | Lists the source; without it nothing registers |
+| `schedule.start` | Required in a `schedule` block; a sweep reads everything, so it only turns the schedule on |
+| `schedule.refresh` | Sweep cron (default `0 3 * * *`), in the reporting time zone. When hourly event refreshes arrive (#24) it will set their cron instead |
+| `klaviyo.json` | `{"api_key": "pk_..."}`: a private API key with read-only scopes |
+
+- **Requests.** Every request sends `revision: 2026-10-15` and
+  `Authorization: Klaviyo-API-Key <key>`, follows `links.next`, and names the
+  declared fields (`fields[<type>]`). A field Klaviyo adds is ignored until it
+  is declared in `klaviyo.source.ENTITIES`. dlt's HTTP session retries rate
+  limits and server errors and honours `Retry-After`.
+- **Contract.** Each table and column carries a description in the dlt schema.
+  Nested objects, such as a metric's `integration`, are single JSON columns. A
+  value that no longer fits its declared type fails the run, and the run loads
+  nothing.
+- **Keys and repeats.** Rows merge on Klaviyo `id`, so a rerun updates rows and
+  never duplicates them. A to-one relationship is kept as the related ID, such
+  as `mapped_metrics.metric_id`.
+- **Deletions.** Every run is a sweep. Each row carries `_seen_at`, the start of
+  the last run that read it. After an entity's last page, the same load package
+  appends one `klaviyo_batch_evidence` row with that `seen_at` and the row
+  count. A sweep counts only when the evidence row's `_dlt_load_id` is in
+  `_dlt_loads` with status 0. A row whose `_seen_at` is older than its entity's
+  latest counted sweep is a record Klaviyo no longer returns; the row stays.
+- **Recovery.** A failed read loads nothing. A failed load keeps its package,
+  and the next run loads it before reading.
+
+| Table | Content |
+| --- | --- |
+| `account` | The account the key belongs to: contact details, time zone, currency |
+| `metrics` | Event types, such as Opened Email, and the integration that sends them |
+| `custom_metrics` | Named combinations of metrics |
+| `mapped_metrics` | Klaviyo's built-in metric roles, such as revenue, and the metric mapped to each |
+| `klaviyo_batch_evidence` | One row per entity per completed read |
+
+Local runs load `<state root>/klaviyo/local/klaviyo.duckdb`. The job carries
+`analytics/exclusive-resource=klaviyo`, so one Klaviyo run runs at a time, and
+run monitoring stops it after an hour. Launch it by hand with no config; a
+scheduled run's `start` and `end` are ignored.
+
+## GoodDay inventory
+`analytics_ingestion.goodday` reads the vendor's BigQuery `inventory_by_item`
+view with dlt's built-in `sql_database` source, through the `sqlalchemy-bigquery`
+driver, and loads it with dlt. dlt reflects the view's column types and streams
+the query result in chunks of 1,000 rows.
+The client's warehouse is the remote destination. The `local` target loads
+`<state root>/goodday/local/goodday.duckdb`, the file local dbt attaches
+([ADR 0029](../../docs/adrs/0029-load-every-source-into-local-duckdb.md)); tests
+use a SQLite stand-in for the view and DuckDB for the destination. No separate GCS export service, reference-table loads, transformations,
+Shopify joins, or schedules are introduced.
 
 ## Google Ads
 `google_ads.source.load_google_ads(env)` reads one Google Ads account through

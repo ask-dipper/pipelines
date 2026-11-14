@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -7,11 +7,15 @@ from analytics_client_config import (
     BigQueryConnection,
     BigQueryTable,
     ConfigError,
+    Ga4,
     GoogleAds,
+    Klaviyo,
     LoopReturns,
     MetaAds,
+    Refresh,
     Schedule,
     ShopifyCustomers,
+    ShopifyDiscounts,
     ShopifyInventory,
     ShopifyOrders,
     ShopifyProducts,
@@ -53,6 +57,8 @@ sources:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: "0 * * * *"}
   shopify_inventory:
     schedule: {start: "2024-01-01T00:00:00+00:00"}
+  shopify_discounts:
+    schedule: {start: "2024-01-01T00:00:00+00:00"}
   loop_returns:
     shop_id: gid://shopify/Shop/123
     history_start: 2024-06-01T00:00:00Z
@@ -74,7 +80,12 @@ sources:
           primary_key: [order_id]
           cursor: updated_at
         customers: {mode: scd2}
+  ga4:
+    history_start: 2024-02-01
+    schedule: {refresh: "0 8 * * *"}
   impact_radius:
+  klaviyo:
+    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: "0 3 * * *"}
   meta_ads:
     schedule: {start: "2024-01-01T00:00:00Z"}
 """
@@ -102,11 +113,14 @@ def test_full_file_parses_every_setting() -> None:
     config = parse(FULL)
     assert config.sources.enabled == (
         "bigquery.goodday",
+        "ga4",
         "google_ads",
         "impact_radius",
+        "klaviyo",
         "loop_returns",
         "meta_ads",
         "shopify_customers",
+        "shopify_discounts",
         "shopify_inventory",
         "shopify_orders",
         "shopify_products",
@@ -144,12 +158,15 @@ def test_full_file_parses_every_setting() -> None:
         Schedule(START, "0 * * * *")
     )
     assert config.sources.shopify_inventory == ShopifyInventory(Schedule(START, None))
+    assert config.sources.shopify_discounts == ShopifyDiscounts(Schedule(START, None))
+    assert config.sources.klaviyo == Klaviyo(Schedule(START, "0 3 * * *"))
     assert config.sources.loop_returns == LoopReturns(
         "gid://shopify/Shop/123", datetime(2024, 6, 1, tzinfo=UTC), 0
     )
     assert config.sources.tiktok_ads == TikTokAds(Schedule(START, "0 7 * * *"))
     assert config.sources.google_ads == GoogleAds(Schedule(START, "0 7 * * *"))
     assert config.sources.meta_ads == MetaAds(Schedule(START, None))
+    assert config.sources.ga4 == Ga4(date(2024, 2, 1), Refresh("0 8 * * *"))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
 
@@ -161,6 +178,12 @@ def test_source_without_schedule_registers_none() -> None:
     assert config.sources.meta_ads == MetaAds(None)
     config = parse(MINIMAL + "sources:\n  google_ads:\n")
     assert config.sources.google_ads == GoogleAds(None)
+    config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
+    assert config.sources.ga4 == Ga4(date(2024, 1, 1), None)
+    config = parse(
+        MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01, schedule: {}}\n"
+    )
+    assert config.sources.ga4 == Ga4(date(2024, 1, 1), Refresh(None))
 
 
 @pytest.mark.parametrize(
@@ -262,6 +285,22 @@ def test_source_without_schedule_registers_none() -> None:
             CONNECTION.replace("project: p", "project: 'bad`p'")
             + "      tables: {t: {mode: scd2}}\n",
             r"bigquery\.vendor\.project must match",
+        ),
+        ("sources:\n  ga4: {}\n", r"sources\.ga4\.history_start must be a date"),
+        (
+            "sources:\n  ga4: {history_start: 2024-01-01T00:00:00Z}\n",
+            r"sources\.ga4\.history_start must be a date",
+        ),
+        ("sources:\n  ga4: {history_start: '2024-13-01'}\n", r"must be a date"),
+        (
+            "sources:\n  ga4:\n    history_start: 2024-01-01\n"
+            "    schedule: {start: '2024-01-01T00:00:00Z'}\n",
+            r"sources\.ga4\.schedule\.start is not a setting",
+        ),
+        (
+            "sources:\n  ga4:\n    history_start: 2024-01-01\n"
+            "    schedule: {refresh: daily}\n",
+            r"sources\.ga4\.schedule\.refresh must be a five-field cron",
         ),
         (
             "sources:\n  meta_ads: {history_start: 2024-01-01}\n",

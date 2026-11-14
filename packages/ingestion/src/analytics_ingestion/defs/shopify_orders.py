@@ -19,13 +19,9 @@ from zoneinfo import ZoneInfo
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.shopify.dagster import (
-    REJECT_CHECK,
-    ScheduleSpec,
-    bound,
-    reject_check,
-)
-from analytics_ingestion.shopify.dagster import build_schedules as source_schedules
+from analytics_ingestion.kit.dagster import ScheduleSpec, bound
+from analytics_ingestion.kit.dagster import build_schedules as source_schedules
+from analytics_ingestion.shopify.dagster import REJECT_CHECK, reject_check
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.reconcile import ReconcileReport, reconcile
 from analytics_ingestion.shopify.settings import settings_from_env

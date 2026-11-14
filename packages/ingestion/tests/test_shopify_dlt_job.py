@@ -9,7 +9,7 @@ from typing import cast
 import dagster as dg
 import pytest
 
-from analytics_ingestion.client import ClientConfig
+from analytics_ingestion.client import ClientConfig, ConfigError
 from analytics_ingestion.defs.shopify_orders import (
     ASSET_KEY,
     HISTORY_JOB_NAME,
@@ -27,7 +27,6 @@ from analytics_ingestion.defs.shopify_orders import (
     shopify_order_source_status,
     shopify_orders_raw,
 )
-from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.reconcile import ReconcileReport, reconcile
 from analytics_ingestion.shopify.source import OrdersRun, RunReport, load_orders
 from tests.client_files import client
@@ -294,7 +293,7 @@ def test_an_invalid_refresh_cron_names_the_setting(
     body = ORDERS.replace("*/15 9-16 * * *", "99 * * * *")
     config = client(monkeypatch, tmp_path, body)
     with pytest.raises(
-        ConfigurationError, match=r"sources\.shopify_orders\.schedule\.refresh"
+        ConfigError, match=r"sources\.shopify_orders\.schedule\.refresh"
     ):
         _ = build_schedules(config)
 

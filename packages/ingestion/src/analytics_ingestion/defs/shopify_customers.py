@@ -21,6 +21,8 @@ from analytics_ingestion.client import (
     client_config,
     not_listed,
 )
+from analytics_ingestion.kit.dagster import ScheduleSpec, bound
+from analytics_ingestion.kit.dagster import build_schedules as source_schedules
 from analytics_ingestion.shopify.customer_reconcile import (
     MAX_CANDIDATES,
     CustomerReconcileReport,
@@ -33,13 +35,7 @@ from analytics_ingestion.shopify.customer_source import (
     RunReport,
     load_customers,
 )
-from analytics_ingestion.shopify.dagster import (
-    REJECT_CHECK,
-    ScheduleSpec,
-    bound,
-    reject_check,
-)
-from analytics_ingestion.shopify.dagster import build_schedules as source_schedules
+from analytics_ingestion.shopify.dagster import REJECT_CHECK, reject_check
 from analytics_ingestion.shopify.errors import ConfigurationError
 
 JOB_NAME = "shopify_customers_dlt_load"
