@@ -14,6 +14,7 @@ from analytics_client_config import (
     Refresh,
     Schedule,
     ShopifyCustomers,
+    ShopifyDiscounts,
     ShopifyInventory,
     ShopifyOrders,
     ShopifyProducts,
@@ -54,6 +55,8 @@ sources:
   shopify_products:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: "0 * * * *"}
   shopify_inventory:
+    schedule: {start: "2024-01-01T00:00:00+00:00"}
+  shopify_discounts:
     schedule: {start: "2024-01-01T00:00:00+00:00"}
   loop_returns:
     shop_id: gid://shopify/Shop/123
@@ -113,6 +116,7 @@ def test_full_file_parses_every_setting() -> None:
         "klaviyo",
         "loop_returns",
         "shopify_customers",
+        "shopify_discounts",
         "shopify_inventory",
         "shopify_orders",
         "shopify_products",
@@ -150,6 +154,7 @@ def test_full_file_parses_every_setting() -> None:
         Schedule(START, "0 * * * *")
     )
     assert config.sources.shopify_inventory == ShopifyInventory(Schedule(START, None))
+    assert config.sources.shopify_discounts == ShopifyDiscounts(Schedule(START, None))
     assert config.sources.klaviyo == Klaviyo(Schedule(START, "0 3 * * *"))
     assert config.sources.loop_returns == LoopReturns(
         "gid://shopify/Shop/123", datetime(2024, 6, 1, tzinfo=UTC), 0

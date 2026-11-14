@@ -87,6 +87,11 @@ class ShopifyInventory:
 
 
 @dataclass(frozen=True)
+class ShopifyDiscounts:
+    schedule: Schedule | None
+
+
+@dataclass(frozen=True)
 class Klaviyo:
     schedule: Schedule | None
 
@@ -155,6 +160,7 @@ class Sources:
     shopify_customers: ShopifyCustomers | None
     shopify_products: ShopifyProducts | None
     shopify_inventory: ShopifyInventory | None
+    shopify_discounts: ShopifyDiscounts | None
     klaviyo: Klaviyo | None
     loop_returns: LoopReturns | None
     tiktok_ads: TikTokAds | None
@@ -177,6 +183,7 @@ class Sources:
             "klaviyo": self.klaviyo,
             "loop_returns": self.loop_returns,
             "shopify_customers": self.shopify_customers,
+            "shopify_discounts": self.shopify_discounts,
             "shopify_inventory": self.shopify_inventory,
             "shopify_orders": self.shopify_orders,
             "shopify_products": self.shopify_products,
@@ -222,6 +229,7 @@ SOURCE_NAMES = (
     "klaviyo",
     "loop_returns",
     "shopify_customers",
+    "shopify_discounts",
     "shopify_inventory",
     "shopify_orders",
     "shopify_products",
@@ -437,6 +445,10 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("shopify_inventory")) is not None:
         source.only("schedule")
         inventory = ShopifyInventory(_schedule(source))
+    discounts = None
+    if (source := options("shopify_discounts")) is not None:
+        source.only("schedule")
+        discounts = ShopifyDiscounts(_schedule(source))
     klaviyo = None
     if (source := options("klaviyo")) is not None:
         source.only("schedule")
@@ -476,6 +488,7 @@ def _sources(reader: _Reader) -> Sources:
         customers,
         products,
         inventory,
+        discounts,
         klaviyo,
         loop,
         tiktok,
@@ -564,6 +577,7 @@ __all__ = [
     "Refresh",
     "Schedule",
     "ShopifyCustomers",
+    "ShopifyDiscounts",
     "ShopifyOrders",
     "ShopifyInventory",
     "ShopifyProducts",

@@ -10,7 +10,12 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
-from analytics_ingestion.shopify import customer_model, inventory_model, product_model
+from analytics_ingestion.shopify import (
+    customer_model,
+    discount_model,
+    inventory_model,
+    product_model,
+)
 from analytics_ingestion.shopify import model as order_model
 from analytics_ingestion.shopify.pipeline import Column
 from analytics_ingestion.shopify.source import REJECT_COLUMNS, REJECTS_TABLE
@@ -84,6 +89,18 @@ INVENTORY_TABLES: dict[str, Sequence[Column]] = {
         )
     },
 }
+DISCOUNT_TABLES: dict[str, Sequence[Column]] = {
+    discount_model.DISCOUNTS_TABLE: discount_model.DISCOUNT_COLUMNS,
+    **{
+        "__".join((discount_model.DISCOUNTS_TABLE, *path)): columns
+        for path, columns in discount_model.DISCOUNT_NESTED_TABLES.items()
+    },
+    discount_model.CODES_TABLE: discount_model.CODE_COLUMNS,
+    discount_model.DISCOUNT_SEEN_TABLE: discount_model.DISCOUNT_SEEN_COLUMNS,
+    discount_model.EVIDENCE_TABLE: discount_model.EVIDENCE_COLUMNS,
+    discount_model.DISCOUNT_REJECTS_TABLE: discount_model.DISCOUNT_REJECT_COLUMNS,
+    discount_model.CODE_REJECTS_TABLE: discount_model.CODE_REJECT_COLUMNS,
+}
 DATASETS = [
     pytest.param(
         order_model.DATASET_DESCRIPTION,
@@ -108,6 +125,12 @@ DATASETS = [
         inventory_model.TABLE_DESCRIPTIONS,
         INVENTORY_TABLES,
         id="inventory",
+    ),
+    pytest.param(
+        discount_model.DATASET_DESCRIPTION,
+        discount_model.TABLE_DESCRIPTIONS,
+        DISCOUNT_TABLES,
+        id="discounts",
     ),
 ]
 
