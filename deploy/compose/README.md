@@ -295,7 +295,7 @@ defaults; a shared Snowflake deployment sets them in its own Compose override.
 | `ANALYTICS_CLIENT_CONFIG` | `ingestion`, `transformations` | `/etc/analytics/client.yaml` | Path of `client.yaml` |
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | `ingestion` | `/run/secrets/sources` | Folder of source settings files |
 | `ANALYTICS_INGESTION_STATE_ROOT` | `ingestion` | `/var/lib/analytics/ingestion` | Durable state of every source |
-| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `LOOP_RETURNS_DATASET` | `ingestion` | `*_RAW` names | Raw Snowflake schema of each source |
+| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `SHOPIFY_DISCOUNTS_DATASET`, `LOOP_RETURNS_DATASET` | `ingestion` | `*_RAW` names | Raw Snowflake schema of each source |
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_PRIVATE_KEY_PATH` | `ingestion`, `transformations` | None | Snowflake identity; the key is a mounted file |
 | `SNOWFLAKE_SCHEMA`, `DBT_STATEMENT_TIMEOUT_SECONDS` | `transformations` | See the [transformations guide](../../packages/transformations/README.md) | dbt's Snowflake target |
 | `DUCKDB_PATH` | `transformations` | `/var/lib/analytics/working/warehouse.duckdb` | dbt's local warehouse file |
@@ -359,6 +359,7 @@ sharing.
 | Shopify customers | `shopify.json` | `shopify_customers_dlt_load` | `shopify_customers/local/shopify_customers.duckdb` |
 | Shopify products | `shopify.json` | `shopify_products_dlt_load` | `shopify_products/local/shopify_products.duckdb` |
 | Shopify inventory | `shopify.json` | `shopify_inventory_dlt_load` | `shopify_inventory/local/shopify_inventory.duckdb` |
+| Shopify discounts | `shopify.json` | `shopify_discounts_dlt_load` | `shopify_discounts/local/shopify_discounts.duckdb` |
 | Loop Returns headers | `loop_returns.json` | `loop_returns_dlt_snapshot` | `loop_returns/local/loop_returns.duckdb` |
 | BigQuery connection `<name>`, such as GoodDay | `bigquery_<name>.json` | `bigquery_<name>_load` | `<name>/local/<name>.duckdb` |
 | Google Sheets | `google_sheets.json` | `google_sheets_capture` | `google_sheets/local/google_sheets.duckdb` |

@@ -13,7 +13,7 @@
   same expression inline.
 -#}
 {% macro source_enabled(source) %}
-  {%- set known = ['ga4', 'google_ads', 'google_sheets', 'impact_radius', 'klaviyo', 'loop_returns', 'shopify_customers', 'shopify_inventory', 'shopify_orders', 'shopify_products', 'tiktok_ads'] -%}
+  {%- set known = ['ga4', 'google_ads', 'google_sheets', 'impact_radius', 'klaviyo', 'loop_returns', 'shopify_customers', 'shopify_discounts', 'shopify_inventory', 'shopify_orders', 'shopify_products', 'tiktok_ads'] -%}
   {%- if source not in known and not source.startswith('bigquery.') -%}
     {{ exceptions.raise_compiler_error("Unknown client.yaml source " ~ source ~ "; expected bigquery.<connection> or one of " ~ known | join(', ')) }}
   {%- endif -%}
