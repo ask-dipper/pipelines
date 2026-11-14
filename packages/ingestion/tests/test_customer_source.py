@@ -5,13 +5,13 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from analytics_ingestion.shopify.customer_model import FIELD_GROUPS, NESTED_TABLES
 from analytics_ingestion.shopify.customer_source import (
     CustomersRun,
     RunReport,
-    build_pipeline,
     load_customers,
 )
 from analytics_ingestion.shopify.errors import SourceError
@@ -51,10 +51,13 @@ def run(
 
 
 def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
-    pipeline = build_pipeline(customer_settings(root))
-    with pipeline.sql_client() as client:
-        rows = client.execute_sql(sql, *args) or []
-    return [tuple(r) for r in rows]
+    with duckdb.connect(
+        str(root / "shopify_customers.duckdb"),
+        read_only=True,
+        config={"threads": 1},
+    ) as db:
+        _ = db.execute("SET TimeZone = 'UTC'")
+        return db.execute(sql, args).fetchall()
 
 
 def test_initial_load_keeps_profile_and_every_child(tmp_path: Path) -> None:
@@ -361,7 +364,7 @@ def test_declared_children_match_physical_tables(tmp_path: Path) -> None:
             for r in query(
                 tmp_path,
                 "select column_name from information_schema.columns where"
-                " table_schema = 'shopify_customers_raw' and table_name = %s",
+                " table_schema = 'shopify_customers_raw' and table_name = ?",
                 table,
             )
         }

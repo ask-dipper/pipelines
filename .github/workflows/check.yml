@@ -17,9 +17,9 @@ permissions:
 
 jobs:
   check:
-    # The runner image provides the Docker CLI with Compose (using the host's
-    # Docker), Python 3, and ShellCheck.
-    runs-on: [self-hosted, linux, dipper]
+    # The x64 runners provide host Docker access, Compose, Python 3 and
+    # ShellCheck. The arm64 Mac runner is intentionally isolated from Docker.
+    runs-on: [self-hosted, linux, x64, dipper]
     timeout-minutes: 90
     env:
       # Each run gets its own Compose project, and cleanup removes its volumes.
@@ -34,9 +34,9 @@ jobs:
         env:
           BASE: origin/${{ github.base_ref }}
         run: |
-          # verify includes every package check, so run it alone when needed.
+          # Keep package selection when integration is also required.
           if python3 scripts/ci_docs.py "$BASE" | grep -qx 'integration=true'; then
-            ./scripts/platform ci verify
+            ./scripts/platform ci verify --base "$BASE"
           else
             ./scripts/platform ci check --base "$BASE"
           fi

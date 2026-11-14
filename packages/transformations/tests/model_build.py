@@ -74,7 +74,33 @@ def build_models(
     run_dbt(["dbt", "parse", *_options(project, parsed)], env, timeout)
     check_manifest(read_json(parsed / "manifest.json"), namespace=namespace)
     run_dbt(["dbt", "build", *_options(project, built)], env, timeout)
-    manifest = mapping(read_json(built / "manifest.json"))
+    validate_outputs(
+        database,
+        read_json(built / "manifest.json"),
+        namespace=namespace,
+        project=project,
+        target=artifacts / "validate-outputs",
+        timeout=timeout,
+    )
+    return built
+
+
+def validate_outputs(
+    database: Path,
+    manifest_value: object,
+    *,
+    namespace: str,
+    project: Path,
+    target: Path,
+    timeout: int = 240,
+) -> None:
+    """Validate built outputs, including ephemeral SQL, without rebuilding."""
+    env = os.environ | {
+        "ANALYTICS_ENVIRONMENT": "ci",
+        "DBT_NAMESPACE": namespace,
+        "DUCKDB_PATH": str(database),
+    }
+    manifest = mapping(manifest_value)
     nodes = mapping(manifest.get("nodes"))
     projects = governed_projects(manifest)
     outputs: list[dict[str, object]] = []
@@ -105,11 +131,10 @@ def build_models(
             "dbt",
             "run-operation",
             "validate_model_outputs",
-            *_options(project, artifacts / "validate-outputs"),
+            *_options(project, target),
             "--args",
             json.dumps({"outputs": outputs}),
         ],
         env,
         timeout,
     )
-    return built

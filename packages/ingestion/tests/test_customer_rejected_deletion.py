@@ -62,7 +62,7 @@ def test_loaded_then_rejected_then_deleted_is_purged(tmp_path: Path) -> None:
     assert query(tmp_path, f"select count(*) from {RAW}.customers") == [(1,)]
     assert query(
         tmp_path,
-        f"select count(*) from {RAW}.customers__addresses where customer_id = %s",
+        f"select count(*) from {RAW}.customers__addresses where customer_id = ?",
         GONE,
     ) == [(0,)]
     assert _open(tmp_path) == {}

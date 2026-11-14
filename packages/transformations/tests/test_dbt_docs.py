@@ -154,12 +154,17 @@ def test_failed_lineage_keeps_both_previous_pages(
     (site / "lineage").mkdir(parents=True)
     (site / "index.html").write_text("previous docs")
     (site / "lineage" / "index.html").write_text("previous lineage")
-    run = subprocess.run
 
-    def fail_lineage(command: list[str], **kwargs: object) -> None:
+    def fail_lineage(command: list[str], **options: object) -> None:
         if Path(command[0]).name == "colibri":
             raise subprocess.CalledProcessError(1, command)
-        _ = run(command, **kwargs)  # pyright: ignore[reportCallIssue, reportArgumentType, reportUnknownVariableType]
+        # The success test exercises real generation. Here only publication
+        # after a later failure matters, so provide a successful first stage.
+        assert command[1:3] == ["docs", "generate"]
+        target = Path(command[command.index("--target-path") + 1])
+        _ = (target / "manifest.json").write_text('{"nodes": {}}')
+        _ = (target / "catalog.json").write_text('{"nodes": {}}')
+        _ = (target / "static_index.html").write_text("new docs")
 
     monkeypatch.setattr(module.subprocess, "run", fail_lineage)
     with pytest.raises(RuntimeError, match="colibri generate failed"):

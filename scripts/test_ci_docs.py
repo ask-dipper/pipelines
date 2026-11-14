@@ -64,6 +64,9 @@ class RoutingTests(unittest.TestCase):
             # Changes that cannot affect dbt results run no dbt project tests.
             (["README.md"], "none"),
             (["packages/transformations/README.md"], "none"),
+            (["packages/client-config/README.md"], "none"),
+            (["packages/client-config/tests/test_config.py"], "none"),
+            (["examples/sample-client/README.md"], "none"),
             (["packages/ingestion/src/source.py"], "none"),
             (["deploy/dagster/workspace.yaml"], "none"),
             (["deploy/compose/compose.yaml"], "none"),
@@ -79,7 +82,7 @@ class RoutingTests(unittest.TestCase):
             (["packages/transformations/tests/conftest.py"], "changed"),
             (
                 ["packages/transformations/src/analytics_transformations/pii.py"],
-                "changed",
+                "all",
             ),
             (
                 ["packages/ingestion/src/source.py", f"{dbt}/models/orders.sql"],
@@ -97,6 +100,11 @@ class RoutingTests(unittest.TestCase):
                 ],
                 "all",
             ),
+            (["packages/client-config/src/analytics_client_config/config.py"], "all"),
+            (["packages/client-config/pyproject.toml"], "all"),
+            (["packages/client-config/uv.lock"], "all"),
+            (["examples/sample-client/client.yaml"], "all"),
+            (["examples/sample-client/dbt/models/marts/fct_orders__daily.sql"], "all"),
             (["packages/transformations/pyproject.toml"], "all"),
             (["packages/transformations/uv.lock"], "all"),
             (["packages/transformations/lineage/uv.lock"], "all"),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -72,7 +73,9 @@ def run(
 
 def query(tmp_path: Path, sql: str) -> list[tuple[object, ...]]:
     with duckdb.connect(
-        str(tmp_path / "state" / "loop_returns.duckdb"), read_only=True
+        str(tmp_path / "state" / "loop_returns.duckdb"),
+        read_only=True,
+        config={"threads": 1},
     ) as connection:
         return connection.sql(sql).fetchall()
 
@@ -94,17 +97,56 @@ def test_windows_are_contiguous_half_open_and_clip_the_last_one() -> None:
     ]
 
 
-def test_first_load_writes_headers_and_one_evidence_row(tmp_path: Path) -> None:
-    api = FakeLoopApi(
-        records=[
-            api_return("1", CREATED_A),
-            api_return("2", CREATED_B, handling_fee="N/A"),
-            api_return("3", CREATED_C),
-        ]
+@pytest.fixture(scope="module")
+def completed_snapshot(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> tuple[Path, list[dict[str, object]]]:
+    """One real load shared only by read-only output assertions."""
+    root = tmp_path_factory.mktemp("loop-output")
+    events: list[dict[str, object]] = []
+    _ = load_snapshot(
+        settings(root),
+        clock=clock,
+        transport=FakeLoopApi(
+            records=[
+                api_return("1", CREATED_A, handling_fee="15", exchange_total="N/A"),
+                api_return("2", CREATED_A, handling_fee="N/A"),
+                api_return("3", CREATED_C),
+            ]
+        ),
+        progress=events.append,
     )
+    return root, events
 
-    run(tmp_path, api)
 
+# Copy only acknowledged snapshots, including both pipelines' working state.
+# Incomplete checkpoints remain unique to each failure/recovery test.
+@pytest.fixture(scope="module")
+def one_return_snapshot(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("loop-one-return")
+    run(root, FakeLoopApi(records=[api_return("1", CREATED_A)]))
+    with duckdb.connect(str(root / "state" / "loop_returns.duckdb")) as db:
+        _ = db.execute("CHECKPOINT")
+    return root
+
+
+@pytest.fixture(scope="module")
+def two_return_snapshot(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("loop-two-returns")
+    run(
+        root,
+        FakeLoopApi(records=[api_return("1", CREATED_A), api_return("2", CREATED_B)]),
+        max_removed_rows=0,
+    )
+    with duckdb.connect(str(root / "state" / "loop_returns.duckdb")) as db:
+        _ = db.execute("CHECKPOINT")
+    return root
+
+
+def test_first_load_writes_headers_and_one_evidence_row(
+    completed_snapshot: tuple[Path, list[dict[str, object]]],
+) -> None:
+    tmp_path, _ = completed_snapshot
     assert return_ids(tmp_path) == ["1", "2", "3"]
     evidence = query(
         tmp_path,
@@ -114,8 +156,10 @@ def test_first_load_writes_headers_and_one_evidence_row(tmp_path: Path) -> None:
     assert evidence == [(3, 0, 3, RUN_END.replace(tzinfo=None))]
 
 
-def test_loaded_columns_are_exactly_the_non_pii_contract(tmp_path: Path) -> None:
-    run(tmp_path, FakeLoopApi(records=[api_return("1", CREATED_A)]))
+def test_loaded_columns_are_exactly_the_non_pii_contract(
+    completed_snapshot: tuple[Path, list[dict[str, object]]],
+) -> None:
+    tmp_path, _ = completed_snapshot
 
     columns = query(
         tmp_path,
@@ -130,12 +174,10 @@ def test_loaded_columns_are_exactly_the_non_pii_contract(tmp_path: Path) -> None
     )
 
 
-def test_money_is_exact_decimal_and_absent_money_is_null(tmp_path: Path) -> None:
-    api = FakeLoopApi(
-        records=[api_return("1", CREATED_A, handling_fee="15", exchange_total="N/A")]
-    )
-
-    run(tmp_path, api)
+def test_money_is_exact_decimal_and_absent_money_is_null(
+    completed_snapshot: tuple[Path, list[dict[str, object]]],
+) -> None:
+    tmp_path, _ = completed_snapshot
 
     types = query(
         tmp_path,
@@ -147,7 +189,7 @@ def test_money_is_exact_decimal_and_absent_money_is_null(tmp_path: Path) -> None
     row = query(
         tmp_path,
         f"select handling_fee, exchange_total, shopify_order_id, "
-        f"created_at at time zone 'UTC' from {DATASET}.returns",
+        f"created_at at time zone 'UTC' from {DATASET}.returns where return_id = '1'",
     )
     fee, exchange, order, created = row[0]
     assert fee == Decimal("15")
@@ -172,12 +214,9 @@ def test_boundary_rows_are_loaded_once(tmp_path: Path) -> None:
 
 
 def test_reload_retracts_a_return_the_snapshot_no_longer_contains(
-    tmp_path: Path,
+    tmp_path: Path, two_return_snapshot: Path
 ) -> None:
-    first = FakeLoopApi(
-        records=[api_return("1", CREATED_A), api_return("2", CREATED_B)]
-    )
-    run(tmp_path, first)
+    _ = shutil.copytree(two_return_snapshot, tmp_path, dirs_exist_ok=True)
 
     second = FakeLoopApi(records=[api_return("1", CREATED_A)])
     run(tmp_path, second)
@@ -190,28 +229,6 @@ def test_reload_retracts_a_return_the_snapshot_no_longer_contains(
     assert removed == [(0,), (1,)]
 
 
-def test_failed_collection_keeps_the_previous_snapshot(tmp_path: Path) -> None:
-    run(
-        tmp_path,
-        FakeLoopApi(records=[api_return("1", CREATED_A), api_return("2", CREATED_C)]),
-    )
-    broken = FakeLoopApi(records=[api_return("1", CREATED_A)])
-    broken.scripted = [
-        ok([api_return("1", CREATED_A)]),
-        status(500),
-        status(500),
-        status(500),
-        status(500),
-    ]
-
-    with pytest.raises(SourceError):
-        run(tmp_path, broken)
-
-    assert return_ids(tmp_path) == ["1", "2"]
-    evidence = query(tmp_path, f"select count(*) from {DATASET}.return_snapshots")
-    assert evidence == [(1,)]
-
-
 def test_retry_resumes_committed_windows_without_exposing_partial_rows(
     tmp_path: Path,
 ) -> None:
@@ -221,6 +238,7 @@ def test_retry_resumes_committed_windows_without_exposing_partial_rows(
     with pytest.raises(SourceError):
         run(tmp_path, broken)
     assert return_ids(tmp_path) == ["old"]
+    assert query(tmp_path, f"select count(*) from {DATASET}.return_snapshots") == [(1,)]
 
     retry = FakeLoopApi(
         records=[api_return("2", CREATED_B), api_return("3", CREATED_C)]
@@ -276,8 +294,10 @@ def test_mass_removal_above_the_limit_is_refused(tmp_path: Path) -> None:
     assert return_ids(tmp_path) == ["1", "2", "3"]
 
 
-def test_empty_history_is_refused_instead_of_erasing_the_table(tmp_path: Path) -> None:
-    run(tmp_path, FakeLoopApi(records=[api_return("1", CREATED_A)]))
+def test_empty_history_is_refused_instead_of_erasing_the_table(
+    tmp_path: Path, one_return_snapshot: Path
+) -> None:
+    _ = shutil.copytree(one_return_snapshot, tmp_path, dirs_exist_ok=True)
 
     with pytest.raises(GuardError, match="empty"):
         run(tmp_path, FakeLoopApi(records=[]))
@@ -303,10 +323,12 @@ def test_conflicting_copies_of_one_return_fail_closed(tmp_path: Path) -> None:
     ) == [(0,)]
 
 
-def test_another_shop_cannot_replace_the_snapshot(tmp_path: Path) -> None:
+def test_another_shop_cannot_replace_the_snapshot(
+    tmp_path: Path, one_return_snapshot: Path
+) -> None:
     from dataclasses import replace
 
-    run(tmp_path, FakeLoopApi(records=[api_return("1", CREATED_A)]))
+    _ = shutil.copytree(one_return_snapshot, tmp_path, dirs_exist_ok=True)
     other = replace(settings(tmp_path), shop_id="gid://shopify/Shop/2")
     with pytest.raises(GuardError, match="shop"):
         _ = load_snapshot(
@@ -317,10 +339,10 @@ def test_another_shop_cannot_replace_the_snapshot(tmp_path: Path) -> None:
     assert return_ids(tmp_path) == ["1"]
 
 
-def test_removal_guard_uses_destination_when_dlt_state_is_lost(tmp_path: Path) -> None:
-    import shutil
-
-    run(tmp_path, FakeLoopApi(records=[api_return("1", CREATED_A)]))
+def test_removal_guard_uses_destination_when_dlt_state_is_lost(
+    tmp_path: Path, one_return_snapshot: Path
+) -> None:
+    _ = shutil.copytree(one_return_snapshot, tmp_path, dirs_exist_ok=True)
     shutil.rmtree(pipeline(settings(tmp_path)).working_dir)
     with duckdb.connect(str(tmp_path / "state" / "loop_returns.duckdb")) as connection:
         _ = connection.execute(f"update {DATASET}._dlt_loads set status = 1")
@@ -374,18 +396,14 @@ load_snapshot(settings(Path({str(tmp_path)!r})),
     assert len(retry.calls) == 2
 
 
-def test_progress_reports_restored_and_committed_window_counts(tmp_path: Path) -> None:
-    events: list[dict[str, object]] = []
-    _ = load_snapshot(
-        settings(tmp_path),
-        clock=clock,
-        transport=FakeLoopApi(records=[api_return("1", CREATED_A)]),
-        progress=events.append,
-    )
+def test_progress_reports_restored_and_committed_window_counts(
+    completed_snapshot: tuple[Path, list[dict[str, object]]],
+) -> None:
+    _, events = completed_snapshot
     committed = [event for event in events if event["phase"] == "window_committed"]
     assert [event["completed_windows"] for event in committed] == [1, 2, 3]
     assert all(event["total_windows"] == 3 for event in committed)
-    assert [event["window_rows"] for event in committed] == [1, 0, 0]
+    assert [event["window_rows"] for event in committed] == [2, 0, 1]
     assert events[-1]["phase"] == "published"
     assert all("api_key" not in event and "records" not in event for event in events)
 
@@ -465,9 +483,10 @@ def test_retry_after_publication_finishes_ack_without_reextracting(
 def test_explicit_restart_rebuilds_rejected_candidate_without_losing_publication(
     tmp_path: Path,
     rejection: str,
+    two_return_snapshot: Path,
 ) -> None:
     records = [api_return("1", CREATED_A), api_return("2", CREATED_B)]
-    run(tmp_path, FakeLoopApi(records=records), max_removed_rows=0)
+    _ = shutil.copytree(two_return_snapshot, tmp_path, dirs_exist_ok=True)
     rejected = FakeLoopApi(records=[] if rejection == "empty" else records[:1])
     if rejection == "conflict":
         rejected.scripted = [
@@ -491,10 +510,12 @@ def test_explicit_restart_rebuilds_rejected_candidate_without_losing_publication
     assert query(tmp_path, f"select count(*) from {DATASET}.return_snapshots") == [(2,)]
 
 
-def test_acknowledged_snapshot_allows_a_new_history_scope(tmp_path: Path) -> None:
+def test_acknowledged_snapshot_allows_a_new_history_scope(
+    tmp_path: Path, one_return_snapshot: Path
+) -> None:
     from dataclasses import replace
 
-    run(tmp_path, FakeLoopApi(records=[api_return("1", CREATED_A)]))
+    _ = shutil.copytree(one_return_snapshot, tmp_path, dirs_exist_ok=True)
     changed = replace(
         settings(tmp_path), history_start=datetime(2026, 7, 2, tzinfo=UTC)
     )
@@ -506,13 +527,13 @@ def test_acknowledged_snapshot_allows_a_new_history_scope(tmp_path: Path) -> Non
 
 @pytest.mark.parametrize("bound", ["start", "end"])
 def test_restart_can_correct_rejected_history_bounds(
-    tmp_path: Path, bound: str
+    tmp_path: Path, bound: str, two_return_snapshot: Path
 ) -> None:
     from dataclasses import replace
 
     records = [api_return("1", CREATED_A), api_return("2", CREATED_B)]
     original = settings(tmp_path, max_removed_rows=0)
-    _ = load_snapshot(original, transport=FakeLoopApi(records=records), clock=clock)
+    _ = shutil.copytree(two_return_snapshot, tmp_path, dirs_exist_ok=True)
     changed = (
         replace(original, history_start=datetime(2026, 7, 8, tzinfo=UTC))
         if bound == "start"

@@ -6,7 +6,6 @@ parents that the relationship tests reference (order lines and refunds) are
 built too, so every foreign key runs against real staged rows.
 """
 
-import json
 import os
 import shutil
 import subprocess
@@ -16,6 +15,8 @@ from pathlib import Path
 
 import duckdb
 import pytest
+
+from analytics_transformations.manifest_values import mapping, read_json, sequence, text
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt("+path:models/staging/shopify_orders")
@@ -898,16 +899,55 @@ def _copy(built: Path, tmp_path: Path) -> Path:
     return raw
 
 
-def _failed_tests(raw: Path, target: Path) -> set[str]:
-    """Run every selected test against the edited raw data; return the failures."""
-    result = _dbt("test", raw, target)
-    results = json.loads((target / "run_results.json").read_text())  # pyright: ignore[reportAny] # dbt artifact read in a test.
-    failed = {
-        str(item["unique_id"]).split(".")[2]  # pyright: ignore[reportAny]
-        for item in results["results"]  # pyright: ignore[reportAny]
-        if item["status"] in ("fail", "error")
-    }
-    assert (result.returncode != 0) == bool(failed), _output(result)
+@pytest.fixture(scope="module")
+def data_tests(built: Path) -> dict[str, str]:
+    """Reuse executed wrappers, not inner SQL that omits test thresholds."""
+    target = built.parent / "target"
+    manifest = mapping(read_json(target / "manifest.json"))
+    nodes = mapping(manifest["nodes"])
+    results = mapping(read_json(target / "run_results.json"))
+    tests: dict[str, str] = {}
+    for item in sequence(results["results"]):
+        result = mapping(item)
+        unique_id = text(result["unique_id"])
+        if not unique_id.startswith("test."):
+            continue
+        assert result["status"] == "pass", unique_id
+        node = mapping(nodes[unique_id])
+        config = mapping(node["config"])
+        # This fixture selects blocking tests without persisted failure tables.
+        # Stop if that changes rather than emulate another dbt materialization.
+        assert text(config["severity"]).lower() == "error", unique_id
+        assert not config.get("store_failures"), unique_id
+        assert config.get("store_failures_as") in (None, "ephemeral"), unique_id
+        path = Path(text(node["build_path"]))
+        if not path.is_absolute():
+            path = ROOT / "dbt" / path
+        tests[unique_id] = path.read_text()
+    assert tests
+    assert _failed_tests(built, tests) == set()
+    return tests
+
+
+def _failed_tests(raw: Path, tests: dict[str, str]) -> set[str]:
+    """Execute every selected wrapper; SQL errors fail pytest, not the data."""
+    failed: set[str] = set()
+    with duckdb.connect(str(raw), read_only=True) as db:
+        for unique_id, sql in tests.items():
+            _ = db.execute(sql)
+            assert [column[0] for column in db.description] == [
+                "failures",
+                "should_warn",
+                "should_error",
+            ], unique_id
+            rows: list[tuple[object, ...]] = db.fetchall()
+            assert len(rows) == 1, unique_id
+            failures, should_warn, should_error = rows[0]
+            assert isinstance(failures, int), unique_id
+            assert isinstance(should_warn, bool), unique_id
+            assert isinstance(should_error, bool), unique_id
+            if should_error:
+                failed.add(unique_id.split(".")[2])
     return failed
 
 
@@ -1178,20 +1218,41 @@ def _orphan_waves() -> list[list[tuple[str, str, object, str]]]:
     return waves
 
 
-def test_staging_rejects_duplicate_keys(built: Path, tmp_path: Path) -> None:
+def test_staging_rejects_duplicate_keys(
+    built: Path, tmp_path: Path, data_tests: dict[str, str]
+) -> None:
     # Every keyed table gets a duplicate; each unique test must fail, and only
     # those tests may fail.
     raw = _copy(built, tmp_path)
     with duckdb.connect(str(raw)) as db:
         for table, _, _, _ in KEYED:
             _ = db.execute(f"insert into raw.{table} select * from raw.{table} limit 1")
-    assert _failed_tests(raw, tmp_path / "target") == {
+    failed = _failed_tests(raw, data_tests)
+    assert failed == {
         f"shopify_staged_{model.removeprefix('stg_shopify_orders__')}_unique_key"
         for _, _, _, model in KEYED
     }
+    # Compare one native failing invocation, including the complete selection
+    # of cross-model tests and the currency test that reads the raw source.
+    target = tmp_path / "target"
+    result = _dbt("test", raw, target)
+    assert result.returncode == 1, _output(result)
+    results = mapping(read_json(target / "run_results.json"))
+    native = {
+        text(item["unique_id"]): text(item["status"])
+        for value in sequence(results["results"])
+        if text((item := mapping(value))["unique_id"]).startswith("test.")
+    }
+    assert native.keys() == data_tests.keys()
+    assert set(native.values()) <= {"pass", "warn", "fail"}, _output(result)
+    assert {
+        key.split(".")[2] for key, status in native.items() if status == "fail"
+    } == failed
 
 
-def test_staging_rejects_null_keys(built: Path, tmp_path: Path) -> None:
+def test_staging_rejects_null_keys(
+    built: Path, tmp_path: Path, data_tests: dict[str, str]
+) -> None:
     raw = _copy(built, tmp_path)
     with duckdb.connect(str(raw)) as db:
         for table, raw_key, _, _ in KEYED:
@@ -1199,7 +1260,7 @@ def test_staging_rejects_null_keys(built: Path, tmp_path: Path) -> None:
                 f"update raw.{table} set {raw_key} = null "
                 f"where rowid = (select min(rowid) from raw.{table})"
             )
-    failed = _failed_tests(raw, tmp_path / "target")
+    failed = _failed_tests(raw, data_tests)
     expected = {f"not_null_{model}_{staged_key}" for _, _, staged_key, model in KEYED}
     assert expected <= failed
     # A null parent key also orphans its children; nothing else may fail.
@@ -1208,7 +1269,10 @@ def test_staging_rejects_null_keys(built: Path, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("wave", _orphan_waves())
 def test_relationships_reject_orphans(
-    built: Path, tmp_path: Path, wave: list[tuple[str, str, object, str]]
+    built: Path,
+    tmp_path: Path,
+    wave: list[tuple[str, str, object, str]],
+    data_tests: dict[str, str],
 ) -> None:
     raw = _copy(built, tmp_path)
     with duckdb.connect(str(raw)) as db:
@@ -1219,10 +1283,12 @@ def test_relationships_reject_orphans(
                 [value],
             )
     # Moving a child to another shop also orphans it from other parents.
-    assert {test for *_, test in wave} <= _failed_tests(raw, tmp_path / "target")
+    assert {test for *_, test in wave} <= _failed_tests(raw, data_tests)
 
 
-def test_currency_mismatch_fails(built: Path, tmp_path: Path) -> None:
+def test_currency_mismatch_fails(
+    built: Path, tmp_path: Path, data_tests: dict[str, str]
+) -> None:
     raw = _copy(built, tmp_path)
     with duckdb.connect(str(raw)) as db:
         _ = db.execute(
@@ -1230,15 +1296,17 @@ def test_currency_mismatch_fails(built: Path, tmp_path: Path) -> None:
             "set amount_presentment_currency = 'EUR' "
             "where adjustment_id = 'adj-1'"
         )
-    assert _failed_tests(raw, tmp_path / "target") == {CURRENCY_TEST}
+    assert _failed_tests(raw, data_tests) == {CURRENCY_TEST}
 
 
-def test_empty_sources_build_without_rows(built: Path, tmp_path: Path) -> None:
+def test_empty_sources_build_without_rows(
+    built: Path, tmp_path: Path, data_tests: dict[str, str]
+) -> None:
     raw = _copy(built, tmp_path)
     with duckdb.connect(str(raw)) as db:
         for table in commercial_raw_tables():
             _ = db.execute(f"delete from raw.{table}")
-    assert _failed_tests(raw, tmp_path / "target") == set()
+    assert _failed_tests(raw, data_tests) == set()
     with duckdb.connect(str(raw), read_only=True) as db:
         for model in EXPECTED_COUNTS:
             assert db.execute(
@@ -1246,7 +1314,9 @@ def test_empty_sources_build_without_rows(built: Path, tmp_path: Path) -> None:
             ).fetchone() == (0,), model
 
 
-def test_second_shop_is_scoped_separately(built: Path, tmp_path: Path) -> None:
+def test_second_shop_is_scoped_separately(
+    built: Path, tmp_path: Path, data_tests: dict[str, str]
+) -> None:
     raw = _copy(built, tmp_path)
     with duckdb.connect(str(raw)) as db:
         for table in commercial_raw_tables():
@@ -1254,7 +1324,7 @@ def test_second_shop_is_scoped_separately(built: Path, tmp_path: Path) -> None:
                 f"insert into raw.{table} "
                 f"select * replace ('shop-2' as shop_id) from raw.{table}"
             )
-    assert _failed_tests(raw, tmp_path / "target") == set()
+    assert _failed_tests(raw, data_tests) == set()
     with duckdb.connect(str(raw), read_only=True) as db:
         for model, count in EXPECTED_COUNTS.items():
             assert db.execute(

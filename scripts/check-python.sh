@@ -46,7 +46,6 @@ grep -q TID251 "$probe.log"
 
 if [ -d dbt ]; then
     uv pip check --python "$(dirname "${COLIBRI_EXECUTABLE:?Set the isolated lineage CLI}")/python"
-    dbt --version
     # Parsing resolves model schemas (namespace) and the sqlfluff dbt templater
     # opens the local target, so both steps share these settings. dbt reads
     # the client's sources and time zone only through analytics-dbt, which

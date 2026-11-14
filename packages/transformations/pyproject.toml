@@ -34,7 +34,6 @@ dev = [
     "basedpyright==1.40.2",
     "dagster-dg-cli==1.13.25",
     "pytest==9.1.1",
-    "pytest-xdist==3.8.0",
     "ruff==0.16.10",
 ]
 
@@ -67,8 +66,8 @@ reportExplicitAny = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# More than four dbt workers contend for memory and slow the suite down.
-addopts = "--import-mode=importlib --numprocesses=auto --maxprocesses=4"
+# One process reuses dbt imports and module fixtures instead of rebuilding them.
+addopts = "--import-mode=importlib"
 markers = [
     "dbt(*selectors, files=()): real dbt project nodes the test executes, as dbt selectors, and project files it copies (ADR 0026)",
     "dbt_subprocess: start real dbt processes instead of running dbt in the test process",

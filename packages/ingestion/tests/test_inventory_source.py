@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import shutil
 from decimal import Decimal
 from pathlib import Path
 
+import duckdb
 import pytest
 
+from analytics_ingestion.shopify import inventory_source
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.inventory_source import (
     InventoryRun,
@@ -38,11 +41,24 @@ def run(root: Path, shop: FakeInventoryShop, run_id: str = "run-1") -> RunReport
     )
 
 
+def only_entity(monkeypatch: pytest.MonkeyPatch, connection: str) -> None:
+    entities = tuple(
+        entity
+        for entity in inventory_source.ENTITIES
+        if entity.listing.connection == connection
+    )
+    assert len(entities) == 1
+    monkeypatch.setattr(inventory_source, "ENTITIES", entities)
+
+
 def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
-    pipeline = build_pipeline(inventory_settings(root))
-    with pipeline.sql_client() as client:
-        rows = client.execute_sql(sql, *args) or []
-    return [tuple(r) for r in rows]
+    with duckdb.connect(
+        str(root / "shopify_inventory.duckdb"),
+        read_only=True,
+        config={"threads": 1},
+    ) as db:
+        _ = db.execute("SET TimeZone = 'UTC'")
+        return db.execute(sql, args).fetchall()
 
 
 def count(root: Path, table: str) -> int:
@@ -67,8 +83,33 @@ def versions(report: RunReport) -> dict[str, int]:
     return {name: r.versions for name, r in report.entities.items()}
 
 
-def test_a_sweep_loads_every_entity_with_every_child(tmp_path: Path) -> None:
-    report = run(tmp_path, shop())
+@pytest.fixture(scope="module")
+def loaded_snapshot(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> tuple[Path, RunReport]:
+    root = tmp_path_factory.mktemp("inventory-snapshot")
+    report = run(root, shop())
+    assert not build_pipeline(inventory_settings(root)).has_pending_data
+    # The completed load has closed its clients. Checkpoint and close before
+    # copying the database and dlt state; this snapshot stays read-only afterward.
+    with duckdb.connect(str(root / "shopify_inventory.duckdb")) as db:
+        _ = db.execute("CHECKPOINT")
+    return root, report
+
+
+@pytest.fixture
+def seeded_shop(
+    tmp_path: Path, loaded_snapshot: tuple[Path, RunReport]
+) -> FakeInventoryShop:
+    root, _ = loaded_snapshot
+    _ = shutil.copytree(root, tmp_path, dirs_exist_ok=True)
+    return shop()
+
+
+def test_a_sweep_loads_every_entity_with_every_child(
+    loaded_snapshot: tuple[Path, RunReport],
+) -> None:
+    root, report = loaded_snapshot
 
     assert versions(report) == {
         "locations": 2,
@@ -89,9 +130,9 @@ def test_a_sweep_loads_every_entity_with_every_child(tmp_path: Path) -> None:
         "inventory_shipments": 1,
         "inventory_shipments__line_items": 1,
     }
-    assert {table: count(tmp_path, table) for table in tables} == tables
+    assert {table: count(root, table) for table in tables} == tables
     assert query(
-        tmp_path,
+        root,
         "select inventory_item_id, location_id, available_quantity,"
         " on_hand_quantity, damaged_quantity, available_updated_at,"
         " damaged_updated_at from shopify_inventory_raw.inventory_levels"
@@ -109,12 +150,12 @@ def test_a_sweep_loads_every_entity_with_every_child(tmp_path: Path) -> None:
         )
     ]
     assert query(
-        tmp_path,
+        root,
         "select variant_id, unit_cost_amount, weight_value"
         " from shopify_inventory_raw.inventory_items order by 1",
     )[0] == ("gid://shopify/ProductVariant/1", Decimal("45.0"), Decimal("8.2"))
     assert query(
-        tmp_path,
+        root,
         "select entity, completeness, is_full_sweep, records_observed"
         " from shopify_inventory_raw.inventory_batch_evidence order by entity",
     ) == [
@@ -126,9 +167,10 @@ def test_a_sweep_loads_every_entity_with_every_child(tmp_path: Path) -> None:
     ]
 
 
-def test_only_changed_content_adds_a_version(tmp_path: Path) -> None:
-    source = shop()
-    _ = run(tmp_path, source)
+def test_only_changed_content_adds_a_version(
+    tmp_path: Path, seeded_shop: FakeInventoryShop
+) -> None:
+    source = seeded_shop
 
     # Shopify's own times move without a content change; that adds nothing.
     source.levels[1] = level(2, 1, updated="2026-10-01T00:40:00Z")
@@ -151,9 +193,11 @@ def test_only_changed_content_adds_a_version(tmp_path: Path) -> None:
     ) == [(10, "run-1"), (7, "run-2")]
 
 
-def test_a_transfer_version_keeps_its_own_children(tmp_path: Path) -> None:
-    source = shop()
-    _ = run(tmp_path, source)
+def test_a_transfer_version_keeps_its_own_children(
+    tmp_path: Path, seeded_shop: FakeInventoryShop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    only_entity(monkeypatch, "inventoryTransfers")
+    source = seeded_shop
 
     source.transfers[0] = transfer(1, lines=4, status="TRANSFERRED")
     _ = run(tmp_path, source, "run-2")
@@ -168,9 +212,11 @@ def test_a_transfer_version_keeps_its_own_children(tmp_path: Path) -> None:
     ) == [("IN_PROGRESS", 3), ("TRANSFERRED", 4)]
 
 
-def test_a_sweep_shows_deleted_records(tmp_path: Path) -> None:
-    source = shop()
-    _ = run(tmp_path, source)
+def test_a_sweep_shows_deleted_records(
+    tmp_path: Path, seeded_shop: FakeInventoryShop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    only_entity(monkeypatch, "inventoryLevels")
+    source = seeded_shop
 
     source.levels.pop()
     _ = run(tmp_path, source, "run-2")
@@ -187,8 +233,9 @@ def test_a_sweep_shows_deleted_records(tmp_path: Path) -> None:
 
 
 def test_a_broken_level_is_rejected_until_a_sweep_reads_it_whole(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    only_entity(monkeypatch, "inventoryLevels")
     source = shop()
     quantities = source.levels[0]["quantities"]
     assert isinstance(quantities, list)
@@ -215,8 +262,9 @@ def test_a_broken_level_is_rejected_until_a_sweep_reads_it_whole(
 
 
 def test_a_location_deleted_during_the_read_makes_the_sweep_partial(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    only_entity(monkeypatch, "inventoryLevels")
     source = shop()
     source.vanished.add("gid://shopify/Location/2")
     report = run(tmp_path, source)
