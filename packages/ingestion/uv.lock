@@ -50,6 +50,7 @@ dependencies = [
     { name = "requests" },
     { name = "sqlalchemy" },
     { name = "sqlalchemy-bigquery" },
+    { name = "urllib3" },
 ]
 
 [package.dev-dependencies]
@@ -72,6 +73,7 @@ requires-dist = [
     { name = "requests", specifier = "==2.34.2" },
     { name = "sqlalchemy", specifier = "==2.0.54" },
     { name = "sqlalchemy-bigquery", specifier = "==1.17.3" },
+    { name = "urllib3", specifier = "==2.8.0" },
 ]
 
 [package.metadata.requires-dev]

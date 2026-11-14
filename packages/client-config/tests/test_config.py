@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -7,9 +7,11 @@ from analytics_client_config import (
     BigQueryConnection,
     BigQueryTable,
     ConfigError,
+    Ga4,
     GoogleAds,
     Klaviyo,
     LoopReturns,
+    Refresh,
     Schedule,
     ShopifyCustomers,
     ShopifyInventory,
@@ -74,6 +76,9 @@ sources:
           primary_key: [order_id]
           cursor: updated_at
         customers: {mode: scd2}
+  ga4:
+    history_start: 2024-02-01
+    schedule: {refresh: "0 8 * * *"}
   impact_radius:
   klaviyo:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: "0 3 * * *"}
@@ -102,6 +107,7 @@ def test_full_file_parses_every_setting() -> None:
     config = parse(FULL)
     assert config.sources.enabled == (
         "bigquery.goodday",
+        "ga4",
         "google_ads",
         "impact_radius",
         "klaviyo",
@@ -150,6 +156,7 @@ def test_full_file_parses_every_setting() -> None:
     )
     assert config.sources.tiktok_ads == TikTokAds(Schedule(START, "0 7 * * *"))
     assert config.sources.google_ads == GoogleAds(Schedule(START, "0 7 * * *"))
+    assert config.sources.ga4 == Ga4(date(2024, 2, 1), Refresh("0 8 * * *"))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
 
@@ -160,6 +167,12 @@ def test_source_without_schedule_registers_none() -> None:
     assert config.sources.tiktok_ads == TikTokAds(None)
     config = parse(MINIMAL + "sources:\n  google_ads:\n")
     assert config.sources.google_ads == GoogleAds(None)
+    config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
+    assert config.sources.ga4 == Ga4(date(2024, 1, 1), None)
+    config = parse(
+        MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01, schedule: {}}\n"
+    )
+    assert config.sources.ga4 == Ga4(date(2024, 1, 1), Refresh(None))
 
 
 @pytest.mark.parametrize(
@@ -261,6 +274,22 @@ def test_source_without_schedule_registers_none() -> None:
             CONNECTION.replace("project: p", "project: 'bad`p'")
             + "      tables: {t: {mode: scd2}}\n",
             r"bigquery\.vendor\.project must match",
+        ),
+        ("sources:\n  ga4: {}\n", r"sources\.ga4\.history_start must be a date"),
+        (
+            "sources:\n  ga4: {history_start: 2024-01-01T00:00:00Z}\n",
+            r"sources\.ga4\.history_start must be a date",
+        ),
+        ("sources:\n  ga4: {history_start: '2024-13-01'}\n", r"must be a date"),
+        (
+            "sources:\n  ga4:\n    history_start: 2024-01-01\n"
+            "    schedule: {start: '2024-01-01T00:00:00Z'}\n",
+            r"sources\.ga4\.schedule\.start is not a setting",
+        ),
+        (
+            "sources:\n  ga4:\n    history_start: 2024-01-01\n"
+            "    schedule: {refresh: daily}\n",
+            r"sources\.ga4\.schedule\.refresh must be a five-field cron",
         ),
         ("alerts:\n  slack: {dagster_url: dagster}\n", r"dagster_url must match"),
         ("alerts:\n  email: {}\n", r"alerts\.email is not a setting"),
