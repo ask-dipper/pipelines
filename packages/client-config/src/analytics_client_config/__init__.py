@@ -13,7 +13,7 @@ never falls back to a default silently.
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -31,6 +31,15 @@ _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _CRON_FIELD = re.compile(r"[0-9A-Za-z*/,\-?]+")
 _SHOP_ID = re.compile(r"gid://shopify/Shop/[0-9]+")
 _URL = re.compile(r"https?://[^\s]+")
+
+
+class _ConfigLoader(yaml.SafeLoader):
+    """Leave dates as text so field readers name malformed dates in errors."""
+
+
+_ConfigLoader.add_constructor(
+    "tag:yaml.org,2002:timestamp", _ConfigLoader.construct_scalar
+)
 
 
 class ConfigError(ValueError):
@@ -75,6 +84,14 @@ class ShopifyInventory:
 
 
 @dataclass(frozen=True)
+class ShopifyReport:
+    """Daily report history uses shop-local date labels, not instants."""
+
+    schedule: Schedule | None
+    history_start: date | None
+
+
+@dataclass(frozen=True)
 class LoopReturns:
     shop_id: str
     history_start: datetime
@@ -99,6 +116,8 @@ class Sources:
     shopify_customers: ShopifyCustomers | None
     shopify_products: ShopifyProducts | None
     shopify_inventory: ShopifyInventory | None
+    shopify_sessions: ShopifyReport | None
+    shopify_landing_pages: ShopifyReport | None
     loop_returns: LoopReturns | None
     tiktok_ads: TikTokAds | None
     google_ads: GoogleAds | None
@@ -117,8 +136,10 @@ class Sources:
             "loop_returns": self.loop_returns,
             "shopify_customers": self.shopify_customers,
             "shopify_inventory": self.shopify_inventory,
+            "shopify_landing_pages": self.shopify_landing_pages,
             "shopify_orders": self.shopify_orders,
             "shopify_products": self.shopify_products,
+            "shopify_sessions": self.shopify_sessions,
             "tiktok_ads": self.tiktok_ads,
         }
         return tuple(
@@ -160,8 +181,10 @@ SOURCE_NAMES = (
     "loop_returns",
     "shopify_customers",
     "shopify_inventory",
+    "shopify_landing_pages",
     "shopify_orders",
     "shopify_products",
+    "shopify_sessions",
     "tiktok_ads",
 )
 
@@ -242,6 +265,15 @@ class _Reader:
             )
         return value
 
+    def day(self, key: str) -> date:
+        value = self.raw(key)
+        if isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            try:
+                return date.fromisoformat(value)
+            except ValueError:
+                pass
+        raise self.error("must be a shop-local date in YYYY-MM-DD form", key)
+
     def cron(self, key: str) -> str | None:
         if not self.has(key):
             return None
@@ -306,6 +338,17 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("shopify_inventory")) is not None:
         source.only("schedule")
         inventory = ShopifyInventory(_schedule(source))
+
+    def report(name: str) -> ShopifyReport | None:
+        source = options(name)
+        if source is None:
+            return None
+        source.only("schedule", "history_start")
+        return ShopifyReport(
+            _schedule(source),
+            source.day("history_start") if source.has("history_start") else None,
+        )
+
     loop = None
     if (source := options("loop_returns")) is not None:
         source.only("shop_id", "history_start", "max_removed_rows")
@@ -332,6 +375,8 @@ def _sources(reader: _Reader) -> Sources:
         customers,
         products,
         inventory,
+        report("shopify_sessions"),
+        report("shopify_landing_pages"),
         loop,
         tiktok,
         google_ads,
@@ -353,7 +398,7 @@ def _alerts(reader: _Reader) -> Alerts:
 def parse(text: str, origin: str = "client.yaml") -> ClientConfig:
     """Parse configuration text; ``origin`` names it in errors."""
     try:
-        document = cast(object, yaml.safe_load(text))
+        document = cast(object, yaml.load(text, Loader=_ConfigLoader))
     except yaml.YAMLError:
         raise ConfigError(f"{origin}: file is not valid YAML") from None
     root = _Reader(origin, "", document)
@@ -414,6 +459,7 @@ __all__ = [
     "ShopifyOrders",
     "ShopifyInventory",
     "ShopifyProducts",
+    "ShopifyReport",
     "SlackAlerts",
     "Sources",
     "TikTokAds",

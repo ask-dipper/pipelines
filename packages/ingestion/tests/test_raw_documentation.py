@@ -10,7 +10,12 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
-from analytics_ingestion.shopify import customer_model, inventory_model, product_model
+from analytics_ingestion.shopify import (
+    customer_model,
+    inventory_model,
+    product_model,
+    report_model,
+)
 from analytics_ingestion.shopify import model as order_model
 from analytics_ingestion.shopify.pipeline import Column
 from analytics_ingestion.shopify.source import REJECT_COLUMNS, REJECTS_TABLE
@@ -85,6 +90,17 @@ INVENTORY_TABLES: dict[str, Sequence[Column]] = {
     },
 }
 DATASETS = [
+    pytest.param(
+        report_model.DATASET_DESCRIPTION,
+        report_model.TABLE_DESCRIPTIONS,
+        {
+            "sessions": report_model.SESSION_COLUMNS,
+            "landing_pages": report_model.LANDING_COLUMNS,
+            "sessions_report_days": report_model.EVIDENCE_COLUMNS,
+            "landing_pages_report_days": report_model.EVIDENCE_COLUMNS,
+        },
+        id="shopify_reports",
+    ),
     pytest.param(
         order_model.DATASET_DESCRIPTION,
         order_model.TABLE_DESCRIPTIONS,

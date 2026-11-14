@@ -49,6 +49,14 @@ sources:
   shopify_inventory:
     schedule:
       start: "2026-10-14T15:00:00Z"
+  shopify_sessions:
+    schedule:
+      start: "2026-10-14T00:00:00Z"
+    history_start: "2025-01-01"  # shop-local date; optional daily history job
+  shopify_landing_pages:
+    schedule:
+      start: "2026-10-14T00:00:00Z"
+    history_start: "2025-01-01"
   loop_returns:
     shop_id: gid://shopify/Shop/1
     history_start: "2024-06-01T00:00:00Z"
@@ -96,7 +104,7 @@ differ by environment or hold secrets:
 | `ANALYTICS_INGESTION_STATE_ROOT` | Durable state root shared by every source (default `/var/lib/analytics/ingestion`) |
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | Folder of settings files, one per system, such as `shopify.json` (default `/run/secrets/sources`) |
 | `SLACK_WEBHOOK_PATH` | File holding the Slack incoming-webhook URL. Required when `alerts.slack` is set; not read otherwise |
-| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
+| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `SHOPIFY_SESSIONS_DATASET`, `SHOPIFY_LANDING_PAGES_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
 | `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | The DuckLake's Postgres catalog, the file holding the catalog password, and the absolute folder for its Parquet files, when `warehouse: ducklake` |
 | `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path, when `warehouse: snowflake` |
 
@@ -707,6 +715,122 @@ The asset has one reject check per entity, such as
 `open_inventory_level_rejects`. Deleted records follow the product rule: a
 record whose `_observed_at` is before the latest complete sweep of its entity
 no longer exists in Shopify.
+
+## Shopify sessions and landing pages
+
+These independent ShopifyQL sources use the existing `shopify.json` credential,
+Admin API version and shared destination. They require `read_reports` and the
+store's applicable protected-data access. They do not depend on an orders load.
+The queries and boundary parsing adapt Dipper's report readers; this toolkit
+owns loading, configuration and recovery. No new dependencies are required.
+
+| Source | Raw table and grain | Counts |
+| --- | --- | --- |
+| `shopify_sessions` | `sessions`: shop, UTC hour, device, country, traffic type, marketing channel and bot classification | Sessions, sessions adding to cart, reaching checkout and completing checkout |
+| `shopify_landing_pages` | `landing_pages`: shop-local day, entry-page type, safe path and bot classification | Sessions, bounces, page views, sessions adding to cart and completing checkout |
+
+These are aggregate counts, not individual visits or distinct visitors. Bots
+remain in raw with `is_bot`; explicit unknown classifications remain null,
+never human. Missing selected fields and unrecognized classifications fail.
+Landing-page page views count all pages viewed during sessions starting there,
+not only views of the entry page. No conversion-rate or business filters run.
+
+Landing paths retain case and lose query strings and fragments. Only `/` and
+public paths under `/products`, `/collections`, `/pages` and `/blogs`, with
+simple ASCII handle segments, are kept. Encoded paths and other paths become
+null. Counts for identical groups after sanitization are combined. No customer
+or session identifiers, full URLs, precise locations or raw report error text
+are retained. The source preserves Shopify's historical measurement definitions;
+reading an old date does not reconstruct information Shopify did not collect.
+
+### Configuration and schedules
+
+List either source in `client.yaml` to register its asset and manual job.
+The optional `schedule` uses the standard `start` instant and `refresh` cron.
+The optional `history_start` is a quoted `YYYY-MM-DD` shop-local date, unlike
+the order history setting's timestamp.
+
+| Source | Default refresh | Default raw schema |
+| --- | --- | --- |
+| `shopify_sessions` | `20 * * * *` (hourly) | `shopify_sessions_raw` |
+| `shopify_landing_pages` | `30 2 * * *` (nightly) | `shopify_landing_pages_raw` |
+
+Schedules start stopped and tick in `reporting_time_zone`. Extraction days use
+the shop's `ianaTimezone` returned by Shopify, even when it differs from that
+reporting zone. UTC hour values preserve daylight-saving repeated hours.
+
+Each source has its own kit state folder and local DuckDB file, for example
+`shopify_sessions/local/shopify_sessions.duckdb`. Override the schemas with
+`SHOPIFY_SESSIONS_DATASET` or `SHOPIFY_LANDING_PAGES_DATASET`. Warehouse selection
+still comes from `client.yaml`. No dbt models consume these tables yet.
+
+A refresh reads yesterday and today, bounded by the calendar date of
+`schedule.start`, then at most one older missing closed day since that seed.
+It checks each day's successful-load evidence, not the latest loaded date, so
+newer successful days cannot hide gaps. Each successful refresh reports
+`missing_closed_days` and `oldest_missing_day` for the backlog still left after
+that run. Large initial histories should use the manual history job rather than
+waiting for one catch-up day per refresh.
+Older days already marked complete are not reread automatically; use history
+reloads to repair revisions outside the two-day refresh window.
+
+### Manual loads and history
+
+Launch `shopify_sessions_dlt_load` with:
+
+```yaml
+ops:
+  raw__shopify__shopify_sessions_raw:
+    config:
+      day: "2026-10-12"
+```
+
+For landing pages, replace `sessions` with `landing_pages` in both names. Supply
+exactly one of `day` or `start`; `start` runs the bounded refresh/catch-up flow.
+`end` defaults to execution time, or accepts an explicit offset-aware cutoff.
+Future shop-local days fail before report extraction.
+
+With `history_start`, `shopify_sessions_history` and
+`shopify_landing_pages_history` register daily partitions. Select date labels
+in Dagster to backfill a range; each run reads one day. The reporting zone
+controls partition availability, not interpretation of the date label. The
+loader still rejects a date that is future in the shop's zone. History uses
+lower queue priority, allowing scheduled loads between days. All jobs retain
+the source writer tag and a 20-minute runtime limit. Do not run loaders outside
+the serialized Dagster path against maintained state.
+
+### Replacement, evidence and recovery
+
+Each query fetches all pages in a stable group order. Duplicate groups, partial
+responses, invalid counts and out-of-day rows fail before that day changes.
+Paging a changing Shopify report is not a point-in-time snapshot; recent days
+are reread to pick up revisions.
+
+Each complete day replaces only its shop/day, in one dlt delete-insert merge.
+Groups that disappear are removed; an empty day clears its old rows. Other
+shops and days stay intact. Only one day's rows are held in memory.
+
+`sessions_report_days` and `landing_pages_report_days` each hold their report's
+latest successful receipt per shop/day: run ID, shop
+time zone, requested UTC bounds, observation time, row count, API version,
+extraction revision and `is_closed`. A closed day has ended at the run cutoff;
+that does not mean Shopify can no longer revise it or that its data is fresh.
+Data rows carry their observation, run, API version and extraction revision.
+
+Pending dlt packages finish before a fresh source read. A receipt is written
+only after the day's rows load. If the process stops between data and receipt,
+rerun that day: replacement is safe and missing evidence leaves it eligible for
+catch-up. Previously successful days stay loaded when a later day fails.
+Completed package payloads are removed by the shared write policy; failed
+packages retain their recovery files. Do not delete pending state to recover.
+
+Offline checks exercise paging, privacy normalization, empty replacement,
+shop/day isolation, daylight-saving bounds, gap catch-up and interrupted loads
+in DuckDB. Bounded read-only validation on 2026-11-13 compared both reports on
+2026-11-11 and 2025-01-15 with independently grouped daily totals: every selected
+count matched, including a multi-page sessions day. These samples do not prove
+all historical dates or that late revisions are final. DuckLake and Snowflake
+execution, deployment and staged models remain deferred.
 
 ## Loop Returns headers
 `analytics_ingestion.loop_returns` provides the manual
