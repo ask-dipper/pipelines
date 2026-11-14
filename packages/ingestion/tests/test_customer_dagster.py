@@ -10,7 +10,7 @@ import dagster as dg
 import pytest
 
 import analytics_ingestion.defs.shopify_customers as customers_defs
-from analytics_ingestion.client import ClientConfig
+from analytics_ingestion.client import ClientConfig, ConfigError
 from analytics_ingestion.defs.shopify_customers import (
     JOB,
     JOB_NAME,
@@ -255,7 +255,7 @@ def test_an_invalid_refresh_cron_names_the_setting(
 ) -> None:
     config = client(monkeypatch, tmp_path, CUSTOMERS + '      refresh: "0 25 * * *"\n')
     with pytest.raises(
-        ConfigurationError, match=r"sources\.shopify_customers\.schedule\.refresh"
+        ConfigError, match=r"sources\.shopify_customers\.schedule\.refresh"
     ):
         _ = build_schedules(config)
 

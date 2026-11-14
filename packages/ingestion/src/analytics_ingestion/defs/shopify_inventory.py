@@ -12,8 +12,9 @@ from datetime import UTC, datetime
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.shopify.dagster import ScheduleSpec, bound, reject_check
-from analytics_ingestion.shopify.dagster import build_schedules as source_schedules
+from analytics_ingestion.kit.dagster import ScheduleSpec, bound
+from analytics_ingestion.kit.dagster import build_schedules as source_schedules
+from analytics_ingestion.shopify.dagster import reject_check
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.inventory_settings import inventory_settings_from_env
 from analytics_ingestion.shopify.inventory_source import (
