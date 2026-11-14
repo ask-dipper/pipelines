@@ -315,8 +315,8 @@ in the ingestion-state volume, and local dbt reads those files
 Nothing is scheduled. Launch each load by hand in the local Dagster UI.
 
 Every source reads its credentials and settings from one folder of JSON
-files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `goodday.json`, `google_sheets.json`,
-`impact_radius.json`, `tiktok_ads.json` and `google_ads.json`. The
+files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `bigquery_<connection>.json` (one per BigQuery connection),
+`google_sheets.json`, `impact_radius.json`, `tiktok_ads.json` and `google_ads.json`. The
 [ingestion guide](../../packages/ingestion/README.md) lists each file's keys.
 
 Keep the folder outside the checkout, readable only by you. Put each file in
@@ -360,7 +360,7 @@ sharing.
 | Shopify products | `shopify.json` | `shopify_products_dlt_load` | `shopify_products/local/shopify_products.duckdb` |
 | Shopify inventory | `shopify.json` | `shopify_inventory_dlt_load` | `shopify_inventory/local/shopify_inventory.duckdb` |
 | Loop Returns headers | `loop_returns.json` | `loop_returns_dlt_snapshot` | `loop_returns/local/loop_returns.duckdb` |
-| GoodDay inventory | `goodday.json` | `goodday_inventory_capture` | `goodday/local/goodday.duckdb` |
+| BigQuery connection `<name>`, such as GoodDay | `bigquery_<name>.json` | `bigquery_<name>_load` | `<name>/local/<name>.duckdb` |
 | Google Sheets | `google_sheets.json` | `google_sheets_capture` | `google_sheets/local/google_sheets.duckdb` |
 | Impact Radius actions | `impact_radius.json` | `impact_radius_actions_load` | `impact_radius/local/impact_radius.duckdb` |
 | TikTok Ads | `tiktok_ads.json` | `tiktok_ads_load` | `tiktok_ads/local/tiktok_ads.duckdb` |
@@ -399,12 +399,12 @@ so dlt loads one DuckDB insert job at a time; its parallel default runs out of
 memory on a 12-hour window. A failed run leaves its load package, and the next
 run loads it before reading its own window.
 
-GoodDay's `goodday.json` holds its BigQuery settings and a read-only
-service-account credential, as listed in the
-[GoodDay configuration](../../packages/ingestion/README.md#manual-execution-and-configuration).
-Each run is one billed BigQuery query with no per-query cost cap. List
-`goodday` in the client's `client.yaml` after the first load so dbt builds the
-inventory models.
+A BigQuery connection's `bigquery_<name>.json` is its read-only
+service-account key; `client.yaml` holds the project, dataset and tables, as the
+[BigQuery guide](../../packages/ingestion/README.md#bigquery-tables) describes.
+Each table read is one billed BigQuery query with no per-query cost cap. dbt
+builds the GoodDay inventory models when `client.yaml` lists the `goodday`
+connection.
 
 `google_sheets.json` holds a service-account credential and the tabs to
 capture, as listed in the

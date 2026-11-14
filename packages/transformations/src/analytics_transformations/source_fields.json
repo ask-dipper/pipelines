@@ -33,7 +33,7 @@
     "transfer_in_transit",
     "updated_at"
   ],
-  "source.analytics_toolkit.goodday.inventory_captures": [
+  "source.analytics_toolkit.goodday.inventory_by_item_captures": [
     "_dlt_load_id",
     "capture_id",
     "captured_at",

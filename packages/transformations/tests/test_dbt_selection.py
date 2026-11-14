@@ -155,11 +155,18 @@ def test_selection_enables_every_source() -> None:
         for source in cast(
             list[str],
             re.findall(
-                r"'([a-z_]+)' in env_var\('ANALYTICS_ENABLED_SOURCES'\)",
+                r"'([a-z_.]+)' in env_var\('ANALYTICS_ENABLED_SOURCES'\)",
                 path.read_text().replace("''", "'"),
             ),
         )
     }
-    assert gated == {"goodday", "loop_returns", "shopify_customers", "shopify_orders"}
+    assert gated == {
+        "bigquery.goodday",
+        "loop_returns",
+        "shopify_customers",
+        "shopify_orders",
+    }
     enabled = dbt_selection.ENV["ANALYTICS_ENABLED_SOURCES"].split(",")
-    assert enabled == sorted(SOURCE_NAMES)
+    assert enabled == sorted(
+        ["bigquery.goodday", *(name for name in SOURCE_NAMES if name != "bigquery")]
+    )

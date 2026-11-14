@@ -698,7 +698,7 @@ def test_settings_are_checked_before_any_request(
 def test_an_unlisted_source_reads_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = environment(monkeypatch, tmp_path, "sources:\n  goodday:\n")
+    env = environment(monkeypatch, tmp_path, "sources:\n  impact_radius:\n")
     google = GoogleAds()
     with pytest.raises(ValueError, match="sources.google_ads"):
         _ = load_google_ads(env, session=google, credentials=token(), now=NOW)
@@ -721,7 +721,7 @@ def test_job_is_scheduled_only_with_a_schedule_block(
     assert timer.cron_schedule == "0 6 * * *"
     assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
 
-    unlisted = listing(monkeypatch, tmp_path, "goodday")
+    unlisted = listing(monkeypatch, tmp_path, "impact_radius")
     assert not build_definitions(unlisted, env).jobs
 
 

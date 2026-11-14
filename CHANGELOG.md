@@ -17,12 +17,15 @@ First toolkit version: the toolkit and its clients are separate.
 - Client images build on the pinned toolkit images.
 - Every source reads its credentials and settings from one folder of JSON
   files, one per system: `shopify.json` (orders, customers and products),
-  `loop_returns.json`, `goodday.json`, `google_sheets.json`,
+  `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
   `impact_radius.json`, `tiktok_ads.json` and `google_ads.json`.
 - TikTok Ads loads campaigns, ad groups, ads and a daily ad report for one
   advertiser account; a `schedule` block in `client.yaml` runs it daily.
 - Google Ads loads the account, campaigns, ad groups, ads and daily reports by
   campaign, ad, shopping product, keyword and country for one Ads account; a
   `schedule` block in `client.yaml` runs it daily.
+- `client.yaml` lists BigQuery tables under `sources.bigquery`, as named
+  connections. Each table loads as a retained snapshot, as SCD2 row history,
+  or by change timestamp. GoodDay inventory is the connection `goodday`.
 
 **Upgrade steps:** none. This is the first version.

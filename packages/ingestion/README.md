@@ -59,7 +59,14 @@ sources:
   google_ads:
     schedule:
       start: "2026-01-01T00:00:00Z"
-  goodday:
+  bigquery:
+    goodday:
+      project: vendor-project
+      dataset: merchant_export
+      billing_project: my-billing
+      location: US
+      tables:
+        inventory_by_item: {mode: snapshot}
   google_sheets:
   impact_radius:
 alerts:
@@ -68,12 +75,12 @@ alerts:
 ```
 
 - **Sources.** A source registers its assets, jobs and schedules only when
-  `sources` lists it. A customer load or Loop Returns snapshot whose source is
-  no longer listed fails before it reads anything.
-- **Schedules.** A `schedule` block turns on a Shopify, TikTok Ads or Google
-  Ads source's schedules, all stopped at first; without one the source has
-  none. Every schedule runs in `reporting_time_zone`, the calendar dbt uses
-  for dates.
+  `sources` lists it. A customer load, Loop Returns snapshot or BigQuery load
+  whose source is no longer listed fails before it reads anything.
+- **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
+  TikTok Ads, Google Ads or a BigQuery connection, all stopped at first;
+  without one the source has none. Every schedule runs in
+  `reporting_time_zone`, the calendar dbt uses for dates.
 - **Options.** Each source's section below describes its options.
 - **Alerts.** With `alerts.slack` set, the code location registers
   `slack_run_failure_alert`, a run failure sensor that runs from the start and
@@ -835,7 +842,7 @@ schedule a snapshot.
 ## Adding a source
 Follow [ADR 0017](../../docs/adrs/0017-ingest-data-with-dlt.md)'s order: a
 verified dlt connector, then dlt's declarative REST API source, then custom code.
-The shared kit in `analytics_ingestion.kit` supplies everything else. GoodDay,
+The shared kit in `analytics_ingestion.kit` supplies everything else. BigQuery,
 Google Sheets, Impact Radius, TikTok Ads and Google Ads use all of it. Shopify
 orders, Shopify customers and Loop Returns use its target and write policy,
 and keep their own credential files and `client.yaml` options. A new source
@@ -1058,56 +1065,101 @@ error details, that Google returns every report key (a missing
 `geo_daily` keeps Performance Max rows. Check them in the first live load.
 Google retires API v26 around October 2027; upgrade `VERSION` in `google_ads.source` before then.
 
-## GoodDay inventory
-`analytics_ingestion.goodday` reads the vendor's BigQuery `inventory_by_item`
-view with dlt's built-in `sql_database` source, through the `sqlalchemy-bigquery`
-driver, and loads it with dlt. dlt reflects the view's column types and streams
-the query result in chunks of 1,000 rows.
-The client's warehouse is the remote destination. The `local` target loads
-`<state root>/goodday/local/goodday.duckdb`, the file local dbt attaches
-([ADR 0029](../../docs/adrs/0029-load-every-source-into-local-duckdb.md)); tests
-use a SQLite stand-in for the view and DuckDB for the destination. No separate GCS export service, reference-table loads, transformations,
-Shopify joins, or schedules are introduced.
+## BigQuery tables
 
-### Raw capture contract
+`analytics_ingestion.bigquery` loads BigQuery tables and views that
+`client.yaml` lists, with dlt's built-in `sql_database` source through the
+`sqlalchemy-bigquery` driver. dlt reflects each table's column types and streams
+the query result in chunks of 1,000 rows. Tests use a SQLite stand-in for
+BigQuery and DuckDB for the destination. Custom SQL, column selection and
+deletes in `change_timestamp` mode are not supported.
 
-- `inventory_by_item` retains source-shaped observations. `_capture_id` identifies
-  the extraction attempt and `_row_number` identifies its row, starting at one.
-  Source nulls, quantities, labels and additional fields are preserved. Nested
-  fields stay JSON instead of becoming independently loaded child tables.
-- `inventory_captures` records `capture_id`, UTC `captured_at` (capture start),
-  UTC `observed_at` (source read start), `source_relation` and `row_count`.
-  Neither timestamp proves vendor data freshness. The dlt load ID
-  (`_dlt_load_id`) identifies the load; there is no BigQuery job ID.
-- There is no incremental cursor. Each successful query captures complete current
-  membership. Removed inventory rows disappear from later captures, not history.
-  The legacy business grain is merchant/item/location/channel; uniqueness and
-  nullable keys require live verification. Raw ingestion does not deduplicate.
-- Column types come from dlt's reflection of the view. Source `NUMERIC` stays
-  decimal with its reflected precision and scale. `TIMESTAMP` loads as a
-  time-zone-aware instant; `DATETIME` stays naive. `FLOAT` stays approximate raw
-  data, **not approved exact money**. Currency and the inventory cost basis are
-  unverified; no financial metric is published. Type changes fail; additive
-  columns are retained. Known fields get the descriptions in
-  `goodday/bigquery.py`; unfamiliar fields are marked uninterpreted until
-  assessed.
+### Connections
+
+Each entry under `sources.bigquery` is a named connection: one BigQuery dataset
+read with one service account. GoodDay inventory is the connection `goodday`:
+
+```yaml
+sources:
+  bigquery:
+    goodday:
+      project: vendor-project          # where the tables are
+      dataset: merchant_export
+      billing_project: my-billing      # charged for query jobs
+      location: US                     # query location
+      schedule:                        # optional; starts stopped
+        start: "2026-11-15T00:00:00Z"  # earlier ticks are skipped
+        refresh: "0 6 * * *"           # optional; daily 06:00 by default
+      tables:
+        inventory_by_item: {mode: snapshot}
+        orders:
+          mode: change_timestamp
+          primary_key: [order_id]
+          cursor: updated_at
+        customers: {mode: scd2}
+```
+
+The connection name is lowercase (`[a-z][a-z0-9_]*`) and may not be another
+source's name. It names everything the connection owns:
+
+| Item | Value |
+| --- | --- |
+| Settings file | `bigquery_<name>.json`: the read-only service-account key, exactly as Google issues it. No generic Google credential is used. |
+| Raw schema | `raw_<name>`; each table loads under its source name |
+| Local raw file | `<state root>/<name>/local/<name>.duckdb`, which local dbt attaches ([ADR 0029](../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
+| Dagster | asset `raw/bigquery/<name>`, job `bigquery_<name>_load`, schedule `bigquery_<name>_schedule` |
+| dbt gate | `bigquery.<name>` in `ANALYTICS_ENABLED_SOURCES` |
+
+The job carries `analytics/exclusive-resource=bigquery-<name>`, so the queued run
+coordinator serializes the connection's writers, and it does not retry. Run
+monitoring stops it after an hour. The schedule skips a tick while a run of the
+job is queued or running. Imports and definition checks make no network calls.
+
+### Load modes
+
+Tables load one after another, each in its own load package, in the order
+`client.yaml` lists them. Each read is one billed BigQuery query with the query
+cache off; there is no per-query cost cap.
+
+| Mode | Each run reads | Raw table keeps |
+| --- | --- | --- |
+| `snapshot` | The whole table | Every capture: rows with `_capture_id` and `_row_number`, and one evidence row in `<table>_captures` |
+| `scd2` | The whole table | Row history: dlt closes a changed or missing row in `_dlt_valid_to` and adds the new version with `_dlt_valid_from`. Current rows have a null `_dlt_valid_to`. |
+| `change_timestamp` | Rows from the last `cursor` value on (the first run reads all) | The latest row per `primary_key`. Of rows sharing a key, the newest `cursor` wins. Source deletes stay. |
+
+- `scd2` compares whole rows, so it needs no key. A read with no rows changes
+  nothing, so an emptied source table keeps its last current rows.
+- `change_timestamp` keeps its cursor in dlt state and filters the query by it.
+  Primary-key columns may not be null. Rows that change without moving the
+  cursor are missed.
+- Changing a table's mode after it has loaded is not supported. Drop its raw
+  table and the connection's state first.
+
+### Raw contract
+
+- Column types come from dlt's reflection. Source `NUMERIC` stays decimal with
+  its precision and scale. `TIMESTAMP` loads as a time-zone-aware instant;
+  `DATETIME` stays naive. `FLOAT` stays approximate. Type changes fail; new
+  columns are added. Nested fields stay JSON.
 - dlt normalizes column names to snake_case. Leading `_` is reserved for loader
-  metadata, and a source column that starts with `_` fails the capture.
-- `row_count` is the number of rows read from the single query. It proves the
-  result was read to the end, not that the vendor's view is correct or fresh.
-  A zero-row result is a valid empty capture.
+  metadata, and a source column that starts with `_` fails the load.
+- Raw columns carry a generic description. The staging models describe what
+  each column means.
+- In `<table>_captures`, `capture_id`, UTC `captured_at` (capture start), UTC
+  `observed_at` (source read start), `source_relation` and `row_count`
+  describe each snapshot. Neither time proves the source data is fresh.
+  `row_count` proves the result was read to the end. A zero-row result is a
+  valid empty capture.
 
-**A visible row is not proof of a complete capture.** Rows and evidence share a
-load package, but individual table loads can finish at different times. Consumers
-must join the evidence to `_dlt_loads` with `status = 0`, then select the latest
-eligible capture, even if its count is zero. Join inventory rows by both capture
-and load ID. Never select the latest capture from the inventory rows themselves.
-For example, replacing `raw_goodday` with the configured schema:
+**A visible snapshot row is not proof of a complete capture.** Rows and evidence
+share a load package, but individual table loads can finish at different times.
+Join the evidence to `_dlt_loads` with `status = 0`, select the latest eligible
+capture even if its count is zero, and join rows by both capture and load ID:
 
 ```sql
 with latest_capture as (
     select c.*
-    from raw_goodday.inventory_captures c
+    from raw_goodday.inventory_by_item_captures c
     join raw_goodday._dlt_loads l on l.load_id = c._dlt_load_id
     where l.status = 0
     order by c.captured_at desc, c.capture_id desc
@@ -1119,61 +1171,36 @@ join latest_capture c
   on i._capture_id = c.capture_id and i._dlt_load_id = c._dlt_load_id
 ```
 
-An empty result from this query can mean either a completed empty capture or no
-successful capture yet. Consumers must inspect `latest_capture.row_count` and
-presence separately. Freshness and reporting availability are not yet defined.
+An empty result can mean a completed empty capture or no successful capture
+yet; inspect `latest_capture.row_count` and presence separately.
 
-### Manual execution and configuration
+### State and recovery
 
-The `goodday_inventory_capture` Dagster job materializes
-`raw/goodday/goodday_inventory_raw`. It has no schedule and carries
-`analytics/exclusive-resource=goodday-inventory`, so the existing queued run
-coordinator serializes GoodDay writers. Direct Python callers must also serialize
-access to a shared pipeline and destination. Imports and definition checks make
-no network calls. Tests call `capture_inventory(pipeline, snapshot)` with
-an isolated DuckDB pipeline, not the live entrypoint.
+State lives under `<state root>/<name>/<environment>/<pipeline-name>/`. The
+pipeline name includes a digest of environment, source project and dataset,
+destination (DuckLake catalog host/port/database, Snowflake account/database, or
+the local DuckDB file) and raw schema, so those identities never share a cursor.
 
-List `goodday` in `client.yaml` to register the job. It uses the
-[kit conventions](#adding-a-source); `goodday.json` holds:
+Before reading BigQuery, a run loads any pending package a failed run left,
+without querying BigQuery again; a recovered snapshot keeps its capture ID. A
+failed read loads nothing for that table. A failed destination job keeps a
+recoverable package that the successful-load filter excludes. Preserve the state
+volume and do not drop pending packages to make a run proceed. The
+[write policy](#write-policy) rejects unsafe dlt loader settings first.
 
-| Key | Meaning |
-| --- | --- |
-| `project`, `dataset` | Explicit vendor source project and merchant dataset; no production fallback |
-| `billing_project` | Project charged for query jobs; independent of the source project |
-| `location` | BigQuery query location |
-| `service_account` | The read-only service-account JSON object; no generic Google credential fallback |
+Only the local stack mounts kit settings today, so remote runs need a remote
+settings delivery first.
 
-Remote targets also need the warehouse settings; local ignores them. The raw schema is `raw_goodday`. State lives under
-`<state root>/goodday/<environment>/<pipeline-name>/`. The pipeline name
-includes a digest of environment, source relation, destination (DuckLake
-catalog host/port/database, Snowflake account/database, or the local DuckDB file),
-and raw schema, preventing accidental checkpoint reuse across those identities.
-Only the local stack mounts kit settings today, so remote GoodDay runs need a
-remote settings delivery first.
+### GoodDay inventory
 
-Each run is one billed BigQuery query with the query cache off. There is no
-per-query cost cap or BigQuery job timeout; the Dagster run time limit stops a
-run that takes too long. Launching a live run remains an operator action.
-
-### Recovery and acceptance
-
-Before querying BigQuery, the live entrypoint finishes pending dlt normalization
-and loading. Recovery reuses the original capture identity and does not query
-BigQuery again. A fresh extraction has a fresh capture ID; repeated observations
-are history, not duplicate updates. A failed read emits no complete capture. A failed destination job keeps a recoverable package and does
-not become eligible through the successful-load filter. Preserve the state
-volume and use `kit.writes.open_writes(pipeline)` for recovery alone. Do not drop
-pending packages merely to make a new run proceed. The source rejects dlt loader
-configuration with `raise_on_failed_jobs=false` or
-`auto_abort_on_terminal_error=true` before recovery or extraction. Those settings
-would respectively weaken successful-load evidence or discard retry packages.
-
-Retained captures have no automatic expiry in this slice. They begin at the first
-successful capture, not at a historical backfill date. Define retention, approve
-source access/cost limits, verify the live schema and reconcile to a named ERP
-report before activation. Run fixture parity and recovery checks on the client's
-development warehouse before claiming remote acceptance; ordinary offline tests prove only
-the local loading contract. No maximum business data age is promised yet.
+The `goodday` connection reads the vendor's `inventory_by_item` view in
+`snapshot` mode; the GoodDay staging models need that connection name, table and
+mode. The legacy business grain is merchant/item/location/channel, but key
+columns can be null and uniqueness is unverified, so raw loading does not
+deduplicate. Average cost is approximate raw data, **not approved exact money**:
+currency and cost basis are unverified. Retained captures have no automatic
+expiry and begin at the first successful capture. Define retention, approve
+source access and cost, and reconcile to a named ERP report before relying on it.
 
 ## Google Sheets captures
 
