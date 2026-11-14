@@ -88,8 +88,8 @@ client. Every package's status is
 collected, so one failure cannot hide another. Output is grouped by package.
 Focused checks still run only the selected package.
 
-GitHub runs only a secret scan (`.github/workflows/secret-scan.yml`); every
-other check runs locally. `./scripts/platform ci check --base origin/main`
+GitHub runs these checks on the self-hosted runners ([CI checks](#ci-checks)).
+`./scripts/platform ci check --base origin/main`
 asks the change router (`scripts/ci_docs.py`) which checks the working tree
 needs compared with that commit, including uncommitted and untracked files.
 It checks links in the changed documentation and runs only the selected
@@ -146,10 +146,18 @@ On Linux, set `DOCKER_SOCKET_GID` to the group that owns `/var/run/docker.sock`
 (use `stat -c '%g' /var/run/docker.sock`). The control-plane containers use this
 supplementary group to launch runs as non-root users.
 
-## Local validation before pushing
+## CI checks
 
-Run relevant checks locally and fix failures before pushing; GitHub does not run
-them. For package changes, start with
+`.github/workflows/check.yml` runs on the `ask-dipper` organization's
+self-hosted runners, one job at a time per machine, shared with the Dipper
+repository. Pull requests run `ci verify` when the change router selects
+integration and `ci check --base` otherwise; pushes to `main` run
+`ci verify`. Each run uses its own Compose project, so cleanup removes its
+volumes. `.github/workflows/secret-scan.yml` runs separately on a
+GitHub-hosted runner.
+
+Running the same checks locally is optional, for faster feedback while
+iterating. For package changes, start with
 `./scripts/platform ci check --base origin/main`, which runs the checks the
 change needs, or name a package: `./scripts/platform ci check ingestion`
 (or `transformations` / `client-config` / `sample-client`).
