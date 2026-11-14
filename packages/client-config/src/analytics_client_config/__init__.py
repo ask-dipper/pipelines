@@ -13,7 +13,7 @@ never falls back to a default silently.
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -51,6 +51,14 @@ class Schedule:
 
 
 @dataclass(frozen=True)
+class Refresh:
+    """Turns on the schedule of a source whose first day is set elsewhere.
+    ``refresh`` overrides the toolkit's cron; None keeps the default."""
+
+    refresh: str | None
+
+
+@dataclass(frozen=True)
 class ShopifyOrders:
     """``history_start`` turns on weekly history loads from that instant's
     week; None registers none."""
@@ -81,6 +89,15 @@ class ShopifyInventory:
 @dataclass(frozen=True)
 class Klaviyo:
     schedule: Schedule | None
+
+
+@dataclass(frozen=True)
+class Ga4:
+    """``history_start`` is the first day of reports, in the GA4 property's
+    time zone."""
+
+    history_start: date
+    schedule: Refresh | None
 
 
 @dataclass(frozen=True)
@@ -141,6 +158,7 @@ class Sources:
     klaviyo: Klaviyo | None
     loop_returns: LoopReturns | None
     tiktok_ads: TikTokAds | None
+    ga4: Ga4 | None
     google_ads: GoogleAds | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
@@ -152,6 +170,7 @@ class Sources:
         """Names of the enabled sources, sorted."""
         values: dict[str, object] = {
             **{f"bigquery.{name}": True for name in self.bigquery},
+            "ga4": self.ga4,
             "google_ads": self.google_ads,
             "google_sheets": self.google_sheets,
             "impact_radius": self.impact_radius,
@@ -196,6 +215,7 @@ class ClientConfig:
 
 SOURCE_NAMES = (
     "bigquery",
+    "ga4",
     "google_ads",
     "google_sheets",
     "impact_radius",
@@ -283,6 +303,18 @@ class _Reader:
                 "such as 2024-01-01T00:00:00Z",
                 key,
             )
+        return value
+
+    def day(self, key: str) -> date:
+        value = self.raw(key)
+        if isinstance(value, str):
+            try:
+                value = date.fromisoformat(value)
+            except ValueError:
+                pass
+        # A datetime is also a date; a day must not carry a time.
+        if type(value) is not date:
+            raise self.error("must be a date, such as 2024-01-01", key)
         return value
 
     def cron(self, key: str) -> str | None:
@@ -425,6 +457,15 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("google_ads")) is not None:
         source.only("schedule")
         google_ads = GoogleAds(_schedule(source))
+    ga4 = None
+    if (source := options("ga4")) is not None:
+        source.only("history_start", "schedule")
+        schedule = None
+        if source.has("schedule"):
+            timer = source.child("schedule")
+            timer.only("refresh")
+            schedule = Refresh(timer.cron("refresh"))
+        ga4 = Ga4(source.day("history_start"), schedule)
     kit: dict[str, bool] = {}
     for name in ("google_sheets", "impact_radius"):
         if (source := options(name)) is not None:
@@ -438,6 +479,7 @@ def _sources(reader: _Reader) -> Sources:
         klaviyo,
         loop,
         tiktok,
+        ga4,
         google_ads,
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=kit["google_sheets"],
@@ -515,9 +557,11 @@ __all__ = [
     "BigQueryTable",
     "ClientConfig",
     "ConfigError",
+    "Ga4",
     "GoogleAds",
     "Klaviyo",
     "LoopReturns",
+    "Refresh",
     "Schedule",
     "ShopifyCustomers",
     "ShopifyOrders",

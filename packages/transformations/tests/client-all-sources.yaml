@@ -13,6 +13,8 @@ sources:
       location: US
       tables:
         inventory_by_item: {mode: snapshot}
+  ga4:
+    history_start: 2024-01-01
   google_ads:
   google_sheets:
   impact_radius:
