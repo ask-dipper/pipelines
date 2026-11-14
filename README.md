@@ -6,8 +6,9 @@ Snowflake warehouse. Single-user development and offline checks use local
 DuckDB files.
 
 The repository includes source connectors (Shopify orders, customers, products,
-inventory, sessions and landing pages, Loop Returns, Impact Radius, TikTok Ads, Google Ads, GoodDay
-inventory and Google Sheets), dbt staging
+inventory, sessions and landing pages, Loop Returns, Impact Radius, Klaviyo
+account and metrics, TikTok Ads, Google Ads, GA4 daily reports, Google Sheets
+and any BigQuery table, such as GoodDay inventory), dbt staging
 models, a local Docker Compose stack and independent package checks. It ships
 local, CI and DuckLake development targets; running it on a shared host needs
 your own deployment.

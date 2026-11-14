@@ -5,14 +5,25 @@ client: check-all-sources
 reporting_time_zone: America/New_York
 warehouse: ducklake
 sources:
-  goodday:
+  bigquery:
+    goodday:
+      project: vendor-project
+      dataset: exports
+      billing_project: billing-project
+      location: US
+      tables:
+        inventory_by_item: {mode: snapshot}
+  ga4:
+    history_start: 2024-01-01
   google_ads:
   google_sheets:
   impact_radius:
+  klaviyo:
   loop_returns:
     shop_id: gid://shopify/Shop/1
     history_start: 2024-01-01T00:00:00Z
   shopify_customers:
+  shopify_discounts:
   shopify_inventory:
   shopify_landing_pages:
   shopify_orders:

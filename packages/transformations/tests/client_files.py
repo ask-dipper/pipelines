@@ -10,6 +10,11 @@ CHECK_CLIENT = ROOT / "tests" / "client.yaml"
 ALL_SOURCES = ROOT / "tests" / "client-all-sources.yaml"
 # Sources whose client.yaml entry requires options.
 _OPTIONS = {
+    "bigquery": (
+        "    goodday:\n      project: vendor-project\n      dataset: exports\n"
+        "      billing_project: billing-project\n      location: US\n"
+        "      tables: {inventory_by_item: {mode: snapshot}}\n"
+    ),
     "loop_returns": (
         "    shop_id: gid://shopify/Shop/1\n    history_start: 2024-01-01T00:00:00Z\n"
     ),

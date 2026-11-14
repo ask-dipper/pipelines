@@ -1,14 +1,20 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
 
 from analytics_client_config import (
+    BigQueryConnection,
+    BigQueryTable,
     ConfigError,
+    Ga4,
     GoogleAds,
+    Klaviyo,
     LoopReturns,
+    Refresh,
     Schedule,
     ShopifyCustomers,
+    ShopifyDiscounts,
     ShopifyInventory,
     ShopifyOrders,
     ShopifyProducts,
@@ -50,6 +56,8 @@ sources:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: "0 * * * *"}
   shopify_inventory:
     schedule: {start: "2024-01-01T00:00:00+00:00"}
+  shopify_discounts:
+    schedule: {start: "2024-01-01T00:00:00+00:00"}
   loop_returns:
     shop_id: gid://shopify/Shop/123
     history_start: 2024-06-01T00:00:00Z
@@ -57,11 +65,37 @@ sources:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: "0 7 * * *"}
   google_ads:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: "0 7 * * *"}
-  goodday: {}
+  bigquery:
+    goodday:
+      project: vendor-project
+      dataset: exports
+      billing_project: billing-project
+      location: US
+      schedule: {start: "2024-01-01T00:00:00Z", refresh: "0 6 * * *"}
+      tables:
+        inventory_by_item: {mode: snapshot}
+        orders:
+          mode: change_timestamp
+          primary_key: [order_id]
+          cursor: updated_at
+        customers: {mode: scd2}
+  ga4:
+    history_start: 2024-02-01
+    schedule: {refresh: "0 8 * * *"}
   impact_radius:
+  klaviyo:
+    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: "0 3 * * *"}
 """
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
+CONNECTION = """sources:
+  bigquery:
+    vendor:
+      project: p
+      dataset: d
+      billing_project: b
+      location: US
+"""
 
 
 def test_minimal_file_enables_nothing() -> None:
@@ -75,18 +109,37 @@ def test_minimal_file_enables_nothing() -> None:
 def test_full_file_parses_every_setting() -> None:
     config = parse(FULL)
     assert config.sources.enabled == (
-        "goodday",
+        "bigquery.goodday",
+        "ga4",
         "google_ads",
         "impact_radius",
+        "klaviyo",
         "loop_returns",
         "shopify_customers",
+        "shopify_discounts",
         "shopify_inventory",
         "shopify_orders",
         "shopify_products",
         "tiktok_ads",
     )
-    assert config.enabled("goodday")
+    assert config.enabled("bigquery.goodday")
     assert not config.enabled("google_sheets")
+    assert config.sources.bigquery == {
+        "goodday": BigQueryConnection(
+            project="vendor-project",
+            dataset="exports",
+            billing_project="billing-project",
+            location="US",
+            schedule=Schedule(START, "0 6 * * *"),
+            tables={
+                "inventory_by_item": BigQueryTable("snapshot"),
+                "orders": BigQueryTable(
+                    "change_timestamp", ("order_id",), "updated_at"
+                ),
+                "customers": BigQueryTable("scd2"),
+            },
+        )
+    }
     assert config.sources.shopify_orders == ShopifyOrders(
         Schedule(START, "*/10 * * * *"),
         refresh_workers=2,
@@ -101,12 +154,27 @@ def test_full_file_parses_every_setting() -> None:
         Schedule(START, "0 * * * *")
     )
     assert config.sources.shopify_inventory == ShopifyInventory(Schedule(START, None))
+    assert config.sources.shopify_discounts == ShopifyDiscounts(Schedule(START, None))
+    assert config.sources.klaviyo == Klaviyo(Schedule(START, "0 3 * * *"))
     assert config.sources.loop_returns == LoopReturns(
         "gid://shopify/Shop/123", datetime(2024, 6, 1, tzinfo=UTC), 0
     )
     assert config.sources.tiktok_ads == TikTokAds(Schedule(START, "0 7 * * *"))
     assert config.sources.google_ads == GoogleAds(Schedule(START, "0 7 * * *"))
+    assert config.sources.ga4 == Ga4(date(2024, 2, 1), Refresh("0 8 * * *"))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
+
+
+@pytest.mark.parametrize("value", ["2024-03-10", "'20240310'", "'2024-W10-7'"])
+def test_ga4_keeps_iso_date_forms_alongside_shopify_reports(value: str) -> None:
+    config = parse(
+        MINIMAL + "sources:\n"
+        f"  ga4: {{history_start: {value}}}\n"
+        "  shopify_sessions: {history_start: 2024-03-10}\n"
+    )
+    assert config.sources.ga4 == Ga4(date(2024, 3, 10), None)
+    assert config.sources.shopify_sessions is not None
+    assert config.sources.shopify_sessions.history_start == date(2024, 3, 10)
 
 
 def test_source_without_schedule_registers_none() -> None:
@@ -116,6 +184,12 @@ def test_source_without_schedule_registers_none() -> None:
     assert config.sources.tiktok_ads == TikTokAds(None)
     config = parse(MINIMAL + "sources:\n  google_ads:\n")
     assert config.sources.google_ads == GoogleAds(None)
+    config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
+    assert config.sources.ga4 == Ga4(date(2024, 1, 1), None)
+    config = parse(
+        MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01, schedule: {}}\n"
+    )
+    assert config.sources.ga4 == Ga4(date(2024, 1, 1), Refresh(None))
 
 
 @pytest.mark.parametrize(
@@ -170,7 +244,70 @@ def test_source_without_schedule_registers_none() -> None:
             "    approved_metafields: [{namespace: custom, key: '*'}]\n",
             r"approved_metafields\[0\] must name one exact metafield",
         ),
-        ("sources:\n  goodday: {path: x}\n", r"goodday\.path is not a setting"),
+        ("sources:\n  goodday: {}\n", r"sources\.goodday is not a setting"),
+        (
+            "sources:\n  bigquery:\n    shopify_orders: {}\n",
+            r"bigquery\.shopify_orders must not reuse a source name",
+        ),
+        (
+            "sources:\n  bigquery:\n    Vendor: {}\n",
+            r"bigquery\.Vendor must match",
+        ),
+        (
+            CONNECTION,
+            r"bigquery\.vendor\.tables must be a nonempty mapping",
+        ),
+        (
+            CONNECTION + "      tables: {t: {mode: append}}\n",
+            r"tables\.t\.mode must be one of snapshot, scd2, change_timestamp",
+        ),
+        (
+            CONNECTION + "      tables: {t: {mode: change_timestamp}}\n",
+            r"tables\.t\.primary_key must be a nonempty list",
+        ),
+        (
+            CONNECTION
+            + "      tables: {t: {mode: change_timestamp, primary_key: [id]}}\n",
+            r"tables\.t\.cursor must be nonempty text",
+        ),
+        (
+            CONNECTION + "      tables: {t: {mode: snapshot, cursor: at}}\n",
+            r"tables\.t\.cursor is not a setting",
+        ),
+        (
+            CONNECTION + "      tables: {t: {mode: scd2, primary_key: [id]}}\n",
+            r"tables\.t\.primary_key is not a setting",
+        ),
+        (
+            CONNECTION
+            + "      tables: {t: {mode: snapshot}, t_captures: {mode: scd2}}\n",
+            r"tables\.t_captures conflicts with the capture table of t",
+        ),
+        (
+            CONNECTION + "      tables: {T: {mode: snapshot}}\n",
+            r"tables\.T must match",
+        ),
+        (
+            CONNECTION.replace("project: p", "project: 'bad`p'")
+            + "      tables: {t: {mode: scd2}}\n",
+            r"bigquery\.vendor\.project must match",
+        ),
+        ("sources:\n  ga4: {}\n", r"sources\.ga4\.history_start must be a date"),
+        (
+            "sources:\n  ga4: {history_start: 2024-01-01T00:00:00Z}\n",
+            r"sources\.ga4\.history_start must be a date",
+        ),
+        ("sources:\n  ga4: {history_start: '2024-13-01'}\n", r"must be a date"),
+        (
+            "sources:\n  ga4:\n    history_start: 2024-01-01\n"
+            "    schedule: {start: '2024-01-01T00:00:00Z'}\n",
+            r"sources\.ga4\.schedule\.start is not a setting",
+        ),
+        (
+            "sources:\n  ga4:\n    history_start: 2024-01-01\n"
+            "    schedule: {refresh: daily}\n",
+            r"sources\.ga4\.schedule\.refresh must be a five-field cron",
+        ),
         ("alerts:\n  slack: {dagster_url: dagster}\n", r"dagster_url must match"),
         ("alerts:\n  email: {}\n", r"alerts\.email is not a setting"),
     ],

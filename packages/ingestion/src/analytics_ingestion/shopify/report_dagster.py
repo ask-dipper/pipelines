@@ -13,7 +13,7 @@ import dagster as dg
 from analytics_client_config import ClientConfig, ShopifyReport
 
 from analytics_ingestion.client import client_config, not_listed
-from analytics_ingestion.shopify.dagster import (
+from analytics_ingestion.kit.dagster import (
     ACTIVE,
     BACKGROUND_PRIORITY,
     REFRESH_PRIORITY,

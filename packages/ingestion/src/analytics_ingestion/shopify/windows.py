@@ -7,7 +7,7 @@ a nested connection whose first page came with its parent.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -37,13 +37,16 @@ class WindowRoots:
     """Root nodes of ``connection`` updated in a window.
 
     ``document`` is the page query; it takes ``$search`` and ``$after`` and
-    sorts by ``updated_at``. ``pages`` and ``outside_window`` count what the
-    reads saw."""
+    sorts by ``updated_at``. ``stamp`` reads a node's ``updatedAt``, and
+    ``search`` adds terms to every read. ``pages`` and ``outside_window``
+    count what the reads saw."""
 
     client: ShopifyClient
     connection: str
     document: str
     cap: int = MAX_WINDOW_NODES
+    stamp: Callable[[JsonObject], datetime] = updated_at
+    search: str = ""
     pages: int = 0
     outside_window: int = 0
 
@@ -62,8 +65,8 @@ class WindowRoots:
             roots, capped = self._fetch(start, end)
             floor = None
             if capped:
-                floor = updated_at(roots[-1]).replace(microsecond=0)
-                roots = [r for r in roots if updated_at(r) < floor]
+                floor = self.stamp(roots[-1]).replace(microsecond=0)
+                roots = [r for r in roots if self.stamp(r) < floor]
                 if not roots:
                     raise SourceError(
                         f"At least {self.cap} {self.connection} share one "
@@ -71,7 +74,7 @@ class WindowRoots:
                     )
             kept: list[JsonObject] = []
             for node in roots:
-                updated = updated_at(node)
+                updated = self.stamp(node)
                 if (window.start is None or window.start <= updated) and updated < end:
                     kept.append(node)
                 else:
@@ -89,6 +92,8 @@ class WindowRoots:
         search = f'updated_at:<"{format_instant(end)}"'
         if start is not None:
             search = f'updated_at:>="{format_instant(start)}" {search}'
+        if self.search:
+            search = f"{self.search} {search}"
         cursors: set[str] = set()
         cursor: str | None = None
         roots: list[JsonObject] = []
@@ -103,7 +108,7 @@ class WindowRoots:
             page = as_object(data.get(label), label)
             self.pages += 1
             for node in objects(page.get("nodes"), label):
-                updated = updated_at(node)
+                updated = self.stamp(node)
                 if previous is not None and updated < previous:
                     raise SourceError(f"{label} page is not sorted by updated_at")
                 previous = updated
@@ -122,10 +127,12 @@ def follow(
     parent: JsonObject,
     document: str,
     path: str,
+    under: Sequence[str] = (),
 ) -> list[JsonObject] | None:
     """Every node of ``parent``'s ``name`` connection, or None if the parent
     vanished. ``document`` takes ``$id`` and ``$after`` and selects the
-    connection under ``node(id: $id)``."""
+    connection under ``node(id: $id)``, inside the objects named by
+    ``under``; ``parent`` is the innermost of those objects."""
     page = as_object(parent.get(name), name)
     nodes = objects(page.get("nodes"), name)
     cursors: set[str] = set()
@@ -136,6 +143,8 @@ def follow(
         found = as_object(data.get("node"), path)
         if found.get("id") != parent_id:
             raise SourceError(f"{name} page returned another identity")
+        for key in under:
+            found = as_object(found.get(key), key)
         page = as_object(found.get(name), name)
         nodes.extend(objects(page.get("nodes"), name))
     return nodes

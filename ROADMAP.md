@@ -58,14 +58,23 @@ The reporting layer stays out of the toolkit under ADR 0039.
 ## Where the repository stands
 
 - Containers, Dagster code locations, dlt loaders and package checks work locally.
-- Connectors exist for Shopify orders, customers, products and inventory,
-  Loop Returns, Impact Radius, TikTok Ads, Google Ads, GoodDay inventory and
-  Google Sheets. All stay in the toolkit.
+- Connectors exist for Shopify orders, customers, products, inventory,
+  discounts, sessions and landing pages, Loop Returns, Impact Radius,
+  Klaviyo account and metrics, TikTok
+  Ads, Google Ads, GA4 daily reports, Google Sheets and BigQuery tables, such
+  as GoodDay inventory, in snapshot, SCD2 or change-timestamp mode. GA4 has not
+  had a live read yet. All stay in the toolkit.
 - Shopify order history loads one completed reporting-zone week per run.
   Readers split large windows by order count to balance busy sales periods.
 - Shopify catalog and inventory sweeps retain a new version only when content
   changes. Inventory covers locations, items, stock levels, transfers and
   shipments; its configurable hourly schedule is stopped by default.
+- Shopify discounts keep a version per content change and append each redeem
+  code once, so an order's code joins to the deal it stood for. A configurable
+  daily refresh is stopped by default; a full sweep runs by hand.
+- Shopify sessions and landing pages replace complete shop-local days, with
+  independent schedules, daily history loads and bounded gap recovery.
+  Schedules start stopped; no dbt models consume these reports yet.
 - dbt holds only raw sources and staging models. Cube was removed under
   ADR 0039; there is no metrics or dashboard layer.
 - Phase 2 split the toolkit from its clients. Each client repository keeps a
@@ -168,7 +177,8 @@ as an unexpected schema change, raises a Slack alert and shows in the report.
 
 - First, comprehensive Shopify raw data beyond orders and customers. Products,
   variants, collections and publications load, as do inventory locations,
-  items, levels, transfers and shipments. Continue with the remaining entity
+  items, levels, transfers and shipments, and code and automatic discounts
+  with their redeem codes. Continue with the remaining entity
   groups in the Shopify coverage issue; purchase orders still need additional
   API access.
 - Then new sources, in rough priority: Klaviyo, Meta Ads, Google Ads, GA4,
