@@ -59,6 +59,9 @@ sources:
   goodday:
   google_sheets:
   impact_radius:
+  meta_ads:
+    schedule:
+      start: "2026-01-01T00:00:00-05:00"  # its date is the first insights day
 alerts:
   slack:
     dagster_url: https://dagster.example.com
@@ -67,8 +70,9 @@ alerts:
 - **Sources.** A source registers its assets, jobs and schedules only when
   `sources` lists it. A customer load or Loop Returns snapshot whose source is
   no longer listed fails before it reads anything.
-- **Schedules.** A `schedule` block turns on a Shopify or TikTok Ads source's
-  schedules, all stopped at first; without one the source has none. Every schedule runs in
+- **Schedules.** A `schedule` block turns on a Shopify, TikTok Ads or Meta Ads
+  source's schedules, all stopped at first; without one the source has none.
+  Every schedule runs in
   `reporting_time_zone`, the calendar dbt uses for dates.
 - **Options.** Each source's section below describes its options.
 - **Alerts.** With `alerts.slack` set, the code location registers
@@ -832,7 +836,7 @@ schedule a snapshot.
 Follow [ADR 0017](../../docs/adrs/0017-ingest-data-with-dlt.md)'s order: a
 verified dlt connector, then dlt's declarative REST API source, then custom code.
 The shared kit in `analytics_ingestion.kit` supplies everything else. GoodDay,
-Google Sheets, Impact Radius and TikTok Ads use all of it. Shopify orders,
+Google Sheets, Impact Radius, TikTok Ads and Meta Ads use all of it. Shopify orders,
 Shopify customers and Loop Returns use its target and write policy, and keep their own credential
 files and `client.yaml` options. A new source named `<source>` needs:
 
@@ -970,6 +974,47 @@ names, the `primary_status` filter on `campaign/get/` and `ad/get/` (documented
 for ad groups), the rate limit codes, and whether an `end_date` on the
 advertiser's tomorrow is accepted for accounts behind UTC. Check them in the
 first live load.
+
+## Meta Ads
+`meta_ads.source.load_meta_ads(env, history_start=...)` reads one ad account
+from Meta's Marketing API (Graph API v27.0) with dlt's REST client. It loads
+the client's warehouse remotely and local DuckDB locally, and has no dbt models
+yet. With `meta_ads` listed in `client.yaml`, the code location registers the
+`meta_ads_load` job. A `schedule` block adds `meta_ads_refresh_schedule`, daily
+at 06:00 in `reporting_time_zone` unless `schedule.refresh` overrides it.
+
+- **Objects.** Each run reads the ad account and every campaign, ad set, ad
+  and ad creative, including archived and deleted ones. Each table merges on
+  `id`, so a rerun updates rows in place. Nothing is deleted.
+- **Insights.** Daily ad-level delivery and spend merge on `ad_id` and
+  `date_start`. Conversions, their values and their cost per action land in
+  `ad_insights__actions`, `ad_insights__action_values` and
+  `ad_insights__cost_per_action_type`, one row per action type, with columns
+  for the 1-day click, 7-day click and 1-day view windows. Meta stopped
+  returning the 7-day and 28-day view windows on 2026-01-12.
+- **Window.** The first run starts on the date of `schedule.start`, as written
+  with its offset, or 28 days back without a schedule. Each later run starts
+  the day after the last loaded day, or 28 days before the ad account's today
+  if that is earlier, because Meta revises conversions after the fact. A run
+  reads at most 90 days, so a long history loads over several runs. Meta keeps
+  about 37 months of insights, so a run never starts more than 1,080 days ago.
+- **Recovery.** The last loaded day is saved in dlt state with the load, so a
+  failed run never skips days. A run without local state takes the saved state
+  from the warehouse first. A failed load keeps its package, and the next
+  run loads it before reading again.
+- **Requests.** dlt's default HTTP session retries HTTP 429 and server errors
+  and gives each request a timeout. Meta reports throttling as HTTP 400, which
+  is not retried: the run fails with Meta's own message, and the next run
+  resumes from the last loaded day.
+- **Values.** Dates are in the ad account's time zone and money values are
+  exact decimals in its currency, as `ad_accounts` records. Budgets are in the
+  currency's minor units, such as cents. Nested settings, such as targeting,
+  are JSON columns.
+
+`meta_ads.json` holds `access_token` and `ad_account_id`, the `act_` ID of the
+ad account. Use a system user token from Meta Business Settings with the
+`ads_read` permission on that ad account. Locally, the run loads `raw_meta_ads`
+in `<state root>/meta_ads/local/meta_ads.duckdb`.
 
 ## GoodDay inventory
 `analytics_ingestion.goodday` reads the vendor's BigQuery `inventory_by_item`

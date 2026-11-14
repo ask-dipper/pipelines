@@ -87,6 +87,13 @@ class TikTokAds:
 
 
 @dataclass(frozen=True)
+class MetaAds:
+    """``schedule.start`` is the first insights day, read in its own offset."""
+
+    schedule: Schedule | None
+
+
+@dataclass(frozen=True)
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
@@ -96,6 +103,7 @@ class Sources:
     shopify_inventory: ShopifyInventory | None
     loop_returns: LoopReturns | None
     tiktok_ads: TikTokAds | None
+    meta_ads: MetaAds | None
     goodday: bool
     google_sheets: bool
     impact_radius: bool
@@ -108,6 +116,7 @@ class Sources:
             "google_sheets": self.google_sheets,
             "impact_radius": self.impact_radius,
             "loop_returns": self.loop_returns,
+            "meta_ads": self.meta_ads,
             "shopify_customers": self.shopify_customers,
             "shopify_inventory": self.shopify_inventory,
             "shopify_orders": self.shopify_orders,
@@ -150,6 +159,7 @@ SOURCE_NAMES = (
     "google_sheets",
     "impact_radius",
     "loop_returns",
+    "meta_ads",
     "shopify_customers",
     "shopify_inventory",
     "shopify_orders",
@@ -310,6 +320,10 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("tiktok_ads")) is not None:
         source.only("schedule")
         tiktok = TikTokAds(_schedule(source))
+    meta = None
+    if (source := options("meta_ads")) is not None:
+        source.only("schedule")
+        meta = MetaAds(_schedule(source))
     kit: dict[str, bool] = {}
     for name in ("goodday", "google_sheets", "impact_radius"):
         if (source := options(name)) is not None:
@@ -322,6 +336,7 @@ def _sources(reader: _Reader) -> Sources:
         inventory,
         loop,
         tiktok,
+        meta,
         goodday=kit["goodday"],
         google_sheets=kit["google_sheets"],
         impact_radius=kit["impact_radius"],
@@ -395,6 +410,7 @@ __all__ = [
     "ClientConfig",
     "ConfigError",
     "LoopReturns",
+    "MetaAds",
     "Schedule",
     "ShopifyCustomers",
     "ShopifyOrders",

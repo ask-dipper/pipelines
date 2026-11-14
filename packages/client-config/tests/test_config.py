@@ -6,6 +6,7 @@ import pytest
 from analytics_client_config import (
     ConfigError,
     LoopReturns,
+    MetaAds,
     Schedule,
     ShopifyCustomers,
     ShopifyInventory,
@@ -56,6 +57,8 @@ sources:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: "0 7 * * *"}
   goodday: {}
   impact_radius:
+  meta_ads:
+    schedule: {start: "2024-01-01T00:00:00Z"}
 """
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
@@ -75,6 +78,7 @@ def test_full_file_parses_every_setting() -> None:
         "goodday",
         "impact_radius",
         "loop_returns",
+        "meta_ads",
         "shopify_customers",
         "shopify_inventory",
         "shopify_orders",
@@ -101,14 +105,16 @@ def test_full_file_parses_every_setting() -> None:
         "gid://shopify/Shop/123", datetime(2024, 6, 1, tzinfo=UTC), 0
     )
     assert config.sources.tiktok_ads == TikTokAds(Schedule(START, "0 7 * * *"))
+    assert config.sources.meta_ads == MetaAds(Schedule(START, None))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
 
 def test_source_without_schedule_registers_none() -> None:
     config = parse(MINIMAL + "sources:\n  shopify_orders: {}\n")
     assert config.sources.shopify_orders == ShopifyOrders(None, 4, None)
-    config = parse(MINIMAL + "sources:\n  tiktok_ads:\n")
+    config = parse(MINIMAL + "sources:\n  tiktok_ads:\n  meta_ads:\n")
     assert config.sources.tiktok_ads == TikTokAds(None)
+    assert config.sources.meta_ads == MetaAds(None)
 
 
 @pytest.mark.parametrize(
@@ -160,6 +166,10 @@ def test_source_without_schedule_registers_none() -> None:
             r"approved_metafields\[0\] must name one exact metafield",
         ),
         ("sources:\n  goodday: {path: x}\n", r"goodday\.path is not a setting"),
+        (
+            "sources:\n  meta_ads: {history_start: 2024-01-01}\n",
+            r"meta_ads\.history_start is not a setting",
+        ),
         ("alerts:\n  slack: {dagster_url: dagster}\n", r"dagster_url must match"),
         ("alerts:\n  email: {}\n", r"alerts\.email is not a setting"),
     ],
