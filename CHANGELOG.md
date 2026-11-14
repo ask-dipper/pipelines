@@ -18,9 +18,13 @@ First toolkit version: the toolkit and its clients are separate.
 - Every source reads its credentials and settings from one folder of JSON
   files, one per system: `shopify.json` (orders, customers and products),
   `loop_returns.json`, `goodday.json`, `google_sheets.json`,
-  `impact_radius.json`, `tiktok_ads.json` and `meta_ads.json`.
+  `impact_radius.json`, `tiktok_ads.json`, `google_ads.json` and
+  `meta_ads.json`.
 - TikTok Ads loads campaigns, ad groups, ads and a daily ad report for one
   advertiser account; a `schedule` block in `client.yaml` runs it daily.
+- Google Ads loads the account, campaigns, ad groups, ads and daily reports by
+  campaign, ad, shopping product, keyword and country for one Ads account; a
+  `schedule` block in `client.yaml` runs it daily.
 - Meta Ads loads one ad account's objects and daily ad insights; a `schedule`
   block in `client.yaml` sets its history start and runs it daily.
 

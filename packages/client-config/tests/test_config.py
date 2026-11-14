@@ -5,6 +5,7 @@ import pytest
 
 from analytics_client_config import (
     ConfigError,
+    GoogleAds,
     LoopReturns,
     MetaAds,
     Schedule,
@@ -55,6 +56,8 @@ sources:
     history_start: 2024-06-01T00:00:00Z
   tiktok_ads:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: "0 7 * * *"}
+  google_ads:
+    schedule: {start: "2024-01-01T00:00:00Z", refresh: "0 7 * * *"}
   goodday: {}
   impact_radius:
   meta_ads:
@@ -76,6 +79,7 @@ def test_full_file_parses_every_setting() -> None:
     config = parse(FULL)
     assert config.sources.enabled == (
         "goodday",
+        "google_ads",
         "impact_radius",
         "loop_returns",
         "meta_ads",
@@ -105,6 +109,7 @@ def test_full_file_parses_every_setting() -> None:
         "gid://shopify/Shop/123", datetime(2024, 6, 1, tzinfo=UTC), 0
     )
     assert config.sources.tiktok_ads == TikTokAds(Schedule(START, "0 7 * * *"))
+    assert config.sources.google_ads == GoogleAds(Schedule(START, "0 7 * * *"))
     assert config.sources.meta_ads == MetaAds(Schedule(START, None))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
@@ -115,6 +120,8 @@ def test_source_without_schedule_registers_none() -> None:
     config = parse(MINIMAL + "sources:\n  tiktok_ads:\n  meta_ads:\n")
     assert config.sources.tiktok_ads == TikTokAds(None)
     assert config.sources.meta_ads == MetaAds(None)
+    config = parse(MINIMAL + "sources:\n  google_ads:\n")
+    assert config.sources.google_ads == GoogleAds(None)
 
 
 @pytest.mark.parametrize(
@@ -125,6 +132,10 @@ def test_source_without_schedule_registers_none() -> None:
         (
             "sources:\n  tiktok_ads: {advertiser_id: '1'}\n",
             r"sources\.tiktok_ads\.advertiser_id is not a setting",
+        ),
+        (
+            "sources:\n  google_ads: {customer_id: '1'}\n",
+            r"sources\.google_ads\.customer_id is not a setting",
         ),
         (
             "sources:\n  shopify_orders: {workers: 2}\n",

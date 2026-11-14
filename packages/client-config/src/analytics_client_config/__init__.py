@@ -87,6 +87,11 @@ class TikTokAds:
 
 
 @dataclass(frozen=True)
+class GoogleAds:
+    schedule: Schedule | None
+
+
+@dataclass(frozen=True)
 class MetaAds:
     """``schedule.start`` is the first insights day, read in its own offset."""
 
@@ -103,6 +108,7 @@ class Sources:
     shopify_inventory: ShopifyInventory | None
     loop_returns: LoopReturns | None
     tiktok_ads: TikTokAds | None
+    google_ads: GoogleAds | None
     meta_ads: MetaAds | None
     goodday: bool
     google_sheets: bool
@@ -113,6 +119,7 @@ class Sources:
         """Names of the enabled sources, sorted."""
         values: dict[str, object] = {
             "goodday": self.goodday,
+            "google_ads": self.google_ads,
             "google_sheets": self.google_sheets,
             "impact_radius": self.impact_radius,
             "loop_returns": self.loop_returns,
@@ -156,6 +163,7 @@ class ClientConfig:
 
 SOURCE_NAMES = (
     "goodday",
+    "google_ads",
     "google_sheets",
     "impact_radius",
     "loop_returns",
@@ -320,6 +328,10 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("tiktok_ads")) is not None:
         source.only("schedule")
         tiktok = TikTokAds(_schedule(source))
+    google_ads = None
+    if (source := options("google_ads")) is not None:
+        source.only("schedule")
+        google_ads = GoogleAds(_schedule(source))
     meta = None
     if (source := options("meta_ads")) is not None:
         source.only("schedule")
@@ -336,6 +348,7 @@ def _sources(reader: _Reader) -> Sources:
         inventory,
         loop,
         tiktok,
+        google_ads,
         meta,
         goodday=kit["goodday"],
         google_sheets=kit["google_sheets"],
@@ -409,6 +422,7 @@ __all__ = [
     "Alerts",
     "ClientConfig",
     "ConfigError",
+    "GoogleAds",
     "LoopReturns",
     "MetaAds",
     "Schedule",
