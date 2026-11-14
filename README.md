@@ -1,15 +1,16 @@
 # Analytics platform
 
 A container-first analytics platform using dlt for ingestion, Dagster for
-orchestration, dbt Core for transformations and Snowflake as the warehouse.
-Single-user development loads and transforms data in local DuckDB files;
-Snowflake remains the shared release target.
+orchestration, dbt Core for transformations and a client-chosen DuckLake or
+Snowflake warehouse. Single-user development and offline checks use local
+DuckDB files.
 
-The repository includes source connectors (Shopify orders, customers and products, Loop
-Returns, Impact Radius, GoodDay inventory and Google Sheets), dbt staging
+The repository includes source connectors (Shopify orders, customers, products,
+inventory, Loop Returns, Impact Radius, GoodDay inventory and
+Google Sheets), dbt staging
 models, a local Docker Compose stack and independent package checks. It ships
-only the local and CI targets; running it on a shared host needs your own
-deployment.
+local, CI and DuckLake development targets; running it on a shared host needs
+your own deployment.
 
 The platform is becoming a reusable toolkit for small D2C brands, with one VM
 and one DuckLake or Snowflake warehouse per client. The [roadmap](ROADMAP.md)

@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-11-12.
+Updated 2026-11-13.
 
 ## Goal
 
@@ -43,8 +43,9 @@ much of each source as its API offers.
   plus a read against the live source where credentials exist. It does not
   need to reach a serving warehouse or a mart yet
   ([delivery policy](docs/delivery-policy.md#current-focus-raw-reliable)).
-- **Paused, not dropped:** the rest of Phase 3 (warehouse credentials in the
-  containers), Phase 4 (server deployment), Phase 5 (Elementary) and Phase 7
+- **Paused, not dropped:** the rest of Phase 3 (Snowflake credentials in the
+  containers and remaining warehouse acceptance), Phase 4 (server deployment),
+  Phase 5 (Elementary) and Phase 7
   (reverse ETL). Staging models for newly loaded raw tables also wait. Existing
   staging models stay and keep passing their checks.
 - **Kept open:** `client.yaml`, the client repository split and the choice of
@@ -57,8 +58,14 @@ The reporting layer stays out of the toolkit under ADR 0039.
 ## Where the repository stands
 
 - Containers, Dagster code locations, dlt loaders and package checks work locally.
-- Connectors exist for Shopify orders, customers and products, Loop Returns,
-  Impact Radius, GoodDay inventory and Google Sheets. All stay in the toolkit.
+- Connectors exist for Shopify orders, customers, products and inventory,
+  Loop Returns, Impact Radius, GoodDay inventory and Google Sheets.
+  All stay in the toolkit.
+- Shopify order history loads one completed reporting-zone week per run.
+  Readers split large windows by order count to balance busy sales periods.
+- Shopify catalog and inventory sweeps retain a new version only when content
+  changes. Inventory covers locations, items, stock levels, transfers and
+  shipments; its configurable hourly schedule is stopped by default.
 - dbt holds only raw sources and staging models. Cube was removed under
   ADR 0039; there is no metrics or dashboard layer.
 - Phase 2 split the toolkit from its clients. Each client repository keeps a
@@ -67,8 +74,10 @@ The reporting layer stays out of the toolkit under ADR 0039.
   images and passes its checks offline. Every source reads its credentials from
   one folder of JSON files, one per system, such as `shopify.json`.
 - `client.yaml` chooses DuckLake or Snowflake, and the loaders and dbt follow
-  it. Containers are not yet wired with warehouse credentials, so no live load
-  has run outside a developer machine.
+  it. The local development stack runs DuckLake with a Postgres catalog and
+  has loaded a real Shopify day. Snowflake credential wiring and full
+  warehouse acceptance remain unfinished. No live load has run outside a
+  developer machine.
 - There is no server deployment, Elementary or reverse ETL.
 
 ## Phases
@@ -158,7 +167,10 @@ as an unexpected schema change, raises a Slack alert and shows in the report.
 ### Phase 6: Grow the source library (active: raw loading)
 
 - First, comprehensive Shopify raw data beyond orders and customers. Products,
-  variants and collections load; inventory is next.
+  variants, collections and publications load, as do inventory locations,
+  items, levels, transfers and shipments. Continue with the remaining entity
+  groups in the Shopify coverage issue; purchase orders still need additional
+  API access.
 - Then new sources, in rough priority: Klaviyo, Meta Ads, Google Ads, GA4,
   Recharge or Stripe, Amazon Seller, TikTok Ads. Use dlt verified sources where
   they fit.
