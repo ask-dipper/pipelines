@@ -165,13 +165,14 @@ def _source_relations(target: Path, env: dict[str, str]) -> dict[str, str]:
     return {key: node["relation_name"] for key, node in manifest["sources"].items()}
 
 
-@pytest.mark.parametrize("environment", ["development", "production"])
+# client_dbt's unit tests cover both remote environments mapping to each
+# warehouse target. Here test each target's real source rendering once.
 @pytest.mark.parametrize(
     ("warehouse", "database"),
     [("snowflake", "FIXTURE_RAW."), ("ducklake", '"lake".')],
 )
 def test_remote_targets_ignore_local_raw_files(
-    tmp_path: Path, environment: str, warehouse: str, database: str
+    tmp_path: Path, warehouse: str, database: str
 ) -> None:
     # Parsing opens no warehouse connection, so fixture credentials suffice.
     client = tmp_path / "client.yaml"
@@ -183,7 +184,7 @@ def test_remote_targets_ignore_local_raw_files(
     password = tmp_path / "catalog_password"
     _ = password.write_text("fixture")
     env = {
-        "ANALYTICS_ENVIRONMENT": environment,
+        "ANALYTICS_ENVIRONMENT": "development",
         "DBT_NAMESPACE": "candidate",
         "SNOWFLAKE_ACCOUNT": "fixture",
         "SNOWFLAKE_USER": "fixture",

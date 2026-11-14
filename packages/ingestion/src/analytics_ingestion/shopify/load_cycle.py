@@ -42,6 +42,7 @@ import hashlib
 import json
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import ClassVar, Literal, Protocol, cast
@@ -299,12 +300,32 @@ def run_load_cycle(
     failures surface as ShopifyIngestionError."""
     report.stats = connection.stats
     ledger, shop_id = tables.rejects, connection.shop_id
-    with source_failures():
-        writes = open_writes(pipeline)
-        known = open_rejects(pipeline, shop_id, ledger) if run.mode == "refresh" else {}
-        if known:
-            report.rereads = len(known)
-            resource = _resource(
+    with ExitStack() as destination:
+        with source_failures():
+            writes = open_writes(pipeline)
+            if isinstance(pipeline.destination, dlt.destinations.duckdb):
+                # Keep the local engine alive between dlt clients, but only
+                # after the write policy has accepted the loader settings.
+                # This opens no transaction; workers retain their own handles.
+                destination.enter_context(pipeline.sql_client())  # pyright: ignore[reportArgumentType] # dlt's __exit__ annotation omits the None arguments used on success.
+            known = (
+                open_rejects(pipeline, shop_id, ledger) if run.mode == "refresh" else {}
+            )
+            if known:
+                report.rereads = len(known)
+                resource = _resource(
+                    run,
+                    tables,
+                    shop_id,
+                    reader(),
+                    _versions(known),
+                    report,
+                    _seen_hashes(pipeline, shop_id, ledger),
+                    sorted(known),
+                )
+                report.load_ids += writes.run(resource).loads_ids
+                known = open_rejects(pipeline, shop_id, ledger)
+            window = _resource(
                 run,
                 tables,
                 shop_id,
@@ -312,26 +333,14 @@ def run_load_cycle(
                 _versions(known),
                 report,
                 _seen_hashes(pipeline, shop_id, ledger),
-                sorted(known),
             )
-            report.load_ids += writes.run(resource).loads_ids
-            known = open_rejects(pipeline, shop_id, ledger)
-        window = _resource(
-            run,
-            tables,
-            shop_id,
-            reader(),
-            _versions(known),
-            report,
-            _seen_hashes(pipeline, shop_id, ledger),
-        )
-        report.load_ids += writes.run(window).loads_ids
-    _count_open_rejects(pipeline, shop_id, ledger, report)
-    if report.observed_started_at is not None:
-        _ = writes.run(list(evidence()))
-        if ledger.sweeps is not None:
-            # The evidence just loaded may close rejects.
-            _count_open_rejects(pipeline, shop_id, ledger, report)
+            report.load_ids += writes.run(window).loads_ids
+        _count_open_rejects(pipeline, shop_id, ledger, report)
+        if report.observed_started_at is not None:
+            _ = writes.run(list(evidence()))
+            if ledger.sweeps is not None:
+                # The evidence just loaded may close rejects.
+                _count_open_rejects(pipeline, shop_id, ledger, report)
 
 
 def _count_open_rejects(

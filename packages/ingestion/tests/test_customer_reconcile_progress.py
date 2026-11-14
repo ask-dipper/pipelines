@@ -1,9 +1,12 @@
 """A malformed existing customer must not block unrelated deletion purges."""
 
 import json
+import shutil
 from collections.abc import Mapping
+from copy import deepcopy
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from analytics_ingestion.shopify.client import HttpResponse
@@ -48,7 +51,11 @@ def test_persistent_reject_does_not_block_an_unrelated_deletion(tmp_path: Path) 
     ) == [rejected]
 
 
-def rejected_then_absent(tmp_path: Path) -> tuple[FakeCustomerShop, JsonObject]:
+@pytest.fixture(scope="module")
+def rejected_snapshot(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> tuple[Path, FakeCustomerShop, JsonObject]:
+    tmp_path = tmp_path_factory.mktemp("customer-reconcile-progress-snapshot")
     shop = FakeCustomerShop()
     shop.add(customer(1))
     shop.add(customer(2))
@@ -59,14 +66,32 @@ def rejected_then_absent(tmp_path: Path) -> tuple[FakeCustomerShop, JsonObject]:
     run(tmp_path, shop, "sweep", "rejected", end=END.replace(hour=2))
     saved = shop.customers.pop(rejected)
     run(tmp_path, shop, "sweep", "absent", end=END.replace(hour=3))
-    return shop, saved
+    assert not build_pipeline(customer_settings(tmp_path)).has_pending_data
+    # Rejects are committed rows, not pending loads. Checkpoint and close
+    # before copying; each test rebuilds settings with its own absolute paths.
+    with duckdb.connect(str(tmp_path / "shopify_customers.duckdb")) as db:
+        _ = db.execute("CHECKPOINT")
+    return tmp_path, shop, saved
+
+
+@pytest.fixture
+def rejected_then_absent(
+    tmp_path: Path,
+    rejected_snapshot: tuple[Path, FakeCustomerShop, JsonObject],
+) -> tuple[FakeCustomerShop, JsonObject]:
+    root, shop, saved = rejected_snapshot
+    _ = shutil.copytree(root, tmp_path, dirs_exist_ok=True)
+    return deepcopy(shop), deepcopy(saved)
 
 
 @pytest.mark.parametrize("change", ["reappears", "scope_lost", "malformed"])
 def test_rejected_candidate_still_needs_two_safe_absence_reads(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+    tmp_path: Path,
+    rejected_then_absent: tuple[FakeCustomerShop, JsonObject],
+    monkeypatch: pytest.MonkeyPatch,
+    change: str,
 ) -> None:
-    shop, saved = rejected_then_absent(tmp_path)
+    shop, saved = rejected_then_absent
     original = shop.post
     reads = 0
 
@@ -145,8 +170,10 @@ def test_never_loaded_rejects_count_toward_the_deletion_limit(tmp_path: Path) ->
     )
 
 
-def test_a_later_rejection_reopens_a_confirmed_absence(tmp_path: Path) -> None:
-    shop, saved = rejected_then_absent(tmp_path)
+def test_a_later_rejection_reopens_a_confirmed_absence(
+    tmp_path: Path, rejected_then_absent: tuple[FakeCustomerShop, JsonObject]
+) -> None:
+    shop, saved = rejected_then_absent
     settings = customer_settings(tmp_path)
     assert (
         reconcile_customers(

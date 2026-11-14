@@ -12,8 +12,13 @@ exit "${VERIFY_SCRIPTS_STATUS:-0}"
 SH
 cat > "$verify_fixture/scripts/platform" <<'SH'
 #!/bin/sh
-echo "$2" >> "$VERIFY_TRACE"
-[ "$2" != smoke ] || exit 42
+if [ "$2" = check ]; then
+    shift
+    echo "$*" >> "$VERIFY_TRACE"
+else
+    echo "$2" >> "$VERIFY_TRACE"
+    [ "$2" != smoke ] || exit 42
+fi
 SH
 chmod +x "$verify_fixture/scripts/platform"
 export VERIFY_TRACE="$verify_fixture/trace"
@@ -28,7 +33,6 @@ run_verify() (
         echo "docker $*" >> "$VERIFY_TRACE"
         [ "$1" != ps ] || echo run-1
     }
-    set --
     # shellcheck source=/dev/null
     . "$verify_source"
 )
@@ -40,6 +44,20 @@ expect_cleanup() {
 }
 { printf 'scripts\nconfig\ncheck\nup\nsmoke\n'; expect_cleanup 'down --volumes'; } > "$verify_fixture/expected"
 diff "$verify_fixture/expected" "$VERIFY_TRACE"
+# Integration still runs, but package checks retain the router's base selection.
+: > "$VERIFY_TRACE"
+run_verify --base origin/main && verify_rc=0 || verify_rc=$?
+test "$verify_rc" = 42
+{ printf 'scripts\nconfig\ncheck --base origin/main\nup\nsmoke\n'; expect_cleanup 'down --volumes'; } > "$verify_fixture/expected"
+diff "$verify_fixture/expected" "$VERIFY_TRACE"
+# Refuse malformed options before any check or Docker operation.
+for arguments in --base '--base origin/main extra' --unknown; do
+    : > "$VERIFY_TRACE"
+    # shellcheck disable=SC2086 # Each case is an argument list.
+    run_verify $arguments && verify_rc=0 || verify_rc=$?
+    test "$verify_rc" = 2
+    test ! -s "$VERIFY_TRACE"
+done
 : > "$VERIFY_TRACE"
 export VERIFY_SCRIPTS_STATUS=43
 run_verify && verify_rc=0 || verify_rc=$?

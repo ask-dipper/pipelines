@@ -71,6 +71,8 @@ queue admission and the owning package's recovery lock. See the
 ```
 
 Application images contain installed packages rather than editable source.
+Builds precompile Python bytecode in the dependency environments, so non-root
+check and runtime processes do not repeatedly compile the same imports.
 Checks use separate images and run offline. The transformation image includes
 git for dbt's runtime executable checks. It also includes a separately locked
 `/opt/lineage` environment for Colibri; incompatible SQL parser dependencies do
@@ -86,7 +88,8 @@ Checks run two at a time, each in its own container with a 2 GiB memory limit
 or less: ingestion and transformations first, then client-config and the sample
 client. Every package's status is
 collected, so one failure cannot hide another. Output is grouped by package.
-Focused checks still run only the selected package.
+Focused checks still run only the selected package. Transformation tests use
+one process so shared dbt builds and parsed manifests are reused across the suite.
 
 GitHub runs these checks on the self-hosted runners ([CI checks](#ci-checks)).
 `./scripts/platform ci check --base origin/main`
@@ -94,8 +97,9 @@ asks the change router (`scripts/ci_docs.py`) which checks the working tree
 needs compared with that commit, including uncommitted and untracked files.
 It checks links in the changed documentation and runs only the selected
 package checks. When the router also selects integration, it says to run
-`./scripts/platform ci verify`. Naming a package still runs that package, using
-the router's dbt selection:
+`./scripts/platform ci verify --base origin/main`. This keeps package selection
+and adds the complete integration checks. Naming a package still runs that
+package, using the router's dbt selection:
 
 | Changed paths | Required lanes |
 | --- | --- |
@@ -111,15 +115,16 @@ The router chooses the dbt tests for that check:
 | Changed paths | dbt project tests |
 | --- | --- |
 | No dbt-affecting path, such as Dagster, ingestion, or deployment timing | None |
-| dbt `models/`, `macros/`, `tests/`, `seeds/`, `snapshots/`, `analyses/`, or package Python | Changed: tests whose dbt nodes or imported test and package code differ from the PR base |
-| Other dbt project or package files, dependencies, the check image, or check scripts | All |
+| dbt `models/`, `macros/`, `tests/`, `seeds/`, `snapshots/`, `analyses/`, or Python test modules | Changed: tests whose dbt nodes or test code differ from the PR base |
+| Package Python source, other dbt project or package files, dependencies (including `client-config` runtime files), sample-client fixtures, the check image, or check scripts | All |
 | Missing history | All |
 
 For changed dbt tests, the check extracts the base commit's
 `packages/transformations` into a temporary folder and compares with it.
 Without `--base`, `ci check` and `ci verify` run every package and every dbt
-test and check every Markdown link. Run that full check before merging a
-dbt-affecting change to `main`; nothing else runs it (ADR 0026).
+test and check every Markdown link. Pushes to `main` and manual GitHub runs
+use this full check. Run it before merging a dbt-affecting change too
+(ADR 0026).
 
 Mixed changes take the union of required lanes; renames consider both paths.
 
@@ -130,10 +135,13 @@ seconds even on an idle stack. Readiness and liveness tests, timeouts, and
 startup grace periods are unchanged. Failure detection takes roughly three to
 four minutes, including check time and timeouts.
 
-All health checks probe every second during their start period in every
-environment, so `up --wait` finishes as soon as services are ready. They return
-to their steady-state intervals after startup. Docker Engine 25 or newer is
-required for `start_interval`. Serialized pipeline writes are unchanged.
+During startup, health checks probe every second except CI's Dagster
+code-location and daemon probes, which run every ten seconds. Those expensive
+Python probes compete with startup for CPU; CI accepts a longer readiness wait
+rather than repeating them every second. The checks, timeouts, retries and grace
+periods stay the same. All probes return to their steady-state intervals after
+startup. Docker Engine 25 or newer is required for `start_interval`. Serialized
+pipeline writes are unchanged.
 Local commands build by default.
 Only use `--no-build` after building the current checkout; local tags do not prove
 freshness. The package command requires selected prebuilt images and disables pulls.
@@ -150,8 +158,9 @@ supplementary group to launch runs as non-root users.
 
 `.github/workflows/check.yml` runs on the `ask-dipper` organization's
 self-hosted runners, one job at a time per machine, shared with the Dipper
-repository. Pull requests run `ci verify` when the change router selects
-integration and `ci check --base` otherwise; pushes to `main` run
+repository. Pull requests run `ci verify --base` when the change router selects
+integration and `ci check --base` otherwise. Integration does not rerun unrelated
+package checks. Pushes to `main` and manual runs still run every check through
 `ci verify`. Each run uses its own Compose project, so cleanup removes its
 volumes. `.github/workflows/secret-scan.yml` runs separately on a
 GitHub-hosted runner.
@@ -178,6 +187,13 @@ status. Cleanup also removes the project's Dagster run containers. The `ci`
 Compose services publish no ports and use the `analytics-ci` project by default,
 which retains its named volumes. Set `ANALYTICS_PROJECT` to a distinct name for
 simultaneous CI stacks; cleanup removes that project's services and named volumes.
+
+The ingestion check uses one DuckDB query thread for its small offline fixtures;
+loader workers still exercise concurrent writes. This setting applies only to
+the check service, not to source runs. Transformations tests run serially to
+avoid repeating dbt imports and shared fixture builds in separate workers.
+Python dependencies compile their bytecode during image builds, so non-root
+check and run processes reuse it.
 
 Local checks use the Docker host's native architecture, so an ARM64 Mac does not
 verify AMD64 behavior.

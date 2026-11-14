@@ -37,7 +37,7 @@ else
 fi
 printf 'Checking packages: %s; dbt tests: %s\n' "${check_packages:-none}" "$check_dbt"
 if [ -n "$check_base" ] && printf '%s\n' "$check_route" | grep -qx 'integration=true'; then
-    echo 'This change also needs integration checks: ./scripts/platform ci verify'
+    echo "This change also needs integration checks: ./scripts/platform ci verify --base $check_base"
 fi
 # Each package has a check service. The sample-client lane runs the sample
 # client's own check script (examples/sample-client/check) on toolkit images

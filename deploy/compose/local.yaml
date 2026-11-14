@@ -53,7 +53,10 @@ services:
       dockerfile: deploy/compose/Dockerfile.python
       target: checks
       args: {PROJECT_DIR: packages/ingestion}
-    environment: {FORBIDDEN_IMPORT: analytics_transformations}
+    environment:
+      FORBIDDEN_IMPORT: analytics_transformations
+      # Tiny offline fixtures do not benefit from parallel DuckDB queries.
+      DESTINATION__DUCKDB__CREDENTIALS__GLOBAL_CONFIG: '{"threads": 1}'
     network_mode: none
     mem_limit: 2g
 

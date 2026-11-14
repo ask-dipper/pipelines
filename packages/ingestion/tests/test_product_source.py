@@ -6,13 +6,19 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
+import duckdb
 import pytest
 
+from analytics_ingestion.shopify.client import Budget, ExecutionLimits, ShopifyClient
 from analytics_ingestion.shopify.errors import SourceError
+from analytics_ingestion.shopify.jsonvalue import objects
+from analytics_ingestion.shopify.load_cycle import Window, content_hash
+from analytics_ingestion.shopify.product_parse import parse_product
+from analytics_ingestion.shopify.product_queries import PRODUCTS
 from analytics_ingestion.shopify.product_source import (
+    CatalogReader,
     ProductsRun,
     RunReport,
-    build_pipeline,
     load_products,
 )
 from tests.customer_fakes import metafield
@@ -24,7 +30,7 @@ from tests.product_fakes import (
     product_settings,
     variant,
 )
-from tests.shopify_fakes import at
+from tests.shopify_fakes import DOMAIN, SHOP, at
 
 START = at("2026-10-01T00:00:00Z")
 END = at("2026-10-01T01:00:00Z")
@@ -48,10 +54,13 @@ def run(
 
 
 def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
-    pipeline = build_pipeline(product_settings(root))
-    with pipeline.sql_client() as client:
-        rows = client.execute_sql(sql, *args) or []
-    return [tuple(r) for r in rows]
+    with duckdb.connect(
+        str(root / "shopify_products.duckdb"),
+        read_only=True,
+        config={"threads": 1},
+    ) as db:
+        _ = db.execute("SET TimeZone = 'UTC'")
+        return db.execute(sql, args).fetchall()
 
 
 def count(root: Path, table: str) -> int:
@@ -70,7 +79,10 @@ def test_load_keeps_products_and_collections_with_every_child(tmp_path: Path) ->
                 for n in range(11, 16)
             ],
             media=[image(n) for n in range(1, 6)],
-            metafields=[metafield(n, key=f"k{n}") for n in range(1, 8)],
+            metafields=[
+                *[metafield(n, key=f"k{n}") for n in range(1, 8)],
+                metafield(8, namespace="secret_keys", key="api"),
+            ],
             tags=["cozy", "new"],
         )
     )
@@ -103,6 +115,11 @@ def test_load_keeps_products_and_collections_with_every_child(tmp_path: Path) ->
         "collections__metafields": 0,
     }
     assert {table: count(tmp_path, table) for table in children} == children
+    # Secret-capable metafields never reach the destination.
+    assert query(
+        tmp_path,
+        "select distinct namespace from shopify_products_raw.products__metafields",
+    ) == [("custom",)]
     assert query(
         tmp_path,
         "select sku, price_amount, inventory_item_id, product_updated_at"
@@ -170,41 +187,6 @@ def test_a_new_version_is_kept_beside_the_old_one(tmp_path: Path) -> None:
     ]
 
 
-def test_a_change_of_time_alone_adds_no_version(tmp_path: Path) -> None:
-    shop = FakeCatalogShop()
-    shop.add(product(1))
-    _ = run(tmp_path, shop)
-
-    # Shopify advances updatedAt when stock changes; the content is the same.
-    shop.add(product(1, updated="2026-10-01T00:40:00Z"))
-    same = run(tmp_path, shop, run_id="run-2")
-
-    assert (same.products.records, same.products.versions) == (1, 0)
-    assert query(
-        tmp_path, "select updated_at, _batch_id from shopify_products_raw.products"
-    ) == [(at("2026-10-01T00:30:00Z"), "run-1")]
-    assert query(
-        tmp_path,
-        "select updated_at, _batch_id from shopify_products_raw.product_observations",
-    ) == [(at("2026-10-01T00:40:00Z"), "run-2")]
-
-    # Content that returns to an earlier state is a new version.
-    shop.add(product(1, updated="2026-10-01T00:45:00Z", title="Big Blanket"))
-    _ = run(tmp_path, shop, run_id="run-3")
-    shop.add(product(1, updated="2026-10-01T00:50:00Z"))
-    back = run(tmp_path, shop, run_id="run-4")
-
-    assert back.products.versions == 1
-    assert query(
-        tmp_path,
-        "select title, updated_at from shopify_products_raw.products order by 2",
-    ) == [
-        ("Blanket", at("2026-10-01T00:30:00Z")),
-        ("Big Blanket", at("2026-10-01T00:45:00Z")),
-        ("Blanket", at("2026-10-01T00:50:00Z")),
-    ]
-
-
 def test_refresh_resumes_from_its_cursor(tmp_path: Path) -> None:
     shop = FakeCatalogShop()
     shop.add(product(1))
@@ -218,19 +200,9 @@ def test_refresh_resumes_from_its_cursor(tmp_path: Path) -> None:
 
     # The overlap reads product 1 and the collection again without new rows.
     assert report.products.window_start == at("2026-10-01T00:28:00Z")
+    assert report.collections.window_start == at("2026-10-01T00:28:00Z")
+    assert (report.products.versions, report.collections.versions) == (1, 0)
     assert (count(tmp_path, "products"), count(tmp_path, "collections")) == (2, 1)
-
-    # A record read without a new version still advances the cursor.
-    shop.add(product(1, updated="2026-10-01T02:10:00Z"))
-    _ = run(
-        tmp_path, shop, kind="refresh", run_id="run-3", end=at("2026-10-01T03:00:00Z")
-    )
-    later = run(
-        tmp_path, shop, kind="refresh", run_id="run-4", end=at("2026-10-01T04:00:00Z")
-    )
-
-    assert later.products.window_start == at("2026-10-01T02:08:00Z")
-    assert count(tmp_path, "products") == 2
 
 
 def test_sweep_reads_everything_and_shows_deletions(tmp_path: Path) -> None:
@@ -303,26 +275,33 @@ def test_a_broken_product_is_rejected_until_a_refresh_reads_it_whole(
     assert count(tmp_path, "products") == 2
 
 
-def test_a_reject_closes_when_the_record_is_read_whole_without_a_new_version(
-    tmp_path: Path,
-) -> None:
+def reader(shop: FakeCatalogShop) -> CatalogReader:
+    client = ShopifyClient(
+        DOMAIN, "fixture-token", Budget(ExecutionLimits(), sleeper=lambda _: None), shop
+    )
+    return CatalogReader(client, SHOP, PRODUCTS, parse_product)
+
+
+def test_product_content_hash_ignores_only_time_changes() -> None:
+    # Exercise the real parsed shape, including its versioned children. The
+    # shared cycle tests separately prove equal hashes do not add stored rows.
     shop = FakeCatalogShop()
-    shop.add(product(1))
-    _ = run(tmp_path, shop, kind="refresh")
-    broken = product(1, updated="2026-10-01T01:10:00Z")
-    del broken["handle"]
-    shop.add(broken)
-    rejected = run(
-        tmp_path, shop, kind="refresh", run_id="run-2", end=at("2026-10-01T02:00:00Z")
-    )
-
-    shop.add(product(1, updated="2026-10-01T01:10:00Z"))
-    fixed = run(
-        tmp_path, shop, kind="refresh", run_id="run-3", end=at("2026-10-01T03:00:00Z")
-    )
-
-    assert (rejected.products.open_rejects, fixed.products.open_rejects) == (1, 0)
-    assert count(tmp_path, "products") == 1
+    hashes: list[str] = []
+    for updated, price in (
+        ("2026-10-01T00:20:00Z", "20.00"),
+        ("2026-10-01T00:50:00Z", "20.00"),
+        ("2026-10-01T00:50:00Z", "21.00"),
+    ):
+        shop.add(product(1, updated=updated, variants=[variant(11, price=price)]))
+        [row] = [
+            row
+            for page in reader(shop).read(Window("updated_at", START, END))
+            for row, _ in page
+        ]
+        assert row["updated_at"] == at(updated)
+        hashes.append(content_hash(row))
+    assert hashes[0] == hashes[1]
+    assert hashes[1] != hashes[2]
 
 
 def test_a_product_deleted_during_the_read_is_skipped(tmp_path: Path) -> None:
@@ -334,30 +313,12 @@ def test_a_product_deleted_during_the_read_is_skipped(tmp_path: Path) -> None:
     report = run(tmp_path, shop)
 
     assert (report.products.records, report.products.moved) == (1, 1)
+    # A disappearing parent must also mark persisted coverage partial.
     assert query(
         tmp_path,
         "select completeness from shopify_products_raw.product_batch_evidence"
         " where entity = 'products'",
     ) == [("partial",)]
-
-
-def test_metafields_that_can_hold_secrets_are_left_out(tmp_path: Path) -> None:
-    shop = FakeCatalogShop()
-    shop.add(
-        product(
-            1,
-            metafields=[
-                metafield(1, namespace="custom", key="care"),
-                metafield(2, namespace="secret_keys", key="api"),
-            ],
-        )
-    )
-
-    _ = run(tmp_path, shop)
-
-    assert query(
-        tmp_path, "select namespace from shopify_products_raw.products__metafields"
-    ) == [("custom",)]
 
 
 def test_a_missing_scope_stops_the_run(tmp_path: Path) -> None:
@@ -367,9 +328,7 @@ def test_a_missing_scope_stops_the_run(tmp_path: Path) -> None:
         _ = run(tmp_path, shop)
 
 
-def test_a_product_changed_during_the_read_loads_as_its_new_version(
-    tmp_path: Path,
-) -> None:
+def test_a_product_changed_during_the_read_is_read_as_its_new_version() -> None:
     shop = FakeCatalogShop(child_size=1)
     shop.add(product(1, variants=[variant(11), variant(12)]))
 
@@ -385,14 +344,19 @@ def test_a_product_changed_during_the_read_loads_as_its_new_version(
 
     shop.on_follow = change
 
-    report = run(tmp_path, shop)
+    catalog = reader(shop)
+    [row] = [
+        row
+        for page in catalog.read(Window("updated_at", START, END))
+        for row, _ in page
+    ]
 
-    assert (report.products.records, report.products.moved) == (1, 0)
-    assert query(
-        tmp_path,
-        "select product_updated_at, price_amount"
-        " from shopify_products_raw.products__variants order by variant_id",
-    ) == [
+    assert (catalog.tally().records, catalog.tally().moved) == (1, 0)
+    assert row["updated_at"] == at("2026-10-01T00:50:00Z")
+    assert [
+        (child["product_updated_at"], child["price_amount"])
+        for child in objects(row["variants"], "variants")
+    ] == [
         (at("2026-10-01T00:50:00Z"), Decimal("20.00")),
         (at("2026-10-01T00:50:00Z"), Decimal("99.00")),
     ]

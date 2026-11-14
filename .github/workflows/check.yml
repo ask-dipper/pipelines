@@ -34,9 +34,9 @@ jobs:
         env:
           BASE: origin/${{ github.base_ref }}
         run: |
-          # verify includes every package check, so run it alone when needed.
+          # Keep package selection when integration is also required.
           if python3 scripts/ci_docs.py "$BASE" | grep -qx 'integration=true'; then
-            ./scripts/platform ci verify
+            ./scripts/platform ci verify --base "$BASE"
           else
             ./scripts/platform ci check --base "$BASE"
           fi

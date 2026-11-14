@@ -1,9 +1,9 @@
 # shellcheck shell=sh
-# summary: Run full CI checks with service logs and automatic cleanup
+# summary: Run CI checks and integration with cleanup: verify [--base REV]
 # targets: ci
 
-if [ "$#" -ne 0 ]; then
-    echo 'Usage: scripts/platform ci verify' >&2
+if [ "$#" -ne 0 ] && { [ "$#" -ne 2 ] || [ "$1" != --base ] || [ -z "$2" ]; }; then
+    echo 'Usage: scripts/platform ci verify [--base REV]' >&2
     exit 2
 fi
 
@@ -34,6 +34,8 @@ trap 'exit 143' TERM
 
 sh scripts/validate-scripts.sh || exit $?
 ./scripts/platform ci config --quiet || exit $?
-./scripts/platform ci check || exit $?
+# Integration does not make unrelated packages relevant. With no base this
+# still runs every package and every dbt test, as required before merging.
+./scripts/platform ci check "$@" || exit $?
 ./scripts/platform ci up || exit $?
 ./scripts/platform ci smoke || exit $?
