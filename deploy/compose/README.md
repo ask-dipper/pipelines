@@ -157,8 +157,10 @@ supplementary group to launch runs as non-root users.
 ## CI checks
 
 `.github/workflows/check.yml` runs on the `ask-dipper` organization's
-self-hosted runners, one job at a time per machine, shared with the Dipper
-repository. Pull requests run `ci verify --base` when the change router selects
+self-hosted Linux x64 runners, one job at a time per machine, shared with the
+Dipper repository. These runners provide host Docker access; the arm64 Mac
+runner is intentionally isolated from Docker and cannot run these checks.
+Pull requests run `ci verify --base` when the change router selects
 integration and `ci check --base` otherwise. Integration does not rerun unrelated
 package checks. Pushes to `main` and manual runs still run every check through
 `ci verify`. Each run uses its own Compose project, so cleanup removes its
