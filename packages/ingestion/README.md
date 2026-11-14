@@ -53,6 +53,9 @@ sources:
     shop_id: gid://shopify/Shop/1
     history_start: "2024-06-01T00:00:00Z"
     max_removed_rows: 0
+  tiktok_ads:
+    schedule:
+      start: "2026-01-01T00:00:00Z"
   goodday:
   google_sheets:
   impact_radius:
@@ -64,8 +67,8 @@ alerts:
 - **Sources.** A source registers its assets, jobs and schedules only when
   `sources` lists it. A customer load or Loop Returns snapshot whose source is
   no longer listed fails before it reads anything.
-- **Schedules.** A `schedule` block turns on a Shopify source's schedules, all
-  stopped at first; without one the source has none. Every schedule runs in
+- **Schedules.** A `schedule` block turns on a Shopify or TikTok Ads source's
+  schedules, all stopped at first; without one the source has none. Every schedule runs in
   `reporting_time_zone`, the calendar dbt uses for dates.
 - **Options.** Each source's section below describes its options.
 - **Alerts.** With `alerts.slack` set, the code location registers
@@ -829,8 +832,8 @@ schedule a snapshot.
 Follow [ADR 0017](../../docs/adrs/0017-ingest-data-with-dlt.md)'s order: a
 verified dlt connector, then dlt's declarative REST API source, then custom code.
 The shared kit in `analytics_ingestion.kit` supplies everything else. GoodDay,
-Google Sheets and Impact Radius use all of it. Shopify orders, Shopify customers
-and Loop Returns use its target and write policy, and keep their own credential
+Google Sheets, Impact Radius and TikTok Ads use all of it. Shopify orders,
+Shopify customers and Loop Returns use its target and write policy, and keep their own credential
 files and `client.yaml` options. A new source named `<source>` needs:
 
 - A source module that reads its settings with `kit.runtime.read_settings`,
@@ -839,9 +842,13 @@ files and `client.yaml` options. A new source named `<source>` needs:
   [Write policy](#write-policy)). Snapshot sources can use `kit.capture.capture`,
   which appends rows plus one evidence row per capture.
 - A `defs/<source>.py` that calls `kit.dagster.manual_capture` with the client
-  configuration. It builds one asset under `raw/<source>/`, one manual job with
-  no schedule, the `analytics/exclusive-resource` tag, no automatic retry, and
-  a run time limit.
+  configuration. It builds one asset under `raw/<source>/`, one job with the
+  `analytics/exclusive-resource` tag, no automatic retry, and a run time limit.
+  A source that passes its `client.yaml` `schedule` and a default cron also
+  gets one schedule for the job, named `<job without _load>_refresh_schedule`
+  as for Shopify. It is stopped at first, runs in `reporting_time_zone`, and
+  uses `schedule.refresh` when set.
+  Such a source needs its own `client.yaml` options in `packages/client-config`.
 - The source name in the client configuration's `SOURCE_NAMES`, in
   `packages/client-config`.
 - Offline fixture tests. CI never reads a live source.
@@ -908,6 +915,61 @@ numeric program ID as a string. Impact requires the program; find its ID in
 the Impact dashboard. The run loads
 `raw_impact_radius.actions` in
 `<state root>/impact_radius/local/impact_radius.duckdb`.
+
+## TikTok Ads
+`tiktok_ads.source.load_tiktok_ads(env)` reads one advertiser account through
+the TikTok API for Business (Marketing API) v1.3. This is not the TikTok for
+Developers API that serves a creator's own videos. It uses dlt's REST client
+rather than the declarative REST API source, because the report window comes
+from saved state, splits into chunks, and errors arrive in the response body.
+No dbt models read these tables yet. With `tiktok_ads` listed in
+`client.yaml`, the code location registers the `tiktok_ads_load` job, which
+run monitoring stops after 1800 seconds. A `schedule` block adds
+`tiktok_ads_refresh_schedule`, daily at 06:00 in `reporting_time_zone` unless
+`schedule.refresh` overrides it.
+
+| Table | Read | Key |
+| --- | --- | --- |
+| `campaigns` | `campaign/get/`, in full every run | `campaign_id` |
+| `ad_groups` | `adgroup/get/`, in full every run | `adgroup_id` |
+| `ads` | `ad/get/`, in full every run | `ad_id` |
+| `ad_daily_report` | `report/integrated/get/`, basic ad-level report by day | `ad_id`, `stat_time_day` |
+
+- **Report window.** TikTok updates attributed conversions for days after the
+  fact, so each run re-reads the 7 days before the last day it covered, up to
+  today (UTC). The first run starts at `schedule.start`, or 7 days back without
+  a schedule. After missed runs the next run catches up from the last covered
+  day, at most 180 days per run; later runs continue from there. Each request
+  spans at most 30 days, TikTok's limit for daily reports. Report days are in
+  the advertiser account's time zone.
+- **Updates and deletions.** TikTok leaves deleted campaigns, ad groups and
+  ads out of entity lists and reports unless asked, so every request asks for
+  all statuses. Deleted entities therefore stay listed with their status, and
+  deleted ads' spend stays in the report. Rows merge on their keys and nothing
+  is deleted: a report row TikTok stops returning stays.
+- **Errors.** TikTok answers most errors, including rate limits, with HTTP 200
+  and a nonzero `code` in the body. The run fails with that code and message,
+  never the token, and the next run repeats the window. dlt's default session
+  retries HTTP rate limits and server errors and gives each request a timeout.
+- **Fields.** Only the documented fields in `tiktok_ads.source` are kept, all
+  as source text. Metric values stay TikTok's strings, in the account currency.
+- **Recovery.** The last covered day is dlt state that loads with the package.
+  A failed load keeps its package, and the next run loads it before reading
+  again.
+
+`tiktok_ads.json` holds `access_token`, a long-term advertiser access token,
+and `advertiser_id`, the numeric ad account ID as a string. Create a developer
+app in the [TikTok API for Business portal](https://business-api.tiktok.com/portal),
+request the Ads Management and Reporting scopes, and authorize it for the ad
+account to get the token. The run loads `raw_tiktok_ads` in
+`<state root>/tiktok_ads/<environment>/tiktok_ads.duckdb` locally, or the
+client's warehouse remotely.
+
+Not yet verified against the live API: the requested metric and entity field
+names, the `primary_status` filter on `campaign/get/` and `ad/get/` (documented
+for ad groups), the rate limit codes, and whether an `end_date` on the
+advertiser's tomorrow is accepted for accounts behind UTC. Check them in the
+first live load.
 
 ## GoodDay inventory
 `analytics_ingestion.goodday` reads the vendor's BigQuery `inventory_by_item`
