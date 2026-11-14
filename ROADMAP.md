@@ -60,9 +60,9 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Containers, Dagster code locations, dlt loaders and package checks work locally.
 - Connectors exist for Shopify orders, customers, products, inventory and
   discounts, Loop Returns, Impact Radius, Klaviyo account and metrics, TikTok
-  Ads, Google Ads, GA4 daily reports, Google Sheets and BigQuery tables, such
-  as GoodDay inventory, in snapshot, SCD2 or change-timestamp mode. GA4 has not
-  had a live read yet. All stay in the toolkit.
+  Ads, Google Ads, Meta Ads, GA4 daily reports, Google Sheets and BigQuery
+  tables, such as GoodDay inventory, in snapshot, SCD2 or change-timestamp
+  mode. GA4 has not had a live read yet. All stay in the toolkit.
 - Shopify order history loads one completed reporting-zone week per run.
   Readers split large windows by order count to balance busy sales periods.
 - Shopify catalog and inventory sweeps retain a new version only when content
