@@ -22,6 +22,7 @@ sources:
   loop_returns:
     shop_id: gid://shopify/Shop/1
     history_start: 2024-01-01T00:00:00Z
+  meta_ads:
   shopify_customers:
   shopify_discounts:
   shopify_inventory:
