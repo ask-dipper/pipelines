@@ -7,7 +7,7 @@ DuckDB files.
 
 The repository includes source connectors (Shopify orders, customers, products,
 inventory, Loop Returns, Impact Radius, TikTok Ads, Google Ads, Meta Ads,
-GoodDay inventory and Google Sheets), dbt staging
+Google Sheets and any BigQuery table, such as GoodDay inventory), dbt staging
 models, a local Docker Compose stack and independent package checks. It ships
 local, CI and DuckLake development targets; running it on a shared host needs
 your own deployment.

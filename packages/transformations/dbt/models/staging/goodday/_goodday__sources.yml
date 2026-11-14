@@ -8,7 +8,7 @@ sources:
   schema: '{{ env_var(''GOODDAY_DATASET'', ''raw_goodday'') }}'
   config:
     meta: {raw_file: goodday/local/goodday.duckdb}
-    enabled: '{{ ''goodday'' in env_var(''ANALYTICS_ENABLED_SOURCES'').split('','') }}'
+    enabled: '{{ ''bigquery.goodday'' in env_var(''ANALYTICS_ENABLED_SOURCES'').split('','') }}'
   tables:
   - name: inventory_by_item
     description: Source inventory rows per capture, not current membership.
@@ -166,7 +166,7 @@ sources:
       config:
         meta: {pii: false}
       description: Source row update instant, not evidence of a complete source refresh.
-  - name: inventory_captures
+  - name: inventory_by_item_captures
     description: Completed extraction evidence including successful empty results;
       load success is required.
     columns:

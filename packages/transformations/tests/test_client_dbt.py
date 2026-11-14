@@ -20,14 +20,14 @@ GENERATED = (
 
 def test_env_derives_sources_zone_and_target(tmp_path: Path) -> None:
     client = write_client(
-        tmp_path, "shopify_orders", "goodday", "loop_returns", zone="Europe/Paris"
+        tmp_path, "shopify_orders", "bigquery", "loop_returns", zone="Europe/Paris"
     )
     env = dbt_env({"PATH": "/bin", "ANALYTICS_ENVIRONMENT": "local", **client})
     assert env == {
         "PATH": "/bin",
         "ANALYTICS_ENVIRONMENT": "local",
         **client,
-        "ANALYTICS_ENABLED_SOURCES": "goodday,loop_returns,shopify_orders",
+        "ANALYTICS_ENABLED_SOURCES": "bigquery.goodday,loop_returns,shopify_orders",
         "ANALYTICS_REPORTING_TIME_ZONE": "Europe/Paris",
         "DBT_TARGET": "local",
     }

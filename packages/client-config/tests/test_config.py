@@ -4,6 +4,8 @@ from pathlib import Path
 import pytest
 
 from analytics_client_config import (
+    BigQueryConnection,
+    BigQueryTable,
     ConfigError,
     GoogleAds,
     LoopReturns,
@@ -58,13 +60,34 @@ sources:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: "0 7 * * *"}
   google_ads:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: "0 7 * * *"}
-  goodday: {}
+  bigquery:
+    goodday:
+      project: vendor-project
+      dataset: exports
+      billing_project: billing-project
+      location: US
+      schedule: {start: "2024-01-01T00:00:00Z", refresh: "0 6 * * *"}
+      tables:
+        inventory_by_item: {mode: snapshot}
+        orders:
+          mode: change_timestamp
+          primary_key: [order_id]
+          cursor: updated_at
+        customers: {mode: scd2}
   impact_radius:
   meta_ads:
     schedule: {start: "2024-01-01T00:00:00Z"}
 """
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
+CONNECTION = """sources:
+  bigquery:
+    vendor:
+      project: p
+      dataset: d
+      billing_project: b
+      location: US
+"""
 
 
 def test_minimal_file_enables_nothing() -> None:
@@ -78,7 +101,7 @@ def test_minimal_file_enables_nothing() -> None:
 def test_full_file_parses_every_setting() -> None:
     config = parse(FULL)
     assert config.sources.enabled == (
-        "goodday",
+        "bigquery.goodday",
         "google_ads",
         "impact_radius",
         "loop_returns",
@@ -89,8 +112,24 @@ def test_full_file_parses_every_setting() -> None:
         "shopify_products",
         "tiktok_ads",
     )
-    assert config.enabled("goodday")
+    assert config.enabled("bigquery.goodday")
     assert not config.enabled("google_sheets")
+    assert config.sources.bigquery == {
+        "goodday": BigQueryConnection(
+            project="vendor-project",
+            dataset="exports",
+            billing_project="billing-project",
+            location="US",
+            schedule=Schedule(START, "0 6 * * *"),
+            tables={
+                "inventory_by_item": BigQueryTable("snapshot"),
+                "orders": BigQueryTable(
+                    "change_timestamp", ("order_id",), "updated_at"
+                ),
+                "customers": BigQueryTable("scd2"),
+            },
+        )
+    }
     assert config.sources.shopify_orders == ShopifyOrders(
         Schedule(START, "*/10 * * * *"),
         refresh_workers=2,
@@ -176,7 +215,54 @@ def test_source_without_schedule_registers_none() -> None:
             "    approved_metafields: [{namespace: custom, key: '*'}]\n",
             r"approved_metafields\[0\] must name one exact metafield",
         ),
-        ("sources:\n  goodday: {path: x}\n", r"goodday\.path is not a setting"),
+        ("sources:\n  goodday: {}\n", r"sources\.goodday is not a setting"),
+        (
+            "sources:\n  bigquery:\n    shopify_orders: {}\n",
+            r"bigquery\.shopify_orders must not reuse a source name",
+        ),
+        (
+            "sources:\n  bigquery:\n    Vendor: {}\n",
+            r"bigquery\.Vendor must match",
+        ),
+        (
+            CONNECTION,
+            r"bigquery\.vendor\.tables must be a nonempty mapping",
+        ),
+        (
+            CONNECTION + "      tables: {t: {mode: append}}\n",
+            r"tables\.t\.mode must be one of snapshot, scd2, change_timestamp",
+        ),
+        (
+            CONNECTION + "      tables: {t: {mode: change_timestamp}}\n",
+            r"tables\.t\.primary_key must be a nonempty list",
+        ),
+        (
+            CONNECTION
+            + "      tables: {t: {mode: change_timestamp, primary_key: [id]}}\n",
+            r"tables\.t\.cursor must be nonempty text",
+        ),
+        (
+            CONNECTION + "      tables: {t: {mode: snapshot, cursor: at}}\n",
+            r"tables\.t\.cursor is not a setting",
+        ),
+        (
+            CONNECTION + "      tables: {t: {mode: scd2, primary_key: [id]}}\n",
+            r"tables\.t\.primary_key is not a setting",
+        ),
+        (
+            CONNECTION
+            + "      tables: {t: {mode: snapshot}, t_captures: {mode: scd2}}\n",
+            r"tables\.t_captures conflicts with the capture table of t",
+        ),
+        (
+            CONNECTION + "      tables: {T: {mode: snapshot}}\n",
+            r"tables\.T must match",
+        ),
+        (
+            CONNECTION.replace("project: p", "project: 'bad`p'")
+            + "      tables: {t: {mode: scd2}}\n",
+            r"bigquery\.vendor\.project must match",
+        ),
         (
             "sources:\n  meta_ads: {history_start: 2024-01-01}\n",
             r"meta_ads\.history_start is not a setting",
