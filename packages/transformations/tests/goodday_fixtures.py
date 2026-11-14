@@ -32,11 +32,11 @@ def write_inventory(path: Path) -> None:
         db.execute(
             "insert into goodday_raw._dlt_loads values ('old',0),('new',0),('failed',1)"
         )
-        db.execute("""create table goodday_raw.inventory_captures (
+        db.execute("""create table goodday_raw.inventory_by_item_captures (
             capture_id varchar, _dlt_load_id varchar, captured_at timestamptz,
             observed_at timestamptz, source_relation varchar,
             row_count bigint)""")
-        db.execute("""insert into goodday_raw.inventory_captures values
+        db.execute("""insert into goodday_raw.inventory_by_item_captures values
             ('old','old','2026-10-26 10:00:01+00','2026-10-26 10:00:00+00',
              'vendor.inventory',1),
             ('new','new','2026-10-26 11:00:01+00','2026-10-26 11:00:00+00',

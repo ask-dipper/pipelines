@@ -114,7 +114,7 @@ def test_invalid_credential_does_not_leak() -> None:
 def test_unlisted_source_registers_no_job(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    unlisted = listing(monkeypatch, tmp_path, "goodday")
+    unlisted = listing(monkeypatch, tmp_path, "impact_radius")
     assert not build_definitions(unlisted, environment(tmp_path)).jobs
 
 

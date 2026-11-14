@@ -5,7 +5,14 @@ client: check-all-sources
 reporting_time_zone: America/New_York
 warehouse: ducklake
 sources:
-  goodday:
+  bigquery:
+    goodday:
+      project: vendor-project
+      dataset: exports
+      billing_project: billing-project
+      location: US
+      tables:
+        inventory_by_item: {mode: snapshot}
   google_sheets:
   impact_radius:
   loop_returns:

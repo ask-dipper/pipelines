@@ -205,5 +205,5 @@ def test_job_is_manual_and_local_only(
     assert definitions.schedules is None
     with pytest.raises(ValueError, match="local target"):
         _ = build_definitions(config, env | {"ANALYTICS_ENVIRONMENT": "development"})
-    unlisted = listing(monkeypatch, tmp_path, "goodday")
+    unlisted = listing(monkeypatch, tmp_path, "google_sheets")
     assert not build_definitions(unlisted, env).jobs

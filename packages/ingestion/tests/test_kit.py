@@ -232,7 +232,7 @@ def test_unlisted_source_registers_no_job(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     assert not build(monkeypatch, tmp_path).jobs
-    assert not build(monkeypatch, tmp_path, "goodday").jobs
+    assert not build(monkeypatch, tmp_path, "google_sheets").jobs
 
 
 def test_listed_source_registers_a_manual_serialized_job(
