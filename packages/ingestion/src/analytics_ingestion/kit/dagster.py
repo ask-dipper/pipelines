@@ -33,7 +33,7 @@ from datetime import UTC, datetime, timedelta
 
 import dagster as dg
 
-from analytics_ingestion.client import ClientConfig, ConfigError, Schedule
+from analytics_ingestion.client import ClientConfig, ConfigError, Refresh, Schedule
 from analytics_ingestion.kit.runtime import readable, settings_path, target
 
 Metadata = dict[str, str | int | list[str]]
@@ -53,7 +53,7 @@ def manual_capture(
     local_only: bool = False,
     max_runtime_seconds: int = 3600,
     tags: Mapping[str, str] | None = None,
-    schedule: Schedule | None = None,
+    schedule: Schedule | Refresh | None = None,
     default_cron: str | None = None,
 ) -> dg.Definitions:
     """``run`` receives the process environment and returns run metadata.
