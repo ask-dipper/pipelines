@@ -13,7 +13,7 @@ never falls back to a default silently.
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -31,6 +31,19 @@ _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _CRON_FIELD = re.compile(r"[0-9A-Za-z*/,\-?]+")
 _SHOP_ID = re.compile(r"gid://shopify/Shop/[0-9]+")
 _URL = re.compile(r"https?://[^\s]+")
+_NAME = re.compile(r"[a-z][a-z0-9_]*")
+_COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+_LOCATION = re.compile(r"[A-Za-z0-9-]+")
+
+
+class _ConfigLoader(yaml.SafeLoader):
+    """Leave dates as text so field readers name malformed dates in errors."""
+
+
+_ConfigLoader.add_constructor(
+    "tag:yaml.org,2002:timestamp", _ConfigLoader.construct_scalar
+)
 
 
 class ConfigError(ValueError):
@@ -43,6 +56,14 @@ class Schedule:
     refresh cron; None keeps the default."""
 
     start: datetime
+    refresh: str | None
+
+
+@dataclass(frozen=True)
+class Refresh:
+    """Turns on the schedule of a source whose first day is set elsewhere.
+    ``refresh`` overrides the toolkit's cron; None keeps the default."""
+
     refresh: str | None
 
 
@@ -75,14 +96,83 @@ class ShopifyInventory:
 
 
 @dataclass(frozen=True)
+class ShopifyReport:
+    """Daily report history uses shop-local date labels, not instants."""
+
+    schedule: Schedule | None
+    history_start: date | None
+
+
+@dataclass(frozen=True)
+class ShopifyDiscounts:
+    schedule: Schedule | None
+
+
+@dataclass(frozen=True)
+class Klaviyo:
+    schedule: Schedule | None
+
+
+@dataclass(frozen=True)
+class Ga4:
+    """``history_start`` is the first day of reports, in the GA4 property's
+    time zone."""
+
+    history_start: date
+    schedule: Refresh | None
+
+
+@dataclass(frozen=True)
 class LoopReturns:
     shop_id: str
     history_start: datetime
     max_removed_rows: int
 
 
+BigQueryMode = Literal["snapshot", "scd2", "change_timestamp"]
+BIGQUERY_MODES: tuple[BigQueryMode, ...] = ("snapshot", "scd2", "change_timestamp")
+
+
+@dataclass(frozen=True)
+class BigQueryTable:
+    """How one BigQuery table or view loads.
+
+    ``snapshot`` keeps every complete read; ``scd2`` keeps row history from
+    complete reads; ``change_timestamp`` reads rows past ``cursor`` and merges
+    them on ``primary_key``."""
+
+    mode: BigQueryMode
+    primary_key: tuple[str, ...] = ()
+    cursor: str | None = None
+
+
+@dataclass(frozen=True)
+class BigQueryConnection:
+    """One BigQuery dataset, read with its own service account and loaded into
+    ``raw_<connection name>``. Tables load by their source names."""
+
+    project: str
+    dataset: str
+    billing_project: str
+    location: str
+    schedule: Schedule | None
+    tables: Mapping[str, BigQueryTable]
+
+
 @dataclass(frozen=True)
 class TikTokAds:
+    schedule: Schedule | None
+
+
+@dataclass(frozen=True)
+class GoogleAds:
+    schedule: Schedule | None
+
+
+@dataclass(frozen=True)
+class MetaAds:
+    """``schedule.start`` is the first insights day, read in its own offset."""
+
     schedule: Schedule | None
 
 
@@ -94,9 +184,17 @@ class Sources:
     shopify_customers: ShopifyCustomers | None
     shopify_products: ShopifyProducts | None
     shopify_inventory: ShopifyInventory | None
+    shopify_sessions: ShopifyReport | None
+    shopify_landing_pages: ShopifyReport | None
+    shopify_discounts: ShopifyDiscounts | None
+    klaviyo: Klaviyo | None
     loop_returns: LoopReturns | None
     tiktok_ads: TikTokAds | None
-    goodday: bool
+    ga4: Ga4 | None
+    google_ads: GoogleAds | None
+    meta_ads: MetaAds | None
+    # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
+    bigquery: Mapping[str, BigQueryConnection]
     google_sheets: bool
     impact_radius: bool
 
@@ -104,18 +202,25 @@ class Sources:
     def enabled(self) -> tuple[str, ...]:
         """Names of the enabled sources, sorted."""
         values: dict[str, object] = {
-            "goodday": self.goodday,
+            **{f"bigquery.{name}": True for name in self.bigquery},
+            "ga4": self.ga4,
+            "google_ads": self.google_ads,
             "google_sheets": self.google_sheets,
             "impact_radius": self.impact_radius,
+            "klaviyo": self.klaviyo,
             "loop_returns": self.loop_returns,
+            "meta_ads": self.meta_ads,
             "shopify_customers": self.shopify_customers,
+            "shopify_discounts": self.shopify_discounts,
             "shopify_inventory": self.shopify_inventory,
+            "shopify_landing_pages": self.shopify_landing_pages,
             "shopify_orders": self.shopify_orders,
             "shopify_products": self.shopify_products,
+            "shopify_sessions": self.shopify_sessions,
             "tiktok_ads": self.tiktok_ads,
         }
         return tuple(
-            name for name, value in values.items() if value not in (None, False)
+            sorted(name for name, value in values.items() if value not in (None, False))
         )
 
 
@@ -146,14 +251,21 @@ class ClientConfig:
 
 
 SOURCE_NAMES = (
-    "goodday",
+    "bigquery",
+    "ga4",
+    "google_ads",
     "google_sheets",
     "impact_radius",
+    "klaviyo",
     "loop_returns",
+    "meta_ads",
     "shopify_customers",
+    "shopify_discounts",
     "shopify_inventory",
+    "shopify_landing_pages",
     "shopify_orders",
     "shopify_products",
+    "shopify_sessions",
     "tiktok_ads",
 )
 
@@ -234,6 +346,27 @@ class _Reader:
             )
         return value
 
+    def day(self, key: str) -> date:
+        value = self.raw(key)
+        if isinstance(value, str):
+            try:
+                value = date.fromisoformat(value)
+            except ValueError:
+                pass
+        # A datetime is also a date; a day must not carry a time.
+        if type(value) is not date:
+            raise self.error("must be a date, such as 2024-01-01", key)
+        return value
+
+    def shop_day(self, key: str) -> date:
+        value = self.raw(key)
+        if isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            try:
+                return date.fromisoformat(value)
+            except ValueError:
+                pass
+        raise self.error("must be a shop-local date in YYYY-MM-DD form", key)
+
     def cron(self, key: str) -> str | None:
         if not self.has(key):
             return None
@@ -268,6 +401,62 @@ def _metafields(reader: _Reader) -> frozenset[tuple[str, str]]:
     return frozenset(pairs)
 
 
+def _bigquery_table(reader: _Reader) -> BigQueryTable:
+    mode = reader.text("mode")
+    if mode not in BIGQUERY_MODES:
+        raise reader.error(f"must be one of {', '.join(BIGQUERY_MODES)}", "mode")
+    if mode != "change_timestamp":
+        reader.only("mode")
+        return BigQueryTable(mode)
+    reader.only("mode", "primary_key", "cursor")
+    value = reader.raw("primary_key")
+    if not isinstance(value, list) or not value:
+        raise reader.error("must be a nonempty list of column names", "primary_key")
+    columns = cast(list[object], value)
+    if not all(isinstance(c, str) and _COLUMN.fullmatch(c) for c in columns):
+        raise reader.error(f"columns must match {_COLUMN.pattern}", "primary_key")
+    return BigQueryTable(
+        mode, tuple(cast(list[str], columns)), reader.text("cursor", _COLUMN)
+    )
+
+
+def _bigquery(reader: _Reader) -> dict[str, BigQueryConnection]:
+    connections: dict[str, BigQueryConnection] = {}
+    for key in reader.values:
+        name = cast(str, key)
+        if not _NAME.fullmatch(name):
+            raise reader.error(f"must match {_NAME.pattern}", name)
+        if name in SOURCE_NAMES:
+            raise reader.error("must not reuse a source name", name)
+        source = reader.child(name)
+        source.only(
+            "project", "dataset", "billing_project", "location", "schedule", "tables"
+        )
+        tables = source.child("tables")
+        if not tables.values:
+            raise source.error("must be a nonempty mapping of table names", "tables")
+        parsed: dict[str, BigQueryTable] = {}
+        for table_key in tables.values:
+            table = cast(str, table_key)
+            if not _NAME.fullmatch(table):
+                raise tables.error(f"must match {_NAME.pattern}", table)
+            parsed[table] = _bigquery_table(tables.child(table))
+        for table, spec in parsed.items():
+            if spec.mode == "snapshot" and f"{table}_captures" in parsed:
+                raise tables.error(
+                    f"conflicts with the capture table of {table}", f"{table}_captures"
+                )
+        connections[name] = BigQueryConnection(
+            project=source.text("project", _PROJECT),
+            dataset=source.text("dataset", _COLUMN),
+            billing_project=source.text("billing_project", _PROJECT),
+            location=source.text("location", _LOCATION),
+            schedule=_schedule(source),
+            tables=parsed,
+        )
+    return connections
+
+
 def _sources(reader: _Reader) -> Sources:
     reader.only(*SOURCE_NAMES)
 
@@ -298,6 +487,25 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("shopify_inventory")) is not None:
         source.only("schedule")
         inventory = ShopifyInventory(_schedule(source))
+
+    def report(name: str) -> ShopifyReport | None:
+        source = options(name)
+        if source is None:
+            return None
+        source.only("schedule", "history_start")
+        return ShopifyReport(
+            _schedule(source),
+            source.shop_day("history_start") if source.has("history_start") else None,
+        )
+
+    discounts = None
+    if (source := options("shopify_discounts")) is not None:
+        source.only("schedule")
+        discounts = ShopifyDiscounts(_schedule(source))
+    klaviyo = None
+    if (source := options("klaviyo")) is not None:
+        source.only("schedule")
+        klaviyo = Klaviyo(_schedule(source))
     loop = None
     if (source := options("loop_returns")) is not None:
         source.only("shop_id", "history_start", "max_removed_rows")
@@ -310,8 +518,25 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("tiktok_ads")) is not None:
         source.only("schedule")
         tiktok = TikTokAds(_schedule(source))
+    google_ads = None
+    if (source := options("google_ads")) is not None:
+        source.only("schedule")
+        google_ads = GoogleAds(_schedule(source))
+    meta = None
+    if (source := options("meta_ads")) is not None:
+        source.only("schedule")
+        meta = MetaAds(_schedule(source))
+    ga4 = None
+    if (source := options("ga4")) is not None:
+        source.only("history_start", "schedule")
+        schedule = None
+        if source.has("schedule"):
+            timer = source.child("schedule")
+            timer.only("refresh")
+            schedule = Refresh(timer.cron("refresh"))
+        ga4 = Ga4(source.day("history_start"), schedule)
     kit: dict[str, bool] = {}
-    for name in ("goodday", "google_sheets", "impact_radius"):
+    for name in ("google_sheets", "impact_radius"):
         if (source := options(name)) is not None:
             source.only()
         kit[name] = source is not None
@@ -320,9 +545,16 @@ def _sources(reader: _Reader) -> Sources:
         customers,
         products,
         inventory,
+        report("shopify_sessions"),
+        report("shopify_landing_pages"),
+        discounts,
+        klaviyo,
         loop,
         tiktok,
-        goodday=kit["goodday"],
+        ga4,
+        google_ads,
+        meta,
+        bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=kit["google_sheets"],
         impact_radius=kit["impact_radius"],
     )
@@ -340,7 +572,7 @@ def _alerts(reader: _Reader) -> Alerts:
 def parse(text: str, origin: str = "client.yaml") -> ClientConfig:
     """Parse configuration text; ``origin`` names it in errors."""
     try:
-        document = cast(object, yaml.safe_load(text))
+        document = cast(object, yaml.load(text, Loader=_ConfigLoader))
     except yaml.YAMLError:
         raise ConfigError(f"{origin}: file is not valid YAML") from None
     root = _Reader(origin, "", document)
@@ -392,14 +624,25 @@ __all__ = [
     "SOURCE_NAMES",
     "WAREHOUSES",
     "Alerts",
+    "BIGQUERY_MODES",
+    "BigQueryConnection",
+    "BigQueryMode",
+    "BigQueryTable",
     "ClientConfig",
     "ConfigError",
+    "Ga4",
+    "GoogleAds",
+    "Klaviyo",
     "LoopReturns",
+    "MetaAds",
+    "Refresh",
     "Schedule",
     "ShopifyCustomers",
+    "ShopifyDiscounts",
     "ShopifyOrders",
     "ShopifyInventory",
     "ShopifyProducts",
+    "ShopifyReport",
     "SlackAlerts",
     "Sources",
     "TikTokAds",

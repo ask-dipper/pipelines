@@ -9,3 +9,6 @@ warehouse: ducklake
 sources:
   shopify_orders:
     history_start: "2026-01-01T00:00:00-05:00"
+  # Meta Ads needs meta_ads.json in the settings folder before it is listed.
+  # meta_ads:
+  #   schedule: {start: "2025-01-01T00:00:00-05:00"}

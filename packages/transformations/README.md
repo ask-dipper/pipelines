@@ -57,12 +57,12 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, ingestion batches |
 | Shopify customers (`shopify_customers`) | `stg_shopify_customers__*`: customers, addresses, tags, metafields, tax exemptions, company contacts, field and profile access evidence |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers`, `stg_loop_returns__snapshots` |
-| GoodDay inventory (`goodday`) | `stg_goodday__inventory_captures`, `stg_goodday__inventory_items` |
+| GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_captures`, `stg_goodday__inventory_items` |
 
 `dbt_project.yml` and the source YAML gate each source with
 `'<source>' in env_var('ANALYTICS_ENABLED_SOURCES').split(',')`, because YAML
 cannot call macros. Model SQL, including a client model that reads an optional
-source, uses `{{ config(enabled=analytics_toolkit.source_enabled('goodday')) }}`,
+source, uses `{{ config(enabled=analytics_toolkit.source_enabled('bigquery.goodday')) }}`,
 which also rejects unknown source names.
 
 Staging keeps source identities, exact decimal money with its currency, UTC
@@ -139,7 +139,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | Source | Database | File under `DBT_RAW_ROOT` |
 | --- | --- | --- |
 | `shopify_orders` | `raw_shopify_orders` | `shopify_orders/local/shopify_orders.duckdb` |
-| `goodday` | `raw_goodday` | `goodday/local/goodday.duckdb` |
+| `bigquery.goodday` | `raw_goodday` | `goodday/local/goodday.duckdb` |
 
 File names differ from the raw schema names on purpose: a DuckDB file's
 catalog takes the file's name, and a catalog named like its schema makes the

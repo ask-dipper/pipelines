@@ -311,7 +311,7 @@ defaults; a shared Snowflake deployment sets them in its own Compose override.
 | `ANALYTICS_CLIENT_CONFIG` | `ingestion`, `transformations` | `/etc/analytics/client.yaml` | Path of `client.yaml` |
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | `ingestion` | `/run/secrets/sources` | Folder of source settings files |
 | `ANALYTICS_INGESTION_STATE_ROOT` | `ingestion` | `/var/lib/analytics/ingestion` | Durable state of every source |
-| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `LOOP_RETURNS_DATASET` | `ingestion` | `*_RAW` names | Raw Snowflake schema of each source |
+| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `SHOPIFY_DISCOUNTS_DATASET`, `LOOP_RETURNS_DATASET` | `ingestion` | `*_RAW` names | Raw Snowflake schema of each source |
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_PRIVATE_KEY_PATH` | `ingestion`, `transformations` | None | Snowflake identity; the key is a mounted file |
 | `SNOWFLAKE_SCHEMA`, `DBT_STATEMENT_TIMEOUT_SECONDS` | `transformations` | See the [transformations guide](../../packages/transformations/README.md) | dbt's Snowflake target |
 | `DUCKDB_PATH` | `transformations` | `/var/lib/analytics/working/warehouse.duckdb` | dbt's local warehouse file |
@@ -328,11 +328,12 @@ each package's settings in full.
 The local stack can load real source data into each source's raw DuckDB file
 in the ingestion-state volume, and local dbt reads those files
 ([ADR 0029](../../docs/adrs/0029-load-every-source-into-local-duckdb.md)).
-Nothing is scheduled. Launch each load by hand in the local Dagster UI.
+Schedules start stopped. Launch each load by hand in the local Dagster UI, or
+start a source's schedule there.
 
 Every source reads its credentials and settings from one folder of JSON
-files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `goodday.json`, `google_sheets.json`,
-`impact_radius.json` and `tiktok_ads.json`. The
+files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `bigquery_<connection>.json` (one per BigQuery connection),
+`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`. The
 [ingestion guide](../../packages/ingestion/README.md) lists each file's keys.
 
 Keep the folder outside the checkout, readable only by you. Put each file in
@@ -373,13 +374,20 @@ sharing.
 | --- | --- | --- | --- |
 | Shopify orders | `shopify.json` | `shopify_orders_dlt_load`, `shopify_orders_history` with `history_start` | `shopify_orders/local/shopify_orders.duckdb` |
 | Shopify customers | `shopify.json` | `shopify_customers_dlt_load` | `shopify_customers/local/shopify_customers.duckdb` |
+| Shopify sessions | `shopify.json` | `shopify_sessions_dlt_load`, `shopify_sessions_history` with `history_start` | `shopify_sessions/local/shopify_sessions.duckdb` |
+| Shopify landing pages | `shopify.json` | `shopify_landing_pages_dlt_load`, `shopify_landing_pages_history` with `history_start` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
 | Shopify products | `shopify.json` | `shopify_products_dlt_load` | `shopify_products/local/shopify_products.duckdb` |
 | Shopify inventory | `shopify.json` | `shopify_inventory_dlt_load` | `shopify_inventory/local/shopify_inventory.duckdb` |
+| Shopify discounts | `shopify.json` | `shopify_discounts_dlt_load` | `shopify_discounts/local/shopify_discounts.duckdb` |
 | Loop Returns headers | `loop_returns.json` | `loop_returns_dlt_snapshot` | `loop_returns/local/loop_returns.duckdb` |
-| GoodDay inventory | `goodday.json` | `goodday_inventory_capture` | `goodday/local/goodday.duckdb` |
+| BigQuery connection `<name>`, such as GoodDay | `bigquery_<name>.json` | `bigquery_<name>_load` | `<name>/local/<name>.duckdb` |
 | Google Sheets | `google_sheets.json` | `google_sheets_capture` | `google_sheets/local/google_sheets.duckdb` |
 | Impact Radius actions | `impact_radius.json` | `impact_radius_actions_load` | `impact_radius/local/impact_radius.duckdb` |
 | TikTok Ads | `tiktok_ads.json` | `tiktok_ads_load` | `tiktok_ads/local/tiktok_ads.duckdb` |
+| Google Ads | `google_ads.json` | `google_ads_load` | `google_ads/local/google_ads.duckdb` |
+| Meta Ads | `meta_ads.json` | `meta_ads_load` | `meta_ads/local/meta_ads.duckdb` |
+| Klaviyo | `klaviyo.json` | `klaviyo_load` | `klaviyo/local/klaviyo.duckdb` |
+| GA4 reports | `ga4.json` | `ga4_reports_load` | `ga4/local/ga4.duckdb` |
 
 Adding another kit source needs no change to these Compose files: list it in
 `ANALYTICS_SOURCES` and add its settings file.
@@ -414,12 +422,12 @@ so dlt loads one DuckDB insert job at a time; its parallel default runs out of
 memory on a 12-hour window. A failed run leaves its load package, and the next
 run loads it before reading its own window.
 
-GoodDay's `goodday.json` holds its BigQuery settings and a read-only
-service-account credential, as listed in the
-[GoodDay configuration](../../packages/ingestion/README.md#manual-execution-and-configuration).
-Each run is one billed BigQuery query with no per-query cost cap. List
-`goodday` in the client's `client.yaml` after the first load so dbt builds the
-inventory models.
+A BigQuery connection's `bigquery_<name>.json` is its read-only
+service-account key; `client.yaml` holds the project, dataset and tables, as the
+[BigQuery guide](../../packages/ingestion/README.md#bigquery-tables) describes.
+Each table read is one billed BigQuery query with no per-query cost cap. dbt
+builds the GoodDay inventory models when `client.yaml` lists the `goodday`
+connection.
 
 `google_sheets.json` holds a service-account credential and the tabs to
 capture, as listed in the
@@ -434,6 +442,26 @@ TikTok Ads reads campaigns, ad groups, ads and the daily ad report for the
 account in `tiktok_ads.json`, as the
 [TikTok Ads section](../../packages/ingestion/README.md#tiktok-ads) describes.
 It has no dbt models yet.
+
+Google Ads reads the account, campaigns, ad groups, ads and five daily reports
+for the account in `google_ads.json`, as the
+[Google Ads section](../../packages/ingestion/README.md#google-ads) describes.
+It has no dbt models yet.
+
+Meta Ads reads the ad account in `meta_ads.json`, as the
+[Meta Ads section](../../packages/ingestion/README.md#meta-ads) describes.
+Its first run starts at `schedule.start` in `client.yaml`, and each run loads up
+to 90 more days of insights until it reaches today. It has no dbt models yet.
+
+Klaviyo sweeps the account and metrics with the read-only private key in
+`klaviyo.json`, as the
+[Klaviyo section](../../packages/ingestion/README.md#klaviyo) describes. No dbt
+models read these tables yet.
+
+GA4 rereads the last 14 days of its daily reports for the property in
+`ga4.json`, up to 90 days per run, and has no dbt models yet. List `ga4` with
+its `history_start` in `client.yaml`, as the
+[GA4 section](../../packages/ingestion/README.md#ga4-reports) describes.
 
 After the loads, build every enabled model from the checkout with
 `./scripts/platform local dbt build`.

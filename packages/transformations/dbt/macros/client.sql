@@ -5,16 +5,17 @@
 -#}
 
 {#-
-  Whether client.yaml enables a source, by its client.yaml name. For model SQL,
+  Whether client.yaml enables a source, by its client.yaml name; a BigQuery
+  connection is bigquery.<connection name>. For model SQL,
   such as a client model that reads an optional source:
-  {{ config(enabled=analytics_toolkit.source_enabled('goodday')) }}
+  {{ config(enabled=analytics_toolkit.source_enabled('bigquery.goodday')) }}
   YAML files cannot call macros, so dbt_project.yml and the sources repeat the
   same expression inline.
 -#}
 {% macro source_enabled(source) %}
-  {%- set known = ['goodday', 'google_sheets', 'impact_radius', 'loop_returns', 'shopify_customers', 'shopify_inventory', 'shopify_orders', 'shopify_products', 'tiktok_ads'] -%}
-  {%- if source not in known -%}
-    {{ exceptions.raise_compiler_error("Unknown client.yaml source " ~ source ~ "; expected one of " ~ known | join(', ')) }}
+  {%- set known = ['ga4', 'google_ads', 'google_sheets', 'impact_radius', 'klaviyo', 'loop_returns', 'meta_ads', 'shopify_customers', 'shopify_discounts', 'shopify_inventory', 'shopify_landing_pages', 'shopify_orders', 'shopify_products', 'shopify_sessions', 'tiktok_ads'] -%}
+  {%- if source not in known and not source.startswith('bigquery.') -%}
+    {{ exceptions.raise_compiler_error("Unknown client.yaml source " ~ source ~ "; expected bigquery.<connection> or one of " ~ known | join(', ')) }}
   {%- endif -%}
   {{- return(source in env_var('ANALYTICS_ENABLED_SOURCES').split(',')) -}}
 {% endmacro %}

@@ -56,7 +56,7 @@ def _local(tmp_path: Path, root: Path) -> dict[str, str]:
         "DBT_NAMESPACE": "ci_raw_files",
         "DUCKDB_PATH": str(tmp_path / "warehouse.duckdb"),
         "DBT_RAW_ROOT": str(root),
-        **write_client(tmp_path / "client", "goodday", "shopify_orders"),
+        **write_client(tmp_path / "client", "bigquery", "shopify_orders"),
         "GOODDAY_DATASET": "goodday_raw",
     }
 
