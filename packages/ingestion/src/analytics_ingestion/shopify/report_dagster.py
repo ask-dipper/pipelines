@@ -18,6 +18,7 @@ from analytics_ingestion.kit.dagster import (
     BACKGROUND_PRIORITY,
     REFRESH_PRIORITY,
     bound,
+    cron,
 )
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.report_settings import report_settings_from_env
@@ -108,23 +109,17 @@ def _schedule(
             tags=REFRESH_PRIORITY,
         )
 
-    try:
-        return [
-            dg.ScheduleDefinition(
-                name=f"{source}_dlt_refresh_schedule",
-                job_name=job_name,
-                cron_schedule=schedule.refresh
-                or ("20 * * * *" if kind == "sessions" else "30 2 * * *"),
-                execution_timezone=time_zone,
-                execution_fn=refresh,
-                default_status=dg.DefaultScheduleStatus.STOPPED,
-            )
-        ]
-    except dg.DagsterInvalidDefinitionError as error:
-        raise ConfigurationError(
-            f"Invalid refresh schedule in client.yaml "
-            f"sources.{source}.schedule.refresh: {error}"
-        ) from None
+    name = f"{source}_dlt_refresh_schedule"
+    return [
+        dg.ScheduleDefinition(
+            name=name,
+            job_name=job_name,
+            cron_schedule=cron(schedule.refresh, name),
+            execution_timezone=time_zone,
+            execution_fn=refresh,
+            default_status=dg.DefaultScheduleStatus.STOPPED,
+        )
+    ]
 
 
 def build_report_definitions(config: ClientConfig, kind: ReportKind) -> dg.Definitions:

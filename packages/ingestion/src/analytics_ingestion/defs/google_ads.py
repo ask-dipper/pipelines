@@ -1,7 +1,7 @@
 """Google Ads load, enabled by listing ``google_ads`` in client.yaml.
 
-A ``schedule`` block adds a daily schedule, stopped at first; ``refresh``
-overrides its cron. Without one, the job runs only by hand.
+A ``schedule`` block adds a schedule at its ``refresh`` cadence, stopped at
+first. Without one, the job runs only by hand.
 """
 
 import os
@@ -12,9 +12,6 @@ import dagster as dg
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.google_ads.source import SOURCE, load_google_ads
 from analytics_ingestion.kit.dagster import manual_capture
-
-# Daily, after Google has settled the previous account day for most zones.
-DEFAULT_CRON = "0 6 * * *"
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
@@ -34,7 +31,6 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         run=load_google_ads,
         max_runtime_seconds=1800,
         schedule=None if options is None else options.schedule,
-        default_cron=DEFAULT_CRON,
     )
 
 

@@ -8,6 +8,7 @@ Each definitions module reads it once at load; run-time resources read it again.
 import os
 
 from analytics_client_config import (
+    Cadence,
     ClientConfig,
     ConfigError,
     Ga4,
@@ -38,6 +39,7 @@ def not_listed(source: str) -> str:
 
 
 __all__ = [
+    "Cadence",
     "ClientConfig",
     "ConfigError",
     "Ga4",
