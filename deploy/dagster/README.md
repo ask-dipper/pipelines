@@ -35,8 +35,9 @@ and `dbt_docs` in transformations, and checks that the docs site requires its
 password and serves the pages that job wrote. Artifacts and compute logs use
 the persistent artifacts volume.
 
-Dagster pins must match across all three Python projects; package checks verify
-this. SQLAlchemy is pinned to 2.0.54 because Dagster 1.13.25's storage failed
+Every exact pin that more than one Python project declares, Dagster's
+included, must match; `scripts/check-versions.sh` verifies this before package
+checks. SQLAlchemy is pinned to 2.0.54 because Dagster 1.13.25's storage failed
 under 2.1 during actual run submission.
 
 Before a Dagster upgrade that migrates metadata storage, back up the PostgreSQL

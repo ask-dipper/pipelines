@@ -6,6 +6,7 @@ set -eu
 shellcheck scripts/platform scripts/platform.d/*.sh scripts/*.sh
 sh scripts/check-scripts.sh
 sh scripts/check-versions.sh
+sh scripts/test-check-versions.sh
 python3 scripts/test_ci_docs.py
 sh scripts/test-platform-defaults.sh
 sh scripts/test-check.sh
