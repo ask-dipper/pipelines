@@ -1142,7 +1142,7 @@ one table in the warehouse beside the raw schemas, with one row per source
 | --- | --- |
 | `source` | The source, such as `shopify.orders` |
 | `complete_until` | UTC instant. Every change the source made before it is loaded |
-| `recorded_at` | UTC instant the row was last written |
+| `recorded_at` | UTC instant the source last published |
 
 `complete_until` is not the newest row's time or the time a run finished. A
 shop with no orders since Monday is still complete until a few minutes ago,
@@ -1153,8 +1153,13 @@ read. It says nothing about history before the source's configured start.
 claim describes have completed, and it refuses while a load package is
 pending, so a row never claims data that is not there. A run that fails
 leaves the earlier row. A row only moves forward, so rereading an older
-window changes nothing. The row is written in its own short transaction,
+window changes nothing. The record is written after the load, not inside it,
 because a dlt load is not one transaction on DuckLake or Snowflake.
+
+`pipelines.coverage` is a view. Each publish appends one row to
+`pipelines.coverage_records`, and the view shows the furthest claim per
+source. Sources publish at the same time, and DuckLake refuses concurrent
+updates of one table; appends never conflict. Read the view, not the records.
 
 | `source` | A run publishes | `complete_until` |
 | --- | --- | --- |
@@ -1171,9 +1176,9 @@ because a dlt load is not one transaction on DuckLake or Snowflake.
 
 The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
 load and a re-extraction reread one window, so they publish nothing. A
-rejected record is a change that has not loaded: while a reject is open, the
-row stops at the oldest open reject's change time, and moves on once the
-record loads or the reject closes. Report days follow `kit.window.complete_until`.
+rejected record does not hold the row back: the run read its whole window, and
+the `open_rejects` check warns while a reject is open and fails after 24
+hours. Report days follow `kit.window.complete_until`.
 TikTok Ads and Google Ads take a report day to end in `reporting_time_zone`,
 as their loads do for "today".
 

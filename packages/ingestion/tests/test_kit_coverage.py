@@ -105,3 +105,22 @@ def test_a_pending_load_package_blocks_the_record(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="pending"):
         publish(pipeline, "ga4", NOON)
+
+
+@pytest.mark.parametrize("warehouse", [duckdb, ducklake])
+def test_each_publish_appends_a_record_and_updates_none(
+    tmp_path: Path, warehouse: Callable[[Path], Pipeline]
+) -> None:
+    """Sources publish at the same time, and DuckLake refuses concurrent
+    updates of one table, so the row per source is a view over appends."""
+    pipeline = loaded(warehouse(tmp_path))
+
+    publish(pipeline, "klaviyo", NOON)
+    publish(pipeline, "klaviyo", NOON - timedelta(hours=1))
+
+    with pipeline.sql_client() as client:
+        records: Sequence[Sequence[object]] | None = client.execute_sql(
+            "select count(*) from pipelines.coverage_records"
+        )
+    assert [tuple(row) for row in records or []] == [(2,)]
+    assert coverage(pipeline) == {"klaviyo": NOON}

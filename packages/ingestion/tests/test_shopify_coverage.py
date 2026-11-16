@@ -51,18 +51,17 @@ def test_an_orders_lookback_publishes_nothing(tmp_path: Path) -> None:
     assert coverage(tmp_path / "shopify_orders.duckdb") == {}
 
 
-def test_a_rejected_order_holds_orders_at_its_change_time(tmp_path: Path) -> None:
+def test_a_rejected_order_does_not_hold_orders_back(tmp_path: Path) -> None:
     shop = FakeShop()
     bad = order(1, created="2026-10-01T00:10:00Z", updated="2026-10-01T00:20:00Z")
     bad["totalPriceSet"] = money("not-a-number")
     shop.add(bad)
     shop.add(order(2, created="2026-10-01T00:30:00Z"))
 
-    _ = test_shopify_source.run(tmp_path, shop, kind="refresh")
+    report = test_shopify_source.run(tmp_path, shop, kind="refresh")
 
-    assert coverage(tmp_path / "shopify_orders.duckdb") == {
-        "shopify.orders": at("2026-10-01T00:20:00Z")
-    }
+    assert report.open_rejects == 1
+    assert coverage(tmp_path / "shopify_orders.duckdb") == {"shopify.orders": END - LAG}
 
 
 def test_a_customers_refresh_publishes(tmp_path: Path) -> None:

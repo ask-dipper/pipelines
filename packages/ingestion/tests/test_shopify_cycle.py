@@ -404,18 +404,16 @@ def test_a_bounded_window_claims_nothing(tmp_path: Path) -> None:
     assert report.complete_until is None
 
 
-def test_an_open_reject_holds_completeness_at_its_version(tmp_path: Path) -> None:
-    """A rejected version is a change that has not loaded."""
+def test_an_open_reject_does_not_hold_completeness_back(tmp_path: Path) -> None:
+    """The window was read whole; the open-rejects check reports the reject."""
     shop = Shop()
     shop.add(1, START + timedelta(minutes=5), bad=True)
     shop.add(2, START + timedelta(minutes=30))
 
-    held = cycle(tmp_path, shop, "refresh", run_id="held")
-    shop.add(1, START + timedelta(minutes=5))
-    fixed = cycle(tmp_path, shop, "refresh", run_id="fixed")
+    report = cycle(tmp_path, shop, "refresh")
 
-    assert held.complete_until == START + timedelta(minutes=5)
-    assert fixed.complete_until == END - timedelta(seconds=LAG_SECONDS)
+    assert report.open_rejects == 1
+    assert report.complete_until == END - timedelta(seconds=LAG_SECONDS)
 
 
 def test_a_refresh_with_nothing_left_to_read_claims_nothing(tmp_path: Path) -> None:

@@ -13,24 +13,33 @@ instant is loaded. It is not the newest row's time or the time a run finished:
 A source publishes only after the loads the claim describes have completed,
 and ``publish`` refuses while a load package is pending, so a record never
 claims data that is not there. A run that fails after its load leaves the
-previous record; the next run publishes its own. A record only moves forward:
-what was complete stays complete, so a rerun of an older window changes
-nothing.
+previous record; the next run publishes its own. A source's row only moves
+forward: what was complete stays complete, so a rerun of an older window
+changes nothing.
 
 A dlt load is not one transaction on DuckLake or Snowflake, and each source
-loads its own dataset, so the record is written in its own transaction after
-the load instead of inside it.
+loads its own dataset, so the record is written after the load instead of
+inside it.
+
+Sources publish at the same time, and DuckLake refuses concurrent updates of
+one table. So each publish only appends a row to ``pipelines.coverage_records``,
+and ``pipelines.coverage`` is a view of the furthest claim per source. Appends
+never conflict, and the view cannot move backwards.
 """
 
 import re
 from datetime import UTC, datetime
+from typing import Any
 
+from dlt.common.destination.exceptions import DestinationUndefinedEntity
+from dlt.destinations.sql_client import SqlClientBase
 from dlt.pipeline.pipeline import Pipeline
 
 SCHEMA = "pipelines"
 TABLE = "coverage"
+RECORDS = "coverage_records"
 # Column name to (SQL type, description). The types read the same on DuckDB,
-# DuckLake and Snowflake.
+# DuckLake and Snowflake. The view and the records share these columns.
 COLUMNS = {
     "source": (
         "varchar",
@@ -45,7 +54,7 @@ COLUMNS = {
     ),
     "recorded_at": (
         "timestamp with time zone",
-        "UTC instant the row was last written, after the load it describes.",
+        "UTC instant the source last published, after the load it describes.",
     ),
 }
 SOURCE = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?")
@@ -63,32 +72,31 @@ def publish(pipeline: Pipeline, source: str, complete_until: datetime) -> None:
             f"{pipeline.pipeline_name} has a pending load package; "
             f"coverage of {source} would claim data that has not loaded"
         )
-    until = complete_until.astimezone(UTC)
+    row = (source, complete_until.astimezone(UTC), datetime.now(UTC))
+    with pipeline.sql_client() as client, client.with_alternative_dataset_name(SCHEMA):
+        records = client.make_qualified_table_name(RECORDS)
+        insert = f"insert into {records} ({', '.join(COLUMNS)}) values (%s, %s, %s)"
+        try:
+            _ = client.execute_sql(insert, *row)
+        except DestinationUndefinedEntity:
+            _create(client, records)
+            _ = client.execute_sql(insert, *row)
+
+
+def _create(client: SqlClientBase[Any], records: str) -> None:  # pyright: ignore[reportExplicitAny]  # dlt types the native connection as Any.
+    """The schema, the records table and the view, on a warehouse's first
+    publish. Every statement tolerates another source creating it first."""
     declared = ", ".join(
         f"{name} {kind} not null" for name, (kind, _) in COLUMNS.items()
     )
-    with pipeline.sql_client() as client, client.with_alternative_dataset_name(SCHEMA):
-        table = client.make_qualified_table_name(TABLE)
-        _ = client.execute_sql(
-            f"create schema if not exists {client.fully_qualified_dataset_name()}"
-        )
-        _ = client.execute_sql(f"create table if not exists {table} ({declared})")
-        now = datetime.now(UTC)
-        with client.begin_transaction():
-            _ = client.execute_sql(
-                f"update {table} set complete_until = %s, recorded_at = %s "
-                "where source = %s and complete_until < %s",
-                until,
-                now,
-                source,
-                until,
-            )
-            _ = client.execute_sql(
-                f"insert into {table} (source, complete_until, recorded_at) "
-                f"select %s, %s, %s where not exists "
-                f"(select 1 from {table} where source = %s)",
-                source,
-                until,
-                now,
-                source,
-            )
+    view = client.make_qualified_table_name(TABLE)
+    for statement in (
+        f"create schema if not exists {client.fully_qualified_dataset_name()}",
+        f"create table if not exists {records} ({declared})",
+        (
+            f"create view if not exists {view} as select source, "
+            "max(complete_until) as complete_until, "
+            f"max(recorded_at) as recorded_at from {records} group by source"
+        ),
+    ):
+        _ = client.execute_sql(statement)

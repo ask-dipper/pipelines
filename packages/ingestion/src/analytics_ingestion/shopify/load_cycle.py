@@ -273,8 +273,6 @@ class CycleReport:
     rereads: int = 0
     open_rejects: int = 0
     oldest_open_reject: datetime | None = None
-    # The oldest version among open rejects: a change that has not loaded.
-    oldest_open_version: datetime | None = None
     # Every change before this instant is loaded; None when the run cannot say.
     complete_until: datetime | None = None
     extract_seconds: float = 0.0
@@ -387,16 +385,13 @@ def _complete_until(run: Run, report: CycleReport) -> datetime | None:
     have loaded (``kit.coverage``). A refresh continues from its cursor and a
     sweep reads everything, so both are complete to the window's end, less the
     lag Shopify may take to show a change, and never past the start of the
-    read. An open reject is a change that has not loaded, so the oldest one
-    holds the claim at its version. A bounded window says nothing about
-    changes outside it."""
+    read. Open rejects do not hold the claim back: the window was read whole,
+    and the ``open_rejects`` check reports a record that failed to parse. A
+    bounded window says nothing about changes outside it."""
     started, end = report.observed_started_at, report.window_end
     if run.mode == "bounded" or started is None or end is None:
         return None
-    until = min(end, started) - timedelta(seconds=LAG_SECONDS)
-    if report.oldest_open_version is not None:
-        until = min(until, report.oldest_open_version)
-    return until
+    return min(end, started) - timedelta(seconds=LAG_SECONDS)
 
 
 def publish_coverage(pipeline: Pipeline, source: str, *reports: CycleReport) -> None:
@@ -453,9 +448,6 @@ def _count_open_rejects(
     report.open_rejects = len(still_open)
     report.oldest_open_reject = min(
         (first for _, first in still_open.values()), default=None
-    )
-    report.oldest_open_version = min(
-        (version for version, _ in still_open.values()), default=None
     )
 
 

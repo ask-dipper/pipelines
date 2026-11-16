@@ -87,8 +87,8 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Every source except Impact Radius publishes how far its raw data is
   complete, one row per source in `pipelines.coverage`
   ([ADR 0041](docs/adrs/0041-publish-source-coverage-from-ingestion.md)).
-  It is proven on local DuckDB and on a DuckLake with a file catalog, not yet
-  on Snowflake.
+  It is proven on local DuckDB and on DuckLake with a file catalog and with
+  a Postgres catalog, not yet on Snowflake.
 - Phase 2 split the toolkit from its clients. Each client repository keeps a
   `client.yaml`, an `.env` file and its own dbt models, and pins a toolkit
   version. The sample client in `examples/sample-client` builds on the toolkit
