@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -32,6 +33,8 @@ from analytics_ingestion.shopify.settings import (
 
 SHOP = "gid://shopify/Shop/1"
 DOMAIN = "fixture.myshopify.com"
+# Search field to the order field it filters.
+KEYS = {"updated_at": "updatedAt", "created_at": "createdAt"}
 CONNECTIONS = (
     "refundLineItems",
     "orderAdjustments",
@@ -169,6 +172,9 @@ class FakeShop:
     version_overrides: dict[str, str] = field(default_factory=dict)
     # Replaces pageInfo on order pages.
     page_info: JsonObject | None = None
+    # Like Shopify near 25,000 nodes, a search serves at most this many orders
+    # and then reports its last page, without an error.
+    cap: int | None = None
     calls: list[str] = field(default_factory=list)
 
     def add(self, data: JsonObject, lines: list[JsonObject] | None = None) -> None:
@@ -298,7 +304,7 @@ class FakeShop:
                 for identity, data in self._matching(str(variables["search"]))
             ),
             key=lambda item: (item[0], item[1]),
-        )
+        )[: self.cap]
         remaining = [item for item in matching if (item[0], item[1]) > start]
         page = remaining[:PAGE_SIZE]
         nodes: list[JsonObject] = [
@@ -332,13 +338,19 @@ class FakeShop:
                 f"gid://shopify/Order/{term[3:]}" for term in search.split(" OR ")
             }
             return [(i, data) for i, data in self.orders.items() if i in wanted]
-        field_name = search.split(":", 1)[0]
-        key = "updatedAt" if field_name == "updated_at" else "createdAt"
-        start, end = search.split('"')[1], search.split('"')[3]
+        terms = [
+            (str(found.group(1)), str(found.group(2)), str(found.group(3)))
+            for found in re.finditer(r'(updated_at|created_at):(>=|<)"([^"]+)"', search)
+        ]
         return [
             (identity, data)
             for identity, data in self.orders.items()
-            if start <= str(data[key]) < end
+            if all(
+                (str(data[KEYS[name]]) >= value)
+                if operator == ">="
+                else (str(data[KEYS[name]]) < value)
+                for name, operator, value in terms
+            )
         ]
 
     def _refund_node(self, identity: str) -> JsonObject:

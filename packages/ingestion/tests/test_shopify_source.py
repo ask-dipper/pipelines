@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -16,7 +17,7 @@ from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.jsonvalue import JsonObject, objects
 from analytics_ingestion.shopify.load_cycle import Window, connect
 from analytics_ingestion.shopify.model import NESTED_TABLES
-from analytics_ingestion.shopify.queries import PAGE_SIZE
+from analytics_ingestion.shopify.queries import PAGE_SIZE, WindowField
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.source import (
     PIECE_ORDERS,
@@ -301,6 +302,42 @@ def test_reader_hands_on_each_page_before_reading_the_next() -> None:
     assert len(next(pages)) == PAGE_SIZE
     assert shop.calls.count("orders_page") == 1
     assert len(next(pages)) == 1
+
+
+def capped_reader(shop: FakeShop, cap: int) -> PageReader:
+    client = ShopifyClient(
+        "fixture.myshopify.com", "fixture", Budget(ExecutionLimits()), shop
+    )
+    return PageReader(client, SHOP, cap=cap)
+
+
+def read_ids(pages: Iterator[source.OrderPage]) -> list[str]:
+    return [order.order_id for page in pages for order, _ in page]
+
+
+@pytest.mark.parametrize("field", ["updated_at", "created_at"])
+def test_a_search_past_the_node_cap_continues_from_its_last_second(
+    field: WindowField,
+) -> None:
+    shop = FakeShop(cap=3)
+    for number in range(1, 8):
+        # Two orders share each second, so a capped read ends inside one.
+        shop.add(
+            order(number, updated=minute(1 + number // 2), created=minute(10 - number))
+        )
+
+    found = read_ids(capped_reader(shop, cap=3).read(field, START, END))
+
+    assert sorted(set(found)) == [f"gid://shopify/Order/{n}" for n in range(1, 8)]
+
+
+def test_a_cap_of_orders_in_one_second_fails_instead_of_truncating() -> None:
+    shop = FakeShop(cap=3)
+    for number in range(1, 5):
+        shop.add(order(number, updated=minute(1)))
+
+    with pytest.raises(SourceError, match="one updated_at second"):
+        _ = read_ids(capped_reader(shop, cap=3).read("updated_at", START, END))
 
 
 def test_reader_limits_fit_a_month_at_eight_readers() -> None:

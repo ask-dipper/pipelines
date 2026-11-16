@@ -21,7 +21,7 @@ It writes the environment's raw dataset.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -94,6 +94,7 @@ from analytics_ingestion.shopify.queries import (
     REFUNDS_PER_HYDRATION_REQUEST,
     WindowField,
     agreement_sales_query,
+    format_instant,
     order_child_page_query,
     order_lines_page_query,
     orders_page_query,
@@ -104,6 +105,7 @@ from analytics_ingestion.shopify.queries import (
 from analytics_ingestion.shopify.settings import (
     Settings,
 )
+from analytics_ingestion.shopify.windows import MAX_WINDOW_NODES
 
 EXTRACTION_REVISION = 4
 REJECTS_TABLE = "shopify_order_rejects"
@@ -204,19 +206,45 @@ class PageReader:
     """Reads one window slice page by page, recording evidence in ``observed``.
     Clients are not thread-safe; one per reader."""
 
-    def __init__(self, client: ShopifyClient, shop_id: str) -> None:
+    def __init__(
+        self, client: ShopifyClient, shop_id: str, cap: int = MAX_WINDOW_NODES
+    ) -> None:
         self.client = client
         self.shop_id = shop_id
+        self.cap = cap
         self.observed = Observed()
 
     def read(
         self, field: WindowField, start: datetime, end: datetime
     ) -> Iterator[OrderPage]:
+        """Orders with ``field`` in ``[start, end)``.
+
+        Shopify stops a search near 25,000 nodes, sometimes without an error,
+        and nothing bounds the orders of one piece (``balanced``). Orders come
+        sorted by ``updated_at``, so a search that reaches ``cap`` nodes goes
+        on as a new search from the second of its last node. The orders of
+        that second are read twice, and dlt keeps one row of each. If one
+        second holds a whole cap of orders the run fails."""
         key = "updatedAt" if field == "updated_at" else "createdAt"
-        return self._search(
-            search_window(field, start, end),
-            lambda node: start <= parse_instant(required_str(node, key), key) < end,
-        )
+        window = search_window(field, start, end)
+
+        def accept(node: JsonObject) -> bool:
+            return start <= parse_instant(required_str(node, key), key) < end
+
+        floor: datetime | None = None
+        while True:
+            search = window
+            if floor is not None:
+                search = f'{window} updated_at:>="{format_instant(floor)}"'
+            last = yield from self._search(search, accept, self.cap)
+            if last is None:
+                return
+            if floor is not None and last.replace(microsecond=0) <= floor:
+                raise SourceError(
+                    f"At least {self.cap} orders share one updated_at second; "
+                    "the window cannot be split"
+                )
+            floor = last.replace(microsecond=0)
 
     def read_ids(self, order_ids: Sequence[str]) -> Iterator[OrderPage]:
         """Current versions of these orders; a deleted order is simply absent."""
@@ -231,11 +259,14 @@ class PageReader:
         return self._search(search, lambda node: node.get("id") in wanted)
 
     def _search(
-        self, search: str, accept: Callable[[JsonObject], bool]
-    ) -> Iterator[OrderPage]:
+        self, search: str, accept: Callable[[JsonObject], bool], cap: int = 0
+    ) -> Generator[OrderPage, None, datetime | None]:
+        """Pages of one search. With a ``cap``, a search that reaches it
+        stops and returns the ``updatedAt`` of its last node."""
         result = self.observed
         cursors: set[str] = set()
         cursor: str | None = None
+        read = 0
         while True:
             observed_at = datetime.now(UTC)
             data = self.client.query(
@@ -246,15 +277,20 @@ class PageReader:
             page = as_object(data.get("orders"), "orders")
             result.pages += 1
             roots: list[JsonObject] = []
-            for node in objects(page.get("nodes"), "orders"):
+            nodes = objects(page.get("nodes"), "orders")
+            for node in nodes:
                 if accept(node):
                     roots.append(node)
                 else:
                     result.outside_window += 1
             yield self._complete(roots, observed_at)
+            read += len(nodes)
+            if cap and read >= cap:
+                last = required_str(nodes[-1], "updatedAt")
+                return parse_instant(last, "updatedAt")
             cursor = next_cursor(page, cursors, "orders")
             if cursor is None:
-                return
+                return None
 
     def _complete(
         self, roots: Sequence[JsonObject], observed_at: datetime
