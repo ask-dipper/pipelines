@@ -35,8 +35,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import dagster as dg
+from analytics_client_config import Refresh, Schedule
 
-from analytics_ingestion.client import ClientConfig, ConfigError, Refresh, Schedule
+from analytics_ingestion.client import ClientConfig, ConfigError
 from analytics_ingestion.kit.runtime import (
     SECRETS_ROOT_VARIABLE,
     readable,

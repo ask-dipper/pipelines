@@ -8,19 +8,13 @@ from analytics_client_config import (
     BigQueryTable,
     ConfigError,
     Ga4,
-    GoogleAds,
-    Klaviyo,
     LoopReturns,
-    MetaAds,
     Refresh,
     Schedule,
+    Scheduled,
     ShopifyCustomers,
-    ShopifyDiscounts,
-    ShopifyInventory,
     ShopifyOrders,
-    ShopifyProducts,
     SlackAlerts,
-    TikTokAds,
     load,
     parse,
 )
@@ -154,18 +148,16 @@ def test_full_file_parses_every_setting() -> None:
         collect_tax_id=True,
         approved_metafields=frozenset({("custom", "birthday")}),
     )
-    assert config.sources.shopify_products == ShopifyProducts(
-        Schedule(START, "0 * * * *")
-    )
-    assert config.sources.shopify_inventory == ShopifyInventory(Schedule(START, None))
-    assert config.sources.shopify_discounts == ShopifyDiscounts(Schedule(START, None))
-    assert config.sources.klaviyo == Klaviyo(Schedule(START, "0 3 * * *"))
+    assert config.sources.shopify_products == Scheduled(Schedule(START, "0 * * * *"))
+    assert config.sources.shopify_inventory == Scheduled(Schedule(START, None))
+    assert config.sources.shopify_discounts == Scheduled(Schedule(START, None))
+    assert config.sources.klaviyo == Scheduled(Schedule(START, "0 3 * * *"))
     assert config.sources.loop_returns == LoopReturns(
         "gid://shopify/Shop/123", datetime(2024, 6, 1, tzinfo=UTC), 0
     )
-    assert config.sources.tiktok_ads == TikTokAds(Schedule(START, "0 7 * * *"))
-    assert config.sources.google_ads == GoogleAds(Schedule(START, "0 7 * * *"))
-    assert config.sources.meta_ads == MetaAds(Schedule(START, None))
+    assert config.sources.tiktok_ads == Scheduled(Schedule(START, "0 7 * * *"))
+    assert config.sources.google_ads == Scheduled(Schedule(START, "0 7 * * *"))
+    assert config.sources.meta_ads == Scheduled(Schedule(START, None))
     assert config.sources.ga4 == Ga4(date(2024, 2, 1), Refresh("0 8 * * *"))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
@@ -186,10 +178,10 @@ def test_source_without_schedule_registers_none() -> None:
     config = parse(MINIMAL + "sources:\n  shopify_orders: {}\n")
     assert config.sources.shopify_orders == ShopifyOrders(None, 4, None)
     config = parse(MINIMAL + "sources:\n  tiktok_ads:\n  meta_ads:\n")
-    assert config.sources.tiktok_ads == TikTokAds(None)
-    assert config.sources.meta_ads == MetaAds(None)
+    assert config.sources.tiktok_ads == Scheduled(None)
+    assert config.sources.meta_ads == Scheduled(None)
     config = parse(MINIMAL + "sources:\n  google_ads:\n")
-    assert config.sources.google_ads == GoogleAds(None)
+    assert config.sources.google_ads == Scheduled(None)
     config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
     assert config.sources.ga4 == Ga4(date(2024, 1, 1), None)
     config = parse(

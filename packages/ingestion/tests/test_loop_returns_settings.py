@@ -7,8 +7,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from analytics_client_config import LoopReturns
 
-from analytics_ingestion.client import LoopReturns
 from analytics_ingestion.kit.runtime import Snowflake, Target
 from analytics_ingestion.loop_returns.dlt_load import pipeline
 from analytics_ingestion.loop_returns.errors import ConfigurationError

@@ -1091,9 +1091,10 @@ new source named `<source>` needs:
   A source with several run kinds, such as refresh and sweep, builds its own
   asset and job instead and gets its schedules from `kit.dagster.build_schedules`
   (see [Scheduling](#scheduling)) after checking its files with
-  `kit.dagster.require_files`, as Klaviyo and the Shopify sources do.
-- The source name in the client configuration's `SOURCE_NAMES`, in
-  `packages/client-config`.
+  `kit.dagster.require_files`, as the Shopify sources do.
+- A field named after the source in the client configuration's `Sources`, in
+  `packages/client-config`; `SOURCE_NAMES` and `Sources.enabled` follow from
+  its fields. A source whose only option is `schedule` uses `Scheduled`.
 - Offline fixture tests. CI never reads a live source.
 
 No deployment file changes. These conventions replace per-source settings:

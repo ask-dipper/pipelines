@@ -8,9 +8,9 @@ from typing import cast
 
 import dagster as dg
 import pytest
+from analytics_client_config import Schedule
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 
-from analytics_ingestion.client import Schedule
 from analytics_ingestion.kit.dagster import DAILY_CRON, manual_capture
 from analytics_ingestion.kit.runtime import DuckLake, read_settings, target
 from tests.client_files import client, listing
