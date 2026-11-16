@@ -169,7 +169,7 @@ class Capture:
     rows: tuple[dict[str, object], ...]
 
 
-def read_capture(
+def read_capture(  # noqa: C901, PLR0915  # existing complexity; split when next changed
     read: Read, spec: SheetSpec, *, clock: Clock = lambda: datetime.now(UTC)
 ) -> Capture:
     """Read tab metadata, bounded headers, then one exact approved-column batch.

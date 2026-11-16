@@ -133,7 +133,7 @@ def _restart_only_changes_bounds(
     }
 
 
-def _load_snapshot(
+def _load_snapshot(  # noqa: C901, PLR0915  # existing complexity; split when next changed
     settings: LoopSettings,
     *,
     transport: HttpGet,

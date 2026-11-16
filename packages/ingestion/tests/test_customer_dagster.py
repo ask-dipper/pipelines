@@ -207,7 +207,7 @@ def run_resource(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     seen: dict[str, object] = {}
 
     def load(
-        settings: object,
+        _settings: object,
         run: CustomersRun,
         *,
         collect_tax_id: bool,
@@ -216,7 +216,7 @@ def run_resource(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
         seen.update(tax_id=collect_tax_id, metafields=approved_metafields)
         return RunReport(run.run_id, run.kind)
 
-    def settings(env: object, source: str) -> None:
+    def settings(_env: object, _source: str) -> None:
         return None
 
     monkeypatch.setattr(customers_defs, "settings_from_env", settings)

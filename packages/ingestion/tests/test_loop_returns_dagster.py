@@ -54,8 +54,8 @@ class FakeLoop(LoopReturnsDltResource):
     def load(
         self,
         *,
-        progress: Progress | None = None,
-        day: str | None = None,
+        progress: Progress | None = None,  # noqa: ARG002  # matches the resource signature
+        day: str | None = None,  # noqa: ARG002  # matches the resource signature
         restart_candidate: bool = False,
     ) -> LoadReport:
         assert restart_candidate == self.expected_restart

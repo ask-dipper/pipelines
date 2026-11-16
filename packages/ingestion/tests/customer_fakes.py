@@ -192,7 +192,7 @@ class FakeCustomerShop:
     def _error(self, code: str) -> JsonObject:
         return {"errors": [{"message": "no", "extensions": {"code": code}}]}
 
-    def _route(self, query: str, variables: JsonObject) -> JsonObject:
+    def _route(self, query: str, variables: JsonObject) -> JsonObject:  # noqa: C901  # existing complexity; split when next changed
         if "currentAppInstallation" in query:
             return {"data": scopes_reply(self.scopes)}
         if "customers(first: 1)" in query:

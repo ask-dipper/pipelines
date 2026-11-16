@@ -51,13 +51,13 @@ def test_transport_is_bounded_and_does_not_leak_errors(
     calls: list[str] = []
     refreshes: list[bool] = []
 
-    def refresh(request: object) -> None:
+    def refresh(_request: object) -> None:
         refreshes.append(True)
         credentials.token = "refreshed-fixture-token"
 
     monkeypatch.setattr(credentials, "refresh", refresh)
 
-    def request(self: Session, method: str, url: str, **kwargs: object) -> Response:
+    def request(_self: Session, method: str, url: str, **kwargs: object) -> Response:
         calls.append(method)
         assert method == "GET"
         assert ":getByDataFilter" not in url
@@ -126,7 +126,7 @@ def test_stream_budget_stops_before_consuming_remaining_body(
             yield b"x" * 8_000_000
         pytest.fail("transport consumed an unbounded body")
 
-    def request(*args: object, **kwargs: object) -> Response:
+    def request(*_args: object, **_kwargs: object) -> Response:
         return response
 
     monkeypatch.setattr(Session, "request", request)
@@ -150,7 +150,7 @@ def test_http_query_escapes_title_and_repeats_only_selected_ranges(
     sheet.title = "Team's ! 東京 & Sheet"
     urls: list[str] = []
 
-    def request(self: Session, method: str, url: str, **kwargs: object) -> Response:
+    def request(_self: Session, method: str, url: str, **kwargs: object) -> Response:
         assert method == "GET"
         params = kwargs["params"]
         assert isinstance(params, str)
@@ -193,7 +193,7 @@ class Sheet:
         self.problem = ""
         self.title = "Products"
 
-    def __call__(self, body: dict[str, object]) -> object:
+    def __call__(self, body: dict[str, object]) -> object:  # noqa: C901, PLR0915  # existing complexity; split when next changed
         self.calls.append(body)
         if self.fail:
             raise ValueError("fixture interrupted read")

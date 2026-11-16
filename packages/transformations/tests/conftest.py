@@ -342,7 +342,7 @@ def _declared(item: pytest.Item) -> Declaration | None:
     return cast(Declaration, (selectors, files))
 
 
-def pytest_collection_finish(session: pytest.Session) -> None:
+def pytest_collection_finish() -> None:
     """Keep garbage collection from rescanning objects that live all session.
 
     Imports and the manifests that change selection parsed hold millions of
@@ -377,7 +377,7 @@ def pytest_collection_modifyitems(
 
 
 @pytest.hookimpl(wrapper=True)
-def pytest_runtest_protocol(item: pytest.Item) -> Generator[None, object, object]:
+def pytest_runtest_protocol() -> Generator[None, object, object]:
     # Module fixtures build during the first test's setup; count them there.
     _executed.clear()
     result = yield

@@ -161,7 +161,7 @@ def parse_contact(
     ]
 
 
-def parse_customer(
+def parse_customer(  # noqa: C901, PLR0915  # existing complexity; split when next changed
     shop_id: str,
     node: JsonObject,
     groups: frozenset[str],

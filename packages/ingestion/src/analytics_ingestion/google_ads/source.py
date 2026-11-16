@@ -440,7 +440,7 @@ def numeric(settings: Mapping[str, object], key: str) -> str:
     return found
 
 
-def load_google_ads(
+def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next changed
     env: Mapping[str, str],
     *,
     session: requests.Session | None = None,

@@ -149,7 +149,7 @@ class RoutingTests(unittest.TestCase):
         ]:
             self.assertFalse(is_doc(path), path)
 
-    def test_git_routing_and_documentation_failures(self) -> None:
+    def test_git_routing_and_documentation_failures(self) -> None:  # noqa: PLR0915  # existing complexity; split when next changed
         script = Path(__file__).with_name("ci_docs.py").resolve()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

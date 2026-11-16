@@ -120,12 +120,12 @@ class Transport(Protocol):
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(
         self,
-        req: urllib.request.Request,
-        fp: object,
-        code: int,
-        msg: str,
-        headers: object,
-        newurl: str,
+        req: urllib.request.Request,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        fp: object,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        code: int,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        msg: str,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        headers: object,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        newurl: str,  # noqa: ARG002  # overrides urllib's redirect_request signature
     ) -> None:
         return None
 

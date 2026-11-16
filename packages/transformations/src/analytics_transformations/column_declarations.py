@@ -172,7 +172,7 @@ def _temporal(
         _test(temporal["test"], {model_id}, nodes)
 
 
-def _column(
+def _column(  # noqa: C901  # existing complexity; split when next changed
     name: str,
     column: dict[str, object],
     model_id: str,

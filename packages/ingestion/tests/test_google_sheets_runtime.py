@@ -215,7 +215,7 @@ def test_duplicate_tables_are_refused(tmp_path: Path) -> None:
         _ = load_google_sheets(env, reader=fixture_reader(Sheet(["A"])))
 
 
-def test_first_tab_id_zero_is_valid(tmp_path: Path) -> None:
+def test_first_tab_id_zero_is_valid() -> None:
     from analytics_ingestion.google_sheets.spec import parse_sheet
 
     entry = SHEET | {"sheet_id": 0}

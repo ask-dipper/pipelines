@@ -472,7 +472,7 @@ class _Handler(BaseHTTPRequestHandler):
 def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     """A local Data API stand-in; retry waits are recorded, not slept."""
 
-    def record(_: Retry, response: object = None) -> None:
+    def record(_: Retry, _response: object = None) -> None:
         SLEEPS.append(1)
 
     monkeypatch.setattr(Retry, "sleep", record)

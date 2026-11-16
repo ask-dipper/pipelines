@@ -440,11 +440,11 @@ def test_customer_that_moves_during_child_reads_blocks_complete_coverage(
     from analytics_ingestion.shopify.jsonvalue import JsonObject
 
     def unavailable(
-        self: CustomerReader,
-        parent_id: str,
-        name: str,
-        root: JsonObject,
-        document: str,
+        _self: CustomerReader,
+        _parent_id: str,
+        _name: str,
+        _root: JsonObject,
+        _document: str,
     ) -> list[JsonObject] | None:
         return None
 

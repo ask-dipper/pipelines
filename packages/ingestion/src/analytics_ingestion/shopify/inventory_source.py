@@ -331,13 +331,12 @@ def load_inventory(
     for entity in ENTITIES:
         report = CycleReport(run.run_id, "sweep")
         result.entities[entity.listing.connection] = report
-        _load(destination, settings, connection, cycle, entity, report)
+        _load(destination, connection, cycle, entity, report)
     return result
 
 
 def _load(
     destination: Pipeline,
-    settings: Settings,
     connection: Connection,
     cycle: Run,
     entity: Entity,

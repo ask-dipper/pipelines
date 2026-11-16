@@ -56,12 +56,12 @@ class _RejectRedirect(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(
         self,
-        req: object,
-        fp: object,
-        code: int,
-        msg: str,
-        headers: object,
-        newurl: str,
+        req: object,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        fp: object,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        code: int,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        msg: str,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        headers: object,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        newurl: str,  # noqa: ARG002  # overrides urllib's redirect_request signature
     ) -> None:
         return None
 

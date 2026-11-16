@@ -155,7 +155,7 @@ def test_failed_lineage_keeps_both_previous_pages(
     (site / "index.html").write_text("previous docs")
     (site / "lineage" / "index.html").write_text("previous lineage")
 
-    def fail_lineage(command: list[str], **options: object) -> None:
+    def fail_lineage(command: list[str], **_options: object) -> None:
         if Path(command[0]).name == "colibri":
             raise subprocess.CalledProcessError(1, command)
         # The success test exercises real generation. Here only publication

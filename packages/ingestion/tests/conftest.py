@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 os.environ["RUNTIME__DLTHUB_TELEMETRY"] = "false"
 
 
-def pytest_collection_finish(session: pytest.Session) -> None:
+def pytest_collection_finish() -> None:
     # Like the transformations suite, keep long-lived imported objects out of
     # full collections while dlt allocates short-lived schemas and resources.
     _ = gc.collect()

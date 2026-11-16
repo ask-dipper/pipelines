@@ -482,7 +482,7 @@ def _cursor(run: Run) -> dlt.sources.incremental[datetime] | None:
     return None
 
 
-def _resource(
+def _resource(  # noqa: C901, PLR0915  # existing complexity; split when next changed
     run: Run,
     tables: RawTables,
     shop_id: str,
