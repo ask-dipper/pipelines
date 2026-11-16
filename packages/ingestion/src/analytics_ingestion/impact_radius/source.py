@@ -31,6 +31,10 @@ DATASET = "raw_impact_radius"
 # Impact limits one Actions date filter to 30 days; a short window keeps the
 # manual run small while merge-on-Id absorbs overlap between runs.
 WINDOW = timedelta(days=3)
+API = "https://api.impact.com/Advertisers/"
+API_VERSION = "14"
+# Impact's largest page.
+PAGE_SIZE = 20000
 FIELDS: dict[str, str] = {
     "Id": "Impact action identity; merge key.",
     "CampaignId": "Impact program (campaign) identity.",
@@ -88,13 +92,13 @@ def load_actions(
         "CampaignId": campaign,
         "ActionDateStart": start,
         "ActionDateEnd": end.isoformat(),
-        "PageSize": 20000,
+        "PageSize": PAGE_SIZE,
     }
     config: RESTAPIConfig = {
         "client": {
-            "base_url": f"https://api.impact.com/Advertisers/{quote(sid, safe='')}/",
+            "base_url": f"{API}{quote(sid, safe='')}/",
             "auth": HttpBasicAuth(sid, token),
-            "headers": {"Accept": "application/json", "IR-Version": "14"},
+            "headers": {"Accept": "application/json", "IR-Version": API_VERSION},
             "paginator": PageNumberPaginator(
                 base_page=1, page_param="Page", total_path="['@numpages']"
             ),
