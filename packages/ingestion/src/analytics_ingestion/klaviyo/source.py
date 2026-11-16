@@ -23,8 +23,9 @@ the evidence row, which the declarative source cannot do.
 
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Literal, cast
+from datetime import UTC, datetime
+from typing import cast
+from uuid import uuid4
 
 import dlt
 from dlt.common.data_types.typing import TDataType
@@ -54,8 +55,6 @@ CONTRACT: TSchemaContract = {
     "columns": "freeze",
     "data_type": "freeze",
 }
-
-Kind = Literal["sweep"]
 
 
 @dataclass(frozen=True)
@@ -250,11 +249,9 @@ ENTITIES: tuple[Entity, ...] = (
 )
 EVIDENCE_COLUMNS: tuple[TColumnSchema, ...] = (
     {"name": "run_id", "data_type": "text", "nullable": False,
-     "description": "Dagster run (or caller) that read the entity."},
+     "description": "Load run that read every record of the entity."},
     {"name": "entity", "data_type": "text", "nullable": False,
      "description": "Table the read loaded, such as metrics."},
-    {"name": "kind", "data_type": "text", "nullable": False,
-     "description": "sweep: every record of the entity was read."},
     {"name": "seen_at", "data_type": "timestamp", "nullable": False,
      "description": "Run start; the _seen_at of every row this read loaded."},
     {"name": "row_count", "data_type": "bigint", "nullable": False,
@@ -267,9 +264,14 @@ EVIDENCE_DESCRIPTION = (
 
 @dataclass(frozen=True)
 class KlaviyoRun:
+    """One sweep: its identity and start, the ``_seen_at`` of every row."""
+
     run_id: str
-    kind: Kind
     seen_at: datetime
+
+    @classmethod
+    def now(cls) -> "KlaviyoRun":
+        return cls(uuid4().hex, datetime.now(UTC).replace(microsecond=0))
 
 
 def api_key(settings: Mapping[str, object]) -> str:
@@ -339,7 +341,6 @@ def _read(
             {
                 "run_id": run.run_id,
                 "entity": entity.table,
-                "kind": run.kind,
                 "seen_at": run.seen_at,
                 "row_count": count,
             },
@@ -350,8 +351,10 @@ def _read(
     return read()
 
 
-def load(env: Mapping[str, str], run: KlaviyoRun) -> Metadata:
-    """Read every entity the run's kind covers; settings fail before any request."""
+def load(env: Mapping[str, str], run: KlaviyoRun | None = None) -> Metadata:
+    """Sweep every entity; settings fail before any request. Tests supply
+    ``run``; otherwise the sweep starts now with a new run ID."""
+    run = run or KlaviyoRun.now()
     destination = target(env, SOURCE)
     endpoints = _endpoints(api_key(read_settings(env, SOURCE)), run)
     writes = open_writes(destination.pipeline(PIPELINE, DATASET))
@@ -363,7 +366,7 @@ def load(env: Mapping[str, str], run: KlaviyoRun) -> Metadata:
         ]
     )
     return {
-        "kind": run.kind,
+        "run_id": run.run_id,
         "seen_at": run.seen_at.isoformat(),
         **{f"{table}_rows": count for table, count in counts.items()},
         "load_ids": list(info.loads_ids),

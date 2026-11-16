@@ -1300,7 +1300,7 @@ advertiser's tomorrow is accepted for accounts behind UTC. Check them in the
 first live load.
 
 ## Klaviyo
-`analytics_ingestion.klaviyo.source.load(env, run)` reads Klaviyo's REST API at
+`analytics_ingestion.klaviyo.source.load(env)` reads Klaviyo's REST API at
 revision `2026-10-15` with dlt's declarative REST API source and loads dataset
 `raw_klaviyo`. It loads to the client's warehouse remotely, like the other kit
 sources, and has no dbt models yet. This first slice reads the account and
@@ -1310,12 +1310,12 @@ the catalog follow in later issues (#19).
 | Module | Responsibility |
 | --- | --- |
 | `klaviyo/source.py` | Entity and column declarations, requests, rows and evidence |
-| `defs/klaviyo.py` | Asset `raw/klaviyo/klaviyo_raw`, job `klaviyo_load`, one sweep schedule (stopped by default) |
+| `defs/klaviyo.py` | Asset `raw/klaviyo/klaviyo_raw`, job `klaviyo_load` and schedule `klaviyo_refresh_schedule` (stopped by default), from `kit.dagster.manual_capture` |
 
 | Setting | Meaning |
 | --- | --- |
 | `sources.klaviyo` in `client.yaml` | Lists the source; without it nothing registers |
-| `schedule.start` | Required in a `schedule` block; a sweep reads everything, so it only turns the schedule on |
+| `schedule.start` | Required in a `schedule` block; no tick runs before it. A sweep reads everything, so it sets no window |
 | `schedule.refresh` | Sweep cron (default `0 3 * * *`), in the reporting time zone. When hourly event refreshes arrive (#24) it will set their cron instead |
 | `klaviyo.json` | `{"api_key": "pk_..."}`: a private API key with read-only scopes |
 
@@ -1333,8 +1333,8 @@ the catalog follow in later issues (#19).
   as `mapped_metrics.metric_id`.
 - **Deletions.** Every run is a sweep. Each row carries `_seen_at`, the start of
   the last run that read it. After an entity's last page, the same load package
-  appends one `klaviyo_batch_evidence` row with that `seen_at` and the row
-  count. A sweep counts only when the evidence row's `_dlt_load_id` is in
+  appends one `klaviyo_batch_evidence` row with the run's ID, that `seen_at`
+  and the row count. A sweep counts only when the evidence row's `_dlt_load_id` is in
   `_dlt_loads` with status 0. A row whose `_seen_at` is older than its entity's
   latest counted sweep is a record Klaviyo no longer returns; the row stays.
 - **Recovery.** A failed read loads nothing. A failed load keeps its package,
@@ -1350,8 +1350,8 @@ the catalog follow in later issues (#19).
 
 Local runs load `<state root>/klaviyo/local/klaviyo.duckdb`. The job carries
 `analytics/exclusive-resource=klaviyo`, so one Klaviyo run runs at a time, and
-run monitoring stops it after an hour. Launch it by hand with no config; a
-scheduled run's `start` and `end` are ignored.
+run monitoring stops it after an hour. A schedule tick skips while a run is
+queued, running or canceling. Launch it by hand with no config.
 
 ## GoodDay inventory
 `analytics_ingestion.goodday` reads the vendor's BigQuery `inventory_by_item`

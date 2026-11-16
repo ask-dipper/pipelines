@@ -20,7 +20,7 @@ from tests.klaviyo_fakes import (
     rows,
 )
 
-SWEEP = KlaviyoRun("run-1", "sweep", SEEN)
+SWEEP = KlaviyoRun("run-1", SEEN)
 
 
 def test_a_sweep_reads_every_page_of_every_entity(
@@ -87,7 +87,7 @@ def test_evidence_appends_per_entity_and_rows_merge_on_id(
     _ = FakeKlaviyo({"metrics": [[metric("M1"), metric("M2")]]}).install(monkeypatch)
     _ = load(env, SWEEP)
     _ = FakeKlaviyo({"metrics": [[metric("M2", "Clicked Email")]]}).install(monkeypatch)
-    _ = load(env, KlaviyoRun("run-2", "sweep", SEEN + timedelta(days=1)))
+    _ = load(env, KlaviyoRun("run-2", SEEN + timedelta(days=1)))
 
     assert rows(
         tmp_path,
@@ -96,9 +96,9 @@ def test_evidence_appends_per_entity_and_rows_merge_on_id(
     ) == [("M1", "Opened Email", False), ("M2", "Clicked Email", True)]
     assert rows(
         tmp_path,
-        "select run_id, kind, row_count from raw_klaviyo.klaviyo_batch_evidence "
+        "select run_id, row_count from raw_klaviyo.klaviyo_batch_evidence "
         "where entity = 'metrics' order by run_id",
-    ) == [("run-1", "sweep", 2), ("run-2", "sweep", 1)]
+    ) == [("run-1", 2), ("run-2", 1)]
     assert rows(
         tmp_path,
         "select count(*) from raw_klaviyo.klaviyo_batch_evidence",
@@ -148,7 +148,7 @@ def test_a_failed_page_loads_nothing(
         monkeypatch
     )
     with pytest.raises(PipelineStepFailed):
-        _ = load(env, KlaviyoRun("run-2", "sweep", SEEN + timedelta(days=1)))
+        _ = load(env, KlaviyoRun("run-2", SEEN + timedelta(days=1)))
     assert rows(tmp_path, "select id from raw_klaviyo.metrics") == [("M1",)]
     assert rows(
         tmp_path,
