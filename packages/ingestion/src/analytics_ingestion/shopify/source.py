@@ -121,8 +121,6 @@ ExtractionKind = Literal["refresh", "lookback", "reextract"]
 # most ``max(total / (2 * workers), PIECE_ORDERS)`` orders, so readers finish
 # together; a smaller one keeps one even time slice per reader.
 PIECE_ORDERS = 2_000
-# High enough that a window's ordersCount stays exact.
-COUNT_LIMIT = 10_000_000
 type Counter = Callable[[datetime, datetime], tuple[int, bool]]
 # A reject closes once a version at least as new loads, or once count
 # reconciliation marks the order unavailable after the reject.
@@ -472,9 +470,7 @@ class OrdersReader:
         counter = self.connection.client()
 
         def count(low: datetime, high: datetime) -> tuple[int, bool]:
-            return count_orders(
-                counter, search_window(window.field, low, high), COUNT_LIMIT
-            )
+            return count_orders(counter, search_window(window.field, low, high))
 
         parts = balanced(count, start, window.end, self.workers)
         pending: SimpleQueue[tuple[datetime, datetime]] = SimpleQueue()
@@ -555,10 +551,6 @@ class RunReport(CycleReport):
 
     workers: int = 0
 
-    @property
-    def orders(self) -> int:
-        return self.records
-
     def extra_metadata(self) -> Mapping[str, MetaValue]:
         return {"workers": self.workers}
 
@@ -619,7 +611,7 @@ def evidence_resource(run: OrdersRun, shop_id: str, report: RunReport) -> DltRes
         "observed_started_at": report.observed_started_at,
         "observed_finished_at": report.observed_finished_at,
         "completed_at": datetime.now(UTC),
-        "orders_observed": report.orders,
+        "orders_observed": report.records,
         "orders_applied": None,
         "exceptions": report.rejects,
         "anomalies": None,

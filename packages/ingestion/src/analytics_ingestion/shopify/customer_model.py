@@ -65,8 +65,6 @@ FIELD_GROUPS = (
     "external_identities",
 )
 EXCLUDED_GROUPS = frozenset({"external_identities"})
-ACCESS_STATUSES = ("available", "access_denied", "unsupported", "excluded")
-EXTRACTION_KINDS = ("refresh", "lookback", "reextract", "sweep")
 
 
 def _group(description: str, group: str) -> str:

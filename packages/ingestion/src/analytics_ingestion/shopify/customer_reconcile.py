@@ -65,9 +65,9 @@ from analytics_ingestion.shopify.pipeline import (
     column_hints,
     select_rows,
 )
+from analytics_ingestion.shopify.reconcile import MAX_CANDIDATES
 from analytics_ingestion.shopify.settings import Settings
 
-MAX_CANDIDATES = 500
 _TABLES = {"evidence": EVIDENCE_TABLE, "customers": ROOT_TABLE, "status": STATUS_TABLE}
 ABSENT = "unavailable in two direct reads after a complete sweep"
 KEPT = "deletion candidate returned by a direct read"

@@ -8,6 +8,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from analytics_ingestion.shopify import reconcile as reconcile_module
 from analytics_ingestion.shopify.errors import ConfigurationError, SourceError
 from analytics_ingestion.shopify.reconcile import ReconcileReport, reconcile
 from analytics_ingestion.shopify.source import build_pipeline
@@ -42,14 +43,8 @@ def seeded_shop(tmp_path: Path, loaded_snapshot: Path) -> FakeShop:
     return order_shop()
 
 
-def check(root: Path, shop: FakeShop, limit: int = 500) -> ReconcileReport:
-    return reconcile(
-        isolated(root),
-        "reconcile-1",
-        shop,
-        sleeper=lambda _: None,
-        max_candidates=limit,
-    )
+def check(root: Path, shop: FakeShop) -> ReconcileReport:
+    return reconcile(isolated(root), "reconcile-1", shop, sleeper=lambda _: None)
 
 
 def statuses(root: Path) -> list[tuple[object, ...]]:
@@ -127,15 +122,17 @@ def test_a_month_with_no_raw_orders_costs_no_reads(
 
 
 def test_too_many_candidates_marks_nothing(
-    tmp_path: Path, seeded_shop: FakeShop
+    tmp_path: Path, seeded_shop: FakeShop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     shop = seeded_shop
     shop.orders.clear()
+    monkeypatch.setattr(reconcile_module, "MAX_CANDIDATES", 2)
 
     with pytest.raises(SourceError, match="candidates"):
-        check(tmp_path, shop, limit=2)
+        check(tmp_path, shop)
 
-    assert check(tmp_path, shop, limit=3).confirmed == 3
+    monkeypatch.setattr(reconcile_module, "MAX_CANDIDATES", 3)
+    assert check(tmp_path, shop).confirmed == 3
 
 
 def test_reconcile_needs_a_complete_refresh(tmp_path: Path) -> None:

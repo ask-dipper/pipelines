@@ -54,7 +54,6 @@ from analytics_ingestion.shopify.source import build_pipeline
 
 # More absences than this suggests lost access, not deletions; nothing is marked.
 MAX_CANDIDATES = 500
-COUNT_LIMIT = 10_000_000
 _TABLES = {
     "batches": BATCH_EVIDENCE_TABLE,
     "orders": ROOT_TABLE,
@@ -100,7 +99,6 @@ def reconcile(
     transport: Transport | None = None,
     limits: ExecutionLimits | None = None,
     sleeper: Callable[[float], None] = time.sleep,
-    max_candidates: int = MAX_CANDIDATES,
 ) -> ReconcileReport:
     connection = connect(
         settings,
@@ -144,7 +142,7 @@ def reconcile(
         [(raw,)] = _sql(pipeline, f"select count(*) {between}", shop_id, start, stop)
         removed = sum(1 for made in gone.values() if made and start <= made < stop)
         search = search_window("created_at", start, stop)
-        source, exact = count_orders(client, search, COUNT_LIMIT)
+        source, exact = count_orders(client, search)
         if not exact:
             raise SourceError("ordersCount was not exact for a creation month")
         if source == int(str(raw)) - removed:
@@ -162,7 +160,7 @@ def reconcile(
         candidates.update(
             {key: loaded[key] for key in loaded.keys() - found - gone.keys()}
         )
-    if len(candidates) > max_candidates:
+    if len(candidates) > MAX_CANDIDATES:
         raise SourceError(
             f"{len(candidates)} deletion candidates; access loss suspected, none marked"
         )

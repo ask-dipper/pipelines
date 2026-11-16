@@ -9,13 +9,11 @@ from typing import cast
 import pytest
 
 from analytics_ingestion.shopify.client import ShopifyClient
-from analytics_ingestion.shopify.customer_source import (
-    MAX_WINDOW_CUSTOMERS,
-    CustomerReader,
-)
+from analytics_ingestion.shopify.customer_source import CustomerReader
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.jsonvalue import JsonObject
 from analytics_ingestion.shopify.load_cycle import Window
+from analytics_ingestion.shopify.windows import MAX_WINDOW_NODES
 from tests.customer_fakes import customer
 from tests.shopify_fakes import SHOP
 
@@ -78,7 +76,7 @@ def read_all(
         cast(ShopifyClient, shop),
         SHOP,
         frozenset({"names"}),
-        window_cap=MAX_WINDOW_CUSTOMERS if cap is None else cap,
+        window_cap=MAX_WINDOW_NODES if cap is None else cap,
     )
     ids: list[str] = []
     for page in reader.read(Window("updated_at", start, END)):
@@ -88,7 +86,7 @@ def read_all(
 
 
 def test_sweep_reads_more_customers_than_one_connection_serves() -> None:
-    total = MAX_WINDOW_CUSTOMERS + 3_000
+    total = MAX_WINDOW_NODES + 3_000
     shop = CappedShop([BASE + timedelta(seconds=n // 2) for n in range(total)])
 
     ids = read_all(shop, None)
@@ -99,7 +97,7 @@ def test_sweep_reads_more_customers_than_one_connection_serves() -> None:
 
 
 def test_incremental_window_reads_past_the_cap_in_updated_order() -> None:
-    total = MAX_WINDOW_CUSTOMERS + 10
+    total = MAX_WINDOW_NODES + 10
     shop = CappedShop([BASE + timedelta(seconds=n) for n in range(total)])
 
     ids = read_all(shop, BASE + timedelta(seconds=5))

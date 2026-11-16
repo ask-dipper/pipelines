@@ -95,7 +95,7 @@ def test_loads_the_environment_dataset(tmp_path: Path) -> None:
         transport=shop,
         sleeper=lambda _: None,
     )
-    assert report.orders == 1
+    assert report.records == 1
     metadata: JsonObject = dict(report.metadata())
     assert metadata["orders"] == 1
     assert metadata["requests"] == 2  # identity + one page
@@ -128,7 +128,7 @@ def test_pages_and_follow_ups_load_complete_orders_with_exact_money(
 
     report = run(tmp_path, shop)
 
-    assert report.orders == PAGE_SIZE + 6
+    assert report.records == PAGE_SIZE + 6
     assert report.pages == 2
     assert "lines_page" in shop.calls
     assert "order_page:shippingLines" in shop.calls
@@ -189,7 +189,7 @@ def test_contract_failure_is_rejected_while_the_rest_loads(tmp_path: Path) -> No
     bad["totalPriceSet"] = money("not-a-number")
     shop.add(bad)
     report = run(tmp_path, shop)
-    assert (report.orders, report.rejects) == (1, 1)
+    assert (report.records, report.rejects) == (1, 1)
     assert rows(
         tmp_path,
         f"select order_id, run_id, error like 'contract:%' from {{s}}.{REJECTS_TABLE}",
@@ -266,7 +266,7 @@ def test_order_updated_during_paging_keeps_the_newer_observation(
 
     shop.on_orders_page = touch
     report = run(tmp_path, shop, kind="reextract")
-    assert report.orders == PAGE_SIZE + 1
+    assert report.records == PAGE_SIZE + 1
     assert rows(
         tmp_path, "select name from {s}.orders where order_id = 'gid://shopify/Order/1'"
     ) == [("#1-edited",)]
@@ -342,7 +342,7 @@ def test_concurrent_slices_load_the_same_rows(tmp_path: Path) -> None:
         return fake
 
     report = run(tmp_path, shop(), workers=4)
-    assert report.orders == 39
+    assert report.records == 39
     assert rows(
         tmp_path, "select order_id, updated_at from {s}.orders order by 1"
     ) == sorted(
@@ -440,7 +440,7 @@ def test_package_left_by_a_crash_is_loaded_before_the_run(tmp_path: Path) -> Non
 
     report = run(tmp_path, shop, kind="refresh", end=at("2026-10-01T02:00:00Z"))
 
-    assert report.orders == 2
+    assert report.records == 2
     assert rows(tmp_path, "select count(*) from {s}.pending_probe") == [(1,)]
     assert rows(tmp_path, "select max(window_end) from {s}.ingestion_batches") == [
         (at("2026-10-01T02:00:00Z"),)
@@ -479,7 +479,7 @@ def test_refresh_rereads_open_rejects_by_id(tmp_path: Path) -> None:
 
     report = run(tmp_path, shop, kind="refresh", start=LATER)
 
-    assert (report.orders, report.rereads, report.open_rejects) == (0, 1, 0)
+    assert (report.records, report.rereads, report.open_rejects) == (0, 1, 0)
     assert report.oldest_open_reject is None
     assert rows(tmp_path, "select order_id from {s}.orders") == [
         ("gid://shopify/Order/2",)

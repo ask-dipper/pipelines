@@ -148,7 +148,6 @@ SHIPMENTS = Listing(
     50,
     {"lineItems": Nested(SHIPMENT_LINE_FIELDS, 50, 250)},
 )
-LISTINGS = (LOCATIONS, ITEMS, LEVELS, TRANSFERS, SHIPMENTS)
 # The locations whose levels a run reads, active or not.
 LOCATION_IDS = (
     "query($after: String) { locations(first: 250, after: $after, "
@@ -158,7 +157,14 @@ LOCATION_IDS = (
 
 def query_version() -> str:
     material = "|".join(
-        [API_VERSION, LOCATION_IDS, *(listing.page_query for listing in LISTINGS)]
+        [
+            API_VERSION,
+            LOCATION_IDS,
+            *(
+                listing.page_query
+                for listing in (LOCATIONS, ITEMS, LEVELS, TRANSFERS, SHIPMENTS)
+            ),
+        ]
     )
     return hashlib.sha256(material.encode()).hexdigest()[:12]
 

@@ -113,7 +113,6 @@ from analytics_ingestion.shopify.windows import MAX_WINDOW_NODES, WindowRoots, f
 
 EXTRACTION_REVISION = 1
 REQUIRED_SCOPES = frozenset({"read_customers"})
-MAX_WINDOW_CUSTOMERS = MAX_WINDOW_NODES
 READER_LIMITS = ExecutionLimits(
     max_requests=200_000, max_source_bytes=2 * 1024**3, max_active_seconds=4 * 3600
 )
@@ -198,7 +197,7 @@ class CustomerReader:
         client: ShopifyClient,
         shop_id: str,
         groups: frozenset[str],
-        window_cap: int = MAX_WINDOW_CUSTOMERS,
+        window_cap: int = MAX_WINDOW_NODES,
         approved_metafields: ApprovedMetafields = frozenset(),
         inventory: Inventory | None = None,
     ) -> None:
@@ -349,10 +348,6 @@ class RunReport(CycleReport):
     access: dict[str, str] = field(default_factory=dict)
     inventory: Inventory = field(default_factory=dict)
 
-    @property
-    def customers(self) -> int:
-        return self.records
-
     def extra_metadata(self) -> Mapping[str, MetaValue]:
         denied = sorted(g for g, s in self.access.items() if s == "access_denied")
         unsupported = sorted(g for g, s in self.access.items() if s == "unsupported")
@@ -447,7 +442,7 @@ def evidence_resource(
         "observed_started_at": report.observed_started_at,
         "observed_finished_at": report.observed_finished_at,
         "completed_at": datetime.now(UTC),
-        "customers_observed": report.customers,
+        "customers_observed": report.records,
         # Suppressed duplicate reject events still leave unresolved profiles.
         "rejects": max(report.rejects, report.open_rejects),
         "pages": report.pages,
