@@ -137,6 +137,8 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | Source | Database | File under `DBT_RAW_ROOT` |
 | --- | --- | --- |
 | `shopify_orders` | `raw_shopify_orders` | `shopify_orders/local/shopify_orders.duckdb` |
+| `shopify_customers` | `raw_shopify_customers` | `shopify_customers/local/shopify_customers.duckdb` |
+| `loop_returns` | `raw_loop_returns` | `loop_returns/local/loop_returns.duckdb` |
 | `bigquery.goodday` | `raw_goodday` | `goodday/local/goodday.duckdb` |
 
 File names differ from the raw schema names on purpose: a DuckDB file's
@@ -150,12 +152,12 @@ Commands without hooks, such as `dbt show`, do not attach the files. Staging
 views in `warehouse.duckdb` name the attached databases, so read them through
 dbt or attach the same files.
 
-The Shopify orders loader lowercases its schema on DuckDB and DuckLake, so the
-source does too on those targets. The loader creates every declared order child
-table, empty if no loaded order has rows for it, so a short live window without
-refund duties still has the table.
+The loaders lowercase their schemas on DuckDB and DuckLake, so the sources do
+too on those targets. The Shopify orders loader creates every declared order
+child table, empty if no loaded order has rows for it, so a short live window
+without refund duties still has the table.
 Without `DBT_RAW_ROOT`, and on Snowflake targets, sources read the target
-database. The Shopify customers and Loop Returns sources name no raw file yet.
+database.
 
 See [dbt transformations](../../docs/adrs/0013-transform-data-with-dbt-core.md)
 and [local/shared scope](../../docs/adrs/0028-develop-locally-before-shared-snowflake-release.md).

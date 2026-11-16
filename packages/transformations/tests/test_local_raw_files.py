@@ -221,3 +221,60 @@ def test_local_target_names_attached_files_only_when_configured(
     assert {name.split(".")[0] for name in plain.values()} == {'"warehouse"'}
     assert database(attached, "shopify_orders") == {'"raw_shopify_orders"'}
     assert database(attached, "goodday") == {'"raw_goodday"'}
+
+
+def test_every_source_reads_its_loader_file_and_lowercase_schema(
+    tmp_path: Path,
+) -> None:
+    """Each loader writes <source>/local/<source>.duckdb under the ingestion
+    state root and lowercases its dataset name on DuckDB."""
+    target = tmp_path / "target"
+    env = _local(tmp_path, tmp_path) | {
+        "ANALYTICS_CLIENT_CONFIG": str(ALL_SOURCES),
+        "SHOPIFY_ORDERS_DATASET": "ORDERS_RAW",
+        "SHOPIFY_CUSTOMERS_DATASET": "CUSTOMERS_RAW",
+        "LOOP_RETURNS_DATASET": "LOOP_RAW",
+        "GOODDAY_DATASET": "GOODDAY_RAW",
+    }
+    result = _dbt("parse", "--target-path", str(target), env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    manifest = cast(
+        dict[str, dict[str, dict[str, object]]],
+        json.loads((target / "manifest.json").read_text()),
+    )
+    sources = {
+        (
+            cast(str, node["source_name"]),
+            cast(str, node["database"]),
+            cast(str, node["schema"]),
+            cast(dict[str, str], node["meta"])["raw_file"],
+        )
+        for node in manifest["sources"].values()
+    }
+
+    assert sources == {
+        (
+            "shopify_orders",
+            "raw_shopify_orders",
+            "orders_raw",
+            "shopify_orders/local/shopify_orders.duckdb",
+        ),
+        (
+            "shopify_customers",
+            "raw_shopify_customers",
+            "customers_raw",
+            "shopify_customers/local/shopify_customers.duckdb",
+        ),
+        (
+            "loop_return_headers",
+            "raw_loop_returns",
+            "loop_raw",
+            "loop_returns/local/loop_returns.duckdb",
+        ),
+        (
+            "goodday",
+            "raw_goodday",
+            "goodday_raw",
+            "goodday/local/goodday.duckdb",
+        ),
+    }
