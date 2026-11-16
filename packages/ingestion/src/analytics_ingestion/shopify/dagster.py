@@ -24,7 +24,12 @@ from typing import Protocol, TypeGuard
 import dagster as dg
 from analytics_client_config import ClientConfig, Schedule, Sources
 
-from analytics_ingestion.kit.dagster import ScheduleSpec, bound, build_schedules
+from analytics_ingestion.kit.dagster import (
+    ScheduleSpec,
+    bound,
+    build_schedules,
+    job_tags,
+)
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.load_cycle import CycleReport, MetaValue
 
@@ -49,15 +54,6 @@ def reject_check(
             "oldest_hours": round((now - oldest).total_seconds() / 3600, 1),
         },
     )
-
-
-def exclusive_tags(source: str) -> dict[str, str]:
-    """Tags of every job that writes ``source``: one writer at a time, and a
-    failed write is not retried automatically."""
-    return {
-        "analytics/exclusive-resource": source.replace("_", "-"),
-        "dagster/retry_on_asset_or_op_failure": "false",
-    }
 
 
 def fail_closed[T](load: Callable[[], T]) -> T:
@@ -162,7 +158,8 @@ class LoadSpec[KindT: str, RunT, ReportT: Reported]:
 
     @property
     def tags(self) -> dict[str, str]:
-        return exclusive_tags(self.source)
+        """One writer of the source at a time, without automatic retries."""
+        return job_tags(self.source.replace("_", "-"), None)
 
     def loads_with(self, resource: object) -> TypeGuard[Loader[RunT, ReportT]]:
         return isinstance(resource, self.resource)

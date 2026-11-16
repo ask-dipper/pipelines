@@ -8,15 +8,13 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import cast
 
+from analytics_ingestion.kit.schema import DECIMAL_PRECISION, DECIMAL_SCALE
 from analytics_ingestion.shopify.errors import ContractError, SourceError
 
 JsonObject = dict[str, object]
 
 _DECIMAL = re.compile(r"-?\d+(\.\d+)?")
 _GID = re.compile(r"gid://shopify/([A-Za-z]+)/(\d+)")
-# Raw decimal columns are NUMBER/DECIMAL(38, 9) on every destination.
-DECIMAL_PRECISION = 38
-DECIMAL_SCALE = 9
 
 
 def load_json(raw: str | bytes, what: str) -> object:

@@ -12,13 +12,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
+from analytics_ingestion.kit.schema import DECIMAL_SCALE
 from analytics_ingestion.shopify.customer_model import (
     ApprovedMetafields,
     metafield_is_collected,
 )
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
-    DECIMAL_SCALE,
     JsonObject,
     as_list,
     as_object,
