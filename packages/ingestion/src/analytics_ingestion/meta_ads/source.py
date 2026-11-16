@@ -6,14 +6,16 @@ ones; each table merges on ``id``. Daily ad-level insights merge on
 (``ad_id``, ``date_start``); conversions, their values and their costs land in
 child tables, one row per action type, with one column per attribution window.
 
-Insights window: the first run starts at ``history_start``, the date of
-client.yaml's ``schedule.start``, or 28 days back without a schedule. Each
-later run starts the day after the last loaded day, or 28 days back from the
-account's today if that is earlier, because Meta revises conversions after the
-fact. A run reads at most 90 days, so a long history loads over several runs.
-The last loaded day lives in dlt state and advances only with a committed load,
-so a failed run never skips days. Dates are in the ad account's time zone and
-money is in the ad account's currency. Nothing is deleted.
+Insights window (``kit.window``): days are in the ad account's time zone,
+which Meta reports, so "today" and the day of client.yaml's ``schedule.start``
+are read in that zone. The first run starts at the schedule start, or
+``REREAD_DAYS`` days back without a schedule. Because Meta revises conversions
+after the fact, each later run rereads the ``REREAD_DAYS`` days before the
+last covered day. No run starts before the schedule start or Meta's
+``RETENTION``, and a run reads at most ``MAX_DAYS`` days, so a long history
+loads over several runs. The last covered day lives in dlt state and advances
+only with a committed load, so a failed run never skips days. Money is in the
+ad account's currency. Nothing is deleted.
 
 Meta reports throttling as HTTP 400, which dlt does not retry. A throttled run
 fails with Meta's message, and the next run resumes from the last loaded day.
@@ -25,7 +27,6 @@ import re
 from collections.abc import Iterator, Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import cast
-from zoneinfo import ZoneInfo
 
 import dlt
 import requests
@@ -40,14 +41,15 @@ from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import read_settings, target, text
+from analytics_ingestion.kit.window import COVERED, local_day, reread_window
 from analytics_ingestion.kit.writes import open_writes
 
 SOURCE = "meta_ads"
 DATASET = "raw_meta_ads"
 API = "https://graph.facebook.com/v27.0/"
 PAGE_SIZE = 500
-REREAD = timedelta(days=28)
-MAX_WINDOW = timedelta(days=90)
+REREAD_DAYS = 28
+MAX_DAYS = 90
 # Meta keeps about 37 months of insights and rejects older start dates.
 RETENTION = timedelta(days=1080)
 # Meta stopped returning the 7d_view and 28d_view windows on 2026-01-12.
@@ -318,17 +320,6 @@ def checked(session: requests.Session) -> requests.Session:
     return session
 
 
-def insights_window(
-    history_start: date, today: date, loaded_through: date | None
-) -> tuple[date, date]:
-    """The days one run reads, inclusive."""
-    since = history_start
-    if loaded_through is not None:
-        since = max(since, min(loaded_through + timedelta(days=1), today - REREAD))
-    since = max(since, today - RETENTION)
-    return since, min(today, since + MAX_WINDOW - timedelta(days=1))
-
-
 def action_rows(entries: object) -> list[Row]:
     if not isinstance(entries, list):
         return []
@@ -362,12 +353,19 @@ def stored_day(state: Mapping[str, object], key: str) -> date | None:
 
 @dlt.source(name=SOURCE, max_table_nesting=1)
 def meta_ads(
-    client: RESTClient, account: Row, history_start: date, today: date
+    client: RESTClient, account: Row, first: date | None, today: date
 ) -> list[DltResource]:
     account_path = str(account["id"])
     state: dict[str, object] = dlt.current.source_state()
-    since, until = insights_window(
-        history_start, today, stored_day(state, "loaded_through")
+    if first is not None:
+        # Meta rejects start dates older than its retention.
+        first = max(first, today - RETENTION)
+    window = reread_window(
+        first,
+        stored_day(state, COVERED),
+        today,
+        lookback=REREAD_DAYS,
+        max_days=MAX_DAYS,
     )
 
     def pages(path: str, params: Row) -> Iterator[list[object]]:
@@ -417,8 +415,9 @@ def meta_ads(
         )
 
     def insights() -> Iterator[list[Row]]:
-        if since > until:
+        if window is None:
             return  # The schedule starts in the future.
+        since, until = window
         params: Row = {
             "level": "ad",
             "time_increment": 1,
@@ -445,7 +444,7 @@ def meta_ads(
             yield [insight_row(row) for row in page]
         # Committed with this run's load package, never before it.
         written: dict[str, object] = dlt.current.source_state()
-        written["loaded_through"] = until.isoformat()
+        written[COVERED] = until.isoformat()
         written["window_start"] = since.isoformat()
 
     resources.append(
@@ -482,7 +481,7 @@ def pipeline_name(environment: str, account: str, identity: tuple[str, str]) -> 
 def load_meta_ads(
     env: Mapping[str, str],
     *,
-    history_start: date | None,
+    schedule_start: datetime | None,
     session: requests.Session | None = None,
     now: datetime | None = None,
 ) -> Metadata:
@@ -514,12 +513,12 @@ def load_meta_ads(
     zone = account.get("timezone_name")
     if account.get("id") != account_id or not isinstance(zone, str):
         raise MetaApiError(f"Meta returned no id and timezone_name for {account_id}")
-    today = (now or datetime.now(UTC)).astimezone(ZoneInfo(zone)).date()
-    first = today - REREAD if history_start is None else history_start
+    today = local_day(now or datetime.now(UTC), zone)
+    first = None if schedule_start is None else local_day(schedule_start, zone)
     source = meta_ads(client, account, first, today)
     info = writes.run(source)
     since = stored_day(source.state, "window_start")
-    until = stored_day(source.state, "loaded_through")
+    until = stored_day(source.state, COVERED)
     window: Metadata = (
         {}
         if since is None or until is None

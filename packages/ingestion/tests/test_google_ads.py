@@ -24,7 +24,7 @@ from analytics_ingestion.google_ads.source import (
     GoogleAdsError,
     load_google_ads,
 )
-from tests.client_files import client, listing
+from tests.client_files import client, listing, write_client
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
 CUSTOMER = "1234567890"
@@ -751,3 +751,19 @@ def test_every_raw_table_and_column_is_described(
         for name, column in table.get("columns", {}).items():
             if not name.startswith("_dlt_"):
                 assert str(column.get("description", "")).strip(), name
+
+
+def test_today_is_the_reporting_time_zone_day(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = environment(monkeypatch, tmp_path)
+    _ = write_client(
+        monkeypatch, tmp_path, "sources:\n  google_ads:\n", zone="America/Los_Angeles"
+    )
+    # 03:00 UTC on 21 November is still 20 November in Los Angeles.
+    late = datetime(2026, 11, 21, 3, 0, tzinfo=UTC)
+    report = load_google_ads(env, session=GoogleAds(), credentials=token(), now=late)
+    assert (report["campaign_daily_from"], report["campaign_daily_through"]) == (
+        "2026-10-21",
+        "2026-11-20",
+    )

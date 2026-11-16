@@ -1111,6 +1111,26 @@ readable. It makes no network calls. A listed source with a missing file stops
 the code location from loading. Only the local stack mounts the settings folder
 today; remote kit sources need their own secret delivery first.
 
+### Report windows
+
+Daily report sources (GA4, TikTok Ads, Google Ads and Meta Ads) choose their
+days with `kit.window.reread_window`, one rule for all of them:
+
+- The first run starts at the source's first day: the day of `schedule.start`
+  (GA4: `history_start`), or the lookback before today without one.
+- Every later run rereads the source's lookback before the last day it
+  covered, and that day, because the source revises recent days. No run starts
+  before the first day.
+- A run reads at most the source's maximum number of days and never past
+  today (GA4: yesterday), so a long history or a long gap catches up over
+  several runs. While the first day is in the future, a run reads no report.
+- Days are calendar days in the zone the source reports them in when its API
+  says so (Meta's ad account, GA4's property), otherwise in
+  `reporting_time_zone`. `kit.window.local_day` reads both today and
+  `schedule.start` in that zone.
+- The last covered day is dlt state under `covered_through`, saved with the
+  load package, so a failed run repeats its window.
+
 ### Write policy
 
 Every source load and reconciliation writes through `kit.writes.open_writes`,
@@ -1168,10 +1188,11 @@ credential asks Google only for the `analytics.readonly` scope.
 counts are distinct users within one row, so they never add up across rows or
 days. Revenue is in the property's currency, recorded in `report_evidence`.
 
-- **Window.** Each run rereads the last 14 days, because GA4 processes a day
-  for 24 to 48 hours and changes key-event attribution for up to 12 days. Days
-  end at yesterday in the property's time zone. One run reads at most 90 days,
-  so a long history catches up over several runs.
+- **Window.** Each run rereads the last 14 days it covered, because GA4
+  processes a day for 24 to 48 hours and changes key-event attribution for up
+  to 12 days ([report windows](#report-windows)). Days are in the property's
+  time zone, which GA4 reports, and end at yesterday there. One run reads at
+  most 90 days, so a long history catches up over several runs.
 - **Updates.** A reread day replaces every row of that report and day (merge,
   delete-insert on `date`), so a row whose dimension values changed, such as
   `(not set)` becoming a real source, does not survive. A day that GA4 now
@@ -1243,11 +1264,12 @@ run monitoring stops after 1800 seconds. A `schedule` block adds
 
 - **Report window.** TikTok updates attributed conversions for days after the
   fact, so each run re-reads the 7 days before the last day it covered, up to
-  today (UTC). The first run starts at `schedule.start`, or 7 days back without
-  a schedule. After missed runs the next run catches up from the last covered
-  day, at most 180 days per run; later runs continue from there. Each request
-  spans at most 30 days, TikTok's limit for daily reports. Report days are in
-  the advertiser account's time zone.
+  today in `reporting_time_zone` ([report windows](#report-windows)). The
+  first run starts on the day of `schedule.start`, or 7 days back without a
+  schedule, and no run reads before it. After missed runs the next run catches
+  up from the last covered day, at most 180 days per run; later runs continue
+  from there. Each request spans at most 30 days, TikTok's limit for daily
+  reports. Report days are in the advertiser account's time zone.
 - **Updates and deletions.** TikTok leaves deleted campaigns, ad groups and
   ads out of entity lists and reports unless asked, so every request asks for
   all statuses. Deleted entities therefore stay listed with their status, and
@@ -1372,7 +1394,8 @@ value, all conversions, all conversion value and view-through conversions.
 
 - **Report window.** Google keeps attributing conversions to past days for the
   conversion window, 30 days by default, so each run re-reads the 30 days
-  before the last day it covered, up to today (UTC). The first run starts at
+  before the last day it covered, up to today in `reporting_time_zone`
+  ([report windows](#report-windows)). The first run starts on the day of
   `schedule.start`, or 30 days back without a schedule. No read starts before
   `schedule.start`, and while it is in the future the run reads no report.
   After missed runs the next run catches up from the last covered day, at most 180 days per run;
@@ -1441,13 +1464,15 @@ at 06:00 in `reporting_time_zone` unless `schedule.refresh` overrides it.
   `ad_insights__cost_per_action_type`, one row per action type, with columns
   for the 1-day click, 7-day click and 1-day view windows. Meta stopped
   returning the 7-day and 28-day view windows on 2026-01-12.
-- **Window.** The first run starts on the date of `schedule.start`, as written
-  with its offset, or 28 days back without a schedule. Each later run starts
-  the day after the last loaded day, or 28 days before the ad account's today
-  if that is earlier, because Meta revises conversions after the fact. A run
-  reads at most 90 days, so a long history loads over several runs. Meta keeps
-  about 37 months of insights, so a run never starts more than 1,080 days ago.
-- **Recovery.** The last loaded day is saved in dlt state with the load, so a
+- **Window.** Days are in the ad account's time zone, which Meta reports, so
+  today and the day of `schedule.start` are read there
+  ([report windows](#report-windows)). The first run starts on that day, or 28
+  days back without a schedule. Because Meta revises conversions after the
+  fact, each later run rereads the 28 days before the last covered day, and no
+  run starts before `schedule.start`. A run reads at most 90 days, so a long
+  history loads over several runs. Meta keeps about 37 months of insights, so
+  a run never starts more than 1,080 days ago.
+- **Recovery.** The last covered day is saved in dlt state with the load, so a
   failed run never skips days. A run without local state takes the saved state
   from the warehouse first. A failed load keeps its package, and the next
   run loads it before reading again.

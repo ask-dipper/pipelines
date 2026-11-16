@@ -16,7 +16,7 @@ from requests.hooks import dispatch_hook
 
 from analytics_ingestion.defs.tiktok_ads import build_definitions
 from analytics_ingestion.tiktok_ads.source import TikTokError, load_tiktok_ads
-from tests.client_files import client, listing
+from tests.client_files import client, listing, write_client
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
 ADVERTISER = "7000000000000000001"
@@ -439,3 +439,34 @@ def test_every_raw_table_and_column_is_described(
         for name, column in table.get("columns", {}).items():
             if not name.startswith("_dlt_"):
                 assert str(column.get("description", "")).strip(), name
+
+
+def test_later_runs_never_read_before_the_schedule_start(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    recent = SCHEDULED.replace("2026-01-01", "2026-11-18")
+    env = environment(monkeypatch, tmp_path, recent)
+    _ = load_tiktok_ads(env, session=TikTok(), now=NOW)
+    tiktok = TikTok()
+    report = load_tiktok_ads(env, session=tiktok, now=NOW + timedelta(days=1))
+    assert (report["report_start"], report["report_end"]) == (
+        "2026-11-18",
+        "2026-11-21",
+    )
+    assert tiktok.report_ranges() == [("2026-11-18", "2026-11-21")]
+
+
+def test_today_is_the_reporting_time_zone_day(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = environment(monkeypatch, tmp_path)
+    _ = write_client(
+        monkeypatch, tmp_path, "sources:\n  tiktok_ads:\n", zone="America/Los_Angeles"
+    )
+    # 03:00 UTC on 21 November is still 20 November in Los Angeles.
+    late = datetime(2026, 11, 21, 3, 0, tzinfo=UTC)
+    report = load_tiktok_ads(env, session=TikTok(), now=late)
+    assert (report["report_start"], report["report_end"]) == (
+        "2026-11-13",
+        "2026-11-20",
+    )

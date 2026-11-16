@@ -1,16 +1,17 @@
 """GA4 daily reports, rereading recent days, through the Data API.
 
 Contract: one GA4 property, the fixed reports in ``model.REPORTS``, one request
-per report and day. Each run rereads the last ``REREAD_DAYS`` days, because GA4
-processes a day for 24 to 48 hours and changes key-event attribution for up to
-12 days, and reads at most ``MAX_DAYS`` days, so a long history catches up over
-several runs. Days end at yesterday in the property's time zone. A reread day
+per report and day. Each run rereads the last ``REREAD_DAYS`` days it covered
+(``kit.window``), because GA4 processes a day for 24 to 48 hours and changes
+key-event attribution for up to 12 days, and reads at most ``MAX_DAYS`` days,
+so a long history catches up over several runs. Days are in the property's
+time zone, which GA4 reports, and end at yesterday there. A reread day
 replaces every row of that report and date (merge, delete-insert on ``date``).
 A day that GA4 now returns empty keeps its older rows; its evidence row records
 the zero. Nothing else is removed.
 
 Days load in batches of ``BATCH_DAYS``. Each batch is one dlt load that also
-saves the loaded-through date in dlt source state, so the date advances only
+saves the last covered date in dlt source state, so the date advances only
 with its rows, and a failed batch is retried by the next run. Moving
 ``history_start`` in client.yaml reloads from the new start.
 """
@@ -31,6 +32,7 @@ from dlt.common.schema.typing import TWriteDispositionConfig
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.client import not_listed
 from analytics_ingestion.ga4.client import Api, HttpApi
 from analytics_ingestion.ga4.model import (
     DATASET,
@@ -51,6 +53,7 @@ from analytics_ingestion.ga4.model import (
 )
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
+from analytics_ingestion.kit.window import COVERED, local_day, reread_window
 from analytics_ingestion.kit.writes import open_writes
 
 SOURCE = "ga4"
@@ -65,14 +68,19 @@ _QUANTUM = Decimal(1).scaleb(-DECIMAL_SCALE)
 Row = dict[str, object]
 
 
-def window(
-    history_start: date, loaded_through: date | None, yesterday: date
-) -> list[date]:
+def window(history_start: date, covered: date | None, yesterday: date) -> list[date]:
     """Days the next run reads, oldest first; empty before ``history_start``."""
-    start = history_start
-    if loaded_through is not None:
-        start = max(start, loaded_through - timedelta(days=REREAD_DAYS - 1))
-    end = min(yesterday, start + timedelta(days=MAX_DAYS - 1))
+    days = reread_window(
+        history_start,
+        covered,
+        yesterday,
+        # The covered day and the days before it make REREAD_DAYS.
+        lookback=REREAD_DAYS - 1,
+        max_days=MAX_DAYS,
+    )
+    if days is None:
+        return []
+    start, end = days
     return [start + timedelta(days=n) for n in range((end - start).days + 1)]
 
 
@@ -93,7 +101,7 @@ def load_ga4(
     """One run; tests supply ``api`` and ``now``."""
     ga4 = load(env).sources.ga4
     if ga4 is None:
-        raise ValueError("client.yaml does not list sources.ga4")
+        raise ValueError(not_listed(SOURCE, env))
     destination = target(env, SOURCE)
     settings = read_settings(env, SOURCE)
     property_id = text(settings, SOURCE, "property_id")
@@ -110,10 +118,10 @@ def load_ga4(
     if api is None:
         api = HttpApi.connect(info, property_id)
     prop = _property(api, property_id)
-    today = (now or datetime.now(UTC)).astimezone(ZoneInfo(prop.time_zone)).date()
+    today = local_day(now or datetime.now(UTC), prop.time_zone)
     days = window(
         ga4.history_start,
-        _loaded_through(pipeline, ga4.history_start),
+        _covered(pipeline, ga4.history_start),
         today - timedelta(days=1),
     )
     run_id = uuid4().hex
@@ -137,14 +145,14 @@ def load_ga4(
     }
 
 
-def _loaded_through(pipeline: Pipeline, history_start: date) -> date | None:
+def _covered(pipeline: Pipeline, history_start: date) -> date | None:
     # dlt's state typing is permissive; parse it at this boundary.
     raw: object = pipeline.state  # pyright: ignore[reportAny]
     sources = _object(_object(raw).get("sources", {}))
     state = _object(sources.get(SOURCE, {}))
     if state.get("history_start") != history_start.isoformat():
         return None
-    value = state.get("loaded_through")
+    value = state.get(COVERED)
     if not isinstance(value, str):
         return None
     return date.fromisoformat(value)
@@ -415,7 +423,7 @@ def _batch(
         if days:
             state = dlt.current.source_state()
             state["history_start"] = history_start.isoformat()
-            state["loaded_through"] = days[-1].isoformat()
+            state[COVERED] = days[-1].isoformat()
 
     report_evidence.apply_hints(
         additional_table_hints={"description": EVIDENCE_DESCRIPTION}

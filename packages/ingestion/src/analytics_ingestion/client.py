@@ -6,6 +6,7 @@ Each definitions module reads it once at load; run-time resources read it again.
 """
 
 import os
+from collections.abc import Mapping
 
 from analytics_client_config import (
     ClientConfig,
@@ -32,9 +33,11 @@ def client_config() -> ClientConfig:
     return load(os.environ)
 
 
-def not_listed(source: str) -> str:
-    """The error for a run whose source client.yaml no longer lists."""
-    return f"{config_path(os.environ)}: sources.{source} is not listed"
+def not_listed(source: str, env: Mapping[str, str] | None = None) -> str:
+    """The error for a run whose source client.yaml does not list; ``env``
+    selects the file, by default the process environment."""
+    path = config_path(os.environ if env is None else env)
+    return f"{path}: sources.{source} is not listed"
 
 
 __all__ = [
