@@ -9,6 +9,7 @@ DuckLake or Snowflake, as client.yaml's ``warehouse`` names.
 CI uses fixtures only.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -28,6 +29,8 @@ from dlt.pipeline.pipeline import Pipeline
 
 STATE_ROOT = "/var/lib/analytics/ingestion"
 SECRETS_ROOT = "/run/secrets/sources"
+SECRETS_ROOT_VARIABLE = "ANALYTICS_SOURCE_SECRETS_ROOT"
+CATALOG_PASSWORD_VARIABLE = "DUCKLAKE_CATALOG_PASSWORD_PATH"
 NAME = re.compile(r"[a-z][a-z0-9_]*")
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # The DuckLake attach name and Postgres metadata schema, shared with dbt.
@@ -42,9 +45,7 @@ def _absolute(env: Mapping[str, str], name: str, default: str) -> Path:
 
 
 def settings_path(env: Mapping[str, str], source: str) -> Path:
-    return _absolute(env, "ANALYTICS_SOURCE_SECRETS_ROOT", SECRETS_ROOT) / (
-        f"{source}.json"
-    )
+    return _absolute(env, SECRETS_ROOT_VARIABLE, SECRETS_ROOT) / (f"{source}.json")
 
 
 def read_settings(env: Mapping[str, str], source: str) -> dict[str, object]:
@@ -65,13 +66,6 @@ def text(settings: Mapping[str, object], source: str, key: str) -> str:
     value = settings.get(key)
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{source}.json must set {key} to a nonempty string")
-    return value
-
-
-def positive(settings: Mapping[str, object], source: str, key: str) -> int:
-    value = settings.get(key)
-    if type(value) is not int or value <= 0:
-        raise ValueError(f"{source}.json must set {key} to a positive integer")
     return value
 
 
@@ -129,11 +123,11 @@ class DuckLake:
             password = self.password_path.read_text().strip()
         except OSError:
             raise ValueError(
-                f"DUCKLAKE_CATALOG_PASSWORD_PATH: {self.password_path} must be readable"
+                f"{CATALOG_PASSWORD_VARIABLE}: {self.password_path} must be readable"
             ) from None
         if not password:
             raise ValueError(
-                f"DUCKLAKE_CATALOG_PASSWORD_PATH: {self.password_path} is empty"
+                f"{CATALOG_PASSWORD_VARIABLE}: {self.password_path} is empty"
             )
         return password
 
@@ -188,7 +182,29 @@ class Target:
             case Snowflake(private_key_path=path):
                 return [("SNOWFLAKE_PRIVATE_KEY_PATH", path)]
             case DuckLake(password_path=path):
-                return [("DUCKLAKE_CATALOG_PASSWORD_PATH", path)]
+                return [(CATALOG_PASSWORD_VARIABLE, path)]
+
+    def pipeline_name(self, dataset: str, scope: str = "") -> str:
+        """The dlt pipeline name, and so the state folder, of ``dataset`` in
+        this environment and destination. ``scope`` names what else the state
+        belongs to, such as an account, so a changed destination or account
+        never resumes another's state."""
+        key = "|".join((self.environment, *self.identity, dataset, scope))
+        return f"{self.source}_{hashlib.sha256(key.encode()).hexdigest()[:24]}"
+
+    def source_pipeline(
+        self,
+        dataset: str,
+        *,
+        scope: str = "",
+        replace_strategy: TLoaderReplaceStrategy | None = None,
+    ) -> Pipeline:
+        """``pipeline`` under ``pipeline_name(dataset, scope)``."""
+        return self.pipeline(
+            self.pipeline_name(dataset, scope),
+            dataset,
+            replace_strategy=replace_strategy,
+        )
 
     def pipeline(
         self,
@@ -276,7 +292,7 @@ def target(env: Mapping[str, str], source: str, *, local_only: bool = False) -> 
             port=port("DUCKLAKE_CATALOG_PORT"),
             database=identifier("DUCKLAKE_CATALOG_DATABASE"),
             user=required("DUCKLAKE_CATALOG_USER"),
-            password_path=file("DUCKLAKE_CATALOG_PASSWORD_PATH"),
+            password_path=file(CATALOG_PASSWORD_VARIABLE),
             data_path=file("DUCKLAKE_DATA_PATH"),
         )
         return Target(source, environment, root, lake)

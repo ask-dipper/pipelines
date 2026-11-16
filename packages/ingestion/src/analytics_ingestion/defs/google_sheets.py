@@ -7,6 +7,7 @@ client.yaml to enable it.
 
 import os
 from collections.abc import Mapping
+from datetime import timedelta
 
 import dagster as dg
 
@@ -14,6 +15,9 @@ from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.google_sheets.runtime import load_google_sheets
 from analytics_ingestion.google_sheets.spec import SOURCE
 from analytics_ingestion.kit.dagster import manual_capture
+
+# Run monitoring stops a run that outlives its bounded reads and load.
+MAX_RUNTIME = timedelta(minutes=10)
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
@@ -30,7 +34,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
             for table, capture_id in load_google_sheets(run_env).items()
         },
         local_only=True,
-        max_runtime_seconds=600,
+        max_runtime=MAX_RUNTIME,
     )
 
 

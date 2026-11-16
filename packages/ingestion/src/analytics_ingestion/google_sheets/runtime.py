@@ -10,11 +10,10 @@ from collections.abc import Callable, Mapping
 from functools import partial
 from time import monotonic
 
-from google.oauth2 import service_account
-
 from analytics_ingestion.google_sheets.client import READONLY_SCOPE, Read, google_reader
 from analytics_ingestion.google_sheets.source import capture_sheet
 from analytics_ingestion.google_sheets.spec import SOURCE, parse_sheets
+from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.runtime import mapping, read_settings, target
 
 DATASET = "raw_google_sheets"
@@ -50,18 +49,6 @@ def bounded(
     return call
 
 
-def credentials_from_info(info: dict[str, object]) -> service_account.Credentials:
-    """A service-account credential scoped only to spreadsheets.readonly."""
-    try:
-        return service_account.Credentials.from_service_account_info(  # pyright: ignore[reportUnknownMemberType]  # SDK factory lacks typed kwargs.
-            info, scopes=[READONLY_SCOPE]
-        )
-    except Exception:
-        raise ValueError(
-            "Google Sheets service-account credential is invalid"
-        ) from None
-
-
 def load_google_sheets(
     env: Mapping[str, str], *, reader: Reader | None = None
 ) -> dict[str, str]:
@@ -74,10 +61,15 @@ def load_google_sheets(
     specs = parse_sheets(settings)
     info = mapping(settings, SOURCE, "service_account")
     if reader is None:
-        reader = partial(google_reader, credentials_from_info(info))
+        reader = partial(
+            google_reader,
+            service_account_credentials(
+                info, READONLY_SCOPE, f"{SOURCE}.json service_account"
+            ),
+        )
     return {
         spec.table: capture_sheet(
-            destination.pipeline(f"google_sheets_{spec.table}_local", DATASET),
+            destination.source_pipeline(DATASET, scope=spec.table),
             bounded(reader(spec.spreadsheet_id)),
             spec,
         )

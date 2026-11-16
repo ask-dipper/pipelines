@@ -51,7 +51,7 @@ class LoadReport:
     snapshot_end: datetime
     completed_at: datetime
 
-    def metadata(self) -> dict[str, object]:
+    def metadata(self) -> dict[str, str | int]:
         """Dagster-ready metadata; counts make a shrinking snapshot visible."""
         return {
             "snapshot_id": self.snapshot_id,
@@ -62,6 +62,10 @@ class LoadReport:
             "splits": self.splits,
             "snapshot_end": self.snapshot_end.isoformat(),
         }
+
+
+# The largest window a run may plan.
+MAX_WINDOW_HOURS = 168
 
 
 def utc_now() -> datetime:
@@ -75,7 +79,7 @@ def load_snapshot(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], datetime] = utc_now,
     end: datetime | None = None,
-    window_hours: int = 168,
+    window_hours: int = MAX_WINDOW_HOURS,
     progress: Progress | None = None,
     restart_candidate: bool = False,
 ) -> LoadReport:
@@ -140,8 +144,10 @@ def _load_snapshot(
     progress: Progress | None,
     restart_candidate: bool,
 ) -> LoadReport:
-    if type(window_hours) is not int or not 1 <= window_hours <= 168:
-        raise GuardError("Loop window size must be between 1 and 168 hours")
+    if type(window_hours) is not int or not 1 <= window_hours <= MAX_WINDOW_HOURS:
+        raise GuardError(
+            f"Loop window size must be between 1 and {MAX_WINDOW_HOURS} hours"
+        )
     if end is not None and (end.tzinfo is None or end <= settings.history_start):
         raise GuardError(
             "Loop snapshot end must be timezone-aware and after history start"
@@ -150,16 +156,37 @@ def _load_snapshot(
     scope = _scope(settings, window_hours, end)
     candidate = pipeline(settings, candidate=True)
     pipe = pipeline(settings)
-    saved = restore(candidate)
-    if (
-        saved is not None
-        and saved.scope != scope
-        and not (
-            restart_candidate
-            and _restart_only_changes_bounds(saved, settings, window_hours)
+
+    def conflicts(saved: Checkpoint | None) -> bool:
+        """Unfinished work belongs to another scope that a restart cannot adopt."""
+        return (
+            saved is not None
+            and saved.scope != scope
+            and not (
+                restart_candidate
+                and _restart_only_changes_bounds(saved, settings, window_hours)
+            )
+            and (
+                not saved.published
+                or candidate.has_pending_data
+                or pipe.has_pending_data
+            )
         )
-        and (not saved.published or candidate.has_pending_data or pipe.has_pending_data)
-    ):
+
+    def report(saved: Checkpoint, removed: int, completed_at: datetime) -> LoadReport:
+        return LoadReport(
+            saved.snapshot_id,
+            settings.shop_id,
+            saved.rows,
+            removed,
+            saved.windows,
+            saved.requests,
+            saved.splits,
+            saved.end,
+            completed_at,
+        )
+
+    if conflicts(restore(candidate)):
         raise GuardError(
             "Loop candidate scope changed; unfinished work was not modified"
         )
@@ -167,15 +194,7 @@ def _load_snapshot(
     candidate_writes = open_writes(candidate)
     candidate.sync_destination()
     saved = restore(candidate)
-    if (
-        saved is not None
-        and saved.scope != scope
-        and not (
-            restart_candidate
-            and _restart_only_changes_bounds(saved, settings, window_hours)
-        )
-        and (not saved.published or candidate.has_pending_data or pipe.has_pending_data)
-    ):
+    if conflicts(saved):
         raise GuardError("Restored Loop candidate scope does not match this request")
     snapshot_writes = open_writes(pipe)
     if (
@@ -187,18 +206,7 @@ def _load_snapshot(
         result = published_result(pipe, saved)
         if result is not None:
             stage_window(candidate_writes, [], replace(saved, published=True))
-            removed, completed_at = result
-            return LoadReport(
-                saved.snapshot_id,
-                settings.shop_id,
-                saved.rows,
-                removed,
-                saved.windows,
-                saved.requests,
-                saved.splits,
-                saved.end,
-                completed_at,
-            )
+            return report(saved, *result)
     if saved is None or saved.published or restart_candidate:
         upper = end or clock()
         if upper.tzinfo is None or upper <= settings.history_start:
@@ -288,14 +296,4 @@ def _load_snapshot(
     run_snapshot(snapshot_writes, candidate_rows(candidate), evidence)
     stage_window(candidate_writes, [], replace(saved, published=True))
     notify("published", saved)
-    return LoadReport(
-        saved.snapshot_id,
-        settings.shop_id,
-        saved.rows,
-        removed,
-        saved.windows,
-        saved.requests,
-        saved.splits,
-        saved.end,
-        completed_at,
-    )
+    return report(saved, removed, completed_at)

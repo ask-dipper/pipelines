@@ -53,28 +53,51 @@ def test_connection_job_is_serialized_and_unscheduled_by_default(
     assert "inventory_by_item (snapshot)" in str(asset.descriptions_by_key)
 
 
-def test_schedule_starts_stopped_and_skips_before_start(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def scheduled(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dg.ScheduleDefinition:
     env = local_environment(tmp_path)
     (tmp_path / "client.yaml").write_text(SCHEDULED)
     defs = definitions(use(monkeypatch, env))
-    schedule = defs.resolve_schedule_def("bigquery_goodday_schedule")
-    assert schedule.cron_schedule == "0 * * * *"
-    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
+    return defs.resolve_schedule_def("bigquery_goodday_refresh_schedule")
 
-    def tick(when: datetime) -> ScheduleExecutionData:
-        with (
-            dg.instance_for_test() as instance,
-            dg.build_schedule_context(
-                instance=instance, scheduled_execution_time=when
-            ) as context,
-        ):
+
+def tick(
+    schedule: dg.ScheduleDefinition,
+    when: datetime,
+    status: dg.DagsterRunStatus | None = None,
+) -> ScheduleExecutionData:
+    with dg.instance_for_test() as instance:
+        if status is not None:
+            _ = instance.add_run(
+                dg.DagsterRun(
+                    job_name="bigquery_goodday_load", run_id="busy", status=status
+                )
+            )
+        with dg.build_schedule_context(
+            instance=instance, scheduled_execution_time=when
+        ) as context:
             return schedule.evaluate_tick(context)
 
-    assert tick(datetime(2026, 5, 1, tzinfo=UTC)).skip_message
-    requests = tick(datetime(2026, 7, 1, tzinfo=UTC)).run_requests
+
+def test_schedule_starts_stopped_and_skips_before_start(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    schedule = scheduled(monkeypatch, tmp_path)
+    assert schedule.cron_schedule == "0 * * * *"
+    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
+    assert tick(schedule, datetime(2026, 5, 1, tzinfo=UTC)).skip_message
+    requests = tick(schedule, datetime(2026, 7, 1, tzinfo=UTC)).run_requests
     assert requests is not None and len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    "status", [dg.DagsterRunStatus.STARTED, dg.DagsterRunStatus.CANCELING]
+)
+def test_schedule_skips_while_a_run_is_active_or_canceling(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, status: dg.DagsterRunStatus
+) -> None:
+    schedule = scheduled(monkeypatch, tmp_path)
+    result = tick(schedule, datetime(2026, 7, 1, tzinfo=UTC), status)
+    assert not result.run_requests and result.skip_message
 
 
 def test_remote_activation_requires_a_readable_snowflake_key(

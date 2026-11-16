@@ -7,16 +7,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from analytics_client_config import LoopReturns
 
-from analytics_ingestion.client import LoopReturns
 from analytics_ingestion.kit.runtime import Snowflake, Target
 from analytics_ingestion.loop_returns.dlt_load import pipeline
 from analytics_ingestion.loop_returns.errors import ConfigurationError
-from analytics_ingestion.loop_returns.settings import (
-    DEFAULT_DATASET,
-    LoopSettings,
-    read_credentials,
-)
+from analytics_ingestion.loop_returns.settings import DEFAULT_DATASET, LoopSettings
 from analytics_ingestion.loop_returns.settings import (
     settings_from_env as loop_settings,
 )
@@ -94,10 +90,11 @@ def test_shop_history_and_removal_allowance_come_from_client_yaml(
 
 
 def test_credential_file_needs_an_api_key(tmp_path: Path) -> None:
-    path = credentials(tmp_path, api_key="")
+    values = env(tmp_path)
+    _ = credentials(tmp_path, api_key="")
 
     with pytest.raises(ConfigurationError, match="api_key"):
-        _ = read_credentials(path)
+        _ = settings_from_env(values)
 
 
 def test_missing_settings_file_is_named(tmp_path: Path) -> None:
@@ -106,7 +103,9 @@ def test_missing_settings_file_is_named(tmp_path: Path) -> None:
     settings_file = tmp_path / "secrets" / "loop_returns.json"
     settings_file.unlink()
 
-    with pytest.raises(ConfigurationError, match=f"{settings_file} is unreadable"):
+    with pytest.raises(
+        ConfigurationError, match=f"{settings_file} must be a readable settings file"
+    ):
         _ = settings_from_env(values)
 
 

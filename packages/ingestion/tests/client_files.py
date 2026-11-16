@@ -3,7 +3,9 @@
 from pathlib import Path
 from textwrap import dedent
 
+import dlt
 import pytest
+from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.client import ClientConfig, client_config
 
@@ -45,6 +47,13 @@ def client(
 ) -> ClientConfig:
     _ = write_client(monkeypatch, folder, body, zone)
     return client_config()
+
+
+def attach_only(folder: Path) -> Pipeline:
+    """The one dlt pipeline whose state is in ``folder``; names derive from
+    the destination, so tests find it rather than spell it."""
+    [name] = [path.name for path in folder.iterdir() if path.is_dir()]
+    return dlt.attach(name, pipelines_dir=str(folder))
 
 
 def listing(

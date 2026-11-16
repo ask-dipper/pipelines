@@ -1,9 +1,10 @@
 """Meta Ads load: objects in full, then the next window of daily insights.
 
 Listing ``meta_ads`` in client.yaml enables it. A ``schedule`` block adds a
-daily schedule, stopped at first, and its ``start`` is the first insights day;
-``refresh`` overrides the cron. Without one, the job runs only by hand and its
-first run reads the last 28 days.
+daily schedule, stopped at first, and the day of its ``start`` in the ad
+account's time zone is the first insights day; ``refresh`` overrides the cron.
+Without one, the job runs only by hand and its first run reads the last
+``REREAD_DAYS`` days.
 """
 
 import os
@@ -15,15 +16,11 @@ from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import manual_capture
 from analytics_ingestion.meta_ads.source import SOURCE, load_meta_ads
 
-# Daily in the reporting time zone, after Meta settles the previous day.
-DEFAULT_CRON = "0 6 * * *"
-
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
     options = config.sources.meta_ads
     schedule = None if options is None else options.schedule
-    # The start instant's own calendar day, as written in client.yaml.
-    start = None if schedule is None else schedule.start.date()
+    start = None if schedule is None else schedule.start
     return manual_capture(
         config,
         env,
@@ -35,9 +32,8 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
             "Meta Ads account, campaigns, ad sets, ads and creatives, and daily "
             "ad insights, merged on their identities."
         ),
-        run=lambda run_env: load_meta_ads(run_env, history_start=start),
+        run=lambda run_env: load_meta_ads(run_env, schedule_start=start),
         schedule=schedule,
-        default_cron=DEFAULT_CRON,
     )
 
 

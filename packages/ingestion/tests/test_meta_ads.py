@@ -3,14 +3,13 @@
 import json
 import shutil
 from collections.abc import Mapping
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import dagster as dg
-import dlt
 import duckdb
 import pytest
 import requests
@@ -26,11 +25,9 @@ from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.meta_ads.source import (
     AD_STATUSES,
     MetaApiError,
-    insights_window,
     load_meta_ads,
-    pipeline_name,
 )
-from tests.client_files import client
+from tests.client_files import attach_only, client
 
 ACCOUNT = "act_1234"
 # 05:00 UTC is still 1 November in the account's Los Angeles time zone.
@@ -233,11 +230,16 @@ def environment(root: Path, settings: Row | None = None) -> dict[str, str]:
     }
 
 
+def instant(day: date) -> datetime:
+    """A schedule start whose day is ``day`` in the account's time zone."""
+    return datetime.combine(day, time(12), UTC)
+
+
 def load(
     root: Path, meta: Meta, now: datetime = NOW, history: date = HISTORY
 ) -> Metadata:
     return load_meta_ads(
-        environment(root), history_start=history, session=meta, now=now
+        environment(root), schedule_start=instant(history), session=meta, now=now
     )
 
 
@@ -367,10 +369,11 @@ def test_window_starts_at_history_and_reads_at_most_90_days(tmp_path: Path) -> N
         "since": "2026-01-01",
         "until": "2026-03-31",
     }
+    # The next run rereads the 28 days before the last covered day.
     report = load(tmp_path, fixture(), history=date(2026, 1, 1))
     assert (report["window_start"], report["window_end"]) == (
-        "2026-04-01",
-        "2026-06-29",
+        "2026-03-03",
+        "2026-05-31",
     )
 
 
@@ -385,8 +388,8 @@ def test_lost_local_state_resumes_from_the_warehouse(tmp_path: Path) -> None:
     report = load(tmp_path, fixture(), history=history)
 
     assert (report["window_start"], report["window_end"]) == (
-        "2026-06-30",
-        "2026-09-27",
+        "2026-05-03",
+        "2026-07-31",
     )
 
 
@@ -412,7 +415,7 @@ def test_failed_load_finishes_before_the_next_window(
 
     report = load(tmp_path, fixture(), history=history)
 
-    assert report["window_start"] == "2026-04-01"
+    assert report["window_start"] == "2026-03-03"
     assert rows(tmp_path, "select ad_id, date_start from raw_meta_ads.ad_insights") == [
         ("101", date(2026, 1, 5))
     ]
@@ -427,12 +430,18 @@ def test_future_history_loads_objects_and_no_insights(tmp_path: Path) -> None:
     assert load(tmp_path, fixture())["window_start"] == HISTORY.isoformat()
 
 
-def test_caught_up_runs_reread_28_days() -> None:
-    assert insights_window(HISTORY, TODAY, TODAY) == (date(2026, 10, 4), TODAY)
-    assert insights_window(HISTORY, TODAY, None) == (HISTORY, TODAY)
-    # A history older than Meta keeps starts inside the retention.
-    since, _ = insights_window(date(2020, 1, 1), TODAY, None)
-    assert since == TODAY - timedelta(days=1080)
+def test_caught_up_runs_reread_28_days(tmp_path: Path) -> None:
+    first = load(tmp_path, fixture())
+    assert (first["window_start"], first["window_end"]) == ("2026-10-01", "2026-11-01")
+    again = load(tmp_path, fixture())
+    assert (again["window_start"], again["window_end"]) == ("2026-10-04", "2026-11-01")
+
+
+def test_a_history_older_than_meta_keeps_starts_inside_the_retention(
+    tmp_path: Path,
+) -> None:
+    report = load(tmp_path, fixture(), history=date(2020, 1, 1))
+    assert report["window_start"] == (TODAY - timedelta(days=1080)).isoformat()
 
 
 def test_empty_account_loads_and_advances(tmp_path: Path) -> None:
@@ -497,7 +506,9 @@ def test_live_requests_retry_server_errors_with_a_timeout(
 
     monkeypatch.setattr(HTTPAdapter, "send", send)
 
-    report = load_meta_ads(environment(tmp_path), history_start=HISTORY, now=NOW)
+    report = load_meta_ads(
+        environment(tmp_path), schedule_start=instant(HISTORY), now=NOW
+    )
 
     assert report["campaigns_rows"] == 0
     assert not statuses["campaigns"]
@@ -521,8 +532,7 @@ def test_rejected_account_read_fails_before_loading(tmp_path: Path) -> None:
 def test_every_raw_table_and_column_is_described(tmp_path: Path) -> None:
     _ = load(tmp_path, fixture())
     state = tmp_path / "state/meta_ads/local"
-    name = pipeline_name("local", ACCOUNT, ("duckdb", str(state / "meta_ads.duckdb")))
-    schema = dlt.attach(name, pipelines_dir=str(state)).default_schema
+    schema = attach_only(state).default_schema
     tables = {table.get("name", ""): table for table in schema.data_tables()}
     problems = [
         f"{name}: {problem}"
@@ -561,7 +571,7 @@ def test_settings_are_checked_before_any_request(tmp_path: Path, settings: Row) 
     with pytest.raises(ValueError, match="meta_ads.json"):
         _ = load_meta_ads(
             environment(tmp_path, settings),
-            history_start=HISTORY,
+            schedule_start=instant(HISTORY),
             session=meta,
             now=NOW,
         )
@@ -610,17 +620,23 @@ def test_schedule_comes_from_client_yaml(
 @pytest.mark.parametrize(
     ("options", "first"),
     [
-        ("{schedule: {start: '2024-01-01T00:00:00-05:00'}}", date(2024, 1, 1)),
+        (
+            "{schedule: {start: '2024-01-01T00:00:00-05:00'}}",
+            datetime.fromisoformat("2024-01-01T00:00:00-05:00"),
+        ),
         ("{}", None),
     ],
 )
 def test_job_starts_insights_at_the_schedule_start(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, options: str, first: date | None
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    options: str,
+    first: datetime | None,
 ) -> None:
-    starts: list[date | None] = []
+    starts: list[datetime | None] = []
 
-    def fake(_env: Mapping[str, str], *, history_start: date | None) -> Metadata:
-        starts.append(history_start)
+    def fake(_env: Mapping[str, str], *, schedule_start: datetime | None) -> Metadata:
+        starts.append(schedule_start)
         return {}
 
     monkeypatch.setattr(meta_ads_defs, "load_meta_ads", fake)
@@ -633,6 +649,6 @@ def test_job_starts_insights_at_the_schedule_start(
 def test_without_a_schedule_the_first_run_reads_28_days(tmp_path: Path) -> None:
     meta = fixture()
     report = load_meta_ads(
-        environment(tmp_path), history_start=None, session=meta, now=NOW
+        environment(tmp_path), schedule_start=None, session=meta, now=NOW
     )
     assert report["window_start"] == (TODAY - timedelta(days=28)).isoformat()

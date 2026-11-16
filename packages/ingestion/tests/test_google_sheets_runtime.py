@@ -8,12 +8,12 @@ import duckdb
 import pytest
 
 from analytics_ingestion.defs.google_sheets import build_definitions
-from analytics_ingestion.google_sheets.client import Read
+from analytics_ingestion.google_sheets.client import READONLY_SCOPE, Read
 from analytics_ingestion.google_sheets.runtime import (
     bounded,
-    credentials_from_info,
     load_google_sheets,
 )
+from analytics_ingestion.kit.google import service_account_credentials
 from tests.client_files import listing
 from tests.test_google_sheets import FIELDS, SHEET_ID, SPREADSHEET_ID, Sheet
 
@@ -107,7 +107,9 @@ def test_reads_stop_at_the_wall_limit() -> None:
 
 def test_invalid_credential_does_not_leak() -> None:
     with pytest.raises(ValueError, match="credential is invalid") as error:
-        _ = credentials_from_info({"private_key": "private fixture"})
+        _ = service_account_credentials(
+            {"private_key": "private fixture"}, READONLY_SCOPE, "google_sheets.json"
+        )
     assert "private fixture" not in str(error.value)
 
 

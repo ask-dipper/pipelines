@@ -1051,7 +1051,9 @@ handles the live API's bare `[]` response for an empty initial window. Nonempty 
 pages still fail rather than certify a partial result. Snapshot removal guards
 still apply, so empty windows cannot silently erase an earlier loaded snapshot.
 Windows that exceed
-the 100-page bound split; the minimum window is one hour. These checks follow
+the 100-page bound split; the minimum window is one hour. Dagster runs plan
+six-hour windows, so a run stopped at the five-minute limit loses at most one
+window of reads. These checks follow
 vendor documentation, offline fixtures, and the bounded live sample above.
 Confirm the response shape, next-page date behavior, history boundary, shop
 identity, and full-history request cost before the first real run. No deployment,
@@ -1077,17 +1079,23 @@ new source named `<source>` needs:
 - A `defs/<source>.py` that calls `kit.dagster.manual_capture` with the client
   configuration. It builds one asset under `raw/<source>/`, one job with the
   `analytics/exclusive-resource` tag, no automatic retry, and a run time limit.
-  A source that passes its `client.yaml` `schedule` and a default cron also
-  gets one schedule for the job, named `<job without _load>_refresh_schedule`
-  as for Shopify. It is stopped at first, runs in `reporting_time_zone`, and
-  uses `schedule.refresh` when set.
+  A source that passes its `client.yaml` `schedule` also gets one schedule for
+  the job (`kit.dagster.refresh_schedule`), named
+  `<job without _load>_refresh_schedule` as for Shopify. It is stopped at
+  first, runs in `reporting_time_zone`, and uses `schedule.refresh` when set,
+  otherwise the source's default cron (`kit.dagster.DAILY_CRON`, daily at
+  06:00). A tick skips before `schedule.start` and while a run of the job is
+  queued, running or canceling. A source with several connections, such as
+  BigQuery, passes `connection=`: it is listed as `<source>.<connection>` and
+  reads `<source>_<connection>.json`.
   Such a source needs its own `client.yaml` options in `packages/client-config`.
   A source with several run kinds, such as refresh and sweep, builds its own
   asset and job instead and gets its schedules from `kit.dagster.build_schedules`
   (see [Scheduling](#scheduling)) after checking its files with
-  `kit.dagster.require_files`, as Klaviyo and the Shopify sources do.
-- The source name in the client configuration's `SOURCE_NAMES`, in
-  `packages/client-config`.
+  `kit.dagster.require_files`, as the Shopify sources do.
+- A field named after the source in the client configuration's `Sources`, in
+  `packages/client-config`; `SOURCE_NAMES` and `Sources.enabled` follow from
+  its fields. A source whose only option is `schedule` uses `Scheduled`.
 - Offline fixture tests. CI never reads a live source.
 
 No deployment file changes. These conventions replace per-source settings:
@@ -1096,7 +1104,7 @@ No deployment file changes. These conventions replace per-source settings:
 | --- | --- |
 | On/off | List `<source>` under `sources` in `client.yaml`. Unlisted sources register no job |
 | Settings | One JSON object, `<source>.json`, in `ANALYTICS_SOURCE_SECRETS_ROOT` (default `/run/secrets/sources`). It holds credentials and plain settings. Errors name the file, never its contents. Shopify and Loop Returns use the same folder: `shopify.json` and `loop_returns.json` |
-| State | `<ANALYTICS_INGESTION_STATE_ROOT>/<source>/<environment>/` (default root `/var/lib/analytics/ingestion`) |
+| State | `<ANALYTICS_INGESTION_STATE_ROOT>/<source>/<environment>/` (default root `/var/lib/analytics/ingestion`), one folder per dlt pipeline. `Target.source_pipeline(dataset, scope=...)` names the pipeline `<source>_<digest>` from the environment, destination, dataset and scope (such as the account), so a changed destination or account never resumes another's state. Loop Returns keeps a fixed name so its scope guard can refuse a changed target |
 | Local raw file | `<source>.duckdb` in that state folder, the file local dbt attaches |
 | Remote destination | The warehouse `client.yaml` names, unless the source is local-only: DuckLake from the `DUCKLAKE_*` settings, or Snowflake from the `SNOWFLAKE_*` settings ([ADR 0038](../../docs/adrs/0038-serve-each-client-from-ducklake-or-snowflake.md)). The DuckLake attaches as `lake` with Postgres metadata schema `lake`, as dbt attaches it; the catalog password reaches libpq through `PGPASSWORD`, so it never appears in the attach string that DuckDB repeats in errors. A missing setting stops the run; nothing falls back to another target |
 | Environment | `ANALYTICS_ENVIRONMENT` must be `local`, `development` or `production`; CI is refused |
@@ -1106,6 +1114,26 @@ password or Snowflake key, is
 readable. It makes no network calls. A listed source with a missing file stops
 the code location from loading. Only the local stack mounts the settings folder
 today; remote kit sources need their own secret delivery first.
+
+### Report windows
+
+Daily report sources (GA4, TikTok Ads, Google Ads and Meta Ads) choose their
+days with `kit.window.reread_window`, one rule for all of them:
+
+- The first run starts at the source's first day: the day of `schedule.start`
+  (GA4: `history_start`), or the lookback before today without one.
+- Every later run rereads the source's lookback before the last day it
+  covered, and that day, because the source revises recent days. No run starts
+  before the first day.
+- A run reads at most the source's maximum number of days and never past
+  today (GA4: yesterday), so a long history or a long gap catches up over
+  several runs. While the first day is in the future, a run reads no report.
+- Days are calendar days in the zone the source reports them in when its API
+  says so (Meta's ad account, GA4's property), otherwise in
+  `reporting_time_zone`. `kit.window.local_day` reads both today and
+  `schedule.start` in that zone.
+- The last covered day is dlt state under `covered_through`, saved with the
+  load package, so a failed run repeats its window.
 
 ### Write policy
 
@@ -1164,10 +1192,11 @@ credential asks Google only for the `analytics.readonly` scope.
 counts are distinct users within one row, so they never add up across rows or
 days. Revenue is in the property's currency, recorded in `report_evidence`.
 
-- **Window.** Each run rereads the last 14 days, because GA4 processes a day
-  for 24 to 48 hours and changes key-event attribution for up to 12 days. Days
-  end at yesterday in the property's time zone. One run reads at most 90 days,
-  so a long history catches up over several runs.
+- **Window.** Each run rereads the last 14 days it covered, because GA4
+  processes a day for 24 to 48 hours and changes key-event attribution for up
+  to 12 days ([report windows](#report-windows)). Days are in the property's
+  time zone, which GA4 reports, and end at yesterday there. One run reads at
+  most 90 days, so a long history catches up over several runs.
 - **Updates.** A reread day replaces every row of that report and day (merge,
   delete-insert on `date`), so a row whose dimension values changed, such as
   `(not set)` becoming a real source, does not survive. A day that GA4 now
@@ -1239,11 +1268,12 @@ run monitoring stops after 1800 seconds. A `schedule` block adds
 
 - **Report window.** TikTok updates attributed conversions for days after the
   fact, so each run re-reads the 7 days before the last day it covered, up to
-  today (UTC). The first run starts at `schedule.start`, or 7 days back without
-  a schedule. After missed runs the next run catches up from the last covered
-  day, at most 180 days per run; later runs continue from there. Each request
-  spans at most 30 days, TikTok's limit for daily reports. Report days are in
-  the advertiser account's time zone.
+  today in `reporting_time_zone` ([report windows](#report-windows)). The
+  first run starts on the day of `schedule.start`, or 7 days back without a
+  schedule, and no run reads before it. After missed runs the next run catches
+  up from the last covered day, at most 180 days per run; later runs continue
+  from there. Each request spans at most 30 days, TikTok's limit for daily
+  reports. Report days are in the advertiser account's time zone.
 - **Updates and deletions.** TikTok leaves deleted campaigns, ad groups and
   ads out of entity lists and reports unless asked, so every request asks for
   all statuses. Deleted entities therefore stay listed with their status, and
@@ -1274,7 +1304,7 @@ advertiser's tomorrow is accepted for accounts behind UTC. Check them in the
 first live load.
 
 ## Klaviyo
-`analytics_ingestion.klaviyo.source.load(env, run)` reads Klaviyo's REST API at
+`analytics_ingestion.klaviyo.source.load(env)` reads Klaviyo's REST API at
 revision `2026-10-15` with dlt's declarative REST API source and loads dataset
 `raw_klaviyo`. It loads to the client's warehouse remotely, like the other kit
 sources, and has no dbt models yet. This first slice reads the account and
@@ -1284,12 +1314,12 @@ the catalog follow in later issues (#19).
 | Module | Responsibility |
 | --- | --- |
 | `klaviyo/source.py` | Entity and column declarations, requests, rows and evidence |
-| `defs/klaviyo.py` | Asset `raw/klaviyo/klaviyo_raw`, job `klaviyo_load`, one sweep schedule (stopped by default) |
+| `defs/klaviyo.py` | Asset `raw/klaviyo/klaviyo_raw`, job `klaviyo_load` and schedule `klaviyo_refresh_schedule` (stopped by default), from `kit.dagster.manual_capture` |
 
 | Setting | Meaning |
 | --- | --- |
 | `sources.klaviyo` in `client.yaml` | Lists the source; without it nothing registers |
-| `schedule.start` | Required in a `schedule` block; a sweep reads everything, so it only turns the schedule on |
+| `schedule.start` | Required in a `schedule` block; no tick runs before it. A sweep reads everything, so it sets no window |
 | `schedule.refresh` | Sweep cron (default `0 3 * * *`), in the reporting time zone. When hourly event refreshes arrive (#24) it will set their cron instead |
 | `klaviyo.json` | `{"api_key": "pk_..."}`: a private API key with read-only scopes |
 
@@ -1307,8 +1337,8 @@ the catalog follow in later issues (#19).
   as `mapped_metrics.metric_id`.
 - **Deletions.** Every run is a sweep. Each row carries `_seen_at`, the start of
   the last run that read it. After an entity's last page, the same load package
-  appends one `klaviyo_batch_evidence` row with that `seen_at` and the row
-  count. A sweep counts only when the evidence row's `_dlt_load_id` is in
+  appends one `klaviyo_batch_evidence` row with the run's ID, that `seen_at`
+  and the row count. A sweep counts only when the evidence row's `_dlt_load_id` is in
   `_dlt_loads` with status 0. A row whose `_seen_at` is older than its entity's
   latest counted sweep is a record Klaviyo no longer returns; the row stays.
 - **Recovery.** A failed read loads nothing. A failed load keeps its package,
@@ -1324,8 +1354,8 @@ the catalog follow in later issues (#19).
 
 Local runs load `<state root>/klaviyo/local/klaviyo.duckdb`. The job carries
 `analytics/exclusive-resource=klaviyo`, so one Klaviyo run runs at a time, and
-run monitoring stops it after an hour. Launch it by hand with no config; a
-scheduled run's `start` and `end` are ignored.
+run monitoring stops it after an hour. A schedule tick skips while a run is
+queued, running or canceling. Launch it by hand with no config.
 
 ## GoodDay inventory
 `analytics_ingestion.goodday` reads the vendor's BigQuery `inventory_by_item`
@@ -1368,7 +1398,8 @@ value, all conversions, all conversion value and view-through conversions.
 
 - **Report window.** Google keeps attributing conversions to past days for the
   conversion window, 30 days by default, so each run re-reads the 30 days
-  before the last day it covered, up to today (UTC). The first run starts at
+  before the last day it covered, up to today in `reporting_time_zone`
+  ([report windows](#report-windows)). The first run starts on the day of
   `schedule.start`, or 30 days back without a schedule. No read starts before
   `schedule.start`, and while it is in the future the run reads no report.
   After missed runs the next run catches up from the last covered day, at most 180 days per run;
@@ -1437,13 +1468,15 @@ at 06:00 in `reporting_time_zone` unless `schedule.refresh` overrides it.
   `ad_insights__cost_per_action_type`, one row per action type, with columns
   for the 1-day click, 7-day click and 1-day view windows. Meta stopped
   returning the 7-day and 28-day view windows on 2026-01-12.
-- **Window.** The first run starts on the date of `schedule.start`, as written
-  with its offset, or 28 days back without a schedule. Each later run starts
-  the day after the last loaded day, or 28 days before the ad account's today
-  if that is earlier, because Meta revises conversions after the fact. A run
-  reads at most 90 days, so a long history loads over several runs. Meta keeps
-  about 37 months of insights, so a run never starts more than 1,080 days ago.
-- **Recovery.** The last loaded day is saved in dlt state with the load, so a
+- **Window.** Days are in the ad account's time zone, which Meta reports, so
+  today and the day of `schedule.start` are read there
+  ([report windows](#report-windows)). The first run starts on that day, or 28
+  days back without a schedule. Because Meta revises conversions after the
+  fact, each later run rereads the 28 days before the last covered day, and no
+  run starts before `schedule.start`. A run reads at most 90 days, so a long
+  history loads over several runs. Meta keeps about 37 months of insights, so
+  a run never starts more than 1,080 days ago.
+- **Recovery.** The last covered day is saved in dlt state with the load, so a
   failed run never skips days. A run without local state takes the saved state
   from the warehouse first. A failed load keeps its package, and the next
   run loads it before reading again.
@@ -1503,13 +1536,14 @@ source's name. It names everything the connection owns:
 | Settings file | `bigquery_<name>.json`: the read-only service-account key, exactly as Google issues it. No generic Google credential is used. |
 | Raw schema | `raw_<name>`; each table loads under its source name |
 | Local raw file | `<state root>/<name>/local/<name>.duckdb`, which local dbt attaches ([ADR 0029](../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
-| Dagster | asset `raw/bigquery/<name>`, job `bigquery_<name>_load`, schedule `bigquery_<name>_schedule` |
+| Dagster | asset `raw/bigquery/<name>`, job `bigquery_<name>_load`, schedule `bigquery_<name>_refresh_schedule` |
 | dbt gate | `bigquery.<name>` in `ANALYTICS_ENABLED_SOURCES` |
 
 The job carries `analytics/exclusive-resource=bigquery-<name>`, so the queued run
 coordinator serializes the connection's writers, and it does not retry. Run
-monitoring stops it after an hour. The schedule skips a tick while a run of the
-job is queued or running. Imports and definition checks make no network calls.
+monitoring stops it after an hour. The schedule skips a tick before `schedule.start`
+and while a run of the job is queued, running or canceling. Imports and definition
+checks make no network calls.
 
 ### Load modes
 
@@ -1573,9 +1607,10 @@ yet; inspect `latest_capture.row_count` and presence separately.
 ### State and recovery
 
 State lives under `<state root>/<name>/<environment>/<pipeline-name>/`. The
-pipeline name includes a digest of environment, source project and dataset,
-destination (DuckLake catalog host/port/database, Snowflake account/database, or
-the local DuckDB file) and raw schema, so those identities never share a cursor.
+pipeline name (`Target.pipeline_name`) includes a digest of environment, source
+project and dataset, destination (DuckLake catalog host/port/database, Snowflake
+account/database, or the local DuckDB file) and raw schema, so those identities
+never share a cursor.
 
 Before reading BigQuery, a run loads any pending package a failed run left,
 without querying BigQuery again; a recovered snapshot keeps its capture ID. A

@@ -8,6 +8,7 @@ to successful ``_dlt_loads`` entries; visibility alone is not completion.
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 
+from analytics_client_config import captures_table
 from dlt.common.schema.typing import TTableSchemaColumns
 
 from analytics_ingestion.kit.capture import CaptureResult, Table, capture
@@ -52,10 +53,6 @@ EVIDENCE: TTableSchemaColumns = {
         "description": "Rows read in this capture, including zero.",
     },
 }
-
-
-def captures_table(table: str) -> str:
-    return f"{table}_captures"
 
 
 def capture_snapshot(

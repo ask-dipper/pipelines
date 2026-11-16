@@ -18,12 +18,20 @@ from google.auth.transport.requests import AuthorizedSession
 from requests import RequestException
 
 from analytics_ingestion.google_sheets.spec import SheetSpec
+from analytics_ingestion.kit.parse import json_object
 
 Read = Callable[[dict[str, object]], object]
 Clock = Callable[[], datetime]
 MAX_ROWS = 20_000
 MAX_COLUMNS = 200
 READONLY_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly"
+API = "https://sheets.googleapis.com/v4/spreadsheets/"
+# Seconds: token refresh, then (connect, read) per request, then a whole read.
+REFRESH_TIMEOUT = 30
+REQUEST_TIMEOUT = (10, 30)
+READ_BUDGET = 40
+MAX_RESPONSE_BYTES = 16_000_000
+CHUNK_BYTES = 65_536
 _METADATA_FIELDS = "sheets(properties(sheetId,title,gridProperties))"
 _RESPONSE_FIELDS = (
     "sheets(properties(sheetId,title,gridProperties),"
@@ -41,16 +49,16 @@ def google_reader(credentials: Credentials, spreadsheet_id: str) -> Read:
         credentials,
         refresh_status_codes=(),
         max_refresh_attempts=0,
-        refresh_timeout=30,
+        refresh_timeout=REFRESH_TIMEOUT,
     )
 
     def read(params: dict[str, object]) -> object:
         started = monotonic()
         try:
             with session.get(
-                f"https://sheets.googleapis.com/v4/spreadsheets/{spreadsheet_id}",
+                f"{API}{spreadsheet_id}",
                 params=urlencode(params, doseq=True),
-                timeout=(10, 30),
+                timeout=REQUEST_TIMEOUT,
                 allow_redirects=False,
                 stream=True,
             ) as response:
@@ -59,12 +67,12 @@ def google_reader(credentials: Credentials, spreadsheet_id: str) -> Read:
                         f"Google Sheets read failed: HTTP {response.status_code}"
                     )
                 payload = bytearray()
-                for chunk in response.iter_content(chunk_size=65_536):
-                    if monotonic() - started > 40:
+                for chunk in response.iter_content(chunk_size=CHUNK_BYTES):
+                    if monotonic() - started > READ_BUDGET:
                         raise ValueError(
                             "Google Sheets response exceeded read time budget"
                         )
-                    if len(payload) + len(chunk) > 16_000_000:
+                    if len(payload) + len(chunk) > MAX_RESPONSE_BYTES:
                         raise ValueError(
                             "Google Sheets response exceeds bounded capture size"
                         )
@@ -78,14 +86,10 @@ def google_reader(credentials: Credentials, spreadsheet_id: str) -> Read:
 
 
 def object_value(value: object) -> dict[str, object]:
-    if not isinstance(value, dict):
+    found = json_object(value)
+    if found is None:
         raise ValueError("Google Sheets expected JSON object")
-    result: dict[str, object] = {}
-    for key, child in cast(dict[object, object], value).items():
-        if not isinstance(key, str):
-            raise ValueError("Google Sheets expected string field name")
-        result[key] = child
-    return result
+    return found
 
 
 def array(value: object) -> list[object]:

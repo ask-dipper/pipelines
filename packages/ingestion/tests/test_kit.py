@@ -8,10 +8,10 @@ from typing import cast
 
 import dagster as dg
 import pytest
+from analytics_client_config import Schedule
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 
-from analytics_ingestion.client import Schedule
-from analytics_ingestion.kit.dagster import manual_capture
+from analytics_ingestion.kit.dagster import DAILY_CRON, manual_capture
 from analytics_ingestion.kit.runtime import DuckLake, read_settings, target
 from tests.client_files import client, listing
 from tests.client_files import serving as client_serving
@@ -54,6 +54,25 @@ def test_local_target_uses_the_raw_file_local_dbt_attaches(tmp_path: Path) -> No
     assert local.duckdb_path == tmp_path / "state/fixture/local/fixture.duckdb"
     assert local.identity == ("duckdb", str(local.duckdb_path))
     assert local.warehouse is None
+
+
+def test_pipeline_names_separate_destination_dataset_and_scope(
+    tmp_path: Path,
+) -> None:
+    env = secrets(tmp_path, "fixture", {})
+    local = target(env, "fixture")
+    name = local.pipeline_name("raw_fixture", "account-1")
+    assert name.startswith("fixture_")
+    assert name == target(env, "fixture").pipeline_name("raw_fixture", "account-1")
+    others = {
+        local.pipeline_name("raw_fixture", "account-2"),
+        local.pipeline_name("raw_other", "account-1"),
+        target(
+            {**env, "ANALYTICS_INGESTION_STATE_ROOT": str(tmp_path / "moved")},
+            "fixture",
+        ).pipeline_name("raw_fixture", "account-1"),
+    }
+    assert name not in others and len(others) == 3
 
 
 @pytest.mark.parametrize("environment", ["", "ci", "prod"])
@@ -211,7 +230,7 @@ def build(
     *listed: str,
     env: dict[str, str] | None = None,
     schedule: Schedule | None = None,
-    default_cron: str | None = None,
+    default_cron: str = DAILY_CRON,
 ) -> dg.Definitions:
     """Build the job with ``listed`` sources in client.yaml."""
     return manual_capture(
@@ -297,6 +316,32 @@ def test_a_schedule_runs_the_job_on_the_default_or_client_cron(
     (timer,) = override.schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.cron_schedule == "30 2 * * 1"
+
+
+def test_a_schedule_skips_while_a_run_is_canceling(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    definitions = build(monkeypatch, tmp_path, SOURCE, schedule=Schedule(START, None))
+    (timer,) = definitions.schedules or []
+    assert isinstance(timer, dg.ScheduleDefinition)
+    tick = datetime(2026, 2, 1, tzinfo=UTC)
+    with dg.instance_for_test() as instance:
+        with dg.build_schedule_context(
+            instance=instance, scheduled_execution_time=tick
+        ) as context:
+            assert timer.evaluate_tick(context).run_requests
+        _ = instance.add_run(
+            dg.DagsterRun(
+                job_name="fixture_capture",
+                run_id="busy",
+                status=dg.DagsterRunStatus.CANCELING,
+            )
+        )
+        with dg.build_schedule_context(
+            instance=instance, scheduled_execution_time=tick
+        ) as context:
+            result = timer.evaluate_tick(context)
+    assert not result.run_requests and result.skip_message
 
 
 def test_a_schedule_follows_the_reporting_time_zone(

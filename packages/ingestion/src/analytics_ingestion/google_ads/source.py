@@ -11,14 +11,15 @@ October 2027, so the version needs an upgrade before then.
   every run, including removed ones, and merge on their Google ID. An ad ID is
   unique only within its ad group, so ads merge on both. Nothing is deleted.
 * The daily reports in ``REPORTS`` merge on their resource IDs, every selected
-  segment and ``date``, a day in the Ads account's time zone. Google keeps
-  attributing conversions to past days for the conversion window, 30 days by
-  default, so every run re-reads the ``LOOKBACK`` days before the last day the
-  report covered. The first run starts at ``schedule.start`` in client.yaml, or
-  ``LOOKBACK`` days back without a schedule; no read starts before
-  ``schedule.start``, and a start after today reads no report. After missed
-  runs the next run catches up from the last covered day, at most
-  ``MAX_DAYS`` per run. A row
+  segment and ``date``, a day in the Ads account's time zone; "today" is the
+  day in client.yaml's ``reporting_time_zone``. Google keeps attributing
+  conversions to past days for the conversion window, 30 days by default, so
+  every run re-reads the ``LOOKBACK_DAYS`` days before the last day the report
+  covered (``kit.window``). The first run starts at the day of
+  ``schedule.start`` in client.yaml, or ``LOOKBACK_DAYS`` days back without a
+  schedule; no read starts before ``schedule.start``, and a start after today
+  reads no report. After missed runs the next run catches up from the last
+  covered day, at most ``MAX_DAYS`` per run. A row
   Google stops returning is not removed. ``ad_daily`` does not add up to
   ``campaign_daily``: Performance Max campaigns have no ad rows.
 
@@ -37,7 +38,7 @@ JSON text.
 import json
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import cast
 from urllib.parse import urlsplit
 
@@ -51,22 +52,23 @@ from dlt.sources.helpers.rest_client.paginators import JSONResponseCursorPaginat
 from dlt.sources.helpers.rest_client.typing import Hooks
 from google.auth.credentials import Credentials
 from google.auth.transport.requests import Request
-from google.oauth2 import service_account
 from requests.auth import AuthBase
 
+from analytics_ingestion.client import not_listed
 from analytics_ingestion.kit.dagster import Metadata
+from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
-from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.kit.schema import text_columns
+from analytics_ingestion.kit.window import COVERED, local_day, reread_window
+from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "google_ads"
 DATASET = "raw_google_ads"
 VERSION = "v26"
 BASE_URL = f"https://googleads.googleapis.com/{VERSION}/"
 SCOPE = "https://www.googleapis.com/auth/adwords"
-LOOKBACK = timedelta(days=30)
-MAX_DAYS = timedelta(days=180)
-# State key in each report resource: the last account day a run covered.
-COVERED = "covered_through"
+LOOKBACK_DAYS = 30
+MAX_DAYS = 180
 
 # Column -> (GAQL field, description); a column is the field's loaded name.
 Fields = dict[str, tuple[str, str]]
@@ -336,16 +338,6 @@ class GoogleAuth(AuthBase):
         return request
 
 
-def credentials_from_info(info: dict[str, object]) -> Credentials:
-    """A service-account credential scoped only to the Google Ads API."""
-    try:
-        return service_account.Credentials.from_service_account_info(  # pyright: ignore[reportUnknownMemberType]  # SDK factory lacks typed kwargs.
-            info, scopes=[SCOPE]
-        )
-    except Exception:
-        raise ValueError(f"{SOURCE}.json service_account is invalid") from None
-
-
 def _dicts(found: object) -> list[dict[str, object]]:
     if not isinstance(found, list):
         return []
@@ -406,10 +398,7 @@ def check(response: requests.Response, *_: object, **__: object) -> None:
 
 
 def columns(table: Table) -> TTableSchemaColumns:
-    return {
-        name: {"data_type": "text", "nullable": name not in table.key, "description": d}
-        for name, (_, d) in table.fields.items()
-    }
+    return text_columns({name: d for name, (_, d) in table.fields.items()}, table.key)
 
 
 def query(table: Table, where: str = "") -> str:
@@ -463,16 +452,17 @@ def load_google_ads(
     )
     info = mapping(settings, SOURCE, "service_account")
     if credentials is None:
-        credentials = credentials_from_info(info)
-    options = load(env).sources.google_ads
+        credentials = service_account_credentials(
+            info, SCOPE, f"{SOURCE}.json service_account"
+        )
+    config = load(env)
+    options = config.sources.google_ads
     if options is None:
-        raise ValueError(f"client.yaml must list sources.{SOURCE}")
-    today = (now or datetime.now(UTC)).astimezone(UTC).date()
-    # Reports never read before the schedule start.
-    floor = (
-        options.schedule.start.astimezone(UTC).date()
-        if options.schedule is not None
-        else None
+        raise ValueError(not_listed(SOURCE, env))
+    zone = config.reporting_time_zone
+    today = local_day(now or datetime.now(UTC), zone)
+    first = (
+        None if options.schedule is None else local_day(options.schedule.start, zone)
     )
     headers = {"developer-token": developer_token}
     if login is not None:
@@ -536,16 +526,16 @@ def load_google_ads(
         def rows() -> Iterator[list[dict[str, object]]]:
             state = dlt.current.resource_state()
             covered = cast(object, state.get(COVERED))
-            start = (
-                date.fromisoformat(str(covered)) - LOOKBACK
-                if covered
-                else floor or today - LOOKBACK
+            days = reread_window(
+                first,
+                date.fromisoformat(str(covered)) if covered else None,
+                today,
+                lookback=LOOKBACK_DAYS,
+                max_days=MAX_DAYS,
             )
-            if floor is not None:
-                start = max(start, floor)
-            if start > today:
+            if days is None:
                 return
-            end = min(today, start + MAX_DAYS - timedelta(days=1))
+            start, end = days
             windows[name] = (start.isoformat(), end.isoformat())
             where = f"WHERE segments.date BETWEEN '{start}' AND '{end}'"
             yield from pages(name, table, where)
@@ -560,12 +550,10 @@ def load_google_ads(
         *(entity(name) for name in ENTITIES),
         *(report(name) for name in REPORTS),
     ]
-    pipeline = destination.pipeline("google_ads", DATASET)
+    pipeline = destination.source_pipeline(DATASET, scope=customer)
     writes = open_writes(pipeline)
     info_ = writes.run(resources)
-    trace = pipeline.last_trace
-    normalized = trace.last_normalize_info if trace else None
-    counts = normalized.row_counts if normalized else {}
+    counts = row_counts(pipeline)
     metadata: Metadata = {
         f"{name}_rows": counts.get(name, 0) for name in (*ENTITIES, *REPORTS)
     }
