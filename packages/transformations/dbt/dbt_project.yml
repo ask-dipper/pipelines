@@ -6,7 +6,6 @@ profile: analytics
 model-paths: ["models"]
 macro-paths: ["macros"]
 test-paths: ["tests"]
-seed-paths: ["seeds"]
 clean-targets: ["target", "dbt_packages"]
 
 # ADR 0029: the local target attaches per-source raw files read-only. dbt runs

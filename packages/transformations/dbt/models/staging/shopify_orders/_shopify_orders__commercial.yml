@@ -439,6 +439,23 @@ models:
         - agreement_id
         - sale_id
         - sale_tax_id
+  - composite_relationship:
+      name: shopify_agreement_sale_taxes_sale_exists
+      config:
+        tags:
+        - shopify_commercial_cross_model
+      arguments:
+        columns:
+        - shop_id
+        - order_id
+        - agreement_id
+        - sale_id
+        to: ref('stg_shopify_orders__agreement_sales')
+        to_columns:
+        - shop_id
+        - order_id
+        - agreement_id
+        - sale_id
   columns:
   - name: shop_id
     data_type: varchar
