@@ -43,7 +43,6 @@ from analytics_ingestion.kit.writes import open_writes
 
 SOURCE = "klaviyo"
 DATASET = "raw_klaviyo"
-PIPELINE = "klaviyo"
 REVISION = "2026-10-15"
 BASE_URL = "https://a.klaviyo.com/api/"
 EVIDENCE_TABLE = "klaviyo_batch_evidence"
@@ -359,7 +358,7 @@ def load(env: Mapping[str, str], run: KlaviyoRun | None = None) -> Metadata:
     run = run or KlaviyoRun.now()
     destination = target(env, SOURCE)
     endpoints = _endpoints(api_key(read_settings(env, SOURCE)), run)
-    writes = open_writes(destination.pipeline(PIPELINE, DATASET))
+    writes = open_writes(destination.source_pipeline(DATASET))
     counts: dict[str, int] = {}
     info = writes.run(
         [

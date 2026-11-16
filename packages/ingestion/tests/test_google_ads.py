@@ -9,7 +9,6 @@ from typing import cast
 from urllib.parse import urlsplit
 
 import dagster as dg
-import dlt
 import duckdb
 import pytest
 import requests
@@ -24,7 +23,7 @@ from analytics_ingestion.google_ads.source import (
     GoogleAdsError,
     load_google_ads,
 )
-from tests.client_files import client, listing, write_client
+from tests.client_files import attach_only, client, listing, write_client
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
 CUSTOMER = "1234567890"
@@ -503,9 +502,7 @@ def test_a_row_without_a_key_fails_the_run_before_anything_is_saved(
         _ = load_google_ads(
             env, session=GoogleAds(report=keyless), credentials=token(), now=later
         )
-    pipeline = dlt.attach(
-        "google_ads", pipelines_dir=str(tmp_path / "state/google_ads/local")
-    )
+    pipeline = attach_only(tmp_path / "state/google_ads/local")
     # Nothing is left to block the next run, and it repeats the window.
     assert not pipeline.has_pending_data
     report = load_google_ads(
@@ -541,9 +538,7 @@ def test_a_failed_load_is_finished_by_the_next_run(
                 credentials=token(),
                 now=later,
             )
-    pipeline = dlt.attach(
-        "google_ads", pipelines_dir=str(tmp_path / "state/google_ads/local")
-    )
+    pipeline = attach_only(tmp_path / "state/google_ads/local")
     assert pipeline.has_pending_data
 
     google = GoogleAds(report=daily("1", cost="3000000"))
@@ -740,9 +735,7 @@ def test_every_raw_table_and_column_is_described(
     _ = load_google_ads(
         environment(monkeypatch, tmp_path), session=google, credentials=token(), now=NOW
     )
-    pipeline = dlt.attach(
-        "google_ads", pipelines_dir=str(tmp_path / "state/google_ads/local")
-    )
+    pipeline = attach_only(tmp_path / "state/google_ads/local")
     tables = pipeline.default_schema.data_tables()
     # Reports without rows still have their described table.
     assert {t.get("name") for t in tables} == {*ENTITIES, *REPORTS}

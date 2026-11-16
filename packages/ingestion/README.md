@@ -1103,7 +1103,7 @@ No deployment file changes. These conventions replace per-source settings:
 | --- | --- |
 | On/off | List `<source>` under `sources` in `client.yaml`. Unlisted sources register no job |
 | Settings | One JSON object, `<source>.json`, in `ANALYTICS_SOURCE_SECRETS_ROOT` (default `/run/secrets/sources`). It holds credentials and plain settings. Errors name the file, never its contents. Shopify and Loop Returns use the same folder: `shopify.json` and `loop_returns.json` |
-| State | `<ANALYTICS_INGESTION_STATE_ROOT>/<source>/<environment>/` (default root `/var/lib/analytics/ingestion`) |
+| State | `<ANALYTICS_INGESTION_STATE_ROOT>/<source>/<environment>/` (default root `/var/lib/analytics/ingestion`), one folder per dlt pipeline. `Target.source_pipeline(dataset, scope=...)` names the pipeline `<source>_<digest>` from the environment, destination, dataset and scope (such as the account), so a changed destination or account never resumes another's state. Loop Returns keeps a fixed name so its scope guard can refuse a changed target |
 | Local raw file | `<source>.duckdb` in that state folder, the file local dbt attaches |
 | Remote destination | The warehouse `client.yaml` names, unless the source is local-only: DuckLake from the `DUCKLAKE_*` settings, or Snowflake from the `SNOWFLAKE_*` settings ([ADR 0038](../../docs/adrs/0038-serve-each-client-from-ducklake-or-snowflake.md)). The DuckLake attaches as `lake` with Postgres metadata schema `lake`, as dbt attaches it; the catalog password reaches libpq through `PGPASSWORD`, so it never appears in the attach string that DuckDB repeats in errors. A missing setting stops the run; nothing falls back to another target |
 | Environment | `ANALYTICS_ENVIRONMENT` must be `local`, `development` or `production`; CI is refused |
@@ -1606,9 +1606,10 @@ yet; inspect `latest_capture.row_count` and presence separately.
 ### State and recovery
 
 State lives under `<state root>/<name>/<environment>/<pipeline-name>/`. The
-pipeline name includes a digest of environment, source project and dataset,
-destination (DuckLake catalog host/port/database, Snowflake account/database, or
-the local DuckDB file) and raw schema, so those identities never share a cursor.
+pipeline name (`Target.pipeline_name`) includes a digest of environment, source
+project and dataset, destination (DuckLake catalog host/port/database, Snowflake
+account/database, or the local DuckDB file) and raw schema, so those identities
+never share a cursor.
 
 Before reading BigQuery, a run loads any pending package a failed run left,
 without querying BigQuery again; a recovered snapshot keeps its capture ID. A

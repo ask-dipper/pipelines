@@ -21,7 +21,6 @@ Meta reports throttling as HTTP 400, which dlt does not retry. A throttled run
 fails with Meta's message, and the next run resumes from the last loaded day.
 """
 
-import hashlib
 import json
 import re
 from collections.abc import Iterator, Mapping
@@ -459,12 +458,6 @@ def meta_ads(
     return resources
 
 
-def pipeline_name(environment: str, account: str, identity: tuple[str, str]) -> str:
-    """One state directory per environment, ad account and destination."""
-    key = "|".join((environment, account, *identity, DATASET))
-    return "meta_ads_" + hashlib.sha256(key.encode()).hexdigest()[:24]
-
-
 def load_meta_ads(
     env: Mapping[str, str],
     *,
@@ -480,10 +473,7 @@ def load_meta_ads(
     account_id = text(settings, SOURCE, "ad_account_id")
     if not re.fullmatch(r"act_\d+", account_id):
         raise ValueError(f"{SOURCE}.json ad_account_id must look like act_1234")
-    pipeline = destination.pipeline(
-        pipeline_name(destination.environment, account_id, destination.identity),
-        DATASET,
-    )
+    pipeline = destination.source_pipeline(DATASET, scope=account_id)
     writes = open_writes(pipeline)
     # The window reads saved progress before dlt's run would restore it, so a
     # lost local state folder first takes the state the warehouse holds.

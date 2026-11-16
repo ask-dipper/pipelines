@@ -10,7 +10,6 @@ from typing import cast
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import dagster as dg
-import dlt
 import duckdb
 import pytest
 import requests
@@ -27,9 +26,8 @@ from analytics_ingestion.meta_ads.source import (
     AD_STATUSES,
     MetaApiError,
     load_meta_ads,
-    pipeline_name,
 )
-from tests.client_files import client
+from tests.client_files import attach_only, client
 
 ACCOUNT = "act_1234"
 # 05:00 UTC is still 1 November in the account's Los Angeles time zone.
@@ -534,8 +532,7 @@ def test_rejected_account_read_fails_before_loading(tmp_path: Path) -> None:
 def test_every_raw_table_and_column_is_described(tmp_path: Path) -> None:
     _ = load(tmp_path, fixture())
     state = tmp_path / "state/meta_ads/local"
-    name = pipeline_name("local", ACCOUNT, ("duckdb", str(state / "meta_ads.duckdb")))
-    schema = dlt.attach(name, pipelines_dir=str(state)).default_schema
+    schema = attach_only(state).default_schema
     tables = {table.get("name", ""): table for table in schema.data_tables()}
     problems = [
         f"{name}: {problem}"

@@ -550,7 +550,7 @@ def load_google_ads(
         *(entity(name) for name in ENTITIES),
         *(report(name) for name in REPORTS),
     ]
-    pipeline = destination.pipeline("google_ads", DATASET)
+    pipeline = destination.source_pipeline(DATASET, scope=customer)
     writes = open_writes(pipeline)
     info_ = writes.run(resources)
     counts = row_counts(pipeline)

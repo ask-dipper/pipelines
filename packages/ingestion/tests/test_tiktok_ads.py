@@ -7,7 +7,6 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import dagster as dg
-import dlt
 import duckdb
 import pytest
 import requests
@@ -16,7 +15,7 @@ from requests.hooks import dispatch_hook
 
 from analytics_ingestion.defs.tiktok_ads import build_definitions
 from analytics_ingestion.tiktok_ads.source import TikTokError, load_tiktok_ads
-from tests.client_files import client, listing, write_client
+from tests.client_files import attach_only, client, listing, write_client
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
 ADVERTISER = "7000000000000000001"
@@ -424,9 +423,7 @@ def test_every_raw_table_and_column_is_described(
 ) -> None:
     tiktok = TikTok(entities={"campaign/get/": [[campaign("1")]]}, report=daily("111"))
     _ = load_tiktok_ads(environment(monkeypatch, tmp_path), session=tiktok, now=NOW)
-    pipeline = dlt.attach(
-        "tiktok_ads", pipelines_dir=str(tmp_path / "state/tiktok_ads/local")
-    )
+    pipeline = attach_only(tmp_path / "state/tiktok_ads/local")
     tables = pipeline.default_schema.data_tables()
     assert {t.get("name") for t in tables} == {
         "campaigns",

@@ -4,11 +4,11 @@ from datetime import timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import dlt
 import pytest
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.klaviyo.source import ENTITIES, KlaviyoRun, load
+from tests.client_files import attach_only
 from tests.klaviyo_fakes import (
     KEY,
     SEEN,
@@ -183,9 +183,7 @@ def test_every_table_and_column_is_described(
 ) -> None:
     _ = FakeKlaviyo().install(monkeypatch)
     _ = load(environment(tmp_path), SWEEP)
-    pipeline = dlt.attach(
-        "klaviyo", pipelines_dir=str(tmp_path / "state/klaviyo/local")
-    )
+    pipeline = attach_only(tmp_path / "state/klaviyo/local")
     schema = pipeline.default_schema
     tables = [name for name in schema.tables if not name.startswith("_dlt")]
     assert set(tables) == {e.table for e in ENTITIES} | {"klaviyo_batch_evidence"}

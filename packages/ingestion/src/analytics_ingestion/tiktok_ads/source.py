@@ -288,7 +288,7 @@ def load_tiktok_ads(
             "each run and merged on ad_id and stat_time_day.",
         ),
     ]
-    pipeline = destination.pipeline("tiktok_ads", DATASET)
+    pipeline = destination.source_pipeline(DATASET, scope=advertiser)
     writes = open_writes(pipeline)
     info = writes.run(resources)
     counts = row_counts(pipeline)

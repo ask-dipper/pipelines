@@ -69,7 +69,7 @@ def load_google_sheets(
         )
     return {
         spec.table: capture_sheet(
-            destination.pipeline(f"google_sheets_{spec.table}_local", DATASET),
+            destination.source_pipeline(DATASET, scope=spec.table),
             bounded(reader(spec.spreadsheet_id)),
             spec,
         )

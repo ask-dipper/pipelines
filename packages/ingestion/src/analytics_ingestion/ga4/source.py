@@ -112,9 +112,7 @@ def load_ga4(
             "not a measurement ID such as G-XXXX"
         )
     info = mapping(settings, SOURCE, "service_account")
-    pipeline = destination.pipeline(
-        f"ga4_{destination.environment}_{property_id}", DATASET
-    )
+    pipeline = destination.source_pipeline(DATASET, scope=property_id)
     writes = open_writes(pipeline)
     if api is None:
         api = HttpApi.connect(info, property_id)

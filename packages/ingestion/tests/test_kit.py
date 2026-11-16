@@ -56,6 +56,25 @@ def test_local_target_uses_the_raw_file_local_dbt_attaches(tmp_path: Path) -> No
     assert local.warehouse is None
 
 
+def test_pipeline_names_separate_destination_dataset_and_scope(
+    tmp_path: Path,
+) -> None:
+    env = secrets(tmp_path, "fixture", {})
+    local = target(env, "fixture")
+    name = local.pipeline_name("raw_fixture", "account-1")
+    assert name.startswith("fixture_")
+    assert name == target(env, "fixture").pipeline_name("raw_fixture", "account-1")
+    others = {
+        local.pipeline_name("raw_fixture", "account-2"),
+        local.pipeline_name("raw_other", "account-1"),
+        target(
+            {**env, "ANALYTICS_INGESTION_STATE_ROOT": str(tmp_path / "moved")},
+            "fixture",
+        ).pipeline_name("raw_fixture", "account-1"),
+    }
+    assert name not in others and len(others) == 3
+
+
 @pytest.mark.parametrize("environment", ["", "ci", "prod"])
 def test_live_targets_need_an_explicit_environment(
     tmp_path: Path, environment: str

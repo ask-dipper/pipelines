@@ -10,7 +10,6 @@ from typing import cast
 from unittest.mock import ANY
 
 import dagster as dg
-import dlt
 import duckdb
 import pytest
 import requests
@@ -22,7 +21,7 @@ from analytics_ingestion.defs.ga4 import build_definitions
 from analytics_ingestion.ga4.client import HttpApi, retrying
 from analytics_ingestion.ga4.model import DATE, REPORTS, Report
 from analytics_ingestion.ga4.source import load_ga4, window
-from tests.client_files import listing, write_client
+from tests.client_files import attach_only, listing, write_client
 
 PROPERTY = "123456"
 # 03:00 UTC on 14 November is still 13 November in New York, so yesterday in
@@ -153,9 +152,7 @@ def query(root: Path, sql: str) -> list[tuple[object, ...]]:
 
 
 def attached(root: Path) -> Pipeline:
-    return dlt.attach(
-        f"ga4_local_{PROPERTY}", pipelines_dir=str(root / "state/ga4/local")
-    )
+    return attach_only(root / "state/ga4/local")
 
 
 def iso(start: date, end: date) -> list[str]:

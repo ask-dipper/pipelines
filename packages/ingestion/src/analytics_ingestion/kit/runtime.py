@@ -9,6 +9,7 @@ DuckLake or Snowflake, as client.yaml's ``warehouse`` names.
 CI uses fixtures only.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -182,6 +183,28 @@ class Target:
                 return [("SNOWFLAKE_PRIVATE_KEY_PATH", path)]
             case DuckLake(password_path=path):
                 return [(CATALOG_PASSWORD_VARIABLE, path)]
+
+    def pipeline_name(self, dataset: str, scope: str = "") -> str:
+        """The dlt pipeline name, and so the state folder, of ``dataset`` in
+        this environment and destination. ``scope`` names what else the state
+        belongs to, such as an account, so a changed destination or account
+        never resumes another's state."""
+        key = "|".join((self.environment, *self.identity, dataset, scope))
+        return f"{self.source}_{hashlib.sha256(key.encode()).hexdigest()[:24]}"
+
+    def source_pipeline(
+        self,
+        dataset: str,
+        *,
+        scope: str = "",
+        replace_strategy: TLoaderReplaceStrategy | None = None,
+    ) -> Pipeline:
+        """``pipeline`` under ``pipeline_name(dataset, scope)``."""
+        return self.pipeline(
+            self.pipeline_name(dataset, scope),
+            dataset,
+            replace_strategy=replace_strategy,
+        )
 
     def pipeline(
         self,

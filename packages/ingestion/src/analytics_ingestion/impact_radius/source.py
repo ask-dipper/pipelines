@@ -118,7 +118,7 @@ def load_actions(
     if session is not None:
         # Live runs keep dlt's default session, which retries and times out.
         config["client"]["session"] = session
-    pipeline = destination.pipeline("impact_radius_local", DATASET)
+    pipeline = destination.source_pipeline(DATASET, scope=campaign)
     writes = open_writes(pipeline)
     source = rest_api_source(config)
     source.resources["actions"].apply_hints(
