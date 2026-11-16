@@ -10,7 +10,7 @@ It provides:
 - the raw sources and one staging model per source entity, gated by the
   client's `client.yaml` sources;
 - macros: schema naming (`generate_schema_name`), UTC and reporting-date
-  conversion, `source_enabled()` and raw-file attachment;
+  conversion and raw-file attachment;
 - the `on-run-start` hook that attaches local raw files, which dbt also runs
   for an installed package;
 - generic tests `unique_combination` and `composite_relationship`.

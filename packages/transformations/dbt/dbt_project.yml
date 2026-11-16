@@ -16,10 +16,8 @@ on-run-start: ["{{ attach_raw_files() }}"]
 
 # Client settings reach dbt only through ANALYTICS_ENABLED_SOURCES, which the
 # analytics-dbt wrapper derives from client.yaml. It has no default, so plain
-# dbt fails here instead of building an unconfigured client. dbt_project.yml
-# and properties files cannot call macros, so they repeat the expression that
-# the source_enabled() macro evaluates in SQL. Folder names under staging/ and
-# tests/ are client.yaml source names.
+# dbt fails here instead of building an unconfigured client. Folder names under
+# staging/ and tests/ are client.yaml source names.
 models:
   analytics_toolkit:
     +meta:
