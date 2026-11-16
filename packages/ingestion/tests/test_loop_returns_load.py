@@ -22,6 +22,7 @@ from analytics_ingestion.loop_returns.errors import (
 from analytics_ingestion.loop_returns.settings import LoopSettings
 from analytics_ingestion.loop_returns.snapshot import windows
 from analytics_ingestion.loop_returns.source import load_snapshot
+from tests.duckdb_reads import raw_rows
 from tests.loop_returns_fakes import (
     API_KEY,
     SHOP_ID,
@@ -72,12 +73,7 @@ def run(
 
 
 def query(tmp_path: Path, sql: str) -> list[tuple[object, ...]]:
-    with duckdb.connect(
-        str(tmp_path / "state" / "loop_returns.duckdb"),
-        read_only=True,
-        config={"threads": 1},
-    ) as connection:
-        return connection.sql(sql).fetchall()
+    return raw_rows(tmp_path / "state" / "loop_returns.duckdb", sql)
 
 
 def return_ids(tmp_path: Path) -> list[str]:

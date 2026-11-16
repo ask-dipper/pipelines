@@ -8,7 +8,6 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import dlt
-import duckdb
 import pytest
 from dlt.pipeline.pipeline import Pipeline
 from google.auth.exceptions import GoogleAuthError
@@ -20,6 +19,7 @@ from analytics_ingestion.google_sheets.client import google_reader, read_capture
 from analytics_ingestion.google_sheets.source import capture_sheet
 from analytics_ingestion.google_sheets.spec import SheetSpec
 from analytics_ingestion.kit.writes import open_writes
+from tests.duckdb_reads import raw_rows
 
 NOW = datetime(2026, 11, 1, tzinfo=UTC)
 SPREADSHEET_ID = "fixture-spreadsheet"
@@ -424,8 +424,7 @@ def pipeline(root: Path) -> Pipeline:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    with duckdb.connect(str(root / "raw.duckdb"), read_only=True) as conn:
-        return conn.execute(sql).fetchall()
+    return raw_rows(root / "raw.duckdb", sql)
 
 
 @pytest.mark.parametrize("title", ["Products", "SKU", "Team's ! 東京 & Sheet"])

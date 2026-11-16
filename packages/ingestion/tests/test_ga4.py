@@ -10,7 +10,6 @@ from typing import cast
 from unittest.mock import ANY
 
 import dagster as dg
-import duckdb
 import pytest
 import requests
 from dlt.pipeline.pipeline import Pipeline
@@ -22,6 +21,7 @@ from analytics_ingestion.ga4.client import HttpApi, retrying
 from analytics_ingestion.ga4.model import DATE, REPORTS, Report
 from analytics_ingestion.ga4.source import load_ga4, window
 from tests.client_files import attach_only, listing, write_client
+from tests.duckdb_reads import raw_rows
 
 PROPERTY = "123456"
 # 03:00 UTC on 14 November is still 13 November in New York, so yesterday in
@@ -146,9 +146,7 @@ def environment(
 
 
 def query(root: Path, sql: str) -> list[tuple[object, ...]]:
-    raw = root / "state/ga4/local/ga4.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        return connection.execute(sql).fetchall()
+    return raw_rows(root / "state/ga4/local/ga4.duckdb", sql)
 
 
 def attached(root: Path) -> Pipeline:

@@ -9,10 +9,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-import duckdb
 import pytest
 import requests
 from requests.adapters import HTTPAdapter
+
+from tests.duckdb_reads import raw_rows
 
 KEY = "pk_fixture"
 SEEN = datetime(2026, 11, 13, 12, 0, tzinfo=UTC)
@@ -138,6 +139,4 @@ def environment(
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    raw = root / "state/klaviyo/local/klaviyo.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        return connection.execute(sql).fetchall()
+    return raw_rows(root / "state/klaviyo/local/klaviyo.duckdb", sql)

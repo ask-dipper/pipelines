@@ -7,7 +7,6 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import dagster as dg
-import duckdb
 import pytest
 import requests
 from requests.adapters import HTTPAdapter
@@ -16,6 +15,7 @@ from requests.hooks import dispatch_hook
 from analytics_ingestion.defs.tiktok_ads import build_definitions
 from analytics_ingestion.tiktok_ads.source import TikTokError, load_tiktok_ads
 from tests.client_files import attach_only, client, listing, write_client
+from tests.duckdb_reads import raw_rows
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
 ADVERTISER = "7000000000000000001"
@@ -152,9 +152,7 @@ sources:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    raw = root / "state/tiktok_ads/local/tiktok_ads.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        return connection.execute(sql).fetchall()
+    return raw_rows(root / "state/tiktok_ads/local/tiktok_ads.duckdb", sql)
 
 
 def test_reads_every_entity_page_and_the_recent_report(

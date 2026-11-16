@@ -5,7 +5,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import duckdb
 import pytest
 import requests
 from requests.adapters import HTTPAdapter
@@ -13,6 +12,7 @@ from requests.adapters import HTTPAdapter
 from analytics_ingestion.defs.impact_radius import build_definitions
 from analytics_ingestion.impact_radius.source import load_actions
 from tests.client_files import listing
+from tests.duckdb_reads import raw_rows
 
 # Impact rejects fractional seconds, so the window drops them.
 NOW = datetime(2026, 11, 2, 12, 0, 0, 123456, tzinfo=UTC)
@@ -80,9 +80,7 @@ def environment(
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    raw = root / "state/impact_radius/local/impact_radius.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        return connection.execute(sql).fetchall()
+    return raw_rows(root / "state/impact_radius/local/impact_radius.duckdb", sql)
 
 
 def test_reads_every_page_of_the_recent_window(tmp_path: Path) -> None:

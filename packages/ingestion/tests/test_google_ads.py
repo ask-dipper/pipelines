@@ -9,7 +9,6 @@ from typing import cast
 from urllib.parse import urlsplit
 
 import dagster as dg
-import duckdb
 import pytest
 import requests
 from google.oauth2.credentials import Credentials
@@ -24,6 +23,7 @@ from analytics_ingestion.google_ads.source import (
     load_google_ads,
 )
 from tests.client_files import attach_only, client, listing, write_client
+from tests.duckdb_reads import raw_rows
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
 CUSTOMER = "1234567890"
@@ -238,9 +238,7 @@ sources:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    raw = root / "state/google_ads/local/google_ads.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        return connection.execute(sql).fetchall()
+    return raw_rows(root / "state/google_ads/local/google_ads.duckdb", sql)
 
 
 def test_reads_every_entity_page_and_the_recent_reports(

@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-import duckdb
 import pytest
 
 from analytics_ingestion.shopify.customer_model import FIELD_GROUPS, NESTED_TABLES
@@ -23,6 +22,7 @@ from tests.customer_fakes import (
     customer_settings,
     metafield,
 )
+from tests.duckdb_reads import raw_rows
 from tests.shopify_fakes import at
 
 START = at("2026-10-01T00:00:00Z")
@@ -51,13 +51,7 @@ def run(
 
 
 def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
-    with duckdb.connect(
-        str(root / "shopify_customers.duckdb"),
-        read_only=True,
-        config={"threads": 1},
-    ) as db:
-        _ = db.execute("SET TimeZone = 'UTC'")
-        return db.execute(sql, args).fetchall()
+    return raw_rows(root / "shopify_customers.duckdb", sql, *args)
 
 
 def test_initial_load_keeps_profile_and_every_child(tmp_path: Path) -> None:

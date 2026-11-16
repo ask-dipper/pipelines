@@ -12,7 +12,6 @@ from analytics_ingestion.shopify import load_cycle
 from analytics_ingestion.shopify.discount_source import (
     DiscountsRun,
     RunReport,
-    build_pipeline,
     load_discounts,
 )
 from analytics_ingestion.shopify.errors import ShopifyIngestionError, SourceError
@@ -27,6 +26,7 @@ from tests.discount_fakes import (
     discount_settings,
     free_shipping_code,
 )
+from tests.duckdb_reads import raw_count, raw_rows
 from tests.shopify_fakes import at
 
 START = at("2026-10-01T00:00:00Z")
@@ -51,16 +51,13 @@ def run(
 
 
 def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
-    pipeline = build_pipeline(discount_settings(root))
-    with pipeline.sql_client() as client:
-        rows = client.execute_sql(sql, *args) or []
-    return [tuple(r) for r in rows]
+    return raw_rows(root / "shopify_discounts.duckdb", sql, *args)
 
 
 def count(root: Path, table: str) -> int:
-    [(found,)] = query(root, f"select count(*) from shopify_discounts_raw.{table}")
-    assert isinstance(found, int)
-    return found
+    return raw_count(
+        root / "shopify_discounts.duckdb", f"shopify_discounts_raw.{table}"
+    )
 
 
 def codes(root: Path) -> list[object]:

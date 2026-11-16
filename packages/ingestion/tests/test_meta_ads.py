@@ -10,7 +10,6 @@ from typing import cast
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import dagster as dg
-import duckdb
 import pytest
 import requests
 from dlt.common.destination.exceptions import DestinationTerminalException
@@ -28,6 +27,7 @@ from analytics_ingestion.meta_ads.source import (
     load_meta_ads,
 )
 from tests.client_files import attach_only, client
+from tests.duckdb_reads import raw_rows
 
 ACCOUNT = "act_1234"
 # 05:00 UTC is still 1 November in the account's Los Angeles time zone.
@@ -244,9 +244,7 @@ def load(
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    raw = root / "state/meta_ads/local/meta_ads.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        return connection.execute(sql).fetchall()
+    return raw_rows(root / "state/meta_ads/local/meta_ads.duckdb", sql)
 
 
 def test_reads_every_page_of_every_table(tmp_path: Path) -> None:

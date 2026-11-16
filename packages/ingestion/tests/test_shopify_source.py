@@ -8,7 +8,6 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
 from analytics_ingestion.shopify import source
@@ -32,6 +31,7 @@ from analytics_ingestion.shopify.source import (
     load_orders,
     slices,
 )
+from tests.duckdb_reads import raw_rows
 from tests.shopify_fakes import (
     SHOP,
     FakeShop,
@@ -77,10 +77,7 @@ def reader(root: Path, shop: FakeShop, workers: int = 1) -> OrdersReader:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    with duckdb.connect(
-        str(root / "shopify_orders.duckdb"), read_only=True, config={"threads": 1}
-    ) as connection:
-        return connection.execute(sql.replace("{s}", SCHEMA)).fetchall()
+    return raw_rows(root / "shopify_orders.duckdb", sql.replace("{s}", SCHEMA))
 
 
 def minute(n: int) -> str:
