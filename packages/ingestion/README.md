@@ -149,8 +149,11 @@ defines the tables and columns.
 | `queries`, `client` | Pinned 2026-10 queries; GraphQL client with a request/time/byte budget |
 | `model` | Source rows to raw tables with exact decimals and ancestor IDs |
 | `source` | The orders reader: paged reads of count-balanced pieces in parallel, follow-up completion and rejects |
-| `pipeline` | Column hints, write settings and the dlt pipeline shared with the customer source |
-| `load_cycle` | What both sources share: the Shopify connection, run report and dlt resources, and the run steps (reject re-reads, the window load, evidence and reject closure) written through `kit.writes` |
+| `pipeline` | Column hints, write settings, append tables, declared child tables and the dlt pipeline every Shopify source uses |
+| `columns` | Column builders and the column groups every Shopify raw contract shares: shop and batch IDs, provenance, rejects, observations, metafields and entity evidence |
+| `graphql`, `parse` | Selections (nested connections, follow queries, money and metafields) and value parsers (money, numbers, tags, metafields) the sources share |
+| `windows` | Reads of a root connection by `updated_at` under Shopify's 25,000-node cap, and the root readers of customers, products and discounts |
+| `load_cycle` | What every source shares: the Shopify connection, run report and dlt resources, and the run steps (reject re-reads, the window load, evidence and reject closure) written through `kit.writes` |
 | `dagster` | Run bounds, the `open_rejects` check and the three schedules both sources share |
 | `reconcile` | Monthly count comparison and confirmed-deletion marks |
 | `extract` | Shop identity, order counts and cursor paging shared by the two above |
@@ -207,7 +210,9 @@ follow-up reads, parses it with the field contract and loads it with dlt `merge`
 on `(shop_id, order_id)`. Refresh runs keep a dlt `updated_at` cursor with a
 two-minute lag; lookback reads an explicit `[start, end)` window by
 `updated_at`, and a [history load](#history-loads) reads one week by
-`created_at`. An order that fails the field contract is written to
+`created_at`. Shopify stops a search near 25,000 orders, so a search that
+reaches that many continues as a new search from the `updated_at` second of its
+last order; one second holding 25,000 orders fails the run. An order that fails the field contract is written to
 `shopify_order_rejects` and the rest of the run loads; any other incomplete
 order fails the run before anything is written. A reject stays open until a
 version at least as new loads, or until [count reconciliation](#count-reconciliation)
@@ -222,14 +227,16 @@ table that does not exist yet, empty. dlt creates a nested table only when a
 loaded row first needs it, so a short window without refund duties would
 otherwise leave dbt with no table to read.
 
-Orders and customers run the same cycle, defined once in `load_cycle`: finish
+Every Shopify source runs the same cycle, defined once in `load_cycle`: finish
 a package a crashed run left, re-read open rejects on refresh, load the window,
-then append evidence. Each source supplies a reader, its table declarations and
-its evidence rows, and maps its run types onto three read modes: `refresh`
-(the cursor), `bounded` (an explicit window on one date field) and `sweep`
-(everything before the end). The cycle builds the dlt resources, so the record
-and reject tables, run metadata columns and Dagster run metadata are written
-the same way for both. `tests/test_shopify_raw_output.py` compares what both
+then create missing child tables and append evidence. Each source supplies a
+reader and its table declarations. Products, discounts and inventory declare
+their per-entity evidence table and the cycle writes its row; orders and
+customers supply their own evidence rows. Each source maps its run types onto
+three read modes: `refresh` (the cursor), `bounded` (an explicit window on one
+date field) and `sweep` (everything before the end). The cycle builds the dlt
+resources, so the record and reject tables, run metadata columns and Dagster
+run metadata are written the same way for every source. `tests/test_shopify_raw_output.py` compares what both
 sources write with a committed snapshot. Orders hold contact email, phone and addresses; the shared
 [write policy](#write-policy) removes the job files of each loaded package.
 On local DuckDB, the shared cycle keeps one connection open after the write
@@ -588,7 +595,7 @@ needs the `read_products` and `read_publications` scopes.
 | `product_model` | Table and column declarations |
 | `product_queries` | Pinned 2026-10 selections, page sizes and the query version |
 | `product_parse` | Source product, collection and publication to rows |
-| `product_source` | The catalog reader: paged reads, child completion, rejects; evidence rows |
+| `product_source` | The catalog reader: child completion of products and collections; publications |
 | `product_settings` | Product dataset and credential selection |
 | `defs/shopify_products.py` | Asset, one job, two schedules (stopped by default) |
 
@@ -700,7 +707,7 @@ entity. Levels are read location by location. The credential needs the
 | `inventory_model` | Table and column declarations |
 | `inventory_queries` | Pinned 2026-10 selections, page sizes and the query version |
 | `inventory_parse` | Source location, item, level, transfer and shipment to rows |
-| `inventory_source` | The sweep reader: paged reads, child completion, rejects; evidence rows |
+| `inventory_source` | The sweep reader: paged reads, child completion, rejects |
 | `inventory_settings` | Inventory dataset and credential selection |
 | `defs/shopify_inventory.py` | Asset, one job, one sweep schedule (stopped by default) |
 
@@ -870,7 +877,7 @@ discounts. The credential needs the `read_discounts` scope.
 | `discount_model` | Table and column declarations |
 | `discount_queries` | Pinned 2026-10 selections, page sizes and the query version |
 | `discount_parse` | Source discount and redeem code to rows |
-| `discount_source` | The reader: windowed reads, item completion, appended codes, rejects; evidence rows |
+| `discount_source` | The readers: item completion of discounts, and appended codes |
 | `discount_settings` | Discount dataset and credential selection |
 | `defs/shopify_discounts.py` | Asset, one job, one daily refresh schedule (stopped by default) |
 
