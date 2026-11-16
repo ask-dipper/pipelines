@@ -9,6 +9,7 @@ repo="$fixture/repo"
 mkdir -p "$repo/scripts" "$repo/packages/transformations/dbt/models" \
     "$repo/examples/sample-client" "$fixture/bin"
 printf '#!/bin/sh\nexit 0\n' > "$repo/scripts/check-versions.sh"
+printf '' > "$repo/scripts/raw_columns.py"
 cp scripts/ci_docs.py "$repo/scripts/"
 printf 'select 1\n' > "$repo/packages/transformations/dbt/models/orders.sql"
 printf '# Guide\n' > "$repo/README.md"

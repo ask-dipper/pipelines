@@ -3,6 +3,8 @@
 # targets: local ci
 
 sh scripts/check-versions.sh || exit $?
+# Raw column names in ingestion and the dbt sources change together.
+python3 scripts/raw_columns.py || exit $?
 
 check_package=
 case "${1:-}" in

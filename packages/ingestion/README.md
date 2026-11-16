@@ -167,11 +167,8 @@ columns. Each dataset, table and column carries a description. `Column`
 requires one, and `tests/test_raw_documentation.py` fails for a missing or
 blank description. dlt-managed tables and `_dlt_*` columns are excluded.
 
-`tests/fixtures/raw_schema/<source>.json` snapshots each source's `TABLES`:
-every column with its dlt type and nullability. `tests/test_shopify_schema.py`
-keeps the snapshots equal to the declarations and fails when a model module
-has no snapshot. Review the diff and regenerate after a deliberate change with
-`UPDATE_RAW_SCHEMA_SNAPSHOT=1 uv run pytest tests/test_shopify_schema.py`.
+A committed snapshot records each source's `TABLES`; see
+[Raw schema snapshots](#raw-schema-snapshots).
 
 ### Configuration
 
@@ -1075,6 +1072,30 @@ schedule, historical load, or production use accompanies this implementation.
 
 Loop header runs stay opt-in and manual; deploying the wiring does not load or
 schedule a snapshot.
+
+## Raw schema snapshots
+
+`tests/fixtures/raw_schema/<source>.json` lists every raw table a source
+declares, with each column's dlt type and nullability. Every Shopify source
+(from each model module's `TABLES`) and Loop Returns have one;
+`tests/test_raw_schema.py` keeps each equal to the declarations and fails when
+a Shopify model module has no snapshot. Review the diff and regenerate after a
+deliberate change with:
+
+```sh
+UPDATE_RAW_SCHEMA_SNAPSHOT=1 uv run pytest tests/test_raw_schema.py
+```
+
+The repository check `scripts/raw_columns.py` (run by
+`scripts/platform ci check` and `local check`) compares the snapshots' column
+names with the transformations source-field inventory, which the model checks
+keep equal to the dbt source declarations. For each table a dbt source
+declares, the names must match exactly, apart from dlt's `_dlt_*` columns, so
+add or remove a raw column on both sides in one change. It covers the
+`shopify_orders`, `shopify_customers` and `loop_return_headers` dbt sources.
+GoodDay is not covered: its BigQuery tables keep the columns read at run time,
+so ingestion declares none. A new dbt source fails the check until it is mapped
+to a snapshot or listed as not covered in the script.
 
 ## Adding a source
 Follow [ADR 0017](../../docs/adrs/0017-ingest-data-with-dlt.md)'s order: a

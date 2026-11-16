@@ -16,6 +16,7 @@ sh scripts/check-scripts.sh
 sh scripts/check-versions.sh
 sh scripts/test-check-versions.sh
 python3 scripts/test_ci_docs.py
+python3 scripts/test_raw_columns.py
 sh scripts/test-platform-defaults.sh
 sh scripts/test-check.sh
 sh scripts/test-verify.sh
