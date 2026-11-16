@@ -7,7 +7,18 @@ words that differ, such as the record name or what its evidence rows count.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+
 from analytics_ingestion.shopify.pipeline import Column
+
+# Physical raw table name -> its columns. Each model module exports one
+# ``TABLES`` mapping covering every table its source writes.
+Tables = dict[str, Sequence[Column]]
+
+
+def nested(root: str, tables: Mapping[tuple[str, ...], Sequence[Column]]) -> Tables:
+    """Physical names of the child tables dlt nests under ``root``."""
+    return {"__".join((root, *path)): columns for path, columns in tables.items()}
 
 
 def text(name: str, description: str, nullable: bool = True) -> Column:

@@ -5,7 +5,7 @@ Each complete read replaces its shop/day, including an empty result. Counts
 include bots; source bot classification is nullable for historical unknowns.
 """
 
-from analytics_ingestion.shopify.columns import SHOP_ID
+from analytics_ingestion.shopify.columns import SHOP_ID, Tables
 from analytics_ingestion.shopify.pipeline import Column
 
 DATASET_DESCRIPTION = (
@@ -239,3 +239,11 @@ EVIDENCE_COLUMNS = [
         description="Version of the query and parsing contract used for this read.",
     ),
 ]
+
+# Both report datasets: each report writes its rows and its day evidence.
+TABLES: Tables = {
+    "sessions": SESSION_COLUMNS,
+    "landing_pages": LANDING_COLUMNS,
+    "sessions_report_days": EVIDENCE_COLUMNS,
+    "landing_pages_report_days": EVIDENCE_COLUMNS,
+}

@@ -141,9 +141,9 @@ def test_pages_and_follow_ups_load_complete_orders_with_exact_money(
     assert rows(tmp_path, "select count(*) from {s}.orders__refunds__lines") == [(30,)]
     assert rows(
         tmp_path,
-        "select shop_id, _extraction_revision, _extraction_kind, _content_digest"
+        "select shop_id, _extraction_revision, _extraction_kind"
         " from {s}.orders where order_id = 'gid://shopify/Order/900'",
-    ) == [(SHOP, 4, "lookback", None)]
+    ) == [(SHOP, 4, "lookback")]
 
 
 def test_end_bound_is_exclusive_and_start_inclusive(tmp_path: Path) -> None:

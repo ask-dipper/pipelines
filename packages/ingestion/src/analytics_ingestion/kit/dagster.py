@@ -81,15 +81,17 @@ def cron(cadence: Cadence, name: str, hour: int = REFRESH_HOUR) -> str:
     return f"{minute} {hour} * * {'0' if cadence == 'weekly' else '*'}"
 
 
-def job_tags(resource: str, max_runtime: timedelta) -> dict[str, str]:
+def job_tags(resource: str, max_runtime: timedelta | None) -> dict[str, str]:
     """Tags of a load job: serialized on ``resource``, never retried in place
     (the next run resumes from saved progress) and stopped after
-    ``max_runtime``."""
-    return {
+    ``max_runtime``, unless that is None."""
+    tags = {
         EXCLUSIVE_RESOURCE: resource,
         "dagster/retry_on_asset_or_op_failure": "false",
-        "dagster/max_runtime": str(int(max_runtime.total_seconds())),
     }
+    if max_runtime is not None:
+        tags["dagster/max_runtime"] = str(int(max_runtime.total_seconds()))
+    return tags
 
 
 def manual_capture(

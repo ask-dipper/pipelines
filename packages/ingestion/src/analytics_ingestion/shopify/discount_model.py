@@ -50,11 +50,13 @@ from __future__ import annotations
 from analytics_ingestion.shopify.columns import (
     POSITION,
     SHOP_ID,
+    Tables,
     boolean,
     decimal,
     evidence_columns,
     integer,
     metafield_columns,
+    nested,
     provenance,
     reject_columns,
     seen_columns,
@@ -321,6 +323,16 @@ EVIDENCE_COLUMNS = evidence_columns(
         "for codes, which are appended and counted in records_observed."
     ),
 )
+
+TABLES: Tables = {
+    DISCOUNTS_TABLE: DISCOUNT_COLUMNS,
+    **nested(DISCOUNTS_TABLE, DISCOUNT_NESTED_TABLES),
+    CODES_TABLE: CODE_COLUMNS,
+    DISCOUNT_SEEN_TABLE: DISCOUNT_SEEN_COLUMNS,
+    EVIDENCE_TABLE: EVIDENCE_COLUMNS,
+    DISCOUNT_REJECTS_TABLE: DISCOUNT_REJECT_COLUMNS,
+    CODE_REJECTS_TABLE: CODE_REJECT_COLUMNS,
+}
 
 DATASET_DESCRIPTION = (
     "Raw Shopify discounts: the versions of each code and automatic discount "

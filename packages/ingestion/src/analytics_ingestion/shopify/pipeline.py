@@ -24,8 +24,8 @@ from dlt.extract.resource import DltResource
 from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.schema import DECIMAL_PRECISION, DECIMAL_SCALE
 from analytics_ingestion.shopify.errors import ShopifyIngestionError
-from analytics_ingestion.shopify.jsonvalue import DECIMAL_PRECISION, DECIMAL_SCALE
 from analytics_ingestion.shopify.settings import Settings
 
 ColumnType = Literal["text", "timestamp", "date", "bool", "bigint", "decimal"]

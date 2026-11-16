@@ -32,7 +32,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 
-from analytics_ingestion.shopify.columns import text
+from analytics_ingestion.shopify.columns import Tables, nested, reject_columns, text
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -266,12 +266,6 @@ METADATA_COLUMNS = [
         "_batch_id", "Dagster run ID of the ingestion run that loaded the row.", False
     ),
     Column(
-        "_observation_sequence",
-        "bigint",
-        True,
-        description="Ledger-era observation order; null for rows the dlt source loads.",
-    ),
-    Column(
         "_observed_at",
         "timestamp",
         False,
@@ -281,10 +275,6 @@ METADATA_COLUMNS = [
         "_extraction_kind",
         "How the run selected the order: refresh, lookback or reextract.",
         False,
-    ),
-    text(
-        "_content_digest",
-        "Ledger-era digest of the parsed order; null for rows the dlt source loads.",
     ),
     text(
         "_query_version",
@@ -1165,12 +1155,6 @@ BATCH_EVIDENCE_COLUMNS = [
         False,
     ),
     Column(
-        "observation_sequence",
-        "bigint",
-        True,
-        description="Ledger-era sequence; null for runs of the dlt source.",
-    ),
-    Column(
         "observed_started_at",
         "timestamp",
         True,
@@ -1195,22 +1179,10 @@ BATCH_EVIDENCE_COLUMNS = [
         description="Complete orders the run read and loaded.",
     ),
     Column(
-        "orders_applied",
-        "bigint",
-        True,
-        description="Ledger-era applied count; null for runs of the dlt source.",
-    ),
-    Column(
         "exceptions",
         "bigint",
         True,
         description="Orders the run wrote to shopify_order_rejects.",
-    ),
-    Column(
-        "anomalies",
-        "bigint",
-        True,
-        description="Ledger-era anomaly count; null for runs of the dlt source.",
     ),
     text("load_ids", "Comma-separated dlt load IDs the run committed."),
     text("api_version", "Shopify Admin API version the run used.", False),
@@ -1222,6 +1194,20 @@ BATCH_EVIDENCE_COLUMNS = [
         description="Raw contract revision of the run's parser.",
     ),
 ]
+
+REJECTS_TABLE = "shopify_order_rejects"
+REJECT_COLUMNS = reject_columns(
+    text("order_id", ANCESTOR_DESCRIPTIONS["order_id"], False),
+    "Shopify updated_at of the rejected order version.",
+)
+
+TABLES: Tables = {
+    ROOT_TABLE: ORDER_COLUMNS,
+    **nested(ROOT_TABLE, NESTED_TABLES),
+    SOURCE_STATUS_TABLE: SOURCE_STATUS_COLUMNS,
+    BATCH_EVIDENCE_TABLE: BATCH_EVIDENCE_COLUMNS,
+    REJECTS_TABLE: REJECT_COLUMNS,
+}
 
 DATASET_DESCRIPTION = (
     "Raw Shopify orders and their child collections, with run evidence, "
@@ -1275,7 +1261,7 @@ TABLE_DESCRIPTIONS = {
     BATCH_EVIDENCE_TABLE: (
         "One row per successful ingestion run, written after its orders load."
     ),
-    "shopify_order_rejects": (
+    REJECTS_TABLE: (
         "One row per order version that failed the field contract; open until "
         "a version at least as new loads."
     ),

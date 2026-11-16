@@ -274,7 +274,10 @@ python -m analytics_transformations.pii dbt/target/manifest.json > /tmp/source-f
 ```
 
 The command prints a proposal only. Review it, then apply approved changes by
-hand. It does not classify fields. See
+hand. It does not classify fields. The repository check `scripts/raw_columns.py`
+compares the inventory's column names with ingestion's raw schema snapshots, so
+a source column added or removed here must change in ingestion in the same
+change (see [raw schema snapshots](../ingestion/README.md#raw-schema-snapshots)). See
 [the platform policy](../../engineering-standards.md#personal-data-classification-and-exposure).
 
 ### Layer dependency check

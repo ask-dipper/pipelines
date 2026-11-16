@@ -206,7 +206,6 @@
     "shop_id"
   ],
   "source.analytics_toolkit.shopify_orders.ingestion_batches": [
-    "anomalies",
     "api_version",
     "batch_id",
     "completed_at",
@@ -215,10 +214,8 @@
     "extraction_revision",
     "kind",
     "load_ids",
-    "observation_sequence",
     "observed_finished_at",
     "observed_started_at",
-    "orders_applied",
     "orders_observed",
     "query_version",
     "shop_id",
@@ -230,10 +227,8 @@
   "source.analytics_toolkit.shopify_orders.orders": [
     "_api_version",
     "_batch_id",
-    "_content_digest",
     "_extraction_kind",
     "_extraction_revision",
-    "_observation_sequence",
     "_observed_at",
     "_query_version",
     "billing_address_address1",

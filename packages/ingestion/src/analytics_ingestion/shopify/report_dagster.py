@@ -7,7 +7,7 @@ The loader discovers the shop zone and owns bounded refresh catch-up.
 
 import os
 from collections.abc import Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import dagster as dg
 from analytics_client_config import ClientConfig, ShopifyReport
@@ -18,15 +18,16 @@ from analytics_ingestion.kit.dagster import (
     ScheduleSpec,
     bound,
     build_schedules,
+    job_tags,
 )
-from analytics_ingestion.shopify.dagster import exclusive_tags, fail_closed
+from analytics_ingestion.shopify.dagster import fail_closed
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.report_source import ReportRun, load_report
 from analytics_ingestion.shopify.reports import ReportKind
 from analytics_ingestion.shopify.settings import settings_from_env
 
 # Run monitoring stops a report run that outlives its bounded reads and load.
-MAX_RUNTIME_SECONDS = 1200
+MAX_RUNTIME = timedelta(minutes=20)
 
 
 class ShopifyReportConfig(dg.Config):
@@ -111,10 +112,7 @@ def build_report_definitions(config: ClientConfig, kind: ReportKind) -> dg.Defin
         return dg.Definitions()
     source = f"shopify_{kind}"
     asset_key = dg.AssetKey(["raw", "shopify", f"{source}_raw"])
-    tags = {
-        **exclusive_tags(source),
-        "dagster/max_runtime": str(MAX_RUNTIME_SECONDS),
-    }
+    tags = job_tags(source.replace("_", "-"), MAX_RUNTIME)
 
     @dg.asset(
         name=f"{source}_raw",

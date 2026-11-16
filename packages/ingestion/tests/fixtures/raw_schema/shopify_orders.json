@@ -1,9 +1,5 @@
 {
   "ingestion_batches": {
-    "anomalies": {
-      "data_type": "bigint",
-      "nullable": true
-    },
     "api_version": {
       "data_type": "text",
       "nullable": false
@@ -36,20 +32,12 @@
       "data_type": "text",
       "nullable": true
     },
-    "observation_sequence": {
-      "data_type": "bigint",
-      "nullable": true
-    },
     "observed_finished_at": {
       "data_type": "timestamp",
       "nullable": true
     },
     "observed_started_at": {
       "data_type": "timestamp",
-      "nullable": true
-    },
-    "orders_applied": {
-      "data_type": "bigint",
       "nullable": true
     },
     "orders_observed": {
@@ -120,19 +108,11 @@
       "data_type": "text",
       "nullable": false
     },
-    "_content_digest": {
-      "data_type": "text",
-      "nullable": true
-    },
     "_extraction_kind": {
       "data_type": "text",
       "nullable": false
     },
     "_extraction_revision": {
-      "data_type": "bigint",
-      "nullable": true
-    },
-    "_observation_sequence": {
       "data_type": "bigint",
       "nullable": true
     },
@@ -1686,6 +1666,32 @@
     },
     "transaction_id": {
       "data_type": "text",
+      "nullable": false
+    }
+  },
+  "shopify_order_rejects": {
+    "error": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "rejected_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "run_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
       "nullable": false
     }
   }

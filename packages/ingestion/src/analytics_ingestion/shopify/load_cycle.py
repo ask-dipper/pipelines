@@ -186,8 +186,7 @@ class EntityEvidence:
 class RawTables:
     """A source's raw tables. The record table is ``rejects.records``, merged on
     (shop_id, ``rejects.key``), and on ``updated_at`` too when the source
-    keeps versions (``rejects.seen``, declared by ``seen_columns``);
-    ``null_columns`` are declared metadata columns the source never fills.
+    keeps versions (``rejects.seen``, declared by ``seen_columns``).
     With ``evidence`` the cycle writes the entity's evidence row itself."""
 
     rejects: RejectLedger
@@ -196,7 +195,6 @@ class RawTables:
     reject_columns: Sequence[Column]
     query_version: str
     extraction_revision: int
-    null_columns: Sequence[str] = ()
     seen_columns: Sequence[Column] = ()
     evidence: EntityEvidence | None = None
 
@@ -507,7 +505,6 @@ def _resource(
     ``recorded`` maps open rejects to their newest rejected version, so a
     record that fails again at that version is not appended twice."""
     ledger = tables.rejects
-    nulls: Mapping[str, None] = dict.fromkeys(tables.null_columns, None)
     cursor = None if ids else _cursor(run)
 
     def rows(
@@ -555,7 +552,6 @@ def _resource(
                 records.append(
                     {
                         **row,
-                        **nulls,
                         **metadata,
                         "_query_version": tables.query_version,
                         "_extraction_revision": tables.extraction_revision,
