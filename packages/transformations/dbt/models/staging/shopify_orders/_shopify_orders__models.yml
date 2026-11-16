@@ -25,9 +25,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -36,9 +33,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_name
     config:
       meta: {pii: false}
@@ -50,9 +44,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: created_at
     data_type: timestamp
     description: When Shopify created the order, in UTC.
@@ -546,9 +537,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Parent Shopify order identity.
@@ -557,9 +545,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: line_item_id
     description: Shopify line item identity.
     data_type: varchar
@@ -568,9 +553,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: sku
     config:
       meta: {pii: false}
@@ -597,18 +579,12 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: variant_id
     description: Variant id.
     data_type: varchar
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: is_gift_card
     config:
       meta: {pii: false}

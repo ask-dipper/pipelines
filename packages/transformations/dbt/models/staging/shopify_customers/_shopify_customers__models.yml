@@ -137,9 +137,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: shopify_predicted_spend_tier
     config:
       meta: {pii: false}
