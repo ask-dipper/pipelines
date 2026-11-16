@@ -34,6 +34,13 @@ trap 'exit 143' TERM
 
 sh scripts/validate-scripts.sh || exit $?
 ./scripts/platform ci config --quiet || exit $?
+# Nothing else resolves the development overlays. Fixture values stand in for
+# the real env file, which CI does not have; nothing starts.
+ANALYTICS_ENV_FILE=deploy/compose/.env.development.example \
+    DAGSTER_POSTGRES_PASSWORD=config-check \
+    SOURCE_SETTINGS_HOST_DIR=/nonexistent/sources \
+    DUCKLAKE_CATALOG_PASSWORD_HOST_PATH=/nonexistent/ducklake-catalog-password \
+    ./scripts/platform development config --quiet || exit $?
 # Integration does not make unrelated packages relevant. With no base this
 # still runs every package and every dbt test, as required before merging.
 ./scripts/platform ci check "$@" || exit $?

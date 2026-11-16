@@ -177,8 +177,9 @@ flow from the repository root:
 ShellCheck must be installed on the host.
 Shared script lint and regression checks live in `scripts/validate-scripts.sh`,
 called by this command. This includes CI routing tests.
-The command runs lint, configuration validation, package checks, startup, and
-smoke tests. It detects the Linux Docker socket group unless already set, prints
+The command runs lint, configuration validation (the `ci` target, and the
+`development` target with fixture values), package checks, startup, and smoke
+tests. It detects the Linux Docker socket group unless already set, prints
 service logs, and removes services on exit while preserving the failing exit
 status. Cleanup also removes the project's Dagster run containers. The `ci`
 Compose services publish no ports and use the `analytics-ci` project by default,
