@@ -116,7 +116,6 @@ class LoopReturnsClient:
         *,
         http_get: HttpGet = urllib_get,
         sleep: Callable[[float], None] = time.sleep,
-        timeout: float = DEFAULT_TIMEOUT_SECONDS,
     ) -> None:
         if not api_key:
             raise ConfigurationError("Loop Returns api key is missing")
@@ -126,7 +125,6 @@ class LoopReturnsClient:
         self._shop_id = shop_id
         self._http_get = http_get
         self._sleep = sleep
-        self._timeout = timeout
         self.stats = ClientStats()
 
     def fetch_window(self, start: datetime, end: datetime) -> list[ReturnHeader]:
@@ -208,7 +206,7 @@ class LoopReturnsClient:
         for attempt in range(1, MAX_ATTEMPTS + 1):
             self.stats.requests += 1
             status, response_headers, raw = self._http_get(
-                url, request_headers, self._timeout
+                url, request_headers, DEFAULT_TIMEOUT_SECONDS
             )
             if status == 200:
                 try:

@@ -68,13 +68,6 @@ def text(settings: Mapping[str, object], source: str, key: str) -> str:
     return value
 
 
-def positive(settings: Mapping[str, object], source: str, key: str) -> int:
-    value = settings.get(key)
-    if type(value) is not int or value <= 0:
-        raise ValueError(f"{source}.json must set {key} to a positive integer")
-    return value
-
-
 def mapping(settings: Mapping[str, object], source: str, key: str) -> dict[str, object]:
     value = settings.get(key)
     if not isinstance(value, dict):

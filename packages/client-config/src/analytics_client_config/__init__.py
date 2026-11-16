@@ -129,6 +129,11 @@ class LoopReturns:
     max_removed_rows: int
 
 
+def captures_table(table: str) -> str:
+    """The evidence table a ``snapshot`` capture of ``table`` appends to."""
+    return f"{table}_captures"
+
+
 BigQueryMode = Literal["snapshot", "scd2", "change_timestamp"]
 BIGQUERY_MODES: tuple[BigQueryMode, ...] = ("snapshot", "scd2", "change_timestamp")
 
@@ -442,9 +447,10 @@ def _bigquery(reader: _Reader) -> dict[str, BigQueryConnection]:
                 raise tables.error(f"must match {_NAME.pattern}", table)
             parsed[table] = _bigquery_table(tables.child(table))
         for table, spec in parsed.items():
-            if spec.mode == "snapshot" and f"{table}_captures" in parsed:
+            if spec.mode == "snapshot" and captures_table(table) in parsed:
                 raise tables.error(
-                    f"conflicts with the capture table of {table}", f"{table}_captures"
+                    f"conflicts with the capture table of {table}",
+                    captures_table(table),
                 )
         connections[name] = BigQueryConnection(
             project=source.text("project", _PROJECT),
@@ -647,6 +653,7 @@ __all__ = [
     "Sources",
     "TikTokAds",
     "Warehouse",
+    "captures_table",
     "config_path",
     "load",
     "parse",
