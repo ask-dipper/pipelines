@@ -61,7 +61,7 @@ class FakeKlaviyo:
         if failures:
             response.status_code = failures.pop(0)
             response.headers["Retry-After"] = "0"
-            response._content = b'{"errors": []}'  # pyright: ignore[reportPrivateUsage]
+            response._content = b'{"errors": []}'  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
             return response
         query = parse_qs(url.query)
         pages = self.pages.get(path, [])
@@ -72,7 +72,7 @@ class FakeKlaviyo:
                 {"page[cursor]": str(page + 1)}
             )
         response.status_code = 200
-        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]
+        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
             {
                 "data": pages[page] if pages else [],
                 "links": {"self": request.url, "next": following, "prev": None},

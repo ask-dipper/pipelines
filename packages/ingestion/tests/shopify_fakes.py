@@ -424,7 +424,7 @@ class FakeShop:
 def _ids(variables: JsonObject) -> list[object]:
     value = variables.get("ids")
     assert isinstance(value, list)
-    return list(value)  # pyright: ignore[reportUnknownArgumentType]
+    return list(value)  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
 
 
 def local_settings(name: str, root: Path) -> Settings:

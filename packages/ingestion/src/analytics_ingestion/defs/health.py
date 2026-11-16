@@ -1,8 +1,10 @@
 import os
 from pathlib import Path
 
-# Dagster's job decorator exposes an untyped third-party metadata signature.
-from dagster import job, op  # pyright: ignore[reportUnknownVariableType]
+from dagster import (
+    job,  # pyright: ignore[reportUnknownVariableType]  # Dagster's job and sensor builders return partially unknown types.
+    op,
+)
 
 
 @op

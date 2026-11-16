@@ -339,8 +339,8 @@ class GoogleAuth(AuthBase):
 
     def __call__(self, request: requests.PreparedRequest) -> requests.PreparedRequest:
         if not self.credentials.valid:
-            self.credentials.refresh(Request())  # pyright: ignore[reportUnknownMemberType]
-        self.credentials.apply(request.headers)  # pyright: ignore[reportUnknownMemberType]
+            self.credentials.refresh(Request())  # pyright: ignore[reportUnknownMemberType]  # google-auth credential methods are untyped.
+        self.credentials.apply(request.headers)  # pyright: ignore[reportUnknownMemberType]  # google-auth credential methods are untyped.
         return request
 
 

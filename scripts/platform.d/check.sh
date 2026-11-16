@@ -5,6 +5,8 @@
 sh scripts/check-versions.sh || exit $?
 # Raw column names in ingestion and the dbt sources change together.
 python3 scripts/raw_columns.py || exit $?
+# Every lint or type suppression names its rule and gives a reason.
+python3 scripts/check_suppressions.py || exit $?
 
 check_package=
 case "${1:-}" in

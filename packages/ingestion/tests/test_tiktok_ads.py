@@ -83,7 +83,7 @@ class TikTok(requests.Session):
         response.status_code = 200
         response.request = request
         response.url = request.url or ""
-        response._content = json.dumps(body).encode()  # pyright: ignore[reportPrivateUsage]
+        response._content = json.dumps(body).encode()  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
         # requests.Session.send runs response hooks; so does this fake.
         return dispatch_hook("response", request.hooks, response)
 

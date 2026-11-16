@@ -136,7 +136,7 @@ def manual_capture(
         return dg.MaterializeResult(value=None, metadata=run(os.environ))
 
     # The pinned Dagster factory's return type is partially untyped.
-    capture = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]
+    capture = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=job,
         selection=[materialize],
         tags=job_tags(listing.replace(".", "-").replace("_", "-"), max_runtime),

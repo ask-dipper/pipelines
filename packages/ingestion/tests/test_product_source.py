@@ -48,7 +48,7 @@ def run(
 ) -> RunReport:
     return load_products(
         product_settings(root),
-        ProductsRun(run_id, kind, start, end),  # pyright: ignore[reportArgumentType]
+        ProductsRun(run_id, kind, start, end),  # pyright: ignore[reportArgumentType]  # The test passes a plain str where a Literal kind is expected.
         transport=shop,
         sleeper=no_sleep,
     )

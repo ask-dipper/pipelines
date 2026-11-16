@@ -140,7 +140,7 @@ def orders_output(root: Path) -> dict[str, object]:
     def load(run_id: str, kind: str, start: str, end: str, workers: int = 1) -> None:
         report = load_orders(
             settings(root),
-            OrdersRun(run_id, kind, at(start), at(end), workers),  # pyright: ignore[reportArgumentType]
+            OrdersRun(run_id, kind, at(start), at(end), workers),  # pyright: ignore[reportArgumentType]  # The test passes a plain str where a Literal kind is expected.
             transport=shop,
             sleeper=no_sleep,
         )
@@ -181,7 +181,7 @@ def customers_output(root: Path) -> dict[str, object]:
     def load(run_id: str, kind: str, start: str, end: str) -> None:
         report = load_customers(
             customer_settings(root),
-            CustomersRun(run_id, kind, at(start), at(end)),  # pyright: ignore[reportArgumentType]
+            CustomersRun(run_id, kind, at(start), at(end)),  # pyright: ignore[reportArgumentType]  # The test passes a plain str where a Literal kind is expected.
             transport=shop,
             sleeper=no_sleep,
             collect_tax_id=True,
@@ -244,7 +244,7 @@ SCENARIOS: dict[str, Callable[[Path], dict[str, object]]] = {
 
 
 def _json(text: str) -> object:
-    value: object = json.loads(text)  # pyright: ignore[reportAny]
+    value: object = json.loads(text)  # pyright: ignore[reportAny]  # json.loads returns Any; the test keeps it as an object.
     return value
 
 

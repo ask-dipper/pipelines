@@ -256,7 +256,7 @@ class FakeCatalogShop:
             self.calls.append("by_id")
             ids = variables["ids"]
             assert isinstance(ids, list)
-            return {"nodes": [self._find(str(i)) for i in ids]}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+            return {"nodes": [self._find(str(i)) for i in ids]}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
         if "node(id" in query:
             self.calls.append("follow")
             if self.on_follow is not None:
@@ -273,7 +273,7 @@ class FakeCatalogShop:
             return {
                 "node": {
                     "id": found["id"],
-                    match[1]: nodes_page(nodes, start, self.child_size),  # pyright: ignore[reportUnknownArgumentType]
+                    match[1]: nodes_page(nodes, start, self.child_size),  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
                 }
             }
         for name, store in (

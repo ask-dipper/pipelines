@@ -120,7 +120,7 @@ def reply(
     response.status_code = status
     response.request = request
     response.url = request.url or ""
-    response._content = body.encode()  # pyright: ignore[reportPrivateUsage]
+    response._content = body.encode()  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
     # A real session runs the request's response hooks inside send.
     return dispatch_hook("response", request.hooks, response)
 

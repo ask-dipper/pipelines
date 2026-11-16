@@ -67,7 +67,7 @@ def throttled_adapter(monkeypatch: pytest.MonkeyPatch) -> ThrottledAdapter:
             response.headers["Retry-After"] = "0"
             response.request = request
             response.url = request.url or ""
-            response._content = (  # pyright: ignore[reportPrivateUsage]
+            response._content = (  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
                 content.encode() if isinstance(content, str) else content
             )
             # A real session runs the request's response hooks inside send.

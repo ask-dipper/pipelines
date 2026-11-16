@@ -64,7 +64,7 @@ def run(
 ) -> RunReport:
     return load_orders(
         isolated(root),
-        OrdersRun(f"run-{kind}-{end:%H%M}", kind, start, end, workers),  # pyright: ignore[reportArgumentType]
+        OrdersRun(f"run-{kind}-{end:%H%M}", kind, start, end, workers),  # pyright: ignore[reportArgumentType]  # The test passes a plain str where a Literal kind is expected.
         transport=shop,
         sleeper=no_sleep,
     )
@@ -150,8 +150,8 @@ def test_end_bound_is_exclusive_and_start_inclusive(tmp_path: Path) -> None:
     shop.add(order(2, updated="2026-10-01T01:00:00Z"))
     # Shopify's `<` matches the whole end second; the source drops it.
     shop.page_info = None
-    original = shop._matching  # pyright: ignore[reportPrivateUsage]
-    shop._matching = lambda search: [  # pyright: ignore[reportPrivateUsage]
+    original = shop._matching  # pyright: ignore[reportPrivateUsage]  # The test replaces the fake's private matcher.
+    shop._matching = lambda search: [  # pyright: ignore[reportPrivateUsage]  # The test replaces the fake's private matcher.
         *original(search),
         ("gid://shopify/Order/2", shop.orders["gid://shopify/Order/2"]),
     ]

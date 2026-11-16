@@ -144,10 +144,10 @@ class UrllibTransport:
         request = urllib.request.Request(url, data=body, headers=dict(headers))
         try:
             # urllib responses are dynamically typed; values are parsed here.
-            with self._opener.open(request, timeout=timeout) as response:  # pyright: ignore[reportAny]
-                served: str | None = response.headers.get("X-Shopify-API-Version")  # pyright: ignore[reportAny]
-                raw: bytes = response.read(MAX_RESPONSE_BYTES + 1)  # pyright: ignore[reportAny]
-                status: int = response.status  # pyright: ignore[reportAny]
+            with self._opener.open(request, timeout=timeout) as response:  # pyright: ignore[reportAny]  # urllib responses are dynamically typed.
+                served: str | None = response.headers.get("X-Shopify-API-Version")  # pyright: ignore[reportAny]  # urllib responses are dynamically typed.
+                raw: bytes = response.read(MAX_RESPONSE_BYTES + 1)  # pyright: ignore[reportAny]  # urllib responses are dynamically typed.
+                status: int = response.status  # pyright: ignore[reportAny]  # urllib responses are dynamically typed.
         except urllib.error.HTTPError as error:
             retry: str | None = error.headers.get("Retry-After")
             return HttpResponse(error.code, None, retry, b"")

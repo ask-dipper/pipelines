@@ -129,8 +129,8 @@ def _full_manifest(
     # The rest of what the parser does after loading the project.
     adapter = get_adapter(config)  # pyright: ignore[reportArgumentType, reportUnknownVariableType] # dbt's adapter factory is untyped.
     adapter.set_macro_resolver(manifest)
-    adapter.connections.set_query_header(  # pyright: ignore[reportUnknownMemberType]
-        generate_query_header_context(adapter.config, manifest)  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType, reportAttributeAccessIssue]
+    adapter.connections.set_query_header(  # pyright: ignore[reportUnknownMemberType]  # dbt's adapter API is untyped.
+        generate_query_header_context(adapter.config, manifest)  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType, reportAttributeAccessIssue]  # dbt's adapter API is untyped.
     )
     return manifest
 
@@ -270,7 +270,7 @@ def _invoke(command: list[str], options: Mapping[str, object]) -> Completed:
     try:
         with contextlib.redirect_stdout(output):
             # dbt leaves the keyword arguments of invoke untyped.
-            result = dbtRunner().invoke(command[1:])  # pyright: ignore[reportUnknownMemberType]
+            result = dbtRunner().invoke(command[1:])  # pyright: ignore[reportUnknownMemberType]  # dbtRunner.invoke has an untyped kwargs parameter.
     finally:
         if key is not None:
             if _reused is None and len(_parsed) == 1:

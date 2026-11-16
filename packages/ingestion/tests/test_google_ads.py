@@ -118,7 +118,7 @@ class GoogleAds(requests.Session):
         response.status_code = self.status
         response.request = request
         response.url = request.url or ""
-        response._content = json.dumps(answer).encode()  # pyright: ignore[reportPrivateUsage]
+        response._content = json.dumps(answer).encode()  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
         # requests.Session.send runs response hooks; so does this fake.
         return dispatch_hook("response", request.hooks, response)
 

@@ -115,7 +115,7 @@ def broken() -> None:
     raise ValueError("Snowflake refused the load\nsecond line")
 
 
-@dg.job  # pyright: ignore[reportUnknownMemberType]
+@dg.job  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
 def failing_job() -> None:
     broken()
 
@@ -187,7 +187,7 @@ class Webhook(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         length = int(self.headers["Content-Length"])
-        body: object = json.loads(self.rfile.read(length))  # pyright: ignore[reportAny]
+        body: object = json.loads(self.rfile.read(length))  # pyright: ignore[reportAny]  # json.loads returns Any; the test keeps it as an object.
         Webhook.received.append(body)
         self.send_response(Webhook.status)
         self.end_headers()

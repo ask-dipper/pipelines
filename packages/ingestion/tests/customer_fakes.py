@@ -346,7 +346,7 @@ class FakeCustomerShop:
 
 def _list(value: object) -> list[object]:
     assert isinstance(value, list)
-    return list(value)  # pyright: ignore[reportUnknownArgumentType]
+    return list(value)  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
 
 
 def _after(variables: JsonObject) -> str | None:

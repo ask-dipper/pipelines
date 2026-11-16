@@ -79,7 +79,7 @@ def trial_settings(settings: LoopSettings, day: str) -> tuple[LoopSettings, date
     ), end
 
 
-class LoopReturnsDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]
+class LoopReturnsDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]  # Dagster's ConfigurableResource is generic with no type argument to give.
     """Resumes a candidate; publishes only after its complete history validates."""
 
     def load(
@@ -120,11 +120,11 @@ class LoopSnapshotConfig(dg.Config):
     description="Loop Returns return headers: a full snapshot, replaced atomically.",
 )
 # MaterializeResult's value type parameter is unknown when no value is returned.
-def loop_returns_raw(  # pyright: ignore[reportUnknownParameterType]
+def loop_returns_raw(  # pyright: ignore[reportUnknownParameterType]  # MaterializeResult's type parameter is unknown when an asset returns no value.
     context: dg.AssetExecutionContext,
     config: LoopSnapshotConfig,
     loop_returns: LoopReturnsDltResource,
-) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]
+) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]  # MaterializeResult's type parameter is unknown when an asset returns no value.
     try:
         report = loop_returns.load(
             progress=lambda event: context.log.info(json.dumps(event)),
@@ -135,7 +135,7 @@ def loop_returns_raw(  # pyright: ignore[reportUnknownParameterType]
     return dg.MaterializeResult(metadata=report.metadata())
 
 
-JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]
+JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
     JOB_NAME,
     selection=[ASSET_KEY],
     tags=TAGS,
@@ -167,7 +167,7 @@ def loop_returns_recovery_trial(
 
 
 # Dagster job metadata exposes permissive third-party types.
-@dg.job(  # pyright: ignore[reportUnknownMemberType]
+@dg.job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
     tags=TAGS,
     description="One-day development Loop recovery trial; maintained data unchanged.",
 )

@@ -173,7 +173,7 @@ def generate_dbt_docs(context: dg.OpExecutionContext) -> None:
         context.log.info("Wrote %s (%d bytes)", page, page.stat().st_size)
 
 
-@dg.job(  # pyright: ignore[reportUnknownMemberType]
+@dg.job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
     name=JOB_NAME,
     executor_def=dg.in_process_executor,
     tags={"dagster/max_retries": "0"},
@@ -191,7 +191,7 @@ def release_request(env: Mapping[str, str]) -> dg.RunRequest | dg.SkipReason:
     return dg.RunRequest(run_key=f"{JOB_NAME}:{image}")
 
 
-@dg.sensor(  # pyright: ignore[reportUnknownMemberType]
+@dg.sensor(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
     name=SENSOR_NAME,
     job=docs_job,
     minimum_interval_seconds=300,

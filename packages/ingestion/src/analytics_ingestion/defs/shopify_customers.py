@@ -57,7 +57,7 @@ class ShopifyCustomersReconcileConfig(dg.Config):
     max_candidates: int = MAX_CANDIDATES
 
 
-class ShopifyCustomersDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]
+class ShopifyCustomersDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]  # Dagster's ConfigurableResource is generic with no type argument to give.
     """Loads one run with settings from the runtime environment and the
     collection options from client.yaml."""
 
@@ -131,11 +131,11 @@ SPEC: LoadSpec[CustomerKind, CustomersRun, RunReport] = LoadSpec(
     description="Customer availability after a full sweep; confirmed deletions purged.",
     check_specs=[dg.AssetCheckSpec(UNCONFIRMED_CHECK, asset=STATUS_KEY)],
 )
-def shopify_customer_source_status(  # pyright: ignore[reportUnknownParameterType]
+def shopify_customer_source_status(  # pyright: ignore[reportUnknownParameterType]  # MaterializeResult's type parameter is unknown when an asset returns no value.
     context: dg.AssetExecutionContext,
     config: ShopifyCustomersReconcileConfig,
     shopify_customers: ShopifyCustomersDltResource,
-) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]
+) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]  # MaterializeResult's type parameter is unknown when an asset returns no value.
     def reconcile() -> CustomerReconcileReport:
         if not 1 <= config.max_candidates <= MAX_CANDIDATES_LIMIT:
             raise ValueError(f"max_candidates must be from 1 to {MAX_CANDIDATES_LIMIT}")
@@ -163,7 +163,7 @@ def _options() -> ShopifyCustomers:
 
 
 # define_asset_job exposes an untyped third-party return type.
-RECONCILE_JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]
+RECONCILE_JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
     name=RECONCILE_JOB_NAME,
     selection=[shopify_customer_source_status],
     tags=SPEC.tags,

@@ -435,7 +435,7 @@ def _http_error(code: int) -> urllib.error.HTTPError:
         code,
         "fixture",
         email.message.Message(),
-        _BrokenErrorBody(),  # pyright: ignore[reportArgumentType]
+        _BrokenErrorBody(),  # pyright: ignore[reportArgumentType]  # The fake error body is not a full IO[bytes].
     )
 
 

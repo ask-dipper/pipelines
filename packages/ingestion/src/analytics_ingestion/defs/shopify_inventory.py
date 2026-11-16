@@ -30,7 +30,7 @@ from analytics_ingestion.shopify.settings import settings_from_env
 SOURCE = "shopify_inventory"
 
 
-class ShopifyInventoryDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]
+class ShopifyInventoryDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]  # Dagster's ConfigurableResource is generic with no type argument to give.
     """Loads one run with settings from the runtime environment."""
 
     def load(self, run: InventoryRun) -> RunReport:

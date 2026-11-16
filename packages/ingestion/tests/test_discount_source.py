@@ -45,7 +45,7 @@ def run(
 ) -> RunReport:
     return load_discounts(
         discount_settings(root),
-        DiscountsRun(run_id, kind, start, end),  # pyright: ignore[reportArgumentType]
+        DiscountsRun(run_id, kind, start, end),  # pyright: ignore[reportArgumentType]  # The test passes a plain str where a Literal kind is expected.
         transport=shop,
         sleeper=no_sleep,
     )
@@ -294,7 +294,7 @@ def test_a_broken_discount_is_rejected_until_a_refresh_reads_it_whole(
 ) -> None:
     shop = FakeDiscountShop()
     broken = basic_code(1)
-    del broken["discount"]["title"]  # pyright: ignore[reportIndexIssue]
+    del broken["discount"]["title"]  # pyright: ignore[reportIndexIssue]  # The fixture's nested values are typed object.
     shop.add(broken)
     shop.add(app_automatic(2))
 

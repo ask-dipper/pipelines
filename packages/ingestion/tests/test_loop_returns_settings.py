@@ -17,7 +17,7 @@ from analytics_ingestion.loop_returns.settings import (
     settings_from_env as loop_settings,
 )
 from analytics_ingestion.loop_returns.source import (
-    _scope,  # pyright: ignore[reportPrivateUsage]
+    _scope,  # pyright: ignore[reportPrivateUsage]  # The test covers the private _scope helper.
 )
 from tests.client_files import serving
 from tests.loop_returns_fakes import API_KEY, SHOP_ID

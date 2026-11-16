@@ -369,7 +369,7 @@ def test_a_failed_load_is_finished_before_reading_again(
         calls.append(1)
         if len(calls) == 2:
             raise RuntimeError("warehouse unavailable")
-        return real_load(self, *args, **kwargs)  # pyright: ignore[reportArgumentType]
+        return real_load(self, *args, **kwargs)  # pyright: ignore[reportArgumentType]  # The wrapper forwards untyped object arguments to Pipeline.load.
 
     monkeypatch.setattr(Pipeline, "load", failing_load)
     with pytest.raises(Exception, match="warehouse unavailable"):
@@ -441,7 +441,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length", "0"))
-        body: object = json.loads(self.rfile.read(length))  # pyright: ignore[reportAny]
+        body: object = json.loads(self.rfile.read(length))  # pyright: ignore[reportAny]  # json.loads returns Any; the test keeps it as an object.
         self.seen.append(("POST", self.path, body))
         self._answer()
 

@@ -59,7 +59,7 @@ class ShopifyOrdersHistoryConfig(dg.Config):
     workers: int = HISTORY_WORKERS
 
 
-class ShopifyOrdersDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]
+class ShopifyOrdersDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]  # Dagster's ConfigurableResource is generic with no type argument to give.
     """Loads one run with settings from the runtime environment."""
 
     def load(self, run: OrdersRun) -> RunReport:
@@ -147,10 +147,10 @@ def shopify_orders_history_week(
     description="Confirmed source deletions from weekly count reconciliation.",
     check_specs=[dg.AssetCheckSpec(COUNTS_CHECK, asset=STATUS_KEY)],
 )
-def shopify_order_source_status(  # pyright: ignore[reportUnknownParameterType]
+def shopify_order_source_status(  # pyright: ignore[reportUnknownParameterType]  # MaterializeResult's type parameter is unknown when an asset returns no value.
     context: dg.AssetExecutionContext,
     shopify_orders: ShopifyOrdersDltResource,
-) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]
+) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]  # MaterializeResult's type parameter is unknown when an asset returns no value.
     """Fails its check while any month has a gap or an unconfirmed absence."""
     report = fail_closed(lambda: shopify_orders.reconcile(context.run.run_id))
     metadata = dict(report.metadata())
@@ -167,7 +167,7 @@ def shopify_order_source_status(  # pyright: ignore[reportUnknownParameterType]
 
 
 # define_asset_job exposes an untyped third-party return type.
-RECONCILE_JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]
+RECONCILE_JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
     name=RECONCILE_JOB_NAME,
     selection=[shopify_order_source_status],
     tags=SPEC.tags,
@@ -195,7 +195,7 @@ def build_history_job(config: ClientConfig) -> dg.JobDefinition | None:
         bounds = {"start": start.isoformat(), "end": end.isoformat()}
         return {"ops": {HISTORY_OP_NAME: {"config": bounds}}}
 
-    @dg.job(  # pyright: ignore[reportUnknownMemberType]
+    @dg.job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=HISTORY_JOB_NAME,
         config=week,
         tags=SPEC.tags,

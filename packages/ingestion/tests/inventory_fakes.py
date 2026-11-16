@@ -251,7 +251,7 @@ class FakeInventoryShop:
                         return {
                             "node": {
                                 "id": node["id"],
-                                match[1]: nodes_page(nodes, start, self.child_size),  # pyright: ignore[reportUnknownArgumentType]
+                                match[1]: nodes_page(nodes, start, self.child_size),  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
                             }
                         }
             return {"node": None}
@@ -278,7 +278,7 @@ class FakeInventoryShop:
         for name in CONNECTIONS.get(str(data["id"]).split("/")[3], []):
             nodes = data[name]
             assert isinstance(nodes, list)
-            shaped[name] = nodes_page(nodes, 0, self.child_size)  # pyright: ignore[reportUnknownArgumentType]
+            shaped[name] = nodes_page(nodes, 0, self.child_size)  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
         return shaped
 
 

@@ -227,11 +227,11 @@ def build_load_definitions[KindT: str, RunT, ReportT: Reported](
     )
     # MaterializeResult's value type parameter is unknown when no value is
     # returned; an asset with checks has no single output to type it by.
-    def load(  # pyright: ignore[reportUnknownParameterType]
+    def load(  # pyright: ignore[reportUnknownParameterType]  # MaterializeResult's type parameter is unknown when an asset returns no value.
         context: dg.AssetExecutionContext, config: ShopifyLoadConfig
-    ) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]
+    ) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]  # MaterializeResult's type parameter is unknown when an asset returns no value.
         # Dagster exposes each resource as an untyped attribute named by its key.
-        resource: object = getattr(context.resources, spec.source)  # pyright: ignore[reportAny]
+        resource: object = getattr(context.resources, spec.source)  # pyright: ignore[reportAny]  # Dagster exposes resources as dynamic attributes.
         if not spec.loads_with(resource):
             raise TypeError(f"Resource {spec.source} is not a {spec.resource}")
         report = fail_closed(
@@ -246,7 +246,7 @@ def build_load_definitions[KindT: str, RunT, ReportT: Reported](
         )
 
     # define_asset_job exposes an untyped third-party return type.
-    job = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]
+    job = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=spec.job_name,
         selection=[load],
         tags=spec.tags,

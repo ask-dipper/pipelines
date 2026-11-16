@@ -34,7 +34,7 @@ END = at("2026-10-01T01:00:00Z")
 
 
 def _column(name: str, kind: str = "text") -> Column:
-    return Column(name, kind, description=name)  # pyright: ignore[reportArgumentType]
+    return Column(name, kind, description=name)  # pyright: ignore[reportArgumentType]  # The test passes a plain str where a Literal column type is expected.
 
 
 TABLES = RawTables(

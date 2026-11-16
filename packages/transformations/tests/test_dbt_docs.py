@@ -38,7 +38,7 @@ def _lineage(page: Path) -> set[tuple[str, str, str, str]]:
     """Column edges in the data a colibri page embeds."""
     encoded = re.search(r'colibriData = JSON\.parse\(atob\("([^"]+)"', page.read_text())
     assert encoded
-    data = mapping(json.loads(base64.b64decode(encoded[1])))  # pyright: ignore[reportAny]
+    data = mapping(json.loads(base64.b64decode(encoded[1])))  # pyright: ignore[reportAny]  # json.loads returns Any; mapping() checks its shape.
     edges = (mapping(edge) for edge in sequence(mapping(data["lineage"])["edges"]))
     # Table-level edges, such as joins, carry empty column names.
     return {

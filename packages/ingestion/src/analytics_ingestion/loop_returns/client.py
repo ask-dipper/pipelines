@@ -210,7 +210,7 @@ class LoopReturnsClient:
             )
             if status == 200:
                 try:
-                    payload: object = json.loads(raw)  # pyright: ignore[reportAny]
+                    payload: object = json.loads(raw)  # pyright: ignore[reportAny]  # json.loads returns Any; the result is narrowed below.
                     return payload
                 except ValueError:
                     raise SourceError("Loop Returns response is not JSON") from None

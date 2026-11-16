@@ -112,7 +112,7 @@ def _database(backend: str, path: Path) -> Generator[Callable[[str], Rows]]:
     assert os.environ["ANALYTICS_ENVIRONMENT"] == "development"
     assert os.environ["SNOWFLAKE_DATABASE"]
     assert os.environ["SNOWFLAKE_WAREHOUSE"]
-    with snowflake.connector.connect(  # pyright: ignore[reportUnknownMemberType]
+    with snowflake.connector.connect(  # pyright: ignore[reportUnknownMemberType]  # snowflake.connector.connect is an untyped wrapper.
         account=os.environ["SNOWFLAKE_ACCOUNT"],
         user=os.environ["SNOWFLAKE_USER"],
         role=os.environ["SNOWFLAKE_ROLE"],

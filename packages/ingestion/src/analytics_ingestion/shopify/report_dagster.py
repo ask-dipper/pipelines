@@ -42,7 +42,7 @@ class ShopifyReportConfig(dg.Config):
     kind: str = "refresh"
 
 
-class ShopifyReportResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]
+class ShopifyReportResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]  # Dagster's ConfigurableResource is generic with no type argument to give.
     """Runtime settings and loading, replaceable with an offline test resource."""
 
     def load(self, kind: ReportKind, run: ReportRun) -> dict[str, str | int]:
@@ -125,17 +125,17 @@ def build_report_definitions(config: ClientConfig, kind: ReportKind) -> dg.Defin
         ),
     )
     # MaterializeResult has no value type when only metadata is emitted.
-    def report_asset(  # pyright: ignore[reportUnknownParameterType]
+    def report_asset(  # pyright: ignore[reportUnknownParameterType]  # MaterializeResult's type parameter is unknown when an asset returns no value.
         context: dg.AssetExecutionContext,
         config: ShopifyReportConfig,
         shopify_reports: ShopifyReportResource,
-    ) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]
+    ) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]  # MaterializeResult's type parameter is unknown when an asset returns no value.
         return dg.MaterializeResult(
             metadata=_load(shopify_reports, kind, context.run.run_id, config)
         )
 
     # Dagster's job factory exposes untyped members.
-    manual = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]
+    manual = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=f"{source}_dlt_load",
         selection=[report_asset],
         tags=tags,
@@ -182,7 +182,7 @@ def _history_job(
     def day(start: datetime, _end: datetime) -> dict[str, object]:
         return {"ops": {op_name: {"config": {"day": start.date().isoformat()}}}}
 
-    @dg.job(  # pyright: ignore[reportUnknownMemberType]
+    @dg.job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=f"{source}_history",
         config=day,
         tags={**tags, **BACKGROUND_PRIORITY},

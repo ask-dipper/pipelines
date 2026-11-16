@@ -35,7 +35,7 @@ class Impact(requests.Session):
         response.status_code = 200
         response.request = request
         response.url = request.url or ""
-        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]
+        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
             {
                 "@page": str(page),
                 "@numpages": str(len(self.pages)),

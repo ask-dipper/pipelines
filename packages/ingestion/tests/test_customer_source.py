@@ -41,7 +41,7 @@ def run(
 ) -> RunReport:
     return load_customers(
         customer_settings(root),
-        CustomersRun(run_id, kind, start, end),  # pyright: ignore[reportArgumentType]
+        CustomersRun(run_id, kind, start, end),  # pyright: ignore[reportArgumentType]  # The test passes a plain str where a Literal kind is expected.
         transport=shop,
         sleeper=no_sleep,
         # Synthetic fixtures explicitly exercise conditional tax ID.

@@ -49,7 +49,7 @@ def test_job_loads_a_sweep_and_reports_discounts_and_codes(
     shop = FakeDiscountShop()
     shop.add(basic_code(1))
     broken = basic_code(2)
-    del broken["discount"]["title"]  # pyright: ignore[reportIndexIssue]
+    del broken["discount"]["title"]  # pyright: ignore[reportIndexIssue]  # The fixture's nested values are typed object.
     shop.add(broken)
     shops[tmp_path] = shop
 
