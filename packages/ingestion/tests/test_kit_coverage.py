@@ -12,7 +12,9 @@ from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.coverage import publish
+from analytics_ingestion.kit.coverage_check import CHECK_SCHEMA, check
 from analytics_ingestion.kit.writes import open_writes
+from tests.duckdb_reads import raw_rows
 
 NOON = datetime(2026, 11, 16, 12, tzinfo=UTC)
 
@@ -124,3 +126,26 @@ def test_each_publish_appends_a_record_and_updates_none(
         )
     assert [tuple(row) for row in records or []] == [(2,)]
     assert coverage(pipeline) == {"klaviyo": NOON}
+
+
+def test_the_concurrency_check_publishes_from_each_process_and_cleans_up(
+    tmp_path: Path,
+) -> None:
+    """Offline it runs one process on local DuckDB; against a DuckLake with a
+    Postgres catalog it is the proof that sources can publish together."""
+    env = {
+        "ANALYTICS_ENVIRONMENT": "local",
+        "ANALYTICS_INGESTION_STATE_ROOT": str(tmp_path),
+    }
+
+    assert check(env, workers=1, publishes=3) == {"coverage_check.worker_0": 3}
+
+    database = tmp_path / "coverage_check" / "local" / "coverage_check.duckdb"
+    assert (
+        raw_rows(
+            database,
+            "select 1 from information_schema.schemata where schema_name = ?",
+            CHECK_SCHEMA,
+        )
+        == []
+    )

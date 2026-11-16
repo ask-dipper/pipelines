@@ -60,9 +60,12 @@ COLUMNS = {
 SOURCE = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?")
 
 
-def publish(pipeline: Pipeline, source: str, complete_until: datetime) -> None:
+def publish(
+    pipeline: Pipeline, source: str, complete_until: datetime, *, schema: str = SCHEMA
+) -> None:
     """Record that ``source`` is complete until ``complete_until``, in the
-    warehouse ``pipeline`` loads. Call it after the loads the claim describes."""
+    warehouse ``pipeline`` loads. Call it after the loads the claim describes.
+    Only ``kit.coverage_check`` names another ``schema``."""
     if not SOURCE.fullmatch(source):
         raise ValueError(f"{source!r} is not a coverage source name")
     if complete_until.utcoffset() is None:
@@ -73,7 +76,7 @@ def publish(pipeline: Pipeline, source: str, complete_until: datetime) -> None:
             f"coverage of {source} would claim data that has not loaded"
         )
     row = (source, complete_until.astimezone(UTC), datetime.now(UTC))
-    with pipeline.sql_client() as client, client.with_alternative_dataset_name(SCHEMA):
+    with pipeline.sql_client() as client, client.with_alternative_dataset_name(schema):
         records = client.make_qualified_table_name(RECORDS)
         insert = f"insert into {records} ({', '.join(COLUMNS)}) values (%s, %s, %s)"
         try:

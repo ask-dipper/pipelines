@@ -1188,6 +1188,21 @@ the run, so nothing shows that two runs left no gap between them.
 On the local target each source loads its own DuckDB file, and each file holds
 its own `pipelines.coverage` with that source's rows.
 
+Coverage has not run on Snowflake. The tests cover local DuckDB and a DuckLake
+with a file catalog. A file catalog admits one process, so they cannot show
+sources publishing together. For that, run the concurrency check in the
+ingestion container of a development target, whose DuckLake has a Postgres
+catalog:
+
+```sh
+python -m analytics_ingestion.kit.coverage_check
+```
+
+Four processes publish at once to a `pipelines_coverage_check` schema, which
+the check drops afterwards. It exits with an error if a publish fails or a row
+is wrong. Run it after a change to `kit.coverage`, and before a client's first
+load on a new kind of warehouse. Nothing prunes `coverage_records` yet.
+
 ## Raw schema snapshots
 
 `tests/fixtures/raw_schema/<source>.json` lists every raw table a source
