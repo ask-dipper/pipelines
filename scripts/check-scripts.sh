@@ -27,7 +27,7 @@ pinned ruff "$ruff_version" format --check scripts deploy/dagster
 pinned basedpyright "$(version basedpyright)" -p scripts
 # Blocks of 12 or more similar lines between two files fail; today's code has
 # none. Raise the pin only after reading what the new version reports.
-pylint_version=4.1.4
+pylint_version=4.1.3
 for source in packages/*/src; do
     pinned pylint "$pylint_version" --disable=all --enable=duplicate-code \
         --min-similarity-lines=12 --recursive=y "$source"
