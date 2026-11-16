@@ -15,21 +15,21 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import batched
 
 import dlt
-from dlt.common.destination.exceptions import DestinationUndefinedEntity
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.shopify.client import (
-    Budget,
     ExecutionLimits,
     ShopifyClient,
     Transport,
 )
 from analytics_ingestion.shopify.errors import ConfigurationError, SourceError
 from analytics_ingestion.shopify.extract import count_orders, shop_identity
-from analytics_ingestion.shopify.jsonvalue import as_list, as_object, objects
+from analytics_ingestion.shopify.jsonvalue import as_object, objects
+from analytics_ingestion.shopify.load_cycle import connect
 from analytics_ingestion.shopify.model import (
     BATCH_EVIDENCE_TABLE,
     ROOT_TABLE,
@@ -41,6 +41,7 @@ from analytics_ingestion.shopify.pipeline import (
     SCHEMA_CONTRACT,
     Row,
     column_hints,
+    select_rows,
 )
 from analytics_ingestion.shopify.queries import (
     EARLIEST_ORDER,
@@ -54,6 +55,11 @@ from analytics_ingestion.shopify.source import build_pipeline
 # More absences than this suggests lost access, not deletions; nothing is marked.
 MAX_CANDIDATES = 500
 COUNT_LIMIT = 10_000_000
+_TABLES = {
+    "batches": BATCH_EVIDENCE_TABLE,
+    "orders": ROOT_TABLE,
+    "status": SOURCE_STATUS_TABLE,
+}
 ABSENT = "absent from two direct reads"
 BACK = "returned by a direct read"
 
@@ -96,13 +102,13 @@ def reconcile(
     sleeper: Callable[[float], None] = time.sleep,
     max_candidates: int = MAX_CANDIDATES,
 ) -> ReconcileReport:
-    client = ShopifyClient(
-        settings.credentials.shop_domain,
-        settings.credentials.access_token,
-        Budget(limits or ExecutionLimits(), sleeper=sleeper),
-        transport,
+    connection = connect(
+        settings,
+        limits=limits or ExecutionLimits(),
+        transport=transport,
+        sleeper=sleeper,
     )
-    shop_id = shop_identity(client)
+    client, shop_id = connection.client(), connection.shop_id
     pipeline = build_pipeline(settings)
     writes = open_writes(pipeline, pending="refuse")
     report = ReconcileReport(run_id)
@@ -201,18 +207,7 @@ def reconcile(
 
 
 def _sql(pipeline: Pipeline, sql: str, *args: object) -> list[Sequence[object]]:
-    """Run ``sql`` with qualified table names; a table not yet created is empty."""
-    tables = {"batches": BATCH_EVIDENCE_TABLE, "orders": ROOT_TABLE}
-    tables["status"] = SOURCE_STATUS_TABLE
-    with pipeline.sql_client() as client:
-        names = {key: client.make_qualified_table_name(t) for key, t in tables.items()}
-        try:
-            result: Sequence[Sequence[object]] | None = client.execute_sql(
-                sql.format(**names), *args
-            )
-        except DestinationUndefinedEntity:
-            return []
-    return list(result or [])
+    return select_rows(pipeline, _TABLES, sql, *args)
 
 
 def _instant(value: object) -> datetime | None:
@@ -251,11 +246,7 @@ def _months(
 def _present(client: ShopifyClient, order_ids: Sequence[str]) -> set[str]:
     """IDs a direct read still returns; a deleted order reads as null."""
     present: set[str] = set()
-    for offset in range(0, len(order_ids), VERSION_CHECK_IDS_PER_REQUEST):
-        batch = list(order_ids[offset : offset + VERSION_CHECK_IDS_PER_REQUEST])
-        data = client.query(ORDER_VERSIONS, {"ids": batch}, path="reconcile_read")
-        nodes = as_list(data.get("nodes"), "nodes")
-        if len(nodes) != len(batch):
-            raise SourceError("Direct read returned a different node count")
+    for batch in batched(order_ids, VERSION_CHECK_IDS_PER_REQUEST):
+        nodes = client.nodes(ORDER_VERSIONS, batch, path="reconcile_read")
         present.update(key for key, node in zip(batch, nodes, strict=True) if node)
     return present

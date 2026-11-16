@@ -34,6 +34,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from itertools import batched
 from typing import ClassVar, Literal
 
 import dlt
@@ -81,7 +82,6 @@ from analytics_ingestion.shopify.discount_queries import (
 from analytics_ingestion.shopify.errors import ContractError, SourceError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_list,
     as_object,
     objects,
     required_str,
@@ -197,13 +197,12 @@ class DiscountReader:
         if window.start is None:
             window = replace(window, end=_sweep_end(window.end))
         for kept in self.roots.read(window):
-            for offset in range(0, len(kept), DISCOUNT_PAGE_SIZE):
-                yield self._complete(kept[offset : offset + DISCOUNT_PAGE_SIZE])
+            for batch in batched(kept, DISCOUNT_PAGE_SIZE):
+                yield self._complete(batch)
 
     def read_ids(self, ids: Sequence[str]) -> Iterator[Page]:
         """Current versions of these discounts; a deleted one is absent."""
-        for offset in range(0, len(ids), DISCOUNT_PAGE_SIZE):
-            batch = list(ids[offset : offset + DISCOUNT_PAGE_SIZE])
+        for batch in batched(ids, DISCOUNT_PAGE_SIZE):
             nodes = self._by_id(batch)
             self.pages += 1
             yield self._complete([n for n in nodes if n is not None])
@@ -217,12 +216,8 @@ class DiscountReader:
             rejects=self.rejects,
         )
 
-    def _by_id(self, ids: list[str]) -> list[JsonObject | None]:
-        data = self.client.query(DISCOUNTS_BY_ID, {"ids": ids}, path="discounts_by_id")
-        nodes = as_list(data.get("nodes"), "nodes")
-        if len(nodes) != len(ids):
-            raise SourceError("Direct read returned a different node count")
-        return [None if n is None else as_object(n, "node") for n in nodes]
+    def _by_id(self, ids: Sequence[str]) -> list[JsonObject | None]:
+        return self.client.nodes(DISCOUNTS_BY_ID, ids, path="discounts_by_id")
 
     def _complete(self, roots: Sequence[JsonObject]) -> Page:
         observed_at = datetime.now(UTC)

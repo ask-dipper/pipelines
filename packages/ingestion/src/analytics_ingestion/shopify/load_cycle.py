@@ -202,6 +202,22 @@ class Connection:
         return made
 
 
+def new_client(
+    settings: Settings,
+    limits: ExecutionLimits,
+    *,
+    transport: Transport | None = None,
+    sleeper: Callable[[float], None] = time.sleep,
+) -> ShopifyClient:
+    """A client for the configured shop with its own budget."""
+    return ShopifyClient(
+        settings.credentials.shop_domain,
+        settings.credentials.access_token,
+        Budget(limits, sleeper=sleeper),
+        transport,
+    )
+
+
 def connect(
     settings: Settings,
     scopes: frozenset[str] = REQUIRED_SCOPES,
@@ -213,12 +229,7 @@ def connect(
     """Check the credential reaches the configured shop with ``scopes``."""
 
     def make() -> ShopifyClient:
-        return ShopifyClient(
-            settings.credentials.shop_domain,
-            settings.credentials.access_token,
-            Budget(limits, sleeper=sleeper),
-            transport,
-        )
+        return new_client(settings, limits, transport=transport, sleeper=sleeper)
 
     stats: list[RequestStats] = []
     first = make()

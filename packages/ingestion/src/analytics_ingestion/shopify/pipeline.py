@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal
 
+from dlt.common.destination.exceptions import DestinationUndefinedEntity
 from dlt.common.schema.typing import (
     TColumnSchema,
     TSchemaContract,
@@ -122,6 +123,22 @@ def ensure_child_tables(
                 f"create table if not exists {name} "
                 f"({', '.join([*declared, *dlt_columns])})"
             )
+
+
+def select_rows(
+    pipeline: Pipeline, tables: Mapping[str, str], sql: str, *args: object
+) -> list[Sequence[object]]:
+    """Rows of ``sql``, whose ``{name}`` placeholders stand for the qualified
+    names of ``tables``; a table not yet created reads as empty."""
+    with pipeline.sql_client() as client:
+        names = {key: client.make_qualified_table_name(t) for key, t in tables.items()}
+        try:
+            result: Sequence[Sequence[object]] | None = client.execute_sql(
+                sql.format(**names), *args
+            )
+        except DestinationUndefinedEntity:
+            return []
+    return list(result or [])
 
 
 @contextmanager

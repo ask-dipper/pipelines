@@ -30,6 +30,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from itertools import batched
 from typing import ClassVar, Literal
 
 import dlt
@@ -76,12 +77,9 @@ from analytics_ingestion.shopify.errors import (
     AccessDenied,
     ContractError,
     QueryRejected,
-    SourceError,
 )
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_list,
-    as_object,
     gid,
     objects,
     parse_instant,
@@ -218,10 +216,8 @@ class CustomerReader:
         """Customers updated in the window (a ``start`` of None means all
         time), in reads that stay under Shopify's connection cap."""
         for kept in self.roots.read(window):
-            for offset in range(0, len(kept), CUSTOMER_PAGE_SIZE):
-                yield self._complete(
-                    kept[offset : offset + CUSTOMER_PAGE_SIZE], datetime.now(UTC)
-                )
+            for batch in batched(kept, CUSTOMER_PAGE_SIZE):
+                yield self._complete(batch, datetime.now(UTC))
         if self.inventory is not None:
             self.inventory.update(self.observed.inventory)
 
@@ -232,13 +228,9 @@ class CustomerReader:
             + customer_fragment(self.groups)
             + " } } }"
         )
-        for offset in range(0, len(ids), IDS_PER_READ):
-            batch = list(ids[offset : offset + IDS_PER_READ])
-            data = self.client.query(query, {"ids": batch}, path="customers_by_id")
-            nodes = as_list(data.get("nodes"), "nodes")
-            if len(nodes) != len(batch):
-                raise SourceError("Direct read returned a different node count")
-            found = [as_object(n, "customer") for n in nodes if n]
+        for batch in batched(ids, IDS_PER_READ):
+            nodes = self.client.nodes(query, batch, path="customers_by_id")
+            found = [n for n in nodes if n is not None]
             self.observed.pages += 1
             yield self._complete(found, datetime.now(UTC))
 

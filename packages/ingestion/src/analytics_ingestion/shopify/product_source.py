@@ -31,6 +31,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from itertools import batched
 from typing import ClassVar, Literal
 
 import dlt
@@ -46,7 +47,6 @@ from analytics_ingestion.shopify.errors import ContractError, SourceError
 from analytics_ingestion.shopify.extract import next_cursor
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_list,
     as_object,
     objects,
     required_str,
@@ -237,26 +237,16 @@ class CatalogReader:
         if window.start is None:
             now = datetime.now(UTC).replace(microsecond=0)
             window = replace(window, end=max(window.end, now) + SWEEP_MARGIN)
-        size = self.entity.page_size
         for kept in self.roots.read(window):
-            for offset in range(0, len(kept), size):
-                yield self._complete(kept[offset : offset + size])
+            for batch in batched(kept, self.entity.page_size):
+                yield self._complete(batch)
 
     def read_ids(self, ids: Sequence[str]) -> Iterator[Page]:
         """Current versions of these records; a deleted record is absent."""
-        size = self.entity.page_size
-        for offset in range(0, len(ids), size):
-            batch = list(ids[offset : offset + size])
-            data = self.client.query(
-                self.entity.ids_query,
-                {"ids": batch},
-                path=f"{self.entity.connection}_by_id",
-            )
-            nodes = as_list(data.get("nodes"), "nodes")
-            if len(nodes) != len(batch):
-                raise SourceError("Direct read returned a different node count")
+        for batch in batched(ids, self.entity.page_size):
+            nodes = self._by_id(batch)
             self.pages += 1
-            yield self._complete([as_object(n, "node") for n in nodes if n])
+            yield self._complete([n for n in nodes if n is not None])
 
     def tally(self) -> Tally:
         return Tally(
@@ -265,6 +255,11 @@ class CatalogReader:
             moved=self.moved,
             outside_window=self.roots.outside_window,
             rejects=self.rejects,
+        )
+
+    def _by_id(self, ids: Sequence[str]) -> list[JsonObject | None]:
+        return self.client.nodes(
+            self.entity.ids_query, ids, path=f"{self.entity.connection}_by_id"
         )
 
     def _complete(self, roots: Sequence[JsonObject]) -> Page:
@@ -302,15 +297,9 @@ class CatalogReader:
             whole = self._children(root, self.entity.kind, self.entity.nested)
             if whole is None or not self._followed:
                 return whole
-            data = self.client.query(
-                self.entity.ids_query,
-                {"ids": [required_str(root, "id")]},
-                path=f"{self.entity.connection}_by_id",
-            )
-            [current] = as_list(data.get("nodes"), "nodes")
+            [current] = self._by_id([required_str(root, "id")])
             if current is None:
                 return None
-            current = as_object(current, "node")
             if updated_at(current) == updated_at(root):
                 return whole
             root = current

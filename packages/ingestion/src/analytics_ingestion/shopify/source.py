@@ -25,6 +25,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from itertools import batched
 from queue import Empty, SimpleQueue
 from threading import Event
 from typing import ClassVar, Literal
@@ -46,7 +47,6 @@ from analytics_ingestion.shopify.errors import (
 from analytics_ingestion.shopify.extract import count_orders, next_cursor
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_list,
     as_object,
     gid,
     objects,
@@ -225,8 +225,7 @@ class PageReader:
 
     def read_ids(self, order_ids: Sequence[str]) -> Iterator[OrderPage]:
         """Current versions of these orders; a deleted order is simply absent."""
-        for offset in range(0, len(order_ids), REREAD_IDS_PER_SEARCH):
-            batch = order_ids[offset : offset + REREAD_IDS_PER_SEARCH]
+        for batch in batched(order_ids, REREAD_IDS_PER_SEARCH):
             yield from self._read_batch(set(batch))
 
     def _read_batch(self, wanted: set[str]) -> Iterator[OrderPage]:
@@ -374,20 +373,13 @@ class PageReader:
     def _refunds(self, refund_ids: Sequence[str]) -> dict[str, RefundChildren]:
         """Complete child connections; a refund that vanished is left out."""
         result: dict[str, RefundChildren] = {}
-        for offset in range(0, len(refund_ids), REFUNDS_PER_HYDRATION_REQUEST):
-            batch = list(refund_ids[offset : offset + REFUNDS_PER_HYDRATION_REQUEST])
-            data = self.client.query(
-                refund_children_query(), {"ids": batch}, path="refund_children"
+        for batch in batched(refund_ids, REFUNDS_PER_HYDRATION_REQUEST):
+            nodes = self.client.nodes(
+                refund_children_query(), batch, path="refund_children"
             )
-            nodes = as_list(data.get("nodes"), "nodes")
-            if len(nodes) != len(batch):
-                raise SourceError("Refund hydration returned a different node count")
-            for refund_id, node in zip(batch, nodes, strict=True):
-                if node is None:
+            for refund_id, refund in zip(batch, nodes, strict=True):
+                if refund is None:
                     continue
-                refund = as_object(node, "refund")
-                if refund.get("id") != refund_id:
-                    raise SourceError("Refund hydration returned another identity")
                 lines, adjustments, shipping, transactions = (
                     self._refund_pages(refund_id, name, refund)
                     for name in REFUND_CHILD_FIELDS
