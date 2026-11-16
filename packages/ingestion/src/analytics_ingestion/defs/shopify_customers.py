@@ -55,14 +55,13 @@ SCHEDULES = ScheduleSpec(
     job=JOB_NAME,
     op=OP_NAME,
     reconcile_job=RECONCILE_JOB_NAME,
-    refresh_cron="*/15 * * * *",
     # The sweep also refreshes summaries that do not advance updatedAt, and
     # covers what a 26-hour lookback would, so customers have no lookback.
     nightly_kind="sweep",
-    nightly_cron="30 1 * * *",
+    nightly=True,
     nightly_window=None,
-    # Daily, so a confirmed deletion leaves raw within a day of the sweep.
-    reconcile_cron="30 4 * * *",
+    # So a confirmed deletion leaves raw within a day of the sweep.
+    reconcile="daily",
 )
 
 

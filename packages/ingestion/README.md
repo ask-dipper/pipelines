@@ -34,7 +34,7 @@ sources:
   shopify_orders:
     schedule:
       start: "2026-10-14T15:00:00Z"  # the first refresh's start
-      refresh: "*/5 * * * *"         # optional; the toolkit default otherwise
+      refresh: every_5_minutes       # required; no faster than the source's lane
     refresh_workers: 4
     history_start: "2023-03-01T00:00:00Z"  # optional; turns on weekly history loads
   shopify_customers:
@@ -98,9 +98,10 @@ alerts:
   `sources` lists it. A customer load, Loop Returns snapshot or BigQuery load
   whose source is no longer listed fails before it reads anything.
 - **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
-  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4 or a BigQuery connection, all
-  stopped at first; without one the source has none. Every schedule runs in
-  `reporting_time_zone`, the calendar dbt uses for dates.
+  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Google Sheets or a BigQuery
+  connection, all stopped at first; without one the source has none. Every
+  schedule runs in `reporting_time_zone`, the calendar dbt uses for dates.
+  See [schedules and lanes](#schedules-and-lanes).
 - **Options.** Each source's section below describes its options.
 - **Alerts.** With `alerts.slack` set, the code location registers
   `slack_run_failure_alert`, a run failure sensor that runs from the start and
@@ -112,6 +113,53 @@ alerts:
 `dg check defs` and `tests/test_definitions.py` load `tests/client.yaml`,
 which lists the sources whose definitions load without credential files.
 Other tests write their own file.
+
+### Schedules and lanes
+
+The toolkit sets no source's schedule
+([ADR 0040](../../docs/adrs/0040-schedule-sources-by-lane.md)). It gives each
+schedulable source a lane: how often its load can run for most brands. The
+client names how often it wants the load to run in `schedule.refresh`, which a
+`schedule` block requires.
+
+| `schedule.refresh` | Runs |
+| --- | --- |
+| `every_5_minutes`, `every_15_minutes` | At that interval |
+| `hourly` | Once an hour |
+| `daily` | Once a day, between 06:00 and 06:59 |
+| `weekly` | Sunday, between 06:00 and 06:59 |
+
+A lane is a floor. A client may name the lane's fastest cadence or any slower
+one; a faster one fails when `client.yaml` is parsed, and the error lists the
+cadences the source accepts.
+
+| Lane | Fastest cadence | Sources | Why |
+| --- | --- | --- | --- |
+| `sub_hourly` | `every_5_minutes` | `shopify_orders`, `shopify_customers` | Incremental reads from a cursor |
+| | | `google_sheets` | A capture is a few bounded reads of the configured tabs |
+| `hourly` | `hourly` | `shopify_products` | Incremental reads; each change adds a version |
+| | | `shopify_inventory` | Every run sweeps every inventory level |
+| | | `shopify_sessions` | Hourly rows; a refresh rereads yesterday and today |
+| `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
+| | | `shopify_discounts` | Orders name a discount by its code; a day's lag is enough to join them |
+| | | `klaviyo` | Every run sweeps every entity |
+| | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
+| | | `ga4` | Reports are per day; each run rereads the last 14 days |
+| | | BigQuery connections | One billed query job per table; snapshots keep every read |
+
+Loop Returns and Impact Radius have no lane and run only by hand. The lanes
+are estimates from each load's cost and its source's limits, not measurements
+across brands; they live in `LANES` in `packages/client-config`.
+
+Some sources also have schedules the client does not set. A nightly load
+(a lookback or a sweep) runs daily between 01:00 and 01:59. Reconciliation runs
+between 04:00 and 04:59, daily for customers and on Sunday for orders, after
+the nightly load it checks. These are three toolkit-wide hours, not per-source
+times.
+
+The minute of every schedule is a stable offset derived from the schedule's
+name, so schedules at one cadence do not all start together. Dagster shows
+each schedule's cron expression.
 
 Ingestion still reads these environment values and mounted files, because they
 differ by environment or hold secrets:
@@ -170,7 +218,7 @@ Configuration is explicit; nothing falls back to production.
 | --- | --- |
 | `sources.shopify_orders` in `client.yaml` | Lists the source; without it nothing registers |
 | `schedule.start` | The first refresh's start (instant with offset, whole seconds). Later refreshes resume from the dlt cursor. No `schedule` block means no schedules |
-| `schedule.refresh` | Refresh cron (default `*/5 * * * *`). Dagster must accept it, or the code location stops loading |
+| `schedule.refresh` | Refresh [cadence](#schedules-and-lanes), `every_5_minutes` or slower. Required in a `schedule` block |
 | `refresh_workers` | Concurrent readers per scheduled run (default 4, at least 1). Four keep a refresh inside its tick at about four times the 2026-08-18 peak hour |
 | `history_start` | Optional instant with offset. Adds the [weekly history job](#history-loads), starting with the week that holds it. Without it the job does not register |
 | `ANALYTICS_ENVIRONMENT` | `local` loads DuckDB under the state root; `development`/`production` load the warehouse `client.yaml` names; `ci` is refused |
@@ -268,9 +316,9 @@ client's `reporting_time_zone`, the same calendar dbt uses for order dates.
 
 | Schedule | Cadence | Run |
 | --- | --- | --- |
-| `shopify_orders_dlt_refresh_schedule` | `schedule.refresh` (default every five minutes) | `refresh` from the dlt cursor; the first reads from `schedule.start`. Priority 10 |
-| `shopify_orders_dlt_lookback_schedule` | 00:15 reporting time zone | `lookback` over the last 26 hours, cursor untouched, for orders Shopify indexed after the two-minute lag. Priority -5 |
-| `shopify_orders_reconcile_counts_schedule` | Sunday 07:00 reporting time zone | Count reconciliation, below. Priority -5 |
+| `shopify_orders_dlt_refresh_schedule` | `schedule.refresh` | `refresh` from the dlt cursor; the first reads from `schedule.start`. Priority 10 |
+| `shopify_orders_dlt_lookback_schedule` | Daily, in the 01:00 hour | `lookback` over the last 26 hours, cursor untouched, for orders Shopify indexed after the two-minute lag. Priority -5 |
+| `shopify_orders_reconcile_counts_schedule` | Sunday, in the 04:00 hour | Count reconciliation, below. Priority -5 |
 
 Each scheduled run reads its window with `refresh_workers` concurrent
 readers. A window holding at most 2,000 orders per reader is split into one
@@ -380,7 +428,7 @@ thresholds.
 | --- | --- |
 | `sources.shopify_customers` in `client.yaml` | Lists the source; without it nothing registers |
 | `schedule.start` | First refresh start (instant with offset, whole seconds). No `schedule` block means no schedules |
-| `schedule.refresh` | Refresh cron (default `*/15 * * * *`), in the reporting time zone |
+| `schedule.refresh` | Refresh [cadence](#schedules-and-lanes), `every_5_minutes` or slower. Required in a `schedule` block |
 | `collect_tax_id` | Collect `taxSettings.taxId` (default `false`); see [field groups](#field-groups-and-access) |
 | `approved_metafields` | Exact `{namespace, key}` pairs whose values are collected (default none) |
 | `SHOPIFY_CUSTOMERS_DATASET` | Raw schema (default `SHOPIFY_CUSTOMERS_RAW`) |
@@ -510,9 +558,9 @@ ops:
 
 | Schedule | Cadence | Run |
 | --- | --- | --- |
-| `shopify_customers_dlt_refresh_schedule` | `schedule.refresh` (default every 15 minutes) | `refresh`; skips while a customer run is active |
-| `shopify_customers_dlt_sweep_schedule` | 01:30 reporting time zone | `sweep` |
-| `shopify_customers_reconcile_schedule` | 04:30 reporting time zone | Deletion confirmation |
+| `shopify_customers_dlt_refresh_schedule` | `schedule.refresh` | `refresh`; skips while a customer run is active |
+| `shopify_customers_dlt_sweep_schedule` | Daily, in the 01:00 hour | `sweep` |
+| `shopify_customers_reconcile_schedule` | Daily, in the 04:00 hour | Deletion confirmation |
 
 The nightly full sweep also covers the former 26-hour lookback population, so
 customers have no scheduled lookback. Use manual `reextract` or `lookback` windows
@@ -596,7 +644,7 @@ needs the `read_products` and `read_publications` scopes.
 | --- | --- |
 | `sources.shopify_products` in `client.yaml` | Lists the source; without it nothing registers |
 | `schedule.start` | First refresh start (instant with offset, whole seconds). No `schedule` block means no schedules |
-| `schedule.refresh` | Refresh cron (default `5 * * * *`), in the reporting time zone |
+| `schedule.refresh` | Refresh [cadence](#schedules-and-lanes), `hourly` or slower. Required in a `schedule` block |
 | `SHOPIFY_PRODUCTS_DATASET` | Raw schema (default `SHOPIFY_PRODUCTS_RAW`) |
 
 Local runs load `<state root>/shopify_products/local/shopify_products.duckdb`.
@@ -657,8 +705,8 @@ ops:
 
 | Schedule | Cadence | Run |
 | --- | --- | --- |
-| `shopify_products_dlt_refresh_schedule` | `schedule.refresh` (default hourly at :05) | `refresh`; skips while a product run is active |
-| `shopify_products_dlt_sweep_schedule` | 01:45 reporting time zone | `sweep` |
+| `shopify_products_dlt_refresh_schedule` | `schedule.refresh` | `refresh`; skips while a product run is active |
+| `shopify_products_dlt_sweep_schedule` | Daily, in the 01:00 hour | `sweep` |
 
 A `reextract` reads an explicit window by `updated_at` and leaves the refresh
 cursors alone. A sweep reads every record, including those Shopify changes
@@ -708,7 +756,7 @@ entity. Levels are read location by location. The credential needs the
 | --- | --- |
 | `sources.shopify_inventory` in `client.yaml` | Lists the source; without it nothing registers |
 | `schedule.start` | Start of the first run's window. No `schedule` block means no schedule |
-| `schedule.refresh` | Sweep cron (default `15 * * * *`), in the reporting time zone |
+| `schedule.refresh` | Sweep [cadence](#schedules-and-lanes), `hourly` or slower. Required in a `schedule` block |
 | `SHOPIFY_INVENTORY_DATASET` | Raw schema (default `SHOPIFY_INVENTORY_RAW`) |
 
 Local runs load `<state root>/shopify_inventory/local/shopify_inventory.duckdb`.
@@ -771,14 +819,15 @@ reading an old date does not reconstruct information Shopify did not collect.
 ### Configuration and schedules
 
 List either source in `client.yaml` to register its asset and manual job.
-The optional `schedule` uses the standard `start` instant and `refresh` cron.
+The optional `schedule` uses the standard `start` instant and `refresh`
+[cadence](#schedules-and-lanes).
 The optional `history_start` is a quoted `YYYY-MM-DD` shop-local date, unlike
 the order history setting's timestamp.
 
-| Source | Default refresh | Default raw schema |
+| Source | Fastest refresh | Default raw schema |
 | --- | --- | --- |
-| `shopify_sessions` | `20 * * * *` (hourly) | `shopify_sessions_raw` |
-| `shopify_landing_pages` | `30 2 * * *` (nightly) | `shopify_landing_pages_raw` |
+| `shopify_sessions` | `hourly` | `shopify_sessions_raw` |
+| `shopify_landing_pages` | `daily` | `shopify_landing_pages_raw` |
 
 Schedules start stopped and tick in `reporting_time_zone`. Extraction days use
 the shop's `ianaTimezone` returned by Shopify, even when it differs from that
@@ -878,7 +927,7 @@ discounts. The credential needs the `read_discounts` scope.
 | --- | --- |
 | `sources.shopify_discounts` in `client.yaml` | Lists the source; without it nothing registers |
 | `schedule.start` | First refresh start (instant with offset, whole seconds). No `schedule` block means no schedule |
-| `schedule.refresh` | Refresh cron (default `15 2 * * *`, daily), in the reporting time zone |
+| `schedule.refresh` | Refresh [cadence](#schedules-and-lanes), `daily` or `weekly`. Required in a `schedule` block |
 | `SHOPIFY_DISCOUNTS_DATASET` | Raw schema (default `SHOPIFY_DISCOUNTS_RAW`) |
 
 Local runs load `<state root>/shopify_discounts/local/shopify_discounts.duckdb`.
@@ -1076,11 +1125,12 @@ new source named `<source>` needs:
 - A `defs/<source>.py` that calls `kit.dagster.manual_capture` with the client
   configuration. It builds one asset under `raw/<source>/`, one job with the
   `analytics/exclusive-resource` tag, no automatic retry, and a run time limit.
-  A source that passes its `client.yaml` `schedule` and a default cron also
-  gets one schedule for the job, named `<job without _load>_refresh_schedule`
-  as for Shopify. It is stopped at first, runs in `reporting_time_zone`, and
-  uses `schedule.refresh` when set.
-  Such a source needs its own `client.yaml` options in `packages/client-config`.
+  A source that passes its `client.yaml` `schedule` also gets one schedule
+  for the job, named `<job without _load>_refresh_schedule` as for Shopify.
+  It is stopped at first and runs in `reporting_time_zone` at the
+  `schedule.refresh` [cadence](#schedules-and-lanes).
+  Such a source needs its own `client.yaml` options and its lane, with the
+  reason for it, in `packages/client-config`.
   A source with several run kinds, such as refresh and sweep, builds its own
   asset and job instead and gets its schedules from `kit.dagster.build_schedules`
   (see [Scheduling](#scheduling)) after checking its files with
@@ -1131,10 +1181,10 @@ property through the Google Analytics Data API v1beta (`runReport` and
 so it never corrects days GA4 is still processing, and it reads its settings
 from dlt's secrets file. With `ga4` listed in `client.yaml`, the code location
 registers the manual `ga4_reports_load` job, which run monitoring stops after
-1,800 seconds. A `schedule` block adds `ga4_reports_refresh_schedule`, daily
-at 06:00 in `reporting_time_zone` and stopped at first, unless
-`schedule.refresh` overrides the cron. GA4's block takes only `refresh`: the
-first day comes from `history_start`.
+1,800 seconds. A `schedule` block adds `ga4_reports_refresh_schedule`,
+stopped at first, at the `schedule.refresh` [cadence](#schedules-and-lanes):
+`daily` or `weekly`. GA4's block takes only `refresh`: the first day comes
+from `history_start`.
 
 ```yaml
 sources:
@@ -1226,8 +1276,8 @@ from saved state, splits into chunks, and errors arrive in the response body.
 No dbt models read these tables yet. With `tiktok_ads` listed in
 `client.yaml`, the code location registers the `tiktok_ads_load` job, which
 run monitoring stops after 1800 seconds. A `schedule` block adds
-`tiktok_ads_refresh_schedule`, daily at 06:00 in `reporting_time_zone` unless
-`schedule.refresh` overrides it.
+`tiktok_ads_refresh_schedule` at the `schedule.refresh`
+[cadence](#schedules-and-lanes): `daily` or `weekly`.
 
 | Table | Read | Key |
 | --- | --- | --- |
@@ -1289,7 +1339,7 @@ the catalog follow in later issues (#19).
 | --- | --- |
 | `sources.klaviyo` in `client.yaml` | Lists the source; without it nothing registers |
 | `schedule.start` | Required in a `schedule` block; a sweep reads everything, so it only turns the schedule on |
-| `schedule.refresh` | Sweep cron (default `0 3 * * *`), in the reporting time zone. When hourly event refreshes arrive (#24) it will set their cron instead |
+| `schedule.refresh` | Sweep [cadence](#schedules-and-lanes), `daily` or `weekly`. Required in a `schedule` block. Hourly event refreshes (#24) would move the source to a faster lane |
 | `klaviyo.json` | `{"api_key": "pk_..."}`: a private API key with read-only scopes |
 
 - **Requests.** Every request sends `revision: 2026-10-15` and
@@ -1346,8 +1396,8 @@ preliminary stub with four replace-only tables and no performance metrics, and
 it adds the `google-ads` SDK. No dbt models read these tables yet. With
 `google_ads` listed in `client.yaml`, the code location registers the
 `google_ads_load` job, which run monitoring stops after 1800 seconds. A
-`schedule` block adds `google_ads_refresh_schedule`, daily at 06:00 in
-`reporting_time_zone` unless `schedule.refresh` overrides it.
+`schedule` block adds `google_ads_refresh_schedule` at the `schedule.refresh`
+[cadence](#schedules-and-lanes): `daily` or `weekly`.
 
 | Table | Read | Key |
 | --- | --- | --- |
@@ -1424,8 +1474,8 @@ Google retires API v26 around October 2027; upgrade `VERSION` in `google_ads.sou
 from Meta's Marketing API (Graph API v27.0) with dlt's REST client. It loads
 the client's warehouse remotely and local DuckDB locally, and has no dbt models
 yet. With `meta_ads` listed in `client.yaml`, the code location registers the
-`meta_ads_load` job. A `schedule` block adds `meta_ads_refresh_schedule`, daily
-at 06:00 in `reporting_time_zone` unless `schedule.refresh` overrides it.
+`meta_ads_load` job. A `schedule` block adds `meta_ads_refresh_schedule` at
+the `schedule.refresh` [cadence](#schedules-and-lanes): `daily` or `weekly`.
 
 - **Objects.** Each run reads the ad account and every campaign, ad set, ad
   and ad creative, including archived and deleted ones. Each table merges on
@@ -1484,7 +1534,7 @@ sources:
       location: US                     # query location
       schedule:                        # optional; starts stopped
         start: "2026-11-15T00:00:00Z"  # earlier ticks are skipped
-        refresh: "0 6 * * *"           # optional; daily 06:00 by default
+        refresh: daily                 # required; daily or weekly
       tables:
         inventory_by_item: {mode: snapshot}
         orders:
@@ -1607,10 +1657,13 @@ catalog. It runs only on the `local` target
 Development and production reject it, and CI uses fixtures only.
 
 With `google_sheets` listed in `client.yaml`, the code location registers the
-manual `google_sheets_capture` job, which materializes
+`google_sheets_capture` job, which materializes
 `raw/google_sheets/google_sheets_raw`. It uses the
-[kit conventions](#adding-a-source). It has no schedule, does not retry, and
-run monitoring stops it after 600 seconds.
+[kit conventions](#adding-a-source). It does not retry, and run monitoring
+stops it after 600 seconds. An optional `schedule: {refresh: <cadence>}` block
+adds `google_sheets_capture_refresh_schedule`, stopped at first, at any
+[cadence](#schedules-and-lanes) from `every_5_minutes`. Every scheduled run
+appends another observation of each tab.
 
 `google_sheets.json` holds a service-account credential, used only with the
 `spreadsheets.readonly` scope, and the tabs to capture:

@@ -16,6 +16,7 @@ sources:
   klaviyo:
     schedule:
       start: "2026-11-01T00:00:00+00:00"
+      refresh: daily
 """
 TICK = datetime(2026, 11, 14, 10, 0, 0, 250000, tzinfo=UTC)
 
@@ -113,7 +114,7 @@ def test_one_stopped_daily_sweep_schedule(
         schedule.default_status,
     ) == (
         "klaviyo_sweep_schedule",
-        "0 3 * * *",
+        "30 6 * * *",
         "America/Denver",
         dg.DefaultScheduleStatus.STOPPED,
     )
@@ -129,10 +130,10 @@ def test_one_stopped_daily_sweep_schedule(
     assert request.run_config["ops"][OP_NAME]["config"]["kind"] == "sweep"
     assert request.tags["dagster/priority"] == "10"
 
-    overridden = SCHEDULED + '      refresh: "30 5 * * *"\n'
+    overridden = SCHEDULED.replace("daily", "weekly")
     [schedule] = (
         build_definitions(client(monkeypatch, tmp_path, overridden), env).schedules
         or []
     )
     assert isinstance(schedule, dg.ScheduleDefinition)
-    assert schedule.cron_schedule == "30 5 * * *"
+    assert schedule.cron_schedule == "30 6 * * 0"

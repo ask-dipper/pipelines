@@ -39,13 +39,11 @@ SCHEDULES = ScheduleSpec(
     job=JOB_NAME,
     op=OP_NAME,
     reconcile_job=None,
-    # A catalog changes slowly, and each change read adds a version.
-    refresh_cron="5 * * * *",
     # The sweep reads again what does not advance updatedAt and shows deletions.
     nightly_kind="sweep",
-    nightly_cron="45 1 * * *",
+    nightly=True,
     nightly_window=None,
-    reconcile_cron=None,
+    reconcile=None,
 )
 
 

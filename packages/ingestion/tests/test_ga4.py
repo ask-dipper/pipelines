@@ -541,13 +541,16 @@ def test_job_is_serialized_and_scheduled_only_with_a_schedule_block(
     assert job.tags["dagster/max_runtime"] == "1800"
     assert manual.schedules is None
 
-    body = "sources:\n  ga4:\n    history_start: 2026-11-01\n    schedule: {}\n"
+    body = (
+        "sources:\n  ga4:\n    history_start: 2026-11-01\n"
+        "    schedule: {refresh: daily}\n"
+    )
     _ = write_client(monkeypatch, tmp_path, body, zone="America/Denver")
     (timer,) = build_definitions(client_config(), env).schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.name == "ga4_reports_refresh_schedule"
     assert timer.job_name == "ga4_reports_load"
-    assert timer.cron_schedule == "0 6 * * *"
+    assert timer.cron_schedule == "12 6 * * *"
     assert timer.execution_timezone == "America/Denver"
     assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
 

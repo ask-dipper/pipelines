@@ -3,7 +3,7 @@
 The load job reads an explicit ``[start, end)`` window (or a full sweep) of
 discounts, and their redeem codes, into the discount dataset. Nothing
 registers unless client.yaml lists ``shopify_discounts``; its ``schedule``
-block adds a daily refresh. A sweep, which finds codes added to ended
+block adds the refresh schedule. A sweep, which finds codes added to ended
 discounts and shows deletions, runs only by hand: its first run reads every
 discount the shop ever had.
 """
@@ -39,12 +39,10 @@ SCHEDULES = ScheduleSpec(
     job=JOB_NAME,
     op=OP_NAME,
     reconcile_job=None,
-    # Orders name a discount by its code; a day's lag is enough to join them.
-    refresh_cron="15 2 * * *",
     nightly_kind="sweep",
-    nightly_cron=None,
+    nightly=False,
     nightly_window=None,
-    reconcile_cron=None,
+    reconcile=None,
 )
 
 

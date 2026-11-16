@@ -92,6 +92,7 @@ sources:
   shopify_discounts:
     schedule:
       start: "2026-10-14T15:00:00+00:00"
+      refresh: daily
 """
 TICK = datetime(2026, 10, 15, 2, 15, 0, 250000, tzinfo=UTC)
 
@@ -112,7 +113,7 @@ def test_only_a_daily_refresh_is_scheduled(config: ClientConfig) -> None:
     [schedule] = build_schedules(config)
     assert (schedule.name, schedule.cron_schedule) == (
         "shopify_discounts_dlt_refresh_schedule",
-        "15 2 * * *",
+        "46 6 * * *",
     )
     assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
     # Closing the context releases the instance Dagster binds to it.

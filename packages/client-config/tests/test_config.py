@@ -9,6 +9,7 @@ from analytics_client_config import (
     ConfigError,
     Ga4,
     GoogleAds,
+    GoogleSheets,
     Klaviyo,
     LoopReturns,
     MetaAds,
@@ -45,34 +46,34 @@ sources:
   shopify_orders:
     schedule:
       start: 2024-01-01T00:00:00Z
-      refresh: "*/10 * * * *"
+      refresh: every_5_minutes
     refresh_workers: 2
     history_start: 2023-03-15T00:00:00Z
   shopify_customers:
-    schedule: {start: "2024-01-01T00:00:00+00:00"}
+    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: every_15_minutes}
     collect_tax_id: true
     approved_metafields:
       - {namespace: custom, key: birthday}
   shopify_products:
-    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: "0 * * * *"}
+    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
   shopify_inventory:
-    schedule: {start: "2024-01-01T00:00:00+00:00"}
+    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: hourly}
   shopify_discounts:
-    schedule: {start: "2024-01-01T00:00:00+00:00"}
+    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
   loop_returns:
     shop_id: gid://shopify/Shop/123
     history_start: 2024-06-01T00:00:00Z
   tiktok_ads:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: "0 7 * * *"}
+    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
   google_ads:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: "0 7 * * *"}
+    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
   bigquery:
     goodday:
       project: vendor-project
       dataset: exports
       billing_project: billing-project
       location: US
-      schedule: {start: "2024-01-01T00:00:00Z", refresh: "0 6 * * *"}
+      schedule: {start: "2024-01-01T00:00:00Z", refresh: weekly}
       tables:
         inventory_by_item: {mode: snapshot}
         orders:
@@ -82,12 +83,14 @@ sources:
         customers: {mode: scd2}
   ga4:
     history_start: 2024-02-01
-    schedule: {refresh: "0 8 * * *"}
+    schedule: {refresh: daily}
   impact_radius:
+  google_sheets:
+    schedule: {refresh: every_15_minutes}
   klaviyo:
-    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: "0 3 * * *"}
+    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
   meta_ads:
-    schedule: {start: "2024-01-01T00:00:00Z"}
+    schedule: {start: "2024-01-01T00:00:00Z", refresh: weekly}
 """
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
@@ -115,6 +118,7 @@ def test_full_file_parses_every_setting() -> None:
         "bigquery.goodday",
         "ga4",
         "google_ads",
+        "google_sheets",
         "impact_radius",
         "klaviyo",
         "loop_returns",
@@ -127,14 +131,14 @@ def test_full_file_parses_every_setting() -> None:
         "tiktok_ads",
     )
     assert config.enabled("bigquery.goodday")
-    assert not config.enabled("google_sheets")
+    assert config.sources.google_sheets == GoogleSheets(Refresh("every_15_minutes"))
     assert config.sources.bigquery == {
         "goodday": BigQueryConnection(
             project="vendor-project",
             dataset="exports",
             billing_project="billing-project",
             location="US",
-            schedule=Schedule(START, "0 6 * * *"),
+            schedule=Schedule(START, "weekly"),
             tables={
                 "inventory_by_item": BigQueryTable("snapshot"),
                 "orders": BigQueryTable(
@@ -145,28 +149,30 @@ def test_full_file_parses_every_setting() -> None:
         )
     }
     assert config.sources.shopify_orders == ShopifyOrders(
-        Schedule(START, "*/10 * * * *"),
+        Schedule(START, "every_5_minutes"),
         refresh_workers=2,
         history_start=datetime(2023, 3, 15, tzinfo=UTC),
     )
     assert config.sources.shopify_customers == ShopifyCustomers(
-        Schedule(START, None),
+        Schedule(START, "every_15_minutes"),
         collect_tax_id=True,
         approved_metafields=frozenset({("custom", "birthday")}),
     )
-    assert config.sources.shopify_products == ShopifyProducts(
-        Schedule(START, "0 * * * *")
+    assert config.sources.shopify_products == ShopifyProducts(Schedule(START, "daily"))
+    assert config.sources.shopify_inventory == ShopifyInventory(
+        Schedule(START, "hourly")
     )
-    assert config.sources.shopify_inventory == ShopifyInventory(Schedule(START, None))
-    assert config.sources.shopify_discounts == ShopifyDiscounts(Schedule(START, None))
-    assert config.sources.klaviyo == Klaviyo(Schedule(START, "0 3 * * *"))
+    assert config.sources.shopify_discounts == ShopifyDiscounts(
+        Schedule(START, "daily")
+    )
+    assert config.sources.klaviyo == Klaviyo(Schedule(START, "daily"))
     assert config.sources.loop_returns == LoopReturns(
         "gid://shopify/Shop/123", datetime(2024, 6, 1, tzinfo=UTC), 0
     )
-    assert config.sources.tiktok_ads == TikTokAds(Schedule(START, "0 7 * * *"))
-    assert config.sources.google_ads == GoogleAds(Schedule(START, "0 7 * * *"))
-    assert config.sources.meta_ads == MetaAds(Schedule(START, None))
-    assert config.sources.ga4 == Ga4(date(2024, 2, 1), Refresh("0 8 * * *"))
+    assert config.sources.tiktok_ads == TikTokAds(Schedule(START, "daily"))
+    assert config.sources.google_ads == GoogleAds(Schedule(START, "daily"))
+    assert config.sources.meta_ads == MetaAds(Schedule(START, "weekly"))
+    assert config.sources.ga4 == Ga4(date(2024, 2, 1), Refresh("daily"))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
 
@@ -192,10 +198,8 @@ def test_source_without_schedule_registers_none() -> None:
     assert config.sources.google_ads == GoogleAds(None)
     config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
     assert config.sources.ga4 == Ga4(date(2024, 1, 1), None)
-    config = parse(
-        MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01, schedule: {}}\n"
-    )
-    assert config.sources.ga4 == Ga4(date(2024, 1, 1), Refresh(None))
+    config = parse(MINIMAL + "sources:\n  google_sheets:\n")
+    assert config.sources.google_sheets == GoogleSheets(None)
 
 
 @pytest.mark.parametrize(
@@ -226,8 +230,29 @@ def test_source_without_schedule_registers_none() -> None:
         ),
         (
             "sources:\n  shopify_orders:\n"
+            "    schedule: {start: 2024-01-01T00:00:00Z}\n",
+            r"sources\.shopify_orders\.schedule\.refresh must be one of "
+            r"every_5_minutes, every_15_minutes, hourly, daily, weekly",
+        ),
+        (
+            "sources:\n  shopify_orders:\n"
+            "    schedule: {start: 2024-01-01T00:00:00Z, refresh: '*/5 * * * *'}\n",
+            r"schedule\.refresh must be one of every_5_minutes",
+        ),
+        (
+            "sources:\n  shopify_products:\n"
+            "    schedule: {start: 2024-01-01T00:00:00Z, refresh: every_15_minutes}\n",
+            r"sources\.shopify_products\.schedule\.refresh must be one of "
+            r"hourly, daily, weekly",
+        ),
+        (
+            "sources:\n  klaviyo:\n"
             "    schedule: {start: 2024-01-01T00:00:00Z, refresh: hourly}\n",
-            r"refresh must be a five-field cron",
+            r"sources\.klaviyo\.schedule\.refresh must be one of daily, weekly",
+        ),
+        (
+            "sources:\n  impact_radius: {schedule: {refresh: daily}}\n",
+            r"sources\.impact_radius\.schedule is not a setting",
         ),
         (
             "sources:\n  shopify_orders: {history_start: 2023-03-15}\n",
@@ -311,8 +336,8 @@ def test_source_without_schedule_registers_none() -> None:
         ),
         (
             "sources:\n  ga4:\n    history_start: 2024-01-01\n"
-            "    schedule: {refresh: daily}\n",
-            r"sources\.ga4\.schedule\.refresh must be a five-field cron",
+            "    schedule: {refresh: hourly}\n",
+            r"sources\.ga4\.schedule\.refresh must be one of daily, weekly",
         ),
         (
             "sources:\n  meta_ads: {history_start: 2024-01-01}\n",

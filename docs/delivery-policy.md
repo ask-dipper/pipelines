@@ -52,7 +52,7 @@ Use this outline for a source issue:
 Source and first client:
 Entities and history:
 Keys, cursor, updates and deletions:
-Default schedule:
+Lane:
 Acceptance evidence:
 Sub-issues:
 ```
@@ -63,8 +63,11 @@ results in the issue, including the environment and any known coverage limits.
 
 ## Schedules, not freshness targets
 
-Each source runs on a schedule that a client can change in `client.yaml`. The
-toolkit sets no freshness targets or guarantees. A client sets them later, when
+Each source runs on a schedule that the client sets in `client.yaml`. The
+toolkit sets no schedule of its own: it gives each source a lane, the fastest
+cadence its load can run at for most brands, with the reason for it
+([ADR 0040](adrs/0040-schedule-sources-by-lane.md)). The toolkit sets no
+freshness targets or guarantees. A client sets them later, when
 a business relies on the data and can say how old it may be. Build pipelines to
 be efficient, so they can run often and cheaply, but do not design them around
 a particular freshness promise.

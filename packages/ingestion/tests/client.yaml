@@ -11,26 +11,33 @@ sources:
   shopify_orders:
     schedule:
       start: "2026-01-01T00:00:00Z"
+      refresh: every_5_minutes
   shopify_customers:
     schedule:
       start: "2026-01-01T00:00:00Z"
+      refresh: every_5_minutes
   shopify_products:
     schedule:
       start: "2026-01-01T00:00:00Z"
+      refresh: hourly
   shopify_inventory:
     schedule:
       start: "2026-01-01T00:00:00Z"
+      refresh: hourly
   shopify_sessions:
     schedule:
       start: "2026-01-01T00:00:00Z"
+      refresh: hourly
     history_start: "2025-01-01"
   shopify_landing_pages:
     schedule:
       start: "2026-01-01T00:00:00Z"
+      refresh: daily
     history_start: "2025-01-01"
   shopify_discounts:
     schedule:
       start: "2026-01-01T00:00:00Z"
+      refresh: daily
   loop_returns:
     shop_id: gid://shopify/Shop/1
     history_start: "2026-01-01T00:00:00Z"

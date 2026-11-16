@@ -2,8 +2,8 @@
 
 Every run sweeps the Klaviyo entities into ``raw_klaviyo``. Nothing registers
 unless client.yaml lists ``klaviyo`` and its settings file is readable; its
-``schedule`` block adds the daily sweep schedule, stopped at first, whose cron
-``schedule.refresh`` overrides.
+``schedule`` block adds the sweep schedule at the ``schedule.refresh``
+cadence, stopped at first.
 """
 
 import os
@@ -29,13 +29,11 @@ SCHEDULES = ScheduleSpec(
     job=JOB_NAME,
     op=OP_NAME,
     reconcile_job=None,
-    # Daily, before the reporting day starts.
-    refresh_cron="0 3 * * *",
     refresh_kind="sweep",
     nightly_kind="sweep",
-    nightly_cron=None,
+    nightly=False,
     nightly_window=None,
-    reconcile_cron=None,
+    reconcile=None,
 )
 
 

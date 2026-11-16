@@ -2,8 +2,8 @@
 
 Each connection registers asset ``raw/bigquery/<name>`` for all its tables,
 job ``bigquery_<name>_load`` and, with a ``schedule`` block, the stopped
-schedule ``bigquery_<name>_schedule``. The schedule runs on ``schedule.refresh``
-(default daily at 06:00 in the reporting time zone), skips ticks before
+schedule ``bigquery_<name>_schedule``. The schedule runs at the
+``schedule.refresh`` cadence in the reporting time zone, skips ticks before
 ``schedule.start`` and skips while a run of the job is queued or running.
 """
 
@@ -16,9 +16,9 @@ from analytics_client_config import Schedule
 
 from analytics_ingestion.bigquery.runtime import load_connection, settings_file
 from analytics_ingestion.client import ClientConfig, client_config
+from analytics_ingestion.kit.dagster import cron
 from analytics_ingestion.kit.runtime import readable, settings_path, target
 
-DEFAULT_REFRESH = "0 6 * * *"
 ACTIVE = [
     dg.DagsterRunStatus.QUEUED,
     dg.DagsterRunStatus.NOT_STARTED,
@@ -44,19 +44,15 @@ def _schedule(
             return
         yield dg.RunRequest(run_key=f"{job}:{tick.astimezone(UTC).isoformat()}")
 
-    try:
-        return dg.ScheduleDefinition(
-            name=f"bigquery_{name}_schedule",
-            job_name=job,
-            cron_schedule=schedule.refresh or DEFAULT_REFRESH,
-            execution_timezone=time_zone,
-            execution_fn=evaluate,
-            default_status=dg.DefaultScheduleStatus.STOPPED,
-        )
-    except dg.DagsterInvalidDefinitionError as error:
-        raise ValueError(
-            f"Invalid client.yaml sources.bigquery.{name}.schedule.refresh: {error}"
-        ) from None
+    timer = f"bigquery_{name}_schedule"
+    return dg.ScheduleDefinition(
+        name=timer,
+        job_name=job,
+        cron_schedule=cron(schedule.refresh, timer),
+        execution_timezone=time_zone,
+        execution_fn=evaluate,
+        default_status=dg.DefaultScheduleStatus.STOPPED,
+    )
 
 
 def _connection(

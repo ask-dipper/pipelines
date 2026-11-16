@@ -31,19 +31,17 @@ def test_reports_parse_dates_separately_from_schedule_instants(quoted: bool) -> 
     config = parse(
         BASE + "sources:\n  shopify_sessions:\n"
         f"    history_start: {label}\n"
-        "    schedule: {start: '2024-03-10T05:00:00Z'}\n"
+        "    schedule: {start: '2024-03-10T05:00:00Z', refresh: hourly}\n"
         "  shopify_landing_pages:\n"
-        "    schedule: {start: '2024-03-10T05:00:00Z', refresh: '0 3 * * *'}\n"
+        "    schedule: {start: '2024-03-10T05:00:00Z', refresh: weekly}\n"
     )
     sessions = config.sources.shopify_sessions
     landing = config.sources.shopify_landing_pages
     assert sessions is not None and landing is not None
     assert sessions.history_start == date(2024, 3, 10)
-    assert sessions.schedule == Schedule(datetime(2024, 3, 10, 5, tzinfo=UTC), None)
+    assert sessions.schedule == Schedule(datetime(2024, 3, 10, 5, tzinfo=UTC), "hourly")
     assert landing.history_start is None
-    assert landing.schedule == Schedule(
-        datetime(2024, 3, 10, 5, tzinfo=UTC), "0 3 * * *"
-    )
+    assert landing.schedule == Schedule(datetime(2024, 3, 10, 5, tzinfo=UTC), "weekly")
     assert config.sources.enabled == ("shopify_landing_pages", "shopify_sessions")
 
 

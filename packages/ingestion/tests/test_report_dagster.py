@@ -94,30 +94,21 @@ def test_code_location_discovers_both_report_modules(
     }
 
 
-@pytest.mark.parametrize("kind", ["sessions", "landing_pages"])
-def test_invalid_cron_names_the_source(kind: ReportKind) -> None:
-    with pytest.raises(
-        ConfigurationError, match=f"sources.shopify_{kind}.schedule.refresh"
-    ):
-        _ = definitions(
-            kind, f"    schedule: {{start: '{SEED}', refresh: '90 * * * *'}}\n"
-        )
-
-
 @pytest.mark.parametrize(
-    ("kind", "default"), [("sessions", "20 * * * *"), ("landing_pages", "30 2 * * *")]
+    ("kind", "cadence", "cron"),
+    [
+        ("sessions", "hourly", "56 * * * *"),
+        ("sessions", "daily", "56 6 * * *"),
+        ("landing_pages", "daily", "0 6 * * *"),
+        ("landing_pages", "weekly", "0 6 * * 0"),
+    ],
 )
-@pytest.mark.parametrize("override", [None, "0 4 * * *"])
-def test_schedule_defaults_overrides_and_seed(
-    kind: ReportKind, default: str, override: str | None
-) -> None:
-    options = f"    schedule:\n      start: '{SEED}'\n"
-    if override:
-        options += f"      refresh: '{override}'\n"
+def test_schedule_cadence_and_seed(kind: ReportKind, cadence: str, cron: str) -> None:
+    options = f"    schedule:\n      start: '{SEED}'\n      refresh: {cadence}\n"
     defs = definitions(kind, options)
     [schedule] = list(defs.schedules or [])
     assert isinstance(schedule, dg.ScheduleDefinition)
-    assert schedule.cron_schedule == (override or default)
+    assert schedule.cron_schedule == cron
     assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
     assert schedule.execution_timezone == "America/Los_Angeles"
     with (
@@ -147,7 +138,7 @@ def test_schedule_defaults_overrides_and_seed(
 def test_refresh_skips_an_active_load(
     kind: ReportKind, status: dg.DagsterRunStatus
 ) -> None:
-    defs = definitions(kind, f"    schedule: {{start: '{SEED}'}}\n")
+    defs = definitions(kind, f"    schedule: {{start: '{SEED}', refresh: daily}}\n")
     [schedule] = list(defs.schedules or [])
     assert isinstance(schedule, dg.ScheduleDefinition)
     origin = RemoteJobOrigin(
