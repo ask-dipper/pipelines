@@ -491,10 +491,7 @@ def test_live_requests_retry_server_errors_with_a_timeout(
         _: HTTPAdapter, request: requests.PreparedRequest, **kwargs: object
     ) -> requests.Response:
         url = urlsplit(request.url or "")
-        if url.hostname != "graph.facebook.com":
-            response = requests.Response()
-            response.status_code = 204  # dlt telemetry, not the source.
-            return response
+        assert url.hostname == "graph.facebook.com"
         timeouts.append(kwargs.get("timeout"))
         edge = url.path.removeprefix(f"/v27.0/{ACCOUNT}").strip("/")
         pending = statuses.get(edge, [])

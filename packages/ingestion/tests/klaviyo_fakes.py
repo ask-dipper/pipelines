@@ -1,7 +1,7 @@
 """An offline Klaviyo API behind dlt's own HTTP session.
 
 ``FakeKlaviyo`` replaces ``HTTPAdapter.send``, so requests still pass through
-dlt's retry and ``Retry-After`` handling. Other hosts (dlt telemetry) get 204.
+dlt's retry and ``Retry-After`` handling. A request to any other host fails the test.
 """
 
 import json
@@ -53,9 +53,7 @@ class FakeKlaviyo:
         response.request = request
         response.url = request.url or ""
         url = urlsplit(request.url or "")
-        if url.hostname != "a.klaviyo.com":
-            response.status_code = 204
-            return response
+        assert url.hostname == "a.klaviyo.com"
         self.requests.append(request)
         path = url.path.removeprefix("/api/")
         failures = self.failures.get(path, [])

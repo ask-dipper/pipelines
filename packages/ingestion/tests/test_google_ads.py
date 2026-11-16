@@ -617,9 +617,7 @@ def test_live_requests_retry_rate_limits_with_a_timeout(
         _: HTTPAdapter, request: requests.PreparedRequest, **kwargs: object
     ) -> requests.Response:
         response = requests.Response()
-        if urlsplit(request.url or "").hostname != "googleads.googleapis.com":
-            response.status_code = 204  # dlt telemetry, not the source.
-            return response
+        assert urlsplit(request.url or "").hostname == "googleads.googleapis.com"
         timeouts.append(kwargs.get("timeout"))
         response.status_code = statuses.pop(0) if statuses else 200
         response.headers["Retry-After"] = "0"
