@@ -13,6 +13,7 @@ from analytics_ingestion.kit.runtime import Target
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
+    as_list,
     as_object,
     load_object,
     objects,
@@ -189,12 +190,7 @@ class FakeShop:
         self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
     ) -> HttpResponse:
         del url, headers, timeout
-        request = load_object(body, "request")
-        query = str(request["query"])
-        variables = as_object(request.get("variables", {}), "variables")
-        data = self._route(query, variables)
-        payload = json.dumps({"data": data}).encode()
-        return HttpResponse(200, self.served_version, None, payload)
+        return graphql_post(body, self._route, self.served_version)
 
     # -- routing -------------------------------------------------------------------
     def _route(self, query: str, variables: JsonObject) -> JsonObject:
@@ -204,12 +200,7 @@ class FakeShop:
             value = matching if self.count is None else self.count
             return {"ordersCount": {"count": value, "precision": "EXACT"}}
         if "shop {" in query:
-            return {
-                "shop": {"id": SHOP, "myshopifyDomain": DOMAIN},
-                "currentAppInstallation": {
-                    "accessScopes": [{"handle": scope} for scope in self.scopes]
-                },
-            }
+            return scopes_reply(self.scopes)
         if "... on Refund { id" in query:
             self.calls.append("refund_children")
             nodes: list[object] = [
@@ -436,13 +427,68 @@ def _ids(variables: JsonObject) -> list[object]:
     return list(value)  # pyright: ignore[reportUnknownArgumentType]
 
 
-def settings(root: Path) -> Settings:
-    """Local settings that load ``root / "shopify_orders.duckdb"``."""
+def local_settings(name: str, root: Path) -> Settings:
+    """Local settings that load ``root / f"{name}.duckdb"`` into ``{name}_raw``."""
     return Settings(
         credentials=ShopifyCredentials(DOMAIN, "fixture-token-not-a-secret"),
-        dataset="shopify_orders_raw",
-        target=Target("shopify_orders", "local", root, None),
+        dataset=f"{name}_raw",
+        target=Target(name, "local", root, None),
     )
+
+
+def settings(root: Path) -> Settings:
+    """Local settings that load ``root / "shopify_orders.duckdb"``."""
+    return local_settings("shopify_orders", root)
+
+
+def graphql_post(
+    body: bytes,
+    route: Callable[[str, JsonObject], JsonObject],
+    version: str = API_VERSION,
+    *,
+    enveloped: bool = False,
+) -> HttpResponse:
+    """Answer one Admin GraphQL request from ``route(query, variables)``.
+
+    ``route`` returns the ``data`` object, or the whole payload (``data`` or
+    ``errors``) when ``enveloped``.
+    """
+    request = load_object(body, "request")
+    variables = as_object(request.get("variables", {}), "variables")
+    result = route(str(request["query"]), variables)
+    payload = result if enveloped else {"data": result}
+    return HttpResponse(200, version, None, json.dumps(payload).encode())
+
+
+def scopes_reply(scopes: list[str]) -> JsonObject:
+    """The shop and granted scopes a connection's first request reads."""
+    return {
+        "shop": {"id": SHOP, "myshopifyDomain": DOMAIN},
+        "currentAppInstallation": {"accessScopes": [{"handle": s} for s in scopes]},
+    }
+
+
+def nodes_page(nodes: list[JsonObject], start: int, size: int) -> JsonObject:
+    """One page of ``nodes`` whose cursor is the offset of the next page."""
+    more = start + size < len(nodes)
+    return {
+        "nodes": nodes[start : start + size],
+        "pageInfo": {
+            "hasNextPage": more,
+            "endCursor": str(start + size) if more else None,
+        },
+    }
+
+
+def objs(value: object) -> list[JsonObject]:
+    return [as_object(item, "item") for item in as_list(value, "items")]
+
+
+def matches_window(updated: str, search: str) -> bool:
+    """Whether ``updated`` lies in the ``updated_at`` bounds of a search query."""
+    lower = re.search(r'updated_at:>="([^"]+)"', search)
+    upper = re.search(r'updated_at:<"([^"]+)"', search)
+    return (not lower or updated >= lower[1]) and (not upper or updated < upper[1])
 
 
 def at(text: str) -> datetime:
