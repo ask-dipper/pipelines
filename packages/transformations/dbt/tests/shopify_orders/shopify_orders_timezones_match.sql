@@ -1,5 +1,3 @@
-{{ config(meta={'dagster': {'ref': {'name': 'stg_shopify_orders__orders'}}}) }}
-
 -- Verify UTC normalization against raw instants and the reporting-zone
 -- order date and its fallback. Unit tests cover DST and midnight.
 {% set instants = ['created_at', 'processed_at', 'updated_at',

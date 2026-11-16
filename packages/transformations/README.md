@@ -116,8 +116,7 @@ goes through `analytics-dbt`: the Dagster jobs and checks, the tests, the
 package check and `scripts/platform local dbt`. It is a drop-in for `dbt`. It
 loads `client.yaml`, then runs dbt with every argument unchanged and two
 generated variables, `ANALYTICS_ENABLED_SOURCES` and
-`ANALYTICS_REPORTING_TIME_ZONE`. The exit code is dbt's, so dagster-dbt can use
-it as its `dbt_executable`.
+`ANALYTICS_REPORTING_TIME_ZONE`. The exit code is dbt's.
 
 It refuses to run, with exit code 2, when `client.yaml` is invalid or when the
 caller already set either generated variable: change `client.yaml` instead.
@@ -450,9 +449,8 @@ by `DAGSTER_CURRENT_IMAGE`, so each release rebuilds the site within five
 minutes. The sensor ships stopped. Launch `dbt_docs` by hand to refresh table
 sizes between releases.
 
-Colibri uses the separately locked `lineage/` environment because its SQL parser
-conflicts with `dagster-dbt`. Images install it at `/opt/lineage` and set
-`COLIBRI_EXECUTABLE=/opt/lineage/bin/colibri`. Worktree setup also syncs
-`lineage/.venv`; to prepare it by hand, run
-`uv sync --project packages/transformations/lineage --frozen` from the repository
-root.
+Colibri uses the separately locked `lineage/` environment. Images install it
+at `/opt/lineage` and set `COLIBRI_EXECUTABLE=/opt/lineage/bin/colibri`.
+Worktree setup also syncs `lineage/.venv`; to prepare it by hand, run
+`uv sync --project packages/transformations/lineage --frozen` from the
+repository root.

@@ -1,5 +1,3 @@
-{{ config(meta={'dagster': {'ref': {'name': 'stg_shopify_orders__orders'}}}) }}
-
 -- depends_on: {{ ref('stg_shopify_orders__orders') }}
 -- Validate the raw child, which keeps rows the staging view would not join.
 {{ config(tags=['shopify_commercial_cross_model']) }}

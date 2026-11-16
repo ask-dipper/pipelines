@@ -1,5 +1,3 @@
-{{ config(meta={'dagster': {'ref': {'name': 'stg_shopify_orders__orders'}}}) }}
-
 -- depends_on: {{ ref('stg_shopify_orders__orders') }}
 {{ config(tags=['shopify_commercial_cross_model']) }}
 -- Check raw children, which hold the per-amount currency codes.

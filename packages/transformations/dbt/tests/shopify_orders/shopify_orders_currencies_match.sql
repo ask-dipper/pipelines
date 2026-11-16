@@ -1,5 +1,3 @@
-{{ config(meta={'dagster': {'ref': {'name': 'stg_shopify_orders__order_lines'}}}) }}
-
 -- Every amount uses its order's shop or presentment currency, so summing an
 -- order's amounts never mixes currencies. A missing currency code fails; an amount's code may be missing
 -- only when the amount itself is.
