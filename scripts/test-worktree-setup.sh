@@ -37,7 +37,7 @@ test "$(cat "$setup_destination/deploy/compose/.env.local")" = 'keep existing'
 test ! -e "$setup_destination/deploy/compose/.env.production"
 for setup_project in packages/client-config packages/ingestion packages/transformations \
     packages/transformations/lineage deploy/dagster; do
-    printf 'uv sync --project %s --frozen %s/%s/.venv\n' \
+    printf 'uv sync --project %s --locked %s/%s/.venv\n' \
         "$setup_project" "$setup_destination" "$setup_project"
 done > "$setup_fixture/expected"
 diff "$setup_fixture/expected" "$SETUP_TRACE"

@@ -38,6 +38,6 @@ done
 for setup_project in packages/client-config packages/ingestion packages/transformations \
     packages/transformations/lineage deploy/dagster; do
     UV_PROJECT_ENVIRONMENT="$setup_destination/$setup_project/.venv" \
-        uv sync --project "$setup_project" --frozen
+        uv sync --project "$setup_project" --locked
 done
 echo 'Worktree development dependencies ready'

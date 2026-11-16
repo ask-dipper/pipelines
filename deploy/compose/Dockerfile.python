@@ -11,28 +11,28 @@ WORKDIR /workspace/${PROJECT_DIR}
 # Path dependency of every Python project that reads client.yaml.
 COPY packages/client-config/ /workspace/packages/client-config/
 COPY ${PROJECT_DIR}/pyproject.toml ${PROJECT_DIR}/uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-install-project
 
 FROM dependencies AS lineage
 # Independent CLI environment: Colibri and dagster-dbt require different sqlglot versions.
 COPY packages/transformations/lineage/ /opt/lineage-project/
 RUN --mount=type=cache,target=/root/.cache/uv \
     if [ "$PROJECT_DIR" = packages/transformations ]; then \
-      UV_PROJECT_ENVIRONMENT=/opt/lineage uv sync --project /opt/lineage-project --frozen --no-dev --no-install-project; \
+      UV_PROJECT_ENVIRONMENT=/opt/lineage uv sync --project /opt/lineage-project --locked --no-dev --no-install-project; \
     else mkdir /opt/lineage; fi
 
 FROM dependencies AS build
 COPY ${PROJECT_DIR}/ ./
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-editable
 
 FROM dependencies AS check-dependencies
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-install-project
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-install-project
 
 FROM check-dependencies AS checks
 COPY --from=lineage /opt/lineage /opt/lineage
 ENV COLIBRI_EXECUTABLE=/opt/lineage/bin/colibri
 COPY ${PROJECT_DIR}/ ./
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-editable
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-editable
 COPY ruff.toml /workspace/ruff.toml
 COPY scripts/check-python.sh /workspace/scripts/check-python.sh
 # The transformations tests run analytics-check-client on the sample client.
