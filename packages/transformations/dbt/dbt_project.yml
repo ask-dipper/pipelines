@@ -6,7 +6,6 @@ profile: analytics
 model-paths: ["models"]
 macro-paths: ["macros"]
 test-paths: ["tests"]
-seed-paths: ["seeds"]
 clean-targets: ["target", "dbt_packages"]
 
 # ADR 0029: the local target attaches per-source raw files read-only. dbt runs
@@ -16,10 +15,8 @@ on-run-start: ["{{ attach_raw_files() }}"]
 
 # Client settings reach dbt only through ANALYTICS_ENABLED_SOURCES, which the
 # analytics-dbt wrapper derives from client.yaml. It has no default, so plain
-# dbt fails here instead of building an unconfigured client. dbt_project.yml
-# and properties files cannot call macros, so they repeat the expression that
-# the source_enabled() macro evaluates in SQL. Folder names under staging/ and
-# tests/ are client.yaml source names.
+# dbt fails here instead of building an unconfigured client. Folder names under
+# staging/ and tests/ are client.yaml source names.
 models:
   analytics_toolkit:
     +meta:
@@ -39,6 +36,20 @@ models:
         schema_description: >
           Internal views, one per source entity: renamed, cast and lightly
           normalized raw data. Not a consumer interface.
+
+# Sources sit in the same folders, so the client.yaml gate is set here once
+# for both. The loop_returns folder holds the loop_return_headers source.
+sources:
+  analytics_toolkit:
+    staging:
+      goodday:
+        +enabled: "{{ 'bigquery.goodday' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      loop_returns:
+        +enabled: "{{ 'loop_returns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_customers:
+        +enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_orders:
+        +enabled: "{{ 'shopify_orders' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
 
 # Fail closed: a data test fails the build unless it explicitly opts down to
 # a warning. Native severity is the sole blocking declaration.

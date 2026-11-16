@@ -26,7 +26,6 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -35,7 +34,6 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: transaction_id
     data_type: varchar
     description: Shopify order transaction identity.
@@ -44,14 +42,12 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: parent_transaction_id
     data_type: varchar
     description: Linked parent transaction identity; null when none is recorded.
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: created_at
     data_type: timestamp
     description: When Shopify created the transaction, in UTC.
@@ -147,7 +143,6 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -156,7 +151,6 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: refund_id
     data_type: varchar
     description: Shopify refund identity.
@@ -165,14 +159,12 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: return_id
     data_type: varchar
     description: Linked Shopify return identity; null when absent.
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: created_at
     data_type: timestamp
     description: When Shopify created the refund, in UTC; null when absent.
@@ -248,7 +240,6 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -257,7 +248,6 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: refund_id
     data_type: varchar
     description: Shopify refund identity.
@@ -266,7 +256,6 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: transaction_id
     data_type: varchar
     description: Linked Shopify order transaction identity; use the order transaction for money.
@@ -275,4 +264,3 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}

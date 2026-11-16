@@ -81,9 +81,7 @@ renamed as (
         _query_version as source_query_version,
         cast(transactions_count as bigint) as transactions_count,
         transactions_count_precision,
-        -- Null warehouse revisions mean the original extraction contract
-        -- (revision 1), which did not select tags, discount codes or email.
-        cast(coalesce(_extraction_revision, 1) as bigint) as extraction_revision
+        cast(_extraction_revision as bigint) as extraction_revision
     from source
 )
 
