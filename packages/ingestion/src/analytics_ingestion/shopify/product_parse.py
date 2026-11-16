@@ -8,13 +8,10 @@ present, so a missing value raises ``ContractError``.
 from __future__ import annotations
 
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
-from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
-    DECIMAL_SCALE,
     JsonObject,
-    as_list,
     as_object,
     gid,
     objects,
@@ -31,8 +28,14 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
     selected_value,
 )
+from analytics_ingestion.shopify.parse import (
+    metafield_rows,
+    money_amount,
+    money_currency,
+    number_value,
+    tag_rows,
+)
 from analytics_ingestion.shopify.pipeline import Row
-from analytics_ingestion.shopify.product_model import metafield_is_collected
 
 
 def _count(node: JsonObject, field: str) -> int | None:
@@ -40,60 +43,10 @@ def _count(node: JsonObject, field: str) -> int | None:
     return None if count is None else required_int(count, "count")
 
 
-def money_amount(node: JsonObject | None, field: str) -> Decimal | None:
-    """The amount of a nullable money object ``field`` of ``node``."""
-    money = None if node is None else optional_object(node, field)
-    return None if money is None else parse_decimal(money.get("amount"), field)
-
-
-def money_currency(node: JsonObject | None, field: str) -> str | None:
-    money = None if node is None else optional_object(node, field)
-    return None if money is None else required_str(money, "currencyCode")
-
-
 def _price(node: JsonObject, field: str) -> Decimal | None:
     """A nullable ``Money`` scalar: a decimal string in the shop currency."""
     value = selected_value(node, field)
     return None if value is None else parse_decimal(value, field)
-
-
-def number_value(node: JsonObject, field: str) -> Decimal | None:
-    value = selected_value(node, field)
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ContractError(f"Expected number or null: {field}")
-    try:
-        return round(Decimal(str(value)), DECIMAL_SCALE)
-    except InvalidOperation:
-        raise ContractError(f"Invalid number: {field}") from None
-
-
-def tag_rows(keys: Row, node: JsonObject) -> list[Row]:
-    tags = as_list(node.get("tags"), "tags")
-    if not all(isinstance(tag, str) for tag in tags):
-        raise ContractError("Expected string tags")
-    return [
-        {**keys, "position": index, "tag": str(tag)} for index, tag in enumerate(tags)
-    ]
-
-
-def metafield_rows(keys: Row, node: JsonObject) -> list[Row]:
-    """Collected metafields of ``node``, each with ``keys``."""
-    return [
-        {
-            **keys,
-            "metafield_id": gid(item.get("id"), "Metafield", "metafield.id"),
-            "namespace": required_str(item, "namespace"),
-            "key": required_str(item, "key"),
-            "type": required_str(item, "type"),
-            "value": optional_str(item, "value"),
-            "created_at": optional_instant(item, "createdAt"),
-            "updated_at": optional_instant(item, "updatedAt"),
-        }
-        for item in objects(node.get("metafields"), "metafields")
-        if metafield_is_collected(required_str(item, "namespace"))
-    ]
 
 
 def _publications(keys: Row, node: JsonObject) -> list[Row]:

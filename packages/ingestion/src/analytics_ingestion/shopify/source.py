@@ -21,15 +21,15 @@ It writes the environment's raw dataset.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from itertools import batched
 from queue import Empty, SimpleQueue
 from threading import Event
 from typing import ClassVar, Literal
 
-import dlt
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
@@ -38,6 +38,7 @@ from analytics_ingestion.shopify.client import (
     ShopifyClient,
     Transport,
 )
+from analytics_ingestion.shopify.columns import reject_columns, text
 from analytics_ingestion.shopify.errors import (
     ConfigurationError,
     SourceError,
@@ -45,7 +46,6 @@ from analytics_ingestion.shopify.errors import (
 from analytics_ingestion.shopify.extract import count_orders, next_cursor
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_list,
     as_object,
     gid,
     objects,
@@ -82,11 +82,8 @@ from analytics_ingestion.shopify.model import (
     parse_order,
 )
 from analytics_ingestion.shopify.pipeline import (
-    SCHEMA_CONTRACT,
-    Column,
     Row,
-    column_hints,
-    ensure_child_tables,
+    append_resource,
     pipeline,
 )
 from analytics_ingestion.shopify.queries import (
@@ -97,6 +94,7 @@ from analytics_ingestion.shopify.queries import (
     REFUNDS_PER_HYDRATION_REQUEST,
     WindowField,
     agreement_sales_query,
+    format_instant,
     order_child_page_query,
     order_lines_page_query,
     orders_page_query,
@@ -107,6 +105,7 @@ from analytics_ingestion.shopify.queries import (
 from analytics_ingestion.shopify.settings import (
     Settings,
 )
+from analytics_ingestion.shopify.windows import MAX_WINDOW_NODES
 
 EXTRACTION_REVISION = 4
 REJECTS_TABLE = "shopify_order_rejects"
@@ -121,8 +120,6 @@ ExtractionKind = Literal["refresh", "lookback", "reextract"]
 # most ``max(total / (2 * workers), PIECE_ORDERS)`` orders, so readers finish
 # together; a smaller one keeps one even time slice per reader.
 PIECE_ORDERS = 2_000
-# High enough that a window's ordersCount stays exact.
-COUNT_LIMIT = 10_000_000
 type Counter = Callable[[datetime, datetime], tuple[int, bool]]
 # A reject closes once a version at least as new loads, or once count
 # reconciliation marks the order unavailable after the reject.
@@ -134,34 +131,10 @@ REJECTS = RejectLedger(
     "unavailable",
     "detected_at",
 )
-REJECT_COLUMNS = [
-    Column("shop_id", "text", False, description=ANCESTOR_DESCRIPTIONS["shop_id"]),
-    Column("order_id", "text", False, description=ANCESTOR_DESCRIPTIONS["order_id"]),
-    Column(
-        "updated_at",
-        "timestamp",
-        False,
-        description="Shopify updated_at of the rejected order version.",
-    ),
-    Column(
-        "run_id",
-        "text",
-        False,
-        description="Dagster run ID of the run that rejected the version.",
-    ),
-    Column(
-        "error",
-        "text",
-        False,
-        description="Why the version failed, such as the broken field contract.",
-    ),
-    Column(
-        "rejected_at",
-        "timestamp",
-        False,
-        description="UTC instant the run recorded the reject.",
-    ),
-]
+REJECT_COLUMNS = reject_columns(
+    text("order_id", ANCESTOR_DESCRIPTIONS["order_id"], False),
+    "Shopify updated_at of the rejected order version.",
+)
 
 ORDER_TABLES = RawTables(
     REJECTS,
@@ -233,24 +206,49 @@ class PageReader:
     """Reads one window slice page by page, recording evidence in ``observed``.
     Clients are not thread-safe; one per reader."""
 
-    def __init__(self, client: ShopifyClient, shop_id: str) -> None:
+    def __init__(
+        self, client: ShopifyClient, shop_id: str, cap: int = MAX_WINDOW_NODES
+    ) -> None:
         self.client = client
         self.shop_id = shop_id
+        self.cap = cap
         self.observed = Observed()
 
     def read(
         self, field: WindowField, start: datetime, end: datetime
     ) -> Iterator[OrderPage]:
+        """Orders with ``field`` in ``[start, end)``.
+
+        Shopify stops a search near 25,000 nodes, sometimes without an error,
+        and nothing bounds the orders of one piece (``balanced``). Orders come
+        sorted by ``updated_at``, so a search that reaches ``cap`` nodes goes
+        on as a new search from the second of its last node. The orders of
+        that second are read twice, and dlt keeps one row of each. If one
+        second holds a whole cap of orders the run fails."""
         key = "updatedAt" if field == "updated_at" else "createdAt"
-        return self._search(
-            search_window(field, start, end),
-            lambda node: start <= parse_instant(required_str(node, key), key) < end,
-        )
+        window = search_window(field, start, end)
+
+        def accept(node: JsonObject) -> bool:
+            return start <= parse_instant(required_str(node, key), key) < end
+
+        floor: datetime | None = None
+        while True:
+            search = window
+            if floor is not None:
+                search = f'{window} updated_at:>="{format_instant(floor)}"'
+            last = yield from self._search(search, accept, self.cap)
+            if last is None:
+                return
+            if floor is not None and last.replace(microsecond=0) <= floor:
+                raise SourceError(
+                    f"At least {self.cap} orders share one updated_at second; "
+                    "the window cannot be split"
+                )
+            floor = last.replace(microsecond=0)
 
     def read_ids(self, order_ids: Sequence[str]) -> Iterator[OrderPage]:
         """Current versions of these orders; a deleted order is simply absent."""
-        for offset in range(0, len(order_ids), REREAD_IDS_PER_SEARCH):
-            batch = order_ids[offset : offset + REREAD_IDS_PER_SEARCH]
+        for batch in batched(order_ids, REREAD_IDS_PER_SEARCH):
             yield from self._read_batch(set(batch))
 
     def _read_batch(self, wanted: set[str]) -> Iterator[OrderPage]:
@@ -261,11 +259,14 @@ class PageReader:
         return self._search(search, lambda node: node.get("id") in wanted)
 
     def _search(
-        self, search: str, accept: Callable[[JsonObject], bool]
-    ) -> Iterator[OrderPage]:
+        self, search: str, accept: Callable[[JsonObject], bool], cap: int = 0
+    ) -> Generator[OrderPage, None, datetime | None]:
+        """Pages of one search. With a ``cap``, a search that reaches it
+        stops and returns the ``updatedAt`` of its last node."""
         result = self.observed
         cursors: set[str] = set()
         cursor: str | None = None
+        read = 0
         while True:
             observed_at = datetime.now(UTC)
             data = self.client.query(
@@ -276,15 +277,20 @@ class PageReader:
             page = as_object(data.get("orders"), "orders")
             result.pages += 1
             roots: list[JsonObject] = []
-            for node in objects(page.get("nodes"), "orders"):
+            nodes = objects(page.get("nodes"), "orders")
+            for node in nodes:
                 if accept(node):
                     roots.append(node)
                 else:
                     result.outside_window += 1
             yield self._complete(roots, observed_at)
+            read += len(nodes)
+            if cap and read >= cap:
+                last = required_str(nodes[-1], "updatedAt")
+                return parse_instant(last, "updatedAt")
             cursor = next_cursor(page, cursors, "orders")
             if cursor is None:
-                return
+                return None
 
     def _complete(
         self, roots: Sequence[JsonObject], observed_at: datetime
@@ -398,20 +404,13 @@ class PageReader:
     def _refunds(self, refund_ids: Sequence[str]) -> dict[str, RefundChildren]:
         """Complete child connections; a refund that vanished is left out."""
         result: dict[str, RefundChildren] = {}
-        for offset in range(0, len(refund_ids), REFUNDS_PER_HYDRATION_REQUEST):
-            batch = list(refund_ids[offset : offset + REFUNDS_PER_HYDRATION_REQUEST])
-            data = self.client.query(
-                refund_children_query(), {"ids": batch}, path="refund_children"
+        for batch in batched(refund_ids, REFUNDS_PER_HYDRATION_REQUEST):
+            nodes = self.client.nodes(
+                refund_children_query(), batch, path="refund_children"
             )
-            nodes = as_list(data.get("nodes"), "nodes")
-            if len(nodes) != len(batch):
-                raise SourceError("Refund hydration returned a different node count")
-            for refund_id, node in zip(batch, nodes, strict=True):
-                if node is None:
+            for refund_id, refund in zip(batch, nodes, strict=True):
+                if refund is None:
                     continue
-                refund = as_object(node, "refund")
-                if refund.get("id") != refund_id:
-                    raise SourceError("Refund hydration returned another identity")
                 lines, adjustments, shipping, transactions = (
                     self._refund_pages(refund_id, name, refund)
                     for name in REFUND_CHILD_FIELDS
@@ -504,9 +503,7 @@ class OrdersReader:
         counter = self.connection.client()
 
         def count(low: datetime, high: datetime) -> tuple[int, bool]:
-            return count_orders(
-                counter, search_window(window.field, low, high), COUNT_LIMIT
-            )
+            return count_orders(counter, search_window(window.field, low, high))
 
         parts = balanced(count, start, window.end, self.workers)
         pending: SimpleQueue[tuple[datetime, datetime]] = SimpleQueue()
@@ -587,10 +584,6 @@ class RunReport(CycleReport):
 
     workers: int = 0
 
-    @property
-    def orders(self) -> int:
-        return self.records
-
     def extra_metadata(self) -> Mapping[str, MetaValue]:
         return {"workers": self.workers}
 
@@ -621,7 +614,6 @@ def load_orders(
     pipeline = build_pipeline(settings)
 
     def evidence() -> list[DltResource]:
-        ensure_child_tables(pipeline, settings, ROOT_TABLE, NESTED_TABLES)
         return [evidence_resource(run, connection.shop_id, report)]
 
     run_load_cycle(
@@ -651,7 +643,7 @@ def evidence_resource(run: OrdersRun, shop_id: str, report: RunReport) -> DltRes
         "observed_started_at": report.observed_started_at,
         "observed_finished_at": report.observed_finished_at,
         "completed_at": datetime.now(UTC),
-        "orders_observed": report.orders,
+        "orders_observed": report.records,
         "orders_applied": None,
         "exceptions": report.rejects,
         "anomalies": None,
@@ -660,10 +652,4 @@ def evidence_resource(run: OrdersRun, shop_id: str, report: RunReport) -> DltRes
         "query_version": PAGED_QUERY_VERSION,
         "extraction_revision": EXTRACTION_REVISION,
     }
-    return dlt.resource(
-        [row],
-        name=BATCH_EVIDENCE_TABLE,
-        write_disposition="append",
-        columns=column_hints(BATCH_EVIDENCE_COLUMNS),
-        schema_contract=SCHEMA_CONTRACT,
-    )
+    return append_resource(BATCH_EVIDENCE_TABLE, [row], BATCH_EVIDENCE_COLUMNS)

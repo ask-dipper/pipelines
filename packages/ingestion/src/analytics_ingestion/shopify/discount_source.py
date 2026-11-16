@@ -32,13 +32,11 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar, Literal
 
-import dlt
 from dlt.common.destination.exceptions import DestinationUndefinedEntity
-from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.shopify.client import (
@@ -81,7 +79,6 @@ from analytics_ingestion.shopify.discount_queries import (
 from analytics_ingestion.shopify.errors import ContractError, SourceError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_list,
     as_object,
     objects,
     required_str,
@@ -89,11 +86,11 @@ from analytics_ingestion.shopify.jsonvalue import (
 from analytics_ingestion.shopify.load_cycle import (
     EPOCH,
     CycleReport,
+    EntityEvidence,
     MetaValue,
     Page,
     RawTables,
     ReadMode,
-    Reject,
     RejectLedger,
     Run,
     Tally,
@@ -103,25 +100,19 @@ from analytics_ingestion.shopify.load_cycle import (
 )
 from analytics_ingestion.shopify.pipeline import (
     LAG_SECONDS,
-    SCHEMA_CONTRACT,
     Row,
-    column_hints,
-    ensure_child_tables,
     pipeline,
 )
-from analytics_ingestion.shopify.queries import API_VERSION
 from analytics_ingestion.shopify.settings import Settings
-from analytics_ingestion.shopify.windows import WindowRoots, follow
+from analytics_ingestion.shopify.windows import (
+    READER_LIMITS,
+    StableRootReader,
+    WindowRoots,
+    sweep_end,
+)
 
 EXTRACTION_REVISION = 1
 REQUIRED_SCOPES = frozenset({"read_discounts"})
-READER_LIMITS = ExecutionLimits(
-    max_requests=200_000, max_source_bytes=2 * 1024**3, max_active_seconds=4 * 3600
-)
-# Longer than any sweep can run (``READER_LIMITS``).
-SWEEP_MARGIN = timedelta(days=1)
-# Reads of one discount before a run gives up on one that keeps changing.
-STABLE_READS = 3
 DiscountKind = Literal["refresh", "reextract", "sweep"]
 # How each run type reads discounts; see ``load_cycle``. Codes always read
 # as a sweep: ``CodeReader`` chooses what to read and skips stored codes.
@@ -149,6 +140,7 @@ DISCOUNT_TABLES = RawTables(
     DISCOUNT_QUERY_VERSION,
     EXTRACTION_REVISION,
     seen_columns=DISCOUNT_SEEN_COLUMNS,
+    evidence=EntityEvidence(EVIDENCE_TABLE, DISCOUNT_ENTITY, EVIDENCE_COLUMNS),
 )
 CODE_TABLES = RawTables(
     RejectLedger(CODE_REJECTS_TABLE, CODES_TABLE, "code_id"),
@@ -157,6 +149,7 @@ CODE_TABLES = RawTables(
     CODE_REJECT_COLUMNS,
     DISCOUNT_QUERY_VERSION,
     EXTRACTION_REVISION,
+    evidence=EntityEvidence(EVIDENCE_TABLE, CODE_ENTITY, EVIDENCE_COLUMNS),
 )
 
 
@@ -171,118 +164,29 @@ class DiscountsRun:
     end: datetime
 
 
-def _sweep_end(end: datetime) -> datetime:
-    """An end past any change made while the run reads, so a discount that
-    moves to the end of the connection is still read."""
-    return max(end, datetime.now(UTC).replace(microsecond=0)) + SWEEP_MARGIN
-
-
-class DiscountReader:
-    """Reads discounts page by page with complete children. One per client."""
+class DiscountReader(StableRootReader):
+    """Reads discounts page by page with complete children."""
 
     def __init__(self, client: ShopifyClient, shop_id: str) -> None:
-        self.client = client
-        self.shop_id = shop_id
-        self.roots = WindowRoots(
+        roots = WindowRoots(
             client, "discountNodes", DISCOUNTS, stamp=discount_updated_at
         )
-        self.rejects: list[Reject] = []
-        self.records = 0
-        self.pages = 0
-        self.moved = 0
-        self._followed = False
-
-    def read(self, window: Window) -> Iterator[Page]:
-        """Discounts updated in the window (a ``start`` of None means all)."""
-        if window.start is None:
-            window = replace(window, end=_sweep_end(window.end))
-        for kept in self.roots.read(window):
-            for offset in range(0, len(kept), DISCOUNT_PAGE_SIZE):
-                yield self._complete(kept[offset : offset + DISCOUNT_PAGE_SIZE])
-
-    def read_ids(self, ids: Sequence[str]) -> Iterator[Page]:
-        """Current versions of these discounts; a deleted one is absent."""
-        for offset in range(0, len(ids), DISCOUNT_PAGE_SIZE):
-            batch = list(ids[offset : offset + DISCOUNT_PAGE_SIZE])
-            nodes = self._by_id(batch)
-            self.pages += 1
-            yield self._complete([n for n in nodes if n is not None])
-
-    def tally(self) -> Tally:
-        return Tally(
-            records=self.records,
-            pages=self.pages + self.roots.pages,
-            moved=self.moved,
-            outside_window=self.roots.outside_window,
-            rejects=self.rejects,
+        super().__init__(
+            client,
+            shop_id,
+            roots,
+            DISCOUNT_PAGE_SIZE,
+            DISCOUNTS_BY_ID,
+            parse_discount,
         )
-
-    def _by_id(self, ids: list[str]) -> list[JsonObject | None]:
-        data = self.client.query(DISCOUNTS_BY_ID, {"ids": ids}, path="discounts_by_id")
-        nodes = as_list(data.get("nodes"), "nodes")
-        if len(nodes) != len(ids):
-            raise SourceError("Direct read returned a different node count")
-        return [None if n is None else as_object(n, "node") for n in nodes]
-
-    def _complete(self, roots: Sequence[JsonObject]) -> Page:
-        observed_at = datetime.now(UTC)
-        complete: Page = []
-        for root in roots:
-            whole = self._whole(root)
-            if whole is None:
-                self.moved += 1
-                continue
-            try:
-                row = parse_discount(self.shop_id, whole)
-            except ContractError as error:
-                self.rejects.append(
-                    Reject(
-                        required_str(whole, "id"),
-                        discount_updated_at(whole),
-                        f"contract: {error}",
-                    )
-                )
-                continue
-            self.records += 1
-            complete.append((row, observed_at))
-        return complete
-
-    def _whole(self, root: JsonObject) -> JsonObject | None:
-        """One version of ``root`` with all of its children, or None if the
-        discount vanished or kept changing. As ``CatalogReader._whole``: a
-        discount whose children took more requests is read again, and
-        completed again if it changed meanwhile."""
-        for _ in range(STABLE_READS):
-            self._followed = False
-            whole = self._children(root)
-            if whole is None or not self._followed:
-                return whole
-            [current] = self._by_id([required_str(root, "id")])
-            if current is None:
-                return None
-            if discount_updated_at(current) == discount_updated_at(root):
-                return whole
-            root = current
-        return None
-
-    def _rest(
-        self,
-        node_id: str,
-        name: str,
-        parent: JsonObject,
-        document: str,
-        under: Sequence[str] = (),
-    ) -> list[JsonObject] | None:
-        page = as_object(as_object(parent.get(name), name).get("pageInfo"), name)
-        self._followed = self._followed or page.get("hasNextPage") is True
-        path = ":".join(["discount", *under[1:], name])
-        return follow(self.client, node_id, name, parent, document, path, under)
 
     def _children(self, node: JsonObject) -> JsonObject | None:
         """``node`` with its metafields and item lists replaced by all of
         their nodes, or None if the discount vanished during the read."""
         node_id = required_str(node, "id")
-        metafields = self._rest(node_id, "metafields", node, METAFIELDS_FOLLOW)
+        metafields = self._rest(
+            node_id, "metafields", node, METAFIELDS_FOLLOW, "discount:metafields"
+        )
         if metafields is None:
             return None
         discount = dict(as_object(node.get("discount"), "discount"))
@@ -294,9 +198,13 @@ class DiscountReader:
             for name in ITEM_LISTS:
                 if name not in items:
                     continue
-                document = ITEMS_FOLLOW[(side, name)]
                 found = self._rest(
-                    node_id, name, items, document, ("discount", side, "items")
+                    node_id,
+                    name,
+                    items,
+                    ITEMS_FOLLOW[(side, name)],
+                    f"discount:{side}:items:{name}",
+                    ("discount", side, "items"),
                 )
                 if found is None:
                     return None
@@ -349,7 +257,7 @@ class CodeReader:
                 search=planned.search,
             )
             self.roots.append(roots)
-            end = window.end if planned.start else _sweep_end(window.end)
+            end = window.end if planned.start else sweep_end(window.end)
             for kept in roots.read(Window(window.field, planned.start, end)):
                 observed_at = datetime.now(UTC)
                 page: list[tuple[Row, datetime]] = []
@@ -536,18 +444,6 @@ def load_discounts(
     )
     destination = build_pipeline(settings)
 
-    def evidence(entity: str, report: CycleReport, start: datetime | None) -> Row:
-        row = _evidence(run, shop_id, entity, report)
-        return {**row, "window_start": start or EPOCH}
-
-    def discount_evidence() -> list[DltResource]:
-        ensure_child_tables(
-            destination, settings, DISCOUNTS_TABLE, DISCOUNT_NESTED_TABLES
-        )
-        report = result.discounts
-        row = evidence(DISCOUNT_ENTITY, report, report.window_start)
-        return [_append([row])]
-
     run_load_cycle(
         destination,
         connection,
@@ -557,7 +453,6 @@ def load_discounts(
         DISCOUNT_TABLES,
         result.discounts,
         reader=lambda: DiscountReader(connection.client(), shop_id),
-        evidence=discount_evidence,
     )
 
     # Codes of the discounts this run read; a refresh adds those of every
@@ -576,47 +471,7 @@ def load_discounts(
         CODE_TABLES,
         result.codes,
         reader=lambda: CodeReader(connection.client(), shop_id, reads, stored),
-        evidence=lambda: [_append([evidence(CODE_ENTITY, result.codes, start)])],
+        evidence_start=start or EPOCH,
     )
     result.codes.window_start = start or EPOCH
     return result
-
-
-def _append(rows: list[Row]) -> DltResource:
-    return dlt.resource(
-        rows,
-        name=EVIDENCE_TABLE,
-        write_disposition="append",
-        columns=column_hints(EVIDENCE_COLUMNS),
-        schema_contract=SCHEMA_CONTRACT,
-    )
-
-
-def _evidence(run: DiscountsRun, shop_id: str, entity: str, report: CycleReport) -> Row:
-    """Loaded only after the records load, so a row proves coverage."""
-    # As in ``product_source._evidence``: a window's suppressed duplicate
-    # rejects still leave unresolved records.
-    rejects = report.rejects
-    if run.kind != "sweep":
-        rejects = max(rejects, report.open_rejects)
-    return {
-        "shop_id": shop_id,
-        "batch_id": run.run_id,
-        "entity": entity,
-        "kind": run.kind,
-        "window_start": report.window_start,
-        "window_end": report.window_end,
-        "completeness": "partial" if report.moved or rejects else "complete",
-        "is_full_sweep": run.kind == "sweep",
-        "observed_started_at": report.observed_started_at,
-        "observed_finished_at": report.observed_finished_at,
-        "completed_at": datetime.now(UTC),
-        "records_observed": report.records,
-        "versions_loaded": report.versions,
-        "rejects": rejects,
-        "pages": report.pages,
-        "load_ids": ",".join(report.load_ids),
-        "api_version": API_VERSION,
-        "query_version": DISCOUNT_QUERY_VERSION,
-        "extraction_revision": EXTRACTION_REVISION,
-    }

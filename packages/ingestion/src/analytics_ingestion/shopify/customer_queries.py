@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 
 from analytics_ingestion.shopify.customer_model import FIELD_GROUPS
+from analytics_ingestion.shopify.graphql import METAFIELD_FIELDS, MONEY_V2
 from analytics_ingestion.shopify.queries import API_VERSION, PAGE_INFO
 
 CUSTOMER_PAGE_SIZE = 50
@@ -25,7 +26,6 @@ ADDRESS_FIELDS = (
     "provinceCode country countryCodeV2 timeZone latitude longitude "
     "coordinatesValidated validationResultSummary"
 )
-METAFIELD_FIELDS = "id namespace key type value createdAt updatedAt"
 _CONSENT = "state optInLevel collectedFrom updatedAt sourceLocation { id }"
 
 # Required group: a failure here fails the run.
@@ -52,7 +52,7 @@ GROUP_FRAGMENTS: dict[str, str] = {
         f"addressesV2(first: {ADDRESS_FIRST_PAGE}) {{ nodes {{ {ADDRESS_FIELDS} }} "
         f"{PAGE_INFO} }}"
     ),
-    "summaries": "numberOfOrders amountSpent { amount currencyCode } lastOrder { id }",
+    "summaries": f"numberOfOrders amountSpent {MONEY_V2} lastOrder {{ id }}",
     "statistics": "statistics { predictedSpendTier rfmGroup }",
     "tags": "tags",
     "metafields": (

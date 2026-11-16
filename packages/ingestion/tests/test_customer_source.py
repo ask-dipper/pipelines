@@ -75,7 +75,7 @@ def test_initial_load_keeps_profile_and_every_child(tmp_path: Path) -> None:
 
     report = run(tmp_path, shop)
 
-    assert report.customers == 3
+    assert report.records == 3
     [row] = query(
         tmp_path,
         "select first_name, email_address, is_email_format_valid, sms_marketing_state,"
@@ -146,13 +146,13 @@ def test_refresh_resumes_from_cursor_and_picks_up_profile_edit(tmp_path: Path) -
     shop = FakeCustomerShop()
     shop.add(customer(1, updated="2026-10-01T00:10:00Z"))
     first = run(tmp_path, shop, "refresh", "run-1")
-    assert first.customers == 1
+    assert first.records == 1
 
     shop.add(customer(1, updated="2026-10-01T00:40:00Z"))
     shop.customers["gid://shopify/Customer/1"]["locale"] = "fr"
     second = run(tmp_path, shop, "refresh", "run-2")
 
-    assert second.customers == 1
+    assert second.records == 1
     assert second.window_start is not None
     assert second.window_start > START
     assert query(tmp_path, "select locale from shopify_customers_raw.customers") == [
@@ -172,7 +172,7 @@ def test_manual_window_preserves_refresh_cursor(tmp_path: Path, kind: str) -> No
 
     assert repair.window_start == repair_start
     assert repair.window_end == END
-    assert repair.customers == 1
+    assert repair.records == 1
     assert query(
         tmp_path,
         "select customer_id from shopify_customers_raw.customers"
@@ -180,7 +180,7 @@ def test_manual_window_preserves_refresh_cursor(tmp_path: Path, kind: str) -> No
     ) == [("gid://shopify/Customer/2",)]
     resumed = run(tmp_path, shop, "refresh", "resumed-refresh")
     assert resumed.window_start == at("2026-10-01T00:08:00Z")
-    assert resumed.customers == 2
+    assert resumed.records == 2
 
 
 def test_empty_window_writes_coverage_evidence(tmp_path: Path) -> None:
@@ -188,7 +188,7 @@ def test_empty_window_writes_coverage_evidence(tmp_path: Path) -> None:
 
     report = run(tmp_path, shop)
 
-    assert report.customers == 0
+    assert report.records == 0
     [(kind, count, start, end, sweep)] = query(
         tmp_path,
         "select kind, customers_observed, window_start, window_end, is_full_sweep"
@@ -216,7 +216,7 @@ def test_failed_run_loads_nothing_and_recovers(tmp_path: Path) -> None:
 
     shop.on_page = None
     shop.page_size = 1
-    assert run(tmp_path, shop, run_id="run-2").customers == 2
+    assert run(tmp_path, shop, run_id="run-2").records == 2
     assert query(
         tmp_path,
         "select count(*) from shopify_customers_raw.customer_batch_evidence",
@@ -289,7 +289,7 @@ def test_customer_scope_is_enough_and_required(tmp_path: Path) -> None:
 
     ok = FakeCustomerShop(scopes=["read_customers"])
     ok.add(customer(1))
-    assert run(tmp_path, ok).customers == 1
+    assert run(tmp_path, ok).records == 1
 
 
 def test_contract_break_is_rejected_without_blocking_others(tmp_path: Path) -> None:
@@ -301,7 +301,7 @@ def test_contract_break_is_rejected_without_blocking_others(tmp_path: Path) -> N
 
     report = run(tmp_path, shop)
 
-    assert (report.customers, report.rejects) == (1, 1)
+    assert (report.records, report.rejects) == (1, 1)
     [(error,)] = query(
         tmp_path, "select error from shopify_customers_raw.shopify_customer_rejects"
     )
@@ -337,7 +337,7 @@ def test_sweep_reads_all_and_marks_full_coverage(tmp_path: Path) -> None:
 
     report = run(tmp_path, shop, "sweep", "sweep-1")
 
-    assert report.customers == 2
+    assert report.records == 2
     [(sweep, start)] = query(
         tmp_path,
         "select is_full_sweep, window_start from"

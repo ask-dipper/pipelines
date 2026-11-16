@@ -14,6 +14,8 @@ from analytics_ingestion.shopify.jsonvalue import (
 from analytics_ingestion.shopify.queries import ORDERS_COUNT, SHOP_IDENTITY
 
 REQUIRED_SCOPES = frozenset({"read_orders", "read_all_orders"})
+# High enough that a window's ordersCount stays exact.
+COUNT_LIMIT = 10_000_000
 
 
 def shop_identity(
@@ -37,10 +39,11 @@ def shop_identity(
     return gid(shop.get("id"), "Shop", "shop.id")
 
 
-def count_orders(client: ShopifyClient, search: str, limit: int) -> tuple[int, bool]:
-    """Return ``(count, exact)``; ``exact`` is false when the limit was reached."""
+def count_orders(client: ShopifyClient, search: str) -> tuple[int, bool]:
+    """Return ``(count, exact)``; ``exact`` is false when ``COUNT_LIMIT`` was
+    reached."""
     data = client.query(
-        ORDERS_COUNT, {"search": search, "limit": limit}, path="orders_count"
+        ORDERS_COUNT, {"search": search, "limit": COUNT_LIMIT}, path="orders_count"
     )
     count = as_object(data.get("ordersCount"), "ordersCount")
     value = count.get("count")

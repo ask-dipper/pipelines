@@ -36,14 +36,14 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_instant,
     required_str,
 )
-from analytics_ingestion.shopify.pipeline import Row
-from analytics_ingestion.shopify.product_parse import (
+from analytics_ingestion.shopify.parse import (
     metafield_rows,
     money_amount,
     money_currency,
     number_value,
     tag_rows,
 )
+from analytics_ingestion.shopify.pipeline import Row
 
 # Each item list's global ID type.
 _ITEM_KINDS = {

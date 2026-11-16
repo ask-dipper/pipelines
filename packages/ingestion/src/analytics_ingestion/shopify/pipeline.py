@@ -12,16 +12,18 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal
 
+import dlt
+from dlt.common.destination.exceptions import DestinationUndefinedEntity
 from dlt.common.schema.typing import (
     TColumnSchema,
     TSchemaContract,
     TTableSchemaColumns,
     TWriteDispositionConfig,
 )
+from dlt.extract.resource import DltResource
 from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
 
-from analytics_ingestion.kit.runtime import Snowflake
 from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.jsonvalue import DECIMAL_PRECISION, DECIMAL_SCALE
 from analytics_ingestion.shopify.settings import Settings
@@ -95,7 +97,6 @@ _DLT_CHILD_COLUMNS = ("_dlt_root_id", "_dlt_parent_id", "_dlt_list_idx", "_dlt_i
 
 def ensure_child_tables(
     pipeline: Pipeline,
-    settings: Settings,
     root: str,
     children: Mapping[tuple[str, ...], Sequence[Column]],
 ) -> None:
@@ -104,7 +105,7 @@ def ensure_child_tables(
     customer addresses or refund duties. dlt creates a nested table only when a
     row first needs it; a later load finds the table, with the same columns dlt
     would have created, and fills it."""
-    snowflake = isinstance(settings.target.warehouse, Snowflake)
+    snowflake = isinstance(pipeline.destination, dlt.destinations.snowflake)
     types = _SNOWFLAKE_TYPES if snowflake else _DUCKDB_TYPES
     with pipeline.sql_client() as client:
         for path, columns in children.items():
@@ -122,6 +123,36 @@ def ensure_child_tables(
                 f"create table if not exists {name} "
                 f"({', '.join([*declared, *dlt_columns])})"
             )
+
+
+def select_rows(
+    pipeline: Pipeline, tables: Mapping[str, str], sql: str, *args: object
+) -> list[Sequence[object]]:
+    """Rows of ``sql``, whose ``{name}`` placeholders stand for the qualified
+    names of ``tables``; a table not yet created reads as empty."""
+    with pipeline.sql_client() as client:
+        names = {key: client.make_qualified_table_name(t) for key, t in tables.items()}
+        try:
+            result: Sequence[Sequence[object]] | None = client.execute_sql(
+                sql.format(**names), *args
+            )
+        except DestinationUndefinedEntity:
+            return []
+    return list(result or [])
+
+
+def append_resource(
+    name: str, rows: Sequence[Row], columns: Sequence[Column]
+) -> DltResource:
+    """An append-only table of ``rows``; with none, dlt still creates the
+    table, so a reader finds it empty rather than missing."""
+    return dlt.resource(
+        list(rows) or [dlt.mark.materialize_table_schema()],
+        name=name,
+        write_disposition="append",
+        columns=column_hints(columns),
+        schema_contract=SCHEMA_CONTRACT,
+    )
 
 
 @contextmanager
