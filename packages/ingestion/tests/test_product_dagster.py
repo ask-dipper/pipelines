@@ -113,6 +113,7 @@ sources:
   shopify_products:
     schedule:
       start: "2026-10-14T15:00:00+00:00"
+      refresh: hourly
 """
 TICK = datetime(2026, 10, 14, 16, 15, 0, 250000, tzinfo=UTC)
 
@@ -134,8 +135,8 @@ def test_refresh_and_sweep_start_stopped_without_a_reconcile(
 ) -> None:
     found = {s.name: s for s in SPEC.schedules(config)}
     assert {name: s.cron_schedule for name, s in found.items()} == {
-        "shopify_products_dlt_refresh_schedule": "5 * * * *",
-        "shopify_products_dlt_sweep_schedule": "45 1 * * *",
+        "shopify_products_dlt_refresh_schedule": "27 * * * *",
+        "shopify_products_dlt_sweep_schedule": "13 1 * * *",
     }
     assert {s.default_status for s in found.values()} == {
         dg.DefaultScheduleStatus.STOPPED

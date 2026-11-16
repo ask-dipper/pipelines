@@ -13,13 +13,15 @@ Every name follows the source's client.yaml name, such as ``shopify_products``:
   so that its writers never run at once.
 
 Schedules come from ``kit.dagster.build_schedules`` once client.yaml gives the
-source a ``schedule`` block. Bad run configuration fails without retries.
+source a ``schedule`` block: the refresh at the cadence ``schedule.refresh``
+names, plus the nightly and reconcile runs ``LoadSpec.runs`` adds (ADR 0040).
+Bad run configuration fails without retries.
 """
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Protocol, TypeGuard
+from typing import Literal, Protocol, TypeGuard
 
 import dagster as dg
 from analytics_client_config import ClientConfig, Schedule, Sources
@@ -115,16 +117,17 @@ class ShopifyLoadConfig(dg.Config):
 
 
 @dataclass(frozen=True)
-class Cadence:
-    """A source's schedules; see ``kit.dagster.ScheduleSpec``."""
+class ScheduledRuns:
+    """The runs a source's schedules start besides the refresh, whose cadence
+    client.yaml names; see ``kit.dagster.ScheduleSpec``. The default is the
+    refresh alone."""
 
-    refresh_cron: str
     nightly_kind: str = "sweep"
-    nightly_cron: str | None = None
+    nightly: bool = False
     nightly_window: timedelta | None = None
     refresh_kind: str = "refresh"
     reconcile_job: str | None = None
-    reconcile_cron: str | None = None
+    reconcile: Literal["daily", "weekly"] | None = None
 
 
 @dataclass(frozen=True)
@@ -142,7 +145,7 @@ class LoadSpec[KindT: str, RunT, ReportT: Reported]:
     run: Callable[[LoadRequest[KindT]], RunT]
     checks: Mapping[str, Check[ReportT]]
     options: Callable[[Sources], SourceOptions | None]
-    cadence: Cadence
+    runs: ScheduledRuns = ScheduledRuns()
     # Whether a run may set its concurrent readers, ``workers``.
     reads_concurrently: bool = False
     # Run config every scheduled load carries.
@@ -186,18 +189,17 @@ class LoadSpec[KindT: str, RunT, ReportT: Reported]:
         options = self.options(config.sources)
         if options is None:
             return []
-        cadence = self.cadence
+        runs = self.runs
         spec = ScheduleSpec(
             source=self.source,
             job=self.job_name,
             op=self.op_name,
-            reconcile_job=cadence.reconcile_job,
-            refresh_cron=cadence.refresh_cron,
-            nightly_kind=cadence.nightly_kind,
-            nightly_cron=cadence.nightly_cron,
-            nightly_window=cadence.nightly_window,
-            reconcile_cron=cadence.reconcile_cron,
-            refresh_kind=cadence.refresh_kind,
+            reconcile_job=runs.reconcile_job,
+            nightly_kind=runs.nightly_kind,
+            nightly=runs.nightly,
+            nightly_window=runs.nightly_window,
+            reconcile=runs.reconcile,
+            refresh_kind=runs.refresh_kind,
         )
         extra = None if self.scheduled is None else self.scheduled(config)
         return build_schedules(

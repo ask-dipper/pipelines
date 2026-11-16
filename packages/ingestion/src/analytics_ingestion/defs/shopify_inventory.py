@@ -2,8 +2,8 @@
 
 Every run sweeps locations, inventory items, levels, transfers and shipments
 into the inventory dataset. Nothing registers unless client.yaml lists
-``shopify_inventory``; its ``schedule`` block adds the sweep schedule, whose
-cron ``schedule.refresh`` overrides. History resolves to that cadence.
+``shopify_inventory``; its ``schedule`` block adds the sweep schedule at the
+``schedule.refresh`` cadence. History resolves to that cadence.
 """
 
 import os
@@ -13,9 +13,9 @@ import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.shopify.dagster import (
-    Cadence,
     Check,
     LoadSpec,
+    ScheduledRuns,
     build_load_definitions,
     rejects,
 )
@@ -61,7 +61,7 @@ SPEC: LoadSpec[Literal["sweep"], InventoryRun, RunReport] = LoadSpec(
     },
     options=lambda sources: sources.shopify_inventory,
     # Each sweep adds a version of every level whose stock changed.
-    cadence=Cadence(refresh_cron="15 * * * *", refresh_kind="sweep"),
+    runs=ScheduledRuns(refresh_kind="sweep"),
 )
 
 

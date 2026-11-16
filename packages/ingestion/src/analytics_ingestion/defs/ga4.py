@@ -1,8 +1,8 @@
 """GA4 daily reports, enabled by listing ``ga4`` with its ``history_start``
 in client.yaml.
 
-A ``schedule`` block adds a daily schedule, stopped at first; ``refresh``
-overrides its cron. Without one, the job runs only by hand.
+A ``schedule`` block adds a schedule at its ``refresh`` cadence, stopped at
+first. Without one, the job runs only by hand.
 """
 
 import os

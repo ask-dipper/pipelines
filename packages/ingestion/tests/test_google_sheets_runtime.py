@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+import dagster as dg
 import duckdb
 import pytest
 
@@ -13,8 +14,9 @@ from analytics_ingestion.google_sheets.runtime import (
     bounded,
     load_google_sheets,
 )
+from analytics_ingestion.kit.dagster import cron
 from analytics_ingestion.kit.google import service_account_credentials
-from tests.client_files import listing
+from tests.client_files import client, listing
 from tests.test_google_sheets import FIELDS, SHEET_ID, SPREADSHEET_ID, Sheet
 
 SHEET: dict[str, object] = {
@@ -134,6 +136,18 @@ def test_activation_requires_a_readable_settings_file(
     (tmp_path / "secrets" / "google_sheets.json").unlink()
     with pytest.raises(ValueError, match="google_sheets.json"):
         _ = build_definitions(config, env)
+
+
+def test_a_schedule_block_adds_a_stopped_schedule_at_its_cadence(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    body = "sources:\n  google_sheets:\n    schedule: {refresh: every_15_minutes}\n"
+    config = client(monkeypatch, tmp_path, body)
+    (timer,) = build_definitions(config, environment(tmp_path)).schedules or []
+    assert isinstance(timer, dg.ScheduleDefinition)
+    assert timer.name == "google_sheets_capture_refresh_schedule"
+    assert timer.cron_schedule == cron("every_15_minutes", timer.name)
+    assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
 
 
 def test_remote_activation_is_refused(

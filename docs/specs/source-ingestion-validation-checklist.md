@@ -40,7 +40,7 @@ separately measure accuracy discrepancies.
 For each new pipeline or independently refreshed resource group, document:
 
 - How source change times and coverage are established.
-- The default schedule, normal runtime and maximum routine runtime.
+- The lane and its reason, normal runtime and maximum routine runtime.
 - Expected normal/peak volumes, overlap size, dependency/queue delays, and how a
   missed run is recovered.
 - How repeated runs will establish consistency: measurement period, run count,
@@ -80,7 +80,7 @@ establish mechanisms, while representative repeated runs establish capacity.
 - [ ] **C04 — Secret handling:** Credentials reach only the required runtime;
   rotation/reload works; values and sensitive payloads stay out of logs, images,
   committed fixtures, and shared artifacts.
-- [ ] **C05 — Runtime budget:** Document the default schedule, routine runtime,
+- [ ] **C05 — Runtime budget:** Document the lane, routine runtime,
   workload assumptions, and how a missed run is recovered.
 
 ## Extraction and source change

@@ -9,12 +9,12 @@ from dagster._core.definitions.schedule_definition import ScheduleExecutionData
 
 from analytics_ingestion.client import client_config
 from analytics_ingestion.defs.bigquery import build_definitions
+from analytics_ingestion.kit.dagster import cron
 from tests.test_bigquery_runtime import CLIENT, environment, local_environment
 
 SCHEDULED = CLIENT.replace(
     "      tables:\n",
-    '      schedule: {start: "2026-06-01T00:00:00Z", refresh: "0 * * * *"}\n'
-    "      tables:\n",
+    '      schedule: {start: "2026-06-01T00:00:00Z", refresh: weekly}\n      tables:\n',
 )
 
 
@@ -82,7 +82,7 @@ def test_schedule_starts_stopped_and_skips_before_start(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     schedule = scheduled(monkeypatch, tmp_path)
-    assert schedule.cron_schedule == "0 * * * *"
+    assert schedule.cron_schedule == cron("weekly", "bigquery_goodday_refresh_schedule")
     assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
     assert tick(schedule, datetime(2026, 5, 1, tzinfo=UTC)).skip_message
     requests = tick(schedule, datetime(2026, 7, 1, tzinfo=UTC)).run_requests

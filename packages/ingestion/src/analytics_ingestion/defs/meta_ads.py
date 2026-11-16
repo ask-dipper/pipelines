@@ -1,9 +1,9 @@
 """Meta Ads load: objects in full, then the next window of daily insights.
 
 Listing ``meta_ads`` in client.yaml enables it. A ``schedule`` block adds a
-daily schedule, stopped at first, and the day of its ``start`` in the ad
-account's time zone is the first insights day; ``refresh`` overrides the cron.
-Without one, the job runs only by hand and its first run reads the last
+schedule at its ``refresh`` cadence, stopped at first, and the day of its
+``start`` in the ad account's time zone is the first insights day. Without
+one, the job runs only by hand and its first run reads the last
 ``REREAD_DAYS`` days.
 """
 

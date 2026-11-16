@@ -25,11 +25,6 @@ from analytics_ingestion.shopify.report_source import ReportRun, load_report
 from analytics_ingestion.shopify.reports import ReportKind
 from analytics_ingestion.shopify.settings import settings_from_env
 
-# The refresh cron of each report unless ``schedule.refresh`` overrides it.
-REFRESH_CRONS: dict[ReportKind, str] = {
-    "sessions": "20 * * * *",
-    "landing_pages": "30 2 * * *",
-}
 # Run monitoring stops a report run that outlives its bounded reads and load.
 MAX_RUNTIME_SECONDS = 1200
 
@@ -97,11 +92,10 @@ def _schedules(
         job=f"{source}_dlt_load",
         op=f"raw__shopify__{source}_raw",
         reconcile_job=None,
-        refresh_cron=REFRESH_CRONS[kind],
         nightly_kind="refresh",
-        nightly_cron=None,
+        nightly=False,
         nightly_window=None,
-        reconcile_cron=None,
+        reconcile=None,
     )
     return build_schedules(spec, options.schedule, time_zone)
 

@@ -3,7 +3,7 @@
 The load job reads an explicit ``[start, end)`` window (or a full sweep) of
 discounts, and their redeem codes, into the discount dataset. Nothing
 registers unless client.yaml lists ``shopify_discounts``; its ``schedule``
-block adds a daily refresh. A sweep, which finds codes added to ended
+block adds the refresh schedule. A sweep, which finds codes added to ended
 discounts and shows deletions, runs only by hand: its first run reads every
 discount the shop ever had.
 """
@@ -14,7 +14,6 @@ import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.shopify.dagster import (
-    Cadence,
     LoadSpec,
     build_load_definitions,
     rejects,
@@ -53,8 +52,6 @@ SPEC: LoadSpec[DiscountKind, DiscountsRun, RunReport] = LoadSpec(
     ),
     checks={"open_discount_rejects": rejects(lambda report: report.discounts)},
     options=lambda sources: sources.shopify_discounts,
-    # Orders name a discount by its code; a day's lag is enough to join them.
-    cadence=Cadence(refresh_cron="15 2 * * *"),
 )
 
 

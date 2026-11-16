@@ -14,6 +14,7 @@ from requests.adapters import HTTPAdapter
 from requests.hooks import dispatch_hook
 
 from analytics_ingestion.defs.tiktok_ads import build_definitions
+from analytics_ingestion.kit.dagster import cron
 from analytics_ingestion.tiktok_ads.source import TikTokError, load_tiktok_ads
 from tests.client_files import attach_only, client, listing, write_client
 
@@ -147,7 +148,7 @@ def environment(
 SCHEDULED = """
 sources:
   tiktok_ads:
-    schedule: {start: "2026-01-01T00:00:00Z"}
+    schedule: {start: "2026-01-01T00:00:00Z", refresh: daily}
 """
 
 
@@ -412,7 +413,7 @@ def test_job_is_scheduled_only_with_a_schedule_block(
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.name == "tiktok_ads_refresh_schedule"
     assert timer.job_name == "tiktok_ads_load"
-    assert timer.cron_schedule == "0 6 * * *"
+    assert timer.cron_schedule == cron("daily", timer.name)
 
     unlisted = listing(monkeypatch, tmp_path, "impact_radius")
     assert not build_definitions(unlisted, env).jobs

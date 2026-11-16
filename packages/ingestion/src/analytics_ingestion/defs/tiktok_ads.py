@@ -1,7 +1,7 @@
 """TikTok Ads load, enabled by listing ``tiktok_ads`` in client.yaml.
 
-A ``schedule`` block adds a daily schedule, stopped at first; ``refresh``
-overrides its cron. Without one, the job runs only by hand.
+A ``schedule`` block adds a schedule at its ``refresh`` cadence, stopped at
+first. Without one, the job runs only by hand.
 """
 
 import os

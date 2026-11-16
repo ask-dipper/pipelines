@@ -112,6 +112,7 @@ sources:
   shopify_inventory:
     schedule:
       start: "2026-10-14T15:00:00+00:00"
+      refresh: hourly
 """
 TICK = datetime(2026, 10, 14, 16, 15, 0, 250000, tzinfo=UTC)
 
@@ -123,13 +124,13 @@ def test_schedule_is_off_without_a_schedule_block(
     assert SPEC.schedules(listed) == []
 
 
-def test_one_stopped_sweep_schedule_with_a_settable_cron(
+def test_one_stopped_sweep_schedule_with_a_settable_cadence(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     [schedule] = SPEC.schedules(client(monkeypatch, tmp_path, INVENTORY))
     assert (schedule.name, schedule.cron_schedule, schedule.default_status) == (
         "shopify_inventory_dlt_sweep_schedule",
-        "15 * * * *",
+        "39 * * * *",
         dg.DefaultScheduleStatus.STOPPED,
     )
     with (
@@ -148,6 +149,6 @@ def test_one_stopped_sweep_schedule_with_a_settable_cron(
     }
     assert request.tags["dagster/priority"] == "10"
 
-    hourly = INVENTORY + '      refresh: "0 */4 * * *"\n'
-    [schedule] = SPEC.schedules(client(monkeypatch, tmp_path, hourly))
-    assert schedule.cron_schedule == "0 */4 * * *"
+    daily = INVENTORY.replace("hourly", "daily")
+    [schedule] = SPEC.schedules(client(monkeypatch, tmp_path, daily))
+    assert schedule.cron_schedule == "39 6 * * *"

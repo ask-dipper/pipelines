@@ -11,7 +11,7 @@ import pytest
 from analytics_client_config import parse
 
 import analytics_ingestion.defs.shopify_customers as customers_defs
-from analytics_ingestion.client import ClientConfig, ConfigError
+from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.defs.shopify_customers import (
     RECONCILE_JOB_NAME,
     SPEC,
@@ -155,6 +155,7 @@ sources:
   shopify_customers:
     schedule:
       start: "2026-10-14T15:00:00+00:00"
+      refresh: every_15_minutes
 """
 START = "2026-10-14T15:00:00+00:00"
 TICK = datetime(2026, 10, 14, 16, 15, 0, 250000, tzinfo=UTC)
@@ -199,7 +200,7 @@ def test_all_schedules_start_stopped(config: ClientConfig) -> None:
 
 def test_refresh_starts_from_the_schedule_start(config: ClientConfig) -> None:
     schedule = schedules(config)["shopify_customers_dlt_refresh_schedule"]
-    assert schedule.cron_schedule == "*/15 * * * *"
+    assert schedule.cron_schedule == "1-59/15 * * * *"
     with dg.instance_for_test() as instance:
         [request], _ = tick(schedule, instance)
     assert request.run_config["ops"][SPEC.op_name]["config"] == {
@@ -210,12 +211,14 @@ def test_refresh_starts_from_the_schedule_start(config: ClientConfig) -> None:
     assert request.tags["dagster/priority"] == "10"
 
 
-def test_refresh_cron_can_be_overridden(
+def test_refresh_can_run_slower_than_the_lane(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    config = client(monkeypatch, tmp_path, CUSTOMERS + '      refresh: "0 * * * *"\n')
-    schedule = schedules(config)["shopify_customers_dlt_refresh_schedule"]
-    assert schedule.cron_schedule == "0 * * * *"
+    daily = CUSTOMERS.replace("every_15_minutes", "daily")
+    schedule = schedules(client(monkeypatch, tmp_path, daily))[
+        "shopify_customers_dlt_refresh_schedule"
+    ]
+    assert schedule.cron_schedule == "46 6 * * *"
 
 
 def test_refresh_skips_while_a_run_is_active(config: ClientConfig) -> None:
@@ -234,7 +237,7 @@ def test_refresh_skips_while_a_run_is_active(config: ClientConfig) -> None:
 
 def test_nightly_sweep(config: ClientConfig) -> None:
     schedule = schedules(config)["shopify_customers_dlt_sweep_schedule"]
-    assert schedule.cron_schedule == "30 1 * * *"
+    assert schedule.cron_schedule == "59 1 * * *"
     with dg.instance_for_test() as instance:
         [sweep], _ = tick(schedule, instance)
     assert sweep.run_config["ops"][SPEC.op_name]["config"] == {
@@ -248,19 +251,10 @@ def test_nightly_sweep(config: ClientConfig) -> None:
 def test_reconcile_is_daily_in_the_background(config: ClientConfig) -> None:
     schedule = schedules(config)[f"{RECONCILE_JOB_NAME}_schedule"]
     assert schedule.job_name == RECONCILE_JOB_NAME
+    assert schedule.cron_schedule == "42 4 * * *"
     with dg.instance_for_test() as instance:
         [request], _ = tick(schedule, instance)
     assert int(request.tags["dagster/priority"]) < 10
-
-
-def test_an_invalid_refresh_cron_names_the_setting(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    config = client(monkeypatch, tmp_path, CUSTOMERS + '      refresh: "0 25 * * *"\n')
-    with pytest.raises(
-        ConfigError, match=r"sources\.shopify_customers\.schedule\.refresh"
-    ):
-        _ = SPEC.schedules(config)
 
 
 def run_resource(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:

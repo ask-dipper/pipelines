@@ -32,8 +32,8 @@ from analytics_ingestion.shopify.customer_source import (
 )
 from analytics_ingestion.shopify.dagster import (
     REJECT_CHECK,
-    Cadence,
     LoadSpec,
+    ScheduledRuns,
     build_load_definitions,
     fail_closed,
     rejects,
@@ -111,14 +111,13 @@ SPEC: LoadSpec[CustomerKind, CustomersRun, RunReport] = LoadSpec(
         ACCESS_CHECK: lambda report, _now, _name: access_check(report),
     },
     options=lambda sources: sources.shopify_customers,
-    cadence=Cadence(
-        refresh_cron="*/15 * * * *",
+    runs=ScheduledRuns(
         # The sweep also refreshes summaries that do not advance updatedAt, and
         # covers what a 26-hour lookback would, so customers have no lookback.
-        nightly_cron="30 1 * * *",
+        nightly=True,
         reconcile_job=RECONCILE_JOB_NAME,
-        # Daily, so a confirmed deletion leaves raw within a day of the sweep.
-        reconcile_cron="30 4 * * *",
+        # So a confirmed deletion leaves raw within a day of the sweep.
+        reconcile="daily",
     ),
 )
 

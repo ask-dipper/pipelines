@@ -23,6 +23,7 @@ from analytics_ingestion.google_ads.source import (
     GoogleAdsError,
     load_google_ads,
 )
+from analytics_ingestion.kit.dagster import cron
 from tests.client_files import attach_only, client, listing, write_client
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
@@ -233,7 +234,7 @@ def token() -> Credentials:
 SCHEDULED = """
 sources:
   google_ads:
-    schedule: {start: "2026-01-01T00:00:00Z"}
+    schedule: {start: "2026-01-01T00:00:00Z", refresh: daily}
 """
 
 
@@ -558,7 +559,7 @@ def test_a_failed_load_is_finished_by_the_next_run(
 def test_reports_never_read_before_the_schedule_start(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    recent = 'sources:\n  google_ads:\n    schedule: {start: "2026-11-10T00:00:00Z"}\n'
+    recent = SCHEDULED.replace("2026-01-01", "2026-11-10")
     env = environment(monkeypatch, tmp_path, recent)
     _ = load_google_ads(env, session=GoogleAds(), credentials=token(), now=NOW)
     google = GoogleAds()
@@ -572,7 +573,7 @@ def test_reports_never_read_before_the_schedule_start(
 def test_a_future_schedule_start_reads_no_report_and_keeps_its_start(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    future = 'sources:\n  google_ads:\n    schedule: {start: "2027-01-01T00:00:00Z"}\n'
+    future = SCHEDULED.replace("2026-01-01", "2027-01-01")
     env = environment(monkeypatch, tmp_path, future)
     google = GoogleAds()
     report = load_google_ads(env, session=google, credentials=token(), now=NOW)
@@ -713,7 +714,7 @@ def test_job_is_scheduled_only_with_a_schedule_block(
     (timer,) = scheduled.schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.job_name == "google_ads_load"
-    assert timer.cron_schedule == "0 6 * * *"
+    assert timer.cron_schedule == cron("daily", timer.name)
     assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
 
     unlisted = listing(monkeypatch, tmp_path, "impact_radius")

@@ -1,9 +1,9 @@
-"""Klaviyo asset, job and daily sweep schedule (ADR 0024).
+"""Klaviyo asset, job and sweep schedule (ADR 0024).
 
 Every run sweeps the Klaviyo entities into ``raw_klaviyo``. Nothing registers
 unless client.yaml lists ``klaviyo`` and its settings file is readable; its
-``schedule`` block adds the daily schedule, stopped at first, whose cron
-``schedule.refresh`` overrides (``kit.dagster.manual_capture``).
+``schedule`` block adds the sweep schedule at the ``schedule.refresh``
+cadence, stopped at first (``kit.dagster.manual_capture``).
 """
 
 import os
@@ -16,8 +16,6 @@ from analytics_ingestion.kit.dagster import manual_capture
 from analytics_ingestion.klaviyo.source import DATASET_DESCRIPTION, SOURCE, load
 
 JOB_NAME = "klaviyo_load"
-# Daily, before the reporting day starts.
-DEFAULT_CRON = "0 3 * * *"
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
@@ -32,7 +30,6 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         description=DATASET_DESCRIPTION,
         run=load,
         schedule=None if options is None else options.schedule,
-        default_cron=DEFAULT_CRON,
     )
 
 

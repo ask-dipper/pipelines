@@ -152,7 +152,7 @@ sources:
   shopify_orders:
     schedule:
       start: "2026-10-14T15:00:00+00:00"
-      refresh: "*/15 9-16 * * *"
+      refresh: every_5_minutes
 """
 TICK = datetime(2026, 10, 14, 16, 15, 0, 250000, tzinfo=UTC)
 # A Thursday; history weeks start on the Monday before, 2026-10-05.
@@ -198,7 +198,7 @@ def test_refresh_follows_the_refresh_cadence_from_the_start(
 ) -> None:
     schedule = schedules(config)["shopify_orders_dlt_refresh_schedule"]
     assert schedule.job_name == SPEC.job_name
-    assert schedule.cron_schedule == "*/15 9-16 * * *"
+    assert schedule.cron_schedule == "0-59/5 * * * *"
     assert schedule.execution_timezone == "America/New_York"
     with dg.instance_for_test() as instance:
         [request], _ = tick(schedule, instance)
@@ -215,13 +215,14 @@ def test_refresh_follows_the_refresh_cadence_from_the_start(
     assert request.tags["dagster/priority"] == "10"
 
 
-def test_refresh_keeps_the_toolkit_cron_without_an_override(
+def test_a_schedule_must_name_its_refresh_cadence(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    body = ORDERS.replace('      refresh: "*/15 9-16 * * *"\n', "")
-    config = client(monkeypatch, tmp_path, body)
-    schedule = schedules(config)["shopify_orders_dlt_refresh_schedule"]
-    assert schedule.cron_schedule == "*/5 * * * *"
+    body = ORDERS.replace("      refresh: every_5_minutes\n", "")
+    with pytest.raises(
+        ConfigError, match=r"sources\.shopify_orders\.schedule\.refresh"
+    ):
+        _ = client(monkeypatch, tmp_path, body)
 
 
 def test_refresh_workers_can_be_set(
@@ -251,7 +252,7 @@ def test_refresh_skips_while_a_dlt_run_is_active(config: ClientConfig) -> None:
 
 def test_lookback_rereads_the_last_26_hours_nightly(config: ClientConfig) -> None:
     schedule = schedules(config)["shopify_orders_dlt_lookback_schedule"]
-    assert (schedule.job_name, schedule.cron_schedule) == (SPEC.job_name, "15 0 * * *")
+    assert (schedule.job_name, schedule.cron_schedule) == (SPEC.job_name, "36 1 * * *")
     with dg.instance_for_test() as instance:
         instance.add_run(
             dg.DagsterRun(
@@ -274,7 +275,7 @@ def test_lookback_rereads_the_last_26_hours_nightly(config: ClientConfig) -> Non
 def test_reconcile_runs_weekly(config: ClientConfig) -> None:
     schedule = schedules(config)["shopify_orders_reconcile_counts_schedule"]
     assert schedule.job_name == RECONCILE_JOB_NAME
-    assert schedule.cron_schedule == "0 7 * * 0"
+    assert schedule.cron_schedule == "11 4 * * 0"
     with dg.instance_for_test() as instance:
         [request], _ = tick(schedule, instance)
     assert int(request.tags["dagster/priority"]) < 10
@@ -285,17 +286,6 @@ def test_every_schedule_runs_in_the_reporting_time_zone(
 ) -> None:
     config = client(monkeypatch, tmp_path, ORDERS, zone="Europe/London")
     assert {s.execution_timezone for s in SPEC.schedules(config)} == {"Europe/London"}
-
-
-def test_an_invalid_refresh_cron_names_the_setting(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    body = ORDERS.replace("*/15 9-16 * * *", "99 * * * *")
-    config = client(monkeypatch, tmp_path, body)
-    with pytest.raises(
-        ConfigError, match=r"sources\.shopify_orders\.schedule\.refresh"
-    ):
-        _ = SPEC.schedules(config)
 
 
 def test_open_rejects_warn_and_fail_after_a_day() -> None:

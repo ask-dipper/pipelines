@@ -13,8 +13,8 @@ import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.shopify.dagster import (
-    Cadence,
     LoadSpec,
+    ScheduledRuns,
     build_load_definitions,
     rejects,
 )
@@ -55,12 +55,8 @@ SPEC: LoadSpec[ProductKind, ProductsRun, RunReport] = LoadSpec(
         "open_collection_rejects": rejects(lambda report: report.collections),
     },
     options=lambda sources: sources.shopify_products,
-    cadence=Cadence(
-        # A catalog changes slowly, and each change read adds a version.
-        refresh_cron="5 * * * *",
-        # The sweep reads again what does not advance updatedAt and shows deletions.
-        nightly_cron="45 1 * * *",
-    ),
+    # The sweep reads again what does not advance updatedAt and shows deletions.
+    runs=ScheduledRuns(nightly=True),
 )
 
 

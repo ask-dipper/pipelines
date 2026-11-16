@@ -8,10 +8,10 @@ from typing import cast
 
 import dagster as dg
 import pytest
-from analytics_client_config import Schedule
+from analytics_client_config import CADENCES, Cadence, Schedule
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 
-from analytics_ingestion.kit.dagster import DAILY_CRON, manual_capture
+from analytics_ingestion.kit.dagster import cron, manual_capture
 from analytics_ingestion.kit.runtime import DuckLake, read_settings, target
 from tests.client_files import client, listing
 from tests.client_files import serving as client_serving
@@ -230,7 +230,6 @@ def build(
     *listed: str,
     env: dict[str, str] | None = None,
     schedule: Schedule | None = None,
-    default_cron: str = DAILY_CRON,
 ) -> dg.Definitions:
     """Build the job with ``listed`` sources in client.yaml."""
     return manual_capture(
@@ -243,7 +242,6 @@ def build(
         description="Fixture capture.",
         run=lambda _env: {"rows": 1},
         schedule=schedule,
-        default_cron=default_cron,
     )
 
 
@@ -288,40 +286,64 @@ def test_remote_activation_requires_a_readable_catalog_password(
 START = datetime(2026, 1, 1, tzinfo=UTC)
 
 
-def test_a_schedule_runs_the_job_on_the_default_or_client_cron(
+def test_a_schedule_runs_the_job_at_the_client_cadence(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     definitions = build(
-        monkeypatch,
-        tmp_path,
-        SOURCE,
-        schedule=Schedule(START, None),
-        default_cron="0 6 * * *",
+        monkeypatch, tmp_path, SOURCE, schedule=Schedule(START, "daily")
     )
     (timer,) = definitions.schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.name == "fixture_capture_refresh_schedule"
     assert timer.job_name == "fixture_capture"
-    assert timer.cron_schedule == "0 6 * * *"
+    assert timer.cron_schedule == "20 6 * * *"
     assert timer.execution_timezone == "UTC"
     assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
 
-    override = build(
-        monkeypatch,
-        tmp_path,
-        SOURCE,
-        schedule=Schedule(START, "30 2 * * 1"),
-        default_cron="0 6 * * *",
-    )
-    (timer,) = override.schedules or []
+    weekly = build(monkeypatch, tmp_path, SOURCE, schedule=Schedule(START, "weekly"))
+    (timer,) = weekly.schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
-    assert timer.cron_schedule == "30 2 * * 1"
+    assert timer.cron_schedule == "20 6 * * 0"
+
+
+@pytest.mark.parametrize(
+    ("cadence", "expected"),
+    [
+        ("every_5_minutes", "0-59/5 * * * *"),
+        ("every_15_minutes", "5-59/15 * * * *"),
+        ("hourly", "20 * * * *"),
+        ("daily", "20 6 * * *"),
+        ("weekly", "20 6 * * 0"),
+    ],
+)
+def test_a_cadence_becomes_a_cron_offset_by_the_schedule_name(
+    cadence: Cadence, expected: str
+) -> None:
+    assert cron(cadence, "fixture_capture_refresh_schedule") == expected
+
+
+def test_schedules_at_one_cadence_start_at_different_minutes_and_named_hours() -> None:
+    names = [f"source_{index}_refresh_schedule" for index in range(20)]
+    assert len({cron("hourly", name) for name in names}) > 10
+    assert cron("daily", "fixture_capture_refresh_schedule", 1) == "20 1 * * *"
+
+
+def test_every_derived_cron_is_one_dagster_accepts() -> None:
+    for cadence in CADENCES:
+        for index in range(60):
+            _ = dg.ScheduleDefinition(
+                name="probe",
+                job_name="probe",
+                cron_schedule=cron(cadence, f"schedule_{index}"),
+            )
 
 
 def test_a_schedule_skips_while_a_run_is_canceling(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    definitions = build(monkeypatch, tmp_path, SOURCE, schedule=Schedule(START, None))
+    definitions = build(
+        monkeypatch, tmp_path, SOURCE, schedule=Schedule(START, "daily")
+    )
     (timer,) = definitions.schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
     tick = datetime(2026, 2, 1, tzinfo=UTC)
@@ -359,22 +381,8 @@ def test_a_schedule_follows_the_reporting_time_zone(
         kinds={"dlt"},
         description="Fixture capture.",
         run=lambda _env: {"rows": 1},
-        schedule=Schedule(START, None),
-        default_cron="0 6 * * *",
+        schedule=Schedule(START, "daily"),
     )
     (timer,) = definitions.schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.execution_timezone == "America/New_York"
-
-
-def test_an_invalid_cron_names_the_client_setting(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    with pytest.raises(ValueError, match=rf"sources\.{SOURCE}\.schedule\.refresh"):
-        _ = build(
-            monkeypatch,
-            tmp_path,
-            SOURCE,
-            schedule=Schedule(START, "99 * * * *"),
-            default_cron="0 6 * * *",
-        )

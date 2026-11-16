@@ -27,8 +27,53 @@ VERSION = 1
 Warehouse = Literal["ducklake", "snowflake"]
 WAREHOUSES: tuple[Warehouse, ...] = ("ducklake", "snowflake")
 
+# What a client may ask for in ``schedule.refresh``, fastest first (ADR 0040).
+Cadence = Literal["every_5_minutes", "every_15_minutes", "hourly", "daily", "weekly"]
+CADENCES: tuple[Cadence, ...] = (
+    "every_5_minutes",
+    "every_15_minutes",
+    "hourly",
+    "daily",
+    "weekly",
+)
+# How often a source's scheduled load can run for most brands. A lane is a
+# floor: a client may name its fastest cadence or any slower one.
+Lane = Literal["sub_hourly", "hourly", "daily", "weekly"]
+FASTEST: Mapping[Lane, Cadence] = {
+    "sub_hourly": "every_5_minutes",
+    "hourly": "hourly",
+    "daily": "daily",
+    "weekly": "weekly",
+}
+# Estimates from each load's cost and its source's limits, not measurements
+# across brands. Sources that are not listed here have no schedule.
+LANES: Mapping[str, Lane] = {
+    # One query job per table, billed by bytes read; snapshots keep every read.
+    "bigquery": "daily",
+    # Reports are per day and each run rereads the last 14 days.
+    "ga4": "daily",
+    # Ad platforms report per day and restate recent days.
+    "google_ads": "daily",
+    "meta_ads": "daily",
+    "tiktok_ads": "daily",
+    # A capture is a few bounded reads of the configured tabs.
+    "google_sheets": "sub_hourly",
+    # Every run sweeps every entity.
+    "klaviyo": "daily",
+    "shopify_discounts": "daily",
+    # Incremental reads from a cursor.
+    "shopify_orders": "sub_hourly",
+    "shopify_customers": "sub_hourly",
+    "shopify_products": "hourly",
+    # Every run sweeps every inventory level.
+    "shopify_inventory": "hourly",
+    # A refresh rereads yesterday and today; sessions are hourly rows, landing
+    # pages daily rows.
+    "shopify_sessions": "hourly",
+    "shopify_landing_pages": "daily",
+}
+
 _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
-_CRON_FIELD = re.compile(r"[0-9A-Za-z*/,\-?]+")
 _SHOP_ID = re.compile(r"gid://shopify/Shop/[0-9]+")
 _URL = re.compile(r"https?://[^\s]+")
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
@@ -52,19 +97,20 @@ class ConfigError(ValueError):
 
 @dataclass(frozen=True)
 class Schedule:
-    """Turns on a source's schedules. ``refresh`` overrides the toolkit's
-    refresh cron; None keeps the default."""
+    """Turns on a source's schedules. ``refresh`` is how often the client
+    wants its load to run, no faster than the source's lane."""
 
     start: datetime
-    refresh: str | None
+    refresh: Cadence
 
 
 @dataclass(frozen=True)
 class Refresh:
-    """Turns on the schedule of a source whose first day is set elsewhere.
-    ``refresh`` overrides the toolkit's cron; None keeps the default."""
+    """Turns on the schedule of a source that needs no start instant.
+    ``refresh`` is how often the client wants its load to run, no faster than
+    the source's lane."""
 
-    refresh: str | None
+    refresh: Cadence
 
 
 @dataclass(frozen=True)
@@ -152,6 +198,11 @@ class BigQueryConnection:
 
 
 @dataclass(frozen=True)
+class GoogleSheets:
+    schedule: Refresh | None
+
+
+@dataclass(frozen=True)
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
@@ -171,7 +222,7 @@ class Sources:
     meta_ads: Scheduled | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
-    google_sheets: bool
+    google_sheets: GoogleSheets | None
     impact_radius: bool
 
     @property
@@ -312,22 +363,29 @@ class _Reader:
                 pass
         raise self.error("must be a shop-local date in YYYY-MM-DD form", key)
 
-    def cron(self, key: str) -> str | None:
-        if not self.has(key):
-            return None
-        value = self.text(key)
-        fields = value.split()
-        if len(fields) != 5 or not all(_CRON_FIELD.fullmatch(f) for f in fields):
-            raise self.error("must be a five-field cron expression", key)
-        return value
+    def cadence(self, key: str, lane: Lane) -> Cadence:
+        allowed = CADENCES[CADENCES.index(FASTEST[lane]) :]
+        value = self.raw(key)
+        for cadence in allowed:
+            if value == cadence:
+                return cadence
+        raise self.error(f"must be one of {', '.join(allowed)}", key)
 
 
-def _schedule(source: _Reader) -> Schedule | None:
+def _schedule(source: _Reader, lane: Lane) -> Schedule | None:
     if not source.has("schedule"):
         return None
     reader = source.child("schedule")
     reader.only("start", "refresh")
-    return Schedule(reader.instant("start"), reader.cron("refresh"))
+    return Schedule(reader.instant("start"), reader.cadence("refresh", lane))
+
+
+def _refresh(source: _Reader, lane: Lane) -> Refresh | None:
+    if not source.has("schedule"):
+        return None
+    reader = source.child("schedule")
+    reader.only("refresh")
+    return Refresh(reader.cadence("refresh", lane))
 
 
 def _metafields(reader: _Reader) -> frozenset[tuple[str, str]]:
@@ -397,7 +455,7 @@ def _bigquery(reader: _Reader) -> dict[str, BigQueryConnection]:
             dataset=source.text("dataset", _COLUMN),
             billing_project=source.text("billing_project", _PROJECT),
             location=source.text("location", _LOCATION),
-            schedule=_schedule(source),
+            schedule=_schedule(source, LANES["bigquery"]),
             tables=parsed,
         )
     return connections
@@ -413,7 +471,7 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("shopify_orders")) is not None:
         source.only("schedule", "refresh_workers", "history_start")
         orders = ShopifyOrders(
-            _schedule(source),
+            _schedule(source, LANES["shopify_orders"]),
             source.integer("refresh_workers", 4, minimum=1),
             source.instant("history_start") if source.has("history_start") else None,
         )
@@ -421,7 +479,7 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("shopify_customers")) is not None:
         source.only("schedule", "collect_tax_id", "approved_metafields")
         customers = ShopifyCustomers(
-            _schedule(source),
+            _schedule(source, LANES["shopify_customers"]),
             source.boolean("collect_tax_id", False),
             _metafields(source),
         )
@@ -431,7 +489,7 @@ def _sources(reader: _Reader) -> Sources:
         if source is None:
             return None
         source.only("schedule")
-        return Scheduled(_schedule(source))
+        return Scheduled(_schedule(source, LANES[name]))
 
     def report(name: str) -> ShopifyReport | None:
         source = options(name)
@@ -439,7 +497,7 @@ def _sources(reader: _Reader) -> Sources:
             return None
         source.only("schedule", "history_start")
         return ShopifyReport(
-            _schedule(source),
+            _schedule(source, LANES[name]),
             source.shop_day("history_start") if source.has("history_start") else None,
         )
 
@@ -461,12 +519,11 @@ def _sources(reader: _Reader) -> Sources:
     ga4 = None
     if (source := options("ga4")) is not None:
         source.only("history_start", "schedule")
-        schedule = None
-        if source.has("schedule"):
-            timer = source.child("schedule")
-            timer.only("refresh")
-            schedule = Refresh(timer.cron("refresh"))
-        ga4 = Ga4(source.day("history_start"), schedule)
+        ga4 = Ga4(source.day("history_start"), _refresh(source, LANES["ga4"]))
+    sheets = None
+    if (source := options("google_sheets")) is not None:
+        source.only("schedule")
+        sheets = GoogleSheets(_refresh(source, LANES["google_sheets"]))
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
@@ -482,7 +539,7 @@ def _sources(reader: _Reader) -> Sources:
         google_ads=scheduled("google_ads"),
         meta_ads=scheduled("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
-        google_sheets=listed("google_sheets"),
+        google_sheets=sheets,
         impact_radius=listed("impact_radius"),
     )
 
@@ -546,8 +603,11 @@ def load(env: Mapping[str, str]) -> ClientConfig:
 
 
 __all__ = [
+    "CADENCES",
     "CONFIG_VARIABLE",
     "DEFAULT_PATH",
+    "FASTEST",
+    "LANES",
     "SOURCE_NAMES",
     "WAREHOUSES",
     "Alerts",
@@ -555,9 +615,12 @@ __all__ = [
     "BigQueryConnection",
     "BigQueryMode",
     "BigQueryTable",
+    "Cadence",
     "ClientConfig",
     "ConfigError",
     "Ga4",
+    "GoogleSheets",
+    "Lane",
     "LoopReturns",
     "Refresh",
     "Schedule",

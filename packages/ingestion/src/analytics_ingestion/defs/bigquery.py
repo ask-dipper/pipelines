@@ -2,7 +2,8 @@
 
 Each connection registers asset ``raw/bigquery/<name>`` for all its tables,
 job ``bigquery_<name>_load`` and, with a ``schedule`` block, the stopped
-schedule ``bigquery_<name>_refresh_schedule`` (``kit.dagster.manual_capture``).
+schedule ``bigquery_<name>_refresh_schedule`` at the ``schedule.refresh``
+cadence (``kit.dagster.manual_capture``).
 """
 
 import os

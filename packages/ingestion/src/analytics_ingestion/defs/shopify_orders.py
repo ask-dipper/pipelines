@@ -22,8 +22,8 @@ from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import bound
 from analytics_ingestion.shopify.dagster import (
     REJECT_CHECK,
-    Cadence,
     LoadSpec,
+    ScheduledRuns,
     build_load_definitions,
     fail_closed,
     reject_check,
@@ -93,14 +93,13 @@ SPEC: LoadSpec[ExtractionKind, OrdersRun, RunReport] = LoadSpec(
     ),
     checks={REJECT_CHECK: rejects(lambda report: report)},
     options=lambda sources: sources.shopify_orders,
-    cadence=Cadence(
-        refresh_cron="*/5 * * * *",
+    runs=ScheduledRuns(
         # Reread orders Shopify indexed after the refresh lag, cursor untouched.
         nightly_kind="lookback",
-        nightly_cron="15 0 * * *",
+        nightly=True,
         nightly_window=timedelta(hours=26),
         reconcile_job=RECONCILE_JOB_NAME,
-        reconcile_cron="0 7 * * 0",
+        reconcile="weekly",
     ),
     reads_concurrently=True,
     scheduled=_refresh_workers,

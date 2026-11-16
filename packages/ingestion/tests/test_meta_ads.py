@@ -13,6 +13,7 @@ import dagster as dg
 import duckdb
 import pytest
 import requests
+from analytics_client_config import Cadence
 from dlt.common.destination.exceptions import DestinationTerminalException
 from dlt.destinations.insert_job_client import InsertValuesLoadJob
 from dlt.pipeline.exceptions import PipelineStepFailed
@@ -21,7 +22,7 @@ from requests.hooks import dispatch_hook
 
 from analytics_ingestion.defs import meta_ads as meta_ads_defs
 from analytics_ingestion.defs.meta_ads import build_definitions
-from analytics_ingestion.kit.dagster import Metadata
+from analytics_ingestion.kit.dagster import Metadata, cron
 from analytics_ingestion.meta_ads.source import (
     AD_STATUSES,
     MetaApiError,
@@ -597,23 +598,20 @@ def test_job_registers_only_when_listed(
     assert listed.schedules is None
 
 
-@pytest.mark.parametrize(
-    ("refresh", "cron"),
-    [("", "0 6 * * *"), (", refresh: '30 4 * * 1'", "30 4 * * 1")],
-)
+@pytest.mark.parametrize("refresh", ["daily", "weekly"])
 def test_schedule_comes_from_client_yaml(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, refresh: str, cron: str
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, refresh: Cadence
 ) -> None:
     listed = definitions(
         monkeypatch,
         tmp_path,
-        f"{{schedule: {{start: '2024-01-01T00:00:00-05:00'{refresh}}}}}",
+        f"{{schedule: {{start: '2024-01-01T00:00:00-05:00', refresh: {refresh}}}}}",
     )
     [timer] = list(listed.schedules or [])
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.name == "meta_ads_refresh_schedule"
     assert timer.job_name == "meta_ads_load"
-    assert timer.cron_schedule == cron
+    assert timer.cron_schedule == cron(refresh, timer.name)
     assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
 
 
@@ -621,7 +619,7 @@ def test_schedule_comes_from_client_yaml(
     ("options", "first"),
     [
         (
-            "{schedule: {start: '2024-01-01T00:00:00-05:00'}}",
+            "{schedule: {start: '2024-01-01T00:00:00-05:00', refresh: daily}}",
             datetime.fromisoformat("2024-01-01T00:00:00-05:00"),
         ),
         ("{}", None),
