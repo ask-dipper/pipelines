@@ -517,9 +517,7 @@ models:
     config:
       meta: {pii: false}
     data_type: bigint
-    description: Ingestion extraction revision of the latest observation. Null source revisions mean
-      revision 1. Revision 2 and later select tags, discount codes and order email, including empty
-      lists and explicit nulls.
+    description: Ingestion extraction revision of the latest observation.
     data_tests:
     - not_null
 - name: stg_shopify_orders__order_lines
@@ -629,7 +627,7 @@ models:
   - name: unfulfilled_quantity
     config:
       meta: {pii: false}
-    description: Source units not yet fulfilled; null until revision-4 observation.
+    description: Source units not yet fulfilled.
     data_type: bigint
   - name: non_fulfillable_quantity
     config:
@@ -639,7 +637,7 @@ models:
   - name: is_shipping_required
     config:
       meta: {pii: false}
-    description: Whether the source variant requires physical shipping; null until revision-4 observation.
+    description: Whether the source variant requires physical shipping.
     data_type: boolean
   - name: original_unit_price_shop_amount
     description: Original unit price shop amount.
@@ -754,3 +752,16 @@ unit_tests:
     - order_id: missing_processed_at
       order_date: 2026-06-30
       order_date_source: created_at
+- name: order_lines_keep_fulfillment_evidence
+  description: Fulfillment quantities and the shipping flag pass through typed; a null stays unknown
+    and never becomes zero.
+  model: stg_shopify_orders__order_lines
+  given:
+  - input: source('shopify_orders', 'orders__lines')
+    rows:
+    - {line_item_id: shipped, unfulfilled_quantity: 2, non_fulfillable_quantity: 0, requires_shipping: true}
+    - {line_item_id: unknown, unfulfilled_quantity: null, non_fulfillable_quantity: null, requires_shipping: null}
+  expect:
+    rows:
+    - {line_item_id: shipped, unfulfilled_quantity: 2, non_fulfillable_quantity: 0, is_shipping_required: true}
+    - {line_item_id: unknown, unfulfilled_quantity: null, non_fulfillable_quantity: null, is_shipping_required: null}

@@ -41,7 +41,7 @@ Nothing in Dagster builds dbt models yet.
 | `dbt/models/staging/<source>/` | Source YAML (`_<source>__sources.yml`), model YAML and one `stg_<source>__<entity>` view per entity |
 | `dbt/tests/` | Singular data tests on staging models |
 | `dbt/tests/generic/` | `unique_combination` and `composite_relationship` generic tests |
-| `dbt/macros/` | Schema naming, UTC and reporting-date conversion, raw-file attachment, Shopify line columns and output type validation |
+| `dbt/macros/` | Schema naming, UTC and reporting-date conversion, raw-file attachment and output type validation |
 | `dbt/README.md` | How a client project installs the package |
 | `src/analytics_transformations/` | Model checks, `analytics-dbt`, `analytics-check-client` and the Dagster definitions |
 | `lineage/` | Separately locked environment for the dbt-colibri lineage page |
@@ -71,10 +71,9 @@ the creation time; the warning-level `shopify_orders_order_date_fallback` test
 counts those orders.
 
 Shopify staging casts quantities, positions and indexes to their declared
-`bigint` types, so DuckDB and Snowflake resolve the same type. Line columns added
-by extraction revision 4 can be absent before the first expanded load; the
-`shopify_line_fulfillment_columns` macro then emits typed nulls. Loop amounts keep
-their own currency label. GoodDay captures join only successful dlt loads.
+`bigint` types, so DuckDB and Snowflake resolve the same type. Staging reads
+every raw column it selects directly; a raw table that lacks one fails the
+build. Loop amounts keep their own currency label. GoodDay captures join only successful dlt loads.
 
 ## Settings
 
@@ -396,10 +395,9 @@ disposable schemas. Ordinary checks never connect to Snowflake.
 
 `stg_shopify_orders__ingestion_batches` keeps the window evidence and marks
 verified windows explicitly. Verification requires complete status and
-pagination, zero rejects, a known nonnegative order count, revision-3-or-later
-query lineage, and valid window chronology. A successful zero-order extraction
-still counts. A missing evidence table yields no verified coverage; a malformed
-table fails.
+pagination, zero rejects, a known nonnegative order count, query lineage and
+valid window chronology. A successful zero-order extraction still counts. The
+evidence table must exist; the build fails without it.
 
 ## Shopify customer evidence
 
