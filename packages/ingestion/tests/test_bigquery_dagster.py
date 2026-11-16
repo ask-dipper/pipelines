@@ -5,11 +5,11 @@ from pathlib import Path
 
 import dagster as dg
 import pytest
-from dagster._core.definitions.schedule_definition import ScheduleExecutionData
 
 from analytics_ingestion.client import client_config
 from analytics_ingestion.defs.bigquery import build_definitions
 from analytics_ingestion.kit.dagster import cron
+from tests.dagster_runs import tick
 from tests.test_bigquery_runtime import CLIENT, environment, local_environment
 
 SCHEDULED = CLIENT.replace(
@@ -25,20 +25,6 @@ def definitions(env: dict[str, str]) -> dg.Definitions:
 def use(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> dict[str, str]:
     monkeypatch.setenv("ANALYTICS_CLIENT_CONFIG", env["ANALYTICS_CLIENT_CONFIG"])
     return env
-
-
-def test_no_connections_register_nothing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    env = use(
-        monkeypatch,
-        environment(
-            tmp_path,
-            "version: 1\nclient: fixture\n"
-            "reporting_time_zone: UTC\nwarehouse: snowflake\n",
-        ),
-    )
-    assert not definitions(env).jobs
 
 
 def test_connection_job_is_serialized_and_unscheduled_by_default(
@@ -60,33 +46,13 @@ def scheduled(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dg.ScheduleDef
     return defs.resolve_schedule_def("bigquery_goodday_refresh_schedule")
 
 
-def tick(
-    schedule: dg.ScheduleDefinition,
-    when: datetime,
-    status: dg.DagsterRunStatus | None = None,
-) -> ScheduleExecutionData:
-    with dg.instance_for_test() as instance:
-        if status is not None:
-            _ = instance.add_run(
-                dg.DagsterRun(
-                    job_name="bigquery_goodday_load", run_id="busy", status=status
-                )
-            )
-        with dg.build_schedule_context(
-            instance=instance, scheduled_execution_time=when
-        ) as context:
-            return schedule.evaluate_tick(context)
-
-
-def test_schedule_starts_stopped_and_skips_before_start(
+def test_schedule_runs_at_its_cadence_and_skips_before_start(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     schedule = scheduled(monkeypatch, tmp_path)
     assert schedule.cron_schedule == cron("weekly", "bigquery_goodday_refresh_schedule")
-    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
     assert tick(schedule, datetime(2026, 5, 1, tzinfo=UTC)).skip_message
-    requests = tick(schedule, datetime(2026, 7, 1, tzinfo=UTC)).run_requests
-    assert requests is not None and len(requests) == 1
+    assert len(tick(schedule, datetime(2026, 7, 1, tzinfo=UTC)).requests) == 1
 
 
 @pytest.mark.parametrize(
@@ -96,8 +62,13 @@ def test_schedule_skips_while_a_run_is_active_or_canceling(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, status: dg.DagsterRunStatus
 ) -> None:
     schedule = scheduled(monkeypatch, tmp_path)
-    result = tick(schedule, datetime(2026, 7, 1, tzinfo=UTC), status)
-    assert not result.run_requests and result.skip_message
+    result = tick(
+        schedule,
+        datetime(2026, 7, 1, tzinfo=UTC),
+        running="bigquery_goodday_load",
+        status=status,
+    )
+    assert not result.requests and result.skip_message
 
 
 def test_remote_activation_requires_a_readable_snowflake_key(

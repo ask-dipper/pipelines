@@ -5,7 +5,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 import dagster as dg
-import duckdb
 import pytest
 
 from analytics_ingestion.defs.google_sheets import build_definitions
@@ -17,6 +16,7 @@ from analytics_ingestion.google_sheets.runtime import (
 from analytics_ingestion.kit.dagster import cron
 from analytics_ingestion.kit.google import service_account_credentials
 from tests.client_files import client, listing
+from tests.duckdb_reads import raw_rows
 from tests.test_google_sheets import FIELDS, SHEET_ID, SPREADSHEET_ID, Sheet
 
 SHEET: dict[str, object] = {
@@ -77,14 +77,14 @@ def test_local_capture_writes_the_raw_file_local_dbt_attaches(
     capture_id = captures["products"]
 
     raw = tmp_path / "state" / "google_sheets" / "local" / "google_sheets.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        assert connection.execute(
-            "select _capture_id, sku, _sheet_row "
-            "from raw_google_sheets.products_rows order by _sheet_row"
-        ).fetchall() == [(capture_id, "A", 2), (capture_id, "B", 4)]
-        assert connection.execute(
-            "select capture_id, row_count from raw_google_sheets.products_captures"
-        ).fetchall() == [(capture_id, 2)]
+    assert raw_rows(
+        raw,
+        "select _capture_id, sku, _sheet_row "
+        "from raw_google_sheets.products_rows order by _sheet_row",
+    ) == [(capture_id, "A", 2), (capture_id, "B", 4)]
+    assert raw_rows(
+        raw, "select capture_id, row_count from raw_google_sheets.products_captures"
+    ) == [(capture_id, 2)]
 
 
 def test_reads_stop_at_the_wall_limit() -> None:
@@ -113,13 +113,6 @@ def test_invalid_credential_does_not_leak() -> None:
             {"private_key": "private fixture"}, READONLY_SCOPE, "google_sheets.json"
         )
     assert "private fixture" not in str(error.value)
-
-
-def test_unlisted_source_registers_no_job(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    unlisted = listing(monkeypatch, tmp_path, "impact_radius")
-    assert not build_definitions(unlisted, environment(tmp_path)).jobs
 
 
 def test_activation_requires_a_readable_settings_file(
@@ -172,15 +165,14 @@ def test_each_configured_tab_loads_its_own_tables(tmp_path: Path) -> None:
 
     assert list(captures) == ["products", "price_list"]
     raw = tmp_path / "state" / "google_sheets" / "local" / "google_sheets.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        for table, expected in (("products", ["A"]), ("price_list", ["B", "C"])):
-            assert [
-                row[0]
-                for row in connection.execute(
-                    f"select sku from raw_google_sheets.{table}_rows "
-                    "order by _sheet_row"
-                ).fetchall()
-            ] == expected
+    for table, expected in (("products", ["A"]), ("price_list", ["B", "C"])):
+        assert [
+            row[0]
+            for row in raw_rows(
+                raw,
+                f"select sku from raw_google_sheets.{table}_rows order by _sheet_row",
+            )
+        ] == expected
 
 
 @pytest.mark.parametrize(

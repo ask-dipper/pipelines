@@ -2,21 +2,24 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from analytics_ingestion.kit.runtime import Target
 from analytics_ingestion.shopify.client import HttpResponse
-from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object, load_object
+from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object
 from analytics_ingestion.shopify.queries import API_VERSION
 from analytics_ingestion.shopify.settings import (
     Settings,
-    ShopifyCredentials,
 )
-from tests.shopify_fakes import DOMAIN, SHOP
+from tests.shopify_fakes import (
+    graphql_post,
+    local_settings,
+    matches_window,
+    objs,
+    scopes_reply,
+)
 
 # Query keyword that selects each group, and the node keys it owns.
 GROUP_KEYWORDS = {
@@ -184,27 +187,14 @@ class FakeCustomerShop:
         self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
     ) -> HttpResponse:
         del url, headers, timeout
-        request = load_object(body, "request")
-        query = str(request["query"])
-        variables = as_object(request.get("variables", {}), "variables")
-        payload = self._route(query, variables)
-        return HttpResponse(
-            200, self.served_version, None, json.dumps(payload).encode()
-        )
+        return graphql_post(body, self._route, self.served_version, enveloped=True)
 
     def _error(self, code: str) -> JsonObject:
         return {"errors": [{"message": "no", "extensions": {"code": code}}]}
 
     def _route(self, query: str, variables: JsonObject) -> JsonObject:
         if "currentAppInstallation" in query:
-            return {
-                "data": {
-                    "shop": {"id": SHOP, "myshopifyDomain": DOMAIN},
-                    "currentAppInstallation": {
-                        "accessScopes": [{"handle": s} for s in self.scopes]
-                    },
-                }
-            }
+            return {"data": scopes_reply(self.scopes)}
         if "customers(first: 1)" in query:
             self.calls.append("probe")
             for group, (keyword, _) in GROUP_KEYWORDS.items():
@@ -246,14 +236,14 @@ class FakeCustomerShop:
         if "... on CompanyContact" in query:
             self.calls.append("roles")
             for data in self.customers.values():
-                for item in _objs(data["companyContactProfiles"]):
+                for item in objs(data["companyContactProfiles"]):
                     if item["id"] == variables["id"]:
                         return {
                             "data": {
                                 "node": {
                                     "id": item["id"],
                                     "roleAssignments": _connection(
-                                        _objs(item["roleAssignments"]),
+                                        objs(item["roleAssignments"]),
                                         query,
                                         "roleAssignments",
                                         _after(variables),
@@ -273,7 +263,7 @@ class FakeCustomerShop:
                     "node": {
                         "id": found["id"],
                         key: _connection(
-                            _objs(found[key]), query, key, _after(variables)
+                            objs(found[key]), query, key, _after(variables)
                         ),
                     }
                 }
@@ -287,7 +277,9 @@ class FakeCustomerShop:
                 (c for i, c in self.customers.items() if i not in self.hidden),
                 key=lambda c: (str(c["updatedAt"]), str(c["id"])),
             )
-            matching = [c for c in ordered if _matches(c, search)]
+            matching = [
+                c for c in ordered if matches_window(str(c["updatedAt"]), search)
+            ]
             start = int(_after(variables) or 0)
             page = matching[start : start + self.page_size]
             more = start + self.page_size < len(matching)
@@ -333,21 +325,21 @@ class FakeCustomerShop:
             shaped.pop("defaultPhoneNumber", None)
         if "addressesV2" in shaped:
             shaped["addressesV2"] = _connection(
-                _objs(data["addressesV2"]), query, "addressesV2", None
+                objs(data["addressesV2"]), query, "addressesV2", None
             )
         if "metafields" in shaped:
             shaped["metafields"] = _connection(
-                _objs(data["metafields"]), query, "metafields", None
+                objs(data["metafields"]), query, "metafields", None
             )
         if "companyContactProfiles" in shaped:
             shaped["companyContactProfiles"] = [
                 {
                     **item,
                     "roleAssignments": _connection(
-                        _objs(item["roleAssignments"]), query, "roleAssignments", None
+                        objs(item["roleAssignments"]), query, "roleAssignments", None
                     ),
                 }
-                for item in _objs(data["companyContactProfiles"])
+                for item in objs(data["companyContactProfiles"])
             ]
         return shaped
 
@@ -357,26 +349,11 @@ def _list(value: object) -> list[object]:
     return list(value)  # pyright: ignore[reportUnknownArgumentType]
 
 
-def _objs(value: object) -> list[JsonObject]:
-    return [as_object(item, "item") for item in _list(value)]
-
-
 def _after(variables: JsonObject) -> str | None:
     value = variables.get("after")
     return None if value is None else str(value)
 
 
-def _matches(data: JsonObject, search: str) -> bool:
-    updated = str(data["updatedAt"])
-    lower = re.search(r'updated_at:>="([^"]+)"', search)
-    upper = re.search(r'updated_at:<"([^"]+)"', search)
-    return (not lower or updated >= lower[1]) and (not upper or updated < upper[1])
-
-
 def customer_settings(root: Path) -> Settings:
     """Local settings that load ``root / "shopify_customers.duckdb"``."""
-    return Settings(
-        credentials=ShopifyCredentials(DOMAIN, "fixture-token-not-a-secret"),
-        dataset="shopify_customers_raw",
-        target=Target("shopify_customers", "local", root, None),
-    )
+    return local_settings("shopify_customers", root)

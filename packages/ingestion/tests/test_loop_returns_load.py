@@ -22,6 +22,7 @@ from analytics_ingestion.loop_returns.errors import (
 from analytics_ingestion.loop_returns.settings import LoopSettings
 from analytics_ingestion.loop_returns.snapshot import windows
 from analytics_ingestion.loop_returns.source import load_snapshot
+from tests.duckdb_reads import raw_rows
 from tests.loop_returns_fakes import (
     API_KEY,
     SHOP_ID,
@@ -30,6 +31,7 @@ from tests.loop_returns_fakes import (
     ok,
     status,
 )
+from tests.no_sleep import no_sleep
 
 RUN_END = datetime(2026, 7, 20, 12, 0, 0, tzinfo=UTC)
 HISTORY_START = datetime(2026, 7, 1, tzinfo=UTC)
@@ -66,18 +68,13 @@ def run(
     _ = load_snapshot(
         settings(tmp_path, max_removed_rows),
         transport=api,
-        sleep=lambda _seconds: None,
+        sleep=no_sleep,
         clock=clock,
     )
 
 
 def query(tmp_path: Path, sql: str) -> list[tuple[object, ...]]:
-    with duckdb.connect(
-        str(tmp_path / "state" / "loop_returns.duckdb"),
-        read_only=True,
-        config={"threads": 1},
-    ) as connection:
-        return connection.sql(sql).fetchall()
+    return raw_rows(tmp_path / "state" / "loop_returns.duckdb", sql)
 
 
 def return_ids(tmp_path: Path) -> list[str]:
@@ -246,7 +243,7 @@ def test_retry_resumes_committed_windows_without_exposing_partial_rows(
     result = load_snapshot(
         settings(tmp_path),
         transport=retry,
-        sleep=lambda _seconds: None,
+        sleep=no_sleep,
         clock=lambda: datetime(2026, 7, 21, tzinfo=UTC),
     )
     assert return_ids(tmp_path) == ["1", "2", "3"]

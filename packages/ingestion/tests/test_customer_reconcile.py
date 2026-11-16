@@ -28,6 +28,7 @@ from tests.customer_fakes import (
     customer_settings,
     metafield,
 )
+from tests.no_sleep import no_sleep
 from tests.test_customer_source import END, START, query, run
 
 GONE = "gid://shopify/Customer/2"
@@ -87,7 +88,7 @@ def reconcile(
         customer_settings(tmp_path),
         "rec-1",
         shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
         max_candidates=limit,
     )
 

@@ -15,6 +15,7 @@ from analytics_ingestion.kit.dagster import cron, manual_capture
 from analytics_ingestion.kit.runtime import DuckLake, read_settings, target
 from tests.client_files import client, listing
 from tests.client_files import serving as client_serving
+from tests.dagster_runs import tick
 
 
 def secrets(root: Path, source: str, value: object) -> dict[str, str]:
@@ -346,24 +347,12 @@ def test_a_schedule_skips_while_a_run_is_canceling(
     )
     (timer,) = definitions.schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
-    tick = datetime(2026, 2, 1, tzinfo=UTC)
-    with dg.instance_for_test() as instance:
-        with dg.build_schedule_context(
-            instance=instance, scheduled_execution_time=tick
-        ) as context:
-            assert timer.evaluate_tick(context).run_requests
-        _ = instance.add_run(
-            dg.DagsterRun(
-                job_name="fixture_capture",
-                run_id="busy",
-                status=dg.DagsterRunStatus.CANCELING,
-            )
-        )
-        with dg.build_schedule_context(
-            instance=instance, scheduled_execution_time=tick
-        ) as context:
-            result = timer.evaluate_tick(context)
-    assert not result.run_requests and result.skip_message
+    at = datetime(2026, 2, 1, tzinfo=UTC)
+    assert tick(timer, at).requests
+    result = tick(
+        timer, at, running="fixture_capture", status=dg.DagsterRunStatus.CANCELING
+    )
+    assert not result.requests and result.skip_message
 
 
 def test_a_schedule_follows_the_reporting_time_zone(

@@ -6,7 +6,6 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
 from analytics_ingestion.shopify.client import Budget, ExecutionLimits, ShopifyClient
@@ -22,6 +21,8 @@ from analytics_ingestion.shopify.product_source import (
     load_products,
 )
 from tests.customer_fakes import metafield
+from tests.duckdb_reads import raw_count, raw_rows
+from tests.no_sleep import no_sleep
 from tests.product_fakes import (
     FakeCatalogShop,
     collection,
@@ -49,24 +50,16 @@ def run(
         product_settings(root),
         ProductsRun(run_id, kind, start, end),  # pyright: ignore[reportArgumentType]
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
 
 
 def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
-    with duckdb.connect(
-        str(root / "shopify_products.duckdb"),
-        read_only=True,
-        config={"threads": 1},
-    ) as db:
-        _ = db.execute("SET TimeZone = 'UTC'")
-        return db.execute(sql, args).fetchall()
+    return raw_rows(root / "shopify_products.duckdb", sql, *args)
 
 
 def count(root: Path, table: str) -> int:
-    [(found,)] = query(root, f"select count(*) from shopify_products_raw.{table}")
-    assert isinstance(found, int)
-    return found
+    return raw_count(root / "shopify_products.duckdb", f"shopify_products_raw.{table}")
 
 
 def test_load_keeps_products_and_collections_with_every_child(tmp_path: Path) -> None:
@@ -277,7 +270,7 @@ def test_a_broken_product_is_rejected_until_a_refresh_reads_it_whole(
 
 def reader(shop: FakeCatalogShop) -> CatalogReader:
     client = ShopifyClient(
-        DOMAIN, "fixture-token", Budget(ExecutionLimits(), sleeper=lambda _: None), shop
+        DOMAIN, "fixture-token", Budget(ExecutionLimits(), sleeper=no_sleep), shop
     )
     return CatalogReader(client, SHOP, PRODUCTS, parse_product)
 

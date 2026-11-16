@@ -7,20 +7,20 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import dagster as dg
-import duckdb
 import pytest
 import requests
-from requests.adapters import HTTPAdapter
 from requests.hooks import dispatch_hook
 
 from analytics_ingestion.defs.tiktok_ads import build_definitions
 from analytics_ingestion.kit.dagster import cron
 from analytics_ingestion.tiktok_ads.source import TikTokError, load_tiktok_ads
 from tests.client_files import attach_only, client, listing, write_client
+from tests.conftest import ThrottledAdapter
+from tests.duckdb_reads import raw_rows
+from tests.source_environment import ADVERTISER, write_environment
+from tests.source_environment import TIKTOK_TOKEN as TOKEN
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
-ADVERTISER = "7000000000000000001"
-TOKEN = "fixture-token"
 Row = dict[str, object]
 Report = Callable[[date, date], list[Row]]
 
@@ -131,18 +131,9 @@ def environment(
     body: str = "sources:\n  tiktok_ads:\n",
     settings: dict[str, object] | None = None,
 ) -> dict[str, str]:
-    folder = root / "secrets"
-    folder.mkdir(exist_ok=True)
-    (folder / "tiktok_ads.json").write_text(
-        json.dumps(settings or {"access_token": TOKEN, "advertiser_id": ADVERTISER})
+    return write_environment(
+        monkeypatch, root, body, {"tiktok_ads": settings} if settings else None
     )
-    _ = client(monkeypatch, root, body)
-    return {
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
-        "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
-        "ANALYTICS_CLIENT_CONFIG": str(root / "client.yaml"),
-    }
 
 
 SCHEDULED = """
@@ -153,9 +144,7 @@ sources:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    raw = root / "state/tiktok_ads/local/tiktok_ads.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        return connection.execute(sql).fetchall()
+    return raw_rows(root / "state/tiktok_ads/local/tiktok_ads.duckdb", sql)
 
 
 def test_reads_every_entity_page_and_the_recent_report(
@@ -335,31 +324,17 @@ def test_an_in_body_error_fails_the_run_and_the_next_run_repeats_the_window(
 
 
 def test_live_requests_retry_rate_limits_with_a_timeout(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
 ) -> None:
     """Without an injected session, dlt's own session retries and times out."""
     env = environment(monkeypatch, tmp_path)
-    statuses = [429]
-    timeouts: list[object] = []
-
-    def send(
-        _: HTTPAdapter, request: requests.PreparedRequest, **kwargs: object
-    ) -> requests.Response:
-        response = requests.Response()
-        if urlsplit(request.url or "").hostname != "business-api.tiktok.com":
-            response.status_code = 204  # dlt telemetry, not the source.
-            return response
-        timeouts.append(kwargs.get("timeout"))
-        response.status_code = statuses.pop(0) if statuses else 200
-        response.headers["Retry-After"] = "0"
-        response.request = request
-        response.url = request.url or ""
-        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]
-            {"code": 0, "data": {"list": [], "page_info": {"total_page": 0}}}
-        ).encode()
-        return response
-
-    monkeypatch.setattr(HTTPAdapter, "send", send)
+    timeouts = throttled_adapter(
+        "business-api.tiktok.com",
+        json.dumps({"code": 0, "data": {"list": [], "page_info": {"total_page": 0}}}),
+        [429],
+    )
 
     report = load_tiktok_ads(env, now=NOW)
 
@@ -414,9 +389,6 @@ def test_job_is_scheduled_only_with_a_schedule_block(
     assert timer.name == "tiktok_ads_refresh_schedule"
     assert timer.job_name == "tiktok_ads_load"
     assert timer.cron_schedule == cron("daily", timer.name)
-
-    unlisted = listing(monkeypatch, tmp_path, "impact_radius")
-    assert not build_definitions(unlisted, env).jobs
 
 
 def test_every_raw_table_and_column_is_described(

@@ -33,6 +33,7 @@ from tests.customer_fakes import (
     customer_settings,
     metafield,
 )
+from tests.no_sleep import no_sleep
 from tests.shopify_fakes import FakeShop, at, line, money, order, settings
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "shopify_raw_output.json"
@@ -141,7 +142,7 @@ def orders_output(root: Path) -> dict[str, object]:
             settings(root),
             OrdersRun(run_id, kind, at(start), at(end), workers),  # pyright: ignore[reportArgumentType]
             transport=shop,
-            sleeper=lambda _: None,
+            sleeper=no_sleep,
         )
         runs.append({"run_id": run_id, "metadata": _metadata(report.metadata())})
 
@@ -182,7 +183,7 @@ def customers_output(root: Path) -> dict[str, object]:
             customer_settings(root),
             CustomersRun(run_id, kind, at(start), at(end)),  # pyright: ignore[reportArgumentType]
             transport=shop,
-            sleeper=lambda _: None,
+            sleeper=no_sleep,
             collect_tax_id=True,
             approved_metafields=frozenset({("custom", "birthday")}),
         )
@@ -211,7 +212,7 @@ def empty_orders_output(root: Path) -> dict[str, object]:
             "empty", "lookback", at("2026-10-01T00:00:00Z"), at("2026-10-01T01:00:00Z")
         ),
         transport=FakeShop(),
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
     return {
         "runs": [{"run_id": "empty", "metadata": _metadata(report.metadata())}],
@@ -226,7 +227,7 @@ def empty_customers_output(root: Path) -> dict[str, object]:
             "empty", "reextract", at("2026-10-01T00:00:00Z"), at("2026-10-01T01:00:00Z")
         ),
         transport=FakeCustomerShop(),
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
     return {
         "runs": [{"run_id": "empty", "metadata": _metadata(report.metadata())}],

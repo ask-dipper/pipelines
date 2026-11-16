@@ -1,7 +1,7 @@
 """An offline Klaviyo API behind dlt's own HTTP session.
 
 ``FakeKlaviyo`` replaces ``HTTPAdapter.send``, so requests still pass through
-dlt's retry and ``Retry-After`` handling. Other hosts (dlt telemetry) get 204.
+dlt's retry and ``Retry-After`` handling. A request to any other host fails the test.
 """
 
 import json
@@ -9,12 +9,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-import duckdb
 import pytest
 import requests
 from requests.adapters import HTTPAdapter
 
-KEY = "pk_fixture"
+from tests.duckdb_reads import raw_rows
+from tests.source_environment import write_settings
+
 SEEN = datetime(2026, 11, 13, 12, 0, tzinfo=UTC)
 Resource = dict[str, object]
 
@@ -53,9 +54,7 @@ class FakeKlaviyo:
         response.request = request
         response.url = request.url or ""
         url = urlsplit(request.url or "")
-        if url.hostname != "a.klaviyo.com":
-            response.status_code = 204
-            return response
+        assert url.hostname == "a.klaviyo.com"
         self.requests.append(request)
         path = url.path.removeprefix("/api/")
         failures = self.failures.get(path, [])
@@ -127,19 +126,8 @@ def account() -> Resource:
 def environment(
     root: Path, settings: dict[str, object] | None = None
 ) -> dict[str, str]:
-    folder = root / "secrets"
-    folder.mkdir(exist_ok=True)
-    (folder / "klaviyo.json").write_text(
-        json.dumps({"api_key": KEY} if settings is None else settings)
-    )
-    return {
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
-        "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
-    }
+    return write_settings(root, None if settings is None else {"klaviyo": settings})
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    raw = root / "state/klaviyo/local/klaviyo.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        return connection.execute(sql).fetchall()
+    return raw_rows(root / "state/klaviyo/local/klaviyo.duckdb", sql)

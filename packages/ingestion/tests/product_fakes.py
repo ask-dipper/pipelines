@@ -2,23 +2,25 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from analytics_ingestion.kit.runtime import Target
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_list,
     as_object,
-    load_object,
 )
-from analytics_ingestion.shopify.queries import API_VERSION
-from analytics_ingestion.shopify.settings import Settings, ShopifyCredentials
-from tests.shopify_fakes import DOMAIN, SHOP
+from analytics_ingestion.shopify.settings import Settings
+from tests.shopify_fakes import (
+    graphql_post,
+    local_settings,
+    matches_window,
+    nodes_page,
+    objs,
+    scopes_reply,
+)
 
 # Nested connections of each GraphQL type; the fake stores them as lists.
 CONNECTIONS = {
@@ -217,17 +219,6 @@ def publication(number: int = 1, name: str = "Online Store") -> JsonObject:
     }
 
 
-def _page(nodes: list[JsonObject], start: int, size: int) -> JsonObject:
-    more = start + size < len(nodes)
-    return {
-        "nodes": nodes[start : start + size],
-        "pageInfo": {
-            "hasNextPage": more,
-            "endCursor": str(start + size) if more else None,
-        },
-    }
-
-
 @dataclass
 class FakeCatalogShop:
     """In-memory shop; tests mutate fields to inject source behavior.
@@ -253,22 +244,14 @@ class FakeCatalogShop:
         self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
     ) -> HttpResponse:
         del url, headers, timeout
-        request = load_object(body, "request")
-        variables = as_object(request.get("variables", {}), "variables")
-        payload = {"data": self._route(str(request["query"]), variables)}
-        return HttpResponse(200, API_VERSION, None, json.dumps(payload).encode())
+        return graphql_post(body, self._route)
 
     def _route(self, query: str, variables: JsonObject) -> JsonObject:
         if "currentAppInstallation" in query:
-            return {
-                "shop": {"id": SHOP, "myshopifyDomain": DOMAIN},
-                "currentAppInstallation": {
-                    "accessScopes": [{"handle": s} for s in self.scopes]
-                },
-            }
+            return scopes_reply(self.scopes)
         if "publications(first" in query:
             self.calls.append("publications")
-            return {"publications": _page(self.publications, 0, 250)}
+            return {"publications": nodes_page(self.publications, 0, 250)}
         if "nodes(ids" in query:
             self.calls.append("by_id")
             ids = variables["ids"]
@@ -290,7 +273,7 @@ class FakeCatalogShop:
             return {
                 "node": {
                     "id": found["id"],
-                    match[1]: _page(nodes, start, self.child_size),  # pyright: ignore[reportUnknownArgumentType]
+                    match[1]: nodes_page(nodes, start, self.child_size),  # pyright: ignore[reportUnknownArgumentType]
                 }
             }
         for name, store in (
@@ -303,9 +286,13 @@ class FakeCatalogShop:
                 ordered = sorted(
                     store.values(), key=lambda n: (str(n["updatedAt"]), str(n["id"]))
                 )
-                matching = [self._shape(n) for n in ordered if _matches(n, search)]
+                matching = [
+                    self._shape(n)
+                    for n in ordered
+                    if matches_window(str(n["updatedAt"]), search)
+                ]
                 start = int(str(variables.get("after") or 0))
-                return {name: _page(matching, start, self.page_size)}
+                return {name: nodes_page(matching, start, self.page_size)}
         raise AssertionError(f"unrouted query: {query[:60]}")
 
     def _find(self, identity: str) -> JsonObject | None:
@@ -314,7 +301,7 @@ class FakeCatalogShop:
             if identity in store:
                 return self._shape(store[identity])
         for data in self.products.values():
-            for item in _objs(data["variants"]):
+            for item in objs(data["variants"]):
                 if item["id"] == identity:
                     return self._shape(item)
         return None
@@ -324,28 +311,13 @@ class FakeCatalogShop:
         ``all`` keeps the whole list for follow reads; real Shopify has none."""
         shaped = dict(data)
         for name in CONNECTIONS[str(data["id"]).split("/")[3]]:
-            nodes = _objs(data[name])
+            nodes = objs(data[name])
             if name == "variants":
                 nodes = [self._shape(item) for item in nodes]
-            shaped[name] = {**_page(nodes, 0, self.child_size), "all": nodes}
+            shaped[name] = {**nodes_page(nodes, 0, self.child_size), "all": nodes}
         return shaped
-
-
-def _objs(value: object) -> list[JsonObject]:
-    return [as_object(item, "item") for item in as_list(value, "items")]
-
-
-def _matches(data: JsonObject, search: str) -> bool:
-    updated = str(data["updatedAt"])
-    lower = re.search(r'updated_at:>="([^"]+)"', search)
-    upper = re.search(r'updated_at:<"([^"]+)"', search)
-    return (not lower or updated >= lower[1]) and (not upper or updated < upper[1])
 
 
 def product_settings(root: Path) -> Settings:
     """Local settings that load ``root / "shopify_products.duckdb"``."""
-    return Settings(
-        credentials=ShopifyCredentials(DOMAIN, "fixture-token-not-a-secret"),
-        dataset="shopify_products_raw",
-        target=Target("shopify_products", "local", root, None),
-    )
+    return local_settings("shopify_products", root)

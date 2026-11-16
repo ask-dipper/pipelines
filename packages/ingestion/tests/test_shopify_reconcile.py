@@ -12,6 +12,7 @@ from analytics_ingestion.shopify import reconcile as reconcile_module
 from analytics_ingestion.shopify.errors import ConfigurationError, SourceError
 from analytics_ingestion.shopify.reconcile import ReconcileReport, reconcile
 from analytics_ingestion.shopify.source import build_pipeline
+from tests.no_sleep import no_sleep
 from tests.shopify_fakes import FakeShop, order
 from tests.test_shopify_source import isolated, rows, run
 
@@ -44,7 +45,7 @@ def seeded_shop(tmp_path: Path, loaded_snapshot: Path) -> FakeShop:
 
 
 def check(root: Path, shop: FakeShop) -> ReconcileReport:
-    return reconcile(isolated(root), "reconcile-1", shop, sleeper=lambda _: None)
+    return reconcile(isolated(root), "reconcile-1", shop, sleeper=no_sleep)
 
 
 def statuses(root: Path) -> list[tuple[object, ...]]:
