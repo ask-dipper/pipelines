@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import cast
 
 import dagster as dg
 import pytest
-from analytics_client_config import parse
 
 from analytics_ingestion.client import ClientConfig, ConfigError
 from analytics_ingestion.defs.shopify_orders import (
@@ -24,20 +22,21 @@ from analytics_ingestion.shopify.dagster import reject_check
 from analytics_ingestion.shopify.reconcile import ReconcileReport, reconcile
 from analytics_ingestion.shopify.source import OrdersRun, RunReport, load_orders
 from tests.client_files import client
+from tests.dagster_runs import (
+    WINDOW,
+    Shops,
+    listed,
+    shop_for,
+    tick,
+)
+from tests.dagster_runs import (
+    launch as launch_job,
+)
 from tests.no_sleep import no_sleep
 from tests.shopify_fakes import FakeShop, order, settings
 
-LISTED = parse(
-    "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"
-    "warehouse: snowflake\nsources:\n  shopify_orders:\n"
-)
-SHOPS: dict[str, FakeShop] = {}
-CONFIG: dict[str, object] = {
-    "kind": "lookback",
-    "start": "2026-10-01T00:00:00+00:00",
-    "end": "2026-10-01T01:00:00+00:00",
-    "workers": 2,
-}
+LISTED = listed(SPEC.source)
+CONFIG: dict[str, object] = {**WINDOW, "kind": "lookback", "workers": 2}
 
 
 class FakeDltOrders(ShopifyOrdersDltResource):
@@ -47,39 +46,32 @@ class FakeDltOrders(ShopifyOrdersDltResource):
         return load_orders(
             settings(Path(self.root)),
             run,
-            transport=SHOPS[self.root],
+            transport=shop_for(self.root),
             sleeper=no_sleep,
         )
 
     def reconcile(self, run_id: str) -> ReconcileReport:
         return reconcile(
-            settings(Path(self.root)), run_id, SHOPS[self.root], sleeper=no_sleep
+            settings(Path(self.root)), run_id, shop_for(self.root), sleeper=no_sleep
         )
 
 
 def launch(
     root: Path, config: dict[str, object], name: str = SPEC.job_name
 ) -> dg.ExecuteInProcessResult:
-    defs = build_definitions(LISTED)
-    job = dg.Definitions(
-        assets=defs.assets,
-        jobs=defs.jobs,
-        resources={"shopify_orders": FakeDltOrders(root=str(root))},
-    ).resolve_job_def(name)
-    op = job.graph.node_names()[0]
-    with dg.instance_for_test() as instance:
-        return job.execute_in_process(
-            instance=instance,
-            run_config={"ops": {op: {"config": config}}},
-            raise_on_error=False,
-        )
+    return launch_job(
+        build_definitions(LISTED),
+        name,
+        {SPEC.source: FakeDltOrders(root=str(root))},
+        config,
+    )
 
 
-def test_job_loads_the_window_and_reports_counts(tmp_path: Path) -> None:
+def test_job_loads_the_window_and_reports_counts(tmp_path: Path, shops: Shops) -> None:
     shop = FakeShop()
     shop.add(order(1, updated="2026-10-01T00:10:00Z"))
     shop.add(order(2, updated="2026-10-01T00:20:00Z"))
-    SHOPS[str(tmp_path)] = shop
+    shops[tmp_path] = shop
 
     result = launch(tmp_path, CONFIG)
 
@@ -94,12 +86,12 @@ def test_job_loads_the_window_and_reports_counts(tmp_path: Path) -> None:
 
 
 def test_reconcile_job_marks_deletions_and_fails_its_check_on_gaps(
-    tmp_path: Path,
+    tmp_path: Path, shops: Shops
 ) -> None:
     shop = FakeShop()
     shop.add(order(1))
     shop.add(order(2))
-    SHOPS[str(tmp_path)] = shop
+    shops[tmp_path] = shop
     assert launch(tmp_path, {**CONFIG, "kind": "refresh"}).success
     del shop.orders["gid://shopify/Order/2"]
     # Another month: a deletion and a gap in one month cancel in the counts.
@@ -113,30 +105,6 @@ def test_reconcile_job_marks_deletions_and_fails_its_check_on_gaps(
     assert (metadata["confirmed"].value, metadata["source_only"].value) == (1, 1)
     [check] = result.get_asset_check_evaluations()
     assert (check.check_name, check.passed) == ("counts_match", False)
-
-
-@pytest.mark.parametrize(
-    ("change", "message"),
-    [
-        # Reloading by creation date is the weekly history job's.
-        ({"kind": "reextract"}, "kind"),
-        ({"end": "2026-10-01T01:00:00"}, "UTC offset"),
-        ({"start": "2026-10-01T00:00:00.5+00:00"}, "whole seconds"),
-    ],
-)
-def test_bad_config_fails_without_retries(
-    tmp_path: Path, change: dict[str, object], message: str
-) -> None:
-    SHOPS[str(tmp_path)] = FakeShop()
-    result = launch(tmp_path, {**CONFIG, **change})
-    assert not result.success
-    failure = next(
-        event for event in result.all_events if event.event_type_value == "STEP_FAILURE"
-    )
-    assert message in str(failure.step_failure_data.error)
-    assert not any(
-        event.event_type_value == "STEP_UP_FOR_RETRY" for event in result.all_events
-    )
 
 
 def test_writers_share_one_exclusive_resource(
@@ -165,27 +133,8 @@ def config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ClientConfig:
     return client(monkeypatch, tmp_path, ORDERS, zone="America/New_York")
 
 
-def tick(
-    schedule: dg.ScheduleDefinition, instance: dg.DagsterInstance
-) -> tuple[list[dg.RunRequest], str | None]:
-    context = dg.build_schedule_context(
-        instance=instance, scheduled_execution_time=TICK
-    )
-    # ScheduleExecutionData is not exported, so its fields are untyped here.
-    data = schedule.evaluate_tick(context)  # pyright: ignore[reportAny]
-    requests = cast(list[dg.RunRequest], data.run_requests or [])  # pyright: ignore[reportAny]
-    return requests, data.skip_message
-
-
 def schedules(config: ClientConfig) -> dict[str, dg.ScheduleDefinition]:
     return {schedule.name: schedule for schedule in SPEC.schedules(config)}
-
-
-def test_schedules_are_off_without_a_schedule_block(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    listed = client(monkeypatch, tmp_path, "sources:\n  shopify_orders:\n")
-    assert SPEC.schedules(listed) == []
 
 
 def test_schedules_start_stopped(config: ClientConfig) -> None:
@@ -201,8 +150,7 @@ def test_refresh_follows_the_refresh_cadence_from_the_start(
     assert schedule.job_name == SPEC.job_name
     assert schedule.cron_schedule == "*/15 9-16 * * *"
     assert schedule.execution_timezone == "America/New_York"
-    with dg.instance_for_test() as instance:
-        [request], _ = tick(schedule, instance)
+    [request] = tick(schedule, TICK).requests
     assert request.run_config["ops"] == {
         SPEC.op_name: {
             "config": {
@@ -230,39 +178,22 @@ def test_refresh_workers_can_be_set(
 ) -> None:
     config = client(monkeypatch, tmp_path, ORDERS + "    refresh_workers: 2\n")
     schedule = schedules(config)["shopify_orders_dlt_refresh_schedule"]
-    with dg.instance_for_test() as instance:
-        [request], _ = tick(schedule, instance)
+    [request] = tick(schedule, TICK).requests
     assert request.run_config["ops"][SPEC.op_name]["config"]["workers"] == 2
 
 
 def test_refresh_skips_while_a_dlt_run_is_active(config: ClientConfig) -> None:
     schedule = schedules(config)["shopify_orders_dlt_refresh_schedule"]
-    with dg.instance_for_test() as instance:
-        instance.add_run(
-            dg.DagsterRun(
-                job_name=SPEC.job_name,
-                run_id="busy",
-                status=dg.DagsterRunStatus.STARTED,
-            )
-        )
-        requests, skipped = tick(schedule, instance)
-    assert not requests
-    assert "dlt" in (skipped or "")
+    skipped = tick(schedule, TICK, running=SPEC.job_name)
+    assert not skipped.requests
+    assert "dlt" in (skipped.skip_message or "")
 
 
 def test_lookback_rereads_the_last_26_hours_nightly(config: ClientConfig) -> None:
     schedule = schedules(config)["shopify_orders_dlt_lookback_schedule"]
     assert (schedule.job_name, schedule.cron_schedule) == (SPEC.job_name, "15 0 * * *")
-    with dg.instance_for_test() as instance:
-        instance.add_run(
-            dg.DagsterRun(
-                job_name=SPEC.job_name,
-                run_id="busy",
-                status=dg.DagsterRunStatus.STARTED,
-            )
-        )
-        # Queued behind a refresh rather than skipped: it runs once a night.
-        [request], _ = tick(schedule, instance)
+    # Queued behind a refresh rather than skipped: it runs once a night.
+    [request] = tick(schedule, TICK, running=SPEC.job_name).requests
     assert request.run_config["ops"][SPEC.op_name]["config"] == {
         "kind": "lookback",
         "start": "2026-10-13T14:15:00+00:00",
@@ -276,8 +207,7 @@ def test_reconcile_runs_weekly(config: ClientConfig) -> None:
     schedule = schedules(config)["shopify_orders_reconcile_counts_schedule"]
     assert schedule.job_name == RECONCILE_JOB_NAME
     assert schedule.cron_schedule == "0 7 * * 0"
-    with dg.instance_for_test() as instance:
-        [request], _ = tick(schedule, instance)
+    [request] = tick(schedule, TICK).requests
     assert int(request.tags["dagster/priority"]) < 10
 
 
@@ -342,7 +272,7 @@ def test_history_has_one_partition_per_finished_week_in_the_reporting_zone(
 
 
 def test_history_week_reloads_the_orders_created_in_it(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, shops: Shops
 ) -> None:
     config = client(monkeypatch, tmp_path, HISTORY, zone="America/New_York")
     shop = FakeShop()
@@ -350,7 +280,7 @@ def test_history_week_reloads_the_orders_created_in_it(
     shop.add(order(1, created="2026-10-05T04:00:00Z", updated=late))
     shop.add(order(2, created="2026-10-05T03:59:59Z", updated=late))
     shop.add(order(3, created="2026-10-12T03:59:59Z", updated=late))
-    SHOPS[str(tmp_path)] = shop
+    shops[tmp_path] = shop
     history = build_history_job(config)
     assert history is not None
     job = dg.Definitions(

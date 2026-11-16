@@ -2,7 +2,6 @@
 
 from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
-from typing import cast
 
 import dagster as dg
 import pytest
@@ -20,6 +19,7 @@ from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.report_dagster import ShopifyReportResource
 from analytics_ingestion.shopify.report_source import ReportRun
 from analytics_ingestion.shopify.reports import ReportKind
+from tests.dagster_runs import tick
 
 BASE = """version: 1
 client: example
@@ -118,15 +118,7 @@ def test_schedule_defaults_overrides_and_seed(
     assert schedule.cron_schedule == (override or default)
     assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
     assert schedule.execution_timezone == "America/Los_Angeles"
-    with (
-        dg.instance_for_test() as instance,
-        dg.build_schedule_context(
-            instance=instance, scheduled_execution_time=TICK
-        ) as context,
-    ):
-        [request] = cast(
-            list[dg.RunRequest], schedule.evaluate_tick(context).run_requests
-        )  # pyright: ignore[reportAny]
+    [request] = tick(schedule, TICK).requests
     assert request.run_config == {
         "ops": {
             f"raw__shopify__shopify_{kind}_raw": {

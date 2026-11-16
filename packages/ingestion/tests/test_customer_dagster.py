@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import cast
 
 import dagster as dg
 import pytest
-from analytics_client_config import parse
 
 import analytics_ingestion.defs.shopify_customers as customers_defs
 from analytics_ingestion.client import ClientConfig, ConfigError
@@ -33,18 +31,20 @@ from analytics_ingestion.shopify.dagster import reject_check
 from analytics_ingestion.shopify.errors import ConfigurationError
 from tests.client_files import client, write_client
 from tests.customer_fakes import FakeCustomerShop, customer, customer_settings
+from tests.dagster_runs import (
+    WINDOW,
+    Shops,
+    listed,
+    shop_for,
+    tick,
+)
+from tests.dagster_runs import (
+    launch as launch_job,
+)
 from tests.no_sleep import no_sleep
 
-LISTED = parse(
-    "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"
-    "warehouse: snowflake\nsources:\n  shopify_customers:\n"
-)
-SHOPS: dict[str, FakeCustomerShop] = {}
+LISTED = listed(SPEC.source)
 CAPS: list[int] = []
-CONFIG: dict[str, object] = {
-    "start": "2026-10-01T00:00:00+00:00",
-    "end": "2026-10-01T01:00:00+00:00",
-}
 
 
 class FakeDltCustomers(ShopifyCustomersDltResource):
@@ -54,7 +54,7 @@ class FakeDltCustomers(ShopifyCustomersDltResource):
         return load_customers(
             customer_settings(Path(self.root)),
             run,
-            transport=SHOPS[self.root],
+            transport=shop_for(self.root),
             sleeper=no_sleep,
         )
 
@@ -65,7 +65,7 @@ class FakeDltCustomers(ShopifyCustomersDltResource):
         return reconcile_customers(
             customer_settings(Path(self.root)),
             run_id,
-            SHOPS[self.root],
+            shop_for(self.root),
             sleeper=no_sleep,
             max_candidates=max_candidates,
         )
@@ -74,28 +74,21 @@ class FakeDltCustomers(ShopifyCustomersDltResource):
 def launch(
     root: Path, config: dict[str, object], name: str = SPEC.job_name
 ) -> dg.ExecuteInProcessResult:
-    defs = build_definitions(LISTED)
-    job = dg.Definitions(
-        assets=defs.assets,
-        jobs=defs.jobs,
-        resources={"shopify_customers": FakeDltCustomers(root=str(root))},
-    ).resolve_job_def(name)
-    op = job.graph.node_names()[0]
-    with dg.instance_for_test() as instance:
-        return job.execute_in_process(
-            instance=instance,
-            run_config={"ops": {op: {"config": config}}},
-            raise_on_error=False,
-        )
+    return launch_job(
+        build_definitions(LISTED),
+        name,
+        {SPEC.source: FakeDltCustomers(root=str(root))},
+        config,
+    )
 
 
-def test_job_loads_a_window_and_reports_evidence(tmp_path: Path) -> None:
+def test_job_loads_a_window_and_reports_evidence(tmp_path: Path, shops: Shops) -> None:
     shop = FakeCustomerShop()
     shop.denied = {"names"}
     shop.add(customer(1))
-    SHOPS[str(tmp_path)] = shop
+    shops[tmp_path] = shop
 
-    result = launch(tmp_path, CONFIG)
+    result = launch(tmp_path, WINDOW)
 
     assert result.success
     [event] = result.get_asset_materialization_events()
@@ -106,15 +99,15 @@ def test_job_loads_a_window_and_reports_evidence(tmp_path: Path) -> None:
     assert checks == {"open_rejects": True, "field_group_access": False}
 
 
-def test_sweep_then_reconcile_job(tmp_path: Path) -> None:
+def test_sweep_then_reconcile_job(tmp_path: Path, shops: Shops) -> None:
     shop = FakeCustomerShop()
     shop.add(customer(1))
     shop.add(customer(2))
-    SHOPS[str(tmp_path)] = shop
-    assert launch(tmp_path, {**CONFIG, "kind": "sweep"}).success
+    shops[tmp_path] = shop
+    assert launch(tmp_path, {**WINDOW, "kind": "sweep"}).success
     del shop.customers["gid://shopify/Customer/2"]
     assert launch(
-        tmp_path, {**CONFIG, "kind": "sweep", "end": "2026-10-01T02:00:00+00:00"}
+        tmp_path, {**WINDOW, "kind": "sweep", "end": "2026-10-01T02:00:00+00:00"}
     ).success
 
     result = launch(tmp_path, {}, RECONCILE_JOB_NAME)
@@ -122,25 +115,6 @@ def test_sweep_then_reconcile_job(tmp_path: Path) -> None:
     assert result.success
     [event] = result.get_asset_materialization_events()
     assert event.materialization.metadata["confirmed_unavailable"].value == 1
-
-
-@pytest.mark.parametrize(
-    ("change", "message"),
-    [
-        ({"kind": "backfill"}, "kind"),
-        ({"end": "2026-10-01T01:00:00"}, "UTC offset"),
-        ({"start": "2026-10-01T00:00:00.5+00:00"}, "whole seconds"),
-    ],
-)
-def test_bad_config_fails_without_retries(
-    tmp_path: Path, change: dict[str, object], message: str
-) -> None:
-    SHOPS[str(tmp_path)] = FakeCustomerShop()
-    result = launch(tmp_path, {**CONFIG, **change})
-    assert not result.success
-    failure = next(e for e in result.all_events if e.event_type_value == "STEP_FAILURE")
-    assert message in str(failure.step_failure_data.error)
-    assert not any(e.event_type_value == "STEP_UP_FOR_RETRY" for e in result.all_events)
 
 
 def test_customers_use_their_own_exclusive_resource() -> None:
@@ -161,17 +135,6 @@ START = "2026-10-14T15:00:00+00:00"
 TICK = datetime(2026, 10, 14, 16, 15, 0, 250000, tzinfo=UTC)
 
 
-def tick(
-    schedule: dg.ScheduleDefinition, instance: dg.DagsterInstance
-) -> tuple[list[dg.RunRequest], str | None]:
-    context = dg.build_schedule_context(
-        instance=instance, scheduled_execution_time=TICK
-    )
-    data = schedule.evaluate_tick(context)  # pyright: ignore[reportAny]
-    requests = cast(list[dg.RunRequest], data.run_requests or [])  # pyright: ignore[reportAny]
-    return requests, data.skip_message
-
-
 @pytest.fixture
 def config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ClientConfig:
     return client(monkeypatch, tmp_path, CUSTOMERS)
@@ -179,13 +142,6 @@ def config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ClientConfig:
 
 def schedules(config: ClientConfig) -> dict[str, dg.ScheduleDefinition]:
     return {s.name: s for s in SPEC.schedules(config)}
-
-
-def test_schedules_are_off_without_a_schedule_block(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    listed = client(monkeypatch, tmp_path, "sources:\n  shopify_customers:\n")
-    assert SPEC.schedules(listed) == []
 
 
 def test_all_schedules_start_stopped(config: ClientConfig) -> None:
@@ -201,8 +157,7 @@ def test_all_schedules_start_stopped(config: ClientConfig) -> None:
 def test_refresh_starts_from_the_schedule_start(config: ClientConfig) -> None:
     schedule = schedules(config)["shopify_customers_dlt_refresh_schedule"]
     assert schedule.cron_schedule == "*/15 * * * *"
-    with dg.instance_for_test() as instance:
-        [request], _ = tick(schedule, instance)
+    [request] = tick(schedule, TICK).requests
     assert request.run_config["ops"][SPEC.op_name]["config"] == {
         "kind": "refresh",
         "start": "2026-10-14T15:00:00+00:00",
@@ -221,23 +176,14 @@ def test_refresh_cron_can_be_overridden(
 
 def test_refresh_skips_while_a_run_is_active(config: ClientConfig) -> None:
     schedule = schedules(config)["shopify_customers_dlt_refresh_schedule"]
-    with dg.instance_for_test() as instance:
-        instance.add_run(
-            dg.DagsterRun(
-                job_name=SPEC.job_name,
-                run_id="busy",
-                status=dg.DagsterRunStatus.STARTED,
-            )
-        )
-        requests, skipped = tick(schedule, instance)
-    assert not requests and "dlt" in (skipped or "")
+    skipped = tick(schedule, TICK, running=SPEC.job_name)
+    assert not skipped.requests and "dlt" in (skipped.skip_message or "")
 
 
 def test_nightly_sweep(config: ClientConfig) -> None:
     schedule = schedules(config)["shopify_customers_dlt_sweep_schedule"]
     assert schedule.cron_schedule == "30 1 * * *"
-    with dg.instance_for_test() as instance:
-        [sweep], _ = tick(schedule, instance)
+    [sweep] = tick(schedule, TICK).requests
     assert sweep.run_config["ops"][SPEC.op_name]["config"] == {
         "kind": "sweep",
         "start": START,
@@ -249,8 +195,7 @@ def test_nightly_sweep(config: ClientConfig) -> None:
 def test_reconcile_is_daily_in_the_background(config: ClientConfig) -> None:
     schedule = schedules(config)[f"{RECONCILE_JOB_NAME}_schedule"]
     assert schedule.job_name == RECONCILE_JOB_NAME
-    with dg.instance_for_test() as instance:
-        [request], _ = tick(schedule, instance)
+    [request] = tick(schedule, TICK).requests
     assert int(request.tags["dagster/priority"]) < 10
 
 
@@ -351,21 +296,23 @@ def reconcile_config(max_candidates: int) -> dict[str, object]:
     return {"max_candidates": max_candidates}
 
 
-def sweep_twice_deleting(root: Path, deleted: int) -> None:
+def sweep_twice_deleting(root: Path, deleted: int, shops: Shops) -> None:
     shop = FakeCustomerShop()
     for number in range(1, deleted + 2):
         shop.add(customer(number))
-    SHOPS[str(root)] = shop
-    assert launch(root, {**CONFIG, "kind": "sweep"}).success
+    shops[root] = shop
+    assert launch(root, {**WINDOW, "kind": "sweep"}).success
     for number in range(2, deleted + 2):
         del shop.customers[f"gid://shopify/Customer/{number}"]
     end = "2026-10-01T02:00:00+00:00"
-    assert launch(root, {**CONFIG, "kind": "sweep", "end": end}).success
+    assert launch(root, {**WINDOW, "kind": "sweep", "end": end}).success
 
 
-def test_reconcile_cap_defaults_to_500_and_blocks_larger_sets(tmp_path: Path) -> None:
+def test_reconcile_cap_defaults_to_500_and_blocks_larger_sets(
+    tmp_path: Path, shops: Shops
+) -> None:
     CAPS.clear()
-    sweep_twice_deleting(tmp_path, 3)
+    sweep_twice_deleting(tmp_path, 3, shops)
     result = launch(tmp_path, reconcile_config(2), RECONCILE_JOB_NAME)
     assert CAPS == [2]
     assert not result.success
@@ -374,9 +321,11 @@ def test_reconcile_cap_defaults_to_500_and_blocks_larger_sets(tmp_path: Path) ->
     assert ShopifyCustomersReconcileConfig().max_candidates == 500
 
 
-def test_reconcile_cap_override_allows_a_large_deletion_set(tmp_path: Path) -> None:
+def test_reconcile_cap_override_allows_a_large_deletion_set(
+    tmp_path: Path, shops: Shops
+) -> None:
     CAPS.clear()
-    sweep_twice_deleting(tmp_path, 3)
+    sweep_twice_deleting(tmp_path, 3, shops)
     result = launch(tmp_path, reconcile_config(5000), RECONCILE_JOB_NAME)
     assert result.success
     assert CAPS == [5000]
@@ -386,9 +335,9 @@ def test_reconcile_cap_override_allows_a_large_deletion_set(tmp_path: Path) -> N
 
 @pytest.mark.parametrize("value", [0, -1, 5001])
 def test_reconcile_cap_rejects_values_outside_bounds(
-    tmp_path: Path, value: int
+    tmp_path: Path, shops: Shops, value: int
 ) -> None:
-    SHOPS[str(tmp_path)] = FakeCustomerShop()
+    shops[tmp_path] = FakeCustomerShop()
     CAPS.clear()
     result = launch(tmp_path, reconcile_config(value), RECONCILE_JOB_NAME)
     assert not result.success

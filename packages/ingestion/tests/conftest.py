@@ -2,14 +2,17 @@
 
 import gc
 import os
-from collections.abc import Callable
-from typing import Protocol
+from collections.abc import Callable, Iterator
+from typing import TYPE_CHECKING, Protocol
 from urllib.parse import urlsplit
 
 import pytest
 import requests
 from requests.adapters import HTTPAdapter
 from requests.hooks import dispatch_hook
+
+if TYPE_CHECKING:
+    from tests.dagster_runs import Shops
 
 # dlt reads this when it resolves its runtime configuration, so set it before any
 # test module builds a pipeline. Fakes then see only source traffic.
@@ -74,3 +77,14 @@ def throttled_adapter(monkeypatch: pytest.MonkeyPatch) -> ThrottledAdapter:
         return timeouts
 
     return install
+
+
+@pytest.fixture
+def shops() -> Iterator["Shops"]:
+    """The fake shops of this test's Dagster runs, empty again afterwards."""
+    # Imported here: dlt must read its telemetry setting before it is imported.
+    from tests.dagster_runs import Shops
+
+    found = Shops()
+    yield found
+    found.clear()

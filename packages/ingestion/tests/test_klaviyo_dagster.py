@@ -8,6 +8,7 @@ import pytest
 
 from analytics_ingestion.defs.klaviyo import JOB_NAME, build_definitions
 from tests.client_files import client, listing
+from tests.dagster_runs import tick
 from tests.klaviyo_fakes import FakeKlaviyo, environment, metric, rows
 
 SCHEDULED = """\
@@ -80,13 +81,7 @@ def test_one_stopped_daily_sweep_schedule(
         "America/Denver",
         dg.DefaultScheduleStatus.STOPPED,
     )
-    with (
-        dg.instance_for_test() as instance,
-        dg.build_schedule_context(
-            instance=instance, scheduled_execution_time=TICK
-        ) as context,
-    ):
-        [request] = schedule.evaluate_tick(context).run_requests or []
+    [request] = tick(schedule, TICK).requests
     assert request.tags["dagster/priority"] == "10"
 
     overridden = SCHEDULED + '      refresh: "30 5 * * *"\n'
