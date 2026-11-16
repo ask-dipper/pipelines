@@ -29,7 +29,10 @@ local, CI, and deployment operations; `scripts/platform help` lists commands.
   links and instruction symlinks. `test_ci_docs.py` covers it.
 - `check-python.sh` is the per-package Python gate run inside check images.
   `check-scripts.sh` and `validate-scripts.sh` lint and test the shared scripts.
-  `check-versions.sh` checks version pins.
+  `check-versions.sh` checks version pins. `check-scripts.sh` also runs the
+  duplicate-code check over each package's source.
+- `check_suppressions.py` fails a suppression comment that names no rule or gives
+  no reason; `platform ci check` runs it and `test_check_suppressions.py` covers it.
 - `run_context.py` renders Dagster run-container context from resolved Compose
   configuration. `test_run_context.py` covers it.
 - `container-entrypoint.sh` is the container entrypoint. `worktree-setup.sh`

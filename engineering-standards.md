@@ -66,10 +66,11 @@ are enforced in review.
 ## Strict typing
 
 - *(checked: `scripts/check-python.sh`)* basedpyright runs in strict mode with
-  `Any` reporting, per package, over source and tests.
+  `Any` reporting, per package, over source and tests. It also reports
+  unnecessary ignore comments and unreachable code.
 - Untyped third-party code is confined to small adapters with typed outputs.
-- A suppression names its diagnostic and gives a reason. No blanket ignores or
-  error baselines.
+- *(checked: `scripts/check_suppressions.py`)* A suppression names its
+  diagnostic and gives a reason. No blanket ignores or error baselines.
 
 ## Tooling
 
@@ -85,7 +86,14 @@ are enforced in review.
 - Tool versions are pinned and configured in the repository.
   Local commands run the same gates in containers.
 - Release startup never resolves or installs dependencies.
-- A lint exception is local, names its rule, and says why.
+- A lint exception is local, names its rule, and says why (checked as above).
+- *(checked: `scripts/check-python.sh`)* One shared `ruff.toml` selects the lint
+  rules for every package. It caps function complexity at 15 and bans unused
+  arguments and `print` in library code. Command-line entry points that print
+  on purpose are listed in its `per-file-ignores`. pytest rejects unknown
+  markers, unknown configuration keys and passing `xfail` tests.
+- *(checked: `scripts/check-scripts.sh`)* Pylint's duplicate-code check fails on
+  12 or more similar lines between two files in a package's source.
 
 ## Tests
 
