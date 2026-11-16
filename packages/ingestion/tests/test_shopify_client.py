@@ -146,17 +146,20 @@ def test_configuration_fails_before_any_read_or_write(tmp_path: Path) -> None:
         "ANALYTICS_INGESTION_STATE_ROOT": str(tmp_path),
     }
     with pytest.raises(ConfigurationError, match="ANALYTICS_ENVIRONMENT"):
-        settings_from_env(base)
+        settings_from_env(base, "shopify_orders")
     with pytest.raises(ConfigurationError, match="myshopify"):
-        settings_from_env({**base, "ANALYTICS_ENVIRONMENT": "local"})
+        settings_from_env({**base, "ANALYTICS_ENVIRONMENT": "local"}, "shopify_orders")
     credentials.write_text(
         json.dumps({"shop_domain": "example.myshopify.com", "access_token": "x" * 32})
     )
     with pytest.raises(ConfigurationError, match="SNOWFLAKE_"):
         settings_from_env(
-            {**base, **serving(tmp_path), "ANALYTICS_ENVIRONMENT": "development"}
+            {**base, **serving(tmp_path), "ANALYTICS_ENVIRONMENT": "development"},
+            "shopify_orders",
         )
-    local = settings_from_env({**base, "ANALYTICS_ENVIRONMENT": "local"})
+    local = settings_from_env(
+        {**base, "ANALYTICS_ENVIRONMENT": "local"}, "shopify_orders"
+    )
     assert local.target.root == tmp_path / "shopify_orders" / "local"
 
 

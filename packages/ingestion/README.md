@@ -151,7 +151,8 @@ defines the tables and columns.
 | `source` | The orders reader: paged reads of count-balanced pieces in parallel, follow-up completion and rejects |
 | `pipeline` | Column hints, write settings and the dlt pipeline shared with the customer source |
 | `load_cycle` | What both sources share: the Shopify connection, run report and dlt resources, and the run steps (reject re-reads, the window load, evidence and reject closure) written through `kit.writes` |
-| `dagster` | Run bounds, the `open_rejects` check and the three schedules both sources share |
+| `dagster` | `build_load_definitions`: each load source's asset, manual job, resource, exclusive-resource tag and schedules, built from its `LoadSpec`; the `open_rejects` check |
+| `settings` | Credential, target and dataset selection for every Shopify source: `<SOURCE>_DATASET`, default `<SOURCE>_RAW` |
 | `reconcile` | Monthly count comparison and confirmed-deletion marks |
 | `extract` | Shop identity, order counts and cursor paging shared by the two above |
 | `defs/shopify_orders.py` | Dagster assets, three jobs and three schedules (all stopped by default) |
@@ -250,8 +251,11 @@ ops:
       kind: lookback         # refresh | lookback
       start: "2026-08-18T16:19:00+00:00"
       end: "2026-08-18T16:29:00+00:00"
-      workers: 4             # concurrent readers
+      workers: 4             # concurrent readers (default 4)
 ```
+
+`kind` is required; other Shopify load jobs default it. Only orders take
+`workers`.
 
 The `raw/shopify/shopify_orders_raw` materialization reports orders, rejects,
 re-reads, open rejects, pages, requests, throttled requests, requested and
@@ -371,7 +375,6 @@ thresholds.
 | `customer_parse` | Source customer to root row and child lists; nulls for unselected groups |
 | `customer_source` | The customer reader: probes, paged reads, child completion, rejects; evidence rows |
 | `customer_reconcile` | Deletion confirmation after a full sweep, personal-data purge |
-| `customer_settings` | Customer dataset and credential selection |
 | `defs/shopify_customers.py` | Asset, reconcile asset, two jobs, three schedules (stopped by default) |
 
 ### Customer configuration
@@ -589,7 +592,6 @@ needs the `read_products` and `read_publications` scopes.
 | `product_queries` | Pinned 2026-10 selections, page sizes and the query version |
 | `product_parse` | Source product, collection and publication to rows |
 | `product_source` | The catalog reader: paged reads, child completion, rejects; evidence rows |
-| `product_settings` | Product dataset and credential selection |
 | `defs/shopify_products.py` | Asset, one job, two schedules (stopped by default) |
 
 | Setting | Meaning |
@@ -701,7 +703,6 @@ entity. Levels are read location by location. The credential needs the
 | `inventory_queries` | Pinned 2026-10 selections, page sizes and the query version |
 | `inventory_parse` | Source location, item, level, transfer and shipment to rows |
 | `inventory_source` | The sweep reader: paged reads, child completion, rejects; evidence rows |
-| `inventory_settings` | Inventory dataset and credential selection |
 | `defs/shopify_inventory.py` | Asset, one job, one sweep schedule (stopped by default) |
 
 | Setting | Meaning |
@@ -715,7 +716,7 @@ Local runs load `<state root>/shopify_inventory/local/shopify_inventory.duckdb`.
 The job `shopify_inventory_dlt_load` carries
 `analytics/exclusive-resource=shopify-inventory`. Launch it by hand with
 `ops.raw__shopify__shopify_inventory_raw.config` set to `start` and `end`
-(`kind` is always `sweep`). No dbt model reads the dataset yet.
+(`kind` is always `sweep`; a sweep checks `start` and reads everything). No dbt model reads the dataset yet.
 
 A record loads as a version only when its content hash differs from the last
 read, as for products. Shopify gives inventory levels no reliable change
@@ -777,8 +778,8 @@ the order history setting's timestamp.
 
 | Source | Default refresh | Default raw schema |
 | --- | --- | --- |
-| `shopify_sessions` | `20 * * * *` (hourly) | `shopify_sessions_raw` |
-| `shopify_landing_pages` | `30 2 * * *` (nightly) | `shopify_landing_pages_raw` |
+| `shopify_sessions` | `20 * * * *` (hourly) | `SHOPIFY_SESSIONS_RAW` |
+| `shopify_landing_pages` | `30 2 * * *` (nightly) | `SHOPIFY_LANDING_PAGES_RAW` |
 
 Schedules start stopped and tick in `reporting_time_zone`. Extraction days use
 the shop's `ianaTimezone` returned by Shopify, even when it differs from that
@@ -813,6 +814,7 @@ ops:
 For landing pages, replace `sessions` with `landing_pages` in both names. Supply
 exactly one of `day` or `start`; `start` runs the bounded refresh/catch-up flow.
 `end` defaults to execution time, or accepts an explicit offset-aware cutoff.
+`kind` may be omitted; scheduled refreshes set it to `refresh`, its only value.
 Future shop-local days fail before report extraction.
 
 With `history_start`, `shopify_sessions_history` and
@@ -871,7 +873,6 @@ discounts. The credential needs the `read_discounts` scope.
 | `discount_queries` | Pinned 2026-10 selections, page sizes and the query version |
 | `discount_parse` | Source discount and redeem code to rows |
 | `discount_source` | The reader: windowed reads, item completion, appended codes, rejects; evidence rows |
-| `discount_settings` | Discount dataset and credential selection |
 | `defs/shopify_discounts.py` | Asset, one job, one daily refresh schedule (stopped by default) |
 
 | Setting | Meaning |
