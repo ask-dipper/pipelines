@@ -70,7 +70,9 @@ from analytics_ingestion.shopify.pipeline import (
     SCHEMA_CONTRACT,
     Column,
     Row,
+    append_resource,
     column_hints,
+    ensure_child_tables,
     source_failures,
 )
 from analytics_ingestion.shopify.queries import API_VERSION, WindowField
@@ -171,11 +173,22 @@ class RejectLedger:
 
 
 @dataclass(frozen=True)
+class EntityEvidence:
+    """Where a source writes one evidence row per entity per run, and the
+    ``entity`` its rows name (``columns.evidence_columns``)."""
+
+    table: str
+    entity: str
+    columns: Sequence[Column]
+
+
+@dataclass(frozen=True)
 class RawTables:
     """A source's raw tables. The record table is ``rejects.records``, merged on
     (shop_id, ``rejects.key``), and on ``updated_at`` too when the source
     keeps versions (``rejects.seen``, declared by ``seen_columns``);
-    ``null_columns`` are declared metadata columns the source never fills."""
+    ``null_columns`` are declared metadata columns the source never fills.
+    With ``evidence`` the cycle writes the entity's evidence row itself."""
 
     rejects: RejectLedger
     columns: Sequence[Column]
@@ -185,6 +198,7 @@ class RawTables:
     extraction_revision: int
     null_columns: Sequence[str] = ()
     seen_columns: Sequence[Column] = ()
+    evidence: EntityEvidence | None = None
 
 
 @dataclass
@@ -304,11 +318,15 @@ def run_load_cycle(
     report: CycleReport,
     *,
     reader: Callable[[], Reader],
-    evidence: Callable[[], Sequence[DltResource]],
+    evidence: Callable[[], Sequence[DltResource]] = list,
+    evidence_start: datetime | None = None,
 ) -> None:
     """Run the four steps, filling ``report``. ``reader`` makes a fresh reader
-    for each read; ``evidence`` builds the rows that prove coverage. Source
-    failures surface as ShopifyIngestionError."""
+    for each read. Evidence that proves coverage is the entity row of
+    ``tables.evidence`` (``evidence_row``), if declared, and what ``evidence``
+    builds; ``evidence_start`` replaces the row's ``window_start`` when the
+    source chose what to read itself. Source failures surface as
+    ShopifyIngestionError."""
     report.stats = connection.stats
     ledger, shop_id = tables.rejects, connection.shop_id
     with ExitStack() as destination:
@@ -348,10 +366,54 @@ def run_load_cycle(
             report.load_ids += writes.run(window).loads_ids
         _count_open_rejects(pipeline, shop_id, ledger, report)
         if report.observed_started_at is not None:
-            _ = writes.run(list(evidence()))
+            ensure_child_tables(pipeline, ledger.records, tables.nested)
+            rows = list(evidence())
+            if tables.evidence is not None:
+                row = evidence_row(run, shop_id, tables, report, evidence_start)
+                declared = tables.evidence
+                rows.insert(0, append_resource(declared.table, [row], declared.columns))
+            _ = writes.run(rows)
             if ledger.sweeps is not None:
                 # The evidence just loaded may close rejects.
                 _count_open_rejects(pipeline, shop_id, ledger, report)
+
+
+def evidence_row(
+    run: Run,
+    shop_id: str,
+    tables: RawTables,
+    report: CycleReport,
+    start: datetime | None = None,
+) -> Row:
+    """The entity row of ``tables.evidence``, loaded only after the records
+    load, so it proves coverage. ``start`` replaces the read's start."""
+    if tables.evidence is None:
+        raise ValueError(f"{tables.rejects.records} declares no entity evidence")
+    sweep = run.kind == "sweep"
+    # A sweep reads every record, so its own rejects say what it missed. A
+    # window's suppressed duplicate rejects still leave unresolved records.
+    rejects = report.rejects if sweep else max(report.rejects, report.open_rejects)
+    return {
+        "shop_id": shop_id,
+        "batch_id": run.run_id,
+        "entity": tables.evidence.entity,
+        "kind": run.kind,
+        "window_start": start or report.window_start,
+        "window_end": report.window_end,
+        "completeness": "partial" if report.moved or rejects else "complete",
+        "is_full_sweep": sweep,
+        "observed_started_at": report.observed_started_at,
+        "observed_finished_at": report.observed_finished_at,
+        "completed_at": datetime.now(UTC),
+        "records_observed": report.records,
+        "versions_loaded": report.versions,
+        "rejects": rejects,
+        "pages": report.pages,
+        "load_ids": ",".join(report.load_ids),
+        "api_version": API_VERSION,
+        "query_version": tables.query_version,
+        "extraction_revision": tables.extraction_revision,
+    }
 
 
 def _count_open_rejects(

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from analytics_ingestion.shopify import discount_source
+from analytics_ingestion.shopify import load_cycle
 from analytics_ingestion.shopify.discount_source import (
     DiscountsRun,
     RunReport,
@@ -358,16 +358,16 @@ def test_codes_are_read_after_a_crash_before_discount_evidence(
     shop.add(basic_code(2, updated=ended, active=False, codes=[code(2), code(3)]))
     shop.add(basic_code(4, updated="2026-10-01T01:30:00Z"))
     later = at("2026-10-01T02:00:00Z")
-    real = discount_source._evidence  # pyright: ignore[reportPrivateUsage]
+    real = load_cycle.evidence_row
 
-    def crash(run: DiscountsRun, shop_id: str, entity: str, report: object) -> Row:
+    def crash(*_: object) -> Row:
         raise RuntimeError("killed after the discounts loaded")
 
     with monkeypatch.context() as patch:
-        patch.setattr(discount_source, "_evidence", crash)
+        patch.setattr(load_cycle, "evidence_row", crash)
         with pytest.raises(RuntimeError):
             _ = run(tmp_path, shop, kind="refresh", run_id="run-2", end=later)
-    assert discount_source._evidence is real  # pyright: ignore[reportPrivateUsage]
+    assert load_cycle.evidence_row is real
     _ = run(tmp_path, shop, kind="refresh", run_id="run-3", end=later)
 
     assert count(tmp_path, "discounts") == 3

@@ -30,7 +30,6 @@ from queue import Empty, SimpleQueue
 from threading import Event
 from typing import ClassVar, Literal
 
-import dlt
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
@@ -83,10 +82,8 @@ from analytics_ingestion.shopify.model import (
     parse_order,
 )
 from analytics_ingestion.shopify.pipeline import (
-    SCHEMA_CONTRACT,
     Row,
-    column_hints,
-    ensure_child_tables,
+    append_resource,
     pipeline,
 )
 from analytics_ingestion.shopify.queries import (
@@ -581,7 +578,6 @@ def load_orders(
     pipeline = build_pipeline(settings)
 
     def evidence() -> list[DltResource]:
-        ensure_child_tables(pipeline, settings, ROOT_TABLE, NESTED_TABLES)
         return [evidence_resource(run, connection.shop_id, report)]
 
     run_load_cycle(
@@ -620,10 +616,4 @@ def evidence_resource(run: OrdersRun, shop_id: str, report: RunReport) -> DltRes
         "query_version": PAGED_QUERY_VERSION,
         "extraction_revision": EXTRACTION_REVISION,
     }
-    return dlt.resource(
-        [row],
-        name=BATCH_EVIDENCE_TABLE,
-        write_disposition="append",
-        columns=column_hints(BATCH_EVIDENCE_COLUMNS),
-        schema_contract=SCHEMA_CONTRACT,
-    )
+    return append_resource(BATCH_EVIDENCE_TABLE, [row], BATCH_EVIDENCE_COLUMNS)

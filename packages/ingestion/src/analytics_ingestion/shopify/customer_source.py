@@ -33,7 +33,6 @@ from datetime import UTC, datetime
 from itertools import batched
 from typing import ClassVar, Literal
 
-import dlt
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
@@ -100,11 +99,8 @@ from analytics_ingestion.shopify.load_cycle import (
     run_load_cycle,
 )
 from analytics_ingestion.shopify.pipeline import (
-    SCHEMA_CONTRACT,
-    Column,
     Row,
-    column_hints,
-    ensure_child_tables,
+    append_resource,
     pipeline,
 )
 from analytics_ingestion.shopify.queries import API_VERSION
@@ -388,7 +384,6 @@ def load_customers(
     pipeline = build_pipeline(settings)
 
     def evidence() -> list[DltResource]:
-        ensure_child_tables(pipeline, settings, ROOT_TABLE, NESTED_TABLES)
         return [
             evidence_resource(run, shop_id, report),
             access_resource(run, shop_id, report),
@@ -413,16 +408,6 @@ def load_customers(
         evidence=evidence,
     )
     return report
-
-
-def _append(name: str, rows: list[Row], columns: Sequence[Column]) -> DltResource:
-    return dlt.resource(
-        rows,
-        name=name,
-        write_disposition="append",
-        columns=column_hints(columns),
-        schema_contract=SCHEMA_CONTRACT,
-    )
 
 
 def evidence_resource(
@@ -451,7 +436,7 @@ def evidence_resource(
         "query_version": CUSTOMER_QUERY_VERSION,
         "extraction_revision": EXTRACTION_REVISION,
     }
-    return _append(EVIDENCE_TABLE, [row], EVIDENCE_COLUMNS)
+    return append_resource(EVIDENCE_TABLE, [row], EVIDENCE_COLUMNS)
 
 
 def access_resource(run: CustomersRun, shop_id: str, report: RunReport) -> DltResource:
@@ -466,7 +451,7 @@ def access_resource(run: CustomersRun, shop_id: str, report: RunReport) -> DltRe
         }
         for group in ALL_RECORDED_GROUPS
     ]
-    return _append(ACCESS_TABLE, rows, ACCESS_COLUMNS)
+    return append_resource(ACCESS_TABLE, rows, ACCESS_COLUMNS)
 
 
 def inventory_resource(
@@ -486,13 +471,4 @@ def inventory_resource(
             report.inventory.items()
         )
     ]
-    resource = _append(INVENTORY_TABLE, rows, INVENTORY_COLUMNS)
-    if not rows:
-        resource = dlt.resource(
-            [dlt.mark.materialize_table_schema()],
-            name=INVENTORY_TABLE,
-            write_disposition="append",
-            columns=column_hints(INVENTORY_COLUMNS),
-            schema_contract=SCHEMA_CONTRACT,
-        )
-    return resource
+    return append_resource(INVENTORY_TABLE, rows, INVENTORY_COLUMNS)

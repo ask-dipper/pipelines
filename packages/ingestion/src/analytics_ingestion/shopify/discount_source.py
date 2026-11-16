@@ -37,9 +37,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import batched
 from typing import ClassVar, Literal
 
-import dlt
 from dlt.common.destination.exceptions import DestinationUndefinedEntity
-from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.shopify.client import (
@@ -89,6 +87,7 @@ from analytics_ingestion.shopify.jsonvalue import (
 from analytics_ingestion.shopify.load_cycle import (
     EPOCH,
     CycleReport,
+    EntityEvidence,
     MetaValue,
     Page,
     RawTables,
@@ -103,13 +102,9 @@ from analytics_ingestion.shopify.load_cycle import (
 )
 from analytics_ingestion.shopify.pipeline import (
     LAG_SECONDS,
-    SCHEMA_CONTRACT,
     Row,
-    column_hints,
-    ensure_child_tables,
     pipeline,
 )
-from analytics_ingestion.shopify.queries import API_VERSION
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.windows import WindowRoots, follow
 
@@ -149,6 +144,7 @@ DISCOUNT_TABLES = RawTables(
     DISCOUNT_QUERY_VERSION,
     EXTRACTION_REVISION,
     seen_columns=DISCOUNT_SEEN_COLUMNS,
+    evidence=EntityEvidence(EVIDENCE_TABLE, DISCOUNT_ENTITY, EVIDENCE_COLUMNS),
 )
 CODE_TABLES = RawTables(
     RejectLedger(CODE_REJECTS_TABLE, CODES_TABLE, "code_id"),
@@ -157,6 +153,7 @@ CODE_TABLES = RawTables(
     CODE_REJECT_COLUMNS,
     DISCOUNT_QUERY_VERSION,
     EXTRACTION_REVISION,
+    evidence=EntityEvidence(EVIDENCE_TABLE, CODE_ENTITY, EVIDENCE_COLUMNS),
 )
 
 
@@ -531,18 +528,6 @@ def load_discounts(
     )
     destination = build_pipeline(settings)
 
-    def evidence(entity: str, report: CycleReport, start: datetime | None) -> Row:
-        row = _evidence(run, shop_id, entity, report)
-        return {**row, "window_start": start or EPOCH}
-
-    def discount_evidence() -> list[DltResource]:
-        ensure_child_tables(
-            destination, settings, DISCOUNTS_TABLE, DISCOUNT_NESTED_TABLES
-        )
-        report = result.discounts
-        row = evidence(DISCOUNT_ENTITY, report, report.window_start)
-        return [_append([row])]
-
     run_load_cycle(
         destination,
         connection,
@@ -552,7 +537,6 @@ def load_discounts(
         DISCOUNT_TABLES,
         result.discounts,
         reader=lambda: DiscountReader(connection.client(), shop_id),
-        evidence=discount_evidence,
     )
 
     # Codes of the discounts this run read; a refresh adds those of every
@@ -571,47 +555,7 @@ def load_discounts(
         CODE_TABLES,
         result.codes,
         reader=lambda: CodeReader(connection.client(), shop_id, reads, stored),
-        evidence=lambda: [_append([evidence(CODE_ENTITY, result.codes, start)])],
+        evidence_start=start or EPOCH,
     )
     result.codes.window_start = start or EPOCH
     return result
-
-
-def _append(rows: list[Row]) -> DltResource:
-    return dlt.resource(
-        rows,
-        name=EVIDENCE_TABLE,
-        write_disposition="append",
-        columns=column_hints(EVIDENCE_COLUMNS),
-        schema_contract=SCHEMA_CONTRACT,
-    )
-
-
-def _evidence(run: DiscountsRun, shop_id: str, entity: str, report: CycleReport) -> Row:
-    """Loaded only after the records load, so a row proves coverage."""
-    # As in ``product_source._evidence``: a window's suppressed duplicate
-    # rejects still leave unresolved records.
-    rejects = report.rejects
-    if run.kind != "sweep":
-        rejects = max(rejects, report.open_rejects)
-    return {
-        "shop_id": shop_id,
-        "batch_id": run.run_id,
-        "entity": entity,
-        "kind": run.kind,
-        "window_start": report.window_start,
-        "window_end": report.window_end,
-        "completeness": "partial" if report.moved or rejects else "complete",
-        "is_full_sweep": run.kind == "sweep",
-        "observed_started_at": report.observed_started_at,
-        "observed_finished_at": report.observed_finished_at,
-        "completed_at": datetime.now(UTC),
-        "records_observed": report.records,
-        "versions_loaded": report.versions,
-        "rejects": rejects,
-        "pages": report.pages,
-        "load_ids": ",".join(report.load_ids),
-        "api_version": API_VERSION,
-        "query_version": DISCOUNT_QUERY_VERSION,
-        "extraction_revision": EXTRACTION_REVISION,
-    }

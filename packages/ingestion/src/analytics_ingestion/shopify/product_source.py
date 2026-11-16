@@ -34,7 +34,6 @@ from datetime import UTC, datetime, timedelta
 from itertools import batched
 from typing import ClassVar, Literal
 
-import dlt
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
@@ -55,6 +54,7 @@ from analytics_ingestion.shopify.jsonvalue import (
 from analytics_ingestion.shopify.load_cycle import (
     Connection,
     CycleReport,
+    EntityEvidence,
     MetaValue,
     Page,
     RawTables,
@@ -68,11 +68,9 @@ from analytics_ingestion.shopify.load_cycle import (
     run_load_cycle,
 )
 from analytics_ingestion.shopify.pipeline import (
-    SCHEMA_CONTRACT,
     Column,
     Row,
-    column_hints,
-    ensure_child_tables,
+    append_resource,
     pipeline,
 )
 from analytics_ingestion.shopify.product_model import (
@@ -110,7 +108,6 @@ from analytics_ingestion.shopify.product_queries import (
     PUBLICATIONS,
     Entity,
 )
-from analytics_ingestion.shopify.queries import API_VERSION
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.windows import (
     MAX_WINDOW_NODES,
@@ -164,6 +161,7 @@ def _tables(
         PRODUCT_QUERY_VERSION,
         EXTRACTION_REVISION,
         seen_columns=seen_columns,
+        evidence=EntityEvidence(EVIDENCE_TABLE, entity.connection, EVIDENCE_COLUMNS),
     )
 
 
@@ -401,13 +399,6 @@ def load_products(
         report: CycleReport,
         extra: Callable[[], list[DltResource]],
     ) -> None:
-        def evidence() -> list[DltResource]:
-            ensure_child_tables(
-                destination, settings, tables.rejects.records, tables.nested
-            )
-            row = _evidence(run, connection.shop_id, entity.connection, report)
-            return [_append(EVIDENCE_TABLE, [row], EVIDENCE_COLUMNS), *extra()]
-
         run_load_cycle(
             destination,
             connection,
@@ -417,7 +408,7 @@ def load_products(
             reader=lambda: CatalogReader(
                 connection.client(), connection.shop_id, entity, parse
             ),
-            evidence=evidence,
+            evidence=extra,
         )
 
     def publications() -> list[DltResource]:
@@ -426,8 +417,8 @@ def load_products(
         rows, channels = read_publications(connection, run.run_id)
         result.publications = len(rows)
         return [
-            _append(PUBLICATIONS_TABLE, rows, PUBLICATION_COLUMNS),
-            _append(CHANNELS_TABLE, channels, CHANNEL_COLUMNS),
+            append_resource(PUBLICATIONS_TABLE, rows, PUBLICATION_COLUMNS),
+            append_resource(CHANNELS_TABLE, channels, CHANNEL_COLUMNS),
         ]
 
     load(PRODUCTS, PRODUCT_TABLES, parse_product, result.products, publications)
@@ -460,43 +451,3 @@ def read_publications(
         cursor = next_cursor(page, cursors, "publications")
         if cursor is None:
             return rows, channels
-
-
-def _append(name: str, rows: list[Row], columns: Sequence[Column]) -> DltResource:
-    return dlt.resource(
-        rows or [dlt.mark.materialize_table_schema()],
-        name=name,
-        write_disposition="append",
-        columns=column_hints(columns),
-        schema_contract=SCHEMA_CONTRACT,
-    )
-
-
-def _evidence(run: ProductsRun, shop_id: str, entity: str, report: CycleReport) -> Row:
-    """Loaded only after the records load, so a row proves coverage."""
-    # A sweep reads every record, so its own rejects say what it missed. A
-    # window's suppressed duplicate rejects still leave unresolved records.
-    rejects = report.rejects
-    if run.kind != "sweep":
-        rejects = max(rejects, report.open_rejects)
-    return {
-        "shop_id": shop_id,
-        "batch_id": run.run_id,
-        "entity": entity,
-        "kind": run.kind,
-        "window_start": report.window_start,
-        "window_end": report.window_end,
-        "completeness": "partial" if report.moved or rejects else "complete",
-        "is_full_sweep": run.kind == "sweep",
-        "observed_started_at": report.observed_started_at,
-        "observed_finished_at": report.observed_finished_at,
-        "completed_at": datetime.now(UTC),
-        "records_observed": report.records,
-        "versions_loaded": report.versions,
-        "rejects": rejects,
-        "pages": report.pages,
-        "load_ids": ",".join(report.load_ids),
-        "api_version": API_VERSION,
-        "query_version": PRODUCT_QUERY_VERSION,
-        "extraction_revision": EXTRACTION_REVISION,
-    }
