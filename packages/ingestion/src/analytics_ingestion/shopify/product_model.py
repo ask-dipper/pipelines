@@ -53,11 +53,13 @@ from analytics_ingestion.shopify.columns import (
     BATCH_ID,
     POSITION,
     SHOP_ID,
+    Tables,
     boolean,
     decimal,
     evidence_columns,
     integer,
     metafield_columns,
+    nested,
     reject_columns,
     seen_columns,
     text,
@@ -328,6 +330,20 @@ CHANNEL_COLUMNS = [
 PRODUCT_SEEN_COLUMNS = _seen(PRODUCT_ID, "product")
 COLLECTION_SEEN_COLUMNS = _seen(COLLECTION_ID, "collection")
 EVIDENCE_COLUMNS = evidence_columns("products or collections")
+
+TABLES: Tables = {
+    PRODUCTS_TABLE: PRODUCT_COLUMNS,
+    **nested(PRODUCTS_TABLE, PRODUCT_NESTED_TABLES),
+    COLLECTIONS_TABLE: COLLECTION_COLUMNS,
+    **nested(COLLECTIONS_TABLE, COLLECTION_NESTED_TABLES),
+    PRODUCT_REJECTS_TABLE: PRODUCT_REJECT_COLUMNS,
+    COLLECTION_REJECTS_TABLE: COLLECTION_REJECT_COLUMNS,
+    PUBLICATIONS_TABLE: PUBLICATION_COLUMNS,
+    CHANNELS_TABLE: CHANNEL_COLUMNS,
+    EVIDENCE_TABLE: EVIDENCE_COLUMNS,
+    PRODUCT_SEEN_TABLE: PRODUCT_SEEN_COLUMNS,
+    COLLECTION_SEEN_TABLE: COLLECTION_SEEN_COLUMNS,
+}
 
 DATASET_DESCRIPTION = (
     "Raw Shopify product catalog: the versions of each product and collection "

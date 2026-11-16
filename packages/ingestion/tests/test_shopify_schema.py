@@ -1,7 +1,9 @@
-"""The committed raw schema snapshot matches the declared Shopify order tables.
+"""Committed raw schema snapshots match the declared Shopify tables.
 
-A change to a raw table or column shows up as a snapshot diff for review.
-Regenerate after a deliberate change with:
+Each Shopify source has one snapshot, ``fixtures/raw_schema/<source>.json``:
+every table it writes, with each column's dlt type and nullability. A change
+to a raw table or column shows up as a snapshot diff for review. Regenerate
+after a deliberate change with:
 
     UPDATE_RAW_SCHEMA_SNAPSHOT=1 uv run pytest tests/test_shopify_schema.py
 """
@@ -10,45 +12,51 @@ from __future__ import annotations
 
 import json
 import os
+import pkgutil
 from pathlib import Path
 
-from analytics_ingestion.shopify.model import (
-    BATCH_EVIDENCE_COLUMNS,
-    BATCH_EVIDENCE_TABLE,
-    NESTED_TABLES,
-    ORDER_COLUMNS,
-    ROOT_TABLE,
-    SOURCE_STATUS_COLUMNS,
-    SOURCE_STATUS_TABLE,
-)
-from analytics_ingestion.shopify.pipeline import column_hints
+import pytest
 
-SNAPSHOT = Path(__file__).parent / "fixtures" / "shopify_raw_schema.json"
+import analytics_ingestion.shopify
+from analytics_ingestion.shopify.columns import Tables
+from analytics_ingestion.shopify.pipeline import column_hints
+from tests.shopify_models import CONTRACTS, Contract
+
+SNAPSHOTS = Path(__file__).parent / "fixtures" / "raw_schema"
 Schema = dict[str, dict[str, dict[str, object]]]
 
 
-def declared_schema() -> Schema:
-    tables = {
-        ROOT_TABLE: ORDER_COLUMNS,
-        SOURCE_STATUS_TABLE: SOURCE_STATUS_COLUMNS,
-        BATCH_EVIDENCE_TABLE: BATCH_EVIDENCE_COLUMNS,
-        **{
-            "__".join((ROOT_TABLE, *path)): cols for path, cols in NESTED_TABLES.items()
-        },
-    }
+def declared_schema(tables: Tables) -> Schema:
     return {
         table: {
             name: {key: value for key, value in hint.items() if key != "name"}
-            for name, hint in column_hints(columns).items()
+            for name, hint in sorted(column_hints(columns).items())
         }
         for table, columns in sorted(tables.items())
     }
 
 
-def test_raw_schema_matches_the_snapshot() -> None:
-    current = declared_schema()
+@pytest.mark.parametrize("contract", CONTRACTS, ids=[c.source for c in CONTRACTS])
+def test_raw_schema_matches_the_snapshot(contract: Contract) -> None:
+    snapshot = SNAPSHOTS / f"{contract.source}.json"
+    current = declared_schema(contract.tables)
     if os.environ.get("UPDATE_RAW_SCHEMA_SNAPSHOT") == "1":
-        _ = SNAPSHOT.write_text(json.dumps(current, indent=2, sort_keys=True) + "\n")
-    assert json.loads(SNAPSHOT.read_text()) == current, (
+        _ = snapshot.write_text(json.dumps(current, indent=2, sort_keys=True) + "\n")
+    assert json.loads(snapshot.read_text()) == current, (
         "Raw schema changed: review it and rerun with UPDATE_RAW_SCHEMA_SNAPSHOT=1"
     )
+
+
+def test_every_snapshot_belongs_to_a_contract() -> None:
+    snapshots = {path.stem for path in SNAPSHOTS.glob("*.json")}
+    assert snapshots == {contract.source for contract in CONTRACTS}
+
+
+def test_every_shopify_model_module_has_a_contract() -> None:
+    package = analytics_ingestion.shopify
+    modules = {
+        f"{package.__name__}.{module.name}"
+        for module in pkgutil.iter_modules(package.__path__)
+        if module.name == "model" or module.name.endswith("_model")
+    }
+    assert modules == {contract.module for contract in CONTRACTS}

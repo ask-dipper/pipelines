@@ -38,7 +38,6 @@ from analytics_ingestion.shopify.client import (
     ShopifyClient,
     Transport,
 )
-from analytics_ingestion.shopify.columns import reject_columns, text
 from analytics_ingestion.shopify.errors import (
     ConfigurationError,
     SourceError,
@@ -69,11 +68,12 @@ from analytics_ingestion.shopify.load_cycle import (
     run_load_cycle,
 )
 from analytics_ingestion.shopify.model import (
-    ANCESTOR_DESCRIPTIONS,
     BATCH_EVIDENCE_COLUMNS,
     BATCH_EVIDENCE_TABLE,
     NESTED_TABLES,
     ORDER_COLUMNS,
+    REJECT_COLUMNS,
+    REJECTS_TABLE,
     ROOT_TABLE,
     SOURCE_STATUS_TABLE,
     OrderException,
@@ -108,7 +108,6 @@ from analytics_ingestion.shopify.settings import (
 from analytics_ingestion.shopify.windows import MAX_WINDOW_NODES
 
 EXTRACTION_REVISION = 4
-REJECTS_TABLE = "shopify_order_rejects"
 REREAD_IDS_PER_SEARCH = 50
 # Each reader holds one page, so these stop a runaway reader rather than bound
 # memory; the request cap is the main guard.
@@ -130,10 +129,6 @@ REJECTS = RejectLedger(
     SOURCE_STATUS_TABLE,
     "unavailable",
     "detected_at",
-)
-REJECT_COLUMNS = reject_columns(
-    text("order_id", ANCESTOR_DESCRIPTIONS["order_id"], False),
-    "Shopify updated_at of the rejected order version.",
 )
 
 ORDER_TABLES = RawTables(

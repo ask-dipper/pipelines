@@ -160,11 +160,18 @@ defines the tables and columns.
 | `extract` | Shop identity, order counts and cursor paging shared by the two above |
 | `defs/shopify_orders.py` | Dagster assets, three jobs and three schedules (all stopped by default) |
 
-Each raw dataset, table and column declaration in `model`, `customer_model`
-and `source` (including rejects and evidence tables) carries a description.
-`Column` requires one, and `tests/test_raw_documentation.py` fails for a
-missing or blank description. dlt-managed tables and `_dlt_*` columns are
-excluded.
+Each Shopify model module (`model`, `customer_model`, `product_model`,
+`inventory_model`, `discount_model` and `report_model`) exports `TABLES`, every
+raw table its source writes (including rejects and evidence tables) with its
+columns. Each dataset, table and column carries a description. `Column`
+requires one, and `tests/test_raw_documentation.py` fails for a missing or
+blank description. dlt-managed tables and `_dlt_*` columns are excluded.
+
+`tests/fixtures/raw_schema/<source>.json` snapshots each source's `TABLES`:
+every column with its dlt type and nullability. `tests/test_shopify_schema.py`
+keeps the snapshots equal to the declarations and fails when a model module
+has no snapshot. Review the diff and regenerate after a deliberate change with
+`UPDATE_RAW_SCHEMA_SNAPSHOT=1 uv run pytest tests/test_shopify_schema.py`.
 
 ### Configuration
 
@@ -408,7 +415,7 @@ jobs carry `analytics/exclusive-resource=shopify-customers`.
 ### Raw tables
 
 All tables are in the customer dataset. Child rows carry `shop_id` and
-`customer_id`. `tests/fixtures/shopify_customer_raw_schema.json` lists every
+`customer_id`. `tests/fixtures/raw_schema/shopify_customers.json` lists every
 column with its type and nullability, and a test keeps it equal to
 `customer_model`.
 

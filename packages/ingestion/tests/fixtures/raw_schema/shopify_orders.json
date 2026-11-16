@@ -1668,5 +1668,31 @@
       "data_type": "text",
       "nullable": false
     }
+  },
+  "shopify_order_rejects": {
+    "error": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "rejected_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "run_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
   }
 }

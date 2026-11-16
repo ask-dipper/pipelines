@@ -29,10 +29,12 @@ from analytics_ingestion.shopify.columns import (
     BATCH_ID,
     POSITION,
     SHOP_ID,
+    Tables,
     boolean,
     decimal,
     integer,
     metafield_columns,
+    nested,
     provenance,
     reject_columns,
     source_metadata,
@@ -334,6 +336,16 @@ STATUS_COLUMNS = [
     text("batch_id", "Dagster run ID of the reconciliation run.", False),
     text("detail", "Evidence for the status, such as the direct-read result.", False),
 ]
+
+TABLES: Tables = {
+    ROOT_TABLE: CUSTOMER_COLUMNS,
+    **nested(ROOT_TABLE, NESTED_TABLES),
+    REJECTS_TABLE: REJECT_COLUMNS,
+    EVIDENCE_TABLE: EVIDENCE_COLUMNS,
+    ACCESS_TABLE: ACCESS_COLUMNS,
+    INVENTORY_TABLE: INVENTORY_COLUMNS,
+    STATUS_TABLE: STATUS_COLUMNS,
+}
 
 DATASET_DESCRIPTION = (
     "Raw current Shopify customer profiles and complete child collections, "

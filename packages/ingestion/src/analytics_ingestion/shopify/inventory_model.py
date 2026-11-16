@@ -43,10 +43,12 @@ from __future__ import annotations
 from analytics_ingestion.shopify.columns import (
     POSITION,
     SHOP_ID,
+    Tables,
     boolean,
     decimal,
     evidence_columns,
     integer,
+    nested,
     reject_columns,
     seen_columns,
     text,
@@ -321,6 +323,20 @@ _RECORDS = {
 RECORDS: dict[str, tuple[Column, list[Column], list[Column]]] = {
     record: (key, _seen(key, label), _rejects(key, label))
     for record, (key, label) in _RECORDS.items()
+}
+
+TABLES: Tables = {
+    LOCATIONS_TABLE: LOCATION_COLUMNS,
+    ITEMS_TABLE: ITEM_COLUMNS,
+    **nested(ITEMS_TABLE, ITEM_NESTED_TABLES),
+    LEVELS_TABLE: LEVEL_COLUMNS,
+    TRANSFERS_TABLE: TRANSFER_COLUMNS,
+    **nested(TRANSFERS_TABLE, TRANSFER_NESTED_TABLES),
+    SHIPMENTS_TABLE: SHIPMENT_COLUMNS,
+    **nested(SHIPMENTS_TABLE, SHIPMENT_NESTED_TABLES),
+    EVIDENCE_TABLE: EVIDENCE_COLUMNS,
+    **{seen_table(record): seen for record, (_, seen, _) in RECORDS.items()},
+    **{rejects_table(record): rejects for record, (_, _, rejects) in RECORDS.items()},
 }
 
 DATASET_DESCRIPTION = (

@@ -32,7 +32,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 
-from analytics_ingestion.shopify.columns import text
+from analytics_ingestion.shopify.columns import Tables, nested, reject_columns, text
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -1195,6 +1195,20 @@ BATCH_EVIDENCE_COLUMNS = [
     ),
 ]
 
+REJECTS_TABLE = "shopify_order_rejects"
+REJECT_COLUMNS = reject_columns(
+    text("order_id", ANCESTOR_DESCRIPTIONS["order_id"], False),
+    "Shopify updated_at of the rejected order version.",
+)
+
+TABLES: Tables = {
+    ROOT_TABLE: ORDER_COLUMNS,
+    **nested(ROOT_TABLE, NESTED_TABLES),
+    SOURCE_STATUS_TABLE: SOURCE_STATUS_COLUMNS,
+    BATCH_EVIDENCE_TABLE: BATCH_EVIDENCE_COLUMNS,
+    REJECTS_TABLE: REJECT_COLUMNS,
+}
+
 DATASET_DESCRIPTION = (
     "Raw Shopify orders and their child collections, with run evidence, "
     "rejects and deletion status, as the dlt order source loads them."
@@ -1247,7 +1261,7 @@ TABLE_DESCRIPTIONS = {
     BATCH_EVIDENCE_TABLE: (
         "One row per successful ingestion run, written after its orders load."
     ),
-    "shopify_order_rejects": (
+    REJECTS_TABLE: (
         "One row per order version that failed the field contract; open until "
         "a version at least as new loads."
     ),
