@@ -287,12 +287,9 @@ ADR 0022's direction:
 | `stg_<source>__<entity>` model | `models/staging/` | Sources, seeds, snapshots, package models, and staging models of the same source |
 | `int_<entity>__<purpose>` model | `models/intermediate/` | Staging and intermediate models |
 | `fct_<entity>` or `dim_<entity>` model | `models/marts/` | Staging, intermediate, and mart models |
-| Snapshot | Snapshot path | Sources |
-| Exposure or semantic model | Any | Mart models |
 
 A model's folder and name prefix must name the same layer, and a model outside
-the three layer folders fails. Data tests, unit tests, analyses and metrics may
-read anything. The root project's resources and the `analytics_toolkit`
+the three layer folders fails. Other resources may read anything. The root project's resources and the `analytics_toolkit`
 package's are checked; models from other installed dbt packages count as
 staging inputs, like sources. There are no per-model exceptions.
 
@@ -303,23 +300,20 @@ Persisted identifiers have a portable 255-character limit and cannot collide
 case-insensitively within a schema. Models use `<namespace>_staging`,
 `<namespace>_intermediate` and `<namespace>_marts`; seeds, snapshots and stored
 test failures use `_seeds`, `_snapshots` and `_test_failures`. The schema macro
-rejects any other custom schema and requires a lowercase snake_case namespace.
-Raw schemas belong to ingestion.
+rejects any other custom schema and requires a lowercase snake_case namespace of
+at most 90 characters; the check also catches a client model whose project
+bypasses that macro. Raw schemas belong to ingestion.
 
-The check also scans model and snapshot SQL with a pattern check, not a SQL
-parser. Each FROM or JOIN target must be one of:
-
-- `{{ ref(...) }}`, `{{ source(...) }}` or `{{ this }}`;
-- a CTE name defined anywhere in the query;
-- a subquery;
-- a row-generating table function: `unnest`, `flatten` (also inside
-  `table(...)`), `range`, `generate_series`, `split_to_table`, or `generator`.
-
-Anything else fails, including schema-qualified or unknown names, other Jinja
-expressions, functions that read storage such as `read_parquet(...)`, quoted
-file paths and Snowflake stages. SQL produced inside macros is not scanned, and
-CTE scoping is not tracked; review covers those cases. This scanner guards
-dependencies; it is not a security boundary.
+The check also scans model SQL with a pattern check, not a SQL parser. The
+first target after each FROM or JOIN fails when it is a schema-qualified name,
+a Jinja expression other than `{{ ref(...) }}`, `{{ source(...) }}` or
+`{{ this }}`, a quoted file path, a Snowflake stage, or a function call other
+than a row-generating table function: `unnest`, `flatten` (also inside
+`table(...)`), `range`, `generate_series`, `split_to_table`, or `generator`.
+So `read_parquet(...)` fails. An unqualified name passes as a CTE. Later
+entries of a comma-separated FROM list and SQL produced inside macros are not
+scanned; review covers those cases. This scanner guards dependencies; it is not
+a security boundary.
 
 The fixture projects in `tests/fixtures/layer_dependencies/` show permitted and
 rejected graphs.
