@@ -2,9 +2,6 @@ sources:
 - name: loop_return_headers
   description: Separate non-PII Loop header snapshots. Never the legacy wider returns table.
   schema: '{{ env_var(''LOOP_RETURNS_DATASET'', ''LOOP_RETURN_HEADERS_RAW'') }}'
-  # The client.yaml source name is loop_returns.
-  config:
-    enabled: '{{ ''loop_returns'' in env_var(''ANALYTICS_ENABLED_SOURCES'').split('','') }}'
   tables:
   - name: returns
     description: Source return headers from the full-history replacement.

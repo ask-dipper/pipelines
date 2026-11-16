@@ -8,7 +8,6 @@ sources:
   schema: '{{ env_var(''GOODDAY_DATASET'', ''raw_goodday'') }}'
   config:
     meta: {raw_file: goodday/local/goodday.duckdb}
-    enabled: '{{ ''bigquery.goodday'' in env_var(''ANALYTICS_ENABLED_SOURCES'').split('','') }}'
   tables:
   - name: inventory_by_item
     description: Source inventory rows per capture, not current membership.

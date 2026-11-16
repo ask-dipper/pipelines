@@ -8,7 +8,6 @@ sources:
   schema: '{{ env_var(''SHOPIFY_ORDERS_DATASET'', ''SHOPIFY_ORDERS_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_ORDERS_DATASET'', ''SHOPIFY_ORDERS_RAW'') }}'
   config:
     meta: {raw_file: shopify_orders/local/shopify_orders.duckdb}
-    enabled: '{{ ''shopify_orders'' in env_var(''ANALYTICS_ENABLED_SOURCES'').split('','') }}'
   tables:
   - name: ingestion_batches
     description: 'One row per successful ingestion run, written after its orders load. A complete refresh''s

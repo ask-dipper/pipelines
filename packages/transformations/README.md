@@ -59,9 +59,11 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers`, `stg_loop_returns__snapshots` |
 | GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_captures`, `stg_goodday__inventory_items` |
 
-`dbt_project.yml` and the source YAML gate each source with
-`'<source>' in env_var('ANALYTICS_ENABLED_SOURCES').split(',')`. A client model
-that reads an optional source uses the same expression in its `enabled` config.
+`dbt_project.yml` gates each source folder's sources, models and singular tests
+with `'<source>' in env_var('ANALYTICS_ENABLED_SOURCES').split(',')`. The
+explicitly named Shopify customer column tests repeat it, because dbt keeps them
+enabled otherwise. A client model that reads an optional source uses the same
+expression in its `enabled` config.
 
 Staging keeps source identities, exact decimal money with its currency, UTC
 instants and evidence columns such as extraction revision and load identity.

@@ -37,6 +37,20 @@ models:
           Internal views, one per source entity: renamed, cast and lightly
           normalized raw data. Not a consumer interface.
 
+# Sources sit in the same folders, so the client.yaml gate is set here once
+# for both. The loop_returns folder holds the loop_return_headers source.
+sources:
+  analytics_toolkit:
+    staging:
+      goodday:
+        +enabled: "{{ 'bigquery.goodday' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      loop_returns:
+        +enabled: "{{ 'loop_returns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_customers:
+        +enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_orders:
+        +enabled: "{{ 'shopify_orders' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+
 # Fail closed: a data test fails the build unless it explicitly opts down to
 # a warning. Native severity is the sole blocking declaration.
 data_tests:

@@ -641,5 +641,3 @@ sources:
       name: extraction_revision
       description: Raw contract revision of the run's parser.
       data_type: bigint
-  config:
-    enabled: '{{ ''shopify_customers'' in env_var(''ANALYTICS_ENABLED_SOURCES'').split('','') }}'
