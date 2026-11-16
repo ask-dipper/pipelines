@@ -1132,6 +1132,57 @@ schedule, historical load, or production use accompanies this implementation.
 Loop header runs stay opt-in and manual; deploying the wiring does not load or
 schedule a snapshot.
 
+## Published coverage
+
+Every source records how far its raw data is complete in `pipelines.coverage`,
+one table in the warehouse beside the raw schemas, with one row per source
+([ADR 0041](../../docs/adrs/0041-publish-source-coverage-from-ingestion.md)).
+
+| Column | Meaning |
+| --- | --- |
+| `source` | The source, such as `shopify.orders` |
+| `complete_until` | UTC instant. Every change the source made before it is loaded |
+| `recorded_at` | UTC instant the row was last written |
+
+`complete_until` is not the newest row's time or the time a run finished. A
+shop with no orders since Monday is still complete until a few minutes ago,
+and a run that is catching up on history is complete only as far as it has
+read. It says nothing about history before the source's configured start.
+
+`kit.coverage.publish` writes the row. A source calls it after the loads its
+claim describes have completed, and it refuses while a load package is
+pending, so a row never claims data that is not there. A run that fails
+leaves the earlier row. A row only moves forward, so rereading an older
+window changes nothing. The row is written in its own short transaction,
+because a dlt load is not one transaction on DuckLake or Snowflake.
+
+| `source` | A run publishes | `complete_until` |
+| --- | --- | --- |
+| `shopify.orders`, `shopify.customers` | On `refresh`; customers also on `sweep` | The window's end less the two-minute lag |
+| `shopify.products`, `shopify.discounts` | On `refresh` and `sweep` | The same, for the entity that is least complete |
+| `shopify.inventory` | Every run | The sweep's end less the lag, for the entity that is least complete |
+| `shopify.sessions`, `shopify.landing_pages` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
+| `klaviyo` | Every run | When the sweep started |
+| `tiktok_ads`, `google_ads`, `meta_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
+| `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
+| `bigquery.<connection>` | Every run | When the run started |
+| `google_sheets` | Every run | When the run started |
+| `loop_returns` | Every published snapshot | The snapshot's end |
+
+The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
+load and a re-extraction reread one window, so they publish nothing. A
+rejected record is a change that has not loaded: while a reject is open, the
+row stops at the oldest open reject's change time, and moves on once the
+record loads or the reject closes. Report days follow `kit.window.complete_until`.
+TikTok Ads and Google Ads take a report day to end in `reporting_time_zone`,
+as their loads do for "today".
+
+Impact Radius publishes nothing. It runs by hand over the last window before
+the run, so nothing shows that two runs left no gap between them.
+
+On the local target each source loads its own DuckDB file, and each file holds
+its own `pipelines.coverage` with that source's rows.
+
 ## Raw schema snapshots
 
 `tests/fixtures/raw_schema/<source>.json` lists every raw table a source
@@ -1190,6 +1241,10 @@ new source named `<source>` needs:
 - A field named after the source in the client configuration's `Sources`, in
   `packages/client-config`; `SOURCE_NAMES` and `Sources.enabled` follow from
   its fields. A source whose only option is `schedule` uses `Scheduled`.
+- A coverage claim. After its load the source calls `kit.coverage.publish`
+  with its name and the instant its raw data is complete until (see
+  [Published coverage](#published-coverage)). A source that cannot state one
+  truthfully publishes nothing, and its section says why.
 - Offline fixture tests. CI never reads a live source.
 
 No deployment file changes. These conventions replace per-source settings:

@@ -50,11 +50,17 @@ from analytics_ingestion.ga4.model import (
     Report,
     report_columns,
 )
+from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
 from analytics_ingestion.kit.schema import DECIMAL_SCALE
-from analytics_ingestion.kit.window import COVERED, local_day, reread_window
+from analytics_ingestion.kit.window import (
+    COVERED,
+    complete_until,
+    local_day,
+    reread_window,
+)
 from analytics_ingestion.kit.writes import open_writes
 
 SOURCE = "ga4"
@@ -117,7 +123,8 @@ def load_ga4(
     if api is None:
         api = HttpApi.connect(info, property_id)
     prop = _property(api, property_id)
-    today = local_day(now or datetime.now(UTC), prop.time_zone)
+    started = now or datetime.now(UTC)
+    today = local_day(started, prop.time_zone)
     days = window(
         ga4.history_start,
         _covered(pipeline, ga4.history_start),
@@ -133,6 +140,10 @@ def load_ga4(
         catalog = api.metadata() if index == 0 else None
         source = _batch(tables, evidence, catalog, ga4.history_start, batch)
         load_ids.extend(writes.run(source).loads_ids)
+    if days:
+        # Reports end with yesterday, so today's events are never claimed.
+        until = complete_until(started, days[-1], prop.time_zone)
+        coverage.publish(pipeline, SOURCE, until)
     return {
         "run_id": run_id,
         "property_id": property_id,

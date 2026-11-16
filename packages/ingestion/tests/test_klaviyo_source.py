@@ -9,6 +9,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.klaviyo.source import ENTITIES, KlaviyoRun, load
 from tests.client_files import attach_only
+from tests.duckdb_reads import coverage
 from tests.klaviyo_fakes import (
     SEEN,
     FakeKlaviyo,
@@ -200,3 +201,14 @@ def test_every_table_and_column_is_described(
     ]
     assert missing == []
     assert schema.get_table_columns("metrics")["integration"].get("data_type") == "json"
+
+
+def test_a_sweep_is_complete_until_it_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = FakeKlaviyo().install(monkeypatch)
+
+    _ = load(environment(tmp_path), SWEEP)
+
+    raw = tmp_path / "state/klaviyo/local/klaviyo.duckdb"
+    assert coverage(raw) == {"klaviyo": SEEN}

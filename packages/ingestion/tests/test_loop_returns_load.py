@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import shutil
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -22,7 +22,7 @@ from analytics_ingestion.loop_returns.errors import (
 from analytics_ingestion.loop_returns.settings import LoopSettings
 from analytics_ingestion.loop_returns.snapshot import windows
 from analytics_ingestion.loop_returns.source import load_snapshot
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import coverage, raw_rows
 from tests.loop_returns_fakes import (
     API_KEY,
     SHOP_ID,
@@ -558,3 +558,26 @@ def test_unsafe_loader_configuration_is_refused_before_loading(
     with pytest.raises(ValueError, match="auto_abort_on_terminal_error"):
         run(tmp_path, api)
     assert api.calls == []
+
+
+def test_a_published_snapshot_is_complete_until_its_end(tmp_path: Path) -> None:
+    run(tmp_path, FakeLoopApi(records=[api_return("1", CREATED_A)]))
+
+    raw = tmp_path / "state" / "loop_returns.duckdb"
+    assert coverage(raw) == {"loop_returns": RUN_END}
+
+
+def test_a_refused_snapshot_publishes_no_coverage(tmp_path: Path) -> None:
+    run(tmp_path, FakeLoopApi(records=[api_return("1", CREATED_A)]))
+    later = RUN_END + timedelta(days=1)
+
+    with pytest.raises(GuardError):
+        _ = load_snapshot(
+            settings(tmp_path, max_removed_rows=0),
+            transport=FakeLoopApi(records=[]),
+            sleep=no_sleep,
+            clock=lambda: later,
+        )
+
+    raw = tmp_path / "state" / "loop_returns.duckdb"
+    assert coverage(raw) == {"loop_returns": RUN_END}

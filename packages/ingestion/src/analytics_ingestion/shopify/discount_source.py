@@ -96,6 +96,7 @@ from analytics_ingestion.shopify.load_cycle import (
     Tally,
     Window,
     connect,
+    publish_coverage,
     run_load_cycle,
 )
 from analytics_ingestion.shopify.pipeline import (
@@ -474,4 +475,5 @@ def load_discounts(
         evidence_start=start or EPOCH,
     )
     result.codes.window_start = start or EPOCH
+    publish_coverage(destination, "shopify.discounts", result.discounts, result.codes)
     return result

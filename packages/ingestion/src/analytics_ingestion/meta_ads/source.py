@@ -37,11 +37,17 @@ from dlt.sources.helpers.rest_client.auth import BearerTokenAuth
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 
+from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings, target, text
 from analytics_ingestion.kit.schema import columns
-from analytics_ingestion.kit.window import COVERED, local_day, reread_window
+from analytics_ingestion.kit.window import (
+    COVERED,
+    complete_until,
+    local_day,
+    reread_window,
+)
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "meta_ads"
@@ -490,12 +496,15 @@ def load_meta_ads(
     zone = account.get("timezone_name")
     if account.get("id") != account_id or not isinstance(zone, str):
         raise MetaApiError(f"Meta returned no id and timezone_name for {account_id}")
-    today = local_day(now or datetime.now(UTC), zone)
+    started = now or datetime.now(UTC)
+    today = local_day(started, zone)
     first = None if schedule_start is None else local_day(schedule_start, zone)
     source = meta_ads(client, account, first, today)
     info = writes.run(source)
     since = stored_day(source.state, "window_start")
     until = stored_day(source.state, COVERED)
+    if until is not None:
+        coverage.publish(pipeline, SOURCE, complete_until(started, until, zone))
     window: Metadata = (
         {}
         if since is None or until is None

@@ -82,6 +82,7 @@ from analytics_ingestion.shopify.load_cycle import (
     Tally,
     Window,
     connect,
+    publish_coverage,
     run_load_cycle,
 )
 from analytics_ingestion.shopify.pipeline import (
@@ -332,6 +333,7 @@ def load_inventory(
         report = CycleReport(run.run_id, "sweep")
         result.entities[entity.listing.connection] = report
         _load(destination, connection, cycle, entity, report)
+    publish_coverage(destination, "shopify.inventory", *result.entities.values())
     return result
 
 

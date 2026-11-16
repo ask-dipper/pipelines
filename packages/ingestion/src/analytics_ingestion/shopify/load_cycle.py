@@ -44,7 +44,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import ClassVar, Literal, Protocol, cast
 
 import dlt
@@ -54,6 +54,7 @@ from dlt.extract.hints import TResourceNestedHints
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.shopify.client import (
     Budget,
@@ -272,6 +273,10 @@ class CycleReport:
     rereads: int = 0
     open_rejects: int = 0
     oldest_open_reject: datetime | None = None
+    # The oldest version among open rejects: a change that has not loaded.
+    oldest_open_version: datetime | None = None
+    # Every change before this instant is loaded; None when the run cannot say.
+    complete_until: datetime | None = None
     extract_seconds: float = 0.0
     stats: list[RequestStats] = field(default_factory=list)
     load_ids: list[str] = field(default_factory=list)
@@ -374,6 +379,33 @@ def run_load_cycle(
             if ledger.sweeps is not None:
                 # The evidence just loaded may close rejects.
                 _count_open_rejects(pipeline, shop_id, ledger, report)
+            report.complete_until = _complete_until(run, report)
+
+
+def _complete_until(run: Run, report: CycleReport) -> datetime | None:
+    """How far the records are complete once the run's window and evidence
+    have loaded (``kit.coverage``). A refresh continues from its cursor and a
+    sweep reads everything, so both are complete to the window's end, less the
+    lag Shopify may take to show a change, and never past the start of the
+    read. An open reject is a change that has not loaded, so the oldest one
+    holds the claim at its version. A bounded window says nothing about
+    changes outside it."""
+    started, end = report.observed_started_at, report.window_end
+    if run.mode == "bounded" or started is None or end is None:
+        return None
+    until = min(end, started) - timedelta(seconds=LAG_SECONDS)
+    if report.oldest_open_version is not None:
+        until = min(until, report.oldest_open_version)
+    return until
+
+
+def publish_coverage(pipeline: Pipeline, source: str, *reports: CycleReport) -> None:
+    """Publish ``source`` as complete as far as every cycle of the run is.
+    A run in which any cycle claims nothing publishes nothing."""
+    claims = [report.complete_until for report in reports]
+    known = [claim for claim in claims if claim is not None]
+    if known and len(known) == len(claims):
+        coverage.publish(pipeline, source, min(known))
 
 
 def evidence_row(
@@ -421,6 +453,9 @@ def _count_open_rejects(
     report.open_rejects = len(still_open)
     report.oldest_open_reject = min(
         (first for _, first in still_open.values()), default=None
+    )
+    report.oldest_open_version = min(
+        (version for version, _ in still_open.values()), default=None
     )
 
 

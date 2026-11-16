@@ -12,18 +12,19 @@ This policy owns delivery and acceptance. [Engineering standards](../engineering
 own technical requirements. Use whichever issue tracker your team prefers;
 GitHub Issues works well. "Issue" below means an item in that tracker.
 
-## Current focus: raw reliable
+## Current focus: raw reliable and staged
 
-Set by the owner on 2026-11-12; the [roadmap](../ROADMAP.md) names the active
-work. Until the owner lifts it:
+Set by the owner on 2026-11-12 and widened on 2026-11-16; the
+[roadmap](../ROADMAP.md) names the active work. Until the owner changes it:
 
-- Work targets the **Raw reliable** stage: dlt loading with Dagster assets,
-  schedules and recovery. The Staged, Running and Accepted stages are paused.
-- Raw reliable is shown on local DuckDB with offline fixtures, plus a read
+- Work targets the **Raw reliable** and **Staged** stages: dlt loading with
+  Dagster assets, schedules and recovery, then staging models. The Running
+  and Accepted stages are paused.
+- Both stages are shown on local DuckDB with offline fixtures, plus a read
   against the live source where credentials exist. No serving warehouse or
-  mart is required.
-- A source issue closes at Raw reliable and records the stages it leaves
-  open. Those stages get their own issues when the pause ends.
+  mart is required, so the Snowflake half of Staged waits with Phase 3.
+- A source issue closes at Staged and records the stages it leaves open.
+  Those stages get their own issues when the pause ends.
 - Raw coverage of a source can be comprehensive. Staging and anything built on
   it still start from the entities common D2C questions use.
 - New pipelines keep using the shared ingestion target and `client.yaml`, so
@@ -91,8 +92,8 @@ results never prove the client's DuckLake or Snowflake warehouse
 source is running only when it runs in a client's own deployment.
 
 A sub-issue can finish when its own acceptance checks pass. The parent remains
-open until all stages are complete, or until Raw reliable while the
-[current focus](#current-focus-raw-reliable) applies. Mark a stage not applicable only with a
+open until all stages are complete, or until Staged while the
+[current focus](#current-focus-raw-reliable-and-staged) applies. Mark a stage not applicable only with a
 stated reason. Applicable PRs must merge before the associated issue is Done;
 checked but unmerged work remains In Review.
 

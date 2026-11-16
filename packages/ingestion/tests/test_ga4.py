@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import cast
 from unittest.mock import ANY
+from zoneinfo import ZoneInfo
 
 import dagster as dg
 import pytest
@@ -21,7 +22,7 @@ from analytics_ingestion.ga4.client import HttpApi, retrying
 from analytics_ingestion.ga4.model import DATE, REPORTS, Report
 from analytics_ingestion.ga4.source import load_ga4, window
 from tests.client_files import attach_only, write_client
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import coverage, raw_rows
 from tests.source_environment import PROPERTY, write_environment
 
 # 03:00 UTC on 14 November is still 13 November in New York, so yesterday in
@@ -534,3 +535,17 @@ def test_job_is_serialized_and_scheduled_only_with_a_schedule_block(
     assert timer.name == "ga4_reports_refresh_schedule"
     assert timer.job_name == "ga4_reports_load"
     assert timer.cron_schedule == "12 6 * * *"
+
+
+def test_coverage_ends_with_yesterday_in_the_property_time_zone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GA4 reports through yesterday, so today's events are never claimed."""
+    ga4 = Ga4()
+
+    _ = load_ga4(environment(tmp_path, monkeypatch), api=ga4, now=NOW)
+
+    [until] = coverage(tmp_path / "state/ga4/local/ga4.duckdb").values()
+    zone = ZoneInfo(ga4.zone)
+    assert until == datetime(2026, 11, 13, tzinfo=zone).astimezone(UTC)
+    assert until <= NOW

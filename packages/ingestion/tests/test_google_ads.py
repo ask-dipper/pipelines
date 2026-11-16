@@ -24,7 +24,7 @@ from analytics_ingestion.google_ads.source import (
 from analytics_ingestion.kit.dagster import cron
 from tests.client_files import attach_only, client, listing, write_client
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import coverage, raw_rows
 from tests.source_environment import (
     CUSTOMER,
     DEVELOPER_TOKEN,
@@ -726,3 +726,17 @@ def test_today_is_the_reporting_time_zone_day(
         "2026-10-21",
         "2026-11-20",
     )
+
+
+def test_a_run_that_reaches_today_is_complete_until_its_read_started(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _ = load_google_ads(
+        environment(monkeypatch, tmp_path),
+        session=GoogleAds(),
+        credentials=token(),
+        now=NOW,
+    )
+
+    raw = tmp_path / "state/google_ads/local/google_ads.duckdb"
+    assert coverage(raw) == {"google_ads": NOW}

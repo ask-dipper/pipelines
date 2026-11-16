@@ -15,7 +15,7 @@ The last covered day is kept in dlt state under ``COVERED`` and saved with the
 run's load package, so a failed run repeats its window.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 COVERED = "covered_through"
@@ -24,6 +24,15 @@ COVERED = "covered_through"
 def local_day(instant: datetime, zone: str) -> date:
     """The calendar day ``instant`` falls on in ``zone``."""
     return instant.astimezone(ZoneInfo(zone)).date()
+
+
+def complete_until(started: datetime, covered: date, zone: str) -> datetime:
+    """How far a source of whole days is complete (``kit.coverage``) after a
+    read that began at ``started`` and holds every day through ``covered``, a
+    day in ``zone``: the end of that day, or ``started`` if the day had not
+    ended, since later rows of that day are not loaded."""
+    after = datetime.combine(covered + timedelta(days=1), time(), ZoneInfo(zone))
+    return min(started, after).astimezone(UTC)
 
 
 def reread_window(

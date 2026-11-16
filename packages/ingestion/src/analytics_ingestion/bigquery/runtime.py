@@ -27,6 +27,7 @@ from dlt.common.schema.typing import TTableSchemaColumns, TWriteDispositionConfi
 from analytics_ingestion.bigquery.reader import engine_from_info, read_table
 from analytics_ingestion.bigquery.snapshot import capture_snapshot
 from analytics_ingestion.client import not_listed
+from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.runtime import Target, read_settings, target
 from analytics_ingestion.kit.writes import Writes, open_writes
 
@@ -148,10 +149,15 @@ def load_connection(env: Mapping[str, str], name: str) -> list[TableReport]:
     engine = engine_from_info(
         connection.billing_project, connection.location, settings.service_account
     )
+    started = datetime.now(UTC)
     try:
-        return [
+        reports = [
             load_table(writes, engine, settings.schema, table, spec)
             for table, spec in connection.tables.items()
         ]
     finally:
         engine.dispose()
+    # Each table's query ran after the run started and read every row the
+    # table then held, or every row past its cursor.
+    coverage.publish(pipeline, f"bigquery.{name}", started)
+    return reports
