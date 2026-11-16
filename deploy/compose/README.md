@@ -6,9 +6,15 @@ Use the repository-root `scripts/platform` dispatcher; `help` lists commands.
 
 | Target | Files | Backend |
 | --- | --- | --- |
-| local | compose.yaml + local.yaml | Offline fixtures and metadata-only scaffold |
-| ci | compose.yaml + local.yaml + ci.yaml | Offline checks; Compose services publish no ports |
-| development | compose.yaml + development.yaml + the warehouse's overlay | The client's real warehouse, from this machine; see [development](#development-target) |
+| local | compose.yaml + host.yaml + local.yaml | Offline fixtures and metadata-only scaffold |
+| ci | compose.yaml + ci.yaml | Offline checks; Compose services publish no ports |
+| development | compose.yaml + host.yaml + development.yaml + the warehouse's overlay | The client's real warehouse, from this machine; see [development](#development-target) |
+
+`compose.yaml` holds every service, including the package check services.
+`host.yaml` publishes the loopback ports and mounts your source settings folder
+and Slack webhook file; only targets that run on your machine use it.
+`local.yaml` adds local raw-file loading, `ci.yaml` only slows CI's startup
+probes, and `development.yaml` requires the settings folder.
 
 The `local` target reads the ignored `deploy/compose/.env.local` when it exists
 and otherwise the fixture-only `.env.local.example`; the `ci` target always uses
@@ -17,9 +23,7 @@ the example. The `development` target reads the ignored
 `ANALYTICS_ENV_FILE` to choose another file.
 Each checkout gets its own local stack, named `analytics-<checkout folder>`
 (for example `analytics-pipelines`), so worktrees do not share volumes or a
-network. Stacks started before this default were named `analytics-local`; set
-`ANALYTICS_PROJECT=analytics-local` to keep using their volumes. Set
-`ANALYTICS_PROJECT` to choose another name, and
+network. Set `ANALYTICS_PROJECT` to choose another name, and
 `DAGSTER_PORT`/`DOCS_PORT` to select different local ports.
 
 ## One configuration path for code locations and runs
@@ -48,15 +52,13 @@ Rendering uses an owner-only temporary file and removes it after the command.
 
 ## Run concurrency
 
-Local and CI set `DAGSTER_MAX_CONCURRENT_RUNS=1` in service configuration to
-protect shared DuckDB files. A shared Snowflake deployment can select two in
-its env file. Without the setting, capacity stays at one. Values above two, zero,
-unlimited capacity, and a local/CI value of two fail at Dagster startup.
-Increasing the supported capacity requires a measured, reviewed change.
+Dagster runs one run at a time on every target: `max_concurrent_runs` is 1 in
+`deploy/dagster/dagster.yaml`, which protects shared DuckDB files. Increasing
+it requires a measured, reviewed change.
 
-The shared Dagster configuration serializes jobs with the same
-`analytics/exclusive-resource` run tag. Independent checks and other datasets
-can overlap on Snowflake. Same-dataset ingestion remains exclusive through both
+The shared Dagster configuration also serializes jobs with the same
+`analytics/exclusive-resource` run tag, so the limit holds per resource if
+capacity grows. Same-dataset ingestion remains exclusive through both
 queue admission and the owning package's recovery lock. See the
 [control-plane guide](../dagster/README.md) for the execution contract.
 
@@ -74,8 +76,7 @@ Application images contain installed packages rather than editable source.
 Builds precompile Python bytecode in the dependency environments, so non-root
 check and runtime processes do not repeatedly compile the same imports.
 Checks use separate images and run offline. The transformation image includes
-git for dbt's runtime executable checks. It also includes a separately locked
-`/opt/lineage` environment for Colibri; incompatible SQL parser dependencies do
+a separately locked `/opt/lineage` environment for Colibri; incompatible SQL parser dependencies do
 not enter the Dagster/dbt environment. Ingestion does not install that tool.
 
 In the transformation image, dbt writes its artifacts to
@@ -181,9 +182,13 @@ flow from the repository root:
 
 ShellCheck must be installed on the host.
 Shared script lint and regression checks live in `scripts/validate-scripts.sh`,
-called by this command. This includes CI routing tests.
-The command runs lint, configuration validation, package checks, startup, and
-smoke tests. It detects the Linux Docker socket group unless already set, prints
+called by this command. This includes CI routing tests. Every `ci check` and
+`local check` first runs `scripts/raw_columns.py`, which compares ingestion's raw
+column names with the dbt source declarations
+([raw schema snapshots](../../packages/ingestion/README.md#raw-schema-snapshots)).
+The command runs lint, configuration validation (the `ci` target, and the
+`development` target with fixture values), package checks, startup, and smoke
+tests. It detects the Linux Docker socket group unless already set, prints
 service logs, and removes services on exit while preserving the failing exit
 status. Cleanup also removes the project's Dagster run containers. The `ci`
 Compose services publish no ports and use the `analytics-ci` project by default,
@@ -298,7 +303,7 @@ service's environment and mounts ([one configuration path](#one-configuration-pa
 | --- | --- | --- |
 | `permissions` | None | Every named volume, to give UID 10001 ownership once |
 | `postgres` | `POSTGRES_PASSWORD` from `DAGSTER_POSTGRES_PASSWORD` | `postgres` volume. DuckLake adds the catalog password file and `ducklake-catalog.sql` |
-| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_MAX_CONCURRENT_RUNS`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local and development add the settings folder at `/run/secrets/sources` and the webhook file at `/run/secrets/slack_webhook`. DuckLake adds the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
+| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local and development add the settings folder at `/run/secrets/sources` and the webhook file at `/run/secrets/slack_webhook`. DuckLake adds the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
 | `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only. DuckLake adds the same lake settings and mounts as `ingestion` |
 | `webserver`, `daemon` | The shared Dagster values, and `ANALYTICS_NETWORK` | Docker socket; `artifacts` volume |
 | `docs` | `DOCS_SITE_ADDRESS`, `DOCS_PASSWORD_HASH` | `Caddyfile`; `docs` volume, read-only; `docs-state` volume |
@@ -349,13 +354,14 @@ mkdir -p ~/.config/analytics-platform/local/sources && chmod 700 ~/.config/analy
 (umask 077; ${EDITOR:-vi} ~/.config/analytics-platform/local/sources/shopify.json)
 ```
 
-Copy `.env.local.example` to the ignored `deploy/compose/.env.local`, add the
-folder and the kit sources to enable, then start the stack; the `local`
-target reads that file automatically:
+Copy `.env.local.example` to the ignored `deploy/compose/.env.local` and add
+the folder; the `local` target reads that file automatically. List the sources
+to run under `sources` in the client's `client.yaml`
+(`examples/sample-client/client.yaml` unless `CLIENT_DIR` names another
+client), then start the stack:
 
 ```sh
 SOURCE_SETTINGS_HOST_DIR=/Users/<you>/.config/analytics-platform/local/sources
-ANALYTICS_SOURCES=impact_radius,google_sheets
 ```
 
 ```sh
@@ -365,9 +371,9 @@ ANALYTICS_SOURCES=impact_radius,google_sheets
 The ingestion service and its run containers mount the settings folder at
 `/run/secrets/sources`, read-only. An unset `SOURCE_SETTINGS_HOST_DIR` mounts
 the empty `no-source-settings` folder, and each source's job fails before it
-reads anything. A kit source registers its job only when it is in
-`ANALYTICS_SOURCES`; a listed kit source without its settings file stops the
-ingestion code location from loading. The `ci` target removes this mount, so CI
+reads anything. A source registers its job only when `client.yaml` lists it;
+a listed source without its settings file stops the ingestion code location
+from loading. The `ci` target does not use `host.yaml`, so CI
 never receives live credentials. The settings folder and its files
 must be readable by the run containers' user (UID 10001) through Docker's file
 sharing.
@@ -391,23 +397,8 @@ sharing.
 | Klaviyo | `klaviyo.json` | `klaviyo_load` | `klaviyo/local/klaviyo.duckdb` |
 | GA4 reports | `ga4.json` | `ga4_reports_load` | `ga4/local/ga4.duckdb` |
 
-Adding another kit source needs no change to these Compose files: list it in
-`ANALYTICS_SOURCES` and add its settings file.
-
-Shopify orders used to write `shopify_orders/local/raw_shopify_orders.duckdb`.
-Local dbt no longer reads that file. To keep its data, move it once while the
-stack is stopped, or load a recent window again. Shopify customers now write
-`shopify_customers/local/shopify_customers.duckdb` instead of sharing the orders
-file, and Loop Returns writes `loop_returns/local/loop_returns.duckdb`.
-Orders keep their saved progress in the moved file; a reloaded window starts
-from the window you give it.
-
-```sh
-./scripts/platform local compose \
-  run --rm --no-deps --entrypoint mv ingestion \
-  /var/lib/analytics/ingestion/shopify_orders/local/raw_shopify_orders.duckdb \
-  /var/lib/analytics/ingestion/shopify_orders/local/shopify_orders.duckdb
-```
+Adding another source needs no change to these Compose files: list it in
+`client.yaml` and add its settings file.
 
 Shopify orders read only the window you give the run, selected by each order's
 last update. One run stops after an hour, so size the window to your store's
@@ -496,10 +487,11 @@ also blocks the usage tracking bundled in both pages.
 The [transformations `dbt_docs` job](../../packages/transformations/README.md#dbt-documentation-site)
 writes both pages. `DOCS_PASSWORD_HASH` is a base64-encoded bcrypt hash; an
 empty hash stops Caddy from loading, so the site never runs without a password.
-Generate one with:
+Generate one with the `docs` service's own Caddy image:
 
 ```sh
-docker run --rm caddy:2.11.7-alpine caddy hash-password --plaintext '<password>' | tr -d '\n' | base64
+./scripts/platform local compose run --rm --no-deps -T docs \
+  caddy hash-password --plaintext '<password>' | tr -d '\n' | base64
 ```
 
 `ci smoke` builds the docs and checks the login.

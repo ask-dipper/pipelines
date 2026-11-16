@@ -36,6 +36,11 @@ run_release() (
                 ;;
             compose)
                 test -f "$3/compose.yaml"
+                # Every build input, the client folder included, comes from the export.
+                case "${CLIENT_DIR:-}" in
+                    "${3%/deploy/compose}"/*) ;;
+                    *) return 94 ;;
+                esac
                 for component in control-plane ingestion transformations; do
                     printf '%s\n' "$TOOLKIT_REVISION" > \
                         "$RELEASE_STATE/analytics-${component}_$TOOLKIT_VERSION"
@@ -73,7 +78,8 @@ first=$(commit 0.1.0 '## 0.1.0')
 reset_state
 run_release > /dev/null
 grep -qx "built 0.1.0 $first" "$RELEASE_STATE/trace"
-grep -q -- '-f .*/deploy/compose/release.yaml build webserver ingestion transformations$' \
+# The toolkit's transformations image, not a client image built on it.
+grep -q -- '-f .*/deploy/compose/release.yaml --profile toolkit build webserver ingestion transformations-toolkit$' \
     "$RELEASE_STATE/trace"
 
 # A second build of the same commit changes nothing.

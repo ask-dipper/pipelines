@@ -19,8 +19,8 @@ ORDERS = "model.selection_fixture.stg_shop__orders"
 # code or the sample changes, not when real models change (ADR 0026).
 pytestmark = pytest.mark.dbt(files=(SAMPLE,))
 _CACHED = (
-    dbt_selection._manifest,  # pyright: ignore[reportPrivateUsage]
-    dbt_selection._all,  # pyright: ignore[reportPrivateUsage]
+    dbt_selection._manifest,  # pyright: ignore[reportPrivateUsage]  # The test clears the caches of private dbt_selection helpers.
+    dbt_selection._all,  # pyright: ignore[reportPrivateUsage]  # The test clears the caches of private dbt_selection helpers.
     dbt_selection.selected,
     dbt_selection.modified,
 )

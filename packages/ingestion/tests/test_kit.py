@@ -8,14 +8,14 @@ from typing import cast
 
 import dagster as dg
 import pytest
-from analytics_client_config import CADENCES
+from analytics_client_config import CADENCES, Cadence, Schedule
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 
-from analytics_ingestion.client import Cadence, Schedule
 from analytics_ingestion.kit.dagster import cron, manual_capture
 from analytics_ingestion.kit.runtime import DuckLake, read_settings, target
 from tests.client_files import client, listing
 from tests.client_files import serving as client_serving
+from tests.dagster_runs import tick
 
 
 def secrets(root: Path, source: str, value: object) -> dict[str, str]:
@@ -55,6 +55,25 @@ def test_local_target_uses_the_raw_file_local_dbt_attaches(tmp_path: Path) -> No
     assert local.duckdb_path == tmp_path / "state/fixture/local/fixture.duckdb"
     assert local.identity == ("duckdb", str(local.duckdb_path))
     assert local.warehouse is None
+
+
+def test_pipeline_names_separate_destination_dataset_and_scope(
+    tmp_path: Path,
+) -> None:
+    env = secrets(tmp_path, "fixture", {})
+    local = target(env, "fixture")
+    name = local.pipeline_name("raw_fixture", "account-1")
+    assert name.startswith("fixture_")
+    assert name == target(env, "fixture").pipeline_name("raw_fixture", "account-1")
+    others = {
+        local.pipeline_name("raw_fixture", "account-2"),
+        local.pipeline_name("raw_other", "account-1"),
+        target(
+            {**env, "ANALYTICS_INGESTION_STATE_ROOT": str(tmp_path / "moved")},
+            "fixture",
+        ).pipeline_name("raw_fixture", "account-1"),
+    }
+    assert name not in others and len(others) == 3
 
 
 @pytest.mark.parametrize("environment", ["", "ci", "prod"])
@@ -318,6 +337,22 @@ def test_every_derived_cron_is_one_dagster_accepts() -> None:
                 job_name="probe",
                 cron_schedule=cron(cadence, f"schedule_{index}"),
             )
+
+
+def test_a_schedule_skips_while_a_run_is_canceling(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    definitions = build(
+        monkeypatch, tmp_path, SOURCE, schedule=Schedule(START, "daily")
+    )
+    (timer,) = definitions.schedules or []
+    assert isinstance(timer, dg.ScheduleDefinition)
+    at = datetime(2026, 2, 1, tzinfo=UTC)
+    assert tick(timer, at).requests
+    result = tick(
+        timer, at, running="fixture_capture", status=dg.DagsterRunStatus.CANCELING
+    )
+    assert not result.requests and result.skip_message
 
 
 def test_a_schedule_follows_the_reporting_time_zone(

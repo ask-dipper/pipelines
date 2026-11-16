@@ -22,12 +22,11 @@ from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.shopify.client import (
-    Budget,
     ExecutionLimits,
-    ShopifyClient,
     Transport,
 )
 from analytics_ingestion.shopify.jsonvalue import gid
+from analytics_ingestion.shopify.load_cycle import new_client
 from analytics_ingestion.shopify.pipeline import (
     MERGE,
     SCHEMA_CONTRACT,
@@ -214,12 +213,8 @@ def load_report(
         # A fresh working directory must discover destination-synchronized schema
         # before querying completion evidence. Pending work finishes first.
         pipe.sync_destination()
-        budget = Budget(ExecutionLimits(), sleeper=sleeper)
-        client = ShopifyClient(
-            settings.credentials.shop_domain,
-            settings.credentials.access_token,
-            budget,
-            transport,
+        client = new_client(
+            settings, ExecutionLimits(), transport=transport, sleeper=sleeper
         )
         shop_id, zone = report_shop(client)
         days, remaining = _days(pipe, kind, shop_id, zone, run)
@@ -246,7 +241,7 @@ def load_report(
         return ReportSummary(
             len(days),
             count,
-            budget.requests_used,
+            client.budget.requests_used,
             len(remaining) if run.start is not None else None,
             remaining[0] if remaining else None,
         )

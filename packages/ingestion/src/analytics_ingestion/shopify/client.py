@@ -7,7 +7,7 @@ import re
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol, cast
 
@@ -20,6 +20,7 @@ from analytics_ingestion.shopify.errors import (
 )
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
+    as_list,
     as_object,
     load_object,
     objects,
@@ -27,7 +28,12 @@ from analytics_ingestion.shopify.jsonvalue import (
 from analytics_ingestion.shopify.queries import API_VERSION
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
-READ_ATTEMPTS = 3
+# Seconds before each retry of a read, unless Shopify asks for longer; a read
+# makes one attempt more than there are delays.
+RETRY_DELAYS = (1.0, 2.0)
+READ_ATTEMPTS = len(RETRY_DELAYS) + 1
+# Longest wait for one response, within the client's remaining time budget.
+REQUEST_TIMEOUT_SECONDS = 60.0
 RETRYABLE_HTTP = {429, 500, 502, 503, 504}
 # GraphQL validation codes for a field the API version does not define.
 INVALID_FIELD_CODES = frozenset(
@@ -114,12 +120,12 @@ class Transport(Protocol):
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(
         self,
-        req: urllib.request.Request,
-        fp: object,
-        code: int,
-        msg: str,
-        headers: object,
-        newurl: str,
+        req: urllib.request.Request,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        fp: object,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        code: int,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        msg: str,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        headers: object,  # noqa: ARG002  # overrides urllib's redirect_request signature
+        newurl: str,  # noqa: ARG002  # overrides urllib's redirect_request signature
     ) -> None:
         return None
 
@@ -138,10 +144,10 @@ class UrllibTransport:
         request = urllib.request.Request(url, data=body, headers=dict(headers))
         try:
             # urllib responses are dynamically typed; values are parsed here.
-            with self._opener.open(request, timeout=timeout) as response:  # pyright: ignore[reportAny]
-                served: str | None = response.headers.get("X-Shopify-API-Version")  # pyright: ignore[reportAny]
-                raw: bytes = response.read(MAX_RESPONSE_BYTES + 1)  # pyright: ignore[reportAny]
-                status: int = response.status  # pyright: ignore[reportAny]
+            with self._opener.open(request, timeout=timeout) as response:  # pyright: ignore[reportAny]  # urllib responses are dynamically typed.
+                served: str | None = response.headers.get("X-Shopify-API-Version")  # pyright: ignore[reportAny]  # urllib responses are dynamically typed.
+                raw: bytes = response.read(MAX_RESPONSE_BYTES + 1)  # pyright: ignore[reportAny]  # urllib responses are dynamically typed.
+                status: int = response.status  # pyright: ignore[reportAny]  # urllib responses are dynamically typed.
         except urllib.error.HTTPError as error:
             retry: str | None = error.headers.get("Retry-After")
             return HttpResponse(error.code, None, retry, b"")
@@ -218,7 +224,6 @@ class ShopifyClient:
         last: SourceError = RetryableSourceError("No attempt made")
         for attempt in range(READ_ATTEMPTS):
             self.budget.take_request()
-            delay = (1.0, 2.0, 4.0)[attempt]
             try:
                 response = self.transport.post(
                     self.url,
@@ -227,7 +232,9 @@ class ShopifyClient:
                         "Content-Type": "application/json",
                         "X-Shopify-Access-Token": self._token,
                     },
-                    timeout=min(60.0, self.budget.remaining_seconds()),
+                    timeout=min(
+                        REQUEST_TIMEOUT_SECONDS, self.budget.remaining_seconds()
+                    ),
                 )
                 self.stats.record(path)
                 self.budget.add_bytes(len(response.body))
@@ -235,10 +242,30 @@ class ShopifyClient:
                 return self._parse(response)
             except RetryableSourceError as error:
                 last = error
-                delay = max(delay, error.wait)
-            if attempt + 1 < READ_ATTEMPTS:
-                self.budget.wait(delay)
+                if attempt < len(RETRY_DELAYS):
+                    self.budget.wait(max(RETRY_DELAYS[attempt], error.wait))
         raise last
+
+    def nodes(
+        self, document: str, ids: Sequence[str], *, path: str
+    ) -> list[JsonObject | None]:
+        """The ``nodes`` of ``document``, which takes ``$ids``, in the order of
+        ``ids``; a record that no longer exists reads as None. A response with
+        another count or identity fails."""
+        data = self.query(document, {"ids": list(ids)}, path=path)
+        found = as_list(data.get("nodes"), "nodes")
+        if len(found) != len(ids):
+            raise SourceError("Direct read returned a different node count")
+        result: list[JsonObject | None] = []
+        for wanted, node in zip(ids, found, strict=True):
+            if node is None:
+                result.append(None)
+                continue
+            item = as_object(node, "node")
+            if item.get("id") != wanted:
+                raise SourceError("Direct read returned another identity")
+            result.append(item)
+        return result
 
     def _parse(self, response: HttpResponse) -> JsonObject:
         if response.status in RETRYABLE_HTTP:

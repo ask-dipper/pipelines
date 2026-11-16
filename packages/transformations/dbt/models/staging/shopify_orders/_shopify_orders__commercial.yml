@@ -41,9 +41,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -52,9 +49,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: agreement_id
     data_type: varchar
     description: Shopify agreement identity within the order.
@@ -63,9 +57,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: agreement_type
     config:
       meta: {pii: false}
@@ -91,18 +82,12 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: return_id
     data_type: varchar
     description: Return identity for a return agreement; null otherwise.
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
 - name: stg_shopify_orders__agreement_sales
   description: Shopify agreement sales renamed and typed, one row per sale. Money keeps its source currencies.
   config:
@@ -176,9 +161,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -187,9 +169,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: agreement_id
     data_type: varchar
     description: Shopify agreement identity within the order.
@@ -198,9 +177,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: sale_id
     data_type: varchar
     description: Shopify sale identity within the agreement.
@@ -209,9 +185,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: sale_type
     config:
       meta: {pii: false}
@@ -238,36 +211,24 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: shipping_line_id
     data_type: varchar
     description: Shipping-line identity for shipping sales; null otherwise.
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: duty_id
     data_type: varchar
     description: Duty identity for duty sales; null otherwise.
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: fee_id
     data_type: varchar
     description: Source fee identity for fee sales; null otherwise.
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: fee_type
     config:
       meta: {pii: false}
@@ -279,9 +240,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: additional_fee_name
     config:
       meta: {pii: true}
@@ -439,6 +397,23 @@ models:
         - agreement_id
         - sale_id
         - sale_tax_id
+  - composite_relationship:
+      name: shopify_agreement_sale_taxes_sale_exists
+      config:
+        tags:
+        - shopify_commercial_cross_model
+      arguments:
+        columns:
+        - shop_id
+        - order_id
+        - agreement_id
+        - sale_id
+        to: ref('stg_shopify_orders__agreement_sales')
+        to_columns:
+        - shop_id
+        - order_id
+        - agreement_id
+        - sale_id
   columns:
   - name: shop_id
     data_type: varchar
@@ -448,9 +423,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -459,9 +431,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: agreement_id
     data_type: varchar
     description: Shopify agreement identity within the order.
@@ -470,9 +439,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: sale_id
     data_type: varchar
     description: Shopify sale identity within the agreement.
@@ -481,9 +447,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: sale_tax_id
     data_type: varchar
     description: Shopify sale tax identity within the sale.
@@ -492,9 +455,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: sale_tax_position
     config:
       meta: {pii: false}
@@ -626,9 +586,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -637,9 +594,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: refund_id
     data_type: varchar
     description: Shopify refund identity within the order.
@@ -648,9 +602,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: refund_line_item_id
     data_type: varchar
     description: Shopify refund line item identity within the refund.
@@ -659,18 +610,12 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: line_item_id
     data_type: varchar
     description: Order line identity that this refund line refunds.
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: refunded_quantity
     config:
       meta: {pii: false}
@@ -772,9 +717,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -783,9 +725,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: refund_id
     data_type: varchar
     description: Shopify refund identity within the order.
@@ -794,9 +733,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: adjustment_id
     data_type: varchar
     description: Shopify order adjustment identity.
@@ -805,9 +741,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: adjustment_reason
     config:
       meta: {pii: true}
@@ -923,9 +856,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -934,9 +864,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: refund_id
     data_type: varchar
     description: Shopify refund identity within the order.
@@ -945,9 +872,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: refund_shipping_line_id
     data_type: varchar
     description: Shopify refunded shipping line identity within the refund.
@@ -956,18 +880,12 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: shipping_line_id
     data_type: varchar
     description: Shipping-line identity that this refund refunds; null when Shopify does not link one.
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: subtotal_shop_amount
     data_type: decimal(38, 9)
     description: Refunded shipping subtotal. Shop-money amount.
@@ -1063,9 +981,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -1074,9 +989,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: refund_id
     data_type: varchar
     description: Shopify refund identity within the order.
@@ -1085,9 +997,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: duty_position
     config:
       meta: {pii: false}
@@ -1101,9 +1010,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: refund_shop_amount
     data_type: decimal(38, 9)
     description: Refunded duty amount. Shop-money amount.
@@ -1157,9 +1063,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -1168,9 +1071,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: shipping_line_id
     data_type: varchar
     description: Shopify shipping line identity within the order.
@@ -1179,9 +1079,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: shipping_title
     config:
       meta: {pii: true}
@@ -1306,9 +1203,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -1317,9 +1211,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: application_index
     config:
       meta: {pii: false}
@@ -1428,9 +1319,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -1439,9 +1327,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: line_item_id
     data_type: varchar
     description: Order line identity that receives the allocation.
@@ -1450,9 +1335,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: allocation_position
     config:
       meta: {pii: false}
@@ -1549,9 +1431,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -1560,9 +1439,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: shipping_line_id
     data_type: varchar
     description: Shipping-line identity that receives the allocation.
@@ -1571,9 +1447,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: allocation_position
     config:
       meta: {pii: false}
@@ -1640,9 +1513,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -1651,9 +1521,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: line_item_id
     data_type: varchar
     description: Order line identity that carries the tax line.
@@ -1662,9 +1529,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: tax_line_position
     config:
       meta: {pii: false}
@@ -1756,9 +1620,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -1767,9 +1628,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: shipping_line_id
     data_type: varchar
     description: Shipping-line identity that carries the tax line.
@@ -1778,9 +1636,6 @@ models:
     config:
       meta:
         pii: false
-        identity:
-          kind: source
-          source: shopify
   - name: tax_line_position
     config:
       meta: {pii: false}

@@ -1,0 +1,1064 @@
+{
+  "collection_observations": {
+    "_batch_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_extraction_kind": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_observed_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "collection_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "content_hash": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
+  },
+  "collections": {
+    "_api_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_batch_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_extraction_kind": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_extraction_revision": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "_observed_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "_query_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "are_rules_disjunctive": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "collection_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "content_hash": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "description_html": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "handle": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "image_alt_text": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "image_url": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "is_smart": {
+      "data_type": "bool",
+      "nullable": false
+    },
+    "legacy_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "product_count": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "seo_description": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "seo_title": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "sort_order": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "template_suffix": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "title": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
+  },
+  "collections__metafields": {
+    "collection_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "collection_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "key": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "metafield_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "namespace": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "type": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "value": {
+      "data_type": "text",
+      "nullable": true
+    }
+  },
+  "collections__products": {
+    "collection_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "collection_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "product_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "collections__publications": {
+    "collection_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "collection_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "is_published": {
+      "data_type": "bool",
+      "nullable": false
+    },
+    "publication_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "published_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "collections__rules": {
+    "collection_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "collection_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "condition": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "metafield_definition_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "relation": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "rule_column": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "product_batch_evidence": {
+    "api_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "batch_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "completed_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "completeness": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "entity": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "extraction_revision": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "is_full_sweep": {
+      "data_type": "bool",
+      "nullable": false
+    },
+    "kind": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "load_ids": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "observed_finished_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "observed_started_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "pages": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "query_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "records_observed": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "rejects": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "versions_loaded": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "window_end": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "window_start": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
+  },
+  "product_observations": {
+    "_batch_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_extraction_kind": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_observed_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "content_hash": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
+  },
+  "products": {
+    "_api_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_batch_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_extraction_kind": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_extraction_revision": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "_observed_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "_query_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "category_full_name": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "category_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "category_name": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "combined_listing_role": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "compare_at_price_currency_code": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "content_hash": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "description_html": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "featured_media_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "gift_card_template_suffix": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "handle": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "has_only_default_variant": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "has_out_of_stock_variants": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "has_variants_requiring_components": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "is_gift_card": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "legacy_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "max_variant_compare_at_price_amount": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "max_variant_price_amount": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "media_count": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "min_variant_compare_at_price_amount": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "min_variant_price_amount": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "online_store_preview_url": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "online_store_url": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "price_currency_code": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "product_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "published_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "requires_selling_plan": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "seo_description": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "seo_title": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "status": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "template_suffix": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "title": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "tracks_inventory": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "variant_count": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "vendor": {
+      "data_type": "text",
+      "nullable": true
+    }
+  },
+  "products__media": {
+    "alt_text": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "height": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "media_content_type": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "media_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "preview_image_url": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "product_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "source_url": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "status": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "width": {
+      "data_type": "bigint",
+      "nullable": true
+    }
+  },
+  "products__metafields": {
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "key": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "metafield_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "namespace": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "type": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "value": {
+      "data_type": "text",
+      "nullable": true
+    }
+  },
+  "products__option_values": {
+    "has_variants": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "option_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "option_name": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "option_position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "option_value": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "option_value_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "product_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "products__publications": {
+    "is_published": {
+      "data_type": "bool",
+      "nullable": false
+    },
+    "product_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "publication_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "published_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "products__tags": {
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "product_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "tag": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "products__variants": {
+    "barcode": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "compare_at_price_amount": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "display_name": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "inventory_item_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "inventory_policy": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "is_available_for_sale": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "is_taxable": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "legacy_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "media_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "price_amount": {
+      "data_type": "decimal",
+      "nullable": false,
+      "precision": 38,
+      "scale": 9
+    },
+    "product_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "requires_components": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shows_unit_price": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "sku": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "title": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "unit_price_amount": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "unit_price_currency_code": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "unit_price_measured_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "unit_price_quantity_unit": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "unit_price_quantity_value": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "unit_price_reference_unit": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "unit_price_reference_value": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "variant_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "products__variants__metafields": {
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "key": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "metafield_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "namespace": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "type": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "value": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "variant_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "products__variants__selected_options": {
+    "option_name": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "option_value": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "option_value_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "product_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "variant_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "publication_channels": {
+    "app_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "app_title": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "batch_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "channel_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "handle": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "name": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "publication_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "publications": {
+    "batch_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "catalog_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "catalog_status": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "catalog_title": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "catalog_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "is_auto_publish": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "name": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "observed_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "publication_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "supports_future_publishing": {
+      "data_type": "bool",
+      "nullable": true
+    }
+  },
+  "shopify_collection_rejects": {
+    "collection_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "error": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "rejected_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "run_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
+  },
+  "shopify_product_rejects": {
+    "error": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "product_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "rejected_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "run_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
+  }
+}

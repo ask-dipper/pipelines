@@ -7,6 +7,7 @@ import http.client
 import json
 import urllib.error
 import urllib.request
+from typing import Self
 
 import pytest
 
@@ -408,7 +409,7 @@ class _TruncatedBody:
     status = 200
     headers = email.message.Message()
 
-    def __enter__(self) -> _TruncatedBody:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_exc: object) -> None:
@@ -434,7 +435,7 @@ def _http_error(code: int) -> urllib.error.HTTPError:
         code,
         "fixture",
         email.message.Message(),
-        _BrokenErrorBody(),  # pyright: ignore[reportArgumentType]
+        _BrokenErrorBody(),  # pyright: ignore[reportArgumentType]  # The fake error body is not a full IO[bytes].
     )
 
 
@@ -511,7 +512,7 @@ class _Opened:
     def __init__(self, body: bytes) -> None:
         self._body = body
 
-    def __enter__(self) -> _Opened:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_exc: object) -> None:

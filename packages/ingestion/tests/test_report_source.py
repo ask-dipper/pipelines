@@ -42,11 +42,11 @@ class Reports:
         self.reads: list[date] = []
         self.fail: date | None = None
 
-    def facts(self, client: ShopifyClient) -> tuple[str, ZoneInfo]:
+    def facts(self, _client: ShopifyClient) -> tuple[str, ZoneInfo]:
         return self.shop, self.zone
 
     def read(
-        self, client: ShopifyClient, kind: ReportKind, day: date, zone: ZoneInfo
+        self, _client: ShopifyClient, kind: ReportKind, day: date, _zone: ZoneInfo
     ) -> list[Row]:
         assert kind == self.kind
         self.reads.append(day)
@@ -250,7 +250,7 @@ def test_pending_package_finishes_before_reading_new_data(
     reports.rows[DAY] = [row(sessions=1)]
     original = Pipeline.load
 
-    def fail_load(self: Pipeline, *args: object, **kwargs: object) -> None:
+    def fail_load(_self: Pipeline, *_args: object, **_kwargs: object) -> None:
         raise RuntimeError("fixture interrupted load")
 
     with monkeypatch.context() as scoped:

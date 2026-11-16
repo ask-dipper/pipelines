@@ -69,7 +69,7 @@ The toolkit's sources, staging models and macros come from the
 `analytics_toolkit` package:
 
 - Select toolkit models with `ref('stg_shopify_orders__orders')`. Call toolkit
-  macros with the package prefix, such as `analytics_toolkit.source_enabled()`.
+  macros with the `analytics_toolkit.` package prefix.
 - Keep `macros/generate_schema_name.sql`. It applies the toolkit's schema rule,
   `<DBT_NAMESPACE>_<layer>`, to client models.
 - Follow the toolkit's rules for client models: layer names (ADR 0022), model

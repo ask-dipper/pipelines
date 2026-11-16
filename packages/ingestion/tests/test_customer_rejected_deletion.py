@@ -16,6 +16,7 @@ from tests.customer_fakes import (
     customer,
     customer_settings,
 )
+from tests.no_sleep import no_sleep
 from tests.test_customer_source import END, START, query, run
 
 GONE = "gid://shopify/Customer/2"
@@ -26,7 +27,7 @@ def _reconcile(
     tmp_path: Path, shop: FakeCustomerShop, run_id: str = "rec-1"
 ) -> CustomerReconcileReport:
     return reconcile_customers(
-        customer_settings(tmp_path), run_id, shop, sleeper=lambda _: None
+        customer_settings(tmp_path), run_id, shop, sleeper=no_sleep
     )
 
 

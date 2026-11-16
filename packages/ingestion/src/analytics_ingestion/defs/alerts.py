@@ -111,7 +111,7 @@ def build_definitions(
     url = webhook_url(env)
 
     # The pinned Dagster decorator's metadata parameter is partially untyped.
-    @dg.run_failure_sensor(  # pyright: ignore[reportUnknownMemberType]
+    @dg.run_failure_sensor(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=SENSOR_NAME,
         monitor_all_code_locations=True,
         default_status=dg.DefaultSensorStatus.RUNNING,

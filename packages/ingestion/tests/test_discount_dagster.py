@@ -4,19 +4,14 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
 
-import dagster as dg
 import pytest
 
 from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.defs.shopify_discounts import (
-    JOB,
-    JOB_NAME,
-    OP_NAME,
+    SPEC,
     ShopifyDiscountsDltResource,
-    build_schedules,
-    shopify_discounts_raw,
+    build_definitions,
 )
 from analytics_ingestion.shopify.discount_source import (
     DiscountsRun,
@@ -24,13 +19,16 @@ from analytics_ingestion.shopify.discount_source import (
     load_discounts,
 )
 from tests.client_files import client
+from tests.dagster_runs import (
+    WINDOW,
+    Shops,
+    launch,
+    listed,
+    shop_for,
+    tick_config,
+)
 from tests.discount_fakes import FakeDiscountShop, basic_code, discount_settings
-
-SHOPS: dict[str, FakeDiscountShop] = {}
-CONFIG: dict[str, object] = {
-    "start": "2026-10-01T00:00:00+00:00",
-    "end": "2026-10-01T01:00:00+00:00",
-}
+from tests.no_sleep import no_sleep
 
 
 class FakeDltDiscounts(ShopifyDiscountsDltResource):
@@ -40,34 +38,27 @@ class FakeDltDiscounts(ShopifyDiscountsDltResource):
         return load_discounts(
             discount_settings(Path(self.root)),
             run,
-            transport=SHOPS[self.root],
-            sleeper=lambda _: None,
+            transport=shop_for(self.root),
+            sleeper=no_sleep,
         )
 
 
-def launch(root: Path, config: dict[str, object]) -> dg.ExecuteInProcessResult:
-    job = dg.Definitions(
-        assets=[shopify_discounts_raw],
-        jobs=[JOB],
-        resources={"shopify_discounts": FakeDltDiscounts(root=str(root))},
-    ).resolve_job_def(JOB_NAME)
-    with dg.instance_for_test() as instance:
-        return job.execute_in_process(
-            instance=instance,
-            run_config={"ops": {OP_NAME: {"config": config}}},
-            raise_on_error=False,
-        )
-
-
-def test_job_loads_a_sweep_and_reports_discounts_and_codes(tmp_path: Path) -> None:
+def test_job_loads_a_sweep_and_reports_discounts_and_codes(
+    tmp_path: Path, shops: Shops
+) -> None:
     shop = FakeDiscountShop()
     shop.add(basic_code(1))
     broken = basic_code(2)
-    del broken["discount"]["title"]  # pyright: ignore[reportIndexIssue]
+    del broken["discount"]["title"]  # pyright: ignore[reportIndexIssue]  # The fixture's nested values are typed object.
     shop.add(broken)
-    SHOPS[str(tmp_path)] = shop
+    shops[tmp_path] = shop
 
-    result = launch(tmp_path, {**CONFIG, "kind": "sweep"})
+    result = launch(
+        build_definitions(listed(SPEC.source)),
+        SPEC.job_name,
+        {SPEC.source: FakeDltDiscounts(root=str(tmp_path))},
+        {**WINDOW, "kind": "sweep"},
+    )
 
     assert result.success
     [event] = result.get_asset_materialization_events()
@@ -76,15 +67,6 @@ def test_job_loads_a_sweep_and_reports_discounts_and_codes(tmp_path: Path) -> No
     assert found == {"discounts": 1, "rejects": 1, "codes": 2}
     checks = {c.check_name: c.passed for c in result.get_asset_check_evaluations()}
     assert checks == {"open_discount_rejects": False}
-
-
-def test_bad_config_fails_without_retries(tmp_path: Path) -> None:
-    SHOPS[str(tmp_path)] = FakeDiscountShop()
-    result = launch(tmp_path, {**CONFIG, "kind": "lookback"})
-    assert not result.success
-    failure = next(e for e in result.all_events if e.event_type_value == "STEP_FAILURE")
-    assert "kind" in str(failure.step_failure_data.error)
-    assert not any(e.event_type_value == "STEP_UP_FOR_RETRY" for e in result.all_events)
 
 
 DISCOUNTS = """\
@@ -102,31 +84,13 @@ def config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ClientConfig:
     return client(monkeypatch, tmp_path, DISCOUNTS)
 
 
-def test_schedules_are_off_without_a_schedule_block(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    listed = client(monkeypatch, tmp_path, "sources:\n  shopify_discounts:\n")
-    assert build_schedules(listed) == []
-
-
 def test_only_a_daily_refresh_is_scheduled(config: ClientConfig) -> None:
-    [schedule] = build_schedules(config)
+    [schedule] = SPEC.schedules(config)
     assert (schedule.name, schedule.cron_schedule) == (
         "shopify_discounts_dlt_refresh_schedule",
         "46 6 * * *",
     )
-    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
-    # Closing the context releases the instance Dagster binds to it.
-    with (
-        dg.instance_for_test() as instance,
-        dg.build_schedule_context(
-            instance=instance, scheduled_execution_time=TICK
-        ) as context,
-    ):
-        [request] = cast(
-            list[dg.RunRequest], schedule.evaluate_tick(context).run_requests
-        )  # pyright: ignore[reportAny]
-    assert request.run_config["ops"][OP_NAME]["config"] == {
+    assert tick_config(schedule, TICK, SPEC.op_name) == {
         "kind": "refresh",
         "start": "2026-10-14T15:00:00+00:00",
         "end": "2026-10-15T02:15:00+00:00",

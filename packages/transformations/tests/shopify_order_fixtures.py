@@ -110,6 +110,26 @@ LINE_COLUMNS: dict[str, str] = {
     "discounted_total_shop_currency": "varchar",
     "discounted_total_presentment_amount": "decimal(38, 9)",
     "discounted_total_presentment_currency": "varchar",
+    "unfulfilled_quantity": "decimal(19, 0)",
+    "non_fulfillable_quantity": "decimal(19, 0)",
+    "requires_shipping": "boolean",
+}
+BATCH_COLUMNS: dict[str, str] = {
+    "shop_id": "varchar",
+    "batch_id": "varchar",
+    "kind": "varchar",
+    "window_field": "varchar",
+    "window_start": "timestamptz",
+    "window_end": "timestamptz",
+    "observed_started_at": "timestamptz",
+    "observed_finished_at": "timestamptz",
+    "completed_at": "timestamptz",
+    "status": "varchar",
+    "completeness": "varchar",
+    "exceptions": "decimal(19, 0)",
+    "orders_observed": "decimal(19, 0)",
+    "extraction_revision": "decimal(19, 0)",
+    "query_version": "varchar",
 }
 
 
@@ -122,7 +142,7 @@ def order_row(order_id: str, processed_at: str, **values: object) -> dict[str, o
         "processed_at": processed_at,
         "updated_at": processed_at,
         "_observed_at": processed_at,
-        "_extraction_revision": 3,
+        "_extraction_revision": 4,
         "test": False,
         "display_fulfillment_status": "UNFULFILLED",
         "currency_code": "USD",
@@ -194,6 +214,11 @@ def write_raw(
                 + ", ".join(f'"{name}" {kind}' for name, kind in columns.items())
                 + ")"
             )
+        _ = db.execute(
+            "create table raw.ingestion_batches ("
+            + ", ".join(f'"{name}" {kind}' for name, kind in BATCH_COLUMNS.items())
+            + ")"
+        )
         fill_raw(db, orders, lines, tags, codes)
         create_empty_commercial_tables(db)
         _ = db.execute("checkpoint")
@@ -237,8 +262,7 @@ GOOD_ORDERS = [
         cancelled_at="2026-07-02 00:00:00+00",
         test=True,
     ),
-    # Extraction revision 1 never selected tags, codes or email.
-    order_row("1003", "2026-07-01 12:00:00+00", _extraction_revision=None),
+    order_row("1003", "2026-07-01 12:00:00+00"),
     # No processing time: order_date falls back to created_at (00:00 Pacific),
     # and the warning-only fallback test does not block the build.
     order_row("1004", "2026-07-02 07:00:00+00") | {"processed_at": None},

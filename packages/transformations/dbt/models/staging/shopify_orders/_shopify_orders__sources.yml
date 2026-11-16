@@ -8,7 +8,6 @@ sources:
   schema: '{{ env_var(''SHOPIFY_ORDERS_DATASET'', ''SHOPIFY_ORDERS_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_ORDERS_DATASET'', ''SHOPIFY_ORDERS_RAW'') }}'
   config:
     meta: {raw_file: shopify_orders/local/shopify_orders.duckdb}
-    enabled: '{{ ''shopify_orders'' in env_var(''ANALYTICS_ENABLED_SOURCES'').split('','') }}'
   tables:
   - name: ingestion_batches
     description: 'One row per successful ingestion run, written after its orders load. A complete refresh''s
@@ -56,11 +55,6 @@ sources:
         meta: {pii: false}
       description: Window coverage; complete, since only complete windows are recorded.
       data_type: text
-    - name: observation_sequence
-      config:
-        meta: {pii: false}
-      description: Ledger-era sequence; null for runs of the dlt source.
-      data_type: bigint
     - name: observed_started_at
       config:
         meta: {pii: false}
@@ -81,20 +75,10 @@ sources:
         meta: {pii: false}
       description: Complete orders the run read and loaded.
       data_type: bigint
-    - name: orders_applied
-      config:
-        meta: {pii: false}
-      description: Ledger-era applied count; null for runs of the dlt source.
-      data_type: bigint
     - name: exceptions
       config:
         meta: {pii: false}
       description: Orders the run wrote to shopify_order_rejects.
-      data_type: bigint
-    - name: anomalies
-      config:
-        meta: {pii: false}
-      description: Ledger-era anomaly count; null for runs of the dlt source.
       data_type: bigint
     - name: load_ids
       config:
@@ -364,11 +348,6 @@ sources:
         meta: {pii: false}
       description: Dagster run ID of the ingestion run that loaded the row.
       data_type: text
-    - name: _observation_sequence
-      config:
-        meta: {pii: false}
-      description: Ledger-era observation order; null for rows the dlt source loads.
-      data_type: bigint
     - name: _observed_at
       config:
         meta: {pii: false}
@@ -378,11 +357,6 @@ sources:
       config:
         meta: {pii: false}
       description: 'How the run selected the order: refresh, lookback or reextract.'
-      data_type: text
-    - name: _content_digest
-      config:
-        meta: {pii: false}
-      description: Ledger-era digest of the parsed order; null for rows the dlt source loads.
       data_type: text
     - name: _query_version
       config:

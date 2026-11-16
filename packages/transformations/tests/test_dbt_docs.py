@@ -38,7 +38,7 @@ def _lineage(page: Path) -> set[tuple[str, str, str, str]]:
     """Column edges in the data a colibri page embeds."""
     encoded = re.search(r'colibriData = JSON\.parse\(atob\("([^"]+)"', page.read_text())
     assert encoded
-    data = mapping(json.loads(base64.b64decode(encoded[1])))  # pyright: ignore[reportAny]
+    data = mapping(json.loads(base64.b64decode(encoded[1])))  # pyright: ignore[reportAny]  # json.loads returns Any; mapping() checks its shape.
     edges = (mapping(edge) for edge in sequence(mapping(data["lineage"])["edges"]))
     # Table-level edges, such as joins, carry empty column names.
     return {
@@ -155,7 +155,7 @@ def test_failed_lineage_keeps_both_previous_pages(
     (site / "index.html").write_text("previous docs")
     (site / "lineage" / "index.html").write_text("previous lineage")
 
-    def fail_lineage(command: list[str], **options: object) -> None:
+    def fail_lineage(command: list[str], **_options: object) -> None:
         if Path(command[0]).name == "colibri":
             raise subprocess.CalledProcessError(1, command)
         # The success test exercises real generation. Here only publication

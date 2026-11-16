@@ -37,7 +37,6 @@ def capture(
     rows: Iterable[dict[str, object]],
     evidence_table: Table,
     evidence: dict[str, object],
-    expected_rows: int | None = None,
     freeze_columns: bool = False,
 ) -> CaptureResult:
     """Append one capture; ``_capture_id`` and ``row_count`` are added here.
@@ -73,8 +72,6 @@ def capture(
             yield dlt.mark.with_table_name(
                 {**row, "_capture_id": capture_id}, rows_table.name
             )
-        if expected_rows is not None and count != expected_rows:
-            raise ValueError("Source row count differs from captured rows")
         yield dlt.mark.with_hints(
             {"capture_id": capture_id, **evidence, "row_count": count},
             dlt.mark.make_hints(

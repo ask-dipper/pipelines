@@ -15,7 +15,6 @@ client.yaml lists them:
   them on ``primary_key``, keeping the newest row per key. Source deletes stay.
 """
 
-import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -65,11 +64,7 @@ class Settings:
 
     @property
     def pipeline_name(self) -> str:
-        identity = "|".join(
-            (self.target.environment, self.schema, *self.target.identity, self.dataset)
-        )
-        digest = hashlib.sha256(identity.encode()).hexdigest()[:24]
-        return f"bigquery_{self.name}_{digest}"
+        return self.target.pipeline_name(self.dataset, scope=self.schema)
 
 
 def settings_from_env(env: Mapping[str, str], name: str) -> Settings:
@@ -96,7 +91,7 @@ def load_table(
             source_relation=relation,
             observed_at=observed_at,
             columns=columns,
-            rows=resource,  # pyright: ignore[reportArgumentType]  # dlt resources iterate rows as dicts.
+            rows=resource,
         )
         return TableReport(table, spec.mode, result.row_count, result.load_ids)
 

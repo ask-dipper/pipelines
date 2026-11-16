@@ -27,6 +27,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import batched
 
 import dlt
 from dlt.common.destination.exceptions import DestinationUndefinedEntity
@@ -34,7 +35,6 @@ from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.shopify.client import (
-    Budget,
     ExecutionLimits,
     ShopifyClient,
     Transport,
@@ -57,17 +57,18 @@ from analytics_ingestion.shopify.customer_source import (
 )
 from analytics_ingestion.shopify.errors import ConfigurationError, SourceError
 from analytics_ingestion.shopify.extract import shop_identity
-from analytics_ingestion.shopify.jsonvalue import as_list, as_object
-from analytics_ingestion.shopify.load_cycle import open_rejects
+from analytics_ingestion.shopify.load_cycle import connect, open_rejects
 from analytics_ingestion.shopify.pipeline import (
     MERGE,
     SCHEMA_CONTRACT,
     Row,
     column_hints,
+    select_rows,
 )
+from analytics_ingestion.shopify.reconcile import MAX_CANDIDATES
 from analytics_ingestion.shopify.settings import Settings
 
-MAX_CANDIDATES = 500
+_TABLES = {"evidence": EVIDENCE_TABLE, "customers": ROOT_TABLE, "status": STATUS_TABLE}
 ABSENT = "unavailable in two direct reads after a complete sweep"
 KEPT = "deletion candidate returned by a direct read"
 BACK = "read by a later sweep"
@@ -100,13 +101,14 @@ def reconcile_customers(
     sleeper: Callable[[float], None] = time.sleep,
     max_candidates: int = MAX_CANDIDATES,
 ) -> CustomerReconcileReport:
-    client = ShopifyClient(
-        settings.credentials.shop_domain,
-        settings.credentials.access_token,
-        Budget(limits or ExecutionLimits(), sleeper=sleeper),
-        transport,
+    connection = connect(
+        settings,
+        REQUIRED_SCOPES,
+        limits=limits or ExecutionLimits(),
+        transport=transport,
+        sleeper=sleeper,
     )
-    shop_id = shop_identity(client, REQUIRED_SCOPES)
+    client, shop_id = connection.client(), connection.shop_id
     pipeline = build_pipeline(settings)
     writes = open_writes(pipeline, pending="refuse")
     report = CustomerReconcileReport(run_id)
@@ -225,8 +227,7 @@ def _purge(pipeline: Pipeline, shop_id: str, customer_ids: Sequence[str]) -> Non
     # last and an interrupted purge stays retryable.
     tables = [*(f"{ROOT_TABLE}__{'__'.join(p)}" for p in NESTED_TABLES), ROOT_TABLE]
     with pipeline.sql_client() as client:
-        for offset in range(0, len(customer_ids), IDS_PER_READ):
-            batch = list(customer_ids[offset : offset + IDS_PER_READ])
+        for batch in batched(customer_ids, IDS_PER_READ):
             marks = ", ".join(["%s"] * len(batch))
             with client.begin_transaction():
                 for table in tables:
@@ -243,34 +244,13 @@ def _purge(pipeline: Pipeline, shop_id: str, customer_ids: Sequence[str]) -> Non
 
 
 def _sql(pipeline: Pipeline, sql: str, *args: object) -> list[Sequence[object]]:
-    with pipeline.sql_client() as client:
-        names = {
-            "evidence": client.make_qualified_table_name(EVIDENCE_TABLE),
-            "customers": client.make_qualified_table_name(ROOT_TABLE),
-            "status": client.make_qualified_table_name(STATUS_TABLE),
-        }
-        try:
-            result: Sequence[Sequence[object]] | None = client.execute_sql(
-                sql.format(**names), *args
-            )
-        except DestinationUndefinedEntity:
-            return []
-    return list(result or [])
+    return select_rows(pipeline, _TABLES, sql, *args)
 
 
 def _present(client: ShopifyClient, ids: Sequence[str]) -> set[str]:
     """IDs a direct read still returns; a deleted customer reads as null."""
     present: set[str] = set()
-    for offset in range(0, len(ids), IDS_PER_READ):
-        batch = list(ids[offset : offset + IDS_PER_READ])
-        data = client.query(CUSTOMER_PRESENCE, {"ids": batch}, path="reconcile_read")
-        nodes = as_list(data.get("nodes"), "nodes")
-        if len(nodes) != len(batch):
-            raise SourceError("Direct read returned a different node count")
-        for cid, node in zip(batch, nodes, strict=True):
-            if node is None:
-                continue
-            if as_object(node, "customer").get("id") != cid:
-                raise SourceError("Direct read returned a mismatched customer ID")
-            present.add(cid)
+    for batch in batched(ids, IDS_PER_READ):
+        nodes = client.nodes(CUSTOMER_PRESENCE, batch, path="reconcile_read")
+        present.update(cid for cid, node in zip(batch, nodes, strict=True) if node)
     return present

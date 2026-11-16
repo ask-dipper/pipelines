@@ -2,23 +2,26 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from analytics_ingestion.kit.runtime import Target
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_list,
     as_object,
-    load_object,
 )
-from analytics_ingestion.shopify.queries import API_VERSION
-from analytics_ingestion.shopify.settings import Settings, ShopifyCredentials
-from tests.shopify_fakes import DOMAIN, SHOP
+from analytics_ingestion.shopify.settings import Settings
+from tests.shopify_fakes import (
+    graphql_post,
+    local_settings,
+    matches_window,
+    nodes_page,
+    objs,
+    scopes_reply,
+)
 
 CODE_NODE = "gid://shopify/DiscountCodeNode/"
 AUTOMATIC_NODE = "gid://shopify/DiscountAutomaticNode/"
@@ -204,17 +207,6 @@ def app_automatic(number: int, updated: str = "2026-10-01T00:30:00Z") -> JsonObj
     }
 
 
-def _page(nodes: list[JsonObject], start: int, size: int) -> JsonObject:
-    more = start + size < len(nodes)
-    return {
-        "nodes": nodes[start : start + size],
-        "pageInfo": {
-            "hasNextPage": more,
-            "endCursor": str(start + size) if more else None,
-        },
-    }
-
-
 def _number(identity: object) -> int:
     return int(str(identity).rsplit("/", 1)[1])
 
@@ -240,19 +232,11 @@ class FakeDiscountShop:
         self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
     ) -> HttpResponse:
         del url, headers, timeout
-        request = load_object(body, "request")
-        variables = as_object(request.get("variables", {}), "variables")
-        payload = {"data": self._route(str(request["query"]), variables)}
-        return HttpResponse(200, API_VERSION, None, json.dumps(payload).encode())
+        return graphql_post(body, self._route)
 
     def _route(self, query: str, variables: JsonObject) -> JsonObject:
         if "currentAppInstallation" in query:
-            return {
-                "shop": {"id": SHOP, "myshopifyDomain": DOMAIN},
-                "currentAppInstallation": {
-                    "accessScopes": [{"handle": s} for s in self.scopes]
-                },
-            }
+            return scopes_reply(self.scopes)
         if "nodes(ids" in query:
             self.calls.append("by_id")
             ids = as_list(variables["ids"], "ids")
@@ -273,7 +257,7 @@ class FakeDiscountShop:
                     if _matches(n, search) and (not codes or "codes" in n)
                 ]
                 start = int(str(variables.get("after") or 0))
-                return {name: _page(matching, start, self.page_size)}
+                return {name: nodes_page(matching, start, self.page_size)}
         raise AssertionError(f"unrouted query: {query[:60]}")
 
     def _follow(self, query: str, variables: JsonObject) -> JsonObject:
@@ -288,19 +272,17 @@ class FakeDiscountShop:
             self.calls.append("codes")
             match = re.fullmatch(r"id:>(\d+)", str(variables["search"]))
             assert match is not None
-            after = [
-                c for c in _objs(data["codes"]) if _number(c["id"]) > int(match[1])
-            ]
-            page = _page(after, 0, self.code_size)
+            after = [c for c in objs(data["codes"]) if _number(c["id"]) > int(match[1])]
+            page = nodes_page(after, 0, self.code_size)
             discount = {"__typename": _discount(data)["__typename"], "codes": page}
             return {"node": {"id": identity, "discount": discount}}
         start = int(str(variables["after"]))
         if "metafields(first" in query:
-            nodes = _objs(data["metafields"])
+            nodes = objs(data["metafields"])
             return {
                 "node": {
                     "id": identity,
-                    "metafields": _page(nodes, start, self.child_size),
+                    "metafields": nodes_page(nodes, start, self.child_size),
                 }
             }
         match = re.search(r"(customer\w+) \{ items \{ \.\.\. on \w+ \{ (\w+)\(", query)
@@ -310,7 +292,7 @@ class FakeDiscountShop:
         items = as_object(as_object(discount[side], side)["items"], "items")
         page: JsonObject = {}
         if name in items:
-            page = {name: _page(_objs(items[name]), start, self.child_size)}
+            page = {name: nodes_page(objs(items[name]), start, self.child_size)}
         return {
             "node": {
                 "id": identity,
@@ -335,12 +317,12 @@ class FakeDiscountShop:
             items = dict(as_object(shaped["items"], "items"))
             for name in ITEM_LISTS:
                 if name in items:
-                    items[name] = _page(_objs(items[name]), 0, self.child_size)
+                    items[name] = nodes_page(objs(items[name]), 0, self.child_size)
             shaped["items"] = items
             discount[side] = shaped
         return {
             "id": data["id"],
-            "metafields": _page(_objs(data["metafields"]), 0, self.child_size),
+            "metafields": nodes_page(objs(data["metafields"]), 0, self.child_size),
             "discount": discount,
         }
 
@@ -351,7 +333,7 @@ class FakeDiscountShop:
             "discount": {
                 "__typename": discount["__typename"],
                 "updatedAt": discount["updatedAt"],
-                "codes": _page(_objs(data["codes"]), 0, self.code_size),
+                "codes": nodes_page(objs(data["codes"]), 0, self.code_size),
             },
         }
 
@@ -364,26 +346,11 @@ def _updated(data: JsonObject) -> str:
     return str(_discount(data)["updatedAt"])
 
 
-def _objs(value: object) -> list[JsonObject]:
-    return [as_object(item, "item") for item in as_list(value, "items")]
-
-
 def _matches(data: JsonObject, search: str) -> bool:
-    updated = _updated(data)
-    lower = re.search(r'updated_at:>="([^"]+)"', search)
-    upper = re.search(r'updated_at:<"([^"]+)"', search)
     active = "status:active" not in search or data["active"] is True
-    return (
-        active
-        and (not lower or updated >= lower[1])
-        and (not upper or updated < upper[1])
-    )
+    return active and matches_window(_updated(data), search)
 
 
 def discount_settings(root: Path) -> Settings:
     """Local settings that load ``root / "shopify_discounts.duckdb"``."""
-    return Settings(
-        credentials=ShopifyCredentials(DOMAIN, "fixture-token-not-a-secret"),
-        dataset="shopify_discounts_raw",
-        target=Target("shopify_discounts", "local", root, None),
-    )
+    return local_settings("shopify_discounts", root)

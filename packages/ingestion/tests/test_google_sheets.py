@@ -8,7 +8,6 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import dlt
-import duckdb
 import pytest
 from dlt.pipeline.pipeline import Pipeline
 from google.auth.exceptions import GoogleAuthError
@@ -20,6 +19,7 @@ from analytics_ingestion.google_sheets.client import google_reader, read_capture
 from analytics_ingestion.google_sheets.source import capture_sheet
 from analytics_ingestion.google_sheets.spec import SheetSpec
 from analytics_ingestion.kit.writes import open_writes
+from tests.duckdb_reads import raw_rows
 
 NOW = datetime(2026, 11, 1, tzinfo=UTC)
 SPREADSHEET_ID = "fixture-spreadsheet"
@@ -51,13 +51,13 @@ def test_transport_is_bounded_and_does_not_leak_errors(
     calls: list[str] = []
     refreshes: list[bool] = []
 
-    def refresh(request: object) -> None:
+    def refresh(_request: object) -> None:
         refreshes.append(True)
         credentials.token = "refreshed-fixture-token"
 
     monkeypatch.setattr(credentials, "refresh", refresh)
 
-    def request(self: Session, method: str, url: str, **kwargs: object) -> Response:
+    def request(_self: Session, method: str, url: str, **kwargs: object) -> Response:
         calls.append(method)
         assert method == "GET"
         assert ":getByDataFilter" not in url
@@ -126,7 +126,7 @@ def test_stream_budget_stops_before_consuming_remaining_body(
             yield b"x" * 8_000_000
         pytest.fail("transport consumed an unbounded body")
 
-    def request(*args: object, **kwargs: object) -> Response:
+    def request(*_args: object, **_kwargs: object) -> Response:
         return response
 
     monkeypatch.setattr(Session, "request", request)
@@ -150,7 +150,7 @@ def test_http_query_escapes_title_and_repeats_only_selected_ranges(
     sheet.title = "Team's ! 東京 & Sheet"
     urls: list[str] = []
 
-    def request(self: Session, method: str, url: str, **kwargs: object) -> Response:
+    def request(_self: Session, method: str, url: str, **kwargs: object) -> Response:
         assert method == "GET"
         params = kwargs["params"]
         assert isinstance(params, str)
@@ -193,7 +193,7 @@ class Sheet:
         self.problem = ""
         self.title = "Products"
 
-    def __call__(self, body: dict[str, object]) -> object:
+    def __call__(self, body: dict[str, object]) -> object:  # noqa: C901, PLR0915  # existing complexity; split when next changed
         self.calls.append(body)
         if self.fail:
             raise ValueError("fixture interrupted read")
@@ -424,8 +424,7 @@ def pipeline(root: Path) -> Pipeline:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    with duckdb.connect(str(root / "raw.duckdb"), read_only=True) as conn:
-        return conn.execute(sql).fetchall()
+    return raw_rows(root / "raw.duckdb", sql)
 
 
 @pytest.mark.parametrize("title", ["Products", "SKU", "Team's ! 東京 & Sheet"])

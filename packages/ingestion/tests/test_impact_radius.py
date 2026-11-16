@@ -5,18 +5,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import duckdb
 import pytest
 import requests
-from requests.adapters import HTTPAdapter
 
 from analytics_ingestion.defs.impact_radius import build_definitions
 from analytics_ingestion.impact_radius.source import load_actions
 from tests.client_files import listing
+from tests.conftest import ThrottledAdapter
+from tests.duckdb_reads import raw_rows
+from tests.source_environment import SID, write_settings
 
 # Impact rejects fractional seconds, so the window drops them.
 NOW = datetime(2026, 11, 2, 12, 0, 0, 123456, tzinfo=UTC)
-SID = "IRfixtureSID"
 
 
 class Impact(requests.Session):
@@ -27,9 +27,7 @@ class Impact(requests.Session):
         self.pages = pages
         self.requests: list[requests.PreparedRequest] = []
 
-    def send(  # pyright: ignore[reportIncompatibleMethodOverride]
-        self, request: requests.PreparedRequest, **_: object
-    ) -> requests.Response:
+    def send(self, request: requests.PreparedRequest, **_: object) -> requests.Response:
         self.requests.append(request)
         query = parse_qs(urlsplit(request.url or "").query)
         page = int(query["Page"][0])
@@ -37,7 +35,7 @@ class Impact(requests.Session):
         response.status_code = 200
         response.request = request
         response.url = request.url or ""
-        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]
+        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
             {
                 "@page": str(page),
                 "@numpages": str(len(self.pages)),
@@ -64,25 +62,11 @@ def action(action_id: str, state: str = "PENDING") -> dict[str, object]:
 def environment(
     root: Path, settings: dict[str, object] | None = None
 ) -> dict[str, str]:
-    folder = root / "secrets"
-    folder.mkdir(exist_ok=True)
-    (folder / "impact_radius.json").write_text(
-        json.dumps(
-            settings
-            or {"account_sid": SID, "auth_token": "token", "campaign_id": "1234"}
-        )
-    )
-    return {
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
-        "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
-    }
+    return write_settings(root, {"impact_radius": settings} if settings else None)
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    raw = root / "state/impact_radius/local/impact_radius.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        return connection.execute(sql).fetchall()
+    return raw_rows(root / "state/impact_radius/local/impact_radius.duckdb", sql)
 
 
 def test_reads_every_page_of_the_recent_window(tmp_path: Path) -> None:
@@ -114,32 +98,14 @@ def test_reads_every_page_of_the_recent_window(tmp_path: Path) -> None:
 
 
 def test_live_requests_retry_rate_limits_with_a_timeout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     """Without an injected session, dlt's own session retries and times out."""
-    statuses = [429, 200]
-    timeouts: list[object] = []
-
-    def send(
-        _: HTTPAdapter,
-        request: requests.PreparedRequest,
-        **kwargs: object,
-    ) -> requests.Response:
-        response = requests.Response()
-        if urlsplit(request.url or "").hostname != "api.impact.com":
-            response.status_code = 204  # dlt telemetry, not the source.
-            return response
-        timeouts.append(kwargs.get("timeout"))
-        response.status_code = statuses.pop(0)
-        response.headers["Retry-After"] = "0"
-        response.request = request
-        response.url = request.url or ""
-        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]
-            {"@numpages": "1", "Actions": [action("1")]}
-        ).encode()
-        return response
-
-    monkeypatch.setattr(HTTPAdapter, "send", send)
+    timeouts = throttled_adapter(
+        "api.impact.com",
+        json.dumps({"@numpages": "1", "Actions": [action("1")]}),
+        [429, 200],
+    )
 
     report = load_actions(environment(tmp_path), now=NOW)
 
@@ -205,5 +171,3 @@ def test_job_is_manual_and_local_only(
     assert definitions.schedules is None
     with pytest.raises(ValueError, match="local target"):
         _ = build_definitions(config, env | {"ANALYTICS_ENVIRONMENT": "development"})
-    unlisted = listing(monkeypatch, tmp_path, "google_sheets")
-    assert not build_definitions(unlisted, env).jobs

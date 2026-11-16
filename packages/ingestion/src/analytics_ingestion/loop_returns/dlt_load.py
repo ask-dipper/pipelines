@@ -15,20 +15,16 @@ from datetime import datetime
 from typing import Literal, cast
 
 import dlt
-from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
+from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.destinations.exceptions import DatabaseUndefinedRelation
 from dlt.extract.resource import DltResource
 from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.schema import column
 from analytics_ingestion.kit.writes import Writes
 from analytics_ingestion.loop_returns.checkpoint import SOURCE, Checkpoint
-from analytics_ingestion.loop_returns.contract import (
-    DECIMAL_PRECISION,
-    DECIMAL_SCALE,
-    RETURN_COLUMNS,
-    Column,
-)
+from analytics_ingestion.loop_returns.contract import RETURN_COLUMNS, Column
 from analytics_ingestion.loop_returns.errors import GuardError, LoopIngestionError
 from analytics_ingestion.loop_returns.settings import LoopSettings
 
@@ -49,18 +45,10 @@ SNAPSHOT_COLUMNS: tuple[Column, ...] = (
 
 
 def column_hints(columns: Sequence[Column]) -> TTableSchemaColumns:
-    hints: TTableSchemaColumns = {}
-    for item in columns:
-        column: TColumnSchema = {
-            "name": item.name,
-            "data_type": item.data_type,
-            "nullable": item.nullable,
-        }
-        if item.data_type == "decimal":
-            column["precision"] = DECIMAL_PRECISION
-            column["scale"] = DECIMAL_SCALE
-        hints[item.name] = column
-    return hints
+    return {
+        item.name: column(item.name, item.data_type, nullable=item.nullable)
+        for item in columns
+    }
 
 
 def pipeline(settings: LoopSettings, *, candidate: bool = False) -> Pipeline:

@@ -66,12 +66,12 @@ case "$target" in
         env_file=deploy/compose/.env.local
         [ -f "$env_file" ] || env_file=deploy/compose/.env.local.example
         env_file=${ANALYTICS_ENV_FILE:-$env_file}
-        overlays=local
+        overlays="host local"
         ;;
     ci)
         export ANALYTICS_PROJECT="${ANALYTICS_PROJECT:-analytics-ci}"
         env_file=${ANALYTICS_ENV_FILE:-deploy/compose/.env.local.example}
-        overlays="local ci"
+        overlays=ci
         ;;
     development)
         # The client's real warehouse, with real credentials, so there is no
@@ -93,7 +93,7 @@ case "$target" in
             echo "client.yaml warehouse '$warehouse' has no development wiring" >&2
             exit 2
         fi
-        overlays="development $warehouse"
+        overlays="host development $warehouse"
         ;;
     *)
         echo "Unknown target: $target" >&2

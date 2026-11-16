@@ -28,12 +28,11 @@ Run kinds:
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import ClassVar, Literal
 
-import dlt
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
@@ -42,11 +41,11 @@ from analytics_ingestion.shopify.client import (
     ShopifyClient,
     Transport,
 )
-from analytics_ingestion.shopify.errors import ContractError, SourceError
+from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.extract import next_cursor
+from analytics_ingestion.shopify.graphql import Nested, follow_query
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_list,
     as_object,
     objects,
     required_str,
@@ -54,24 +53,19 @@ from analytics_ingestion.shopify.jsonvalue import (
 from analytics_ingestion.shopify.load_cycle import (
     Connection,
     CycleReport,
+    EntityEvidence,
     MetaValue,
-    Page,
     RawTables,
     ReadMode,
-    Reject,
     RejectLedger,
     Run,
-    Tally,
-    Window,
     connect,
     run_load_cycle,
 )
 from analytics_ingestion.shopify.pipeline import (
-    SCHEMA_CONTRACT,
     Column,
     Row,
-    column_hints,
-    ensure_child_tables,
+    append_resource,
     pipeline,
 )
 from analytics_ingestion.shopify.product_model import (
@@ -108,27 +102,17 @@ from analytics_ingestion.shopify.product_queries import (
     PRODUCTS,
     PUBLICATIONS,
     Entity,
-    Nested,
-    follow_query,
 )
-from analytics_ingestion.shopify.queries import API_VERSION
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.windows import (
     MAX_WINDOW_NODES,
+    READER_LIMITS,
+    StableRootReader,
     WindowRoots,
-    follow,
-    updated_at,
 )
 
 EXTRACTION_REVISION = 1
 REQUIRED_SCOPES = frozenset({"read_products", "read_publications"})
-READER_LIMITS = ExecutionLimits(
-    max_requests=200_000, max_source_bytes=2 * 1024**3, max_active_seconds=4 * 3600
-)
-# Longer than any sweep can run (``READER_LIMITS``).
-SWEEP_MARGIN = timedelta(days=1)
-# Reads of one record before a run gives up on a record that keeps changing.
-STABLE_READS = 3
 ProductKind = Literal["refresh", "reextract", "sweep"]
 # How each run type reads; see ``load_cycle``.
 READ_MODES: dict[ProductKind, ReadMode] = {
@@ -165,6 +149,7 @@ def _tables(
         PRODUCT_QUERY_VERSION,
         EXTRACTION_REVISION,
         seen_columns=seen_columns,
+        evidence=EntityEvidence(EVIDENCE_TABLE, entity.connection, EVIDENCE_COLUMNS),
     )
 
 
@@ -203,9 +188,8 @@ class ProductsRun:
     end: datetime
 
 
-class CatalogReader:
-    """Reads one catalog entity page by page with complete children. One per
-    client."""
+class CatalogReader(StableRootReader):
+    """Reads one catalog entity page by page with complete children."""
 
     def __init__(
         self,
@@ -215,119 +199,22 @@ class CatalogReader:
         parse: Parse,
         window_cap: int = MAX_WINDOW_NODES,
     ) -> None:
-        self.client = client
-        self.shop_id = shop_id
+        roots = WindowRoots(client, entity.connection, entity.page_query, window_cap)
+        super().__init__(
+            client, shop_id, roots, entity.page_size, entity.ids_query, parse
+        )
         self.entity = entity
-        self.parse = parse
-        self.roots = WindowRoots(
-            client, entity.connection, entity.page_query, window_cap
-        )
-        self.rejects: list[Reject] = []
-        self.records = 0
-        self.pages = 0
-        self.moved = 0
-        self._followed = False
 
-    def read(self, window: Window) -> Iterator[Page]:
-        """Records updated in the window (a ``start`` of None means all time).
+    def _children(self, node: JsonObject) -> JsonObject | None:
+        return self._nested(node, self.entity.kind, self.entity.nested)
 
-        A sweep reads to the end of the connection, past the run's end. A
-        record Shopify changes while the sweep runs moves there, so the sweep
-        still sees every record that exists."""
-        if window.start is None:
-            now = datetime.now(UTC).replace(microsecond=0)
-            window = replace(window, end=max(window.end, now) + SWEEP_MARGIN)
-        size = self.entity.page_size
-        for kept in self.roots.read(window):
-            for offset in range(0, len(kept), size):
-                yield self._complete(kept[offset : offset + size])
-
-    def read_ids(self, ids: Sequence[str]) -> Iterator[Page]:
-        """Current versions of these records; a deleted record is absent."""
-        size = self.entity.page_size
-        for offset in range(0, len(ids), size):
-            batch = list(ids[offset : offset + size])
-            data = self.client.query(
-                self.entity.ids_query,
-                {"ids": batch},
-                path=f"{self.entity.connection}_by_id",
-            )
-            nodes = as_list(data.get("nodes"), "nodes")
-            if len(nodes) != len(batch):
-                raise SourceError("Direct read returned a different node count")
-            self.pages += 1
-            yield self._complete([as_object(n, "node") for n in nodes if n])
-
-    def tally(self) -> Tally:
-        return Tally(
-            records=self.records,
-            pages=self.pages + self.roots.pages,
-            moved=self.moved,
-            outside_window=self.roots.outside_window,
-            rejects=self.rejects,
-        )
-
-    def _complete(self, roots: Sequence[JsonObject]) -> Page:
-        observed_at = datetime.now(UTC)
-        complete: Page = []
-        for root in roots:
-            whole = self._whole(root)
-            if whole is None:
-                self.moved += 1
-                continue
-            try:
-                row = self.parse(self.shop_id, whole)
-            except ContractError as error:
-                self.rejects.append(
-                    Reject(
-                        required_str(whole, "id"),
-                        updated_at(whole),
-                        f"contract: {error}",
-                    )
-                )
-                continue
-            self.records += 1
-            complete.append((row, observed_at))
-        return complete
-
-    def _whole(self, root: JsonObject) -> JsonObject | None:
-        """One version of ``root`` with all of its children, or None if the
-        record vanished or kept changing.
-
-        Children beyond a first page come from later requests. The record is
-        then read again: if it changed meanwhile, the children may belong to
-        two versions, so the new version is completed instead."""
-        for _ in range(STABLE_READS):
-            self._followed = False
-            whole = self._children(root, self.entity.kind, self.entity.nested)
-            if whole is None or not self._followed:
-                return whole
-            data = self.client.query(
-                self.entity.ids_query,
-                {"ids": [required_str(root, "id")]},
-                path=f"{self.entity.connection}_by_id",
-            )
-            [current] = as_list(data.get("nodes"), "nodes")
-            if current is None:
-                return None
-            current = as_object(current, "node")
-            if updated_at(current) == updated_at(root):
-                return whole
-            root = current
-        return None
-
-    def _children(
+    def _nested(
         self, node: JsonObject, kind: str, nested: Mapping[str, Nested]
     ) -> JsonObject | None:
-        """``node`` with each nested connection replaced by all of its nodes,
-        or None if the record vanished during the read."""
         node_id = required_str(node, "id")
         whole = dict(node)
         for name, connection in nested.items():
-            first = as_object(as_object(node.get(name), name).get("pageInfo"), name)
-            self._followed = self._followed or first.get("hasNextPage") is True
-            found = follow(
-                self.client,
+            found = self._rest(
                 node_id,
                 name,
                 node,
@@ -339,7 +226,7 @@ class CatalogReader:
             if connection.nested:
                 children: list[JsonObject] = []
                 for child in found:
-                    full = self._children(child, NESTED_KINDS[name], connection.nested)
+                    full = self._nested(child, NESTED_KINDS[name], connection.nested)
                     if full is None:
                         return None
                     children.append(full)
@@ -413,13 +300,6 @@ def load_products(
         report: CycleReport,
         extra: Callable[[], list[DltResource]],
     ) -> None:
-        def evidence() -> list[DltResource]:
-            ensure_child_tables(
-                destination, settings, tables.rejects.records, tables.nested
-            )
-            row = _evidence(run, connection.shop_id, entity.connection, report)
-            return [_append(EVIDENCE_TABLE, [row], EVIDENCE_COLUMNS), *extra()]
-
         run_load_cycle(
             destination,
             connection,
@@ -429,7 +309,7 @@ def load_products(
             reader=lambda: CatalogReader(
                 connection.client(), connection.shop_id, entity, parse
             ),
-            evidence=evidence,
+            evidence=extra,
         )
 
     def publications() -> list[DltResource]:
@@ -438,8 +318,8 @@ def load_products(
         rows, channels = read_publications(connection, run.run_id)
         result.publications = len(rows)
         return [
-            _append(PUBLICATIONS_TABLE, rows, PUBLICATION_COLUMNS),
-            _append(CHANNELS_TABLE, channels, CHANNEL_COLUMNS),
+            append_resource(PUBLICATIONS_TABLE, rows, PUBLICATION_COLUMNS),
+            append_resource(CHANNELS_TABLE, channels, CHANNEL_COLUMNS),
         ]
 
     load(PRODUCTS, PRODUCT_TABLES, parse_product, result.products, publications)
@@ -472,43 +352,3 @@ def read_publications(
         cursor = next_cursor(page, cursors, "publications")
         if cursor is None:
             return rows, channels
-
-
-def _append(name: str, rows: list[Row], columns: Sequence[Column]) -> DltResource:
-    return dlt.resource(
-        rows or [dlt.mark.materialize_table_schema()],
-        name=name,
-        write_disposition="append",
-        columns=column_hints(columns),
-        schema_contract=SCHEMA_CONTRACT,
-    )
-
-
-def _evidence(run: ProductsRun, shop_id: str, entity: str, report: CycleReport) -> Row:
-    """Loaded only after the records load, so a row proves coverage."""
-    # A sweep reads every record, so its own rejects say what it missed. A
-    # window's suppressed duplicate rejects still leave unresolved records.
-    rejects = report.rejects
-    if run.kind != "sweep":
-        rejects = max(rejects, report.open_rejects)
-    return {
-        "shop_id": shop_id,
-        "batch_id": run.run_id,
-        "entity": entity,
-        "kind": run.kind,
-        "window_start": report.window_start,
-        "window_end": report.window_end,
-        "completeness": "partial" if report.moved or rejects else "complete",
-        "is_full_sweep": run.kind == "sweep",
-        "observed_started_at": report.observed_started_at,
-        "observed_finished_at": report.observed_finished_at,
-        "completed_at": datetime.now(UTC),
-        "records_observed": report.records,
-        "versions_loaded": report.versions,
-        "rejects": rejects,
-        "pages": report.pages,
-        "load_ids": ",".join(report.load_ids),
-        "api_version": API_VERSION,
-        "query_version": PRODUCT_QUERY_VERSION,
-        "extraction_revision": EXTRACTION_REVISION,
-    }

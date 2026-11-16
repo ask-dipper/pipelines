@@ -10,9 +10,10 @@ naming the file and the field. Unknown keys are errors, so a misspelled setting
 never falls back to a default silently.
 """
 
+import contextlib
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import date, datetime
 from pathlib import Path
 from typing import Literal, cast
@@ -132,12 +133,9 @@ class ShopifyCustomers:
 
 
 @dataclass(frozen=True)
-class ShopifyProducts:
-    schedule: Schedule | None
+class Scheduled:
+    """Options of a source whose only setting is its ``schedule``."""
 
-
-@dataclass(frozen=True)
-class ShopifyInventory:
     schedule: Schedule | None
 
 
@@ -147,16 +145,6 @@ class ShopifyReport:
 
     schedule: Schedule | None
     history_start: date | None
-
-
-@dataclass(frozen=True)
-class ShopifyDiscounts:
-    schedule: Schedule | None
-
-
-@dataclass(frozen=True)
-class Klaviyo:
-    schedule: Schedule | None
 
 
 @dataclass(frozen=True)
@@ -173,6 +161,11 @@ class LoopReturns:
     shop_id: str
     history_start: datetime
     max_removed_rows: int
+
+
+def captures_table(table: str) -> str:
+    """The evidence table a ``snapshot`` capture of ``table`` appends to."""
+    return f"{table}_captures"
 
 
 BigQueryMode = Literal["snapshot", "scd2", "change_timestamp"]
@@ -206,25 +199,8 @@ class BigQueryConnection:
 
 
 @dataclass(frozen=True)
-class TikTokAds:
-    schedule: Schedule | None
-
-
-@dataclass(frozen=True)
-class GoogleAds:
-    schedule: Schedule | None
-
-
-@dataclass(frozen=True)
 class GoogleSheets:
     schedule: Refresh | None
-
-
-@dataclass(frozen=True)
-class MetaAds:
-    """``schedule.start`` is the first insights day, read in its own offset."""
-
-    schedule: Schedule | None
 
 
 @dataclass(frozen=True)
@@ -233,17 +209,18 @@ class Sources:
 
     shopify_orders: ShopifyOrders | None
     shopify_customers: ShopifyCustomers | None
-    shopify_products: ShopifyProducts | None
-    shopify_inventory: ShopifyInventory | None
+    shopify_products: Scheduled | None
+    shopify_inventory: Scheduled | None
     shopify_sessions: ShopifyReport | None
     shopify_landing_pages: ShopifyReport | None
-    shopify_discounts: ShopifyDiscounts | None
-    klaviyo: Klaviyo | None
+    shopify_discounts: Scheduled | None
+    klaviyo: Scheduled | None
     loop_returns: LoopReturns | None
-    tiktok_ads: TikTokAds | None
+    tiktok_ads: Scheduled | None
     ga4: Ga4 | None
-    google_ads: GoogleAds | None
-    meta_ads: MetaAds | None
+    google_ads: Scheduled | None
+    # ``schedule.start`` is the first insights day, in the ad account's zone.
+    meta_ads: Scheduled | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: GoogleSheets | None
@@ -252,27 +229,12 @@ class Sources:
     @property
     def enabled(self) -> tuple[str, ...]:
         """Names of the enabled sources, sorted."""
-        values: dict[str, object] = {
-            **{f"bigquery.{name}": True for name in self.bigquery},
-            "ga4": self.ga4,
-            "google_ads": self.google_ads,
-            "google_sheets": self.google_sheets,
-            "impact_radius": self.impact_radius,
-            "klaviyo": self.klaviyo,
-            "loop_returns": self.loop_returns,
-            "meta_ads": self.meta_ads,
-            "shopify_customers": self.shopify_customers,
-            "shopify_discounts": self.shopify_discounts,
-            "shopify_inventory": self.shopify_inventory,
-            "shopify_landing_pages": self.shopify_landing_pages,
-            "shopify_orders": self.shopify_orders,
-            "shopify_products": self.shopify_products,
-            "shopify_sessions": self.shopify_sessions,
-            "tiktok_ads": self.tiktok_ads,
-        }
-        return tuple(
-            sorted(name for name, value in values.items() if value not in (None, False))
-        )
+        names = [f"bigquery.{name}" for name in self.bigquery]
+        for name in SOURCE_NAMES:
+            value = cast(object, getattr(self, name))
+            if name != "bigquery" and value not in (None, False):
+                names.append(name)
+        return tuple(sorted(names))
 
 
 @dataclass(frozen=True)
@@ -301,24 +263,8 @@ class ClientConfig:
         return source in self.sources.enabled
 
 
-SOURCE_NAMES = (
-    "bigquery",
-    "ga4",
-    "google_ads",
-    "google_sheets",
-    "impact_radius",
-    "klaviyo",
-    "loop_returns",
-    "meta_ads",
-    "shopify_customers",
-    "shopify_discounts",
-    "shopify_inventory",
-    "shopify_landing_pages",
-    "shopify_orders",
-    "shopify_products",
-    "shopify_sessions",
-    "tiktok_ads",
-)
+# The sources client.yaml may list, sorted.
+SOURCE_NAMES = tuple(sorted(field.name for field in fields(Sources)))
 
 
 class _Reader:
@@ -400,10 +346,8 @@ class _Reader:
     def day(self, key: str) -> date:
         value = self.raw(key)
         if isinstance(value, str):
-            try:
+            with contextlib.suppress(ValueError):
                 value = date.fromisoformat(value)
-            except ValueError:
-                pass
         # A datetime is also a date; a day must not carry a time.
         if type(value) is not date:
             raise self.error("must be a date, such as 2024-01-01", key)
@@ -500,9 +444,10 @@ def _bigquery(reader: _Reader) -> dict[str, BigQueryConnection]:
                 raise tables.error(f"must match {_NAME.pattern}", table)
             parsed[table] = _bigquery_table(tables.child(table))
         for table, spec in parsed.items():
-            if spec.mode == "snapshot" and f"{table}_captures" in parsed:
+            if spec.mode == "snapshot" and captures_table(table) in parsed:
                 raise tables.error(
-                    f"conflicts with the capture table of {table}", f"{table}_captures"
+                    f"conflicts with the capture table of {table}",
+                    captures_table(table),
                 )
         connections[name] = BigQueryConnection(
             project=source.text("project", _PROJECT),
@@ -537,14 +482,13 @@ def _sources(reader: _Reader) -> Sources:
             source.boolean("collect_tax_id", False),
             _metafields(source),
         )
-    products = None
-    if (source := options("shopify_products")) is not None:
+
+    def scheduled(name: str) -> Scheduled | None:
+        source = options(name)
+        if source is None:
+            return None
         source.only("schedule")
-        products = ShopifyProducts(_schedule(source, LANES["shopify_products"]))
-    inventory = None
-    if (source := options("shopify_inventory")) is not None:
-        source.only("schedule")
-        inventory = ShopifyInventory(_schedule(source, LANES["shopify_inventory"]))
+        return Scheduled(_schedule(source, LANES[name]))
 
     def report(name: str) -> ShopifyReport | None:
         source = options(name)
@@ -556,14 +500,13 @@ def _sources(reader: _Reader) -> Sources:
             source.shop_day("history_start") if source.has("history_start") else None,
         )
 
-    discounts = None
-    if (source := options("shopify_discounts")) is not None:
-        source.only("schedule")
-        discounts = ShopifyDiscounts(_schedule(source, LANES["shopify_discounts"]))
-    klaviyo = None
-    if (source := options("klaviyo")) is not None:
-        source.only("schedule")
-        klaviyo = Klaviyo(_schedule(source, LANES["klaviyo"]))
+    def listed(name: str) -> bool:
+        """A source without options; listing it enables it."""
+        source = options(name)
+        if source is not None:
+            source.only()
+        return source is not None
+
     loop = None
     if (source := options("loop_returns")) is not None:
         source.only("shop_id", "history_start", "max_removed_rows")
@@ -572,18 +515,6 @@ def _sources(reader: _Reader) -> Sources:
             source.instant("history_start"),
             source.integer("max_removed_rows", 0, minimum=0),
         )
-    tiktok = None
-    if (source := options("tiktok_ads")) is not None:
-        source.only("schedule")
-        tiktok = TikTokAds(_schedule(source, LANES["tiktok_ads"]))
-    google_ads = None
-    if (source := options("google_ads")) is not None:
-        source.only("schedule")
-        google_ads = GoogleAds(_schedule(source, LANES["google_ads"]))
-    meta = None
-    if (source := options("meta_ads")) is not None:
-        source.only("schedule")
-        meta = MetaAds(_schedule(source, LANES["meta_ads"]))
     ga4 = None
     if (source := options("ga4")) is not None:
         source.only("history_start", "schedule")
@@ -592,26 +523,23 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("google_sheets")) is not None:
         source.only("schedule")
         sheets = GoogleSheets(_refresh(source, LANES["google_sheets"]))
-    impact = options("impact_radius")
-    if impact is not None:
-        impact.only()
     return Sources(
-        orders,
-        customers,
-        products,
-        inventory,
-        report("shopify_sessions"),
-        report("shopify_landing_pages"),
-        discounts,
-        klaviyo,
-        loop,
-        tiktok,
-        ga4,
-        google_ads,
-        meta,
+        shopify_orders=orders,
+        shopify_customers=customers,
+        shopify_products=scheduled("shopify_products"),
+        shopify_inventory=scheduled("shopify_inventory"),
+        shopify_sessions=report("shopify_sessions"),
+        shopify_landing_pages=report("shopify_landing_pages"),
+        shopify_discounts=scheduled("shopify_discounts"),
+        klaviyo=scheduled("klaviyo"),
+        loop_returns=loop,
+        tiktok_ads=scheduled("tiktok_ads"),
+        ga4=ga4,
+        google_ads=scheduled("google_ads"),
+        meta_ads=scheduled("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
-        impact_radius=impact is not None,
+        impact_radius=listed("impact_radius"),
     )
 
 
@@ -690,24 +618,19 @@ __all__ = [
     "ClientConfig",
     "ConfigError",
     "Ga4",
-    "GoogleAds",
     "GoogleSheets",
-    "Klaviyo",
     "Lane",
     "LoopReturns",
-    "MetaAds",
     "Refresh",
     "Schedule",
+    "Scheduled",
     "ShopifyCustomers",
-    "ShopifyDiscounts",
     "ShopifyOrders",
-    "ShopifyInventory",
-    "ShopifyProducts",
     "ShopifyReport",
     "SlackAlerts",
     "Sources",
-    "TikTokAds",
     "Warehouse",
+    "captures_table",
     "config_path",
     "load",
     "parse",

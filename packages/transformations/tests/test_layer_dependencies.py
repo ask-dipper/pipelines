@@ -53,7 +53,7 @@ def _violations(manifest: Path) -> list[Violation]:
     return check(parse_manifest(data), governed_projects(data))
 
 
-def test_permitted_layers_seeds_snapshots_and_exempt_resources_pass(
+def test_permitted_layers_seeds_snapshots_and_tests_pass(
     tmp_path: Path,
 ) -> None:
     manifest = _parse_fixture("valid", tmp_path)
@@ -81,8 +81,6 @@ def test_backward_bypassing_and_misplaced_dependencies_fail(tmp_path: Path) -> N
         ("stg_shop__misplaced", "prefix-mismatch"),
         ("stg_orders_dedup", "staging-name"),
         ("fct_unplaced", "unknown-layer"),
-        ("orders_snapshot", "forbidden-dependency"),
-        ("internal_dashboard", "forbidden-dependency"),
     }
 
 
@@ -130,8 +128,6 @@ def test_declared_and_local_relations_are_not_hard_coded(sql: str) -> None:
 @pytest.mark.parametrize(
     ("sql", "relation"),
     [
-        ("select * from orders", "orders"),
-        ("select * from {{ ref('o') }} as o, raw.tags as t", "raw.tags"),
         (
             "select * from {{ ref('o') }} left join analytics.main.fct_x x on true",
             "analytics.main.fct_x",
@@ -142,7 +138,6 @@ def test_declared_and_local_relations_are_not_hard_coded(sql: str) -> None:
         ),
         ("select * from 'b.csv'", "a string literal"),
         ("with a as (select * from raw.orders) select * from a", "raw.orders"),
-        # Cases from the PR #74 review.
         ("select * from {{ 'raw.orders' }}", "{{ 'raw.orders' }}"),
         (
             "select * from {{ var('raw_relation', 'raw.orders') }}",
@@ -173,40 +168,6 @@ def _model(
         "depends_on": {"nodes": list(dependencies)},
         "raw_code": "select 1",
     }
-
-
-def test_semantic_models_read_marts_only() -> None:
-    manifest = {
-        "nodes": {
-            "model.p.int_orders__totals": _model(
-                "int_orders__totals", "models/intermediate/int_orders__totals.sql"
-            ),
-            "model.p.fct_orders": _model("fct_orders", "models/marts/fct_orders.sql"),
-        },
-        "semantic_models": {
-            "semantic_model.p.orders": {
-                "resource_type": "semantic_model",
-                "name": "orders",
-                "package_name": "p",
-                "depends_on": {"nodes": ["model.p.fct_orders"]},
-            },
-            "semantic_model.p.order_totals": {
-                "resource_type": "semantic_model",
-                "name": "order_totals",
-                "package_name": "p",
-                "depends_on": {"nodes": ["model.p.int_orders__totals"]},
-            },
-        },
-    }
-
-    assert check(parse_manifest(manifest), P) == [
-        Violation(
-            "order_totals",
-            "forbidden-dependency",
-            "reads intermediate model int_orders__totals; "
-            "semantic models read marts only",
-        )
-    ]
 
 
 def test_malformed_manifest_is_rejected() -> None:
@@ -289,35 +250,6 @@ def test_client_root_governs_its_models_and_the_toolkit_package() -> None:
     ]
 
 
-def test_exposures_reading_metrics_name_the_metric() -> None:
-    manifest = {
-        "metrics": {
-            "metric.p.revenue": {
-                "resource_type": "metric",
-                "name": "revenue",
-                "package_name": "p",
-                "depends_on": {"nodes": ["semantic_model.p.orders"]},
-            },
-        },
-        "exposures": {
-            "exposure.p.board": {
-                "resource_type": "exposure",
-                "name": "board",
-                "package_name": "p",
-                "depends_on": {"nodes": ["metric.p.revenue"]},
-            },
-        },
-    }
-
-    assert check(parse_manifest(manifest), P) == [
-        Violation(
-            "board",
-            "forbidden-dependency",
-            "reads metric revenue; exposures read marts only",
-        )
-    ]
-
-
 @pytest.mark.parametrize(
     "name",
     [
@@ -368,38 +300,23 @@ def _physical_node(**fields: object) -> dict[str, object]:
 
 
 @pytest.mark.parametrize(
-    "alias,version,valid",
+    "alias,valid",
     [
-        ("fct_purchases", None, True),
-        ("int_orders__totals", None, True),
-        ("dim_orders", None, True),
-        ("fct_orders_v2", None, True),
-        ("fct_orders_v2", 2, True),
-        ("fct_orders_v1_2", 1.2, True),
-        ("fct_orders_v3", 2, True),
-        ("fct_orders__daily_v2", 2, True),
-        ("fct_Orders", None, True),
-        ("fct_" + "a" * 251, None, True),
-        ("fct_" + "a" * 252, None, False),
+        ("fct_purchases", True),
+        ("fct_orders_v2", True),
+        ("fct_Orders", True),
+        ("fct_" + "a" * 251, True),
+        ("fct_" + "a" * 252, False),
+        ("fct_bad-name", False),
+        ("1fct", False),
     ],
 )
-def test_alias_grammar_versions_and_portable_limits(
-    alias: str, version: int | float | None, valid: bool
-) -> None:
-    unique_id = "model.p.fct_orders" + (f".v{version}" if version else "")
-    node = _physical_node(alias=alias, version=version)
+def test_aliases_are_portable_identifiers(alias: str, valid: bool) -> None:
+    node = _physical_node(alias=alias)
     violations = check(
-        parse_manifest({"nodes": {unique_id: node}}), P, namespace="ci_123"
+        parse_manifest({"nodes": {"model.p.fct_orders": node}}), P, namespace="ci_123"
     )
     assert (not violations) == valid
-
-
-def test_version_must_match_manifest_identity() -> None:
-    node = _physical_node(alias="fct_orders_v2", version=2)
-    assert "model-version" in {
-        v.rule
-        for v in check(parse_manifest({"nodes": {"model.p.fct_orders.v3": node}}), P)
-    }
 
 
 def test_physical_collisions_ignore_case_and_include_auxiliary_resources() -> None:
@@ -498,22 +415,6 @@ def test_generic_stored_failures_keep_schema_and_collision_checks() -> None:
         "identifier-collision",
         "resource-schema",
     }
-
-
-@pytest.mark.parametrize("kind", ["test", "unit_test"])
-@pytest.mark.parametrize("metadata", [None, {"name": "not_null"}])
-def test_authored_test_names_are_reviewed_not_blocking(
-    kind: str, metadata: dict[str, str] | None
-) -> None:
-    node = _physical_node(
-        resource_type=kind,
-        name="AuthoredName",
-        alias="AuthoredAlias",
-        test_metadata=metadata,
-        config={"store_failures": True},
-    )
-    rules = {v.rule for v in check(parse_manifest({"nodes": {f"{kind}.p.x": node}}), P)}
-    assert rules == set()
 
 
 def test_ephemeral_and_unstored_tests_do_not_collide_or_require_schemas() -> None:

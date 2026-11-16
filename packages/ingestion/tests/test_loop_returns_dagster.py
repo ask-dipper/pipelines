@@ -12,13 +12,13 @@ import pytest
 import analytics_ingestion.defs.loop_returns as loop_defs
 from analytics_ingestion.defs.loop_returns import (
     ASSET_KEY,
-    EXCLUSIVE_TAG,
     JOB,
     JOB_NAME,
     LoopReturnsDltResource,
     build_definitions,
     loop_returns_raw,
 )
+from analytics_ingestion.kit.dagster import EXCLUSIVE_RESOURCE
 from analytics_ingestion.loop_returns.errors import ConfigurationError, SourceError
 from analytics_ingestion.loop_returns.settings import LoopSettings
 from analytics_ingestion.loop_returns.source import LoadReport, Progress
@@ -54,8 +54,8 @@ class FakeLoop(LoopReturnsDltResource):
     def load(
         self,
         *,
-        progress: Progress | None = None,
-        day: str | None = None,
+        progress: Progress | None = None,  # noqa: ARG002  # matches the resource signature
+        day: str | None = None,  # noqa: ARG002  # matches the resource signature
         restart_candidate: bool = False,
     ) -> LoadReport:
         assert restart_candidate == self.expected_restart
@@ -67,14 +67,6 @@ class FakeLoop(LoopReturnsDltResource):
 @pytest.fixture
 def defs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dg.Definitions:
     return build_definitions(client(monkeypatch, tmp_path, LISTED))
-
-
-def test_nothing_registers_unless_client_yaml_lists_the_source(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    unlisted = build_definitions(client(monkeypatch, tmp_path))
-    assert list(unlisted.jobs or []) == []
-    assert list(unlisted.assets or []) == []
 
 
 def test_resource_reads_the_shop_and_history_from_client_yaml(
@@ -112,7 +104,7 @@ def test_resource_refuses_a_source_client_yaml_no_longer_lists(
 def test_job_is_manual_exclusive_and_has_no_schedules(defs: dg.Definitions) -> None:
     assert JOB.name == JOB_NAME == "loop_returns_dlt_snapshot"
     assert JOB.tags is not None
-    assert JOB.tags[EXCLUSIVE_TAG] == "loop-returns"
+    assert JOB.tags[EXCLUSIVE_RESOURCE] == "loop-returns"
     assert JOB.tags["dagster/retry_on_asset_or_op_failure"] == "false"
     assert list(defs.schedules or []) == []
     assert list(defs.sensors or []) == []
@@ -120,7 +112,7 @@ def test_job_is_manual_exclusive_and_has_no_schedules(defs: dg.Definitions) -> N
 
 
 def test_asset_key_and_definitions_load(defs: dg.Definitions) -> None:
-    assert ASSET_KEY == dg.AssetKey(["raw", "loop_returns", "loop_returns_raw"])
+    assert dg.AssetKey(["raw", "loop_returns", "loop_returns_raw"]) == ASSET_KEY
     dg.Definitions.validate_loadable(defs)
 
 
@@ -168,8 +160,10 @@ def test_worker_limit_kills_a_blocked_step() -> None:
         [
             sys.executable,
             "-c",
-            "from analytics_ingestion.defs.loop_returns import worker_limit; "
-            "import time;\nwith worker_limit(0.1): time.sleep(60)",
+            (
+                "from analytics_ingestion.defs.loop_returns import worker_limit; "
+                "import time;\nwith worker_limit(0.1): time.sleep(60)"
+            ),
         ],
         timeout=15,
         check=False,

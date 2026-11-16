@@ -5,12 +5,16 @@ List ``impact_radius`` in client.yaml to enable it. No schedule.
 
 import os
 from collections.abc import Mapping
+from datetime import timedelta
 
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.impact_radius.source import SOURCE, load_actions
 from analytics_ingestion.kit.dagster import manual_capture
+
+# Run monitoring stops a run that outlives its bounded reads and load.
+MAX_RUNTIME = timedelta(minutes=15)
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
@@ -24,7 +28,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         description="Impact Radius actions from a recent window, merged on Id.",
         run=load_actions,
         local_only=True,
-        max_runtime_seconds=900,
+        max_runtime=MAX_RUNTIME,
     )
 
 

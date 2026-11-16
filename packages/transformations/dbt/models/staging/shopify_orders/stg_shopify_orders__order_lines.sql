@@ -20,9 +20,9 @@ renamed as (
         original_unit_price_presentment_amount,
         discounted_total_shop_amount,
         discounted_total_presentment_amount,
-        {{ shopify_line_fulfillment_columns(source(
-            "shopify_orders", "orders__lines"
-        )) }}
+        cast(unfulfilled_quantity as bigint) as unfulfilled_quantity,
+        cast(non_fulfillable_quantity as bigint) as non_fulfillable_quantity,
+        requires_shipping as is_shipping_required
     from source
 )
 

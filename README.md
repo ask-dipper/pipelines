@@ -5,10 +5,8 @@ orchestration, dbt Core for transformations and a client-chosen DuckLake or
 Snowflake warehouse. Single-user development and offline checks use local
 DuckDB files.
 
-The repository includes source connectors (Shopify orders, customers, products,
-inventory, sessions and landing pages, Loop Returns, Impact Radius, Klaviyo
-account and metrics, TikTok Ads, Google Ads, Meta Ads, GA4 daily reports,
-Google Sheets and any BigQuery table, such as GoodDay inventory), dbt staging
+The repository includes source connectors (the
+[sources list](packages/ingestion/README.md#client-configuration)), dbt staging
 models, a local Docker Compose stack and independent package checks. It ships
 local, CI and DuckLake development targets; running it on a shared host needs
 your own deployment.
@@ -32,11 +30,15 @@ Accepted ADRs and engineering standards define the current direction.
 
 ```text
 packages/
+  client-config/     # Client configuration library
   ingestion/         # dlt + ingestion Dagster code location
   transformations/   # dbt project + transformation code location
 deploy/
   dagster/           # Control-plane configuration
-  compose/           # Local and CI Compose configuration
+  compose/           # Local, CI and development Compose configuration
+examples/
+  sample-client/     # Template client repository
+scripts/             # Platform dispatcher and shared validation
 docs/
   adrs/              # Accepted architecture decisions
   specs/             # Implementation specifications
@@ -49,7 +51,7 @@ shared contract exists.
 
 ## Quickstart
 
-Install Python 3.10 or newer and Docker with Compose 2.24.4 or newer, then run
+Install Python 3.10 or newer and Docker with Compose, then run
 from the checkout:
 
 ```sh
@@ -75,7 +77,7 @@ docs site. It does not serve fixture data. Snowflake behavior requires explicit 
 acceptance; local smoke checks do not prove an end-to-end business pipeline.
 
 ```sh
-./scripts/platform local check ingestion  # Or transformations / client-config
+./scripts/platform local check ingestion  # Or transformations / client-config / sample-client
 ./scripts/platform local logs --tail 100
 ./scripts/platform local down             # Retains named volumes
 ./scripts/platform help
@@ -112,11 +114,9 @@ worktree is created. Worktrunk asks you to approve the hook on first use.
 Your personal Worktrunk `worktree-path` setting controls its location;
 `.worktrees/` is ignored for nested worktrees.
 
-Setup copies existing `.env` files from the primary checkout at the repository
-root and in `packages/ingestion` and `packages/transformations`, plus
-`deploy/compose/.env.local`. Keep these files local-only.
-Missing files are skipped, existing destination files are preserved, and copied
-files receive owner-only permissions. Symlinked source env files are rejected.
+Setup copies `deploy/compose/.env.local` from the primary checkout if it exists.
+Keep it local-only. An existing destination file is preserved, the copy
+receives owner-only permissions, and a symlinked source is rejected.
 
 It runs `uv sync --frozen` independently in each Python package
 (`packages/client-config`, `packages/ingestion` and `packages/transformations`),

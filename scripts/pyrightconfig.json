@@ -1,7 +1,9 @@
 {
-  "include": ["."],
+  "include": [".", "../deploy/dagster/smoke-dagster.py"],
   "pythonVersion": "3.12",
   "typeCheckingMode": "strict",
   "reportAny": "error",
-  "reportExplicitAny": "error"
+  "reportExplicitAny": "error",
+  "reportUnnecessaryTypeIgnoreComment": "error",
+  "reportUnreachable": "error"
 }

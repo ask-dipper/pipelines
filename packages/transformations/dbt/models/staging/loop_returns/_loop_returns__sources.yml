@@ -1,10 +1,13 @@
 sources:
 - name: loop_return_headers
   description: Separate non-PII Loop header snapshots. Never the legacy wider returns table.
-  schema: '{{ env_var(''LOOP_RETURNS_DATASET'', ''LOOP_RETURN_HEADERS_RAW'') }}'
-  # The client.yaml source name is loop_returns.
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_loop_returns'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
+  # lookups match case.
+  schema: '{{ env_var(''LOOP_RETURNS_DATASET'', ''LOOP_RETURN_HEADERS_RAW'') | lower if target.type == ''duckdb'' else env_var(''LOOP_RETURNS_DATASET'', ''LOOP_RETURN_HEADERS_RAW'') }}'
   config:
-    enabled: '{{ ''loop_returns'' in env_var(''ANALYTICS_ENABLED_SOURCES'').split('','') }}'
+    meta: {raw_file: loop_returns/local/loop_returns.duckdb}
   tables:
   - name: returns
     description: Source return headers from the full-history replacement.

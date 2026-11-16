@@ -3,37 +3,34 @@
 import json
 import shutil
 from collections.abc import Mapping
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import dagster as dg
-import dlt
-import duckdb
 import pytest
 import requests
+from analytics_client_config import Cadence
 from dlt.common.destination.exceptions import DestinationTerminalException
 from dlt.destinations.insert_job_client import InsertValuesLoadJob
 from dlt.pipeline.exceptions import PipelineStepFailed
-from requests.adapters import HTTPAdapter
 from requests.hooks import dispatch_hook
 
-from analytics_ingestion.client import Cadence
 from analytics_ingestion.defs import meta_ads as meta_ads_defs
 from analytics_ingestion.defs.meta_ads import build_definitions
 from analytics_ingestion.kit.dagster import Metadata, cron
 from analytics_ingestion.meta_ads.source import (
     AD_STATUSES,
     MetaApiError,
-    insights_window,
     load_meta_ads,
-    pipeline_name,
 )
-from tests.client_files import client
+from tests.client_files import attach_only, client
+from tests.conftest import ThrottledAdapter
+from tests.duckdb_reads import raw_rows
+from tests.source_environment import ACCOUNT, write_settings
 
-ACCOUNT = "act_1234"
 # 05:00 UTC is still 1 November in the account's Los Angeles time zone.
 NOW = datetime(2026, 11, 2, 5, 0, tzinfo=UTC)
 TODAY = date(2026, 11, 1)
@@ -74,9 +71,7 @@ class Meta(requests.Session):
             if urlsplit(r.url or "").path == f"/v27.0/{ACCOUNT}/{edge}"
         ]
 
-    def send(  # pyright: ignore[reportIncompatibleMethodOverride]
-        self, request: requests.PreparedRequest, **_: object
-    ) -> requests.Response:
+    def send(self, request: requests.PreparedRequest, **_: object) -> requests.Response:
         self.requests.append(request)
         url = urlsplit(request.url or "")
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -125,9 +120,9 @@ def reply(
     response.status_code = status
     response.request = request
     response.url = request.url or ""
-    response._content = body.encode()  # pyright: ignore[reportPrivateUsage]
+    response._content = body.encode()  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
     # A real session runs the request's response hooks inside send.
-    return dispatch_hook("response", request.hooks, response)  # pyright: ignore[reportUnknownVariableType]
+    return dispatch_hook("response", request.hooks, response)
 
 
 def meta_error(raised: BaseException) -> MetaApiError:
@@ -220,32 +215,24 @@ def fixture() -> Meta:
 
 
 def environment(root: Path, settings: Row | None = None) -> dict[str, str]:
-    folder = root / "secrets"
-    folder.mkdir(exist_ok=True)
-    (folder / "meta_ads.json").write_text(
-        json.dumps(
-            settings or {"access_token": "secret-token", "ad_account_id": ACCOUNT}
-        )
-    )
-    return {
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
-        "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
-    }
+    return write_settings(root, {"meta_ads": settings} if settings else None)
+
+
+def instant(day: date) -> datetime:
+    """A schedule start whose day is ``day`` in the account's time zone."""
+    return datetime.combine(day, time(12), UTC)
 
 
 def load(
     root: Path, meta: Meta, now: datetime = NOW, history: date = HISTORY
 ) -> Metadata:
     return load_meta_ads(
-        environment(root), history_start=history, session=meta, now=now
+        environment(root), schedule_start=instant(history), session=meta, now=now
     )
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    raw = root / "state/meta_ads/local/meta_ads.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        return connection.execute(sql).fetchall()
+    return raw_rows(root / "state/meta_ads/local/meta_ads.duckdb", sql)
 
 
 def test_reads_every_page_of_every_table(tmp_path: Path) -> None:
@@ -368,10 +355,11 @@ def test_window_starts_at_history_and_reads_at_most_90_days(tmp_path: Path) -> N
         "since": "2026-01-01",
         "until": "2026-03-31",
     }
+    # The next run rereads the 28 days before the last covered day.
     report = load(tmp_path, fixture(), history=date(2026, 1, 1))
     assert (report["window_start"], report["window_end"]) == (
-        "2026-04-01",
-        "2026-06-29",
+        "2026-03-03",
+        "2026-05-31",
     )
 
 
@@ -386,8 +374,8 @@ def test_lost_local_state_resumes_from_the_warehouse(tmp_path: Path) -> None:
     report = load(tmp_path, fixture(), history=history)
 
     assert (report["window_start"], report["window_end"]) == (
-        "2026-06-30",
-        "2026-09-27",
+        "2026-05-03",
+        "2026-07-31",
     )
 
 
@@ -413,7 +401,7 @@ def test_failed_load_finishes_before_the_next_window(
 
     report = load(tmp_path, fixture(), history=history)
 
-    assert report["window_start"] == "2026-04-01"
+    assert report["window_start"] == "2026-03-03"
     assert rows(tmp_path, "select ad_id, date_start from raw_meta_ads.ad_insights") == [
         ("101", date(2026, 1, 5))
     ]
@@ -428,12 +416,18 @@ def test_future_history_loads_objects_and_no_insights(tmp_path: Path) -> None:
     assert load(tmp_path, fixture())["window_start"] == HISTORY.isoformat()
 
 
-def test_caught_up_runs_reread_28_days() -> None:
-    assert insights_window(HISTORY, TODAY, TODAY) == (date(2026, 10, 4), TODAY)
-    assert insights_window(HISTORY, TODAY, None) == (HISTORY, TODAY)
-    # A history older than Meta keeps starts inside the retention.
-    since, _ = insights_window(date(2020, 1, 1), TODAY, None)
-    assert since == TODAY - timedelta(days=1080)
+def test_caught_up_runs_reread_28_days(tmp_path: Path) -> None:
+    first = load(tmp_path, fixture())
+    assert (first["window_start"], first["window_end"]) == ("2026-10-01", "2026-11-01")
+    again = load(tmp_path, fixture())
+    assert (again["window_start"], again["window_end"]) == ("2026-10-04", "2026-11-01")
+
+
+def test_a_history_older_than_meta_keeps_starts_inside_the_retention(
+    tmp_path: Path,
+) -> None:
+    report = load(tmp_path, fixture(), history=date(2020, 1, 1))
+    assert report["window_start"] == (TODAY - timedelta(days=1080)).isoformat()
 
 
 def test_empty_account_loads_and_advances(tmp_path: Path) -> None:
@@ -473,32 +467,30 @@ def test_throttled_run_fails_with_meta_message_and_skips_no_days(
 
 
 def test_live_requests_retry_server_errors_with_a_timeout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     """Without an injected session, dlt's own session retries and times out."""
     statuses = {"campaigns": [503, 429, 200]}
-    timeouts: list[object] = []
 
-    def send(
-        _: HTTPAdapter, request: requests.PreparedRequest, **kwargs: object
-    ) -> requests.Response:
-        url = urlsplit(request.url or "")
-        if url.hostname != "graph.facebook.com":
-            response = requests.Response()
-            response.status_code = 204  # dlt telemetry, not the source.
-            return response
-        timeouts.append(kwargs.get("timeout"))
-        edge = url.path.removeprefix(f"/v27.0/{ACCOUNT}").strip("/")
-        pending = statuses.get(edge, [])
-        status = pending.pop(0) if pending else 200
-        payload: Row = {"data": []} if edge else {"id": ACCOUNT, "timezone_name": "UTC"}
-        response = reply(request, json.dumps(payload), status)
-        response.headers["Retry-After"] = "0"
-        return response
+    def edge(request: requests.PreparedRequest) -> str:
+        path = urlsplit(request.url or "").path
+        return path.removeprefix(f"/v27.0/{ACCOUNT}").strip("/")
 
-    monkeypatch.setattr(HTTPAdapter, "send", send)
+    def status(request: requests.PreparedRequest) -> int:
+        pending = statuses.get(edge(request), [])
+        return pending.pop(0) if pending else 200
 
-    report = load_meta_ads(environment(tmp_path), history_start=HISTORY, now=NOW)
+    def body(request: requests.PreparedRequest) -> str:
+        payload: Row = (
+            {"data": []} if edge(request) else {"id": ACCOUNT, "timezone_name": "UTC"}
+        )
+        return json.dumps(payload)
+
+    timeouts = throttled_adapter("graph.facebook.com", body, status)
+
+    report = load_meta_ads(
+        environment(tmp_path), schedule_start=instant(HISTORY), now=NOW
+    )
 
     assert report["campaigns_rows"] == 0
     assert not statuses["campaigns"]
@@ -522,8 +514,7 @@ def test_rejected_account_read_fails_before_loading(tmp_path: Path) -> None:
 def test_every_raw_table_and_column_is_described(tmp_path: Path) -> None:
     _ = load(tmp_path, fixture())
     state = tmp_path / "state/meta_ads/local"
-    name = pipeline_name("local", ACCOUNT, ("duckdb", str(state / "meta_ads.duckdb")))
-    schema = dlt.attach(name, pipelines_dir=str(state)).default_schema
+    schema = attach_only(state).default_schema
     tables = {table.get("name", ""): table for table in schema.data_tables()}
     problems = [
         f"{name}: {problem}"
@@ -562,7 +553,7 @@ def test_settings_are_checked_before_any_request(tmp_path: Path, settings: Row) 
     with pytest.raises(ValueError, match="meta_ads.json"):
         _ = load_meta_ads(
             environment(tmp_path, settings),
-            history_start=HISTORY,
+            schedule_start=instant(HISTORY),
             session=meta,
             now=NOW,
         )
@@ -581,7 +572,6 @@ def definitions(
 def test_job_registers_only_when_listed(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    assert not definitions(monkeypatch, tmp_path, None).jobs
     listed = definitions(monkeypatch, tmp_path, "{}")
     job = listed.resolve_job_def("meta_ads_load")
     assert job.tags["analytics/exclusive-resource"] == "meta-ads"
@@ -602,7 +592,6 @@ def test_schedule_comes_from_client_yaml(
     assert timer.name == "meta_ads_refresh_schedule"
     assert timer.job_name == "meta_ads_load"
     assert timer.cron_schedule == cron(refresh, timer.name)
-    assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
 
 
 @pytest.mark.parametrize(
@@ -610,18 +599,21 @@ def test_schedule_comes_from_client_yaml(
     [
         (
             "{schedule: {start: '2024-01-01T00:00:00-05:00', refresh: daily}}",
-            date(2024, 1, 1),
+            datetime.fromisoformat("2024-01-01T00:00:00-05:00"),
         ),
         ("{}", None),
     ],
 )
 def test_job_starts_insights_at_the_schedule_start(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, options: str, first: date | None
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    options: str,
+    first: datetime | None,
 ) -> None:
-    starts: list[date | None] = []
+    starts: list[datetime | None] = []
 
-    def fake(_env: Mapping[str, str], *, history_start: date | None) -> Metadata:
-        starts.append(history_start)
+    def fake(_env: Mapping[str, str], *, schedule_start: datetime | None) -> Metadata:
+        starts.append(schedule_start)
         return {}
 
     monkeypatch.setattr(meta_ads_defs, "load_meta_ads", fake)
@@ -634,6 +626,6 @@ def test_job_starts_insights_at_the_schedule_start(
 def test_without_a_schedule_the_first_run_reads_28_days(tmp_path: Path) -> None:
     meta = fixture()
     report = load_meta_ads(
-        environment(tmp_path), history_start=None, session=meta, now=NOW
+        environment(tmp_path), schedule_start=None, session=meta, now=NOW
     )
     assert report["window_start"] == (TODAY - timedelta(days=28)).isoformat()

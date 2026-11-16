@@ -6,6 +6,7 @@ entry. Individual visible tables are not evidence of completed loading.
 
 from datetime import UTC, datetime
 
+from analytics_client_config import captures_table
 from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.pipeline.pipeline import Pipeline
 
@@ -101,7 +102,7 @@ def capture_sheet(
         ),
         rows=observed.rows,
         evidence_table=Table(
-            f"{spec.table}_captures",
+            captures_table(spec.table),
             "Observations requiring successful dlt loads.",
             EVIDENCE,
         ),

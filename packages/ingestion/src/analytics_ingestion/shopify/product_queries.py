@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
+from analytics_ingestion.shopify.graphql import METAFIELD_FIELDS, MONEY_V2, Nested
 from analytics_ingestion.shopify.queries import API_VERSION, PAGE_INFO
 
 PRODUCT_PAGE_SIZE = 20
@@ -20,8 +21,6 @@ PUBLICATION_PAGE_SIZE = 50
 # A publication serves one channel today; more than a page fails the run.
 CHANNEL_PAGE_SIZE = 10
 
-_MONEY = "{ amount currencyCode }"
-METAFIELD_FIELDS = "id namespace key type value createdAt updatedAt"
 PUBLICATION_FIELDS = "isPublished publishDate publication { id }"
 # Video and Model3d declare different ``originalSource`` types, so each gets
 # its own alias.
@@ -40,9 +39,9 @@ PRODUCT_FIELDS = (
     "variantsCount { count } mediaCount { count } onlineStoreUrl "
     "onlineStorePreviewUrl seo { title description } "
     "category { id name fullName } "
-    f"priceRangeV2 {{ minVariantPrice {_MONEY} maxVariantPrice {_MONEY} }} "
-    f"compareAtPriceRange {{ minVariantCompareAtPrice {_MONEY} "
-    f"maxVariantCompareAtPrice {_MONEY} }} "
+    f"priceRangeV2 {{ minVariantPrice {MONEY_V2} maxVariantPrice {MONEY_V2} }} "
+    f"compareAtPriceRange {{ minVariantCompareAtPrice {MONEY_V2} "
+    f"maxVariantCompareAtPrice {MONEY_V2} }} "
     "combinedListingRole featuredMedia { id } tags "
     "options { id name position optionValues { id name hasVariants } }"
 )
@@ -50,7 +49,7 @@ VARIANT_FIELDS = (
     "id legacyResourceId title displayName sku barcode position price "
     "compareAtPrice taxable inventoryItem { id } inventoryPolicy "
     "availableForSale "
-    f"requiresComponents showUnitPrice unitPrice {_MONEY} "
+    f"requiresComponents showUnitPrice unitPrice {MONEY_V2} "
     "unitPriceMeasurement { measuredType quantityValue quantityUnit "
     "referenceValue referenceUnit } createdAt updatedAt "
     "selectedOptions { name value optionValue { id } } "
@@ -72,30 +71,6 @@ PUBLICATIONS = (
     f"channels(first: {CHANNEL_PAGE_SIZE}) {{ nodes {{ id name handle "
     f"app {{ id title }} }} {PAGE_INFO} }} }} {PAGE_INFO} }} }}"
 )
-
-
-@dataclass(frozen=True)
-class Nested:
-    """A connection under a parent: its fields, the nodes of the page that
-    comes with the parent and of each follow page, and its own connections."""
-
-    fields: str
-    first: int
-    more: int
-    arguments: str = ""
-    nested: Mapping[str, Nested] = field(default_factory=dict[str, "Nested"])
-
-    def select(self, name: str, follow: bool = False) -> str:
-        """The connection as a selection: the first page, or a follow page
-        after ``$after``."""
-        size = (
-            f"first: {self.more}, after: $after" if follow else f"first: {self.first}"
-        )
-        arguments = f"{size}, {self.arguments}" if self.arguments else size
-        fields = " ".join(
-            [self.fields, *(child.select(key) for key, child in self.nested.items())]
-        )
-        return f"{name}({arguments}) {{ nodes {{ {fields} }} {PAGE_INFO} }}"
 
 
 @dataclass(frozen=True)
@@ -129,14 +104,6 @@ class Entity:
             f"query($ids: [ID!]!) {{ nodes(ids: $ids) {{ ... on {self.kind} "
             f"{{ {self.fragment} }} }} }}"
         )
-
-
-def follow_query(kind: str, name: str, connection: Nested) -> str:
-    """The rest of a ``kind`` node's ``name`` connection."""
-    return (
-        f"query($id: ID!, $after: String) {{ node(id: $id) {{ id ... on {kind} "
-        f"{{ {connection.select(name, follow=True)} }} }} }}"
-    )
 
 
 _PUBLICATIONS = Nested(PUBLICATION_FIELDS, 25, 100, "onlyPublished: false")

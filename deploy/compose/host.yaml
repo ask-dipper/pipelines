@@ -1,0 +1,22 @@
+# Running on a developer's machine (local and development targets): ports on
+# loopback only, and the developer's own source credentials and Slack webhook,
+# kept outside the checkout and mounted read-only. CI does not use this file,
+# so it publishes no ports and receives no credentials.
+services:
+  webserver:
+    ports: ["127.0.0.1:${DAGSTER_PORT:-3000}:3000"]
+
+  docs:
+    ports: ["127.0.0.1:${DOCS_PORT:-8080}:8080"]
+
+  ingestion:
+    environment:
+      # Read only when client.yaml turns on Slack alerts (alerts.slack).
+      SLACK_WEBHOOK_PATH: /run/secrets/slack_webhook
+    volumes:
+      # Unset mounts an empty file; Slack alerts then stop definitions loading.
+      - ${SLACK_WEBHOOK_HOST_PATH:-/dev/null}:/run/secrets/slack_webhook:ro
+      # Each source that client.yaml lists reads its settings file from this
+      # folder, such as shopify.json. Unset mounts an empty folder; those
+      # sources then fail before they read anything.
+      - ${SOURCE_SETTINGS_HOST_DIR:-./no-source-settings}:/run/secrets/sources:ro

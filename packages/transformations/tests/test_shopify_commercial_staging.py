@@ -615,6 +615,9 @@ def commercial_raw_tables() -> dict[str, tuple[list[Column], list[Row]]]:
                     ("is_gift_card", "boolean"),
                     ("quantity", "decimal(19, 0)"),
                     ("current_quantity", "decimal(19, 0)"),
+                    ("unfulfilled_quantity", "decimal(19, 0)"),
+                    ("non_fulfillable_quantity", "decimal(19, 0)"),
+                    ("requires_shipping", "boolean"),
                 ],
                 _money_cols("original_unit_price"),
                 _money_cols("discounted_total"),
@@ -1062,7 +1065,7 @@ def test_staging_preserves_commercial_evidence(built: Path) -> None:
             (
                 "agr-1",
                 "RefundAgreement",
-                datetime(2026, 7, 2, 16),
+                datetime(2026, 7, 2, 16),  # noqa: DTZ001  # DuckDB returns naive TIMESTAMP values
                 "refund",
                 "refund-1",
                 None,
@@ -1070,7 +1073,7 @@ def test_staging_preserves_commercial_evidence(built: Path) -> None:
             (
                 "agr-2",
                 "ReturnAgreement",
-                datetime(2026, 7, 2, 17),
+                datetime(2026, 7, 2, 17),  # noqa: DTZ001  # DuckDB returns naive TIMESTAMP values
                 "return",
                 None,
                 "return-1",

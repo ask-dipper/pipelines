@@ -9,6 +9,7 @@ from pathlib import Path
 
 from analytics_ingestion.shopify.reconcile import reconcile
 from analytics_ingestion.shopify.source import build_pipeline
+from tests.no_sleep import no_sleep
 from tests.shopify_fakes import FakeShop, at, money, order
 from tests.test_kit_writes import holders
 from tests.test_shopify_source import isolated, run
@@ -42,7 +43,7 @@ def test_reject_of_an_order_confirmed_deleted_is_closed(tmp_path: Path) -> None:
     assert rejected.open_rejects == 1
     del shop.orders[DELETED]
 
-    marked = reconcile(isolated(tmp_path), "reconcile-1", shop, sleeper=lambda _: None)
+    marked = reconcile(isolated(tmp_path), "reconcile-1", shop, sleeper=no_sleep)
     later = run(tmp_path, shop, kind="refresh", end=at("2026-10-01T03:00:00Z"))
 
     assert marked.confirmed == 1

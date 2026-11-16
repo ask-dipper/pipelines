@@ -44,7 +44,11 @@ class Reports:
         )
 
     def post(
-        self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
+        self,
+        url: str,
+        body: bytes,
+        headers: Mapping[str, str],  # noqa: ARG002  # implements the Transport protocol
+        timeout: float,  # noqa: ARG002  # implements the Transport protocol
     ) -> HttpResponse:
         assert f"/admin/api/{API_VERSION}/" in url
         self.calls.append(load_object(body, "request"))

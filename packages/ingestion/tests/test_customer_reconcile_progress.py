@@ -16,6 +16,7 @@ from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.jsonvalue import JsonObject, load_object
 from analytics_ingestion.shopify.load_cycle import open_rejects
 from tests.customer_fakes import FakeCustomerShop, customer, customer_settings
+from tests.no_sleep import no_sleep
 from tests.test_customer_source import END, query, run
 
 
@@ -32,7 +33,7 @@ def test_persistent_reject_does_not_block_an_unrelated_deletion(tmp_path: Path) 
     run(tmp_path, shop, "sweep", "rejectful-sweep", end=END.replace(hour=2))
 
     settings = customer_settings(tmp_path)
-    report = reconcile_customers(settings, "reconcile", shop, sleeper=lambda _: None)
+    report = reconcile_customers(settings, "reconcile", shop, sleeper=no_sleep)
 
     assert report.sweep_batch == "rejectful-sweep"
     assert report.confirmed == 1
@@ -118,14 +119,12 @@ def test_rejected_candidate_still_needs_two_safe_absence_reads(
     monkeypatch.setattr(shop, "post", post)
     settings = customer_settings(tmp_path)
     if change == "reappears":
-        report = reconcile_customers(
-            settings, "reconcile", shop, sleeper=lambda _: None
-        )
+        report = reconcile_customers(settings, "reconcile", shop, sleeper=no_sleep)
         assert (report.confirmed, report.unconfirmed) == (0, 1)
         assert reads == 2
     else:
         with pytest.raises(SourceError):
-            reconcile_customers(settings, "reconcile", shop, sleeper=lambda _: None)
+            reconcile_customers(settings, "reconcile", shop, sleeper=no_sleep)
     assert query(
         tmp_path,
         "select count(*) from shopify_customers_raw.customers "
@@ -150,7 +149,7 @@ def test_never_loaded_rejects_count_toward_the_deletion_limit(tmp_path: Path) ->
             customer_settings(tmp_path),
             "reconcile",
             shop,
-            sleeper=lambda _: None,
+            sleeper=no_sleep,
             max_candidates=1,
         )
     assert query(
@@ -176,9 +175,7 @@ def test_a_later_rejection_reopens_a_confirmed_absence(
     shop, saved = rejected_then_absent
     settings = customer_settings(tmp_path)
     assert (
-        reconcile_customers(
-            settings, "reconcile", shop, sleeper=lambda _: None
-        ).confirmed
+        reconcile_customers(settings, "reconcile", shop, sleeper=no_sleep).confirmed
         == 1
     )
     assert open_rejects(build_pipeline(settings), "gid://shopify/Shop/1", REJECTS) == {}

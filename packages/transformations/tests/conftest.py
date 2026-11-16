@@ -129,8 +129,8 @@ def _full_manifest(
     # The rest of what the parser does after loading the project.
     adapter = get_adapter(config)  # pyright: ignore[reportArgumentType, reportUnknownVariableType] # dbt's adapter factory is untyped.
     adapter.set_macro_resolver(manifest)
-    adapter.connections.set_query_header(  # pyright: ignore[reportUnknownMemberType]
-        generate_query_header_context(adapter.config, manifest)  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType, reportAttributeAccessIssue]
+    adapter.connections.set_query_header(  # pyright: ignore[reportUnknownMemberType]  # dbt's adapter API is untyped.
+        generate_query_header_context(adapter.config, manifest)  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType, reportAttributeAccessIssue]  # dbt's adapter API is untyped.
     )
     return manifest
 
@@ -270,7 +270,7 @@ def _invoke(command: list[str], options: Mapping[str, object]) -> Completed:
     try:
         with contextlib.redirect_stdout(output):
             # dbt leaves the keyword arguments of invoke untyped.
-            result = dbtRunner().invoke(command[1:])  # pyright: ignore[reportUnknownMemberType]
+            result = dbtRunner().invoke(command[1:])  # pyright: ignore[reportUnknownMemberType]  # dbtRunner.invoke has an untyped kwargs parameter.
     finally:
         if key is not None:
             if _reused is None and len(_parsed) == 1:
@@ -342,7 +342,7 @@ def _declared(item: pytest.Item) -> Declaration | None:
     return cast(Declaration, (selectors, files))
 
 
-def pytest_collection_finish(session: pytest.Session) -> None:
+def pytest_collection_finish() -> None:
     """Keep garbage collection from rescanning objects that live all session.
 
     Imports and the manifests that change selection parsed hold millions of
@@ -377,7 +377,7 @@ def pytest_collection_modifyitems(
 
 
 @pytest.hookimpl(wrapper=True)
-def pytest_runtest_protocol(item: pytest.Item) -> Generator[None, object, object]:
+def pytest_runtest_protocol() -> Generator[None, object, object]:
     # Module fixtures build during the first test's setup; count them there.
     _executed.clear()
     result = yield

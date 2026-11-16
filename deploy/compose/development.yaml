@@ -1,21 +1,10 @@
 # Development: Dagster on this machine loads and builds the client's real
-# warehouse with real source credentials. The warehouse's overlay
-# (ducklake.yaml) adds its catalog, storage and credentials. Ports listen on
-# loopback only.
+# warehouse with real source credentials. host.yaml adds the ports and the
+# credential mounts; the warehouse's overlay (ducklake.yaml) adds its catalog,
+# storage and credentials.
 services:
-  webserver:
-    ports: ["127.0.0.1:${DAGSTER_PORT:-3000}:3000"]
-
-  docs:
-    ports: ["127.0.0.1:${DOCS_PORT:-8080}:8080"]
-
   ingestion:
-    environment:
-      # Read only when client.yaml turns on Slack alerts (alerts.slack).
-      SLACK_WEBHOOK_PATH: /run/secrets/slack_webhook
     volumes:
-      # Unset mounts an empty file; Slack alerts then stop definitions loading.
-      - ${SLACK_WEBHOOK_HOST_PATH:-/dev/null}:/run/secrets/slack_webhook:ro
-      # Each source that client.yaml lists reads its settings file from this
-      # folder, such as shopify.json, and fails to load without it.
+      # Replaces host.yaml's mount: the folder is required here, because each
+      # source that client.yaml lists fails to load without its settings file.
       - ${SOURCE_SETTINGS_HOST_DIR:?Set the source settings folder}:/run/secrets/sources:ro

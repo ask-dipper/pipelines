@@ -238,8 +238,8 @@ def orders_page_query() -> str:
     )
     return (
         "query($search: String!, $after: String) { orders(first: "
-        + f"{PAGE_SIZE}, after: $after, query: $search, sortKey: UPDATED_AT) "
-        + "{ nodes { "
+        f"{PAGE_SIZE}, after: $after, query: $search, sortKey: UPDATED_AT) "
+        "{ nodes { "
         + _money(ORDER_FIELDS)
         + f" {children} lineItems(first: {PAGE_LINE_ITEMS}) {{ nodes {{ "
         + _money(LINE_ITEM_FIELDS)
@@ -251,7 +251,7 @@ def order_lines_page_query() -> str:
     """Follow-up line items for one order beyond the inline first page."""
     return (
         "query($id: ID!, $after: String) { order(id: $id) { id "
-        + f"lineItems(first: {LINE_ITEM_PAGE}, after: $after) {{ nodes {{ "
+        f"lineItems(first: {LINE_ITEM_PAGE}, after: $after) {{ nodes {{ "
         + _money(LINE_ITEM_FIELDS)
         + f" }} {PAGE_INFO} }} }} }}"
     )

@@ -16,8 +16,6 @@ from typing import Literal
 from analytics_ingestion.loop_returns.errors import ContractError
 
 ColumnType = Literal["text", "timestamp", "decimal", "bigint"]
-DECIMAL_PRECISION = 38
-DECIMAL_SCALE = 9
 ABSENT = ("", "N/A")
 
 _IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,64}")

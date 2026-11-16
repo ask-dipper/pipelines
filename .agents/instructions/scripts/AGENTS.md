@@ -23,19 +23,18 @@ local, CI, and deployment operations; `scripts/platform help` lists commands.
   Use `scripts/platform <target> compose ...` for plain Compose operations.
 - Keep scripts POSIX `sh` and ShellCheck-clean; CI runs ShellCheck on `scripts/`.
 
-## Host setup
+## Other scripts
 
-`setup-host.sh` prepares a fresh Ubuntu VM for one environment and runs as root
-on that VM, not through `scripts/platform`. Keep every step compare-then-change
-so a second run changes nothing, and do not name a data source in it. Its test,
-`test-setup-host.sh`, runs the real script in a container with stubs for apt,
-systemd, ufw and swap; add a stub when the script gains a command the container
-cannot run.
-
-## Secret rendering
-
-`render-secrets.sh` runs on the owner's workstation, not on the VM. It reads
-`deploy/secrets/<environment>/` and must never print a value, validate everything
-before changing the host, and replace files atomically. Its test,
-`test-render-secrets.sh`, uses stub `op` and `ssh`; keep it free of real
-credentials.
+- `ci_docs.py` classifies a diff into required check lanes and checks documentation
+  links and instruction symlinks. `test_ci_docs.py` covers it.
+- `check-python.sh` is the per-package Python gate run inside check images.
+  `check-scripts.sh` and `validate-scripts.sh` lint and test the shared scripts.
+  `check-versions.sh` checks version pins. `check-scripts.sh` also runs the
+  duplicate-code check over each package's source.
+- `check_suppressions.py` fails a suppression comment that names no rule or gives
+  no reason; `platform ci check` runs it and `test_check_suppressions.py` covers it.
+- `run_context.py` renders Dagster run-container context from resolved Compose
+  configuration. `test_run_context.py` covers it.
+- `container-entrypoint.sh` is the container entrypoint. `worktree-setup.sh`
+  prepares a new worktree. Each has a `test-*.sh` beside it, as do the platform
+  defaults, `check`, `release` and `verify` commands.

@@ -10,6 +10,9 @@ dependencies = [
     # Dagster 1.13.25 storage is incompatible with SQLAlchemy 2.1/psycopg3.
     "sqlalchemy==2.0.54",
     "dlt[duckdb,ducklake,snowflake]==1.31.0",
+    # The same DuckDB as transformations, which opens the same local files.
+    "duckdb==1.5.6",
+    "pydantic==2.13.5",
     "google-cloud-bigquery==3.40.0",
     "sqlalchemy-bigquery==1.17.3",
     "google-auth==2.49.1",
@@ -55,10 +58,13 @@ pythonVersion = "3.12"
 typeCheckingMode = "strict"
 reportAny = "error"
 reportExplicitAny = "error"
+reportUnnecessaryTypeIgnoreComment = "error"
+reportUnreachable = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--import-mode=importlib"
+addopts = "--import-mode=importlib --strict-markers --strict-config"
+xfail_strict = true
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "analytics_transformations" = { msg = "No cross-package dependency is declared." }
