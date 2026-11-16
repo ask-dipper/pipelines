@@ -17,9 +17,7 @@ the example. The `development` target reads the ignored
 `ANALYTICS_ENV_FILE` to choose another file.
 Each checkout gets its own local stack, named `analytics-<checkout folder>`
 (for example `analytics-pipelines`), so worktrees do not share volumes or a
-network. Stacks started before this default were named `analytics-local`; set
-`ANALYTICS_PROJECT=analytics-local` to keep using their volumes. Set
-`ANALYTICS_PROJECT` to choose another name, and
+network. Set `ANALYTICS_PROJECT` to choose another name, and
 `DAGSTER_PORT`/`DOCS_PORT` to select different local ports.
 
 ## One configuration path for code locations and runs
@@ -72,8 +70,7 @@ Application images contain installed packages rather than editable source.
 Builds precompile Python bytecode in the dependency environments, so non-root
 check and runtime processes do not repeatedly compile the same imports.
 Checks use separate images and run offline. The transformation image includes
-git for dbt's runtime executable checks. It also includes a separately locked
-`/opt/lineage` environment for Colibri; incompatible SQL parser dependencies do
+a separately locked `/opt/lineage` environment for Colibri; incompatible SQL parser dependencies do
 not enter the Dagster/dbt environment. Ingestion does not install that tool.
 
 In the transformation image, dbt writes its artifacts to
@@ -347,13 +344,14 @@ mkdir -p ~/.config/analytics-platform/local/sources && chmod 700 ~/.config/analy
 (umask 077; ${EDITOR:-vi} ~/.config/analytics-platform/local/sources/shopify.json)
 ```
 
-Copy `.env.local.example` to the ignored `deploy/compose/.env.local`, add the
-folder and the kit sources to enable, then start the stack; the `local`
-target reads that file automatically:
+Copy `.env.local.example` to the ignored `deploy/compose/.env.local` and add
+the folder; the `local` target reads that file automatically. List the sources
+to run under `sources` in the client's `client.yaml`
+(`examples/sample-client/client.yaml` unless `CLIENT_DIR` names another
+client), then start the stack:
 
 ```sh
 SOURCE_SETTINGS_HOST_DIR=/Users/<you>/.config/analytics-platform/local/sources
-ANALYTICS_SOURCES=impact_radius,google_sheets
 ```
 
 ```sh
@@ -363,9 +361,9 @@ ANALYTICS_SOURCES=impact_radius,google_sheets
 The ingestion service and its run containers mount the settings folder at
 `/run/secrets/sources`, read-only. An unset `SOURCE_SETTINGS_HOST_DIR` mounts
 the empty `no-source-settings` folder, and each source's job fails before it
-reads anything. A kit source registers its job only when it is in
-`ANALYTICS_SOURCES`; a listed kit source without its settings file stops the
-ingestion code location from loading. The `ci` target removes this mount, so CI
+reads anything. A source registers its job only when `client.yaml` lists it;
+a listed source without its settings file stops the ingestion code location
+from loading. The `ci` target removes this mount, so CI
 never receives live credentials. The settings folder and its files
 must be readable by the run containers' user (UID 10001) through Docker's file
 sharing.
@@ -389,23 +387,8 @@ sharing.
 | Klaviyo | `klaviyo.json` | `klaviyo_load` | `klaviyo/local/klaviyo.duckdb` |
 | GA4 reports | `ga4.json` | `ga4_reports_load` | `ga4/local/ga4.duckdb` |
 
-Adding another kit source needs no change to these Compose files: list it in
-`ANALYTICS_SOURCES` and add its settings file.
-
-Shopify orders used to write `shopify_orders/local/raw_shopify_orders.duckdb`.
-Local dbt no longer reads that file. To keep its data, move it once while the
-stack is stopped, or load a recent window again. Shopify customers now write
-`shopify_customers/local/shopify_customers.duckdb` instead of sharing the orders
-file, and Loop Returns writes `loop_returns/local/loop_returns.duckdb`.
-Orders keep their saved progress in the moved file; a reloaded window starts
-from the window you give it.
-
-```sh
-./scripts/platform local compose \
-  run --rm --no-deps --entrypoint mv ingestion \
-  /var/lib/analytics/ingestion/shopify_orders/local/raw_shopify_orders.duckdb \
-  /var/lib/analytics/ingestion/shopify_orders/local/shopify_orders.duckdb
-```
+Adding another source needs no change to these Compose files: list it in
+`client.yaml` and add its settings file.
 
 Shopify orders read only the window you give the run, selected by each order's
 last update. One run stops after an hour, so size the window to your store's
