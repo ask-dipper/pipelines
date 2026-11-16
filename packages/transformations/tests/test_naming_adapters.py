@@ -127,7 +127,7 @@ def _database(backend: str, path: Path) -> Generator[Callable[[str], Rows]]:
         def remote(statement: str) -> Rows:
             with connection.cursor() as cursor:
                 _ = cursor.execute(statement)
-                return [tuple(row) for row in cursor.fetchall()]  # pyright: ignore[reportAny]
+                return [tuple(row) for row in cursor.fetchall()]
 
         yield remote
 

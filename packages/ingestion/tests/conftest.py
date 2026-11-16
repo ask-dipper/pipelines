@@ -71,7 +71,7 @@ def throttled_adapter(monkeypatch: pytest.MonkeyPatch) -> ThrottledAdapter:
                 content.encode() if isinstance(content, str) else content
             )
             # A real session runs the request's response hooks inside send.
-            return dispatch_hook("response", request.hooks, response)  # pyright: ignore[reportUnknownVariableType]
+            return dispatch_hook("response", request.hooks, response)
 
         monkeypatch.setattr(HTTPAdapter, "send", send)
         return timeouts

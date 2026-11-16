@@ -163,7 +163,7 @@ def _options() -> ShopifyCustomers:
 
 
 # define_asset_job exposes an untyped third-party return type.
-RECONCILE_JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType, reportAny]
+RECONCILE_JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]
     name=RECONCILE_JOB_NAME,
     selection=[shopify_customer_source_status],
     tags=SPEC.tags,

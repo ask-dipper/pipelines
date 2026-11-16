@@ -75,7 +75,7 @@ def _count(values: dict[str, object], key: str) -> int:
 
 def restore(pipe: Pipeline) -> Checkpoint | None:
     # dlt's state typing is permissive; parse it at this boundary.
-    raw: object = pipe.state  # pyright: ignore[reportAny]
+    raw: object = pipe.state
     sources = _mapping(_mapping(raw).get("sources", {}))
     source = _mapping(sources.get(SOURCE, {}))
     saved = source.get("checkpoint")

@@ -101,9 +101,9 @@ def tick(
                 dg.DagsterRun(job_name=running, run_id="busy", status=status)
             )
         # ScheduleExecutionData is not exported, so its fields are untyped here.
-        data = schedule.evaluate_tick(context)  # pyright: ignore[reportAny]
-        requests = cast(list[dg.RunRequest], data.run_requests or [])  # pyright: ignore[reportAny]
-        return Tick(requests, data.skip_message)  # pyright: ignore[reportAny]
+        data = schedule.evaluate_tick(context)
+        requests = cast(list[dg.RunRequest], data.run_requests or [])
+        return Tick(requests, data.skip_message)
 
 
 def tick_config(
@@ -111,7 +111,7 @@ def tick_config(
 ) -> dict[str, object]:
     """The run configuration of ``op`` in the one run ``schedule`` requests."""
     [request] = tick(schedule, at).requests
-    return cast(dict[str, object], request.run_config["ops"][op]["config"])  # pyright: ignore[reportAny]
+    return cast(dict[str, object], request.run_config["ops"][op]["config"])
 
 
 type Build = Callable[[ClientConfig], dg.Definitions]

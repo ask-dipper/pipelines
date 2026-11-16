@@ -146,7 +146,7 @@ def load_ga4(
 
 def _covered(pipeline: Pipeline, history_start: date) -> date | None:
     # dlt's state typing is permissive; parse it at this boundary.
-    raw: object = pipeline.state  # pyright: ignore[reportAny]
+    raw: object = pipeline.state
     sources = _object(_object(raw).get("sources", {}))
     state = _object(sources.get(SOURCE, {}))
     if state.get("history_start") != history_start.isoformat():

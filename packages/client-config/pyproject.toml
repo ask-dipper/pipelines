@@ -33,6 +33,8 @@ pythonVersion = "3.12"
 typeCheckingMode = "strict"
 reportAny = "error"
 reportExplicitAny = "error"
+reportUnnecessaryTypeIgnoreComment = "error"
+reportUnreachable = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

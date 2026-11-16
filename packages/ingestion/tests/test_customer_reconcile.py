@@ -251,7 +251,7 @@ def test_interrupted_purge_keeps_root_and_retry_recovers(
             deletes.append(table)
             if len(deletes) == 2:
                 raise RuntimeError("interrupted")
-        return real(self, sql, *args, **kw)  # pyright: ignore[reportArgumentType]
+        return real(self, sql, *args, **kw)
 
     monkeypatch.setattr(DuckDbSqlClient, "execute_sql", flaky)
     with pytest.raises(RuntimeError, match="interrupted"):

@@ -246,7 +246,7 @@ def build_load_definitions[KindT: str, RunT, ReportT: Reported](
         )
 
     # define_asset_job exposes an untyped third-party return type.
-    job = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType, reportAny]
+    job = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]
         name=spec.job_name,
         selection=[load],
         tags=spec.tags,

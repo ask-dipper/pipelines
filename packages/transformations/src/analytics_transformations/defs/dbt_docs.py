@@ -167,8 +167,7 @@ def build_docs(env: Mapping[str, str], site: Path) -> tuple[Path, Path]:
     return pages
 
 
-# Dagster's op and job decorators expose untyped third-party signatures.
-@dg.op  # pyright: ignore[reportUnknownMemberType]
+@dg.op
 def generate_dbt_docs(context: dg.OpExecutionContext) -> None:
     for page in build_docs(os.environ, DOCS_DIR):
         context.log.info("Wrote %s (%d bytes)", page, page.stat().st_size)

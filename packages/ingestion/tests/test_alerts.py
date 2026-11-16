@@ -11,7 +11,7 @@ import dagster as dg
 import pytest
 
 # The remote origin types are internal; a run from another code location needs one.
-from dagster._core.remote_origin import (  # pyright: ignore[reportPrivateUsage]
+from dagster._core.remote_origin import (
     GrpcServerCodeLocationOrigin,
     RemoteJobOrigin,
     RemoteRepositoryOrigin,
@@ -110,7 +110,7 @@ def test_unreadable_webhook_file_is_named(config: ClientConfig, tmp_path: Path) 
 
 
 # The pinned Dagster decorators expose partially untyped signatures.
-@dg.op  # pyright: ignore[reportUnknownMemberType]
+@dg.op
 def broken() -> None:
     raise ValueError("Snowflake refused the load\nsecond line")
 
@@ -167,7 +167,7 @@ def test_sensor_alerts_on_runs_in_other_code_locations(
     )
     with dg.instance_for_test() as instance:
         first = dg.build_sensor_context(instance=instance)
-        _ = sensor.evaluate_tick(first)  # pyright: ignore[reportAny]
+        _ = sensor.evaluate_tick(first)
         run = instance.add_run(
             dg.DagsterRun(
                 job_name="dbt_build", run_id="dbt-run", remote_job_origin=origin
@@ -175,7 +175,7 @@ def test_sensor_alerts_on_runs_in_other_code_locations(
         )
         instance.report_run_failed(run)
         later = dg.build_sensor_context(instance=instance, cursor=first.cursor)
-        _ = sensor.evaluate_tick(later)  # pyright: ignore[reportAny]
+        _ = sensor.evaluate_tick(later)
     [text] = posted
     assert "Dagster run failed: dbt_build\nCode location: transformations\n" in text
     assert "Run ID: dbt-run" in text

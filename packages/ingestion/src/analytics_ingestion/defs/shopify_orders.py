@@ -167,7 +167,7 @@ def shopify_order_source_status(  # pyright: ignore[reportUnknownParameterType]
 
 
 # define_asset_job exposes an untyped third-party return type.
-RECONCILE_JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType, reportAny]
+RECONCILE_JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]
     name=RECONCILE_JOB_NAME,
     selection=[shopify_order_source_status],
     tags=SPEC.tags,

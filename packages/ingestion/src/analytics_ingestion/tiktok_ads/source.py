@@ -207,7 +207,7 @@ def load_tiktok_ads(
         ),
         data_selector="data.list",
         # Live runs keep dlt's default session, which retries and times out.
-        session=cast(requests.Session, session),  # pyright: ignore[reportArgumentType]
+        session=cast(requests.Session, session),
     )
     hooks: Hooks = {"response": [check]}
 

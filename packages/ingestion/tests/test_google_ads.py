@@ -63,9 +63,7 @@ class GoogleAds(requests.Session):
         self.status = status
         self.requests: list[requests.PreparedRequest] = []
 
-    def send(  # pyright: ignore[reportIncompatibleMethodOverride]
-        self, request: requests.PreparedRequest, **_: object
-    ) -> requests.Response:
+    def send(self, request: requests.PreparedRequest, **_: object) -> requests.Response:
         self.requests.append(request)
         body = body_of(request)
         query = str(body["query"])
@@ -122,7 +120,7 @@ class GoogleAds(requests.Session):
         response.url = request.url or ""
         response._content = json.dumps(answer).encode()  # pyright: ignore[reportPrivateUsage]
         # requests.Session.send runs response hooks; so does this fake.
-        return dispatch_hook("response", request.hooks, response)  # pyright: ignore[reportUnknownVariableType]
+        return dispatch_hook("response", request.hooks, response)
 
     def queries(self) -> list[str]:
         return [str(body_of(r)["query"]) for r in self.requests]

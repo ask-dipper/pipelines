@@ -27,9 +27,7 @@ class Impact(requests.Session):
         self.pages = pages
         self.requests: list[requests.PreparedRequest] = []
 
-    def send(  # pyright: ignore[reportIncompatibleMethodOverride]
-        self, request: requests.PreparedRequest, **_: object
-    ) -> requests.Response:
+    def send(self, request: requests.PreparedRequest, **_: object) -> requests.Response:
         self.requests.append(request)
         query = parse_qs(urlsplit(request.url or "").query)
         page = int(query["Page"][0])

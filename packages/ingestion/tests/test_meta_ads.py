@@ -71,9 +71,7 @@ class Meta(requests.Session):
             if urlsplit(r.url or "").path == f"/v27.0/{ACCOUNT}/{edge}"
         ]
 
-    def send(  # pyright: ignore[reportIncompatibleMethodOverride]
-        self, request: requests.PreparedRequest, **_: object
-    ) -> requests.Response:
+    def send(self, request: requests.PreparedRequest, **_: object) -> requests.Response:
         self.requests.append(request)
         url = urlsplit(request.url or "")
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -124,7 +122,7 @@ def reply(
     response.url = request.url or ""
     response._content = body.encode()  # pyright: ignore[reportPrivateUsage]
     # A real session runs the request's response hooks inside send.
-    return dispatch_hook("response", request.hooks, response)  # pyright: ignore[reportUnknownVariableType]
+    return dispatch_hook("response", request.hooks, response)
 
 
 def meta_error(raised: BaseException) -> MetaApiError:

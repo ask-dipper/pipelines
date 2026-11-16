@@ -91,7 +91,7 @@ def load_table(
             source_relation=relation,
             observed_at=observed_at,
             columns=columns,
-            rows=resource,  # pyright: ignore[reportArgumentType]  # dlt resources iterate rows as dicts.
+            rows=resource,
         )
         return TableReport(table, spec.mode, result.row_count, result.load_ids)
 

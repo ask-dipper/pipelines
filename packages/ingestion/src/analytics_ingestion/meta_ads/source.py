@@ -298,11 +298,11 @@ def checked(session: requests.Session) -> requests.Session:
     def send_checked(
         request: requests.PreparedRequest, **kwargs: object
     ) -> requests.Response:
-        response = send(request, **kwargs)  # pyright: ignore[reportArgumentType] requests types its keyword arguments loosely.
+        response = send(request, **kwargs)
         check(response)
         return response
 
-    session.send = send_checked  # pyright: ignore[reportAttributeAccessIssue] dlt wraps send the same way for retries.
+    session.send = send_checked
     return session
 
 

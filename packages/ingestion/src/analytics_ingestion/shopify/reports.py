@@ -113,10 +113,8 @@ def report_rows(
     """
     if kind == "sessions":
         dimensions, counts, period = SESSION_DIMENSIONS, SESSION_COUNTS, "hour"
-    elif kind == "landing_pages":
-        dimensions, counts, period = LANDING_DIMENSIONS, LANDING_COUNTS, "day"
     else:
-        raise ValueError("Unsupported Shopify report kind")
+        dimensions, counts, period = LANDING_DIMENSIONS, LANDING_COUNTS, "day"
     groups = (*dimensions.values(), BOT)
     order = ", ".join(f"{name} ASC" for name in (period, *groups))
     when = day.isoformat()

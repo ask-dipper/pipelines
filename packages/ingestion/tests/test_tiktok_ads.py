@@ -54,9 +54,7 @@ class TikTok(requests.Session):
         self.code = code
         self.requests: list[requests.PreparedRequest] = []
 
-    def send(  # pyright: ignore[reportIncompatibleMethodOverride]
-        self, request: requests.PreparedRequest, **_: object
-    ) -> requests.Response:
+    def send(self, request: requests.PreparedRequest, **_: object) -> requests.Response:
         self.requests.append(request)
         params = query(request)
         page = int(params["page"])
@@ -87,7 +85,7 @@ class TikTok(requests.Session):
         response.url = request.url or ""
         response._content = json.dumps(body).encode()  # pyright: ignore[reportPrivateUsage]
         # requests.Session.send runs response hooks; so does this fake.
-        return dispatch_hook("response", request.hooks, response)  # pyright: ignore[reportUnknownVariableType]
+        return dispatch_hook("response", request.hooks, response)
 
     def report_ranges(self) -> list[tuple[str, str]]:
         return [

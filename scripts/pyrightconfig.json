@@ -3,5 +3,7 @@
   "pythonVersion": "3.12",
   "typeCheckingMode": "strict",
   "reportAny": "error",
-  "reportExplicitAny": "error"
+  "reportExplicitAny": "error",
+  "reportUnnecessaryTypeIgnoreComment": "error",
+  "reportUnreachable": "error"
 }

@@ -340,7 +340,7 @@ class GoogleAuth(AuthBase):
     def __call__(self, request: requests.PreparedRequest) -> requests.PreparedRequest:
         if not self.credentials.valid:
             self.credentials.refresh(Request())  # pyright: ignore[reportUnknownMemberType]
-        self.credentials.apply(request.headers)  # pyright: ignore[reportUnknownMemberType, reportArgumentType]
+        self.credentials.apply(request.headers)  # pyright: ignore[reportUnknownMemberType]
         return request
 
 
@@ -484,7 +484,7 @@ def load_google_ads(
         ),
         data_selector="results",
         # Live runs keep dlt's default session, which retries and times out.
-        session=cast(requests.Session, session),  # pyright: ignore[reportArgumentType]
+        session=cast(requests.Session, session),
     )
     hooks: Hooks = {"response": [check]}
     path = f"customers/{customer}/googleAds:search"

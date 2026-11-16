@@ -135,7 +135,7 @@ def build_report_definitions(config: ClientConfig, kind: ReportKind) -> dg.Defin
         )
 
     # Dagster's job factory exposes untyped members.
-    manual = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType, reportAny]
+    manual = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]
         name=f"{source}_dlt_load",
         selection=[report_asset],
         tags=tags,

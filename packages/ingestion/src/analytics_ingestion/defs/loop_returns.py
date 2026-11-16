@@ -135,7 +135,7 @@ def loop_returns_raw(  # pyright: ignore[reportUnknownParameterType]
     return dg.MaterializeResult(metadata=report.metadata())
 
 
-JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType, reportAny]
+JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]
     JOB_NAME,
     selection=[ASSET_KEY],
     tags=TAGS,
