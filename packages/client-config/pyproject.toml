@@ -36,7 +36,8 @@ reportExplicitAny = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--import-mode=importlib"
+addopts = "--import-mode=importlib --strict-markers --strict-config"
+xfail_strict = true
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "analytics_ingestion" = { msg = "The client configuration depends on no package." }
