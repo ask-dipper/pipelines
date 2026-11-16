@@ -32,9 +32,8 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from itertools import batched
 from typing import ClassVar, Literal
 
 from dlt.common.destination.exceptions import DestinationUndefinedEntity
@@ -92,7 +91,6 @@ from analytics_ingestion.shopify.load_cycle import (
     Page,
     RawTables,
     ReadMode,
-    Reject,
     RejectLedger,
     Run,
     Tally,
@@ -106,17 +104,15 @@ from analytics_ingestion.shopify.pipeline import (
     pipeline,
 )
 from analytics_ingestion.shopify.settings import Settings
-from analytics_ingestion.shopify.windows import WindowRoots, follow
+from analytics_ingestion.shopify.windows import (
+    READER_LIMITS,
+    StableRootReader,
+    WindowRoots,
+    sweep_end,
+)
 
 EXTRACTION_REVISION = 1
 REQUIRED_SCOPES = frozenset({"read_discounts"})
-READER_LIMITS = ExecutionLimits(
-    max_requests=200_000, max_source_bytes=2 * 1024**3, max_active_seconds=4 * 3600
-)
-# Longer than any sweep can run (``READER_LIMITS``).
-SWEEP_MARGIN = timedelta(days=1)
-# Reads of one discount before a run gives up on one that keeps changing.
-STABLE_READS = 3
 DiscountKind = Literal["refresh", "reextract", "sweep"]
 # How each run type reads discounts; see ``load_cycle``. Codes always read
 # as a sweep: ``CodeReader`` chooses what to read and skips stored codes.
@@ -168,113 +164,29 @@ class DiscountsRun:
     end: datetime
 
 
-def _sweep_end(end: datetime) -> datetime:
-    """An end past any change made while the run reads, so a discount that
-    moves to the end of the connection is still read."""
-    return max(end, datetime.now(UTC).replace(microsecond=0)) + SWEEP_MARGIN
-
-
-class DiscountReader:
-    """Reads discounts page by page with complete children. One per client."""
+class DiscountReader(StableRootReader):
+    """Reads discounts page by page with complete children."""
 
     def __init__(self, client: ShopifyClient, shop_id: str) -> None:
-        self.client = client
-        self.shop_id = shop_id
-        self.roots = WindowRoots(
+        roots = WindowRoots(
             client, "discountNodes", DISCOUNTS, stamp=discount_updated_at
         )
-        self.rejects: list[Reject] = []
-        self.records = 0
-        self.pages = 0
-        self.moved = 0
-        self._followed = False
-
-    def read(self, window: Window) -> Iterator[Page]:
-        """Discounts updated in the window (a ``start`` of None means all)."""
-        if window.start is None:
-            window = replace(window, end=_sweep_end(window.end))
-        for kept in self.roots.read(window):
-            for batch in batched(kept, DISCOUNT_PAGE_SIZE):
-                yield self._complete(batch)
-
-    def read_ids(self, ids: Sequence[str]) -> Iterator[Page]:
-        """Current versions of these discounts; a deleted one is absent."""
-        for batch in batched(ids, DISCOUNT_PAGE_SIZE):
-            nodes = self._by_id(batch)
-            self.pages += 1
-            yield self._complete([n for n in nodes if n is not None])
-
-    def tally(self) -> Tally:
-        return Tally(
-            records=self.records,
-            pages=self.pages + self.roots.pages,
-            moved=self.moved,
-            outside_window=self.roots.outside_window,
-            rejects=self.rejects,
+        super().__init__(
+            client,
+            shop_id,
+            roots,
+            DISCOUNT_PAGE_SIZE,
+            DISCOUNTS_BY_ID,
+            parse_discount,
         )
-
-    def _by_id(self, ids: Sequence[str]) -> list[JsonObject | None]:
-        return self.client.nodes(DISCOUNTS_BY_ID, ids, path="discounts_by_id")
-
-    def _complete(self, roots: Sequence[JsonObject]) -> Page:
-        observed_at = datetime.now(UTC)
-        complete: Page = []
-        for root in roots:
-            whole = self._whole(root)
-            if whole is None:
-                self.moved += 1
-                continue
-            try:
-                row = parse_discount(self.shop_id, whole)
-            except ContractError as error:
-                self.rejects.append(
-                    Reject(
-                        required_str(whole, "id"),
-                        discount_updated_at(whole),
-                        f"contract: {error}",
-                    )
-                )
-                continue
-            self.records += 1
-            complete.append((row, observed_at))
-        return complete
-
-    def _whole(self, root: JsonObject) -> JsonObject | None:
-        """One version of ``root`` with all of its children, or None if the
-        discount vanished or kept changing. As ``CatalogReader._whole``: a
-        discount whose children took more requests is read again, and
-        completed again if it changed meanwhile."""
-        for _ in range(STABLE_READS):
-            self._followed = False
-            whole = self._children(root)
-            if whole is None or not self._followed:
-                return whole
-            [current] = self._by_id([required_str(root, "id")])
-            if current is None:
-                return None
-            if discount_updated_at(current) == discount_updated_at(root):
-                return whole
-            root = current
-        return None
-
-    def _rest(
-        self,
-        node_id: str,
-        name: str,
-        parent: JsonObject,
-        document: str,
-        under: Sequence[str] = (),
-    ) -> list[JsonObject] | None:
-        page = as_object(as_object(parent.get(name), name).get("pageInfo"), name)
-        self._followed = self._followed or page.get("hasNextPage") is True
-        path = ":".join(["discount", *under[1:], name])
-        return follow(self.client, node_id, name, parent, document, path, under)
 
     def _children(self, node: JsonObject) -> JsonObject | None:
         """``node`` with its metafields and item lists replaced by all of
         their nodes, or None if the discount vanished during the read."""
         node_id = required_str(node, "id")
-        metafields = self._rest(node_id, "metafields", node, METAFIELDS_FOLLOW)
+        metafields = self._rest(
+            node_id, "metafields", node, METAFIELDS_FOLLOW, "discount:metafields"
+        )
         if metafields is None:
             return None
         discount = dict(as_object(node.get("discount"), "discount"))
@@ -286,9 +198,13 @@ class DiscountReader:
             for name in ITEM_LISTS:
                 if name not in items:
                     continue
-                document = ITEMS_FOLLOW[(side, name)]
                 found = self._rest(
-                    node_id, name, items, document, ("discount", side, "items")
+                    node_id,
+                    name,
+                    items,
+                    ITEMS_FOLLOW[(side, name)],
+                    f"discount:{side}:items:{name}",
+                    ("discount", side, "items"),
                 )
                 if found is None:
                     return None
@@ -341,7 +257,7 @@ class CodeReader:
                 search=planned.search,
             )
             self.roots.append(roots)
-            end = window.end if planned.start else _sweep_end(window.end)
+            end = window.end if planned.start else sweep_end(window.end)
             for kept in roots.read(Window(window.field, planned.start, end)):
                 observed_at = datetime.now(UTC)
                 page: list[tuple[Row, datetime]] = []

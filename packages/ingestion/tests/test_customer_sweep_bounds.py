@@ -81,7 +81,7 @@ def read_all(
     ids: list[str] = []
     for page in reader.read(Window("updated_at", start, END)):
         ids.extend(str(row["customer_id"]) for row, _ in page)
-    assert reader.observed.customers == len(ids)
+    assert reader.tally().records == len(ids)
     return ids
 
 
