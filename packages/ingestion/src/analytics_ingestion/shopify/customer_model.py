@@ -39,6 +39,7 @@ from analytics_ingestion.shopify.columns import (
     text,
     timestamp,
 )
+from analytics_ingestion.shopify.parse import metafield_excluded
 from analytics_ingestion.shopify.pipeline import Column
 
 ROOT_TABLE = "customers"
@@ -367,10 +368,6 @@ TABLE_DESCRIPTIONS = {
 }
 
 
-# Namespace prefixes never collected: they can hold credentials or tokens.
-EXCLUDED_METAFIELD_PREFIXES = ("secret", "$app:", "multipass", "password", "token")
-
-
 ApprovedMetafields = frozenset[tuple[str, str]]
 
 
@@ -383,6 +380,6 @@ def metafield_is_collected(
 
     The credential prefix denylist applies even to an approved pair.
     """
-    if namespace.lower().startswith(EXCLUDED_METAFIELD_PREFIXES):
+    if metafield_excluded(namespace):
         return False
     return (namespace, key) in approved

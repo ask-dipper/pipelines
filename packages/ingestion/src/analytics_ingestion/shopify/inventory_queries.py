@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 
-from analytics_ingestion.shopify.product_queries import Nested
+from analytics_ingestion.shopify.graphql import MONEY_V2, Nested
 from analytics_ingestion.shopify.queries import API_VERSION, PAGE_INFO
 
 # Every quantity state Shopify defines; a level row has a column for each.
@@ -38,7 +38,7 @@ LOCATION_FIELDS = (
 )
 ITEM_FIELDS = (
     "id legacyResourceId sku tracked requiresShipping "
-    "unitCost { amount currencyCode } countryCodeOfOrigin provinceCodeOfOrigin "
+    f"unitCost {MONEY_V2} countryCodeOfOrigin provinceCodeOfOrigin "
     "harmonizedSystemCode measurement { weight { unit value } } createdAt "
     # An inventory item belongs to one variant; a second page fails the record.
     "updatedAt variants(first: 1) { nodes { id } pageInfo { hasNextPage } }"

@@ -30,8 +30,9 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Sequence
 
-from analytics_ingestion.shopify.product_queries import (
+from analytics_ingestion.shopify.graphql import (
     METAFIELD_FIELDS,
+    MONEY_V2,
     Nested,
     follow_query,
 )
@@ -82,7 +83,6 @@ ITEM_LISTS = {
     "collections": "DiscountCollections",
 }
 
-_MONEY = "{ amount currencyCode }"
 _ID_PAGE = f"{{ nodes {{ id }} {PAGE_INFO} }}"
 
 
@@ -106,7 +106,7 @@ def _items() -> str:
 
 _PERCENT_OR_AMOUNT = (
     "__typename ... on DiscountPercentage { percentage } "
-    f"... on DiscountAmount {{ amount {_MONEY} appliesOnEachItem }}"
+    f"... on DiscountAmount {{ amount {MONEY_V2} appliesOnEachItem }}"
 )
 _GETS = (
     f"customerGets {{ appliesOnOneTimePurchase appliesOnSubscription {_items()} "
@@ -121,10 +121,10 @@ _BUYS = (
 _MINIMUM = (
     "minimumRequirement { __typename "
     "... on DiscountMinimumQuantity { greaterThanOrEqualToQuantity } "
-    f"... on DiscountMinimumSubtotal {{ greaterThanOrEqualToSubtotal {_MONEY} }} }}"
+    f"... on DiscountMinimumSubtotal {{ greaterThanOrEqualToSubtotal {MONEY_V2} }} }}"
 )
 _SHIPPING = (
-    f"maximumShippingPrice {_MONEY} destinationSelection {{ __typename "
+    f"maximumShippingPrice {MONEY_V2} destinationSelection {{ __typename "
     "... on DiscountCountries { countries includeRestOfWorld } "
     "... on DiscountCountryAll { allCountries } }"
 )

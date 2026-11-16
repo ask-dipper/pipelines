@@ -28,13 +28,13 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_int,
     required_str,
 )
-from analytics_ingestion.shopify.pipeline import Row
-from analytics_ingestion.shopify.product_parse import (
+from analytics_ingestion.shopify.parse import (
     money_amount,
     money_currency,
     number_value,
     tag_rows,
 )
+from analytics_ingestion.shopify.pipeline import Row
 
 _LEVEL_ID = re.compile(r"gid://shopify/InventoryLevel/\d+\?inventory_item_id=\d+")
 

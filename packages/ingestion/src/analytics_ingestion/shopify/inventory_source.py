@@ -27,6 +27,7 @@ from analytics_ingestion.shopify.client import (
 )
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.extract import next_cursor
+from analytics_ingestion.shopify.graphql import follow_query
 from analytics_ingestion.shopify.inventory_model import (
     EVIDENCE_COLUMNS,
     EVIDENCE_TABLE,
@@ -92,7 +93,6 @@ from analytics_ingestion.shopify.pipeline import (
     ensure_child_tables,
     pipeline,
 )
-from analytics_ingestion.shopify.product_queries import follow_query
 from analytics_ingestion.shopify.queries import API_VERSION
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.windows import follow

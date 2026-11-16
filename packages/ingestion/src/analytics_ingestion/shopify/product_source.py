@@ -45,6 +45,7 @@ from analytics_ingestion.shopify.client import (
 )
 from analytics_ingestion.shopify.errors import ContractError, SourceError
 from analytics_ingestion.shopify.extract import next_cursor
+from analytics_ingestion.shopify.graphql import Nested, follow_query
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
@@ -108,8 +109,6 @@ from analytics_ingestion.shopify.product_queries import (
     PRODUCTS,
     PUBLICATIONS,
     Entity,
-    Nested,
-    follow_query,
 )
 from analytics_ingestion.shopify.queries import API_VERSION
 from analytics_ingestion.shopify.settings import Settings

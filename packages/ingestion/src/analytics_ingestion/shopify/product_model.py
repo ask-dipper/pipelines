@@ -64,7 +64,6 @@ from analytics_ingestion.shopify.columns import (
     timestamp,
     version_metadata,
 )
-from analytics_ingestion.shopify.customer_model import EXCLUDED_METAFIELD_PREFIXES
 from analytics_ingestion.shopify.pipeline import Column
 
 PRODUCTS_TABLE = "products"
@@ -380,9 +379,3 @@ TABLE_DESCRIPTIONS = {
         "One row per collection version that failed the contract."
     ),
 }
-
-
-def metafield_is_collected(namespace: str) -> bool:
-    """Catalog metafields are collected unless the namespace can hold
-    credentials or tokens."""
-    return not namespace.lower().startswith(EXCLUDED_METAFIELD_PREFIXES)
