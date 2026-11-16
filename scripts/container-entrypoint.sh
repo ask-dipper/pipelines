@@ -3,18 +3,8 @@ set -eu
 
 case "${1:-}" in
     dagster|dagster-webserver|dagster-daemon)
-        case "${DAGSTER_MAX_CONCURRENT_RUNS:-}" in
-            1|2) ;;
-            *) echo 'DAGSTER_MAX_CONCURRENT_RUNS must be 1 or 2' >&2; exit 2 ;;
-        esac
         case "${ANALYTICS_ENVIRONMENT:-}" in
-            local|ci)
-                if [ "$DAGSTER_MAX_CONCURRENT_RUNS" != 1 ]; then
-                    echo 'Local and CI require DAGSTER_MAX_CONCURRENT_RUNS=1' >&2
-                    exit 2
-                fi
-                ;;
-            development|production) ;;
+            local|ci|development|production) ;;
             *) echo 'Select an explicit ANALYTICS_ENVIRONMENT' >&2; exit 2 ;;
         esac
         ;;
