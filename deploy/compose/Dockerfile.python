@@ -17,7 +17,7 @@ COPY ${PROJECT_DIR}/pyproject.toml ${PROJECT_DIR}/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-install-project
 
 FROM dependencies AS lineage
-# Independent CLI environment: Colibri and dagster-dbt require different sqlglot versions.
+# Independent CLI environment for the Colibri lineage tool, locked on its own.
 COPY packages/transformations/lineage/ /opt/lineage-project/
 RUN --mount=type=cache,target=/root/.cache/uv \
     if [ "$PROJECT_DIR" = packages/transformations ]; then \
