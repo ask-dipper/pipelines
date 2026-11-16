@@ -12,13 +12,13 @@ import pytest
 import analytics_ingestion.defs.loop_returns as loop_defs
 from analytics_ingestion.defs.loop_returns import (
     ASSET_KEY,
-    EXCLUSIVE_TAG,
     JOB,
     JOB_NAME,
     LoopReturnsDltResource,
     build_definitions,
     loop_returns_raw,
 )
+from analytics_ingestion.kit.dagster import EXCLUSIVE_RESOURCE
 from analytics_ingestion.loop_returns.errors import ConfigurationError, SourceError
 from analytics_ingestion.loop_returns.settings import LoopSettings
 from analytics_ingestion.loop_returns.source import LoadReport, Progress
@@ -112,7 +112,7 @@ def test_resource_refuses_a_source_client_yaml_no_longer_lists(
 def test_job_is_manual_exclusive_and_has_no_schedules(defs: dg.Definitions) -> None:
     assert JOB.name == JOB_NAME == "loop_returns_dlt_snapshot"
     assert JOB.tags is not None
-    assert JOB.tags[EXCLUSIVE_TAG] == "loop-returns"
+    assert JOB.tags[EXCLUSIVE_RESOURCE] == "loop-returns"
     assert JOB.tags["dagster/retry_on_asset_or_op_failure"] == "false"
     assert list(defs.schedules or []) == []
     assert list(defs.sensors or []) == []

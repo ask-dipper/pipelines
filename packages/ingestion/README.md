@@ -1050,7 +1050,9 @@ handles the live API's bare `[]` response for an empty initial window. Nonempty 
 pages still fail rather than certify a partial result. Snapshot removal guards
 still apply, so empty windows cannot silently erase an earlier loaded snapshot.
 Windows that exceed
-the 100-page bound split; the minimum window is one hour. These checks follow
+the 100-page bound split; the minimum window is one hour. Dagster runs plan
+six-hour windows, so a run stopped at the five-minute limit loses at most one
+window of reads. These checks follow
 vendor documentation, offline fixtures, and the bounded live sample above.
 Confirm the response shape, next-page date behavior, history boundary, shop
 identity, and full-history request cost before the first real run. No deployment,
