@@ -37,5 +37,11 @@ First toolkit version: the toolkit and its clients are separate.
   sweeps them daily.
 - GA4 loads fixed daily reports for one property, rereading the last 14
   days; a `schedule` block in `client.yaml` runs it daily.
+- The toolkit sets no source's schedule
+  ([ADR 0040](docs/adrs/0040-schedule-sources-by-lane.md)). A `schedule` block
+  must name `schedule.refresh` as a cadence (`every_5_minutes`,
+  `every_15_minutes`, `hourly`, `daily` or `weekly`), no faster than the
+  source's lane. Cron expressions are no longer accepted. Google Sheets
+  accepts a `schedule` block.
 
 **Upgrade steps:** none. This is the first version.

@@ -230,3 +230,16 @@ and scheduling frequency.
 The time through which a dataset is established to reflect in-scope
 source changes under its declared completeness contract. It is distinct from the
 newest record timestamp or the time the last job finished.
+
+**Cadence**:
+How often a scheduled load runs, as a client names it in `client.yaml`:
+`every_5_minutes`, `every_15_minutes`, `hourly`, `daily` or `weekly`. It says
+nothing about how old data may be.
+_Avoid_: Cron, frequency
+
+**Lane**:
+The fastest cadence a source's load can run at for most brands, set by the
+toolkit with a reason. A client may choose that cadence or a slower one. A lane
+is an estimate of what the load and its source tolerate, separate from maximum
+data age.
+_Avoid_: Default schedule

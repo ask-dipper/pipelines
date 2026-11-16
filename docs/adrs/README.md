@@ -48,6 +48,7 @@ rules for implementing those choices.
 | 0037 | [Build marts in place in the serving warehouse](0037-build-marts-in-place-in-the-serving-warehouse.md) | Accepted |
 | 0038 | [Serve each client from DuckLake or Snowflake](0038-serve-each-client-from-ducklake-or-snowflake.md) | Accepted |
 | 0039 | [Focus the toolkit on source pipelines](0039-focus-the-toolkit-on-source-pipelines.md) | Accepted |
+| 0040 | [Schedule sources by lane](0040-schedule-sources-by-lane.md) | Accepted |
 
 ## Convention
 

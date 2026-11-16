@@ -1,8 +1,9 @@
-"""Manual live local Google Sheets captures (ADR 0029).
+"""Live local Google Sheets captures (ADR 0029).
 
-One asset represents a completed capture of every configured tab. No schedule
-or automatic source access is registered; list ``google_sheets`` in
-client.yaml to enable it.
+One asset represents a completed capture of every configured tab. List
+``google_sheets`` in client.yaml to enable it. A ``schedule`` block adds a
+schedule at its ``refresh`` cadence, stopped at first. Without one, the job
+runs only by hand.
 """
 
 import os
@@ -17,6 +18,7 @@ from analytics_ingestion.kit.dagster import manual_capture
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
+    options = config.sources.google_sheets
     return manual_capture(
         config,
         env,
@@ -31,6 +33,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         },
         local_only=True,
         max_runtime_seconds=600,
+        schedule=None if options is None else options.schedule,
     )
 
 

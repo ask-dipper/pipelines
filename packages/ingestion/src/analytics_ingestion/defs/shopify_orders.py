@@ -52,12 +52,11 @@ SCHEDULES = ScheduleSpec(
     job=JOB_NAME,
     op=OP_NAME,
     reconcile_job=RECONCILE_JOB_NAME,
-    refresh_cron="*/5 * * * *",
     # Reread orders Shopify indexed after the refresh lag, cursor untouched.
     nightly_kind="lookback",
-    nightly_cron="15 0 * * *",
+    nightly=True,
     nightly_window=timedelta(hours=26),
-    reconcile_cron="0 7 * * 0",
+    reconcile="weekly",
 )
 
 

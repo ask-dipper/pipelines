@@ -2,8 +2,8 @@
 
 Every run sweeps locations, inventory items, levels, transfers and shipments
 into the inventory dataset. Nothing registers unless client.yaml lists
-``shopify_inventory``; its ``schedule`` block adds the sweep schedule, whose
-cron ``schedule.refresh`` overrides. History resolves to that cadence.
+``shopify_inventory``; its ``schedule`` block adds the sweep schedule at the
+``schedule.refresh`` cadence. History resolves to that cadence.
 """
 
 import os
@@ -36,13 +36,11 @@ SCHEDULES = ScheduleSpec(
     job=JOB_NAME,
     op=OP_NAME,
     reconcile_job=None,
-    # Each sweep adds a version of every level whose stock changed.
-    refresh_cron="15 * * * *",
     refresh_kind="sweep",
     nightly_kind="sweep",
-    nightly_cron=None,
+    nightly=False,
     nightly_window=None,
-    reconcile_cron=None,
+    reconcile=None,
 )
 # One reject check per entity, by its connection name.
 REJECT_CHECKS = {
