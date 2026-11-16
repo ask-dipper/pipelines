@@ -137,12 +137,6 @@ def schedules(config: ClientConfig) -> dict[str, dg.ScheduleDefinition]:
     return {schedule.name: schedule for schedule in SPEC.schedules(config)}
 
 
-def test_schedules_start_stopped(config: ClientConfig) -> None:
-    assert {schedule.default_status for schedule in SPEC.schedules(config)} == {
-        dg.DefaultScheduleStatus.STOPPED
-    }
-
-
 def test_refresh_follows_the_refresh_cadence_from_the_start(
     config: ClientConfig,
 ) -> None:
@@ -209,13 +203,6 @@ def test_reconcile_runs_weekly(config: ClientConfig) -> None:
     assert schedule.cron_schedule == "0 7 * * 0"
     [request] = tick(schedule, TICK).requests
     assert int(request.tags["dagster/priority"]) < 10
-
-
-def test_every_schedule_runs_in_the_reporting_time_zone(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    config = client(monkeypatch, tmp_path, ORDERS, zone="Europe/London")
-    assert {s.execution_timezone for s in SPEC.schedules(config)} == {"Europe/London"}
 
 
 def test_an_invalid_refresh_cron_names_the_setting(

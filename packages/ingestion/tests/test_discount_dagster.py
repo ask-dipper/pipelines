@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-import dagster as dg
 import pytest
 
 from analytics_ingestion.client import ClientConfig
@@ -90,7 +89,6 @@ def test_only_a_daily_refresh_is_scheduled(config: ClientConfig) -> None:
         "shopify_discounts_dlt_refresh_schedule",
         "15 2 * * *",
     )
-    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
     assert tick_config(schedule, TICK, SPEC.op_name) == {
         "kind": "refresh",
         "start": "2026-10-14T15:00:00+00:00",

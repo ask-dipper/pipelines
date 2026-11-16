@@ -28,8 +28,8 @@ from analytics_ingestion.meta_ads.source import (
 from tests.client_files import attach_only, client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
+from tests.source_environment import ACCOUNT, write_settings
 
-ACCOUNT = "act_1234"
 # 05:00 UTC is still 1 November in the account's Los Angeles time zone.
 NOW = datetime(2026, 11, 2, 5, 0, tzinfo=UTC)
 TODAY = date(2026, 11, 1)
@@ -216,18 +216,7 @@ def fixture() -> Meta:
 
 
 def environment(root: Path, settings: Row | None = None) -> dict[str, str]:
-    folder = root / "secrets"
-    folder.mkdir(exist_ok=True)
-    (folder / "meta_ads.json").write_text(
-        json.dumps(
-            settings or {"access_token": "secret-token", "ad_account_id": ACCOUNT}
-        )
-    )
-    return {
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
-        "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
-    }
+    return write_settings(root, {"meta_ads": settings} if settings else None)
 
 
 def instant(day: date) -> datetime:
@@ -584,7 +573,6 @@ def definitions(
 def test_job_registers_only_when_listed(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    assert not definitions(monkeypatch, tmp_path, None).jobs
     listed = definitions(monkeypatch, tmp_path, "{}")
     job = listed.resolve_job_def("meta_ads_load")
     assert job.tags["analytics/exclusive-resource"] == "meta-ads"
@@ -608,7 +596,6 @@ def test_schedule_comes_from_client_yaml(
     assert timer.name == "meta_ads_refresh_schedule"
     assert timer.job_name == "meta_ads_load"
     assert timer.cron_schedule == cron
-    assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
 
 
 @pytest.mark.parametrize(

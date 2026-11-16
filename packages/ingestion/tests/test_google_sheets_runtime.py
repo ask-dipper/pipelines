@@ -113,13 +113,6 @@ def test_invalid_credential_does_not_leak() -> None:
     assert "private fixture" not in str(error.value)
 
 
-def test_unlisted_source_registers_no_job(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    unlisted = listing(monkeypatch, tmp_path, "impact_radius")
-    assert not build_definitions(unlisted, environment(tmp_path)).jobs
-
-
 def test_activation_requires_a_readable_settings_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

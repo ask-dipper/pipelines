@@ -10,7 +10,6 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 from analytics_ingestion.klaviyo.source import ENTITIES, KlaviyoRun, load
 from tests.client_files import attach_only
 from tests.klaviyo_fakes import (
-    KEY,
     SEEN,
     FakeKlaviyo,
     account,
@@ -19,6 +18,7 @@ from tests.klaviyo_fakes import (
     record,
     rows,
 )
+from tests.source_environment import KLAVIYO_KEY as KEY
 
 SWEEP = KlaviyoRun("run-1", SEEN)
 

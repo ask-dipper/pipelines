@@ -144,14 +144,13 @@ def schedules(config: ClientConfig) -> dict[str, dg.ScheduleDefinition]:
     return {s.name: s for s in SPEC.schedules(config)}
 
 
-def test_all_schedules_start_stopped(config: ClientConfig) -> None:
+def test_refresh_sweep_and_reconcile_are_scheduled(config: ClientConfig) -> None:
     found = SPEC.schedules(config)
     assert {s.name for s in found} == {
         "shopify_customers_dlt_refresh_schedule",
         "shopify_customers_dlt_sweep_schedule",
         f"{RECONCILE_JOB_NAME}_schedule",
     }
-    assert {s.default_status for s in found} == {dg.DefaultScheduleStatus.STOPPED}
 
 
 def test_refresh_starts_from_the_schedule_start(config: ClientConfig) -> None:
@@ -344,10 +343,3 @@ def test_reconcile_cap_rejects_values_outside_bounds(
     assert CAPS == []
     failure = next(e for e in result.all_events if e.event_type_value == "STEP_FAILURE")
     assert "max_candidates" in str(failure.step_failure_data.error)
-
-
-def test_every_schedule_runs_in_the_reporting_time_zone(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    config = client(monkeypatch, tmp_path, CUSTOMERS, zone="Europe/London")
-    assert {s.execution_timezone for s in SPEC.schedules(config)} == {"Europe/London"}

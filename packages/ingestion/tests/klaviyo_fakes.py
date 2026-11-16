@@ -14,8 +14,8 @@ import requests
 from requests.adapters import HTTPAdapter
 
 from tests.duckdb_reads import raw_rows
+from tests.source_environment import write_settings
 
-KEY = "pk_fixture"
 SEEN = datetime(2026, 11, 13, 12, 0, tzinfo=UTC)
 Resource = dict[str, object]
 
@@ -126,16 +126,7 @@ def account() -> Resource:
 def environment(
     root: Path, settings: dict[str, object] | None = None
 ) -> dict[str, str]:
-    folder = root / "secrets"
-    folder.mkdir(exist_ok=True)
-    (folder / "klaviyo.json").write_text(
-        json.dumps({"api_key": KEY} if settings is None else settings)
-    )
-    return {
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
-        "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
-    }
+    return write_settings(root, None if settings is None else {"klaviyo": settings})
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:

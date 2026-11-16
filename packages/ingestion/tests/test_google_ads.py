@@ -24,11 +24,14 @@ from analytics_ingestion.google_ads.source import (
 from tests.client_files import attach_only, client, listing, write_client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
+from tests.source_environment import (
+    CUSTOMER,
+    DEVELOPER_TOKEN,
+    write_environment,
+)
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
-CUSTOMER = "1234567890"
 MANAGER = "9876543210"
-DEVELOPER_TOKEN = "fixture-developer-token"
 ACCESS_TOKEN = "fixture-access-token"
 SEARCH = f"/v26/customers/{CUSTOMER}/googleAds:search"
 Row = dict[str, object]
@@ -204,25 +207,9 @@ def environment(
     body: str = "sources:\n  google_ads:\n",
     settings: dict[str, object] | None = None,
 ) -> dict[str, str]:
-    folder = root / "secrets"
-    folder.mkdir(exist_ok=True)
-    (folder / "google_ads.json").write_text(
-        json.dumps(
-            settings
-            or {
-                "developer_token": DEVELOPER_TOKEN,
-                "customer_id": CUSTOMER,
-                "service_account": {"type": "service_account"},
-            }
-        )
+    return write_environment(
+        monkeypatch, root, body, {"google_ads": settings} if settings else None
     )
-    _ = client(monkeypatch, root, body)
-    return {
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
-        "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
-        "ANALYTICS_CLIENT_CONFIG": str(root / "client.yaml"),
-    }
 
 
 def token() -> Credentials:
@@ -698,10 +685,6 @@ def test_job_is_scheduled_only_with_a_schedule_block(
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.job_name == "google_ads_load"
     assert timer.cron_schedule == "0 6 * * *"
-    assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
-
-    unlisted = listing(monkeypatch, tmp_path, "impact_radius")
-    assert not build_definitions(unlisted, env).jobs
 
 
 def test_every_raw_table_and_column_is_described(

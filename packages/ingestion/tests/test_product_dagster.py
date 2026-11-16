@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-import dagster as dg
 import pytest
 
 from analytics_ingestion.client import ClientConfig
@@ -92,16 +91,13 @@ def config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ClientConfig:
     return client(monkeypatch, tmp_path, PRODUCTS)
 
 
-def test_refresh_and_sweep_start_stopped_without_a_reconcile(
+def test_refresh_and_sweep_are_scheduled_without_a_reconcile(
     config: ClientConfig,
 ) -> None:
     found = {s.name: s for s in SPEC.schedules(config)}
     assert {name: s.cron_schedule for name, s in found.items()} == {
         "shopify_products_dlt_refresh_schedule": "5 * * * *",
         "shopify_products_dlt_sweep_schedule": "45 1 * * *",
-    }
-    assert {s.default_status for s in found.values()} == {
-        dg.DefaultScheduleStatus.STOPPED
     }
     configs = {name: tick_config(s, TICK, SPEC.op_name) for name, s in found.items()}
     window = {"start": "2026-10-14T15:00:00+00:00", "end": "2026-10-14T16:15:00+00:00"}

@@ -69,14 +69,6 @@ def defs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dg.Definitions:
     return build_definitions(client(monkeypatch, tmp_path, LISTED))
 
 
-def test_nothing_registers_unless_client_yaml_lists_the_source(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    unlisted = build_definitions(client(monkeypatch, tmp_path))
-    assert list(unlisted.jobs or []) == []
-    assert list(unlisted.assets or []) == []
-
-
 def test_resource_reads_the_shop_and_history_from_client_yaml(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

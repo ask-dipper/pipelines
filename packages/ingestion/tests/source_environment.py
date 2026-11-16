@@ -1,0 +1,132 @@
+"""One environment every source loads from: all settings files and a client.yaml
+that lists every source.
+
+Per-source tests take what they need from it and override a settings file or the
+client body. The contract test in ``test_source_contract.py`` loads all of it.
+"""
+
+import json
+from collections.abc import Mapping
+from pathlib import Path
+
+import pytest
+
+from tests.client_files import write_client
+
+# Values the per-source tests assert against.
+PROPERTY = "123456"
+CUSTOMER = "1234567890"
+DEVELOPER_TOKEN = "fixture-developer-token"
+ADVERTISER = "7000000000000000001"
+TIKTOK_TOKEN = "fixture-token"
+ACCOUNT = "act_1234"
+SID = "IRfixtureSID"
+KLAVIYO_KEY = "pk_fixture"
+
+SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
+START = "2026-01-01T00:00:00Z"
+
+# Each settings file by its name under ANALYTICS_SOURCE_SECRETS_ROOT, without
+# the .json suffix.
+SETTINGS: dict[str, dict[str, object]] = {
+    "ga4": {"property_id": PROPERTY, "service_account": {"type": "x"}},
+    "google_ads": {
+        "developer_token": DEVELOPER_TOKEN,
+        "customer_id": CUSTOMER,
+        "service_account": SERVICE_ACCOUNT,
+    },
+    "google_sheets": {
+        "service_account": SERVICE_ACCOUNT,
+        "sheets": [
+            {
+                "table": "products",
+                "spreadsheet_id": "fixture-spreadsheet",
+                "sheet_id": 7,
+                "columns": {"SKU": "sku", "Category": "category"},
+                "text_columns": ["sku"],
+            }
+        ],
+    },
+    "impact_radius": {
+        "account_sid": SID,
+        "auth_token": "token",
+        "campaign_id": "1234",
+    },
+    "klaviyo": {"api_key": KLAVIYO_KEY},
+    "meta_ads": {"access_token": "secret-token", "ad_account_id": ACCOUNT},
+    "tiktok_ads": {"access_token": TIKTOK_TOKEN, "advertiser_id": ADVERTISER},
+    "bigquery_goodday": SERVICE_ACCOUNT,
+}
+
+SCHEDULED = {"schedule": {"start": START}}
+
+# client.yaml's sources: every source the ingestion code location knows, each
+# with the schedule it offers.
+SOURCES: dict[str, object] = {
+    "shopify_orders": SCHEDULED,
+    "shopify_customers": SCHEDULED,
+    "shopify_products": SCHEDULED,
+    "shopify_inventory": SCHEDULED,
+    "shopify_sessions": {**SCHEDULED, "history_start": "2025-01-01"},
+    "shopify_landing_pages": {**SCHEDULED, "history_start": "2025-01-01"},
+    "shopify_discounts": SCHEDULED,
+    "loop_returns": {
+        "shop_id": "gid://shopify/Shop/1",
+        "history_start": "2026-01-01T00:00:00Z",
+    },
+    "bigquery": {
+        "goodday": {
+            "project": "source-project",
+            "dataset": "merchant_fixture",
+            "billing_project": "billing-project",
+            "location": "US",
+            "schedule": {"start": START, "refresh": "0 * * * *"},
+            "tables": {
+                "inventory_by_item": {"mode": "snapshot"},
+                "items": {"mode": "scd2"},
+            },
+        }
+    },
+    "ga4": {"history_start": "2026-11-01", "schedule": {}},
+    "google_ads": SCHEDULED,
+    "google_sheets": None,
+    "impact_radius": None,
+    "klaviyo": SCHEDULED,
+    "meta_ads": {"schedule": {"start": "2024-01-01T00:00:00-05:00"}},
+    "tiktok_ads": SCHEDULED,
+}
+
+
+def write_settings(
+    root: Path, settings: Mapping[str, Mapping[str, object]] | None = None
+) -> dict[str, str]:
+    """Write every settings file, those in ``settings`` replacing the default,
+    and return the local environment that reads them."""
+    folder = root / "secrets"
+    folder.mkdir(exist_ok=True)
+    for name, content in {**SETTINGS, **(settings or {})}.items():
+        (folder / f"{name}.json").write_text(json.dumps(content))
+    return {
+        "ANALYTICS_ENVIRONMENT": "local",
+        "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
+        "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
+    }
+
+
+def write_environment(
+    monkeypatch: pytest.MonkeyPatch,
+    root: Path,
+    body: str | None = None,
+    settings: Mapping[str, Mapping[str, object]] | None = None,
+    zone: str = "UTC",
+    unlisted: tuple[str, ...] = (),
+) -> dict[str, str]:
+    """Write the settings files and a client.yaml, select it, and return the
+    environment. ``body`` replaces the client's sources; ``unlisted`` drops
+    sources from the full listing."""
+    env = write_settings(root, settings)
+    if body is None:
+        listed = {k: v for k, v in SOURCES.items() if k not in unlisted}
+        body = "sources: " + json.dumps(listed) + "\n"
+    config = write_client(monkeypatch, root, body, zone)
+    return {**env, "ANALYTICS_CLIENT_CONFIG": str(config)}

@@ -13,10 +13,10 @@ from analytics_ingestion.impact_radius.source import load_actions
 from tests.client_files import listing
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
+from tests.source_environment import SID, write_settings
 
 # Impact rejects fractional seconds, so the window drops them.
 NOW = datetime(2026, 11, 2, 12, 0, 0, 123456, tzinfo=UTC)
-SID = "IRfixtureSID"
 
 
 class Impact(requests.Session):
@@ -64,19 +64,7 @@ def action(action_id: str, state: str = "PENDING") -> dict[str, object]:
 def environment(
     root: Path, settings: dict[str, object] | None = None
 ) -> dict[str, str]:
-    folder = root / "secrets"
-    folder.mkdir(exist_ok=True)
-    (folder / "impact_radius.json").write_text(
-        json.dumps(
-            settings
-            or {"account_sid": SID, "auth_token": "token", "campaign_id": "1234"}
-        )
-    )
-    return {
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
-        "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
-    }
+    return write_settings(root, {"impact_radius": settings} if settings else None)
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
@@ -185,5 +173,3 @@ def test_job_is_manual_and_local_only(
     assert definitions.schedules is None
     with pytest.raises(ValueError, match="local target"):
         _ = build_definitions(config, env | {"ANALYTICS_ENVIRONMENT": "development"})
-    unlisted = listing(monkeypatch, tmp_path, "google_sheets")
-    assert not build_definitions(unlisted, env).jobs

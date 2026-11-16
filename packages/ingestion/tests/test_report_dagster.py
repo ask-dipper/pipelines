@@ -116,8 +116,6 @@ def test_schedule_defaults_overrides_and_seed(
     [schedule] = list(defs.schedules or [])
     assert isinstance(schedule, dg.ScheduleDefinition)
     assert schedule.cron_schedule == (override or default)
-    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
-    assert schedule.execution_timezone == "America/Los_Angeles"
     [request] = tick(schedule, TICK).requests
     assert request.run_config == {
         "ops": {

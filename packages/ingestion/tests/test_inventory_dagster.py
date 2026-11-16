@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-import dagster as dg
 import pytest
 
 from analytics_ingestion.defs.shopify_inventory import (
@@ -94,14 +93,13 @@ sources:
 TICK = datetime(2026, 10, 14, 16, 15, 0, 250000, tzinfo=UTC)
 
 
-def test_one_stopped_sweep_schedule_with_a_settable_cron(
+def test_one_sweep_schedule_with_a_settable_cron(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     [schedule] = SPEC.schedules(client(monkeypatch, tmp_path, INVENTORY))
-    assert (schedule.name, schedule.cron_schedule, schedule.default_status) == (
+    assert (schedule.name, schedule.cron_schedule) == (
         "shopify_inventory_dlt_sweep_schedule",
         "15 * * * *",
-        dg.DefaultScheduleStatus.STOPPED,
     )
     [request] = tick(schedule, TICK).requests
     assert request.run_config["ops"][SPEC.op_name]["config"] == {

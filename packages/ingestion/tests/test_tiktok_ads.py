@@ -16,10 +16,10 @@ from analytics_ingestion.tiktok_ads.source import TikTokError, load_tiktok_ads
 from tests.client_files import attach_only, client, listing, write_client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
+from tests.source_environment import ADVERTISER, write_environment
+from tests.source_environment import TIKTOK_TOKEN as TOKEN
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
-ADVERTISER = "7000000000000000001"
-TOKEN = "fixture-token"
 Row = dict[str, object]
 Report = Callable[[date, date], list[Row]]
 
@@ -130,18 +130,9 @@ def environment(
     body: str = "sources:\n  tiktok_ads:\n",
     settings: dict[str, object] | None = None,
 ) -> dict[str, str]:
-    folder = root / "secrets"
-    folder.mkdir(exist_ok=True)
-    (folder / "tiktok_ads.json").write_text(
-        json.dumps(settings or {"access_token": TOKEN, "advertiser_id": ADVERTISER})
+    return write_environment(
+        monkeypatch, root, body, {"tiktok_ads": settings} if settings else None
     )
-    _ = client(monkeypatch, root, body)
-    return {
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
-        "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
-        "ANALYTICS_CLIENT_CONFIG": str(root / "client.yaml"),
-    }
 
 
 SCHEDULED = """
@@ -397,9 +388,6 @@ def test_job_is_scheduled_only_with_a_schedule_block(
     assert timer.name == "tiktok_ads_refresh_schedule"
     assert timer.job_name == "tiktok_ads_load"
     assert timer.cron_schedule == "0 6 * * *"
-
-    unlisted = listing(monkeypatch, tmp_path, "impact_radius")
-    assert not build_definitions(unlisted, env).jobs
 
 
 def test_every_raw_table_and_column_is_described(

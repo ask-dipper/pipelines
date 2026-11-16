@@ -27,20 +27,6 @@ def use(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> dict[str, str]:
     return env
 
 
-def test_no_connections_register_nothing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    env = use(
-        monkeypatch,
-        environment(
-            tmp_path,
-            "version: 1\nclient: fixture\n"
-            "reporting_time_zone: UTC\nwarehouse: snowflake\n",
-        ),
-    )
-    assert not definitions(env).jobs
-
-
 def test_connection_job_is_serialized_and_unscheduled_by_default(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -60,12 +46,11 @@ def scheduled(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dg.ScheduleDef
     return defs.resolve_schedule_def("bigquery_goodday_refresh_schedule")
 
 
-def test_schedule_starts_stopped_and_skips_before_start(
+def test_schedule_skips_before_start(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     schedule = scheduled(monkeypatch, tmp_path)
     assert schedule.cron_schedule == "0 * * * *"
-    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
     assert tick(schedule, datetime(2026, 5, 1, tzinfo=UTC)).skip_message
     assert len(tick(schedule, datetime(2026, 7, 1, tzinfo=UTC)).requests) == 1
 
