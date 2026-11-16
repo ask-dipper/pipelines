@@ -51,7 +51,7 @@ shared contract exists.
 
 ## Quickstart
 
-Install Python 3.10 or newer and Docker with Compose 2.24.4 or newer, then run
+Install Python 3.10 or newer and Docker with Compose, then run
 from the checkout:
 
 ```sh
