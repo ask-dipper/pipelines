@@ -8,14 +8,12 @@ from typing import cast
 
 import dagster as dg
 import pytest
+from analytics_client_config import parse
 
 from analytics_ingestion.defs.shopify_inventory import (
-    JOB,
-    JOB_NAME,
-    OP_NAME,
+    SPEC,
     ShopifyInventoryDltResource,
-    build_schedules,
-    shopify_inventory_raw,
+    build_definitions,
 )
 from analytics_ingestion.shopify.inventory_source import (
     InventoryRun,
@@ -25,6 +23,10 @@ from analytics_ingestion.shopify.inventory_source import (
 from tests.client_files import client
 from tests.inventory_fakes import FakeInventoryShop, inventory_settings, level, location
 
+LISTED = parse(
+    "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"
+    "warehouse: snowflake\nsources:\n  shopify_inventory:\n"
+)
 SHOPS: dict[str, FakeInventoryShop] = {}
 CONFIG: dict[str, object] = {
     "start": "2026-10-01T00:00:00+00:00",
@@ -45,15 +47,16 @@ class FakeDltInventory(ShopifyInventoryDltResource):
 
 
 def launch(root: Path, config: dict[str, object]) -> dg.ExecuteInProcessResult:
+    defs = build_definitions(LISTED)
     job = dg.Definitions(
-        assets=[shopify_inventory_raw],
-        jobs=[JOB],
+        assets=defs.assets,
+        jobs=defs.jobs,
         resources={"shopify_inventory": FakeDltInventory(root=str(root))},
-    ).resolve_job_def(JOB_NAME)
+    ).resolve_job_def(SPEC.job_name)
     with dg.instance_for_test() as instance:
         return job.execute_in_process(
             instance=instance,
-            run_config={"ops": {OP_NAME: {"config": config}}},
+            run_config={"ops": {SPEC.op_name: {"config": config}}},
             raise_on_error=False,
         )
 
@@ -117,13 +120,13 @@ def test_schedule_is_off_without_a_schedule_block(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     listed = client(monkeypatch, tmp_path, "sources:\n  shopify_inventory:\n")
-    assert build_schedules(listed) == []
+    assert SPEC.schedules(listed) == []
 
 
 def test_one_stopped_sweep_schedule_with_a_settable_cron(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    [schedule] = build_schedules(client(monkeypatch, tmp_path, INVENTORY))
+    [schedule] = SPEC.schedules(client(monkeypatch, tmp_path, INVENTORY))
     assert (schedule.name, schedule.cron_schedule, schedule.default_status) == (
         "shopify_inventory_dlt_sweep_schedule",
         "15 * * * *",
@@ -138,7 +141,7 @@ def test_one_stopped_sweep_schedule_with_a_settable_cron(
         [request] = cast(
             list[dg.RunRequest], schedule.evaluate_tick(context).run_requests
         )  # pyright: ignore[reportAny]
-    assert request.run_config["ops"][OP_NAME]["config"] == {
+    assert request.run_config["ops"][SPEC.op_name]["config"] == {
         "kind": "sweep",
         "start": "2026-10-14T15:00:00+00:00",
         "end": "2026-10-14T16:15:00+00:00",
@@ -146,5 +149,5 @@ def test_one_stopped_sweep_schedule_with_a_settable_cron(
     assert request.tags["dagster/priority"] == "10"
 
     hourly = INVENTORY + '      refresh: "0 */4 * * *"\n'
-    [schedule] = build_schedules(client(monkeypatch, tmp_path, hourly))
+    [schedule] = SPEC.schedules(client(monkeypatch, tmp_path, hourly))
     assert schedule.cron_schedule == "0 */4 * * *"

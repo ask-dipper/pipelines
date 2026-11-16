@@ -6,7 +6,7 @@ from typing import cast
 
 import dagster as dg
 import pytest
-from analytics_client_config import parse
+from analytics_client_config import ConfigError, parse
 from dagster._core.remote_origin import (
     GrpcServerCodeLocationOrigin,
     RemoteJobOrigin,
@@ -96,9 +96,7 @@ def test_code_location_discovers_both_report_modules(
 
 @pytest.mark.parametrize("kind", ["sessions", "landing_pages"])
 def test_invalid_cron_names_the_source(kind: ReportKind) -> None:
-    with pytest.raises(
-        ConfigurationError, match=f"sources.shopify_{kind}.schedule.refresh"
-    ):
+    with pytest.raises(ConfigError, match=f"sources.shopify_{kind}.schedule.refresh"):
         _ = definitions(
             kind, f"    schedule: {{start: '{SEED}', refresh: '90 * * * *'}}\n"
         )
@@ -132,7 +130,7 @@ def test_schedule_defaults_overrides_and_seed(
     assert request.run_config == {
         "ops": {
             f"raw__shopify__shopify_{kind}_raw": {
-                "config": {"start": SEED, "end": TICK.isoformat()}
+                "config": {"kind": "refresh", "start": SEED, "end": TICK.isoformat()}
             }
         }
     }
@@ -262,6 +260,7 @@ def test_runtime_resource_refuses_a_source_removed_from_config(
         {"day": "20261013"},
         {"day": "2026-02-30"},
         {"day": "2026-10-13", "end": "2026-10-14T16:20:00"},
+        {"day": "2026-10-13", "kind": "sweep"},
     ],
 )
 def test_invalid_manual_request_fails_before_loading(config: dict[str, str]) -> None:

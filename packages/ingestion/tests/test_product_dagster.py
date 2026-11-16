@@ -8,15 +8,13 @@ from typing import cast
 
 import dagster as dg
 import pytest
+from analytics_client_config import parse
 
 from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.defs.shopify_products import (
-    JOB,
-    JOB_NAME,
-    OP_NAME,
+    SPEC,
     ShopifyProductsDltResource,
-    build_schedules,
-    shopify_products_raw,
+    build_definitions,
 )
 from analytics_ingestion.shopify.product_source import (
     ProductsRun,
@@ -26,6 +24,10 @@ from analytics_ingestion.shopify.product_source import (
 from tests.client_files import client
 from tests.product_fakes import FakeCatalogShop, collection, product, product_settings
 
+LISTED = parse(
+    "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"
+    "warehouse: snowflake\nsources:\n  shopify_products:\n"
+)
 SHOPS: dict[str, FakeCatalogShop] = {}
 CONFIG: dict[str, object] = {
     "start": "2026-10-01T00:00:00+00:00",
@@ -46,15 +48,16 @@ class FakeDltProducts(ShopifyProductsDltResource):
 
 
 def launch(root: Path, config: dict[str, object]) -> dg.ExecuteInProcessResult:
+    defs = build_definitions(LISTED)
     job = dg.Definitions(
-        assets=[shopify_products_raw],
-        jobs=[JOB],
+        assets=defs.assets,
+        jobs=defs.jobs,
         resources={"shopify_products": FakeDltProducts(root=str(root))},
-    ).resolve_job_def(JOB_NAME)
+    ).resolve_job_def(SPEC.job_name)
     with dg.instance_for_test() as instance:
         return job.execute_in_process(
             instance=instance,
-            run_config={"ops": {OP_NAME: {"config": config}}},
+            run_config={"ops": {SPEC.op_name: {"config": config}}},
             raise_on_error=False,
         )
 
@@ -86,12 +89,22 @@ def test_job_loads_a_sweep_and_reports_both_entities(tmp_path: Path) -> None:
     assert checks == {"open_product_rejects": True, "open_collection_rejects": False}
 
 
-def test_bad_config_fails_without_retries(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"kind": "lookback"}, "kind"),
+        # Only orders read with concurrent workers.
+        ({"workers": 2}, "workers"),
+    ],
+)
+def test_bad_config_fails_without_retries(
+    tmp_path: Path, change: dict[str, object], message: str
+) -> None:
     SHOPS[str(tmp_path)] = FakeCatalogShop()
-    result = launch(tmp_path, {**CONFIG, "kind": "lookback"})
+    result = launch(tmp_path, {**CONFIG, **change})
     assert not result.success
     failure = next(e for e in result.all_events if e.event_type_value == "STEP_FAILURE")
-    assert "kind" in str(failure.step_failure_data.error)
+    assert message in str(failure.step_failure_data.error)
     assert not any(e.event_type_value == "STEP_UP_FOR_RETRY" for e in result.all_events)
 
 
@@ -113,13 +126,13 @@ def test_schedules_are_off_without_a_schedule_block(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     listed = client(monkeypatch, tmp_path, "sources:\n  shopify_products:\n")
-    assert build_schedules(listed) == []
+    assert SPEC.schedules(listed) == []
 
 
 def test_refresh_and_sweep_start_stopped_without_a_reconcile(
     config: ClientConfig,
 ) -> None:
-    found = {s.name: s for s in build_schedules(config)}
+    found = {s.name: s for s in SPEC.schedules(config)}
     assert {name: s.cron_schedule for name, s in found.items()} == {
         "shopify_products_dlt_refresh_schedule": "5 * * * *",
         "shopify_products_dlt_sweep_schedule": "45 1 * * *",
@@ -137,7 +150,7 @@ def test_refresh_and_sweep_start_stopped_without_a_reconcile(
         configs = {
             name: cast(list[dg.RunRequest], s.evaluate_tick(context).run_requests)[  # pyright: ignore[reportAny]
                 0
-            ].run_config["ops"][OP_NAME]["config"]
+            ].run_config["ops"][SPEC.op_name]["config"]
             for name, s in found.items()
         }
     window = {"start": "2026-10-14T15:00:00+00:00", "end": "2026-10-14T16:15:00+00:00"}

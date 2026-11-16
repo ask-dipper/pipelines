@@ -8,22 +8,17 @@ from typing import cast
 
 import dagster as dg
 import pytest
+from analytics_client_config import parse
 
 import analytics_ingestion.defs.shopify_customers as customers_defs
 from analytics_ingestion.client import ClientConfig, ConfigError
 from analytics_ingestion.defs.shopify_customers import (
-    JOB,
-    JOB_NAME,
-    OP_NAME,
-    RECONCILE_JOB,
     RECONCILE_JOB_NAME,
+    SPEC,
     ShopifyCustomersDltResource,
     ShopifyCustomersReconcileConfig,
     access_check,
-    build_schedules,
-    reject_check,
-    shopify_customer_source_status,
-    shopify_customers_raw,
+    build_definitions,
 )
 from analytics_ingestion.shopify.customer_reconcile import (
     CustomerReconcileReport,
@@ -34,10 +29,15 @@ from analytics_ingestion.shopify.customer_source import (
     RunReport,
     load_customers,
 )
+from analytics_ingestion.shopify.dagster import reject_check
 from analytics_ingestion.shopify.errors import ConfigurationError
 from tests.client_files import client, write_client
 from tests.customer_fakes import FakeCustomerShop, customer, customer_settings
 
+LISTED = parse(
+    "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"
+    "warehouse: snowflake\nsources:\n  shopify_customers:\n"
+)
 SHOPS: dict[str, FakeCustomerShop] = {}
 CAPS: list[int] = []
 CONFIG: dict[str, object] = {
@@ -71,11 +71,12 @@ class FakeDltCustomers(ShopifyCustomersDltResource):
 
 
 def launch(
-    root: Path, config: dict[str, object], name: str = JOB_NAME
+    root: Path, config: dict[str, object], name: str = SPEC.job_name
 ) -> dg.ExecuteInProcessResult:
+    defs = build_definitions(LISTED)
     job = dg.Definitions(
-        assets=[shopify_customers_raw, shopify_customer_source_status],
-        jobs=[JOB, RECONCILE_JOB],
+        assets=defs.assets,
+        jobs=defs.jobs,
         resources={"shopify_customers": FakeDltCustomers(root=str(root))},
     ).resolve_job_def(name)
     op = job.graph.node_names()[0]
@@ -144,7 +145,7 @@ def test_bad_config_fails_without_retries(
 def test_customers_use_their_own_exclusive_resource() -> None:
     resources = {
         str((job.tags or {})["analytics/exclusive-resource"])
-        for job in [JOB, RECONCILE_JOB]
+        for job in build_definitions(LISTED).jobs or []
     }
     assert resources == {"shopify-customers"}
 
@@ -176,18 +177,18 @@ def config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ClientConfig:
 
 
 def schedules(config: ClientConfig) -> dict[str, dg.ScheduleDefinition]:
-    return {s.name: s for s in build_schedules(config)}
+    return {s.name: s for s in SPEC.schedules(config)}
 
 
 def test_schedules_are_off_without_a_schedule_block(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     listed = client(monkeypatch, tmp_path, "sources:\n  shopify_customers:\n")
-    assert build_schedules(listed) == []
+    assert SPEC.schedules(listed) == []
 
 
 def test_all_schedules_start_stopped(config: ClientConfig) -> None:
-    found = build_schedules(config)
+    found = SPEC.schedules(config)
     assert {s.name for s in found} == {
         "shopify_customers_dlt_refresh_schedule",
         "shopify_customers_dlt_sweep_schedule",
@@ -201,7 +202,7 @@ def test_refresh_starts_from_the_schedule_start(config: ClientConfig) -> None:
     assert schedule.cron_schedule == "*/15 * * * *"
     with dg.instance_for_test() as instance:
         [request], _ = tick(schedule, instance)
-    assert request.run_config["ops"][OP_NAME]["config"] == {
+    assert request.run_config["ops"][SPEC.op_name]["config"] == {
         "kind": "refresh",
         "start": "2026-10-14T15:00:00+00:00",
         "end": "2026-10-14T16:15:00+00:00",
@@ -222,7 +223,9 @@ def test_refresh_skips_while_a_run_is_active(config: ClientConfig) -> None:
     with dg.instance_for_test() as instance:
         instance.add_run(
             dg.DagsterRun(
-                job_name=JOB_NAME, run_id="busy", status=dg.DagsterRunStatus.STARTED
+                job_name=SPEC.job_name,
+                run_id="busy",
+                status=dg.DagsterRunStatus.STARTED,
             )
         )
         requests, skipped = tick(schedule, instance)
@@ -234,7 +237,7 @@ def test_nightly_sweep(config: ClientConfig) -> None:
     assert schedule.cron_schedule == "30 1 * * *"
     with dg.instance_for_test() as instance:
         [sweep], _ = tick(schedule, instance)
-    assert sweep.run_config["ops"][OP_NAME]["config"] == {
+    assert sweep.run_config["ops"][SPEC.op_name]["config"] == {
         "kind": "sweep",
         "start": START,
         "end": "2026-10-14T16:15:00+00:00",
@@ -257,7 +260,7 @@ def test_an_invalid_refresh_cron_names_the_setting(
     with pytest.raises(
         ConfigError, match=r"sources\.shopify_customers\.schedule\.refresh"
     ):
-        _ = build_schedules(config)
+        _ = SPEC.schedules(config)
 
 
 def run_resource(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
@@ -274,10 +277,10 @@ def run_resource(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
         seen.update(tax_id=collect_tax_id, metafields=approved_metafields)
         return RunReport(run.run_id, run.kind)
 
-    def settings(env: object) -> None:
+    def settings(env: object, source: str) -> None:
         return None
 
-    monkeypatch.setattr(customers_defs, "customer_settings_from_env", settings)
+    monkeypatch.setattr(customers_defs, "settings_from_env", settings)
     monkeypatch.setattr(customers_defs, "load_customers", load)
     start = datetime(2026, 10, 1, tzinfo=UTC)
     run = CustomersRun("run", "refresh", start, start + timedelta(hours=1))
@@ -397,4 +400,4 @@ def test_every_schedule_runs_in_the_reporting_time_zone(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     config = client(monkeypatch, tmp_path, CUSTOMERS, zone="Europe/London")
-    assert {s.execution_timezone for s in build_schedules(config)} == {"Europe/London"}
+    assert {s.execution_timezone for s in SPEC.schedules(config)} == {"Europe/London"}

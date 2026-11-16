@@ -7,12 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from analytics_ingestion.shopify.customer_settings import customer_settings_from_env
 from analytics_ingestion.shopify.customer_source import (
     build_pipeline as customer_pipeline,
 )
 from analytics_ingestion.shopify.errors import ConfigurationError
-from analytics_ingestion.shopify.product_settings import product_settings_from_env
 from analytics_ingestion.shopify.product_source import (
     build_pipeline as products_pipeline,
 )
@@ -38,7 +36,7 @@ def env(tmp_path: Path, **changes: str) -> dict[str, str]:
 
 def test_local_loads_the_raw_file_local_dbt_attaches(tmp_path: Path) -> None:
     """The path must match the dbt source's ``meta.raw_file``."""
-    settings = settings_from_env(env(tmp_path))
+    settings = settings_from_env(env(tmp_path), "shopify_orders")
 
     assert settings.target.duckdb_path == (
         tmp_path / "state" / "shopify_orders" / "local" / "shopify_orders.duckdb"
@@ -46,7 +44,7 @@ def test_local_loads_the_raw_file_local_dbt_attaches(tmp_path: Path) -> None:
 
 
 def test_customers_are_their_own_source(tmp_path: Path) -> None:
-    settings = customer_settings_from_env(env(tmp_path))
+    settings = settings_from_env(env(tmp_path), "shopify_customers")
 
     assert settings.target.duckdb_path == (
         tmp_path / "state" / "shopify_customers" / "local" / "shopify_customers.duckdb"
@@ -55,7 +53,7 @@ def test_customers_are_their_own_source(tmp_path: Path) -> None:
 
 
 def test_products_are_their_own_source(tmp_path: Path) -> None:
-    settings = product_settings_from_env(env(tmp_path))
+    settings = settings_from_env(env(tmp_path), "shopify_products")
 
     assert settings.target.duckdb_path == (
         tmp_path / "state" / "shopify_products" / "local" / "shopify_products.duckdb"
@@ -66,14 +64,32 @@ def test_products_are_their_own_source(tmp_path: Path) -> None:
     )
 
 
+def test_a_source_reads_only_its_own_dataset_variable(tmp_path: Path) -> None:
+    values = env(
+        tmp_path,
+        SHOPIFY_ORDERS_DATASET="not-an-identifier",
+        SHOPIFY_CUSTOMERS_DATASET="CUSTOMERS_FIXTURE",
+    )
+
+    assert settings_from_env(values, "shopify_customers").dataset == (
+        "CUSTOMERS_FIXTURE"
+    )
+    with pytest.raises(ConfigurationError, match="SHOPIFY_ORDERS_DATASET"):
+        _ = settings_from_env(values, "shopify_orders")
+
+
 def test_pipeline_names_keep_their_destination_state(tmp_path: Path) -> None:
     """dlt restores cursors from the destination by pipeline name."""
     assert (
-        orders_pipeline(settings_from_env(env(tmp_path))).pipeline_name
+        orders_pipeline(
+            settings_from_env(env(tmp_path), "shopify_orders")
+        ).pipeline_name
         == "shopify_orders_dlt_local_example"
     )
     assert (
-        customer_pipeline(customer_settings_from_env(env(tmp_path))).pipeline_name
+        customer_pipeline(
+            settings_from_env(env(tmp_path), "shopify_customers")
+        ).pipeline_name
         == "shopify_customers_dlt_local_example"
     )
 
@@ -83,7 +99,9 @@ def test_ci_and_unknown_environments_are_refused(
     tmp_path: Path, environment: str
 ) -> None:
     with pytest.raises(ConfigurationError, match="ANALYTICS_ENVIRONMENT"):
-        _ = settings_from_env(env(tmp_path, ANALYTICS_ENVIRONMENT=environment))
+        _ = settings_from_env(
+            env(tmp_path, ANALYTICS_ENVIRONMENT=environment), "shopify_orders"
+        )
 
 
 def test_remote_key_path_must_be_absolute(tmp_path: Path) -> None:
@@ -99,7 +117,7 @@ def test_remote_key_path_must_be_absolute(tmp_path: Path) -> None:
         SNOWFLAKE_PRIVATE_KEY_PATH="relative/key.p8",
     )
     with pytest.raises(ConfigurationError, match="SNOWFLAKE_PRIVATE_KEY_PATH"):
-        _ = settings_from_env(values)
+        _ = settings_from_env(values, "shopify_orders")
 
 
 def test_missing_or_empty_settings_file_fails_closed(tmp_path: Path) -> None:
@@ -108,9 +126,9 @@ def test_missing_or_empty_settings_file_fails_closed(tmp_path: Path) -> None:
     settings_file = tmp_path / "secrets" / "shopify.json"
     _ = settings_file.write_bytes(b"")
     with pytest.raises(ConfigurationError, match=f"{settings_file} is empty"):
-        _ = settings_from_env(values)
+        _ = settings_from_env(values, "shopify_orders")
 
     settings_file.unlink()
-    for read in (settings_from_env, customer_settings_from_env):
+    for source in ("shopify_orders", "shopify_customers"):
         with pytest.raises(ConfigurationError, match=f"{settings_file} is unreadable"):
-            _ = read(values)
+            _ = settings_from_env(values, source)
