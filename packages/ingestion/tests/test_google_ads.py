@@ -12,7 +12,6 @@ import dagster as dg
 import pytest
 import requests
 from google.oauth2.credentials import Credentials
-from requests.adapters import HTTPAdapter
 from requests.hooks import dispatch_hook
 
 from analytics_ingestion.defs.google_ads import build_definitions
@@ -23,6 +22,7 @@ from analytics_ingestion.google_ads.source import (
     load_google_ads,
 )
 from tests.client_files import attach_only, client, listing, write_client
+from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
@@ -604,27 +604,15 @@ def test_a_manager_login_is_sent_when_set(
 
 
 def test_live_requests_retry_rate_limits_with_a_timeout(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
 ) -> None:
     """Without an injected session, dlt's own session retries and times out."""
     env = environment(monkeypatch, tmp_path)
-    statuses = [429]
-    timeouts: list[object] = []
-
-    def send(
-        _: HTTPAdapter, request: requests.PreparedRequest, **kwargs: object
-    ) -> requests.Response:
-        response = requests.Response()
-        assert urlsplit(request.url or "").hostname == "googleads.googleapis.com"
-        timeouts.append(kwargs.get("timeout"))
-        response.status_code = statuses.pop(0) if statuses else 200
-        response.headers["Retry-After"] = "0"
-        response.request = request
-        response.url = request.url or ""
-        response._content = b'{"fieldMask": "fixture"}'  # pyright: ignore[reportPrivateUsage]
-        return response
-
-    monkeypatch.setattr(HTTPAdapter, "send", send)
+    timeouts = throttled_adapter(
+        "googleads.googleapis.com", '{"fieldMask": "fixture"}', [429]
+    )
 
     report = load_google_ads(env, credentials=token(), now=NOW)
 

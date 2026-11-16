@@ -7,11 +7,11 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
-from requests.adapters import HTTPAdapter
 
 from analytics_ingestion.defs.impact_radius import build_definitions
 from analytics_ingestion.impact_radius.source import load_actions
 from tests.client_files import listing
+from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 
 # Impact rejects fractional seconds, so the window drops them.
@@ -112,30 +112,14 @@ def test_reads_every_page_of_the_recent_window(tmp_path: Path) -> None:
 
 
 def test_live_requests_retry_rate_limits_with_a_timeout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     """Without an injected session, dlt's own session retries and times out."""
-    statuses = [429, 200]
-    timeouts: list[object] = []
-
-    def send(
-        _: HTTPAdapter,
-        request: requests.PreparedRequest,
-        **kwargs: object,
-    ) -> requests.Response:
-        response = requests.Response()
-        assert urlsplit(request.url or "").hostname == "api.impact.com"
-        timeouts.append(kwargs.get("timeout"))
-        response.status_code = statuses.pop(0)
-        response.headers["Retry-After"] = "0"
-        response.request = request
-        response.url = request.url or ""
-        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]
-            {"@numpages": "1", "Actions": [action("1")]}
-        ).encode()
-        return response
-
-    monkeypatch.setattr(HTTPAdapter, "send", send)
+    timeouts = throttled_adapter(
+        "api.impact.com",
+        json.dumps({"@numpages": "1", "Actions": [action("1")]}),
+        [429, 200],
+    )
 
     report = load_actions(environment(tmp_path), now=NOW)
 

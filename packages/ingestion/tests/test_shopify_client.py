@@ -24,6 +24,7 @@ from analytics_ingestion.shopify.errors import (
 from analytics_ingestion.shopify.queries import API_VERSION, search_window
 from analytics_ingestion.shopify.settings import settings_from_env
 from tests.client_files import serving
+from tests.no_sleep import no_sleep
 
 
 class Replies:
@@ -49,7 +50,7 @@ def ok(payload: object, version: str = API_VERSION) -> HttpResponse:
 
 
 def client(transport: Replies, limits: ExecutionLimits | None = None) -> ShopifyClient:
-    budget = Budget(limits or ExecutionLimits(), sleeper=lambda _: None)
+    budget = Budget(limits or ExecutionLimits(), sleeper=no_sleep)
     return ShopifyClient("fixture.myshopify.com", "fixture", budget, transport)
 
 

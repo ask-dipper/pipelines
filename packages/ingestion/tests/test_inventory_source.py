@@ -27,6 +27,7 @@ from tests.inventory_fakes import (
     shipment,
     transfer,
 )
+from tests.no_sleep import no_sleep
 from tests.shopify_fakes import at
 
 END = at("2026-10-01T01:00:00Z")
@@ -38,7 +39,7 @@ def run(root: Path, shop: FakeInventoryShop, run_id: str = "run-1") -> RunReport
         inventory_settings(root),
         InventoryRun(run_id, END),
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
 
 

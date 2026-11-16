@@ -23,6 +23,7 @@ from analytics_ingestion.shopify.discount_source import (
 )
 from tests.client_files import client
 from tests.discount_fakes import FakeDiscountShop, basic_code, discount_settings
+from tests.no_sleep import no_sleep
 
 LISTED = parse(
     "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"
@@ -43,7 +44,7 @@ class FakeDltDiscounts(ShopifyDiscountsDltResource):
             discount_settings(Path(self.root)),
             run,
             transport=SHOPS[self.root],
-            sleeper=lambda _: None,
+            sleeper=no_sleep,
         )
 
 

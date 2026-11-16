@@ -22,6 +22,7 @@ from analytics_ingestion.shopify.product_source import (
     load_products,
 )
 from tests.client_files import client
+from tests.no_sleep import no_sleep
 from tests.product_fakes import FakeCatalogShop, collection, product, product_settings
 
 LISTED = parse(
@@ -43,7 +44,7 @@ class FakeDltProducts(ShopifyProductsDltResource):
             product_settings(Path(self.root)),
             run,
             transport=SHOPS[self.root],
-            sleeper=lambda _: None,
+            sleeper=no_sleep,
         )
 
 

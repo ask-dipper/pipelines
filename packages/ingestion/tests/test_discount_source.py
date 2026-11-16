@@ -27,6 +27,7 @@ from tests.discount_fakes import (
     free_shipping_code,
 )
 from tests.duckdb_reads import raw_count, raw_rows
+from tests.no_sleep import no_sleep
 from tests.shopify_fakes import at
 
 START = at("2026-10-01T00:00:00Z")
@@ -46,7 +47,7 @@ def run(
         discount_settings(root),
         DiscountsRun(run_id, kind, start, end),  # pyright: ignore[reportArgumentType]
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
 
 

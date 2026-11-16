@@ -23,6 +23,7 @@ from tests.customer_fakes import (
     metafield,
 )
 from tests.duckdb_reads import raw_rows
+from tests.no_sleep import no_sleep
 from tests.shopify_fakes import at
 
 START = at("2026-10-01T00:00:00Z")
@@ -41,7 +42,7 @@ def run(
         customer_settings(root),
         CustomersRun(run_id, kind, start, end),  # pyright: ignore[reportArgumentType]
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
         # Synthetic fixtures explicitly exercise conditional tax ID.
         collect_tax_id=True,
         approved_metafields=frozenset(
@@ -401,7 +402,7 @@ def test_tax_id_requires_an_explicit_collection_decision(tmp_path: Path) -> None
         customer_settings(tmp_path),
         CustomersRun("default-policy", "reextract", START, END),
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
     assert query(tmp_path, "select tax_id from shopify_customers_raw.customers") == [
         (None,)

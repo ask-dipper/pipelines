@@ -33,6 +33,7 @@ from analytics_ingestion.shopify.dagster import reject_check
 from analytics_ingestion.shopify.errors import ConfigurationError
 from tests.client_files import client, write_client
 from tests.customer_fakes import FakeCustomerShop, customer, customer_settings
+from tests.no_sleep import no_sleep
 
 LISTED = parse(
     "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"
@@ -54,7 +55,7 @@ class FakeDltCustomers(ShopifyCustomersDltResource):
             customer_settings(Path(self.root)),
             run,
             transport=SHOPS[self.root],
-            sleeper=lambda _: None,
+            sleeper=no_sleep,
         )
 
     def reconcile(
@@ -65,7 +66,7 @@ class FakeDltCustomers(ShopifyCustomersDltResource):
             customer_settings(Path(self.root)),
             run_id,
             SHOPS[self.root],
-            sleeper=lambda _: None,
+            sleeper=no_sleep,
             max_candidates=max_candidates,
         )
 

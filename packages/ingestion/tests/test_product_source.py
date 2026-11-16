@@ -22,6 +22,7 @@ from analytics_ingestion.shopify.product_source import (
 )
 from tests.customer_fakes import metafield
 from tests.duckdb_reads import raw_count, raw_rows
+from tests.no_sleep import no_sleep
 from tests.product_fakes import (
     FakeCatalogShop,
     collection,
@@ -49,7 +50,7 @@ def run(
         product_settings(root),
         ProductsRun(run_id, kind, start, end),  # pyright: ignore[reportArgumentType]
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
 
 
@@ -269,7 +270,7 @@ def test_a_broken_product_is_rejected_until_a_refresh_reads_it_whole(
 
 def reader(shop: FakeCatalogShop) -> CatalogReader:
     client = ShopifyClient(
-        DOMAIN, "fixture-token", Budget(ExecutionLimits(), sleeper=lambda _: None), shop
+        DOMAIN, "fixture-token", Budget(ExecutionLimits(), sleeper=no_sleep), shop
     )
     return CatalogReader(client, SHOP, PRODUCTS, parse_product)
 

@@ -15,7 +15,6 @@ import requests
 from dlt.common.destination.exceptions import DestinationTerminalException
 from dlt.destinations.insert_job_client import InsertValuesLoadJob
 from dlt.pipeline.exceptions import PipelineStepFailed
-from requests.adapters import HTTPAdapter
 from requests.hooks import dispatch_hook
 
 from analytics_ingestion.defs import meta_ads as meta_ads_defs
@@ -27,6 +26,7 @@ from analytics_ingestion.meta_ads.source import (
     load_meta_ads,
 )
 from tests.client_files import attach_only, client
+from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 
 ACCOUNT = "act_1234"
@@ -479,27 +479,26 @@ def test_throttled_run_fails_with_meta_message_and_skips_no_days(
 
 
 def test_live_requests_retry_server_errors_with_a_timeout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     """Without an injected session, dlt's own session retries and times out."""
     statuses = {"campaigns": [503, 429, 200]}
-    timeouts: list[object] = []
 
-    def send(
-        _: HTTPAdapter, request: requests.PreparedRequest, **kwargs: object
-    ) -> requests.Response:
-        url = urlsplit(request.url or "")
-        assert url.hostname == "graph.facebook.com"
-        timeouts.append(kwargs.get("timeout"))
-        edge = url.path.removeprefix(f"/v27.0/{ACCOUNT}").strip("/")
-        pending = statuses.get(edge, [])
-        status = pending.pop(0) if pending else 200
-        payload: Row = {"data": []} if edge else {"id": ACCOUNT, "timezone_name": "UTC"}
-        response = reply(request, json.dumps(payload), status)
-        response.headers["Retry-After"] = "0"
-        return response
+    def edge(request: requests.PreparedRequest) -> str:
+        path = urlsplit(request.url or "").path
+        return path.removeprefix(f"/v27.0/{ACCOUNT}").strip("/")
 
-    monkeypatch.setattr(HTTPAdapter, "send", send)
+    def status(request: requests.PreparedRequest) -> int:
+        pending = statuses.get(edge(request), [])
+        return pending.pop(0) if pending else 200
+
+    def body(request: requests.PreparedRequest) -> str:
+        payload: Row = (
+            {"data": []} if edge(request) else {"id": ACCOUNT, "timezone_name": "UTC"}
+        )
+        return json.dumps(payload)
+
+    timeouts = throttled_adapter("graph.facebook.com", body, status)
 
     report = load_meta_ads(
         environment(tmp_path), schedule_start=instant(HISTORY), now=NOW

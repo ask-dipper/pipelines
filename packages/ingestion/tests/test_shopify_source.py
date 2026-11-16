@@ -32,6 +32,7 @@ from analytics_ingestion.shopify.source import (
     slices,
 )
 from tests.duckdb_reads import raw_rows
+from tests.no_sleep import no_sleep
 from tests.shopify_fakes import (
     SHOP,
     FakeShop,
@@ -65,13 +66,13 @@ def run(
         isolated(root),
         OrdersRun(f"run-{kind}-{end:%H%M}", kind, start, end, workers),  # pyright: ignore[reportArgumentType]
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
 
 
 def reader(root: Path, shop: FakeShop, workers: int = 1) -> OrdersReader:
     connection = connect(
-        isolated(root), limits=READER_LIMITS, transport=shop, sleeper=lambda _: None
+        isolated(root), limits=READER_LIMITS, transport=shop, sleeper=no_sleep
     )
     return OrdersReader(connection, workers, RunReport("reader", "lookback"))
 
@@ -91,7 +92,7 @@ def test_loads_the_environment_dataset(tmp_path: Path) -> None:
         settings(tmp_path),
         OrdersRun("run", "lookback", START, END),
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
     assert report.records == 1
     metadata: JsonObject = dict(report.metadata())
@@ -490,7 +491,7 @@ def test_refresh_cursor_is_kept_per_dataset(tmp_path: Path) -> None:
         other,
         OrdersRun("other", "refresh", START, END),
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
     assert report.window_start == START
 

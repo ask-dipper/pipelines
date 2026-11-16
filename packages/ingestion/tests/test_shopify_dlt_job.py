@@ -24,6 +24,7 @@ from analytics_ingestion.shopify.dagster import reject_check
 from analytics_ingestion.shopify.reconcile import ReconcileReport, reconcile
 from analytics_ingestion.shopify.source import OrdersRun, RunReport, load_orders
 from tests.client_files import client
+from tests.no_sleep import no_sleep
 from tests.shopify_fakes import FakeShop, order, settings
 
 LISTED = parse(
@@ -47,12 +48,12 @@ class FakeDltOrders(ShopifyOrdersDltResource):
             settings(Path(self.root)),
             run,
             transport=SHOPS[self.root],
-            sleeper=lambda _: None,
+            sleeper=no_sleep,
         )
 
     def reconcile(self, run_id: str) -> ReconcileReport:
         return reconcile(
-            settings(Path(self.root)), run_id, SHOPS[self.root], sleeper=lambda _: None
+            settings(Path(self.root)), run_id, SHOPS[self.root], sleeper=no_sleep
         )
 
 

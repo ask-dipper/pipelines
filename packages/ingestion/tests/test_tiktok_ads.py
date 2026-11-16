@@ -9,12 +9,12 @@ from urllib.parse import parse_qs, urlsplit
 import dagster as dg
 import pytest
 import requests
-from requests.adapters import HTTPAdapter
 from requests.hooks import dispatch_hook
 
 from analytics_ingestion.defs.tiktok_ads import build_definitions
 from analytics_ingestion.tiktok_ads.source import TikTokError, load_tiktok_ads
 from tests.client_files import attach_only, client, listing, write_client
+from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
@@ -332,29 +332,17 @@ def test_an_in_body_error_fails_the_run_and_the_next_run_repeats_the_window(
 
 
 def test_live_requests_retry_rate_limits_with_a_timeout(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
 ) -> None:
     """Without an injected session, dlt's own session retries and times out."""
     env = environment(monkeypatch, tmp_path)
-    statuses = [429]
-    timeouts: list[object] = []
-
-    def send(
-        _: HTTPAdapter, request: requests.PreparedRequest, **kwargs: object
-    ) -> requests.Response:
-        response = requests.Response()
-        assert urlsplit(request.url or "").hostname == "business-api.tiktok.com"
-        timeouts.append(kwargs.get("timeout"))
-        response.status_code = statuses.pop(0) if statuses else 200
-        response.headers["Retry-After"] = "0"
-        response.request = request
-        response.url = request.url or ""
-        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]
-            {"code": 0, "data": {"list": [], "page_info": {"total_page": 0}}}
-        ).encode()
-        return response
-
-    monkeypatch.setattr(HTTPAdapter, "send", send)
+    timeouts = throttled_adapter(
+        "business-api.tiktok.com",
+        json.dumps({"code": 0, "data": {"list": [], "page_info": {"total_page": 0}}}),
+        [429],
+    )
 
     report = load_tiktok_ads(env, now=NOW)
 
