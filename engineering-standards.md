@@ -12,7 +12,7 @@ are enforced in review.
 [ADR 0003](docs/adrs/0003-isolate-dagster-code-locations.md).
 
 - Each Python package has a `src/` layout, its own `uv.lock`, and its own
-  environment. No uv or npm workspace joins packages.
+  environment. No uv workspace joins packages.
 - Every imported dependency is declared. Cross-package imports use the other
   package's public API; no underscore modules, relative paths into sibling
   packages, or `PYTHONPATH`/`sys.path` changes.
@@ -70,8 +70,6 @@ are enforced in review.
 - Untyped third-party code is confined to small adapters with typed outputs.
 - A suppression names its diagnostic and gives a reason. No blanket ignores or
   error baselines.
-- TypeScript packages enable `strict`, `noUncheckedIndexedAccess`, and
-  `exactOptionalPropertyTypes`.
 
 ## Tooling
 
@@ -156,9 +154,6 @@ blocking weight as consumer safety.
 - Published identities distinguish source identities from explicitly defined
   analytical identities. Source IDs remain source-qualified at the consumer
   interface. Use the meanings in [the glossary](GLOSSARY.md).
-- Published-name changes follow
-  [ADR 0020](docs/adrs/0020-keep-consecutive-releases-compatible.md), regardless
-  of relaxed internal naming preferences.
 
 *(checked: [model checks](packages/transformations/README.md#model-checks) and
 output validation in fixture builds)* Ordinary container checks run static
@@ -168,8 +163,7 @@ that deferred gate.
 
 ## Transformation contracts and tests
 
-[ADR 0022](docs/adrs/0022-publish-marts-through-forward-only-transformation-layers.md),
-[ADR 0020](docs/adrs/0020-keep-consecutive-releases-compatible.md).
+[ADR 0022](docs/adrs/0022-publish-marts-through-forward-only-transformation-layers.md).
 
 - *(checked: [layer dependency check](packages/transformations/README.md#layer-dependency-check))*
   Models sit in their layer folder and depend only forward.
@@ -255,10 +249,8 @@ that deferred gate.
 ## Containers and releases
 
 [ADRs 0001 to 0005](docs/adrs/README.md),
-[ADR 0019](docs/adrs/0019-deploy-releases-through-one-source-agnostic-workflow.md),
-[ADR 0020](docs/adrs/0020-keep-consecutive-releases-compatible.md),
 [ADR 0021](docs/adrs/0021-run-data-changes-as-orchestrated-pipeline-work.md),
-[ADR 0023](docs/adrs/0023-maintain-dagster-storage-in-an-operator-window.md).
+[ADR 0036](docs/adrs/0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md).
 
 - Images build from pinned bases and locked dependencies, run as non-root, and
   carry no developer tools.
@@ -266,18 +258,15 @@ that deferred gate.
   *(checked: gitleaks in CI and the `.githooks/pre-commit` hook)* Allowlist
   only documented fixture values in `.gitleaks.toml`.
 - Only launcher services mount the Docker socket.
-- *(checked: release workflow)* Releases are recorded as image digests in a
-  manifest and validated on the deployment architecture.
+- *(checked: `scripts/test-release.sh`)* A release is a set of images built
+  from one commit and labeled with the toolkit version and that commit.
 - Recoverable state lives outside container layers, with a documented backup or
   rebuild path.
-- One deploy workflow changes code only and never names a data source.
-- Each release is compatible with the one before it; breaking changes ship as
-  expand, migrate, and contract releases.
+- Compatibility between consecutive releases is required from the first shared
+  deployment or consumer. Until then, make breaking changes directly.
 - Shared-environment data changes are stated in the PR and run as Dagster runs
   after deploy. Single-user local experiments follow ADR 0028; they authorize
   no remote or source-access changes.
-- *(checked: `scripts/storage_assessment.py`)* Dagster storage dependency
-  changes carry an updated `deploy/dagster/storage-upgrade.json` assessment.
 
 ## Environment isolation
 
