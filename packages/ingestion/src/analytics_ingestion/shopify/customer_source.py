@@ -32,7 +32,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import ClassVar, Literal
 
-import dlt
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
@@ -76,12 +75,9 @@ from analytics_ingestion.shopify.errors import (
     AccessDenied,
     ContractError,
     QueryRejected,
-    SourceError,
 )
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_list,
-    as_object,
     gid,
     objects,
     parse_instant,
@@ -96,29 +92,27 @@ from analytics_ingestion.shopify.load_cycle import (
     Reject,
     RejectLedger,
     Run,
-    Tally,
     Window,
     connect,
     run_load_cycle,
 )
 from analytics_ingestion.shopify.pipeline import (
-    SCHEMA_CONTRACT,
-    Column,
     Row,
-    column_hints,
-    ensure_child_tables,
+    append_resource,
     pipeline,
 )
 from analytics_ingestion.shopify.queries import API_VERSION
 from analytics_ingestion.shopify.settings import Settings
-from analytics_ingestion.shopify.windows import MAX_WINDOW_NODES, WindowRoots, follow
+from analytics_ingestion.shopify.windows import (
+    MAX_WINDOW_NODES,
+    READER_LIMITS,
+    RootReader,
+    WindowRoots,
+    follow,
+)
 
 EXTRACTION_REVISION = 1
 REQUIRED_SCOPES = frozenset({"read_customers"})
-MAX_WINDOW_CUSTOMERS = MAX_WINDOW_NODES
-READER_LIMITS = ExecutionLimits(
-    max_requests=200_000, max_source_bytes=2 * 1024**3, max_active_seconds=4 * 3600
-)
 CustomerKind = Literal["refresh", "lookback", "reextract", "sweep"]
 # A reject closes once a version at least as new loads, or once two direct
 # reads after a sweep confirm the customer deleted after the reject.
@@ -162,15 +156,6 @@ class CustomersRun:
 Inventory = dict[tuple[str, str, str], list[int]]
 
 
-@dataclass
-class Observed:
-    rejects: list[Reject] = field(default_factory=list)
-    customers: int = 0
-    pages: int = 0
-    moved: int = 0
-    inventory: Inventory = field(default_factory=dict)
-
-
 def probe_groups(client: ShopifyClient, collect_tax_id: bool) -> dict[str, str]:
     """Access status per field group; only ``available`` groups are queried."""
     status: dict[str, str] = {"profile": "available"}
@@ -190,69 +175,48 @@ def probe_groups(client: ShopifyClient, collect_tax_id: bool) -> dict[str, str]:
     return status
 
 
-class CustomerReader:
+class CustomerReader(RootReader):
     """Reads customers page by page with complete children. One per client.
     A window read stores its metafield inventory in ``inventory``; a read by
-    ID does not."""
+    ID does not. A sweep reads customers updated before the run's end."""
 
     def __init__(
         self,
         client: ShopifyClient,
         shop_id: str,
         groups: frozenset[str],
-        window_cap: int = MAX_WINDOW_CUSTOMERS,
+        window_cap: int = MAX_WINDOW_NODES,
         approved_metafields: ApprovedMetafields = frozenset(),
         inventory: Inventory | None = None,
     ) -> None:
+        by_id = (
+            "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Customer { "
+            + customer_fragment(groups)
+            + " } } }"
+        )
+        super().__init__(
+            client,
+            shop_id,
+            WindowRoots(client, "customers", customers_page_query(groups), window_cap),
+            CUSTOMER_PAGE_SIZE,
+            by_id,
+            ids_per_read=IDS_PER_READ,
+            sweep_past_end=False,
+        )
         self.approved_metafields = approved_metafields
         self.inventory = inventory
-        self.roots = WindowRoots(
-            client, "customers", customers_page_query(groups), window_cap
-        )
-        self.client = client
-        self.shop_id = shop_id
         self.groups = groups
-        self.observed = Observed()
+        self.seen_metafields: Inventory = {}
 
     def read(self, window: Window) -> Iterator[Page]:
         """Customers updated in the window (a ``start`` of None means all
         time), in reads that stay under Shopify's connection cap."""
-        for kept in self.roots.read(window):
-            for offset in range(0, len(kept), CUSTOMER_PAGE_SIZE):
-                yield self._complete(
-                    kept[offset : offset + CUSTOMER_PAGE_SIZE], datetime.now(UTC)
-                )
+        yield from super().read(window)
         if self.inventory is not None:
-            self.inventory.update(self.observed.inventory)
+            self.inventory.update(self.seen_metafields)
 
-    def read_ids(self, ids: Sequence[str]) -> Iterator[Page]:
-        """Current versions of these customers; a deleted customer is absent."""
-        query = (
-            "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Customer { "
-            + customer_fragment(self.groups)
-            + " } } }"
-        )
-        for offset in range(0, len(ids), IDS_PER_READ):
-            batch = list(ids[offset : offset + IDS_PER_READ])
-            data = self.client.query(query, {"ids": batch}, path="customers_by_id")
-            nodes = as_list(data.get("nodes"), "nodes")
-            if len(nodes) != len(batch):
-                raise SourceError("Direct read returned a different node count")
-            found = [as_object(n, "customer") for n in nodes if n]
-            self.observed.pages += 1
-            yield self._complete(found, datetime.now(UTC))
-
-    def tally(self) -> Tally:
-        observed = self.observed
-        return Tally(
-            records=observed.customers,
-            pages=observed.pages + self.roots.pages,
-            moved=observed.moved,
-            outside_window=self.roots.outside_window,
-            rejects=observed.rejects,
-        )
-
-    def _complete(self, roots: Sequence[JsonObject], observed_at: datetime) -> Page:
+    def _complete(self, roots: Sequence[JsonObject]) -> Page:
+        observed_at = datetime.now(UTC)
         complete: Page = []
         for root in roots:
             customer_id = gid(root.get("id"), "Customer", "customer.id")
@@ -264,7 +228,7 @@ class CustomerReader:
                     customer_id, "addressesV2", root, address_page_query()
                 )
                 if found is None:
-                    self.observed.moved += 1
+                    self.moved += 1
                     continue
                 addresses = found
             if "metafields" in self.groups:
@@ -272,13 +236,13 @@ class CustomerReader:
                     customer_id, "metafields", root, metafield_page_query()
                 )
                 if found is None:
-                    self.observed.moved += 1
+                    self.moved += 1
                     continue
                 metafields = found
             if "company_contacts" in self.groups:
                 result = self._contacts(root)
                 if result is None:
-                    self.observed.moved += 1
+                    self.moved += 1
                     continue
                 contacts = result
             try:
@@ -293,11 +257,9 @@ class CustomerReader:
                 )
             except ContractError as error:
                 updated = parse_instant(required_str(root, "updatedAt"), "updatedAt")
-                self.observed.rejects.append(
-                    Reject(customer_id, updated, f"contract: {error}")
-                )
+                self.rejects.append(Reject(customer_id, updated, f"contract: {error}"))
                 continue
-            self.observed.customers += 1
+            self.records += 1
             self._inventory(metafields)
             complete.append((parsed.content, observed_at))
         return complete
@@ -313,7 +275,7 @@ class CustomerReader:
             if key in seen:
                 continue
             seen.add(key)
-            entry = self.observed.inventory.setdefault(
+            entry = self.seen_metafields.setdefault(
                 key,
                 [
                     0,
@@ -357,10 +319,6 @@ class RunReport(CycleReport):
     access: dict[str, str] = field(default_factory=dict)
     inventory: Inventory = field(default_factory=dict)
 
-    @property
-    def customers(self) -> int:
-        return self.records
-
     def extra_metadata(self) -> Mapping[str, MetaValue]:
         denied = sorted(g for g, s in self.access.items() if s == "access_denied")
         unsupported = sorted(g for g, s in self.access.items() if s == "unsupported")
@@ -401,7 +359,6 @@ def load_customers(
     pipeline = build_pipeline(settings)
 
     def evidence() -> list[DltResource]:
-        ensure_child_tables(pipeline, settings, ROOT_TABLE, NESTED_TABLES)
         return [
             evidence_resource(run, shop_id, report),
             access_resource(run, shop_id, report),
@@ -428,16 +385,6 @@ def load_customers(
     return report
 
 
-def _append(name: str, rows: list[Row], columns: Sequence[Column]) -> DltResource:
-    return dlt.resource(
-        rows,
-        name=name,
-        write_disposition="append",
-        columns=column_hints(columns),
-        schema_contract=SCHEMA_CONTRACT,
-    )
-
-
 def evidence_resource(
     run: CustomersRun, shop_id: str, report: RunReport
 ) -> DltResource:
@@ -455,7 +402,7 @@ def evidence_resource(
         "observed_started_at": report.observed_started_at,
         "observed_finished_at": report.observed_finished_at,
         "completed_at": datetime.now(UTC),
-        "customers_observed": report.customers,
+        "customers_observed": report.records,
         # Suppressed duplicate reject events still leave unresolved profiles.
         "rejects": max(report.rejects, report.open_rejects),
         "pages": report.pages,
@@ -464,7 +411,7 @@ def evidence_resource(
         "query_version": CUSTOMER_QUERY_VERSION,
         "extraction_revision": EXTRACTION_REVISION,
     }
-    return _append(EVIDENCE_TABLE, [row], EVIDENCE_COLUMNS)
+    return append_resource(EVIDENCE_TABLE, [row], EVIDENCE_COLUMNS)
 
 
 def access_resource(run: CustomersRun, shop_id: str, report: RunReport) -> DltResource:
@@ -479,7 +426,7 @@ def access_resource(run: CustomersRun, shop_id: str, report: RunReport) -> DltRe
         }
         for group in ALL_RECORDED_GROUPS
     ]
-    return _append(ACCESS_TABLE, rows, ACCESS_COLUMNS)
+    return append_resource(ACCESS_TABLE, rows, ACCESS_COLUMNS)
 
 
 def inventory_resource(
@@ -499,13 +446,4 @@ def inventory_resource(
             report.inventory.items()
         )
     ]
-    resource = _append(INVENTORY_TABLE, rows, INVENTORY_COLUMNS)
-    if not rows:
-        resource = dlt.resource(
-            [dlt.mark.materialize_table_schema()],
-            name=INVENTORY_TABLE,
-            write_disposition="append",
-            columns=column_hints(INVENTORY_COLUMNS),
-            schema_contract=SCHEMA_CONTRACT,
-        )
-    return resource
+    return append_resource(INVENTORY_TABLE, rows, INVENTORY_COLUMNS)

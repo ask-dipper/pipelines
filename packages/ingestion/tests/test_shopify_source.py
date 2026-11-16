@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
 from analytics_ingestion.shopify import source
@@ -16,7 +16,7 @@ from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.jsonvalue import JsonObject, objects
 from analytics_ingestion.shopify.load_cycle import Window, connect
 from analytics_ingestion.shopify.model import NESTED_TABLES
-from analytics_ingestion.shopify.queries import PAGE_SIZE
+from analytics_ingestion.shopify.queries import PAGE_SIZE, WindowField
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.source import (
     PIECE_ORDERS,
@@ -31,6 +31,8 @@ from analytics_ingestion.shopify.source import (
     load_orders,
     slices,
 )
+from tests.duckdb_reads import raw_rows
+from tests.no_sleep import no_sleep
 from tests.shopify_fakes import (
     SHOP,
     FakeShop,
@@ -62,24 +64,21 @@ def run(
 ) -> RunReport:
     return load_orders(
         isolated(root),
-        OrdersRun(f"run-{kind}-{end:%H%M}", kind, start, end, workers),  # pyright: ignore[reportArgumentType]
+        OrdersRun(f"run-{kind}-{end:%H%M}", kind, start, end, workers),  # pyright: ignore[reportArgumentType]  # The test passes a plain str where a Literal kind is expected.
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
 
 
 def reader(root: Path, shop: FakeShop, workers: int = 1) -> OrdersReader:
     connection = connect(
-        isolated(root), limits=READER_LIMITS, transport=shop, sleeper=lambda _: None
+        isolated(root), limits=READER_LIMITS, transport=shop, sleeper=no_sleep
     )
     return OrdersReader(connection, workers, RunReport("reader", "lookback"))
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    with duckdb.connect(
-        str(root / "shopify_orders.duckdb"), read_only=True, config={"threads": 1}
-    ) as connection:
-        return connection.execute(sql.replace("{s}", SCHEMA)).fetchall()
+    return raw_rows(root / "shopify_orders.duckdb", sql.replace("{s}", SCHEMA))
 
 
 def minute(n: int) -> str:
@@ -93,9 +92,9 @@ def test_loads_the_environment_dataset(tmp_path: Path) -> None:
         settings(tmp_path),
         OrdersRun("run", "lookback", START, END),
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
-    assert report.orders == 1
+    assert report.records == 1
     metadata: JsonObject = dict(report.metadata())
     assert metadata["orders"] == 1
     assert metadata["requests"] == 2  # identity + one page
@@ -128,7 +127,7 @@ def test_pages_and_follow_ups_load_complete_orders_with_exact_money(
 
     report = run(tmp_path, shop)
 
-    assert report.orders == PAGE_SIZE + 6
+    assert report.records == PAGE_SIZE + 6
     assert report.pages == 2
     assert "lines_page" in shop.calls
     assert "order_page:shippingLines" in shop.calls
@@ -140,9 +139,9 @@ def test_pages_and_follow_ups_load_complete_orders_with_exact_money(
     assert rows(tmp_path, "select count(*) from {s}.orders__refunds__lines") == [(30,)]
     assert rows(
         tmp_path,
-        "select shop_id, _extraction_revision, _extraction_kind, _content_digest"
+        "select shop_id, _extraction_revision, _extraction_kind"
         " from {s}.orders where order_id = 'gid://shopify/Order/900'",
-    ) == [(SHOP, 4, "lookback", None)]
+    ) == [(SHOP, 4, "lookback")]
 
 
 def test_end_bound_is_exclusive_and_start_inclusive(tmp_path: Path) -> None:
@@ -151,8 +150,8 @@ def test_end_bound_is_exclusive_and_start_inclusive(tmp_path: Path) -> None:
     shop.add(order(2, updated="2026-10-01T01:00:00Z"))
     # Shopify's `<` matches the whole end second; the source drops it.
     shop.page_info = None
-    original = shop._matching  # pyright: ignore[reportPrivateUsage]
-    shop._matching = lambda search: [  # pyright: ignore[reportPrivateUsage]
+    original = shop._matching  # pyright: ignore[reportPrivateUsage]  # The test replaces the fake's private matcher.
+    shop._matching = lambda search: [  # pyright: ignore[reportPrivateUsage]  # The test replaces the fake's private matcher.
         *original(search),
         ("gid://shopify/Order/2", shop.orders["gid://shopify/Order/2"]),
     ]
@@ -189,7 +188,7 @@ def test_contract_failure_is_rejected_while_the_rest_loads(tmp_path: Path) -> No
     bad["totalPriceSet"] = money("not-a-number")
     shop.add(bad)
     report = run(tmp_path, shop)
-    assert (report.orders, report.rejects) == (1, 1)
+    assert (report.records, report.rejects) == (1, 1)
     assert rows(
         tmp_path,
         f"select order_id, run_id, error like 'contract:%' from {{s}}.{REJECTS_TABLE}",
@@ -266,7 +265,7 @@ def test_order_updated_during_paging_keeps_the_newer_observation(
 
     shop.on_orders_page = touch
     report = run(tmp_path, shop, kind="reextract")
-    assert report.orders == PAGE_SIZE + 1
+    assert report.records == PAGE_SIZE + 1
     assert rows(
         tmp_path, "select name from {s}.orders where order_id = 'gid://shopify/Order/1'"
     ) == [("#1-edited",)]
@@ -301,6 +300,42 @@ def test_reader_hands_on_each_page_before_reading_the_next() -> None:
     assert len(next(pages)) == PAGE_SIZE
     assert shop.calls.count("orders_page") == 1
     assert len(next(pages)) == 1
+
+
+def capped_reader(shop: FakeShop, cap: int) -> PageReader:
+    client = ShopifyClient(
+        "fixture.myshopify.com", "fixture", Budget(ExecutionLimits()), shop
+    )
+    return PageReader(client, SHOP, cap=cap)
+
+
+def read_ids(pages: Iterator[source.OrderPage]) -> list[str]:
+    return [order.order_id for page in pages for order, _ in page]
+
+
+@pytest.mark.parametrize("field", ["updated_at", "created_at"])
+def test_a_search_past_the_node_cap_continues_from_its_last_second(
+    field: WindowField,
+) -> None:
+    shop = FakeShop(cap=3)
+    for number in range(1, 8):
+        # Two orders share each second, so a capped read ends inside one.
+        shop.add(
+            order(number, updated=minute(1 + number // 2), created=minute(10 - number))
+        )
+
+    found = read_ids(capped_reader(shop, cap=3).read(field, START, END))
+
+    assert sorted(set(found)) == [f"gid://shopify/Order/{n}" for n in range(1, 8)]
+
+
+def test_a_cap_of_orders_in_one_second_fails_instead_of_truncating() -> None:
+    shop = FakeShop(cap=3)
+    for number in range(1, 5):
+        shop.add(order(number, updated=minute(1)))
+
+    with pytest.raises(SourceError, match="one updated_at second"):
+        _ = read_ids(capped_reader(shop, cap=3).read("updated_at", START, END))
 
 
 def test_reader_limits_fit_a_month_at_eight_readers() -> None:
@@ -342,7 +377,7 @@ def test_concurrent_slices_load_the_same_rows(tmp_path: Path) -> None:
         return fake
 
     report = run(tmp_path, shop(), workers=4)
-    assert report.orders == 39
+    assert report.records == 39
     assert rows(
         tmp_path, "select order_id, updated_at from {s}.orders order by 1"
     ) == sorted(
@@ -440,7 +475,7 @@ def test_package_left_by_a_crash_is_loaded_before_the_run(tmp_path: Path) -> Non
 
     report = run(tmp_path, shop, kind="refresh", end=at("2026-10-01T02:00:00Z"))
 
-    assert report.orders == 2
+    assert report.records == 2
     assert rows(tmp_path, "select count(*) from {s}.pending_probe") == [(1,)]
     assert rows(tmp_path, "select max(window_end) from {s}.ingestion_batches") == [
         (at("2026-10-01T02:00:00Z"),)
@@ -456,7 +491,7 @@ def test_refresh_cursor_is_kept_per_dataset(tmp_path: Path) -> None:
         other,
         OrdersRun("other", "refresh", START, END),
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
     assert report.window_start == START
 
@@ -479,7 +514,7 @@ def test_refresh_rereads_open_rejects_by_id(tmp_path: Path) -> None:
 
     report = run(tmp_path, shop, kind="refresh", start=LATER)
 
-    assert (report.orders, report.rereads, report.open_rejects) == (0, 1, 0)
+    assert (report.records, report.rereads, report.open_rejects) == (0, 1, 0)
     assert report.oldest_open_reject is None
     assert rows(tmp_path, "select order_id from {s}.orders") == [
         ("gid://shopify/Order/2",)

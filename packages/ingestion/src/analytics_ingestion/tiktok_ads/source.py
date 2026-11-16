@@ -13,13 +13,14 @@ and reports unless asked, so every request asks for all statuses.
   deleted ones included, and merge on their TikTok ID. Nothing is deleted.
 * ``ad_daily_report`` is the basic ad-level report by day, merged on ad ID and
   day, including deleted ads' delivery. Days are in the advertiser account's
-  time zone. TikTok keeps updating
-  attributed conversions for days afterwards, so every run re-reads the
-  ``LOOKBACK`` days before the last day it covered. The first run starts at
-  ``schedule.start`` in client.yaml, or ``LOOKBACK`` days back without a
-  schedule. After missed runs the next run catches up from the last covered
-  day, at most ``MAX_DAYS`` per run. Requests span at most ``CHUNK`` days,
-  TikTok's limit for daily reports. A row TikTok stops returning is not
+  time zone; "today" is the day in client.yaml's ``reporting_time_zone``.
+  TikTok keeps updating attributed conversions for days afterwards, so every
+  run re-reads the ``LOOKBACK_DAYS`` days before the last day it covered
+  (``kit.window``). The first run starts at the day of ``schedule.start`` in
+  client.yaml, or ``LOOKBACK_DAYS`` days back without a schedule, and no run
+  reads before it. After missed runs the next run catches up from the last
+  covered day, at most ``MAX_DAYS`` per run. Requests span at most ``CHUNK``
+  days, TikTok's limit for daily reports. A row TikTok stops returning is not
   removed.
 
 TikTok reports most errors with HTTP 200 and a nonzero ``code`` in the body,
@@ -36,31 +37,30 @@ from urllib.parse import urlsplit
 import dlt
 import requests
 from analytics_client_config import load
-from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.extract.resource import DltResource
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
 from dlt.sources.helpers.rest_client.typing import Hooks
 
+from analytics_ingestion.client import not_listed
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import read_settings, target, text
-from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.kit.schema import text_columns
+from analytics_ingestion.kit.window import COVERED, local_day, reread_window
+from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "tiktok_ads"
 DATASET = "raw_tiktok_ads"
 BASE_URL = "https://business-api.tiktok.com/open_api/v1.3/"
 PAGE_SIZE = 1000
-LOOKBACK = timedelta(days=7)
+LOOKBACK_DAYS = 7
 CHUNK = timedelta(days=30)
-MAX_DAYS = timedelta(days=180)
+MAX_DAYS = 180
 # Entity lists and the ad report include deleted objects only when asked.
 ALL_ENTITIES = json.dumps({"primary_status": "STATUS_ALL"})
 ALL_ADS = json.dumps(
     [{"field_name": "ad_status", "filter_type": "IN", "filter_value": '["STATUS_ALL"]'}]
 )
-# State key in the report resource: the last advertiser day a run covered.
-COVERED = "covered_through"
-
 ENTITY_FIELDS: dict[str, dict[str, str]] = {
     "campaigns": {
         "campaign_id": "TikTok campaign identity; merge key.",
@@ -157,13 +157,6 @@ class TikTokError(RuntimeError):
     """TikTok answered with a nonzero ``code``; the message names the request."""
 
 
-def columns(fields: Mapping[str, str], keys: tuple[str, ...]) -> TTableSchemaColumns:
-    return {
-        name: {"data_type": "text", "nullable": name not in keys, "description": text_}
-        for name, text_ in fields.items()
-    }
-
-
 def check(response: requests.Response, *_: object, **__: object) -> None:
     """Raise on TikTok's in-body errors; messages never include the token."""
     response.raise_for_status()
@@ -197,14 +190,14 @@ def load_tiktok_ads(
     advertiser = text(settings, SOURCE, "advertiser_id")
     if not advertiser.isdigit():
         raise ValueError(f"{SOURCE}.json advertiser_id must be a numeric string")
-    options = load(env).sources.tiktok_ads
+    config = load(env)
+    options = config.sources.tiktok_ads
     if options is None:
-        raise ValueError(f"client.yaml must list sources.{SOURCE}")
-    today = (now or datetime.now(UTC)).astimezone(UTC).date()
+        raise ValueError(not_listed(SOURCE, env))
+    zone = config.reporting_time_zone
+    today = local_day(now or datetime.now(UTC), zone)
     first = (
-        options.schedule.start.astimezone(UTC).date()
-        if options.schedule is not None
-        else today - LOOKBACK
+        None if options.schedule is None else local_day(options.schedule.start, zone)
     )
     client = RESTClient(
         base_url=BASE_URL,
@@ -214,7 +207,7 @@ def load_tiktok_ads(
         ),
         data_selector="data.list",
         # Live runs keep dlt's default session, which retries and times out.
-        session=cast(requests.Session, session),  # pyright: ignore[reportArgumentType]
+        session=cast(requests.Session, session),
     )
     hooks: Hooks = {"response": [check]}
 
@@ -238,7 +231,7 @@ def load_tiktok_ads(
                 name=name,
                 primary_key=ENTITY_KEYS[name],
                 write_disposition="merge",
-                columns=columns(fields, (ENTITY_KEYS[name],)),
+                columns=text_columns(fields, (ENTITY_KEYS[name],)),
             ),
             ENTITY_DESCRIPTIONS[name],
         )
@@ -248,11 +241,17 @@ def load_tiktok_ads(
     def report() -> Iterator[list[dict[str, object]]]:
         state = dlt.current.resource_state()
         covered = cast(object, state.get(COVERED))
-        start = date.fromisoformat(str(covered)) - LOOKBACK if covered else first
-        end = min(today, start + MAX_DAYS - timedelta(days=1))
-        window.update(start=start.isoformat(), end=end.isoformat())
-        if end < start:
+        days = reread_window(
+            first,
+            date.fromisoformat(str(covered)) if covered else None,
+            today,
+            lookback=LOOKBACK_DAYS,
+            max_days=MAX_DAYS,
+        )
+        if days is None:
             return  # schedule.start is in the future; nothing is covered yet.
+        start, end = days
+        window.update(start=start.isoformat(), end=end.isoformat())
         for chunk_start, chunk_end in windows(start, end):
             params: dict[str, object] = {
                 "report_type": "BASIC",
@@ -283,18 +282,16 @@ def load_tiktok_ads(
                 name="ad_daily_report",
                 primary_key=("ad_id", "stat_time_day"),
                 write_disposition="merge",
-                columns=columns(REPORT_FIELDS, ("ad_id", "stat_time_day")),
+                columns=text_columns(REPORT_FIELDS, ("ad_id", "stat_time_day")),
             ),
             "TikTok basic ad report by advertiser day; recent days are re-read "
             "each run and merged on ad_id and stat_time_day.",
         ),
     ]
-    pipeline = destination.pipeline("tiktok_ads", DATASET)
+    pipeline = destination.source_pipeline(DATASET, scope=advertiser)
     writes = open_writes(pipeline)
     info = writes.run(resources)
-    trace = pipeline.last_trace
-    normalized = trace.last_normalize_info if trace else None
-    counts = normalized.row_counts if normalized else {}
+    counts = row_counts(pipeline)
     return {
         **{
             f"{name}_rows": counts.get(name, 0)

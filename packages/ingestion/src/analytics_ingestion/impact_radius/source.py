@@ -16,7 +16,6 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
 import requests
-from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.sources.helpers.rest_client.auth import HttpBasicAuth
 from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
 from dlt.sources.rest_api import rest_api_source
@@ -24,13 +23,18 @@ from dlt.sources.rest_api.typing import RESTAPIConfig
 
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import read_settings, target, text
-from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.kit.schema import text_columns
+from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "impact_radius"
 DATASET = "raw_impact_radius"
 # Impact limits one Actions date filter to 30 days; a short window keeps the
 # manual run small while merge-on-Id absorbs overlap between runs.
 WINDOW = timedelta(days=3)
+API = "https://api.impact.com/Advertisers/"
+API_VERSION = "14"
+# Impact's largest page.
+PAGE_SIZE = 20000
 FIELDS: dict[str, str] = {
     "Id": "Impact action identity; merge key.",
     "CampaignId": "Impact program (campaign) identity.",
@@ -57,10 +61,7 @@ FIELDS: dict[str, str] = {
     "CustomerCountry": "Customer country recorded by Impact.",
     "CustomerRegion": "Customer region recorded by Impact.",
 }
-COLUMNS: TTableSchemaColumns = {
-    name: {"data_type": "text", "nullable": name != "Id", "description": text_}
-    for name, text_ in FIELDS.items()
-}
+COLUMNS = text_columns(FIELDS, ("Id",))
 
 
 def keep(row: dict[str, object]) -> dict[str, object]:
@@ -88,13 +89,13 @@ def load_actions(
         "CampaignId": campaign,
         "ActionDateStart": start,
         "ActionDateEnd": end.isoformat(),
-        "PageSize": 20000,
+        "PageSize": PAGE_SIZE,
     }
     config: RESTAPIConfig = {
         "client": {
-            "base_url": f"https://api.impact.com/Advertisers/{quote(sid, safe='')}/",
+            "base_url": f"{API}{quote(sid, safe='')}/",
             "auth": HttpBasicAuth(sid, token),
-            "headers": {"Accept": "application/json", "IR-Version": "14"},
+            "headers": {"Accept": "application/json", "IR-Version": API_VERSION},
             "paginator": PageNumberPaginator(
                 base_page=1, page_param="Page", total_path="['@numpages']"
             ),
@@ -117,7 +118,7 @@ def load_actions(
     if session is not None:
         # Live runs keep dlt's default session, which retries and times out.
         config["client"]["session"] = session
-    pipeline = destination.pipeline("impact_radius_local", DATASET)
+    pipeline = destination.source_pipeline(DATASET, scope=campaign)
     writes = open_writes(pipeline)
     source = rest_api_source(config)
     source.resources["actions"].apply_hints(
@@ -126,9 +127,7 @@ def load_actions(
         }
     )
     info = writes.run(source)
-    trace = pipeline.last_trace
-    normalized = trace.last_normalize_info if trace else None
-    counts = normalized.row_counts if normalized else {}
+    counts = row_counts(pipeline)
     return {
         "row_count": counts.get("actions", 0),
         "window_start": start,

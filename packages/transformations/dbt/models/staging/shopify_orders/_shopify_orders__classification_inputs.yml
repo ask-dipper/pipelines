@@ -27,7 +27,6 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -36,7 +35,6 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: tag
     config:
       meta: {pii: false}
@@ -78,7 +76,6 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: order_id
     data_type: varchar
     description: Shopify order identity within the shop.
@@ -87,7 +84,6 @@ models:
     config:
       meta:
         pii: false
-        identity: {kind: source, source: shopify}
   - name: discount_code
     config:
       meta: {pii: false}

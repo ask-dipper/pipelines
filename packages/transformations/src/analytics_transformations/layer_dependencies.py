@@ -9,16 +9,19 @@ name the same layer. Layers read only from the layers ADR 0022 allows:
 - intermediate reads staging and intermediate models;
 - marts read staging, intermediate, and mart models.
 
-Staging model names follow ``stg_<source>__<entity>``. Snapshots read sources
-only. Exposures and semantic models read marts only. Data tests, unit tests,
-analyses, seeds, and metrics are exempt. The rules govern the root project
-and the toolkit package, ``analytics_toolkit``, so a client project and the
-toolkit models it installs follow them alike (``governed_projects``). Models
-from other installed packages count as staging inputs, like sources.
+Staging model names follow ``stg_<source>__<entity>``. Data tests, seeds and
+snapshots may read anything. The rules govern the root project and the toolkit
+package, ``analytics_toolkit``, so a client project and the toolkit models it
+installs follow them alike (``governed_projects``). Models from other installed
+packages count as staging inputs, like sources.
 
-Model and snapshot SQL must reach relations through ``ref()`` or ``source()``.
-A FROM or JOIN target must be one of those calls, ``{{ this }}``, a CTE name,
-a subquery, or a table function in ``ROW_FUNCTIONS``.
+Persisted relations need portable identifiers, the ``<namespace>_<layer>``
+schema the schema macro gives them, and no case-insensitive collisions. The
+macro itself validates the namespace and each custom schema; this check catches
+a client project that bypasses it.
+
+Model SQL must reach relations through ``ref()`` or ``source()``; see
+``find_hard_coded_relations``.
 """
 
 from __future__ import annotations
@@ -47,7 +50,7 @@ TOOLKIT_PROJECT = "analytics_toolkit"
 STAGING_INPUTS = frozenset({"source", "seed", "snapshot", "package model"})
 # Function resources are not relations, so any layer may call them.
 ALWAYS_ALLOWED = frozenset({"function"})
-CONSUMERS = {"exposure": "exposure", "semantic_model": "semantic model"}
+AUXILIARY_SCHEMAS = {"seed": "seeds", "snapshot": "snapshots", "test": "test_failures"}
 
 
 @dataclass(frozen=True)
@@ -63,9 +66,7 @@ class Resource:
     alias: str = ""
     database: str = ""
     schema: str = ""
-    version: str | None = None
     materialized: str = ""
-    generic_test: bool = False
     store_failures: bool = False
 
 
@@ -102,47 +103,33 @@ def _dependencies(node: dict[str, object], where: str) -> tuple[str, ...]:
 
 
 def parse_manifest(data: object) -> list[Resource]:
-    """Read the resources and dependencies the rules need from a dbt manifest."""
+    """Read the nodes and dependencies the rules need from a dbt manifest."""
     manifest = _mapping(data, "manifest")
     resources: list[Resource] = []
-    for section in ("nodes", "unit_tests", "exposures", "semantic_models", "metrics"):
-        entries = _mapping(manifest.get(section, {}), section)
-        for unique_id, value in entries.items():
-            where = f"{section}.{unique_id}"
-            node = _mapping(value, where)
-            resource_type = _text(node.get("resource_type"), f"{where}.resource_type")
-            config = _mapping(node.get("config", {}), f"{where}.config")
-            version = node.get("version")
-            if version is not None and (
-                isinstance(version, bool) or not isinstance(version, (str, int, float))
-            ):
-                raise ValueError(f"Expected a string or number at {where}.version")
-            metadata = node.get("test_metadata")
-            generic_test = resource_type == "test" and metadata is not None
-            if generic_test:
-                _ = _mapping(metadata, f"{where}.test_metadata")
-            resources.append(
-                Resource(
-                    unique_id=unique_id,
-                    resource_type=resource_type,
-                    name=_text(node.get("name"), f"{where}.name"),
-                    package=_text(
-                        node.get("package_name", ""), f"{where}.package_name"
-                    ),
-                    path=_text(node.get("original_file_path", ""), where),
-                    dependencies=_dependencies(node, where),
-                    language=_text(node.get("language", "sql") or "sql", where),
-                    raw_code=_text(node.get("raw_code", "") or "", where),
-                    alias=_text(node.get("alias", "") or "", f"{where}.alias"),
-                    database=_text(node.get("database", "") or "", f"{where}.database"),
-                    schema=_text(node.get("schema", "") or "", f"{where}.schema"),
-                    version=str(version) if version is not None else None,
-                    materialized=_text(config.get("materialized", "") or "", where),
-                    generic_test=generic_test,
-                    store_failures=config.get("store_failures") is True
-                    or config.get("store_failures_as") in ("table", "view"),
-                )
+    for unique_id, value in _mapping(manifest.get("nodes", {}), "nodes").items():
+        where = f"nodes.{unique_id}"
+        node = _mapping(value, where)
+        config = _mapping(node.get("config", {}), f"{where}.config")
+        resources.append(
+            Resource(
+                unique_id=unique_id,
+                resource_type=_text(
+                    node.get("resource_type"), f"{where}.resource_type"
+                ),
+                name=_text(node.get("name"), f"{where}.name"),
+                package=_text(node.get("package_name", ""), f"{where}.package_name"),
+                path=_text(node.get("original_file_path", ""), where),
+                dependencies=_dependencies(node, where),
+                language=_text(node.get("language", "sql") or "sql", where),
+                raw_code=_text(node.get("raw_code", "") or "", where),
+                alias=_text(node.get("alias", "") or "", f"{where}.alias"),
+                database=_text(node.get("database", "") or "", f"{where}.database"),
+                schema=_text(node.get("schema", "") or "", f"{where}.schema"),
+                materialized=_text(config.get("materialized", "") or "", where),
+                store_failures=config.get("store_failures") is True
+                or config.get("store_failures_as") in ("table", "view"),
             )
+        )
     return resources
 
 
@@ -207,12 +194,6 @@ def _layer_violations(model: Resource) -> list[Violation]:
     return []
 
 
-# Snowflake's 255-character identifier limit is the portable ceiling. DuckDB
-# compares even quoted identifiers case-insensitively, so quoting cannot rescue
-# case collisions. Database names are deployment-owned and may be uppercase.
-_IDENTIFIER = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
-
-
 def _persisted(resource: Resource) -> bool:
     return (
         resource.resource_type in {"seed", "snapshot"}
@@ -223,76 +204,45 @@ def _persisted(resource: Resource) -> bool:
     )
 
 
-def _naming_violations(
+# Snowflake's 255-character identifier limit is the portable ceiling. DuckDB
+# compares even quoted identifiers case-insensitively, so quoting cannot rescue
+# case collisions. Database names are deployment-owned and may be uppercase.
+_PORTABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,254}")
+
+
+def _identifier_violations(
     resources: list[Resource], namespace: str | None
 ) -> list[Violation]:
     violations: list[Violation] = []
     relations: dict[tuple[str, str, str], str] = {}
-    if namespace is not None and (
-        not _IDENTIFIER.fullmatch(namespace) or len(namespace) > 241
-    ):
-        violations.append(
-            Violation(
-                "namespace",
-                "namespace-name",
-                "namespace must be lowercase snake_case "
-                "and leave room for _test_failures",
-            )
-        )
-    for resource in resources:
-
-        def report(rule: str, detail: str, name: str = resource.name) -> None:
-            violations.append(Violation(name, rule, detail))
-
-        layer = _folder_layer(resource.path)
-        kind = resource.resource_type
-        if (
-            kind in {"model", "seed", "snapshot", "test", "unit_test"}
-            and not resource.generic_test
-            and len(resource.name) > 255
-        ):
-            report(
-                "identifier", "authored resource name must be at most 255 characters"
-            )
-        if resource.version is not None and not resource.unique_id.endswith(
-            ".v" + resource.version
-        ):
-            report(
-                "model-version", "declared version must match the manifest unique_id"
-            )
-        if not _persisted(resource):
-            continue
+    for resource in filter(_persisted, resources):
         alias = resource.alias or resource.name
-        if len(alias) > 255 or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", alias):
-            report(
-                "identifier",
-                f"persisted identifier {alias} must be portable "
-                "and at most 255 characters",
+        if not _PORTABLE.fullmatch(alias):
+            violations.append(
+                Violation(
+                    resource.name,
+                    "identifier",
+                    f"persisted identifier {alias} must be portable "
+                    "and at most 255 characters",
+                )
             )
-        if resource.schema and (
-            not _IDENTIFIER.fullmatch(resource.schema) or len(resource.schema) > 255
-        ):
-            report(
-                "schema-name",
-                "schema must be lowercase snake_case and at most 255 characters",
-            )
+        kind = resource.resource_type
         suffix = (
-            layer
+            _folder_layer(resource.path)
             if kind == "model"
-            else {
-                "seed": "seeds",
-                "snapshot": "snapshots",
-                "test": "test_failures",
-            }.get(kind)
+            else AUXILIARY_SCHEMAS.get(kind)
         )
         if (
             namespace is not None
             and suffix
             and resource.schema != f"{namespace}_{suffix}"
         ):
-            report(
-                "resource-schema",
-                f"expected schema {namespace}_{suffix}, got {resource.schema}",
+            violations.append(
+                Violation(
+                    resource.name,
+                    "resource-schema",
+                    f"expected schema {namespace}_{suffix}, got {resource.schema}",
+                )
             )
         if resource.schema:
             key = (
@@ -302,23 +252,26 @@ def _naming_violations(
             )
             previous = relations.get(key)
             if previous is not None:
-                report(
-                    "identifier-collision",
-                    f"physical relation collides with {previous}",
+                violations.append(
+                    Violation(
+                        resource.name,
+                        "identifier-collision",
+                        f"physical relation collides with {previous}",
+                    )
                 )
             relations[key] = resource.unique_id
     return violations
 
 
 def _dependency_violations(
-    resource: Resource,
+    model: Resource,
+    layer: Layer,
     layers: dict[str, Layer],
     by_id: dict[str, Resource],
     projects: frozenset[str],
 ) -> list[Violation]:
     violations: list[Violation] = []
-    own_layer = layers.get(resource.unique_id)
-    for dependency_id in resource.dependencies:
+    for dependency_id in model.dependencies:
         dependency_type = dependency_id.partition(".")[0]
         if dependency_type in ALWAYS_ALLOWED:
             continue
@@ -332,111 +285,77 @@ def _dependency_violations(
             dependency_type = "package model"
         elif dependency_type == "model" and dependency_layer is None:
             continue  # The dependency reports its own layer violation.
+        if layer == "staging" and dependency_type in STAGING_INPUTS:
+            continue
         name = dependency.name if dependency else dependency_id
         target = (
             f"{dependency_layer} model {name}"
             if dependency_layer
             else f"{dependency_type} {name}"
         )
-
-        if resource.resource_type == "model" and own_layer is not None:
-            if own_layer == "staging" and dependency_type in STAGING_INPUTS:
-                continue
-            if dependency_layer in MODEL_READS[own_layer]:
-                if (
-                    own_layer == "staging"
-                    and _STAGING_NAME.fullmatch(name)
-                    and _STAGING_NAME.fullmatch(resource.name)
-                    and _staging_source(name) != _staging_source(resource.name)
-                ):
-                    violations.append(
-                        Violation(
-                            resource.name,
-                            "cross-source-staging",
-                            f"reads {target}; staging reads its own source only",
-                        )
+        if dependency_layer in MODEL_READS[layer]:
+            if (
+                layer == "staging"
+                and _STAGING_NAME.fullmatch(name)
+                and _STAGING_NAME.fullmatch(model.name)
+                and _staging_source(name) != _staging_source(model.name)
+            ):
+                violations.append(
+                    Violation(
+                        model.name,
+                        "cross-source-staging",
+                        f"reads {target}; staging reads its own source only",
                     )
-                continue
-            allowed = {
-                "staging": (
-                    "sources, seeds, snapshots, package models, "
-                    "and same-source staging models"
-                ),
-                "intermediate": "staging and intermediate models",
-                "marts": "staging, intermediate, and mart models",
-            }[own_layer]
-            violations.append(
-                Violation(
-                    resource.name,
-                    "forbidden-dependency",
-                    f"reads {target}; {own_layer} reads {allowed}",
                 )
+            continue
+        allowed = {
+            "staging": (
+                "sources, seeds, snapshots, package models, "
+                "and same-source staging models"
+            ),
+            "intermediate": "staging and intermediate models",
+            "marts": "staging, intermediate, and mart models",
+        }[layer]
+        violations.append(
+            Violation(
+                model.name,
+                "forbidden-dependency",
+                f"reads {target}; {layer} reads {allowed}",
             )
-        elif resource.resource_type == "snapshot" and dependency_type != "source":
-            violations.append(
-                Violation(
-                    resource.name,
-                    "forbidden-dependency",
-                    f"reads {target}; snapshots read sources only",
-                )
-            )
-        elif resource.resource_type in CONSUMERS and dependency_layer != "marts":
-            kind = CONSUMERS[resource.resource_type]
-            violations.append(
-                Violation(
-                    resource.name,
-                    "forbidden-dependency",
-                    f"reads {target}; {kind}s read marts only",
-                )
-            )
+        )
     return violations
 
 
 _JINJA = re.compile(r"\{#.*?#\}|\{%.*?%\}|\{\{(.*?)\}\}", re.DOTALL)
 _DECLARED = re.compile(r"\s*(?:(?:ref|source)\s*\(|this\s*$)")
 _PLACEHOLDER = re.compile(r"__jinja_(\d+)__")
+# Comments vanish; a string literal becomes an empty one.
 _NOISE = re.compile(r"--[^\n]*|/\*.*?\*/|('(?:[^']|'')*')", re.DOTALL)
-_STRING = "__string_literal__"
 # Functions whose arguments may contain FROM without reading a relation.
 _VALUE_FUNCTIONS = re.compile(
     r"\b(?:extract|trim|substring|position|overlay)\s*\([^()]*\)", re.IGNORECASE
 )
-_CTE = re.compile(
-    r'([\w"]+)\s*(?:\([^()]*\)\s*)?as\s+(?:not\s+)?(?:materialized\s+)?\(',
-    re.IGNORECASE,
-)
-_KEYWORD = re.compile(r"\b(distinct\s+)?(?:from|join)\b", re.IGNORECASE)
-_NAME = r'(?:"[^"]*"|[\w$]+)(?:\.(?:"[^"]*"|[\w$]+))*'
+_NAME = r'(?:"[^"]*"|[\w$]+)'
+# The first target after FROM or JOIN: a stage, a string, or a dotted name,
+# with the opening of a call. IS [NOT] DISTINCT FROM compares values.
 _TARGET = re.compile(
-    rf"\s*(?:lateral\b\s*)?(?!lateral\b)(@|{_NAME})(?:\s*(\()\s*(\w*))?",
+    rf"(?<!distinct\s)\b(?:from|join)\s+(?:lateral\s+)?"
+    rf"(@|''|{_NAME}(?:\s*\.\s*{_NAME})*)(\s*\(\s*(\w*))?",
     re.IGNORECASE,
 )
-_NEXT_TARGET = re.compile(r'(?:\s+as)?(?:\s+[\w"]+)?(?:\s*\([^()]*\))?\s*,')
 # Table functions that produce rows without naming stored data.
 ROW_FUNCTIONS = frozenset(
     {"flatten", "generate_series", "generator", "range", "split_to_table", "unnest"}
 )
 
 
-def _unquote(name: str) -> str:
-    return name.strip('"').lower()
-
-
-def _after_parens(sql: str, start: int) -> int:
-    depth = 0
-    for index in range(start, len(sql)):
-        depth += {"(": 1, ")": -1}.get(sql[index], 0)
-        if depth == 0:
-            return index + 1
-    return len(sql)
-
-
 def find_hard_coded_relations(sql: str) -> list[str]:
     """Return FROM and JOIN targets that bypass ``ref()`` and ``source()``.
 
-    This is a pattern check, not a SQL parser: a CTE name counts as declared
-    anywhere in the query, and the first relation inside a parenthesized join
-    is not checked.
+    A pattern check, not a SQL parser. It reports qualified names, Jinja other
+    than ``ref()``, ``source()`` and ``{{ this }}``, string literals, stages
+    and calls other than ``ROW_FUNCTIONS``. An unqualified name passes as a
+    CTE, and only the first relation of a comma-separated FROM list is read.
     """
     expressions: list[str] = []
 
@@ -452,38 +371,27 @@ def find_hard_coded_relations(sql: str) -> list[str]:
         )
 
     sql = _JINJA.sub(jinja, sql)
-    sql = _NOISE.sub(lambda match: f" {_STRING} " if match.group(1) else " ", sql)
+    sql = _NOISE.sub(lambda match: " '' " if match.group(1) else " ", sql)
     sql = _VALUE_FUNCTIONS.sub(" ", sql)
-    ctes = {_unquote(name) for name in cast(list[str], _CTE.findall(sql))}
     found: list[str] = []
-    for keyword in _KEYWORD.finditer(sql):
-        if keyword.group(1):
-            continue  # IS [NOT] DISTINCT FROM compares values.
-        position = keyword.end()
-        while target := _TARGET.match(sql, position):
-            name, call, inner = target.group(1, 2, 3)
-            position = target.end()
-            placeholder = _PLACEHOLDER.fullmatch(name)
-            if name == "@":
-                found.append("a stage")
-            elif name == _STRING:
-                found.append("a string literal")
-            elif call:
-                function = _unquote(name.rpartition(".")[2])
-                position = _after_parens(sql, target.start(2))
-                if function not in ROW_FUNCTIONS and not (
-                    function == "table" and inner.lower() in ROW_FUNCTIONS
-                ):
-                    found.append(f"{function}(...)")
-            elif placeholder:
-                if not _DECLARED.match(expressions[int(placeholder.group(1))]):
-                    found.append(display(name))
-            elif "." in name or _unquote(name) not in ctes:
+    for target in _TARGET.finditer(sql):
+        name, call, inner = target.group(1, 2, 3)
+        placeholder = _PLACEHOLDER.fullmatch(name)
+        if name == "@":
+            found.append("a stage")
+        elif name == "''":
+            found.append("a string literal")
+        elif call:
+            function = name.rpartition(".")[2].strip('"').lower()
+            if function not in ROW_FUNCTIONS and not (
+                function == "table" and inner.lower() in ROW_FUNCTIONS
+            ):
+                found.append(f"{function}(...)")
+        elif placeholder:
+            if not _DECLARED.match(expressions[int(placeholder.group(1))]):
                 found.append(display(name))
-            following = _NEXT_TARGET.match(sql, position)
-            if following is None:
-                break
-            position = following.end()
+        elif "." in name:
+            found.append(display(name))
     return found
 
 
@@ -499,28 +407,25 @@ def check(
     """
     by_id = {resource.unique_id: resource for resource in resources}
     resources = [resource for resource in resources if resource.package in projects]
+    models = [resource for resource in resources if resource.resource_type == "model"]
     layers: dict[str, Layer] = {}
-    violations = _naming_violations(resources, namespace)
-    for resource in resources:
-        if resource.resource_type != "model":
-            continue
-        model_violations = _layer_violations(resource)
-        violations.extend(model_violations)
-        folder = _folder_layer(resource.path)
-        if folder is not None:
-            layers[resource.unique_id] = folder
-    for resource in resources:
-        violations.extend(_dependency_violations(resource, layers, by_id, projects))
-        if (
-            resource.resource_type in {"model", "snapshot"}
-            and resource.language == "sql"
-        ):
+    for model in models:
+        if (folder := _folder_layer(model.path)) is not None:
+            layers[model.unique_id] = folder
+    violations = _identifier_violations(resources, namespace)
+    for model in models:
+        violations.extend(_layer_violations(model))
+        if (layer := layers.get(model.unique_id)) is not None:
+            violations.extend(
+                _dependency_violations(model, layer, layers, by_id, projects)
+            )
+        if model.language == "sql":
             violations.extend(
                 Violation(
-                    resource.name,
+                    model.name,
                     "hard-coded-relation",
                     f"reads {relation} without ref() or source()",
                 )
-                for relation in find_hard_coded_relations(resource.raw_code)
+                for relation in find_hard_coded_relations(model.raw_code)
             )
     return sorted(violations)

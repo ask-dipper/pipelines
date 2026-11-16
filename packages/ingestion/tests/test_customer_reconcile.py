@@ -28,6 +28,7 @@ from tests.customer_fakes import (
     customer_settings,
     metafield,
 )
+from tests.no_sleep import no_sleep
 from tests.test_customer_source import END, START, query, run
 
 GONE = "gid://shopify/Customer/2"
@@ -87,7 +88,7 @@ def reconcile(
         customer_settings(tmp_path),
         "rec-1",
         shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
         max_candidates=limit,
     )
 
@@ -250,7 +251,7 @@ def test_interrupted_purge_keeps_root_and_retry_recovers(
             deletes.append(table)
             if len(deletes) == 2:
                 raise RuntimeError("interrupted")
-        return real(self, sql, *args, **kw)  # pyright: ignore[reportArgumentType]
+        return real(self, sql, *args, **kw)
 
     monkeypatch.setattr(DuckDbSqlClient, "execute_sql", flaky)
     with pytest.raises(RuntimeError, match="interrupted"):

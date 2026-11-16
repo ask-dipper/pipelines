@@ -2,7 +2,13 @@ sources:
 - name: shopify_customers
   description: Raw current customer profiles and complete child collections from the independent dlt customer
     source. Restricted personal data.
-  schema: '{{ env_var(''SHOPIFY_CUSTOMERS_DATASET'', ''SHOPIFY_CUSTOMERS_RAW'') }}'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_shopify_customers'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
+  # lookups match case.
+  schema: '{{ env_var(''SHOPIFY_CUSTOMERS_DATASET'', ''SHOPIFY_CUSTOMERS_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_CUSTOMERS_DATASET'', ''SHOPIFY_CUSTOMERS_RAW'') }}'
+  config:
+    meta: {raw_file: shopify_customers/local/shopify_customers.duckdb}
   tables:
   - name: customers
     description: Source-shaped customers; available fields and legitimate nulls are distinguished by customer_field_access.
@@ -641,5 +647,3 @@ sources:
       name: extraction_revision
       description: Raw contract revision of the run's parser.
       data_type: bigint
-  config:
-    enabled: '{{ ''shopify_customers'' in env_var(''ANALYTICS_ENABLED_SOURCES'').split('','') }}'

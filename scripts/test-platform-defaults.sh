@@ -67,8 +67,8 @@ if CLIENT_DIR="$defaults_fixture/missing" sh "$checkout/scripts/platform" local 
 fi
 grep -q 'CLIENT_DIR' "$defaults_fixture/missing.err"
 # Each target adds its overlays to compose.yaml.
-expect "$(resolved sh "$checkout/scripts/platform" local overlays)" "local"
-expect "$(resolved sh "$checkout/scripts/platform" ci overlays)" "local ci"
+expect "$(resolved sh "$checkout/scripts/platform" local overlays)" "host local"
+expect "$(resolved sh "$checkout/scripts/platform" ci overlays)" "ci"
 
 # Development reads only its own env file, which must exist, and gets its own
 # stack beside the checkout's local one.
@@ -85,11 +85,11 @@ expect "$(resolved sh "$checkout/scripts/platform" development print)" \
 
 # Development adds the overlay for the warehouse client.yaml names.
 expect "$(resolved sh "$checkout/scripts/platform" development overlays)" \
-    "development ducklake"
+    "host development ducklake"
 touch "$checkout/deploy/compose/snowflake.yaml"
 printf 'version: 1\nwarehouse: "snowflake"\n' > "$sample/client.yaml"
 expect "$(resolved sh "$checkout/scripts/platform" development overlays)" \
-    "development snowflake"
+    "host development snowflake"
 rm "$checkout/deploy/compose/snowflake.yaml"
 # A warehouse without an overlay, or an unknown one, stops before any command.
 for warehouse in snowflake motherduck; do

@@ -3,10 +3,12 @@
 ``manual_capture`` gives a kit source one serialized job. The job exists only
 when client.yaml lists the source and its settings file (and, remotely, the
 warehouse credential file) is readable (``require_files``). A source that
-passes a ``schedule`` from client.yaml also gets one schedule for the job,
-named like Shopify's ``<job without _load>_refresh_schedule``, at the cadence
-``schedule.refresh`` names, in the client's reporting time zone and stopped at
-first. Without one, the job runs only by hand.
+passes a ``schedule`` from client.yaml also gets one schedule for the job
+(``refresh_schedule``), named like Shopify's
+``<job without _load>_refresh_schedule``, at the cadence ``schedule.refresh``
+names, in the client's reporting time zone and stopped at first. A tick skips
+before ``schedule.start`` and while a run of the job is queued, running or
+canceling. Without a schedule, the job runs only by hand.
 
 ``build_schedules`` gives a source with a load job its schedules (ADR 0024). A
 ``schedule`` block for the source in client.yaml adds them, all stopped at
@@ -37,13 +39,24 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 import dagster as dg
+from analytics_client_config import Cadence, Refresh, Schedule
 
-from analytics_ingestion.client import Cadence, ClientConfig, Refresh, Schedule
-from analytics_ingestion.kit.runtime import readable, settings_path, target
+from analytics_ingestion.client import ClientConfig
+from analytics_ingestion.kit.runtime import (
+    SECRETS_ROOT_VARIABLE,
+    readable,
+    settings_path,
+    target,
+)
 
 Metadata = dict[str, str | int | list[str]]
 Run = Callable[[Mapping[str, str]], Metadata]
 
+# Run monitoring stops a run that outlives its bounded reads and load.
+DEFAULT_MAX_RUNTIME = timedelta(hours=1)
+# Runs that share this tag's value never overlap; Dagster's run coordinator
+# limits each value to one run.
+EXCLUSIVE_RESOURCE = "analytics/exclusive-resource"
 # The hour, in the reporting time zone, of each kind of daily or weekly run.
 # One toolkit-wide choice per kind: nightly loads come first, reconciliation
 # follows them, and refreshes run once the sources have settled the day before.
@@ -68,6 +81,19 @@ def cron(cadence: Cadence, name: str, hour: int = REFRESH_HOUR) -> str:
     return f"{minute} {hour} * * {'0' if cadence == 'weekly' else '*'}"
 
 
+def job_tags(resource: str, max_runtime: timedelta | None) -> dict[str, str]:
+    """Tags of a load job: serialized on ``resource``, never retried in place
+    (the next run resumes from saved progress) and stopped after
+    ``max_runtime``, unless that is None."""
+    tags = {
+        EXCLUSIVE_RESOURCE: resource,
+        "dagster/retry_on_asset_or_op_failure": "false",
+    }
+    if max_runtime is not None:
+        tags["dagster/max_runtime"] = str(int(max_runtime.total_seconds()))
+    return tags
+
+
 def manual_capture(
     config: ClientConfig,
     env: Mapping[str, str],
@@ -79,14 +105,25 @@ def manual_capture(
     description: str,
     run: Run,
     local_only: bool = False,
-    max_runtime_seconds: int = 3600,
-    tags: Mapping[str, str] | None = None,
+    max_runtime: timedelta = DEFAULT_MAX_RUNTIME,
     schedule: Schedule | Refresh | None = None,
+    connection: str | None = None,
 ) -> dg.Definitions:
-    """``run`` receives the process environment and returns run metadata."""
-    if not config.enabled(source):
+    """``run`` receives the process environment and returns run metadata.
+
+    A ``connection`` is one of several a source lists, such as BigQuery's: it
+    is listed as ``<source>.<connection>``, keeps its settings in
+    ``<source>_<connection>.json``, loads the ``<connection>`` target and is
+    serialized on its own."""
+    listing = source if connection is None else f"{source}.{connection}"
+    if not config.enabled(listing):
         return dg.Definitions()
-    require_files(env, source, local_only=local_only)
+    if connection is None:
+        require_files(env, source, local_only=local_only)
+    else:
+        require_files(
+            env, connection, local_only=local_only, settings=f"{source}_{connection}"
+        )
 
     @dg.asset(
         name=asset,
@@ -99,37 +136,70 @@ def manual_capture(
         return dg.MaterializeResult(value=None, metadata=run(os.environ))
 
     # The pinned Dagster factory's return type is partially untyped.
-    capture = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType, reportAny]
+    capture = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=job,
         selection=[materialize],
-        tags={
-            "analytics/exclusive-resource": source.replace("_", "-"),
-            "dagster/retry_on_asset_or_op_failure": "false",
-            # Run monitoring stops a run that outlives its bounded reads and load.
-            "dagster/max_runtime": str(max_runtime_seconds),
-            **(tags or {}),
-        },
+        tags=job_tags(listing.replace(".", "-").replace("_", "-"), max_runtime),
     )
     if schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[capture])
-    name = f"{job.removesuffix('_load')}_refresh_schedule"
-    timer = dg.ScheduleDefinition(
-        name=name,
-        job=capture,
-        cron_schedule=cron(schedule.refresh, name),
-        execution_timezone=config.reporting_time_zone,
-        default_status=dg.DefaultScheduleStatus.STOPPED,
+    timer = refresh_schedule(
+        job,
+        cadence=schedule.refresh,
+        time_zone=config.reporting_time_zone,
+        start=schedule.start if isinstance(schedule, Schedule) else None,
     )
     return dg.Definitions(assets=[materialize], jobs=[capture], schedules=[timer])
 
 
+def refresh_schedule(
+    job: str,
+    *,
+    cadence: Cadence,
+    time_zone: str,
+    start: datetime | None = None,
+) -> dg.ScheduleDefinition:
+    """``<job without _load>_refresh_schedule`` at ``cadence``, stopped at
+    first. A tick skips before ``start`` and while a run of ``job`` is queued,
+    running or canceling; the next run resumes from saved progress anyway."""
+
+    def evaluate(
+        context: dg.ScheduleEvaluationContext,
+    ) -> Iterator[dg.RunRequest | dg.SkipReason]:
+        tick = _tick(context)
+        if start is not None and tick < start:
+            yield dg.SkipReason(f"Before schedule.start {start.isoformat()}")
+            return
+        if context.instance.get_run_records(
+            filters=dg.RunsFilter(job_name=job, statuses=ACTIVE), limit=1
+        ):
+            yield dg.SkipReason(f"A {job} run is queued, running or canceling")
+            return
+        yield dg.RunRequest(run_key=f"{job}:{tick.isoformat()}", tags=REFRESH_PRIORITY)
+
+    name = f"{job.removesuffix('_load')}_refresh_schedule"
+    return dg.ScheduleDefinition(
+        name=name,
+        job_name=job,
+        cron_schedule=cron(cadence, name),
+        execution_timezone=time_zone,
+        execution_fn=evaluate,
+        default_status=dg.DefaultScheduleStatus.STOPPED,
+    )
+
+
 def require_files(
-    env: Mapping[str, str], source: str, *, local_only: bool = False
+    env: Mapping[str, str],
+    source: str,
+    *,
+    local_only: bool = False,
+    settings: str | None = None,
 ) -> None:
-    """Fail definition load unless the source's settings file and, remotely,
-    the warehouse credential file are readable."""
+    """Fail definition load unless the settings file (``<settings>.json``,
+    by default ``<source>.json``) and, remotely, the warehouse credential file
+    of ``source``'s target are readable."""
     files = [
-        ("ANALYTICS_SOURCE_SECRETS_ROOT", settings_path(env, source)),
+        (SECRETS_ROOT_VARIABLE, settings_path(env, settings or source)),
         *target(env, source, local_only=local_only).credential_files(),
     ]
     for name, path in files:

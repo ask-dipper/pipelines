@@ -5,6 +5,9 @@ x-service: &service
   mem_limit: 1g
   pids_limit: 256
 
+# Also runs the permissions helper, so the stack pulls no extra image for it.
+x-postgres-image: &postgres-image postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297
+
 x-python-build: &python-build
   context: ../..
   dockerfile: deploy/compose/Dockerfile.python
@@ -13,8 +16,6 @@ x-python-build: &python-build
 x-python-environment: &python-environment
   ANALYTICS_ENVIRONMENT: ${ANALYTICS_ENVIRONMENT:?Select an environment}
   DAGSTER_POSTGRES_PASSWORD: ${DAGSTER_POSTGRES_PASSWORD:?Set metadata password}
-  # Local/CI share DuckDB files. Remote topology overrides this capacity.
-  DAGSTER_MAX_CONCURRENT_RUNS: "1"
 
 # The client's settings (ADR 0032), from the client repository in CLIENT_DIR.
 # scripts/platform sets CLIENT_DIR; it defaults to examples/sample-client.
@@ -23,6 +24,28 @@ x-client-config: &client-config
   source: ${CLIENT_DIR:?Set the client repository folder}/client.yaml
   target: /etc/analytics/client.yaml
   read_only: true
+
+# A Dagster code-location server. Each one adds its image, command,
+# environment and mounts.
+x-code-location: &code-location
+  <<: *service
+  depends_on:
+    permissions: {condition: service_completed_successfully}
+    postgres: {condition: service_healthy}
+  healthcheck:
+    test: ["CMD", "dagster", "api", "grpc-health-check", "-p", "4000"]
+    interval: 60s
+    timeout: 10s
+    retries: 3
+    start_period: 30s
+    start_interval: 1s
+
+# A package's offline check image (scripts/platform <target> check): the
+# package and its development tools, with no network and no secrets.
+x-check: &check
+  profiles: [checks]
+  network_mode: none
+  mem_limit: 2g
 
 x-control: &control
   <<: *service
@@ -45,7 +68,7 @@ x-control: &control
 
 services:
   permissions:
-    image: python:3.12.13-slim-bookworm@sha256:4766d8b510c428e595d74b9cc5bbb2fae8e26316fffb4adc89908d79aacd58a2
+    image: *postgres-image
     user: "0:0"
     # Every volume mounted under /state, including overlays' volumes.
     command: ["sh", "-c", "chown 10001:10001 /state/*"]
@@ -59,7 +82,7 @@ services:
 
   postgres:
     <<: *service
-    image: postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297
+    image: *postgres-image
     environment:
       POSTGRES_USER: dagster
       POSTGRES_DB: dagster
@@ -75,7 +98,7 @@ services:
       start_interval: 1s
 
   ingestion:
-    <<: *service
+    <<: *code-location
     image: ${INGESTION_IMAGE:-analytics-ingestion:local}
     build:
       <<: *python-build
@@ -88,16 +111,6 @@ services:
       - *client-config
       - ingestion-state:/var/lib/analytics/ingestion
       - artifacts:/var/lib/analytics/artifacts
-    depends_on:
-      permissions: {condition: service_completed_successfully}
-      postgres: {condition: service_healthy}
-    healthcheck:
-      test: ["CMD", "dagster", "api", "grpc-health-check", "-p", "4000"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-      start_interval: 1s
 
   # The toolkit image that the client image builds FROM. It never runs
   # here; building the client image builds it first (additional_contexts).
@@ -111,7 +124,7 @@ services:
   # Transformations runs the client's image: the toolkit image plus the
   # client's dbt project, as in a client deployment.
   transformations:
-    <<: *service
+    <<: *code-location
     image: ${TRANSFORMATIONS_IMAGE:-analytics-client-transformations:local}
     build:
       context: ${CLIENT_DIR}
@@ -128,16 +141,6 @@ services:
       - artifacts:/var/lib/analytics/artifacts
       - working:/var/lib/analytics/working
       - docs:/var/lib/analytics/docs
-    depends_on:
-      permissions: {condition: service_completed_successfully}
-      postgres: {condition: service_healthy}
-    healthcheck:
-      test: ["CMD", "dagster", "api", "grpc-health-check", "-p", "4000"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-      start_interval: 1s
 
   webserver:
     <<: *control
@@ -181,6 +184,37 @@ services:
       - docs-state:/data
     depends_on:
       permissions: {condition: service_completed_successfully}
+
+  client-config-check:
+    <<: *check
+    image: analytics-client-config-check:local
+    build:
+      <<: *python-build
+      target: checks
+      args: {PROJECT_DIR: packages/client-config}
+    environment: {FORBIDDEN_IMPORT: analytics_ingestion}
+    mem_limit: 1g
+
+  ingestion-check:
+    <<: *check
+    image: analytics-ingestion-check:local
+    build:
+      <<: *python-build
+      target: checks
+      args: {PROJECT_DIR: packages/ingestion}
+    environment:
+      FORBIDDEN_IMPORT: analytics_transformations
+      # Tiny offline fixtures do not benefit from parallel DuckDB queries.
+      DESTINATION__DUCKDB__CREDENTIALS__GLOBAL_CONFIG: '{"threads": 1}'
+
+  transformations-check:
+    <<: *check
+    image: analytics-transformations-check:local
+    build:
+      <<: *python-build
+      target: checks
+      args: {PROJECT_DIR: packages/transformations}
+    environment: {FORBIDDEN_IMPORT: analytics_ingestion}
 
 networks:
   platform:

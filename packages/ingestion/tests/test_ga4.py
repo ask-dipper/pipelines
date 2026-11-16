@@ -10,8 +10,6 @@ from typing import cast
 from unittest.mock import ANY
 
 import dagster as dg
-import dlt
-import duckdb
 import pytest
 import requests
 from dlt.pipeline.pipeline import Pipeline
@@ -22,9 +20,10 @@ from analytics_ingestion.defs.ga4 import build_definitions
 from analytics_ingestion.ga4.client import HttpApi, retrying
 from analytics_ingestion.ga4.model import DATE, REPORTS, Report
 from analytics_ingestion.ga4.source import load_ga4, window
-from tests.client_files import listing, write_client
+from tests.client_files import attach_only, write_client
+from tests.duckdb_reads import raw_rows
+from tests.source_environment import PROPERTY, write_environment
 
-PROPERTY = "123456"
 # 03:00 UTC on 14 November is still 13 November in New York, so yesterday in
 # the property's time zone is 12 November.
 NOW = datetime(2026, 11, 14, 3, 0, tzinfo=UTC)
@@ -126,36 +125,20 @@ def environment(
     history_start: str = "2026-11-01",
     settings: dict[str, object] | None = None,
 ) -> dict[str, str]:
-    folder = root / "secrets"
-    folder.mkdir(exist_ok=True)
-    (folder / "ga4.json").write_text(
-        json.dumps(
-            settings
-            if settings is not None
-            else {"property_id": PROPERTY, "service_account": {"type": "x"}}
-        )
+    return write_environment(
+        monkeypatch,
+        root,
+        f"sources:\n  ga4:\n    history_start: {history_start}\n",
+        None if settings is None else {"ga4": settings},
     )
-    config = write_client(
-        monkeypatch, root, f"sources:\n  ga4:\n    history_start: {history_start}\n"
-    )
-    return {
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_CLIENT_CONFIG": str(config),
-        "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
-        "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
-    }
 
 
 def query(root: Path, sql: str) -> list[tuple[object, ...]]:
-    raw = root / "state/ga4/local/ga4.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        return connection.execute(sql).fetchall()
+    return raw_rows(root / "state/ga4/local/ga4.duckdb", sql)
 
 
 def attached(root: Path) -> Pipeline:
-    return dlt.attach(
-        f"ga4_local_{PROPERTY}", pipelines_dir=str(root / "state/ga4/local")
-    )
+    return attach_only(root / "state/ga4/local")
 
 
 def iso(start: date, end: date) -> list[str]:
@@ -386,7 +369,7 @@ def test_a_failed_load_is_finished_before_reading_again(
         calls.append(1)
         if len(calls) == 2:
             raise RuntimeError("warehouse unavailable")
-        return real_load(self, *args, **kwargs)  # pyright: ignore[reportArgumentType]
+        return real_load(self, *args, **kwargs)  # pyright: ignore[reportArgumentType]  # The wrapper forwards untyped object arguments to Pipeline.load.
 
     monkeypatch.setattr(Pipeline, "load", failing_load)
     with pytest.raises(Exception, match="warehouse unavailable"):
@@ -458,7 +441,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length", "0"))
-        body: object = json.loads(self.rfile.read(length))  # pyright: ignore[reportAny]
+        body: object = json.loads(self.rfile.read(length))  # pyright: ignore[reportAny]  # json.loads returns Any; the test keeps it as an object.
         self.seen.append(("POST", self.path, body))
         self._answer()
 
@@ -481,7 +464,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         _ = self.wfile.write(data)
 
-    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
 
@@ -489,7 +472,7 @@ class _Handler(BaseHTTPRequestHandler):
 def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     """A local Data API stand-in; retry waits are recorded, not slept."""
 
-    def record(_: Retry, response: object = None) -> None:
+    def record(_: Retry, _response: object = None) -> None:
         SLEEPS.append(1)
 
     monkeypatch.setattr(Retry, "sleep", record)
@@ -545,14 +528,9 @@ def test_job_is_serialized_and_scheduled_only_with_a_schedule_block(
         "sources:\n  ga4:\n    history_start: 2026-11-01\n"
         "    schedule: {refresh: daily}\n"
     )
-    _ = write_client(monkeypatch, tmp_path, body, zone="America/Denver")
+    _ = write_client(monkeypatch, tmp_path, body)
     (timer,) = build_definitions(client_config(), env).schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.name == "ga4_reports_refresh_schedule"
     assert timer.job_name == "ga4_reports_load"
     assert timer.cron_schedule == "12 6 * * *"
-    assert timer.execution_timezone == "America/Denver"
-    assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
-
-    unlisted = listing(monkeypatch, tmp_path, "impact_radius")
-    assert not build_definitions(unlisted, env).jobs

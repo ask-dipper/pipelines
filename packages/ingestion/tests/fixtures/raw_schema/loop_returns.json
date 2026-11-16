@@ -1,0 +1,98 @@
+{
+  "return_snapshots": {
+    "completed_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "removed_count": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "row_count": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "snapshot_end": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "snapshot_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "window_count": {
+      "data_type": "bigint",
+      "nullable": false
+    }
+  },
+  "returns": {
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "currency": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "exchange_total": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "gift_card": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "handling_fee": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "refund": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "return_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "return_state": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "return_total": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shopify_order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "upsell": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  }
+}

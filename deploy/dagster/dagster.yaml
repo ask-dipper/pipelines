@@ -24,8 +24,8 @@ run_coordinator:
   module: dagster._core.run_coordinator
   class: QueuedRunCoordinator
   config:
-    max_concurrent_runs:
-      env: DAGSTER_MAX_CONCURRENT_RUNS
+    # Every target shares DuckDB files or runs on one small host (ADR 0004).
+    max_concurrent_runs: 1
     tag_concurrency_limits:
       - key: analytics/exclusive-resource
         value:
@@ -41,7 +41,6 @@ run_launcher:
     env_vars:
       - DAGSTER_POSTGRES_PASSWORD
       - ANALYTICS_ENVIRONMENT
-      - DAGSTER_MAX_CONCURRENT_RUNS
     container_kwargs:
       user: "10001:10001"
       mem_limit: "2g"

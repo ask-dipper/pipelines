@@ -12,13 +12,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
+from analytics_ingestion.kit.schema import DECIMAL_SCALE
 from analytics_ingestion.shopify.customer_model import (
     ApprovedMetafields,
     metafield_is_collected,
 )
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
-    DECIMAL_SCALE,
     JsonObject,
     as_list,
     as_object,
@@ -33,6 +33,7 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
     selected_value,
 )
+from analytics_ingestion.shopify.parse import metafield_row, tag_rows
 from analytics_ingestion.shopify.pipeline import Row
 
 # Shopify documents MailingAddress IDs with an optional model_name parameter.
@@ -126,20 +127,6 @@ def parse_address(
     }
 
 
-def parse_metafield(shop_id: str, customer_id: str, node: JsonObject) -> Row:
-    return {
-        "shop_id": shop_id,
-        "customer_id": customer_id,
-        "metafield_id": gid(node.get("id"), "Metafield", "metafield.id"),
-        "namespace": required_str(node, "namespace"),
-        "key": required_str(node, "key"),
-        "type": required_str(node, "type"),
-        "value": optional_str(node, "value"),
-        "created_at": optional_instant(node, "createdAt"),
-        "updated_at": optional_instant(node, "updatedAt"),
-    }
-
-
 def parse_contact(
     shop_id: str,
     customer_id: str,
@@ -174,7 +161,7 @@ def parse_contact(
     ]
 
 
-def parse_customer(
+def parse_customer(  # noqa: C901, PLR0915  # existing complexity; split when next changed
     shop_id: str,
     node: JsonObject,
     groups: frozenset[str],
@@ -190,6 +177,7 @@ def parse_customer(
     """
     customer_id = gid(node.get("id"), "Customer", "customer.id")
     updated_at = required_instant(node, "updatedAt")
+    keys: Row = {"shop_id": shop_id, "customer_id": customer_id}
     default_address = _default_address_id(node)
     exemptions = [
         {
@@ -306,18 +294,7 @@ def parse_customer(
         if settings is not None:
             row["tax_id"] = optional_str(settings, "taxId")
     if "tags" in groups:
-        tags = as_list(node.get("tags"), "tags")
-        if not all(isinstance(tag, str) for tag in tags):
-            raise ContractError("Expected string tags")
-        row["tags"] = [
-            {
-                "shop_id": shop_id,
-                "customer_id": customer_id,
-                "position": index,
-                "tag": str(tag),
-            }
-            for index, tag in enumerate(tags)
-        ]
+        row["tags"] = tag_rows(keys, node)
     if "addresses" in groups:
         parsed = [
             parse_address(shop_id, customer_id, a, default_address) for a in addresses
@@ -329,7 +306,7 @@ def parse_customer(
         row["addresses"] = parsed
     if "metafields" in groups:
         row["metafields"] = [
-            parse_metafield(shop_id, customer_id, m)
+            metafield_row(keys, m)
             for m in metafields
             if metafield_is_collected(
                 required_str(m, "namespace"),

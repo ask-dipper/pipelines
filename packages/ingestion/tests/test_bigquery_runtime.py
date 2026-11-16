@@ -3,12 +3,12 @@
 import json
 from pathlib import Path
 
-import duckdb
 import pytest
 import sqlalchemy as sa
 
 from analytics_ingestion.bigquery import runtime
 from analytics_ingestion.bigquery.runtime import load_connection, settings_from_env
+from tests.duckdb_reads import raw_rows
 
 ACCOUNT: dict[str, object] = {"type": "service_account"}
 CLIENT = """\
@@ -134,10 +134,9 @@ def test_local_loads_every_table_into_the_raw_file_local_dbt_attaches(
     assert schemas == ["source-project.merchant_fixture"] * 2
     assert disposed == [True]
     raw = tmp_path / "state" / "goodday" / "local" / "goodday.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        counts = connection.execute(
-            "select (select count(*) from raw_goodday.inventory_by_item), "
-            "(select row_count from raw_goodday.inventory_by_item_captures), "
-            "(select count(*) from raw_goodday.items)"
-        ).fetchone()
-    assert counts == (2, 2, 2)
+    assert raw_rows(
+        raw,
+        "select (select count(*) from raw_goodday.inventory_by_item), "
+        "(select row_count from raw_goodday.inventory_by_item_captures), "
+        "(select count(*) from raw_goodday.items)",
+    ) == [(2, 2, 2)]

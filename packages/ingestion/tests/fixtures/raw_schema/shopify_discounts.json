@@ -1,0 +1,604 @@
+{
+  "discount_batch_evidence": {
+    "api_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "batch_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "completed_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "completeness": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "entity": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "extraction_revision": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "is_full_sweep": {
+      "data_type": "bool",
+      "nullable": false
+    },
+    "kind": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "load_ids": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "observed_finished_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "observed_started_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "pages": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "query_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "records_observed": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "rejects": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "versions_loaded": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "window_end": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "window_start": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
+  },
+  "discount_codes": {
+    "_api_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_batch_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_extraction_kind": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_extraction_revision": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "_observed_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "_query_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "code": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "code_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "created_by_app_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "discount_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
+  },
+  "discount_observations": {
+    "_batch_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_extraction_kind": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_observed_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "content_hash": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "discount_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
+  },
+  "discounts": {
+    "_api_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_batch_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_extraction_kind": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_extraction_revision": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "_observed_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "_query_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "app_discount_description": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "app_discount_title": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "app_function_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "app_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "app_key": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "app_title": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "applies_on_one_time_purchase": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "applies_on_subscription": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "applies_once_per_customer": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "buyer_selection": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "buys_amount": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "buys_is_one_time_purchase": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "buys_is_subscription": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "buys_items_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "buys_quantity": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "buys_value_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "combines_with_order_discounts": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "combines_with_product_discounts": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "combines_with_shipping_discounts": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "content_hash": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "destination_all_countries": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "destination_includes_rest_of_world": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "destination_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "discount_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "discount_type": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "ends_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "gets_amount": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "gets_applies_on_each_item": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "gets_currency_code": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "gets_effect_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "gets_items_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "gets_percentage": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "gets_quantity": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "gets_value_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "max_shipping_price_amount": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "max_shipping_price_currency_code": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "method": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "minimum_quantity": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "minimum_subtotal_amount": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "minimum_subtotal_currency_code": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "minimum_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "recurring_cycle_limit": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "starts_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "title": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "usage_limit": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "uses_per_order_limit": {
+      "data_type": "bigint",
+      "nullable": true
+    }
+  },
+  "discounts__buyers": {
+    "buyer_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "discount_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "discount_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "discounts__classes": {
+    "discount_class": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "discount_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "discount_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "discounts__countries": {
+    "country_code": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "discount_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "discount_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "discounts__items": {
+    "discount_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "discount_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "item_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "side": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "discounts__metafields": {
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "discount_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "discount_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "key": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "metafield_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "namespace": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "type": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "value": {
+      "data_type": "text",
+      "nullable": true
+    }
+  },
+  "discounts__tags": {
+    "discount_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "discount_updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "tag": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "shopify_discount_code_rejects": {
+    "code_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "error": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "rejected_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "run_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
+  },
+  "shopify_discount_rejects": {
+    "discount_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "error": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "rejected_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "run_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
+  }
+}

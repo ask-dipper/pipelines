@@ -18,7 +18,7 @@ argument through, with generated variables:
 
 The dbt project and profile read them with no default, so plain dbt fails. A
 caller that sets any is refused: the file is the only source of these settings.
-The exit code is dbt's, so dagster-dbt can use this as its ``dbt_executable``.
+The exit code is dbt's.
 
 ``python -m analytics_transformations.client_dbt COMMAND...`` runs another
 command that renders the dbt project, such as ``sqlfluff``, the same way.

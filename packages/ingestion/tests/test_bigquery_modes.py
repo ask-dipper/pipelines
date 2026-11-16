@@ -4,7 +4,6 @@ is the destination."""
 from pathlib import Path
 
 import dlt
-import duckdb
 import pytest
 import sqlalchemy as sa
 from analytics_client_config import BigQueryTable
@@ -12,6 +11,7 @@ from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.bigquery.runtime import TableReport, load_table
 from analytics_ingestion.kit.writes import open_writes
+from tests.duckdb_reads import raw_rows
 
 SNAPSHOT = BigQueryTable("snapshot")
 SCD2 = BigQueryTable("scd2")
@@ -48,8 +48,7 @@ def load(root: Path, source: Source, spec: BigQueryTable) -> TableReport:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    with duckdb.connect(str(root / "raw.duckdb"), read_only=True) as conn:
-        return conn.execute(sql).fetchall()
+    return raw_rows(root / "raw.duckdb", sql)
 
 
 def test_snapshot_keeps_every_capture_with_evidence(tmp_path: Path) -> None:

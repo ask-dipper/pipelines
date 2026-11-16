@@ -5,6 +5,7 @@ Each complete read replaces its shop/day, including an empty result. Counts
 include bots; source bot classification is nullable for historical unknowns.
 """
 
+from analytics_ingestion.shopify.columns import SHOP_ID, Tables
 from analytics_ingestion.shopify.pipeline import Column
 
 DATASET_DESCRIPTION = (
@@ -28,9 +29,6 @@ TABLE_DESCRIPTIONS = {
         "closed days can still be revised by Shopify."
     ),
 }
-SHOP = Column(
-    "shop_id", "text", False, description="Shopify global ID of the source shop."
-)
 DAY = Column(
     "day", "date", False, description="Calendar date in the shop's Shopify time zone."
 )
@@ -91,7 +89,7 @@ CHECKOUTS = Column(
     description="Number of sessions completing checkout, not the number of orders.",
 )
 SESSION_COLUMNS = [
-    SHOP,
+    SHOP_ID,
     DAY,
     Column(
         "hour",
@@ -137,7 +135,7 @@ SESSION_COLUMNS = [
     *METADATA,
 ]
 LANDING_COLUMNS = [
-    SHOP,
+    SHOP_ID,
     DAY,
     Column(
         "landing_page_type",
@@ -175,7 +173,7 @@ LANDING_COLUMNS = [
     *METADATA,
 ]
 EVIDENCE_COLUMNS = [
-    SHOP,
+    SHOP_ID,
     DAY,
     Column(
         "run_id",
@@ -241,3 +239,11 @@ EVIDENCE_COLUMNS = [
         description="Version of the query and parsing contract used for this read.",
     ),
 ]
+
+# Both report datasets: each report writes its rows and its day evidence.
+TABLES: Tables = {
+    "sessions": SESSION_COLUMNS,
+    "landing_pages": LANDING_COLUMNS,
+    "sessions_report_days": EVIDENCE_COLUMNS,
+    "landing_pages_report_days": EVIDENCE_COLUMNS,
+}

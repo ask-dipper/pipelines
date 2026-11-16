@@ -1,26 +1,11 @@
+# Local (ADR 0029): manual live loads into per-source raw DuckDB files, which
+# local dbt reads. host.yaml adds the ports and the developer's credentials.
 services:
-  webserver:
-    ports: ["127.0.0.1:${DAGSTER_PORT:-3000}:3000"]
-
-  docs:
-    ports: ["127.0.0.1:${DOCS_PORT:-8080}:8080"]
-
-  # ADR 0029: manual live loads into per-source raw DuckDB files. Credentials
-  # are the developer's own, kept outside the checkout and mounted read-only.
   ingestion:
     environment:
-      # Read only when client.yaml turns on Slack alerts (alerts.slack).
-      SLACK_WEBHOOK_PATH: /run/secrets/slack_webhook
       # dlt loads DuckDB insert statements in parallel by default; one at a
       # time keeps a large live window inside the run's memory limit.
       LOAD__WORKERS: "1"
-    volumes:
-      # Unset mounts an empty file; Slack alerts then stop definitions loading.
-      - ${SLACK_WEBHOOK_HOST_PATH:-/dev/null}:/run/secrets/slack_webhook:ro
-      # Each source that client.yaml lists reads its settings file from this
-      # folder, such as shopify.json. Unset mounts an empty folder; those
-      # sources then fail before they read anything.
-      - ${SOURCE_SETTINGS_HOST_DIR:-./no-source-settings}:/run/secrets/sources:ro
 
   transformations:
     environment:
@@ -32,42 +17,3 @@ services:
         source: ingestion-state
         target: /var/lib/analytics/ingestion
         read_only: true
-
-  client-config-check:
-    profiles: [checks]
-    image: analytics-client-config-check:local
-    build:
-      context: ../..
-      dockerfile: deploy/compose/Dockerfile.python
-      target: checks
-      args: {PROJECT_DIR: packages/client-config}
-    environment: {FORBIDDEN_IMPORT: analytics_ingestion}
-    network_mode: none
-    mem_limit: 1g
-
-  ingestion-check:
-    profiles: [checks]
-    image: analytics-ingestion-check:local
-    build:
-      context: ../..
-      dockerfile: deploy/compose/Dockerfile.python
-      target: checks
-      args: {PROJECT_DIR: packages/ingestion}
-    environment:
-      FORBIDDEN_IMPORT: analytics_transformations
-      # Tiny offline fixtures do not benefit from parallel DuckDB queries.
-      DESTINATION__DUCKDB__CREDENTIALS__GLOBAL_CONFIG: '{"threads": 1}'
-    network_mode: none
-    mem_limit: 2g
-
-  transformations-check:
-    profiles: [checks]
-    image: analytics-transformations-check:local
-    build:
-      context: ../..
-      dockerfile: deploy/compose/Dockerfile.python
-      target: checks
-      args: {PROJECT_DIR: packages/transformations}
-    environment: {FORBIDDEN_IMPORT: analytics_ingestion}
-    network_mode: none
-    mem_limit: 2g

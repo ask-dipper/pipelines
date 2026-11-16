@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -12,6 +13,7 @@ from analytics_ingestion.kit.runtime import Target
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
+    as_list,
     as_object,
     load_object,
     objects,
@@ -32,6 +34,8 @@ from analytics_ingestion.shopify.settings import (
 
 SHOP = "gid://shopify/Shop/1"
 DOMAIN = "fixture.myshopify.com"
+# Search field to the order field it filters.
+KEYS = {"updated_at": "updatedAt", "created_at": "createdAt"}
 CONNECTIONS = (
     "refundLineItems",
     "orderAdjustments",
@@ -169,6 +173,9 @@ class FakeShop:
     version_overrides: dict[str, str] = field(default_factory=dict)
     # Replaces pageInfo on order pages.
     page_info: JsonObject | None = None
+    # Like Shopify near 25,000 nodes, a search serves at most this many orders
+    # and then reports its last page, without an error.
+    cap: int | None = None
     calls: list[str] = field(default_factory=list)
 
     def add(self, data: JsonObject, lines: list[JsonObject] | None = None) -> None:
@@ -183,12 +190,7 @@ class FakeShop:
         self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
     ) -> HttpResponse:
         del url, headers, timeout
-        request = load_object(body, "request")
-        query = str(request["query"])
-        variables = as_object(request.get("variables", {}), "variables")
-        data = self._route(query, variables)
-        payload = json.dumps({"data": data}).encode()
-        return HttpResponse(200, self.served_version, None, payload)
+        return graphql_post(body, self._route, self.served_version)
 
     # -- routing -------------------------------------------------------------------
     def _route(self, query: str, variables: JsonObject) -> JsonObject:
@@ -198,12 +200,7 @@ class FakeShop:
             value = matching if self.count is None else self.count
             return {"ordersCount": {"count": value, "precision": "EXACT"}}
         if "shop {" in query:
-            return {
-                "shop": {"id": SHOP, "myshopifyDomain": DOMAIN},
-                "currentAppInstallation": {
-                    "accessScopes": [{"handle": scope} for scope in self.scopes]
-                },
-            }
+            return scopes_reply(self.scopes)
         if "... on Refund { id" in query:
             self.calls.append("refund_children")
             nodes: list[object] = [
@@ -298,7 +295,7 @@ class FakeShop:
                 for identity, data in self._matching(str(variables["search"]))
             ),
             key=lambda item: (item[0], item[1]),
-        )
+        )[: self.cap]
         remaining = [item for item in matching if (item[0], item[1]) > start]
         page = remaining[:PAGE_SIZE]
         nodes: list[JsonObject] = [
@@ -332,13 +329,19 @@ class FakeShop:
                 f"gid://shopify/Order/{term[3:]}" for term in search.split(" OR ")
             }
             return [(i, data) for i, data in self.orders.items() if i in wanted]
-        field_name = search.split(":", 1)[0]
-        key = "updatedAt" if field_name == "updated_at" else "createdAt"
-        start, end = search.split('"')[1], search.split('"')[3]
+        terms = [
+            (str(found.group(1)), str(found.group(2)), str(found.group(3)))
+            for found in re.finditer(r'(updated_at|created_at):(>=|<)"([^"]+)"', search)
+        ]
         return [
             (identity, data)
             for identity, data in self.orders.items()
-            if start <= str(data[key]) < end
+            if all(
+                (str(data[KEYS[name]]) >= value)
+                if operator == ">="
+                else (str(data[KEYS[name]]) < value)
+                for name, operator, value in terms
+            )
         ]
 
     def _refund_node(self, identity: str) -> JsonObject:
@@ -421,16 +424,71 @@ class FakeShop:
 def _ids(variables: JsonObject) -> list[object]:
     value = variables.get("ids")
     assert isinstance(value, list)
-    return list(value)  # pyright: ignore[reportUnknownArgumentType]
+    return list(value)  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
+
+
+def local_settings(name: str, root: Path) -> Settings:
+    """Local settings that load ``root / f"{name}.duckdb"`` into ``{name}_raw``."""
+    return Settings(
+        credentials=ShopifyCredentials(DOMAIN, "fixture-token-not-a-secret"),
+        dataset=f"{name}_raw",
+        target=Target(name, "local", root, None),
+    )
 
 
 def settings(root: Path) -> Settings:
     """Local settings that load ``root / "shopify_orders.duckdb"``."""
-    return Settings(
-        credentials=ShopifyCredentials(DOMAIN, "fixture-token-not-a-secret"),
-        dataset="shopify_orders_raw",
-        target=Target("shopify_orders", "local", root, None),
-    )
+    return local_settings("shopify_orders", root)
+
+
+def graphql_post(
+    body: bytes,
+    route: Callable[[str, JsonObject], JsonObject],
+    version: str = API_VERSION,
+    *,
+    enveloped: bool = False,
+) -> HttpResponse:
+    """Answer one Admin GraphQL request from ``route(query, variables)``.
+
+    ``route`` returns the ``data`` object, or the whole payload (``data`` or
+    ``errors``) when ``enveloped``.
+    """
+    request = load_object(body, "request")
+    variables = as_object(request.get("variables", {}), "variables")
+    result = route(str(request["query"]), variables)
+    payload = result if enveloped else {"data": result}
+    return HttpResponse(200, version, None, json.dumps(payload).encode())
+
+
+def scopes_reply(scopes: list[str]) -> JsonObject:
+    """The shop and granted scopes a connection's first request reads."""
+    return {
+        "shop": {"id": SHOP, "myshopifyDomain": DOMAIN},
+        "currentAppInstallation": {"accessScopes": [{"handle": s} for s in scopes]},
+    }
+
+
+def nodes_page(nodes: list[JsonObject], start: int, size: int) -> JsonObject:
+    """One page of ``nodes`` whose cursor is the offset of the next page."""
+    more = start + size < len(nodes)
+    return {
+        "nodes": nodes[start : start + size],
+        "pageInfo": {
+            "hasNextPage": more,
+            "endCursor": str(start + size) if more else None,
+        },
+    }
+
+
+def objs(value: object) -> list[JsonObject]:
+    return [as_object(item, "item") for item in as_list(value, "items")]
+
+
+def matches_window(updated: str, search: str) -> bool:
+    """Whether ``updated`` lies in the ``updated_at`` bounds of a search query."""
+    lower = re.search(r'updated_at:>="([^"]+)"', search)
+    upper = re.search(r'updated_at:<"([^"]+)"', search)
+    return (not lower or updated >= lower[1]) and (not upper or updated < upper[1])
 
 
 def at(text: str) -> datetime:

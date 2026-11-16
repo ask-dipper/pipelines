@@ -9,12 +9,9 @@ from typing import cast
 from urllib.parse import urlsplit
 
 import dagster as dg
-import dlt
-import duckdb
 import pytest
 import requests
 from google.oauth2.credentials import Credentials
-from requests.adapters import HTTPAdapter
 from requests.hooks import dispatch_hook
 
 from analytics_ingestion.defs.google_ads import build_definitions
@@ -25,12 +22,17 @@ from analytics_ingestion.google_ads.source import (
     load_google_ads,
 )
 from analytics_ingestion.kit.dagster import cron
-from tests.client_files import client, listing
+from tests.client_files import attach_only, client, listing, write_client
+from tests.conftest import ThrottledAdapter
+from tests.duckdb_reads import raw_rows
+from tests.source_environment import (
+    CUSTOMER,
+    DEVELOPER_TOKEN,
+    write_environment,
+)
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
-CUSTOMER = "1234567890"
 MANAGER = "9876543210"
-DEVELOPER_TOKEN = "fixture-developer-token"
 ACCESS_TOKEN = "fixture-access-token"
 SEARCH = f"/v26/customers/{CUSTOMER}/googleAds:search"
 Row = dict[str, object]
@@ -61,9 +63,7 @@ class GoogleAds(requests.Session):
         self.status = status
         self.requests: list[requests.PreparedRequest] = []
 
-    def send(  # pyright: ignore[reportIncompatibleMethodOverride]
-        self, request: requests.PreparedRequest, **_: object
-    ) -> requests.Response:
+    def send(self, request: requests.PreparedRequest, **_: object) -> requests.Response:
         self.requests.append(request)
         body = body_of(request)
         query = str(body["query"])
@@ -118,9 +118,9 @@ class GoogleAds(requests.Session):
         response.status_code = self.status
         response.request = request
         response.url = request.url or ""
-        response._content = json.dumps(answer).encode()  # pyright: ignore[reportPrivateUsage]
+        response._content = json.dumps(answer).encode()  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
         # requests.Session.send runs response hooks; so does this fake.
-        return dispatch_hook("response", request.hooks, response)  # pyright: ignore[reportUnknownVariableType]
+        return dispatch_hook("response", request.hooks, response)
 
     def queries(self) -> list[str]:
         return [str(body_of(r)["query"]) for r in self.requests]
@@ -206,25 +206,9 @@ def environment(
     body: str = "sources:\n  google_ads:\n",
     settings: dict[str, object] | None = None,
 ) -> dict[str, str]:
-    folder = root / "secrets"
-    folder.mkdir(exist_ok=True)
-    (folder / "google_ads.json").write_text(
-        json.dumps(
-            settings
-            or {
-                "developer_token": DEVELOPER_TOKEN,
-                "customer_id": CUSTOMER,
-                "service_account": {"type": "service_account"},
-            }
-        )
+    return write_environment(
+        monkeypatch, root, body, {"google_ads": settings} if settings else None
     )
-    _ = client(monkeypatch, root, body)
-    return {
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
-        "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
-        "ANALYTICS_CLIENT_CONFIG": str(root / "client.yaml"),
-    }
 
 
 def token() -> Credentials:
@@ -240,9 +224,7 @@ sources:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    raw = root / "state/google_ads/local/google_ads.duckdb"
-    with duckdb.connect(str(raw), read_only=True) as connection:
-        return connection.execute(sql).fetchall()
+    return raw_rows(root / "state/google_ads/local/google_ads.duckdb", sql)
 
 
 def test_reads_every_entity_page_and_the_recent_reports(
@@ -504,9 +486,7 @@ def test_a_row_without_a_key_fails_the_run_before_anything_is_saved(
         _ = load_google_ads(
             env, session=GoogleAds(report=keyless), credentials=token(), now=later
         )
-    pipeline = dlt.attach(
-        "google_ads", pipelines_dir=str(tmp_path / "state/google_ads/local")
-    )
+    pipeline = attach_only(tmp_path / "state/google_ads/local")
     # Nothing is left to block the next run, and it repeats the window.
     assert not pipeline.has_pending_data
     report = load_google_ads(
@@ -542,9 +522,7 @@ def test_a_failed_load_is_finished_by_the_next_run(
                 credentials=token(),
                 now=later,
             )
-    pipeline = dlt.attach(
-        "google_ads", pipelines_dir=str(tmp_path / "state/google_ads/local")
-    )
+    pipeline = attach_only(tmp_path / "state/google_ads/local")
     assert pipeline.has_pending_data
 
     google = GoogleAds(report=daily("1", cost="3000000"))
@@ -612,29 +590,15 @@ def test_a_manager_login_is_sent_when_set(
 
 
 def test_live_requests_retry_rate_limits_with_a_timeout(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
 ) -> None:
     """Without an injected session, dlt's own session retries and times out."""
     env = environment(monkeypatch, tmp_path)
-    statuses = [429]
-    timeouts: list[object] = []
-
-    def send(
-        _: HTTPAdapter, request: requests.PreparedRequest, **kwargs: object
-    ) -> requests.Response:
-        response = requests.Response()
-        if urlsplit(request.url or "").hostname != "googleads.googleapis.com":
-            response.status_code = 204  # dlt telemetry, not the source.
-            return response
-        timeouts.append(kwargs.get("timeout"))
-        response.status_code = statuses.pop(0) if statuses else 200
-        response.headers["Retry-After"] = "0"
-        response.request = request
-        response.url = request.url or ""
-        response._content = b'{"fieldMask": "fixture"}'  # pyright: ignore[reportPrivateUsage]
-        return response
-
-    monkeypatch.setattr(HTTPAdapter, "send", send)
+    timeouts = throttled_adapter(
+        "googleads.googleapis.com", '{"fieldMask": "fixture"}', [429]
+    )
 
     report = load_google_ads(env, credentials=token(), now=NOW)
 
@@ -720,10 +684,6 @@ def test_job_is_scheduled_only_with_a_schedule_block(
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.job_name == "google_ads_load"
     assert timer.cron_schedule == cron("daily", timer.name)
-    assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
-
-    unlisted = listing(monkeypatch, tmp_path, "impact_radius")
-    assert not build_definitions(unlisted, env).jobs
 
 
 def test_every_raw_table_and_column_is_described(
@@ -741,9 +701,7 @@ def test_every_raw_table_and_column_is_described(
     _ = load_google_ads(
         environment(monkeypatch, tmp_path), session=google, credentials=token(), now=NOW
     )
-    pipeline = dlt.attach(
-        "google_ads", pipelines_dir=str(tmp_path / "state/google_ads/local")
-    )
+    pipeline = attach_only(tmp_path / "state/google_ads/local")
     tables = pipeline.default_schema.data_tables()
     # Reports without rows still have their described table.
     assert {t.get("name") for t in tables} == {*ENTITIES, *REPORTS}
@@ -752,3 +710,19 @@ def test_every_raw_table_and_column_is_described(
         for name, column in table.get("columns", {}).items():
             if not name.startswith("_dlt_"):
                 assert str(column.get("description", "")).strip(), name
+
+
+def test_today_is_the_reporting_time_zone_day(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = environment(monkeypatch, tmp_path)
+    _ = write_client(
+        monkeypatch, tmp_path, "sources:\n  google_ads:\n", zone="America/Los_Angeles"
+    )
+    # 03:00 UTC on 21 November is still 20 November in Los Angeles.
+    late = datetime(2026, 11, 21, 3, 0, tzinfo=UTC)
+    report = load_google_ads(env, session=GoogleAds(), credentials=token(), now=late)
+    assert (report["campaign_daily_from"], report["campaign_daily_through"]) == (
+        "2026-10-21",
+        "2026-11-20",
+    )

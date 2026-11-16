@@ -112,7 +112,7 @@ query fingerprint **`61387e9ee64092d9`**. Exact documents live in
 [`queries.py`](../../packages/ingestion/src/analytics_ingestion/shopify/queries.py);
 [`model.py`](../../packages/ingestion/src/analytics_ingestion/shopify/model.py)
 declares every column, type and storage nullability. The committed
-[schema snapshot](../../packages/ingestion/tests/fixtures/shopify_raw_schema.json)
+[schema snapshot](../../packages/ingestion/tests/fixtures/raw_schema/shopify_orders.json)
 guards additive compatibility. New columns on existing tables are nullable for
 revision-1 history; a revision-2 observation must actually contain every selected
 field, including explicit nulls and empty lists. GraphQL access errors and partial

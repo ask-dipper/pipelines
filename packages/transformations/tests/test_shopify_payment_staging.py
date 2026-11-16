@@ -144,7 +144,7 @@ def test_staging_preserves_payment_evidence(built: Path) -> None:
             where transaction_id = 'tx-1'
         """).fetchone() == (
             "auth-1",
-            datetime(2026, 7, 1, 7, 30),
+            datetime(2026, 7, 1, 7, 30),  # noqa: DTZ001  # DuckDB returns naive TIMESTAMP values
             None,
             "manual",
             Decimal("0.123456789"),
@@ -161,7 +161,7 @@ def test_staging_preserves_payment_evidence(built: Path) -> None:
             "refund-1",
             None,
             None,
-            datetime(2026, 7, 1, 7, 30),
+            datetime(2026, 7, 1, 7, 30),  # noqa: DTZ001  # DuckDB returns naive TIMESTAMP values
             None,
             Decimal("0.123456789"),
             None,

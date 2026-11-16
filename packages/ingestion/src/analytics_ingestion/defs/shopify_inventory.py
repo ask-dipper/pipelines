@@ -7,125 +7,66 @@ into the inventory dataset. Nothing registers unless client.yaml lists
 """
 
 import os
-from datetime import UTC, datetime
+from typing import Literal
 
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.kit.dagster import ScheduleSpec, bound
-from analytics_ingestion.kit.dagster import build_schedules as source_schedules
-from analytics_ingestion.shopify.dagster import reject_check
-from analytics_ingestion.shopify.errors import ConfigurationError
-from analytics_ingestion.shopify.inventory_settings import inventory_settings_from_env
+from analytics_ingestion.shopify.dagster import (
+    Check,
+    LoadSpec,
+    ScheduledRuns,
+    build_load_definitions,
+    rejects,
+)
 from analytics_ingestion.shopify.inventory_source import (
     ENTITIES,
     InventoryRun,
     RunReport,
     load_inventory,
 )
+from analytics_ingestion.shopify.settings import settings_from_env
 
-JOB_NAME = "shopify_inventory_dlt_load"
-OP_NAME = "raw__shopify__shopify_inventory_raw"
-ASSET_KEY = dg.AssetKey(["raw", "shopify", "shopify_inventory_raw"])
-EXCLUSIVE = {
-    "analytics/exclusive-resource": "shopify-inventory",
-    "dagster/retry_on_asset_or_op_failure": "false",
-}
-SCHEDULES = ScheduleSpec(
-    source="shopify_inventory",
-    job=JOB_NAME,
-    op=OP_NAME,
-    reconcile_job=None,
-    refresh_kind="sweep",
-    nightly_kind="sweep",
-    nightly=False,
-    nightly_window=None,
-    reconcile=None,
-)
-# One reject check per entity, by its connection name.
-REJECT_CHECKS = {
-    entity.listing.connection: f"open_{entity.record}_rejects" for entity in ENTITIES
-}
+SOURCE = "shopify_inventory"
 
 
-class ShopifyInventoryDltConfig(dg.Config):
-    start: str
-    end: str
-    kind: str = "sweep"
-
-
-class ShopifyInventoryDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]
+class ShopifyInventoryDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]  # Dagster's ConfigurableResource is generic with no type argument to give.
     """Loads one run with settings from the runtime environment."""
 
     def load(self, run: InventoryRun) -> RunReport:
-        return load_inventory(inventory_settings_from_env(os.environ), run)
+        return load_inventory(settings_from_env(os.environ, SOURCE), run)
 
 
-@dg.asset(
-    name="shopify_inventory_raw",
-    key_prefix=["raw", "shopify"],
-    group_name="shopify",
-    kinds={"dlt", "shopify"},
+def _entity_rejects(connection: str) -> Check[RunReport]:
+    return rejects(lambda report: report.entities[connection])
+
+
+SPEC: LoadSpec[Literal["sweep"], InventoryRun, RunReport] = LoadSpec(
+    source=SOURCE,
     description=(
         "Raw Shopify locations, inventory items, stock levels, transfers and "
         "shipments from the dlt source, with a version for each change of content."
     ),
-    check_specs=[
-        dg.AssetCheckSpec(name, asset=ASSET_KEY) for name in REJECT_CHECKS.values()
-    ],
+    job_description="Sweep Shopify inventory with the inventory source (manual).",
+    resource=ShopifyInventoryDltResource,
+    # Every run sweeps. Scheduled runs carry a start, as for every source; a
+    # sweep checks it and reads everything.
+    kinds=("sweep",),
+    default_kind="sweep",
+    run=lambda request: InventoryRun(request.run_id, request.end),
+    # One reject check per entity, by its connection name.
+    checks={
+        f"open_{entity.record}_rejects": _entity_rejects(entity.listing.connection)
+        for entity in ENTITIES
+    },
+    options=lambda sources: sources.shopify_inventory,
+    # Each sweep adds a version of every level whose stock changed.
+    runs=ScheduledRuns(refresh_kind="sweep"),
 )
-# MaterializeResult's value type parameter is unknown when no value is returned.
-def shopify_inventory_raw(  # pyright: ignore[reportUnknownParameterType]
-    context: dg.AssetExecutionContext,
-    config: ShopifyInventoryDltConfig,
-    shopify_inventory: ShopifyInventoryDltResource,
-) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]
-    try:
-        if config.kind != "sweep":
-            raise ValueError("kind must be sweep")
-        _ = bound(config.start)
-        report = shopify_inventory.load(
-            InventoryRun(context.run.run_id, bound(config.end))
-        )
-    except (ValueError, ConfigurationError) as error:
-        raise dg.Failure(str(error), allow_retries=False) from None
-    now = datetime.now(UTC)
-    return dg.MaterializeResult(
-        metadata=dict(report.metadata()),
-        check_results=[
-            reject_check(report.entities[connection], now, name)
-            for connection, name in REJECT_CHECKS.items()
-        ],
-    )
-
-
-# define_asset_job exposes an untyped third-party return type.
-JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType, reportAny]
-    name=JOB_NAME,
-    selection=[shopify_inventory_raw],
-    tags=EXCLUSIVE,
-    executor_def=dg.in_process_executor,
-    description="Sweep Shopify inventory with the inventory source (manual).",
-)
-
-
-def build_schedules(config: ClientConfig) -> list[dg.ScheduleDefinition]:
-    """The sweep schedule, or none."""
-    inventory = config.sources.shopify_inventory
-    if inventory is None:
-        return []
-    return source_schedules(SCHEDULES, inventory.schedule, config.reporting_time_zone)
 
 
 def build_definitions(config: ClientConfig) -> dg.Definitions:
-    if not config.enabled("shopify_inventory"):
-        return dg.Definitions()
-    return dg.Definitions(
-        assets=[shopify_inventory_raw],
-        jobs=[JOB],
-        schedules=build_schedules(config),
-        resources={"shopify_inventory": ShopifyInventoryDltResource()},
-    )
+    return build_load_definitions(SPEC, config)
 
 
 @dg.definitions

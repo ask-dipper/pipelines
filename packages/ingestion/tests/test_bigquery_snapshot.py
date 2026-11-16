@@ -6,7 +6,6 @@ from decimal import Decimal
 from pathlib import Path
 
 import dlt
-import duckdb
 import pytest
 from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.pipeline.pipeline import Pipeline
@@ -14,6 +13,7 @@ from dlt.pipeline.pipeline import Pipeline
 from analytics_ingestion.bigquery.snapshot import capture_snapshot
 from analytics_ingestion.kit.capture import CaptureResult
 from analytics_ingestion.kit.writes import Writes, open_writes
+from tests.duckdb_reads import raw_rows
 
 
 class Snapshot:
@@ -84,8 +84,7 @@ def pipeline(root: Path) -> Pipeline:
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    with duckdb.connect(str(root / "raw.duckdb"), read_only=True) as conn:
-        return conn.execute(sql).fetchall()
+    return raw_rows(root / "raw.duckdb", sql)
 
 
 def test_retains_captures_and_empty_capture_is_not_old_inventory(

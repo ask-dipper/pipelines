@@ -69,7 +69,8 @@ class RoutingTests(unittest.TestCase):
             (["examples/sample-client/README.md"], "none"),
             (["packages/ingestion/src/source.py"], "none"),
             (["deploy/dagster/workspace.yaml"], "none"),
-            (["deploy/compose/compose.yaml"], "none"),
+            (["deploy/compose/local.yaml"], "none"),
+            (["deploy/compose/ci.yaml"], "none"),
             (["scripts/run_context.py"], "none"),
             (["ruff.toml"], "none"),
             (["deploy/dagster/dagster.yaml", "docs/adrs/example.md"], "none"),
@@ -95,8 +96,10 @@ class RoutingTests(unittest.TestCase):
             (["packages/transformations/tests/fixtures/rows.csv"], "all"),
             (
                 [
-                    "packages/transformations/src/analytics_transformations/"
-                    "source_fields.json"
+                    (
+                        "packages/transformations/src/analytics_transformations/"
+                        "source_fields.json"
+                    )
                 ],
                 "all",
             ),
@@ -110,8 +113,7 @@ class RoutingTests(unittest.TestCase):
             (["packages/transformations/lineage/uv.lock"], "all"),
             (["packages/transformations/.sqlfluff"], "all"),
             (["deploy/compose/Dockerfile.python"], "all"),
-            (["deploy/compose/local.yaml"], "all"),
-            (["deploy/compose/ci.yaml"], "all"),
+            (["deploy/compose/compose.yaml"], "all"),
             (["scripts/check-python.sh"], "all"),
             (["scripts/platform"], "all"),
             (["scripts/platform.d/check.sh"], "all"),
@@ -147,7 +149,7 @@ class RoutingTests(unittest.TestCase):
         ]:
             self.assertFalse(is_doc(path), path)
 
-    def test_git_routing_and_documentation_failures(self) -> None:
+    def test_git_routing_and_documentation_failures(self) -> None:  # noqa: PLR0915  # existing complexity; split when next changed
         script = Path(__file__).with_name("ci_docs.py").resolve()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

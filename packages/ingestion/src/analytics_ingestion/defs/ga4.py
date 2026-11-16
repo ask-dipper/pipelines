@@ -7,12 +7,16 @@ first. Without one, the job runs only by hand.
 
 import os
 from collections.abc import Mapping
+from datetime import timedelta
 
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.ga4.source import SOURCE, load_ga4
+from analytics_ingestion.ga4.source import REREAD_DAYS, SOURCE, load_ga4
 from analytics_ingestion.kit.dagster import manual_capture
+
+# Run monitoring stops a run that outlives its bounded reads and load.
+MAX_RUNTIME = timedelta(minutes=30)
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
@@ -24,9 +28,9 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         asset="ga4_reports_raw",
         job="ga4_reports_load",
         kinds={"dlt"},
-        description="GA4 daily reports, rereading the last 14 days.",
+        description=f"GA4 daily reports, rereading the last {REREAD_DAYS} days.",
         run=load_ga4,
-        max_runtime_seconds=1800,
+        max_runtime=MAX_RUNTIME,
         schedule=None if options is None else options.schedule,
     )
 

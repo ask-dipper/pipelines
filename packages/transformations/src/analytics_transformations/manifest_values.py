@@ -10,7 +10,7 @@ def mapping(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
         raise ValueError("Expected a JSON object")
     result: dict[str, object] = {}
-    for key, item in value.items():  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType] # JSON boundary; copied into typed values below.
+    for key, item in value.items():  # pyright: ignore[reportUnknownVariableType] # JSON boundary; copied into typed values below.
         if not isinstance(key, str):
             raise ValueError("Expected string object keys")
         result[key] = item

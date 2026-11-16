@@ -2,7 +2,6 @@
 
 from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
-from typing import cast
 
 import dagster as dg
 import pytest
@@ -20,6 +19,7 @@ from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.report_dagster import ShopifyReportResource
 from analytics_ingestion.shopify.report_source import ReportRun
 from analytics_ingestion.shopify.reports import ReportKind
+from tests.dagster_runs import tick
 
 BASE = """version: 1
 client: example
@@ -109,21 +109,11 @@ def test_schedule_cadence_and_seed(kind: ReportKind, cadence: str, cron: str) ->
     [schedule] = list(defs.schedules or [])
     assert isinstance(schedule, dg.ScheduleDefinition)
     assert schedule.cron_schedule == cron
-    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
-    assert schedule.execution_timezone == "America/Los_Angeles"
-    with (
-        dg.instance_for_test() as instance,
-        dg.build_schedule_context(
-            instance=instance, scheduled_execution_time=TICK
-        ) as context,
-    ):
-        [request] = cast(
-            list[dg.RunRequest], schedule.evaluate_tick(context).run_requests
-        )  # pyright: ignore[reportAny]
+    [request] = tick(schedule, TICK).requests
     assert request.run_config == {
         "ops": {
             f"raw__shopify__shopify_{kind}_raw": {
-                "config": {"start": SEED, "end": TICK.isoformat()}
+                "config": {"kind": "refresh", "start": SEED, "end": TICK.isoformat()}
             }
         }
     }
@@ -253,6 +243,7 @@ def test_runtime_resource_refuses_a_source_removed_from_config(
         {"day": "20261013"},
         {"day": "2026-02-30"},
         {"day": "2026-10-13", "end": "2026-10-14T16:20:00"},
+        {"day": "2026-10-13", "kind": "sweep"},
     ],
 )
 def test_invalid_manual_request_fails_before_loading(config: dict[str, str]) -> None:

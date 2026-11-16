@@ -13,9 +13,10 @@ from typing import Protocol, cast
 import requests
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import AuthorizedSession
-from google.oauth2 import service_account
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+
+from analytics_ingestion.kit.google import service_account_credentials
 
 BASE_URL = "https://analyticsdata.googleapis.com/v1beta"
 READONLY_SCOPE = "https://www.googleapis.com/auth/analytics.readonly"
@@ -43,16 +44,6 @@ def retrying[S: requests.Session](session: S) -> S:
     return session
 
 
-def credentials_from_info(info: Mapping[str, object]) -> service_account.Credentials:
-    """A service-account credential scoped only to analytics.readonly."""
-    try:
-        return service_account.Credentials.from_service_account_info(  # pyright: ignore[reportUnknownMemberType]  # SDK factory lacks typed kwargs.
-            info, scopes=[READONLY_SCOPE]
-        )
-    except Exception:
-        raise ValueError("ga4.json service_account is not a valid credential") from None
-
-
 class HttpApi:
     """One property's Data API. Tests pass a plain session and a local URL."""
 
@@ -64,7 +55,11 @@ class HttpApi:
 
     @classmethod
     def connect(cls, info: Mapping[str, object], property_id: str) -> "HttpApi":
-        session = AuthorizedSession(credentials_from_info(info))
+        session = AuthorizedSession(
+            service_account_credentials(
+                info, READONLY_SCOPE, "ga4.json service_account"
+            )
+        )
         return cls(retrying(session), property_id)
 
     def run_report(self, body: Mapping[str, object]) -> dict[str, object]:

@@ -17,6 +17,7 @@ from analytics_ingestion.shopify.inventory_source import (
     build_pipeline,
     load_inventory,
 )
+from tests.duckdb_reads import raw_count, raw_rows
 from tests.inventory_fakes import (
     FakeInventoryShop,
     inventory_settings,
@@ -26,6 +27,7 @@ from tests.inventory_fakes import (
     shipment,
     transfer,
 )
+from tests.no_sleep import no_sleep
 from tests.shopify_fakes import at
 
 END = at("2026-10-01T01:00:00Z")
@@ -37,7 +39,7 @@ def run(root: Path, shop: FakeInventoryShop, run_id: str = "run-1") -> RunReport
         inventory_settings(root),
         InventoryRun(run_id, END),
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
 
 
@@ -52,19 +54,13 @@ def only_entity(monkeypatch: pytest.MonkeyPatch, connection: str) -> None:
 
 
 def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
-    with duckdb.connect(
-        str(root / "shopify_inventory.duckdb"),
-        read_only=True,
-        config={"threads": 1},
-    ) as db:
-        _ = db.execute("SET TimeZone = 'UTC'")
-        return db.execute(sql, args).fetchall()
+    return raw_rows(root / "shopify_inventory.duckdb", sql, *args)
 
 
 def count(root: Path, table: str) -> int:
-    [(found,)] = query(root, f"select count(*) from shopify_inventory_raw.{table}")
-    assert isinstance(found, int)
-    return found
+    return raw_count(
+        root / "shopify_inventory.duckdb", f"shopify_inventory_raw.{table}"
+    )
 
 
 def shop() -> FakeInventoryShop:

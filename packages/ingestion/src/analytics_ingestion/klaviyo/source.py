@@ -23,8 +23,9 @@ the evidence row, which the declarative source cannot do.
 
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Literal, cast
+from datetime import UTC, datetime
+from typing import cast
+from uuid import uuid4
 
 import dlt
 from dlt.common.data_types.typing import TDataType
@@ -36,12 +37,12 @@ from dlt.sources.rest_api import rest_api_resources
 from dlt.sources.rest_api.typing import RESTAPIConfig
 
 from analytics_ingestion.kit.dagster import Metadata
+from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings, target, text
 from analytics_ingestion.kit.writes import open_writes
 
 SOURCE = "klaviyo"
 DATASET = "raw_klaviyo"
-PIPELINE = "klaviyo"
 REVISION = "2026-10-15"
 BASE_URL = "https://a.klaviyo.com/api/"
 EVIDENCE_TABLE = "klaviyo_batch_evidence"
@@ -54,8 +55,6 @@ CONTRACT: TSchemaContract = {
     "columns": "freeze",
     "data_type": "freeze",
 }
-
-Kind = Literal["sweep"]
 
 
 @dataclass(frozen=True)
@@ -142,9 +141,10 @@ class Entity:
 def _object(value: object) -> dict[str, object]:
     if value is None:
         return {}
-    if not isinstance(value, dict):
+    found = json_object(value)
+    if found is None:
         raise ValueError("Klaviyo returned a malformed record")
-    return cast(dict[str, object], value)
+    return found
 
 
 SEEN_AT: TColumnSchema = {
@@ -250,11 +250,9 @@ ENTITIES: tuple[Entity, ...] = (
 )
 EVIDENCE_COLUMNS: tuple[TColumnSchema, ...] = (
     {"name": "run_id", "data_type": "text", "nullable": False,
-     "description": "Dagster run (or caller) that read the entity."},
+     "description": "Load run that read every record of the entity."},
     {"name": "entity", "data_type": "text", "nullable": False,
      "description": "Table the read loaded, such as metrics."},
-    {"name": "kind", "data_type": "text", "nullable": False,
-     "description": "sweep: every record of the entity was read."},
     {"name": "seen_at", "data_type": "timestamp", "nullable": False,
      "description": "Run start; the _seen_at of every row this read loaded."},
     {"name": "row_count", "data_type": "bigint", "nullable": False,
@@ -267,9 +265,14 @@ EVIDENCE_DESCRIPTION = (
 
 @dataclass(frozen=True)
 class KlaviyoRun:
+    """One sweep: its identity and start, the ``_seen_at`` of every row."""
+
     run_id: str
-    kind: Kind
     seen_at: datetime
+
+    @classmethod
+    def now(cls) -> "KlaviyoRun":
+        return cls(uuid4().hex, datetime.now(UTC).replace(microsecond=0))
 
 
 def api_key(settings: Mapping[str, object]) -> str:
@@ -339,7 +342,6 @@ def _read(
             {
                 "run_id": run.run_id,
                 "entity": entity.table,
-                "kind": run.kind,
                 "seen_at": run.seen_at,
                 "row_count": count,
             },
@@ -350,11 +352,13 @@ def _read(
     return read()
 
 
-def load(env: Mapping[str, str], run: KlaviyoRun) -> Metadata:
-    """Read every entity the run's kind covers; settings fail before any request."""
+def load(env: Mapping[str, str], run: KlaviyoRun | None = None) -> Metadata:
+    """Sweep every entity; settings fail before any request. Tests supply
+    ``run``; otherwise the sweep starts now with a new run ID."""
+    run = run or KlaviyoRun.now()
     destination = target(env, SOURCE)
     endpoints = _endpoints(api_key(read_settings(env, SOURCE)), run)
-    writes = open_writes(destination.pipeline(PIPELINE, DATASET))
+    writes = open_writes(destination.source_pipeline(DATASET))
     counts: dict[str, int] = {}
     info = writes.run(
         [
@@ -363,7 +367,7 @@ def load(env: Mapping[str, str], run: KlaviyoRun) -> Metadata:
         ]
     )
     return {
-        "kind": run.kind,
+        "run_id": run.run_id,
         "seen_at": run.seen_at.isoformat(),
         **{f"{table}_rows": count for table, count in counts.items()},
         "load_ids": list(info.loads_ids),

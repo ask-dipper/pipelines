@@ -34,7 +34,7 @@ END = at("2026-10-01T01:00:00Z")
 
 
 def _column(name: str, kind: str = "text") -> Column:
-    return Column(name, kind, description=name)  # pyright: ignore[reportArgumentType]
+    return Column(name, kind, description=name)  # pyright: ignore[reportArgumentType]  # The test passes a plain str where a Literal column type is expected.
 
 
 TABLES = RawTables(
@@ -46,7 +46,6 @@ TABLES = RawTables(
         _column("item_id"),
         _column("updated_at", "timestamp"),
         _column("title"),
-        _column("_unused"),
     ],
     {("parts",): [_column("part_id"), _column("item_updated_at", "timestamp")]},
     [
@@ -59,7 +58,6 @@ TABLES = RawTables(
     ],
     query_version="q1",
     extraction_revision=3,
-    null_columns=("_unused",),
 )
 
 
@@ -190,8 +188,8 @@ def test_bounded_run_loads_its_window_with_metadata_and_evidence(
     assert query(
         tmp_path,
         "select item_id, _batch_id, _extraction_kind, _query_version,"
-        " _extraction_revision, _api_version, _unused from {s}.items",
-    ) == [("item/1", "run", "kind-bounded", "q1", 3, "2026-10", None)]
+        " _extraction_revision, _api_version from {s}.items",
+    ) == [("item/1", "run", "kind-bounded", "q1", 3, "2026-10")]
     assert query(tmp_path, "select part_id from {s}.items__parts") == [("item/1/p",)]
     assert query(tmp_path, "select run_id, records from {s}.evidence") == [("run", 1)]
 

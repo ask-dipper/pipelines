@@ -10,10 +10,8 @@ orders. This module reports coverage and access evidence.
 """
 
 import os
-from datetime import UTC, datetime
 
 import dagster as dg
-from pydantic import Field
 
 from analytics_ingestion.client import (
     ClientConfig,
@@ -21,75 +19,52 @@ from analytics_ingestion.client import (
     client_config,
     not_listed,
 )
-from analytics_ingestion.kit.dagster import ScheduleSpec, bound
-from analytics_ingestion.kit.dagster import build_schedules as source_schedules
 from analytics_ingestion.shopify.customer_reconcile import (
     MAX_CANDIDATES,
     CustomerReconcileReport,
     reconcile_customers,
 )
-from analytics_ingestion.shopify.customer_settings import customer_settings_from_env
 from analytics_ingestion.shopify.customer_source import (
     CustomerKind,
     CustomersRun,
     RunReport,
     load_customers,
 )
-from analytics_ingestion.shopify.dagster import REJECT_CHECK, reject_check
+from analytics_ingestion.shopify.dagster import (
+    REJECT_CHECK,
+    LoadSpec,
+    ScheduledRuns,
+    build_load_definitions,
+    fail_closed,
+    rejects,
+)
 from analytics_ingestion.shopify.errors import ConfigurationError
+from analytics_ingestion.shopify.settings import settings_from_env
 
-JOB_NAME = "shopify_customers_dlt_load"
-OP_NAME = "raw__shopify__shopify_customers_raw"
-ASSET_KEY = dg.AssetKey(["raw", "shopify", "shopify_customers_raw"])
+SOURCE = "shopify_customers"
 STATUS_KEY = dg.AssetKey(["raw", "shopify", "shopify_customer_source_status"])
 ACCESS_CHECK = "field_group_access"
 UNCONFIRMED_CHECK = "no_unconfirmed_absence"
 RECONCILE_JOB_NAME = "shopify_customers_reconcile"
-EXCLUSIVE = {
-    "analytics/exclusive-resource": "shopify-customers",
-    "dagster/retry_on_asset_or_op_failure": "false",
-}
 MAX_CANDIDATES_LIMIT = 5000
-SCHEDULES = ScheduleSpec(
-    source="shopify_customers",
-    job=JOB_NAME,
-    op=OP_NAME,
-    reconcile_job=RECONCILE_JOB_NAME,
-    # The sweep also refreshes summaries that do not advance updatedAt, and
-    # covers what a 26-hour lookback would, so customers have no lookback.
-    nightly_kind="sweep",
-    nightly=True,
-    nightly_window=None,
-    # So a confirmed deletion leaves raw within a day of the sweep.
-    reconcile="daily",
-)
-
-
-class ShopifyCustomersDltConfig(dg.Config):
-    start: str
-    end: str
-    kind: str = "reextract"
 
 
 class ShopifyCustomersReconcileConfig(dg.Config):
-    """Operator override for the fail-closed deletion candidate cap."""
+    """Operator override for the fail-closed deletion candidate cap: the
+    largest deletion set one run may purge, from 1 to 5000; above it the run
+    fails."""
 
-    max_candidates: int = Field(
-        default=MAX_CANDIDATES,
-        ge=1,
-        le=MAX_CANDIDATES_LIMIT,
-        description="Largest deletion set one run may purge; above it the run fails.",
-    )
+    max_candidates: int = MAX_CANDIDATES
 
 
-class ShopifyCustomersDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]
+class ShopifyCustomersDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]  # Dagster's ConfigurableResource is generic with no type argument to give.
     """Loads one run with settings from the runtime environment and the
     collection options from client.yaml."""
 
     def load(self, run: CustomersRun) -> RunReport:
         options = _options()
         return load_customers(
-            customer_settings_from_env(os.environ),
+            settings_from_env(os.environ, SOURCE),
             run,
             collect_tax_id=options.collect_tax_id,
             approved_metafields=options.approved_metafields,
@@ -99,40 +74,10 @@ class ShopifyCustomersDltResource(dg.ConfigurableResource):  # pyright: ignore[r
         self, run_id: str, max_candidates: int = MAX_CANDIDATES
     ) -> CustomerReconcileReport:
         return reconcile_customers(
-            customer_settings_from_env(os.environ),
+            settings_from_env(os.environ, SOURCE),
             run_id,
             max_candidates=max_candidates,
         )
-
-
-@dg.asset(
-    name="shopify_customers_raw",
-    key_prefix=["raw", "shopify"],
-    group_name="shopify",
-    kinds={"dlt", "shopify"},
-    description="Raw Shopify customer profiles and children from the dlt source.",
-    check_specs=[
-        dg.AssetCheckSpec(REJECT_CHECK, asset=ASSET_KEY),
-        dg.AssetCheckSpec(ACCESS_CHECK, asset=ASSET_KEY),
-    ],
-)
-# MaterializeResult's value type parameter is unknown when no value is returned.
-def shopify_customers_raw(  # pyright: ignore[reportUnknownParameterType]
-    context: dg.AssetExecutionContext,
-    config: ShopifyCustomersDltConfig,
-    shopify_customers: ShopifyCustomersDltResource,
-) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]
-    try:
-        report = shopify_customers.load(_run(context.run.run_id, config))
-    except (ValueError, ConfigurationError) as error:
-        raise dg.Failure(str(error), allow_retries=False) from None
-    return dg.MaterializeResult(
-        metadata=dict(report.metadata()),
-        check_results=[
-            reject_check(report, datetime.now(UTC)),
-            access_check(report),
-        ],
-    )
 
 
 def access_check(report: RunReport) -> dg.AssetCheckResult:
@@ -150,24 +95,53 @@ def access_check(report: RunReport) -> dg.AssetCheckResult:
     )
 
 
+SPEC: LoadSpec[CustomerKind, CustomersRun, RunReport] = LoadSpec(
+    source=SOURCE,
+    description="Raw Shopify customer profiles and children from the dlt source.",
+    job_description="Load one window or a full sweep with the customers source "
+    "(manual).",
+    resource=ShopifyCustomersDltResource,
+    kinds=("refresh", "lookback", "reextract", "sweep"),
+    default_kind="reextract",
+    run=lambda request: CustomersRun(
+        request.run_id, request.kind, request.start, request.end
+    ),
+    checks={
+        REJECT_CHECK: rejects(lambda report: report),
+        ACCESS_CHECK: lambda report, _now, _name: access_check(report),
+    },
+    options=lambda sources: sources.shopify_customers,
+    runs=ScheduledRuns(
+        # The sweep also refreshes summaries that do not advance updatedAt, and
+        # covers what a 26-hour lookback would, so customers have no lookback.
+        nightly=True,
+        reconcile_job=RECONCILE_JOB_NAME,
+        # So a confirmed deletion leaves raw within a day of the sweep.
+        reconcile="daily",
+    ),
+)
+
+
 @dg.asset(
     name="shopify_customer_source_status",
     key_prefix=["raw", "shopify"],
     group_name="shopify",
     kinds={"dlt", "shopify"},
-    deps=[ASSET_KEY],
+    deps=[SPEC.asset_key],
     description="Customer availability after a full sweep; confirmed deletions purged.",
     check_specs=[dg.AssetCheckSpec(UNCONFIRMED_CHECK, asset=STATUS_KEY)],
 )
-def shopify_customer_source_status(  # pyright: ignore[reportUnknownParameterType]
+def shopify_customer_source_status(  # pyright: ignore[reportUnknownParameterType]  # MaterializeResult's type parameter is unknown when an asset returns no value.
     context: dg.AssetExecutionContext,
     config: ShopifyCustomersReconcileConfig,
     shopify_customers: ShopifyCustomersDltResource,
-) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]
-    try:
-        report = shopify_customers.reconcile(context.run.run_id, config.max_candidates)
-    except (ValueError, ConfigurationError) as error:
-        raise dg.Failure(str(error), allow_retries=False) from None
+) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]  # MaterializeResult's type parameter is unknown when an asset returns no value.
+    def reconcile() -> CustomerReconcileReport:
+        if not 1 <= config.max_candidates <= MAX_CANDIDATES_LIMIT:
+            raise ValueError(f"max_candidates must be from 1 to {MAX_CANDIDATES_LIMIT}")
+        return shopify_customers.reconcile(context.run.run_id, config.max_candidates)
+
+    report = fail_closed(reconcile)
     return dg.MaterializeResult(
         metadata=dict(report.metadata()),
         check_results=[
@@ -184,56 +158,25 @@ def shopify_customer_source_status(  # pyright: ignore[reportUnknownParameterTyp
 def _options() -> ShopifyCustomers:
     options = client_config().sources.shopify_customers
     if options is None:
-        raise ConfigurationError(not_listed("shopify_customers"))
+        raise ConfigurationError(not_listed(SOURCE))
     return options
 
 
-def _run(run_id: str, config: ShopifyCustomersDltConfig) -> CustomersRun:
-    kinds: dict[str, CustomerKind] = {
-        "refresh": "refresh",
-        "lookback": "lookback",
-        "reextract": "reextract",
-        "sweep": "sweep",
-    }
-    kind = kinds.get(config.kind)
-    if kind is None:
-        raise ValueError(f"kind must be one of {', '.join(kinds)}")
-    return CustomersRun(run_id, kind, bound(config.start), bound(config.end))
-
-
 # define_asset_job exposes an untyped third-party return type.
-JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType, reportAny]
-    name=JOB_NAME,
-    selection=[shopify_customers_raw],
-    tags=EXCLUSIVE,
-    executor_def=dg.in_process_executor,
-    description="Load one window or a full sweep with the customers source (manual).",
-)
-RECONCILE_JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType, reportAny]
+RECONCILE_JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
     name=RECONCILE_JOB_NAME,
     selection=[shopify_customer_source_status],
-    tags=EXCLUSIVE,
+    tags=SPEC.tags,
     executor_def=dg.in_process_executor,
     description="Confirm customers a full sweep missed and purge confirmed deletions.",
 )
 
 
-def build_schedules(config: ClientConfig) -> list[dg.ScheduleDefinition]:
-    """Refresh, nightly sweep and daily reconcile, or none."""
-    customers = config.sources.shopify_customers
-    if customers is None:
-        return []
-    return source_schedules(SCHEDULES, customers.schedule, config.reporting_time_zone)
-
-
 def build_definitions(config: ClientConfig) -> dg.Definitions:
-    if not config.enabled("shopify_customers"):
-        return dg.Definitions()
-    return dg.Definitions(
-        assets=[shopify_customers_raw, shopify_customer_source_status],
-        jobs=[JOB, RECONCILE_JOB],
-        schedules=build_schedules(config),
-        resources={"shopify_customers": ShopifyCustomersDltResource()},
+    return build_load_definitions(
+        SPEC,
+        config,
+        dg.Definitions(assets=[shopify_customer_source_status], jobs=[RECONCILE_JOB]),
     )
 
 

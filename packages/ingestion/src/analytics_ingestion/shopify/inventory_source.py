@@ -16,8 +16,6 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-import dlt
-from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.shopify.client import (
@@ -27,6 +25,7 @@ from analytics_ingestion.shopify.client import (
 )
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.extract import next_cursor
+from analytics_ingestion.shopify.graphql import follow_query
 from analytics_ingestion.shopify.inventory_model import (
     EVIDENCE_COLUMNS,
     EVIDENCE_TABLE,
@@ -73,6 +72,7 @@ from analytics_ingestion.shopify.jsonvalue import (
 from analytics_ingestion.shopify.load_cycle import (
     Connection,
     CycleReport,
+    EntityEvidence,
     MetaValue,
     Page,
     RawTables,
@@ -85,15 +85,10 @@ from analytics_ingestion.shopify.load_cycle import (
     run_load_cycle,
 )
 from analytics_ingestion.shopify.pipeline import (
-    SCHEMA_CONTRACT,
     Column,
     Row,
-    column_hints,
-    ensure_child_tables,
     pipeline,
 )
-from analytics_ingestion.shopify.product_queries import follow_query
-from analytics_ingestion.shopify.queries import API_VERSION
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.windows import follow
 
@@ -143,6 +138,9 @@ class Entity:
             INVENTORY_QUERY_VERSION,
             EXTRACTION_REVISION,
             seen_columns=seen_columns,
+            evidence=EntityEvidence(
+                EVIDENCE_TABLE, self.listing.connection, EVIDENCE_COLUMNS
+            ),
         )
 
 
@@ -333,64 +331,22 @@ def load_inventory(
     for entity in ENTITIES:
         report = CycleReport(run.run_id, "sweep")
         result.entities[entity.listing.connection] = report
-        _load(destination, settings, connection, cycle, entity, report)
+        _load(destination, connection, cycle, entity, report)
     return result
 
 
 def _load(
     destination: Pipeline,
-    settings: Settings,
     connection: Connection,
     cycle: Run,
     entity: Entity,
     report: CycleReport,
 ) -> None:
-    tables = entity.tables
-
-    def evidence() -> list[DltResource]:
-        ensure_child_tables(destination, settings, entity.table, entity.nested)
-        row = _evidence(cycle, connection.shop_id, entity.listing.connection, report)
-        return [
-            dlt.resource(
-                [row],
-                name=EVIDENCE_TABLE,
-                write_disposition="append",
-                columns=column_hints(EVIDENCE_COLUMNS),
-                schema_contract=SCHEMA_CONTRACT,
-            )
-        ]
-
     run_load_cycle(
         destination,
         connection,
         cycle,
-        tables,
+        entity.tables,
         report,
         reader=lambda: InventoryReader(connection.client(), connection.shop_id, entity),
-        evidence=evidence,
     )
-
-
-def _evidence(run: Run, shop_id: str, entity: str, report: CycleReport) -> Row:
-    """Loaded only after the records load, so a row proves coverage."""
-    return {
-        "shop_id": shop_id,
-        "batch_id": run.run_id,
-        "entity": entity,
-        "kind": run.kind,
-        "window_start": report.window_start,
-        "window_end": report.window_end,
-        "completeness": "partial" if report.moved or report.rejects else "complete",
-        "is_full_sweep": True,
-        "observed_started_at": report.observed_started_at,
-        "observed_finished_at": report.observed_finished_at,
-        "completed_at": datetime.now(UTC),
-        "records_observed": report.records,
-        "versions_loaded": report.versions,
-        "rejects": report.rejects,
-        "pages": report.pages,
-        "load_ids": ",".join(report.load_ids),
-        "api_version": API_VERSION,
-        "query_version": INVENTORY_QUERY_VERSION,
-        "extraction_revision": EXTRACTION_REVISION,
-    }

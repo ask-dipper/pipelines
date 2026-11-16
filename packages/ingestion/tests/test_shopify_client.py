@@ -24,6 +24,7 @@ from analytics_ingestion.shopify.errors import (
 from analytics_ingestion.shopify.queries import API_VERSION, search_window
 from analytics_ingestion.shopify.settings import settings_from_env
 from tests.client_files import serving
+from tests.no_sleep import no_sleep
 
 
 class Replies:
@@ -49,7 +50,7 @@ def ok(payload: object, version: str = API_VERSION) -> HttpResponse:
 
 
 def client(transport: Replies, limits: ExecutionLimits | None = None) -> ShopifyClient:
-    budget = Budget(limits or ExecutionLimits(), sleeper=lambda _: None)
+    budget = Budget(limits or ExecutionLimits(), sleeper=no_sleep)
     return ShopifyClient("fixture.myshopify.com", "fixture", budget, transport)
 
 
@@ -132,7 +133,7 @@ def test_window_searches_are_quoted_utc_half_open() -> None:
         'created_at:>="2026-10-05T17:00:00Z" created_at:<"2026-10-05T18:00:00Z"'
     )
     with pytest.raises(ValueError, match="timezone"):
-        search_window("updated_at", datetime(2026, 10, 5), end)
+        search_window("updated_at", datetime(2026, 10, 5), end)  # noqa: DTZ001  # naive on purpose: the window must reject it
 
 
 def test_configuration_fails_before_any_read_or_write(tmp_path: Path) -> None:
@@ -146,17 +147,20 @@ def test_configuration_fails_before_any_read_or_write(tmp_path: Path) -> None:
         "ANALYTICS_INGESTION_STATE_ROOT": str(tmp_path),
     }
     with pytest.raises(ConfigurationError, match="ANALYTICS_ENVIRONMENT"):
-        settings_from_env(base)
+        settings_from_env(base, "shopify_orders")
     with pytest.raises(ConfigurationError, match="myshopify"):
-        settings_from_env({**base, "ANALYTICS_ENVIRONMENT": "local"})
+        settings_from_env({**base, "ANALYTICS_ENVIRONMENT": "local"}, "shopify_orders")
     credentials.write_text(
         json.dumps({"shop_domain": "example.myshopify.com", "access_token": "x" * 32})
     )
     with pytest.raises(ConfigurationError, match="SNOWFLAKE_"):
         settings_from_env(
-            {**base, **serving(tmp_path), "ANALYTICS_ENVIRONMENT": "development"}
+            {**base, **serving(tmp_path), "ANALYTICS_ENVIRONMENT": "development"},
+            "shopify_orders",
         )
-    local = settings_from_env({**base, "ANALYTICS_ENVIRONMENT": "local"})
+    local = settings_from_env(
+        {**base, "ANALYTICS_ENVIRONMENT": "local"}, "shopify_orders"
+    )
     assert local.target.root == tmp_path / "shopify_orders" / "local"
 
 

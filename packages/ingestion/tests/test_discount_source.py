@@ -8,11 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from analytics_ingestion.shopify import discount_source
+from analytics_ingestion.shopify import load_cycle
 from analytics_ingestion.shopify.discount_source import (
     DiscountsRun,
     RunReport,
-    build_pipeline,
     load_discounts,
 )
 from analytics_ingestion.shopify.errors import ShopifyIngestionError, SourceError
@@ -27,6 +26,8 @@ from tests.discount_fakes import (
     discount_settings,
     free_shipping_code,
 )
+from tests.duckdb_reads import raw_count, raw_rows
+from tests.no_sleep import no_sleep
 from tests.shopify_fakes import at
 
 START = at("2026-10-01T00:00:00Z")
@@ -44,23 +45,20 @@ def run(
 ) -> RunReport:
     return load_discounts(
         discount_settings(root),
-        DiscountsRun(run_id, kind, start, end),  # pyright: ignore[reportArgumentType]
+        DiscountsRun(run_id, kind, start, end),  # pyright: ignore[reportArgumentType]  # The test passes a plain str where a Literal kind is expected.
         transport=shop,
-        sleeper=lambda _: None,
+        sleeper=no_sleep,
     )
 
 
 def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
-    pipeline = build_pipeline(discount_settings(root))
-    with pipeline.sql_client() as client:
-        rows = client.execute_sql(sql, *args) or []
-    return [tuple(r) for r in rows]
+    return raw_rows(root / "shopify_discounts.duckdb", sql, *args)
 
 
 def count(root: Path, table: str) -> int:
-    [(found,)] = query(root, f"select count(*) from shopify_discounts_raw.{table}")
-    assert isinstance(found, int)
-    return found
+    return raw_count(
+        root / "shopify_discounts.duckdb", f"shopify_discounts_raw.{table}"
+    )
 
 
 def codes(root: Path) -> list[object]:
@@ -296,7 +294,7 @@ def test_a_broken_discount_is_rejected_until_a_refresh_reads_it_whole(
 ) -> None:
     shop = FakeDiscountShop()
     broken = basic_code(1)
-    del broken["discount"]["title"]  # pyright: ignore[reportIndexIssue]
+    del broken["discount"]["title"]  # pyright: ignore[reportIndexIssue]  # The fixture's nested values are typed object.
     shop.add(broken)
     shop.add(app_automatic(2))
 
@@ -358,16 +356,16 @@ def test_codes_are_read_after_a_crash_before_discount_evidence(
     shop.add(basic_code(2, updated=ended, active=False, codes=[code(2), code(3)]))
     shop.add(basic_code(4, updated="2026-10-01T01:30:00Z"))
     later = at("2026-10-01T02:00:00Z")
-    real = discount_source._evidence  # pyright: ignore[reportPrivateUsage]
+    real = load_cycle.evidence_row
 
-    def crash(run: DiscountsRun, shop_id: str, entity: str, report: object) -> Row:
+    def crash(*_: object) -> Row:
         raise RuntimeError("killed after the discounts loaded")
 
     with monkeypatch.context() as patch:
-        patch.setattr(discount_source, "_evidence", crash)
+        patch.setattr(load_cycle, "evidence_row", crash)
         with pytest.raises(RuntimeError):
             _ = run(tmp_path, shop, kind="refresh", run_id="run-2", end=later)
-    assert discount_source._evidence is real  # pyright: ignore[reportPrivateUsage]
+    assert load_cycle.evidence_row is real
     _ = run(tmp_path, shop, kind="refresh", run_id="run-3", end=later)
 
     assert count(tmp_path, "discounts") == 3

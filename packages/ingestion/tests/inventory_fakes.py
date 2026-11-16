@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from analytics_ingestion.kit.runtime import Target
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.inventory_queries import QUANTITY_NAMES
-from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object, load_object
-from analytics_ingestion.shopify.queries import API_VERSION
-from analytics_ingestion.shopify.settings import Settings, ShopifyCredentials
-from tests.shopify_fakes import DOMAIN, SHOP
+from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object
+from analytics_ingestion.shopify.settings import Settings
+from tests.shopify_fakes import (
+    graphql_post,
+    local_settings,
+    nodes_page,
+    scopes_reply,
+)
 
 SCOPES = [
     "read_inventory",
@@ -97,7 +99,7 @@ def level(
     available: int = 10,
     updated: str = "2026-10-01T00:00:00Z",
 ) -> JsonObject:
-    quantities = {name: 0 for name in QUANTITY_NAMES}
+    quantities: dict[str, int] = dict.fromkeys(QUANTITY_NAMES, 0)
     quantities.update(available=available, on_hand=available)
     return {
         "id": (
@@ -195,17 +197,6 @@ def shipment(number: int) -> JsonObject:
     }
 
 
-def _page(nodes: list[JsonObject], start: int, size: int) -> JsonObject:
-    more = start + size < len(nodes)
-    return {
-        "nodes": nodes[start : start + size],
-        "pageInfo": {
-            "hasNextPage": more,
-            "endCursor": str(start + size) if more else None,
-        },
-    }
-
-
 @dataclass
 class FakeInventoryShop:
     """In-memory shop; tests mutate its lists to inject source behavior.
@@ -228,19 +219,11 @@ class FakeInventoryShop:
         self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
     ) -> HttpResponse:
         del url, headers, timeout
-        request = load_object(body, "request")
-        variables = as_object(request.get("variables", {}), "variables")
-        payload = {"data": self._route(str(request["query"]), variables)}
-        return HttpResponse(200, API_VERSION, None, json.dumps(payload).encode())
+        return graphql_post(body, self._route)
 
     def _route(self, query: str, variables: JsonObject) -> JsonObject:
         if "currentAppInstallation" in query:
-            return {
-                "shop": {"id": SHOP, "myshopifyDomain": DOMAIN},
-                "currentAppInstallation": {
-                    "accessScopes": [{"handle": s} for s in self.scopes]
-                },
-            }
+            return scopes_reply(self.scopes)
         start = int(str(variables.get("after") or 0))
         if "inventoryLevels(" in query:
             self.calls.append("levels")
@@ -253,7 +236,7 @@ class FakeInventoryShop:
             return {
                 "node": {
                     "id": scope,
-                    "inventoryLevels": _page(mine, start, self.page_size),
+                    "inventoryLevels": nodes_page(mine, start, self.page_size),
                 }
             }
         if "node(id" in query:
@@ -268,7 +251,7 @@ class FakeInventoryShop:
                         return {
                             "node": {
                                 "id": node["id"],
-                                match[1]: _page(nodes, start, self.child_size),  # pyright: ignore[reportUnknownArgumentType]
+                                match[1]: nodes_page(nodes, start, self.child_size),  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
                             }
                         }
             return {"node": None}
@@ -283,7 +266,9 @@ class FakeInventoryShop:
                 if self.on_page is not None:
                     self.on_page(self, name)
                 return {
-                    name: _page([self._shape(n) for n in store], start, self.page_size)
+                    name: nodes_page(
+                        [self._shape(n) for n in store], start, self.page_size
+                    )
                 }
         raise AssertionError(f"unrouted query: {query[:60]}")
 
@@ -293,14 +278,10 @@ class FakeInventoryShop:
         for name in CONNECTIONS.get(str(data["id"]).split("/")[3], []):
             nodes = data[name]
             assert isinstance(nodes, list)
-            shaped[name] = _page(nodes, 0, self.child_size)  # pyright: ignore[reportUnknownArgumentType]
+            shaped[name] = nodes_page(nodes, 0, self.child_size)  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
         return shaped
 
 
 def inventory_settings(root: Path) -> Settings:
     """Local settings that load ``root / "shopify_inventory.duckdb"``."""
-    return Settings(
-        credentials=ShopifyCredentials(DOMAIN, "fixture-token-not-a-secret"),
-        dataset="shopify_inventory_raw",
-        target=Target("shopify_inventory", "local", root, None),
-    )
+    return local_settings("shopify_inventory", root)

@@ -18,6 +18,7 @@ from threading import Timer
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config, not_listed
+from analytics_ingestion.kit.dagster import job_tags
 from analytics_ingestion.loop_returns.errors import (
     ConfigurationError,
     LoopIngestionError,
@@ -27,16 +28,18 @@ from analytics_ingestion.loop_returns.source import LoadReport, Progress, load_s
 
 JOB_NAME = "loop_returns_dlt_snapshot"
 ASSET_KEY = dg.AssetKey(["raw", "loop_returns", "loop_returns_raw"])
-EXCLUSIVE_TAG = "analytics/exclusive-resource"
-EXCLUSIVE = {
-    EXCLUSIVE_TAG: "loop-returns",
-    "dagster/retry_on_asset_or_op_failure": "false",
-    "dagster/max_runtime": "300",
-}
+# One limit for Dagster's run monitoring and the step's own watchdog.
+MAX_RUNTIME = timedelta(minutes=5)
+# Short windows commit progress often, so a run stopped at the limit loses at
+# most one window's reads.
+WINDOW_HOURS = 6
+TAGS = job_tags("loop-returns", MAX_RUNTIME)
 
 
 @contextmanager
-def worker_limit(seconds: float = 300) -> Generator[None, None, None]:
+def worker_limit(
+    seconds: float = MAX_RUNTIME.total_seconds(),
+) -> Generator[None, None, None]:
     """Bound the step process even while an SDK is blocked; native dlt resumes it."""
     if seconds <= 0:
         raise ValueError("Worker limit must be positive")
@@ -76,7 +79,7 @@ def trial_settings(settings: LoopSettings, day: str) -> tuple[LoopSettings, date
     ), end
 
 
-class LoopReturnsDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]
+class LoopReturnsDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]  # Dagster's ConfigurableResource is generic with no type argument to give.
     """Resumes a candidate; publishes only after its complete history validates."""
 
     def load(
@@ -97,7 +100,7 @@ class LoopReturnsDltResource(dg.ConfigurableResource):  # pyright: ignore[report
             return load_snapshot(
                 settings,
                 end=end,
-                window_hours=6,
+                window_hours=WINDOW_HOURS,
                 progress=progress,
                 restart_candidate=restart_candidate,
             )
@@ -117,11 +120,11 @@ class LoopSnapshotConfig(dg.Config):
     description="Loop Returns return headers: a full snapshot, replaced atomically.",
 )
 # MaterializeResult's value type parameter is unknown when no value is returned.
-def loop_returns_raw(  # pyright: ignore[reportUnknownParameterType]
+def loop_returns_raw(  # pyright: ignore[reportUnknownParameterType]  # MaterializeResult's type parameter is unknown when an asset returns no value.
     context: dg.AssetExecutionContext,
     config: LoopSnapshotConfig,
     loop_returns: LoopReturnsDltResource,
-) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]
+) -> dg.MaterializeResult:  # pyright: ignore[reportMissingTypeArgument]  # MaterializeResult's type parameter is unknown when an asset returns no value.
     try:
         report = loop_returns.load(
             progress=lambda event: context.log.info(json.dumps(event)),
@@ -129,23 +132,13 @@ def loop_returns_raw(  # pyright: ignore[reportUnknownParameterType]
         )
     except LoopIngestionError as error:
         raise dg.Failure(str(error), allow_retries=False) from None
-    return dg.MaterializeResult(
-        metadata={
-            "snapshot_id": report.snapshot_id,
-            "rows": dg.MetadataValue.int(report.rows),
-            "removed": dg.MetadataValue.int(report.removed),
-            "windows": dg.MetadataValue.int(report.windows),
-            "requests": dg.MetadataValue.int(report.requests),
-            "splits": dg.MetadataValue.int(report.splits),
-            "snapshot_end": report.snapshot_end.isoformat(),
-        }
-    )
+    return dg.MaterializeResult(metadata=report.metadata())
 
 
-JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType, reportAny]
+JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
     JOB_NAME,
     selection=[ASSET_KEY],
-    tags=EXCLUSIVE,
+    tags=TAGS,
     description="Manual full snapshot of Loop Returns headers. No schedule.",
 )
 
@@ -174,8 +167,8 @@ def loop_returns_recovery_trial(
 
 
 # Dagster job metadata exposes permissive third-party types.
-@dg.job(  # pyright: ignore[reportUnknownMemberType]
-    tags=EXCLUSIVE,
+@dg.job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
+    tags=TAGS,
     description="One-day development Loop recovery trial; maintained data unchanged.",
 )
 def loop_returns_dlt_recovery_trial() -> None:

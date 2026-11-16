@@ -28,6 +28,8 @@ def unsafe(value: Any) -> int:
 
 def unknown(value):
     return value
+
+unneeded: int = 0  # pyright: ignore[reportAssignmentType]
 PY
 if basedpyright --project pyproject.toml "$probe" > "$probe.log" 2>&1; then
     echo "Unsafe typing probe unexpectedly passed" >&2
@@ -36,6 +38,7 @@ fi
 grep -q reportExplicitAny "$probe.log"
 grep -q reportAny "$probe.log"
 grep -q reportUnknownParameterType "$probe.log"
+grep -q reportUnnecessaryTypeIgnoreComment "$probe.log"
 
 printf 'import %s\n' "${FORBIDDEN_IMPORT:?Set the sibling import to test}" > "$probe"
 if ruff check "$probe" > "$probe.log" 2>&1; then

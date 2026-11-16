@@ -61,14 +61,17 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 git archive "$release_rev" | tar -x -C "$release_tree"
 
-# Webserver and daemon share the control-plane image.
-TOOLKIT_VERSION=$release_version TOOLKIT_REVISION=$release_rev docker compose \
+# Webserver and daemon share the control-plane image. Transformations is the
+# toolkit image; a client builds its own image FROM it. Compose still resolves
+# the client service, so point its folder into the export as well.
+TOOLKIT_VERSION=$release_version TOOLKIT_REVISION=$release_rev \
+    CLIENT_DIR="$release_tree/examples/sample-client" docker compose \
     --project-directory "$release_tree/deploy/compose" \
     --project-name "$ANALYTICS_PROJECT-release" \
     --env-file "$release_tree/deploy/compose/.env.local.example" \
     -f "$release_tree/deploy/compose/compose.yaml" \
     -f "$release_tree/deploy/compose/release.yaml" \
-    build webserver ingestion transformations || exit
+    --profile toolkit build webserver ingestion transformations-toolkit || exit
 
 for release_component in $release_components; do
     release_image="analytics-$release_component:$release_version"

@@ -117,7 +117,7 @@ def _arguments(project: Path, target: Path) -> list[str]:
 def _parse(project: Path, target: Path) -> Manifest:
     with _environment(target):
         # dbt leaves the keyword arguments of invoke untyped.
-        result = dbtRunner().invoke(["parse", *_arguments(project, target)])  # pyright: ignore[reportUnknownMemberType]
+        result = dbtRunner().invoke(["parse", *_arguments(project, target)])  # pyright: ignore[reportUnknownMemberType]  # dbtRunner.invoke has an untyped kwargs parameter.
     if not result.success or not isinstance(result.result, Manifest):
         raise RuntimeError(f"dbt could not parse {project}: {result.exception}")
     return result.result
@@ -131,7 +131,7 @@ def _manifest() -> Manifest:
 def _ls(*arguments: str) -> frozenset[str]:
     target = _directory() / "current"
     with _environment(target):
-        result = dbtRunner(manifest=_manifest()).invoke(  # pyright: ignore[reportUnknownMemberType]
+        result = dbtRunner(manifest=_manifest()).invoke(  # pyright: ignore[reportUnknownMemberType]  # dbtRunner.invoke has an untyped kwargs parameter.
             [
                 "ls",
                 *_arguments(PROJECT, target),

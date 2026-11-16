@@ -2,8 +2,7 @@ version: 2
 models:
 - name: stg_shopify_orders__ingestion_batches
   description: 'Source window evidence written after a successful order load. Retains invalid evidence
-    explicitly; a verified zero-order extraction still covers its window. Missing evidence tables produce
-    no windows, not a completeness claim.
+    explicitly; a verified zero-order extraction still covers its window.
 
     '
   config:
@@ -119,7 +118,7 @@ models:
         pii: false
   - name: extraction_revision
     data_type: bigint
-    description: Raw parser contract revision; revenue coverage needs revision 3 or later.
+    description: Raw parser contract revision of the run.
     config:
       meta:
         pii: false
@@ -131,7 +130,7 @@ models:
         pii: false
   - name: is_coverage_verified
     data_type: boolean
-    description: 'True for complete zero-reject updated_at windows with revision and query lineage, a
+    description: 'True for complete zero-reject updated_at windows with query lineage, a
       nonnegative observed count and ordered observation times. Does not prove order-date population completeness,
       answer freshness, deleted-order coverage or Loop availability.
 
@@ -139,3 +138,28 @@ models:
     config:
       meta:
         pii: false
+unit_tests:
+- name: ingestion_batches_verify_only_complete_ordered_windows
+  description: A complete updated_at window with zero rejects, a known order count, query lineage and
+    ordered observation times is verified, including an empty successful extraction. Rejects, an
+    unknown count, an empty window or blank lineage leave it unverified.
+  model: stg_shopify_orders__ingestion_batches
+  given:
+  - input: source('shopify_orders', 'ingestion_batches')
+    format: csv
+    rows: |
+      shop_id,batch_id,kind,window_field,window_start,window_end,observed_started_at,observed_finished_at,completed_at,status,completeness,exceptions,orders_observed,extraction_revision,query_version
+      s,verified,refresh,updated_at,2026-11-01 00:00:00+00,2026-11-01 01:00:00+00,2026-11-01 01:00:00+00,2026-11-01 01:01:00+00,2026-11-01 01:02:00+00,complete,complete,0,5,4,q
+      s,empty_extraction,refresh,updated_at,2026-11-01 00:00:00+00,2026-11-01 01:00:00+00,2026-11-01 01:00:00+00,2026-11-01 01:01:00+00,2026-11-01 01:02:00+00,complete,complete,0,0,4,q
+      s,rejects,refresh,updated_at,2026-11-01 00:00:00+00,2026-11-01 01:00:00+00,2026-11-01 01:00:00+00,2026-11-01 01:01:00+00,2026-11-01 01:02:00+00,complete,complete,1,5,4,q
+      s,unknown_count,refresh,updated_at,2026-11-01 00:00:00+00,2026-11-01 01:00:00+00,2026-11-01 01:00:00+00,2026-11-01 01:01:00+00,2026-11-01 01:02:00+00,complete,complete,0,,4,q
+      s,empty_window,refresh,updated_at,2026-11-01 00:00:00+00,2026-11-01 00:00:00+00,2026-11-01 01:00:00+00,2026-11-01 01:01:00+00,2026-11-01 01:02:00+00,complete,complete,0,5,4,q
+      s,blank_lineage,refresh,updated_at,2026-11-01 00:00:00+00,2026-11-01 01:00:00+00,2026-11-01 01:00:00+00,2026-11-01 01:01:00+00,2026-11-01 01:02:00+00,complete,complete,0,5,4," "
+  expect:
+    rows:
+    - {batch_id: verified, is_coverage_verified: true}
+    - {batch_id: empty_extraction, is_coverage_verified: true}
+    - {batch_id: rejects, is_coverage_verified: false}
+    - {batch_id: unknown_count, is_coverage_verified: false}
+    - {batch_id: empty_window, is_coverage_verified: false}
+    - {batch_id: blank_lineage, is_coverage_verified: false}
