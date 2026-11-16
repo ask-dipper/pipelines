@@ -6,9 +6,15 @@ Use the repository-root `scripts/platform` dispatcher; `help` lists commands.
 
 | Target | Files | Backend |
 | --- | --- | --- |
-| local | compose.yaml + local.yaml | Offline fixtures and metadata-only scaffold |
-| ci | compose.yaml + local.yaml + ci.yaml | Offline checks; Compose services publish no ports |
-| development | compose.yaml + development.yaml + the warehouse's overlay | The client's real warehouse, from this machine; see [development](#development-target) |
+| local | compose.yaml + host.yaml + local.yaml | Offline fixtures and metadata-only scaffold |
+| ci | compose.yaml + ci.yaml | Offline checks; Compose services publish no ports |
+| development | compose.yaml + host.yaml + development.yaml + the warehouse's overlay | The client's real warehouse, from this machine; see [development](#development-target) |
+
+`compose.yaml` holds every service, including the package check services.
+`host.yaml` publishes the loopback ports and mounts your source settings folder
+and Slack webhook file; only targets that run on your machine use it.
+`local.yaml` adds local raw-file loading, `ci.yaml` only slows CI's startup
+probes, and `development.yaml` requires the settings folder.
 
 The `local` target reads the ignored `deploy/compose/.env.local` when it exists
 and otherwise the fixture-only `.env.local.example`; the `ci` target always uses
@@ -364,7 +370,7 @@ The ingestion service and its run containers mount the settings folder at
 the empty `no-source-settings` folder, and each source's job fails before it
 reads anything. A source registers its job only when `client.yaml` lists it;
 a listed source without its settings file stops the ingestion code location
-from loading. The `ci` target removes this mount, so CI
+from loading. The `ci` target does not use `host.yaml`, so CI
 never receives live credentials. The settings folder and its files
 must be readable by the run containers' user (UID 10001) through Docker's file
 sharing.

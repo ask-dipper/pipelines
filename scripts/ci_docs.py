@@ -83,8 +83,8 @@ DBT_NODE_FOLDERS = ("models/", "macros/", "tests/", "seeds/", "snapshots/", "ana
 # The check environment and the routing itself.
 DBT_ENVIRONMENT = {
     "deploy/compose/Dockerfile.python",
-    "deploy/compose/local.yaml",
-    "deploy/compose/ci.yaml",
+    # Defines the check services.
+    "deploy/compose/compose.yaml",
     "scripts/check-python.sh",
     "scripts/platform",
     "scripts/platform.d/check.sh",

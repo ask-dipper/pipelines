@@ -1,39 +1,13 @@
-# The client's settings, as in compose.yaml; the volume lists below replace
-# the base lists, so they repeat this mount.
-x-client-config: &client-config
-  type: bind
-  source: ${CLIENT_DIR:?Set the client repository folder}/client.yaml
-  target: /etc/analytics/client.yaml
-  read_only: true
+# CI stays fixture-only (ADR 0029): it adds no ports, source credentials,
+# raw-file attachment or ingestion state in dbt to compose.yaml.
+#
+# These probes import Dagster. Avoid repeatedly competing with startup for
+# CPU; CI can wait up to ten seconds to observe readiness.
+x-slow-start: &slow-start
+  healthcheck:
+    start_interval: 10s
 
 services:
-  webserver:
-    ports: !reset []
-  docs:
-    ports: !reset []
-  # These probes import Dagster. Avoid repeatedly competing with startup for
-  # CPU; CI can wait up to ten seconds to observe readiness.
-  daemon:
-    healthcheck:
-      start_interval: 10s
-  # CI stays fixture-only (ADR 0029): no source credentials, raw-file
-  # attachment or ingestion state in dbt.
-  ingestion:
-    healthcheck:
-      start_interval: 10s
-    environment:
-      SLACK_WEBHOOK_PATH: ""
-    volumes: !override
-      - *client-config
-      - ingestion-state:/var/lib/analytics/ingestion
-      - artifacts:/var/lib/analytics/artifacts
-  transformations:
-    healthcheck:
-      start_interval: 10s
-    environment:
-      DBT_RAW_ROOT: ""
-    volumes: !override
-      - *client-config
-      - artifacts:/var/lib/analytics/artifacts
-      - working:/var/lib/analytics/working
-      - docs:/var/lib/analytics/docs
+  daemon: *slow-start
+  ingestion: *slow-start
+  transformations: *slow-start

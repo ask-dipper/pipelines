@@ -25,6 +25,28 @@ x-client-config: &client-config
   target: /etc/analytics/client.yaml
   read_only: true
 
+# A Dagster code-location server. Each one adds its image, command,
+# environment and mounts.
+x-code-location: &code-location
+  <<: *service
+  depends_on:
+    permissions: {condition: service_completed_successfully}
+    postgres: {condition: service_healthy}
+  healthcheck:
+    test: ["CMD", "dagster", "api", "grpc-health-check", "-p", "4000"]
+    interval: 60s
+    timeout: 10s
+    retries: 3
+    start_period: 30s
+    start_interval: 1s
+
+# A package's offline check image (scripts/platform <target> check): the
+# package and its development tools, with no network and no secrets.
+x-check: &check
+  profiles: [checks]
+  network_mode: none
+  mem_limit: 2g
+
 x-control: &control
   <<: *service
   image: analytics-control-plane:local
@@ -76,7 +98,7 @@ services:
       start_interval: 1s
 
   ingestion:
-    <<: *service
+    <<: *code-location
     image: ${INGESTION_IMAGE:-analytics-ingestion:local}
     build:
       <<: *python-build
@@ -89,16 +111,6 @@ services:
       - *client-config
       - ingestion-state:/var/lib/analytics/ingestion
       - artifacts:/var/lib/analytics/artifacts
-    depends_on:
-      permissions: {condition: service_completed_successfully}
-      postgres: {condition: service_healthy}
-    healthcheck:
-      test: ["CMD", "dagster", "api", "grpc-health-check", "-p", "4000"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-      start_interval: 1s
 
   # The toolkit image that the client image builds FROM. It never runs
   # here; building the client image builds it first (additional_contexts).
@@ -112,7 +124,7 @@ services:
   # Transformations runs the client's image: the toolkit image plus the
   # client's dbt project, as in a client deployment.
   transformations:
-    <<: *service
+    <<: *code-location
     image: ${TRANSFORMATIONS_IMAGE:-analytics-client-transformations:local}
     build:
       context: ${CLIENT_DIR}
@@ -129,16 +141,6 @@ services:
       - artifacts:/var/lib/analytics/artifacts
       - working:/var/lib/analytics/working
       - docs:/var/lib/analytics/docs
-    depends_on:
-      permissions: {condition: service_completed_successfully}
-      postgres: {condition: service_healthy}
-    healthcheck:
-      test: ["CMD", "dagster", "api", "grpc-health-check", "-p", "4000"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-      start_interval: 1s
 
   webserver:
     <<: *control
@@ -182,6 +184,37 @@ services:
       - docs-state:/data
     depends_on:
       permissions: {condition: service_completed_successfully}
+
+  client-config-check:
+    <<: *check
+    image: analytics-client-config-check:local
+    build:
+      <<: *python-build
+      target: checks
+      args: {PROJECT_DIR: packages/client-config}
+    environment: {FORBIDDEN_IMPORT: analytics_ingestion}
+    mem_limit: 1g
+
+  ingestion-check:
+    <<: *check
+    image: analytics-ingestion-check:local
+    build:
+      <<: *python-build
+      target: checks
+      args: {PROJECT_DIR: packages/ingestion}
+    environment:
+      FORBIDDEN_IMPORT: analytics_transformations
+      # Tiny offline fixtures do not benefit from parallel DuckDB queries.
+      DESTINATION__DUCKDB__CREDENTIALS__GLOBAL_CONFIG: '{"threads": 1}'
+
+  transformations-check:
+    <<: *check
+    image: analytics-transformations-check:local
+    build:
+      <<: *python-build
+      target: checks
+      args: {PROJECT_DIR: packages/transformations}
+    environment: {FORBIDDEN_IMPORT: analytics_ingestion}
 
 networks:
   platform:
