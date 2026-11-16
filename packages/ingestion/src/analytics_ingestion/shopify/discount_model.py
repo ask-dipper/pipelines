@@ -47,80 +47,23 @@ in Shopify.
 
 from __future__ import annotations
 
+from analytics_ingestion.shopify.columns import (
+    POSITION,
+    SHOP_ID,
+    boolean,
+    decimal,
+    evidence_columns,
+    integer,
+    metafield_columns,
+    provenance,
+    reject_columns,
+    seen_columns,
+    source_metadata,
+    text,
+    timestamp,
+    version_metadata,
+)
 from analytics_ingestion.shopify.pipeline import Column
-
-
-def _t(name: str, description: str, nullable: bool = True) -> Column:
-    return Column(name, "text", nullable, description=description)
-
-
-def _ts(name: str, description: str, nullable: bool = True) -> Column:
-    return Column(name, "timestamp", nullable, description=description)
-
-
-def _b(name: str, description: str, nullable: bool = True) -> Column:
-    return Column(name, "bool", nullable, description=description)
-
-
-def _n(name: str, description: str, nullable: bool = True) -> Column:
-    return Column(name, "bigint", nullable, description=description)
-
-
-def _d(name: str, description: str, nullable: bool = True) -> Column:
-    return Column(name, "decimal", nullable, description=description)
-
-
-SHOP_ID = _t("shop_id", "Shopify global ID of the shop the row was read from.", False)
-BATCH_ID = _t("batch_id", "Dagster run ID of the ingestion run.", False)
-
-
-def _provenance(record: str) -> list[Column]:
-    return [
-        _t("_batch_id", "Dagster run ID of the run that loaded the row.", False),
-        _ts("_observed_at", f"UTC instant ingestion read the {record}.", False),
-        _t(
-            "_extraction_kind",
-            f"How the run selected the {record}: refresh, reextract or sweep.",
-            False,
-        ),
-    ]
-
-
-def _hash(record: str) -> Column:
-    return _t(
-        "content_hash",
-        f"SHA-256 of the {record}'s parsed fields and children, without "
-        "updated_at fields.",
-        False,
-    )
-
-
-def _source(record: str) -> list[Column]:
-    return [
-        _t("_query_version", "Fingerprint of the GraphQL query documents used.", False),
-        _n(
-            "_extraction_revision",
-            f"Raw contract revision that parsed the {record}.",
-            False,
-        ),
-        _t(
-            "_api_version",
-            f"Shopify Admin API version that served the {record}.",
-            False,
-        ),
-    ]
-
-
-def _rejects(key: Column, record: str) -> list[Column]:
-    return [
-        SHOP_ID,
-        key,
-        _ts("updated_at", f"Shopify updated_at of the rejected {record}.", False),
-        _t("run_id", "Dagster run ID of the run that rejected the version.", False),
-        _t("error", "Why the version failed the field contract.", False),
-        _ts("rejected_at", "UTC instant the run recorded the reject.", False),
-    ]
-
 
 DISCOUNTS_TABLE = "discounts"
 CODES_TABLE = "discount_codes"
@@ -129,31 +72,28 @@ CODE_REJECTS_TABLE = "shopify_discount_code_rejects"
 EVIDENCE_TABLE = "discount_batch_evidence"
 DISCOUNT_SEEN_TABLE = "discount_observations"
 
-DISCOUNT_ID = _t(
+DISCOUNT_ID = text(
     "discount_id",
     "Shopify global ID of the discount: a DiscountCodeNode or DiscountAutomaticNode.",
     False,
 )
-CODE_ID = _t("code_id", "Shopify global ID of the redeem code.", False)
-_POSITION = _n(
-    "position", "Zero-based position in the source list; not a durable ID.", False
-)
+CODE_ID = text("code_id", "Shopify global ID of the redeem code.", False)
 
 
 def _value(side: str, what: str) -> list[Column]:
     return [
-        _t(
+        text(
             f"{side}_value_type",
             f"Kind of {what}: DiscountPercentage, DiscountAmount or "
             "DiscountOnQuantity.",
         ),
-        _d(
+        decimal(
             f"{side}_percentage",
             f"Share of the price taken off {what}, from 0 to 1; 1 is free.",
         ),
-        _d(f"{side}_amount", f"Fixed amount taken off {what}."),
-        _t(f"{side}_currency_code", f"Currency of {side}_amount."),
-        _b(
+        decimal(f"{side}_amount", f"Fixed amount taken off {what}."),
+        text(f"{side}_currency_code", f"Currency of {side}_amount."),
+        boolean(
             f"{side}_applies_on_each_item",
             f"Whether {side}_amount comes off each item rather than once.",
         ),
@@ -163,148 +103,152 @@ def _value(side: str, what: str) -> list[Column]:
 DISCOUNT_COLUMNS = [
     SHOP_ID,
     DISCOUNT_ID,
-    _ts(
+    timestamp(
         "updated_at",
         "Shopify updated_at of the discount when this content was first read.",
         False,
     ),
-    _t("method", "code, redeemed with a code, or automatic.", False),
-    _t(
+    text("method", "code, redeemed with a code, or automatic.", False),
+    text(
         "discount_type",
         "Shopify type, such as DiscountCodeBasic, DiscountCodeBxgy (buy X get Y), "
         "DiscountCodeFreeShipping or DiscountAutomaticApp.",
         False,
     ),
-    _t("title", "Discount title; for many code discounts, the code itself.", False),
-    _ts("created_at", "UTC instant Shopify created the discount.", False),
-    _ts("starts_at", "UTC instant the discount becomes usable.", False),
-    _ts("ends_at", "UTC instant the discount stops being usable; null if never."),
-    _b(
+    text("title", "Discount title; for many code discounts, the code itself.", False),
+    timestamp("created_at", "UTC instant Shopify created the discount.", False),
+    timestamp("starts_at", "UTC instant the discount becomes usable.", False),
+    timestamp("ends_at", "UTC instant the discount stops being usable; null if never."),
+    boolean(
         "combines_with_order_discounts",
         "Whether the discount can be used with order discounts.",
     ),
-    _b(
+    boolean(
         "combines_with_product_discounts",
         "Whether the discount can be used with product discounts.",
     ),
-    _b(
+    boolean(
         "combines_with_shipping_discounts",
         "Whether the discount can be used with shipping discounts.",
     ),
-    _t(
+    text(
         "buyer_selection",
         "Who may use it: DiscountBuyerSelectionAll, DiscountCustomers or "
         "DiscountCustomerSegments (see discounts__buyers).",
     ),
-    _b(
+    boolean(
         "applies_once_per_customer",
         "Whether each customer can use the code once; null for automatic discounts.",
     ),
-    _n(
+    integer(
         "usage_limit",
         "Times the discount can be used in total; null when unlimited or automatic.",
     ),
-    _n(
+    integer(
         "recurring_cycle_limit",
         "Subscription billing cycles the discount applies to; null for buy X get Y.",
     ),
-    _n(
+    integer(
         "uses_per_order_limit",
         "Times a buy X get Y discount applies in one order; null when unlimited.",
     ),
-    _b(
+    boolean(
         "applies_on_one_time_purchase",
         "Whether it applies to one-time purchases; null when Shopify does not say.",
     ),
-    _b(
+    boolean(
         "applies_on_subscription",
         "Whether it applies to subscription purchases; null when Shopify does not say.",
     ),
     *_value("gets", "what the customer gets"),
-    _t(
+    text(
         "gets_effect_type",
         "For DiscountOnQuantity, the kind of reduction on the items the customer "
         "gets: DiscountPercentage or DiscountAmount.",
     ),
-    _n("gets_quantity", "Items the customer gets, for DiscountOnQuantity."),
-    _t(
+    integer("gets_quantity", "Items the customer gets, for DiscountOnQuantity."),
+    text(
         "gets_items_type",
         "What the customer gets: AllDiscountItems, DiscountProducts or "
         "DiscountCollections (see discounts__items).",
     ),
-    _t(
+    text(
         "buys_value_type",
         "What a buy X get Y customer must buy first: DiscountQuantity or "
         "DiscountPurchaseAmount.",
     ),
-    _n("buys_quantity", "Items the customer must buy, for DiscountQuantity."),
-    _d("buys_amount", "Amount the customer must spend, for DiscountPurchaseAmount."),
-    _b("buys_is_one_time_purchase", "Whether one-time purchases count as bought."),
-    _b("buys_is_subscription", "Whether subscription purchases count as bought."),
-    _t(
+    integer("buys_quantity", "Items the customer must buy, for DiscountQuantity."),
+    decimal(
+        "buys_amount", "Amount the customer must spend, for DiscountPurchaseAmount."
+    ),
+    boolean("buys_is_one_time_purchase", "Whether one-time purchases count as bought."),
+    boolean("buys_is_subscription", "Whether subscription purchases count as bought."),
+    text(
         "buys_items_type",
         "What the customer must buy: AllDiscountItems, DiscountProducts or "
         "DiscountCollections (see discounts__items).",
     ),
-    _t(
+    text(
         "minimum_type",
         "Minimum purchase: DiscountMinimumQuantity, DiscountMinimumSubtotal, "
         "or null for none.",
     ),
-    _n("minimum_quantity", "Items the order must hold, for DiscountMinimumQuantity."),
-    _d(
+    integer(
+        "minimum_quantity", "Items the order must hold, for DiscountMinimumQuantity."
+    ),
+    decimal(
         "minimum_subtotal_amount",
         "Subtotal the order must reach, for DiscountMinimumSubtotal.",
     ),
-    _t("minimum_subtotal_currency_code", "Currency of minimum_subtotal_amount."),
-    _d(
+    text("minimum_subtotal_currency_code", "Currency of minimum_subtotal_amount."),
+    decimal(
         "max_shipping_price_amount",
         "Highest shipping rate a free-shipping discount covers; null for any rate.",
     ),
-    _t("max_shipping_price_currency_code", "Currency of max_shipping_price_amount."),
-    _t(
+    text("max_shipping_price_currency_code", "Currency of max_shipping_price_amount."),
+    text(
         "destination_type",
         "Where free shipping applies: DiscountCountries (see discounts__countries) "
         "or DiscountCountryAll.",
     ),
-    _b(
+    boolean(
         "destination_includes_rest_of_world",
         "Whether free shipping also covers countries not listed.",
     ),
-    _b("destination_all_countries", "Whether free shipping covers every country."),
-    _t("app_id", "Shopify global ID of the app whose function computes the discount."),
-    _t("app_title", "Title of that app."),
-    _t("app_key", "Client ID of that app."),
-    _t("app_function_id", "ID of the app's discount function."),
-    _t("app_discount_title", "Title of the app's discount type."),
-    _t("app_discount_description", "Description of the app's discount type."),
-    *_provenance("discount"),
-    _hash("discount"),
-    *_source("discount"),
+    boolean("destination_all_countries", "Whether free shipping covers every country."),
+    text(
+        "app_id", "Shopify global ID of the app whose function computes the discount."
+    ),
+    text("app_title", "Title of that app."),
+    text("app_key", "Client ID of that app."),
+    text("app_function_id", "ID of the app's discount function."),
+    text("app_discount_title", "Title of the app's discount type."),
+    text("app_discount_description", "Description of the app's discount type."),
+    *version_metadata("discount"),
 ]
 
 _DISCOUNT_KEYS = [
     SHOP_ID,
     DISCOUNT_ID,
-    _ts("discount_updated_at", "updated_at of the discount version.", False),
+    timestamp("discount_updated_at", "updated_at of the discount version.", False),
 ]
 
 # Child path under the discounts root -> columns (``discounts__<path>``).
 DISCOUNT_NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
     ("tags",): [
         *_DISCOUNT_KEYS,
-        _POSITION,
-        _t("tag", "Discount tag as entered.", False),
+        POSITION,
+        text("tag", "Discount tag as entered.", False),
     ],
     ("classes",): [
         *_DISCOUNT_KEYS,
-        _POSITION,
-        _t("discount_class", "What it reduces: PRODUCT, ORDER or SHIPPING.", False),
+        POSITION,
+        text("discount_class", "What it reduces: PRODUCT, ORDER or SHIPPING.", False),
     ],
     ("buyers",): [
         *_DISCOUNT_KEYS,
-        _POSITION,
-        _t(
+        POSITION,
+        text(
             "buyer_id",
             "Shopify global ID of a Customer or Segment that may use the discount.",
             False,
@@ -312,18 +256,18 @@ DISCOUNT_NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
     ],
     ("items",): [
         *_DISCOUNT_KEYS,
-        _t(
+        text(
             "side",
             "customer_gets: items the discount reduces; customer_buys: items a buy "
             "X get Y customer must buy first.",
             False,
         ),
-        _n(
+        integer(
             "position",
             "Zero-based position in its list of products, variants or collections.",
             False,
         ),
-        _t(
+        text(
             "item_id",
             "Shopify global ID of a Product, ProductVariant or Collection.",
             False,
@@ -331,89 +275,52 @@ DISCOUNT_NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
     ],
     ("countries",): [
         *_DISCOUNT_KEYS,
-        _POSITION,
-        _t("country_code", "Two-letter country code free shipping reaches.", False),
+        POSITION,
+        text("country_code", "Two-letter country code free shipping reaches.", False),
     ],
-    ("metafields",): [
-        *_DISCOUNT_KEYS,
-        _t("metafield_id", "Shopify global ID of the metafield.", False),
-        _t("namespace", "Metafield namespace.", False),
-        _t("key", "Metafield key within its namespace.", False),
-        _t("type", "Metafield value type, such as single_line_text_field.", False),
-        _t("value", "Value of the discount metafield as Shopify serializes it."),
-        _ts("created_at", "UTC instant the metafield was created."),
-        _ts("updated_at", "UTC instant the metafield last changed."),
-    ],
+    ("metafields",): [*_DISCOUNT_KEYS, *metafield_columns("discount")],
 }
 
 CODE_COLUMNS = [
     SHOP_ID,
     CODE_ID,
     DISCOUNT_ID,
-    _ts(
+    timestamp(
         "updated_at",
         "Shopify updated_at of the code's discount when a run last read the "
         "code; not a property of the code.",
         False,
     ),
-    _t("code", "Text a customer enters at checkout, as Shopify stores it.", False),
-    _ts("created_at", "UTC instant Shopify created the code.", False),
-    _t("created_by_app_id", "Shopify global ID of the app that created the code."),
-    *_provenance("code"),
-    *_source("code"),
+    text("code", "Text a customer enters at checkout, as Shopify stores it.", False),
+    timestamp("created_at", "UTC instant Shopify created the code.", False),
+    text("created_by_app_id", "Shopify global ID of the app that created the code."),
+    *provenance("code"),
+    *source_metadata("code"),
 ]
 
-DISCOUNT_REJECT_COLUMNS = _rejects(DISCOUNT_ID, "discount version")
-CODE_REJECT_COLUMNS = _rejects(CODE_ID, "code")
-DISCOUNT_SEEN_COLUMNS = [
-    SHOP_ID,
+DISCOUNT_REJECT_COLUMNS = reject_columns(
+    DISCOUNT_ID, "Shopify updated_at of the rejected discount version."
+)
+CODE_REJECT_COLUMNS = reject_columns(
+    CODE_ID, "Shopify updated_at of the rejected code."
+)
+DISCOUNT_SEEN_COLUMNS = seen_columns(
     DISCOUNT_ID,
-    _ts(
-        "updated_at",
-        "Shopify updated_at of the discount when a run last read it.",
-        False,
-    ),
-    *_provenance("discount"),
-    _hash("discount"),
-]
-EVIDENCE_COLUMNS = [
-    SHOP_ID,
-    BATCH_ID,
-    _t("entity", "What the row covers: discounts or discount_codes.", False),
-    _t("kind", "Run kind: refresh, reextract or sweep.", False),
-    _ts(
-        "window_start",
+    "discount",
+    "Shopify updated_at of the discount when a run last read it.",
+)
+EVIDENCE_COLUMNS = evidence_columns(
+    "discounts or discount_codes",
+    window_start=(
         "Inclusive UTC start of the covered updated_at window; 1970 when the "
-        "entity was read without one.",
-        False,
+        "entity was read without one."
     ),
-    _ts("window_end", "Exclusive UTC end of the covered updated_at window.", False),
-    _t(
-        "completeness",
-        "complete, or partial when records changed during the read and were "
-        "skipped, or records are still rejected.",
-        False,
-    ),
-    _b("is_full_sweep", "Whether the run read every record of the entity.", False),
-    _ts("observed_started_at", "UTC instant extraction started."),
-    _ts("observed_finished_at", "UTC instant extraction finished."),
-    _ts("completed_at", "UTC instant the run recorded this evidence after its load."),
-    _n(
-        "records_observed",
-        "Complete discounts the run read, or new codes it loaded.",
-    ),
-    _n(
-        "versions_loaded",
+    records_observed="Complete discounts the run read, or new codes it loaded.",
+    versions_loaded=(
         "Discounts whose content had changed, loaded as versions; always 0 "
-        "for codes, which are appended and counted in records_observed.",
+        "for codes, which are appended and counted in records_observed."
     ),
-    _n("rejects", "Records still rejected after the run, including older rejects."),
-    _n("pages", "Source pages the run read."),
-    _t("load_ids", "Comma-separated dlt load IDs the run committed."),
-    _t("api_version", "Shopify Admin API version the run used.", False),
-    _t("query_version", "Fingerprint of the GraphQL query documents used.", False),
-    _n("extraction_revision", "Raw contract revision of the run's parser."),
-]
+)
 
 DATASET_DESCRIPTION = (
     "Raw Shopify discounts: the versions of each code and automatic discount "

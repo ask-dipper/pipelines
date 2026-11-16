@@ -32,6 +32,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 
+from analytics_ingestion.shopify.columns import text
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -101,10 +102,6 @@ def _money_values(prefix: str, bag: MoneyBag | None) -> Row:
     }
 
 
-def _text(name: str, description: str, nullable: bool = True) -> Column:
-    return Column(name, "text", nullable, description=description)
-
-
 def _money_columns(prefix: str, nullable: bool, description: str) -> list[Column]:
     """A Shopify MoneyBag: ``description`` says what the amount measures."""
     return [
@@ -114,7 +111,7 @@ def _money_columns(prefix: str, nullable: bool, description: str) -> list[Column
             nullable,
             description=f"{description} Amount in the shop currency.",
         ),
-        _text(
+        text(
             f"{prefix}_shop_currency",
             f"Shop currency code of {prefix}_shop_amount.",
             nullable,
@@ -125,7 +122,7 @@ def _money_columns(prefix: str, nullable: bool, description: str) -> list[Column
             nullable,
             description=f"{description} Amount in the currency the customer saw.",
         ),
-        _text(
+        text(
             f"{prefix}_presentment_currency",
             f"Presentment currency code of {prefix}_presentment_amount.",
             nullable,
@@ -147,7 +144,7 @@ ANCESTOR_DESCRIPTIONS = {
 
 def _ancestors(*names: str) -> list[Column]:
     return [
-        _text(name, ANCESTOR_DESCRIPTIONS[name], False)
+        text(name, ANCESTOR_DESCRIPTIONS[name], False)
         for name in ("shop_id", "order_id", *names)
     ]
 
@@ -265,7 +262,7 @@ def _when(kinds: set[str], field: Field) -> Field:
 
 
 METADATA_COLUMNS = [
-    _text(
+    text(
         "_batch_id", "Dagster run ID of the ingestion run that loaded the row.", False
     ),
     Column(
@@ -280,16 +277,16 @@ METADATA_COLUMNS = [
         False,
         description="UTC instant ingestion read the order's source page.",
     ),
-    _text(
+    text(
         "_extraction_kind",
         "How the run selected the order: refresh, lookback or reextract.",
         False,
     ),
-    _text(
+    text(
         "_content_digest",
         "Ledger-era digest of the parsed order; null for rows the dlt source loads.",
     ),
-    _text(
+    text(
         "_query_version",
         "Fingerprint of the GraphQL query documents that read the order.",
         False,
@@ -303,7 +300,7 @@ METADATA_COLUMNS = [
             "later revision are null on rows from an earlier one."
         ),
     ),
-    _text(
+    text(
         "_api_version",
         "Shopify Admin API version that served the order.",
         False,
@@ -339,7 +336,7 @@ def _address(kind: str, key: str) -> Field:
 
     return Field(
         tuple(
-            _text(
+            text(
                 f"{kind}_address_{name}",
                 f"{label} of the order's {kind} address; null without an address.",
             )
@@ -461,7 +458,7 @@ ORDER_FIELDS = [
             False,
             description="Shopify's exact count of the order's transactions.",
         ),
-        _text(
+        text(
             "transactions_count_precision",
             "Precision of transactions_count; loaded orders are always EXACT.",
             False,
@@ -857,7 +854,7 @@ DISCOUNT_FIELDS = [
     ),
     Field(
         (
-            _text(
+            text(
                 "value_type",
                 "MoneyV2 for a fixed amount, PricingPercentageValue for a percent.",
                 False,
@@ -868,7 +865,7 @@ DISCOUNT_FIELDS = [
                 True,
                 description="Fixed discount amount; null for percentage discounts.",
             ),
-            _text(
+            text(
                 "value_currency",
                 "Currency of value_amount; null for percentage discounts.",
             ),
@@ -1010,15 +1007,15 @@ SALE_FIELDS = [
     ),
     Field(
         (
-            _text(
+            text(
                 "additional_fee_id",
                 "Additional fee of an additional-fee sale; null for other types.",
             ),
-            _text("fee_id", "Fee of a fee sale, such as a return fee; null otherwise."),
-            _text(
+            text("fee_id", "Fee of a fee sale, such as a return fee; null otherwise."),
+            text(
                 "fee_type", "Fee type of a fee sale, such as ReturnFee; null otherwise."
             ),
-            _text(
+            text(
                 "additional_fee_name",
                 "Name of the additional fee; null for other types.",
             ),
@@ -1076,10 +1073,10 @@ NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
         *_columns(REFUND_SHIPPING_FIELDS),
     ],
     ("transactions",): [*_ancestors(), *_columns(TRANSACTION_FIELDS)],
-    ("tags",): [*_ancestors(), _text("tag", "Order tag as entered in Shopify.", False)],
+    ("tags",): [*_ancestors(), text("tag", "Order tag as entered in Shopify.", False)],
     ("discount_codes",): [
         *_ancestors(),
-        _text("code", "Discount code applied to the order.", False),
+        text("code", "Discount code applied to the order.", False),
     ],
     ("discount_applications",): [*_ancestors(), *_columns(DISCOUNT_FIELDS)],
     ("tax_lines",): [*_ancestors(), *TAX_COLUMNS],
@@ -1109,9 +1106,9 @@ ROOT_TABLE = "orders"
 # Raw metadata for weekly deletion-candidate confirmation.
 SOURCE_STATUS_TABLE = "order_source_status"
 SOURCE_STATUS_COLUMNS = [
-    _text("shop_id", ANCESTOR_DESCRIPTIONS["shop_id"], False),
-    _text("order_id", ANCESTOR_DESCRIPTIONS["order_id"], False),
-    _text(
+    text("shop_id", ANCESTOR_DESCRIPTIONS["shop_id"], False),
+    text("order_id", ANCESTOR_DESCRIPTIONS["order_id"], False),
+    text(
         "status",
         "unavailable after two direct reads missed the order, or available again.",
         False,
@@ -1128,21 +1125,21 @@ SOURCE_STATUS_COLUMNS = [
         False,
         description="UTC instant the reconciliation run recorded the status.",
     ),
-    _text(
+    text(
         "evidence_batch_id",
         "Dagster run ID of the reconciliation run that recorded the status.",
         False,
     ),
-    _text("detail", "Evidence for the status, such as the direct-read result.", False),
+    text("detail", "Evidence for the status, such as the direct-read result.", False),
 ]
 
 # One row per successful run, with its covered window.
 BATCH_EVIDENCE_TABLE = "ingestion_batches"
 BATCH_EVIDENCE_COLUMNS = [
-    _text("shop_id", ANCESTOR_DESCRIPTIONS["shop_id"], False),
-    _text("batch_id", "Dagster run ID of the ingestion run.", False),
-    _text("kind", "Run kind: refresh, lookback or reextract.", False),
-    _text(
+    text("shop_id", ANCESTOR_DESCRIPTIONS["shop_id"], False),
+    text("batch_id", "Dagster run ID of the ingestion run.", False),
+    text("kind", "Run kind: refresh, lookback or reextract.", False),
+    text(
         "window_field",
         "Order timestamp the window filters: updated_at, or created_at for reextract.",
         False,
@@ -1159,10 +1156,10 @@ BATCH_EVIDENCE_COLUMNS = [
         False,
         description="Exclusive UTC end of the covered window.",
     ),
-    _text(
+    text(
         "status", "Run status; complete, since only successful runs write rows.", False
     ),
-    _text(
+    text(
         "completeness",
         "Window coverage; complete, since only complete windows are recorded.",
         False,
@@ -1215,9 +1212,9 @@ BATCH_EVIDENCE_COLUMNS = [
         True,
         description="Ledger-era anomaly count; null for runs of the dlt source.",
     ),
-    _text("load_ids", "Comma-separated dlt load IDs the run committed."),
-    _text("api_version", "Shopify Admin API version the run used.", False),
-    _text("query_version", "Fingerprint of the GraphQL query documents used.", False),
+    text("load_ids", "Comma-separated dlt load IDs the run committed."),
+    text("api_version", "Shopify Admin API version the run used.", False),
+    text("query_version", "Fingerprint of the GraphQL query documents used.", False),
     Column(
         "extraction_revision",
         "bigint",

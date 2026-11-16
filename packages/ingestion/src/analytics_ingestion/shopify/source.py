@@ -38,6 +38,7 @@ from analytics_ingestion.shopify.client import (
     ShopifyClient,
     Transport,
 )
+from analytics_ingestion.shopify.columns import reject_columns, text
 from analytics_ingestion.shopify.errors import (
     ConfigurationError,
     SourceError,
@@ -83,7 +84,6 @@ from analytics_ingestion.shopify.model import (
 )
 from analytics_ingestion.shopify.pipeline import (
     SCHEMA_CONTRACT,
-    Column,
     Row,
     column_hints,
     ensure_child_tables,
@@ -134,34 +134,10 @@ REJECTS = RejectLedger(
     "unavailable",
     "detected_at",
 )
-REJECT_COLUMNS = [
-    Column("shop_id", "text", False, description=ANCESTOR_DESCRIPTIONS["shop_id"]),
-    Column("order_id", "text", False, description=ANCESTOR_DESCRIPTIONS["order_id"]),
-    Column(
-        "updated_at",
-        "timestamp",
-        False,
-        description="Shopify updated_at of the rejected order version.",
-    ),
-    Column(
-        "run_id",
-        "text",
-        False,
-        description="Dagster run ID of the run that rejected the version.",
-    ),
-    Column(
-        "error",
-        "text",
-        False,
-        description="Why the version failed, such as the broken field contract.",
-    ),
-    Column(
-        "rejected_at",
-        "timestamp",
-        False,
-        description="UTC instant the run recorded the reject.",
-    ),
-]
+REJECT_COLUMNS = reject_columns(
+    text("order_id", ANCESTOR_DESCRIPTIONS["order_id"], False),
+    "Shopify updated_at of the rejected order version.",
+)
 
 ORDER_TABLES = RawTables(
     REJECTS,
