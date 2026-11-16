@@ -77,14 +77,14 @@ def urllib_get(url: str, headers: dict[str, str], timeout: float) -> Response:
     Network failures, dropped connections and truncated bodies return status 0,
     which the client retries.
     """
-    request = urllib.request.Request(url, headers=headers, method="GET")  # noqa: S310
+    request = urllib.request.Request(url, headers=headers, method="GET")
     try:
         opened = _open_url(request, timeout=timeout)
         with opened as response:
-            found = {name: value for name, value in response.headers.items()}
+            found = dict(response.headers.items())
             return response.status, found, response.read()
     except urllib.error.HTTPError as error:
-        failed = {name: value for name, value in error.headers.items()}
+        failed = dict(error.headers.items())
         return error.code, failed, _error_body(error)
     except (urllib.error.URLError, OSError, http.client.HTTPException):
         return 0, {}, b""
@@ -174,7 +174,7 @@ class LoopReturnsClient:
         while url is not None:
             pages += 1
             if pages > MAX_PAGES_PER_WINDOW:
-                raise _SplitWindow()
+                raise _SplitWindow
             requested.add(url)
             payload = self._get(url)
             # The API returns a bare [] for an empty initial window. Keep
@@ -215,7 +215,7 @@ class LoopReturnsClient:
                 except ValueError:
                     raise SourceError("Loop Returns response is not JSON") from None
             if status == 504:
-                raise _SplitWindow()
+                raise _SplitWindow
             if status in (0, 408, 429) or status >= 500:
                 if attempt == MAX_ATTEMPTS:
                     raise SourceError(
@@ -254,7 +254,7 @@ def _page(payload: object) -> tuple[list[dict[str, object]], str | None]:
         raise SourceError("Loop Returns response has an unrecognized envelope")
     envelope = cast(dict[str, object], payload)
     keys = set(envelope)
-    if not PAGE_KEYS <= keys or not keys <= PAGE_KEYS | OPTIONAL_PAGE_KEYS:
+    if not keys >= PAGE_KEYS or not keys <= PAGE_KEYS | OPTIONAL_PAGE_KEYS:
         raise SourceError("Loop Returns response has an unrecognized envelope")
     rows = envelope["returns"]
     if not isinstance(rows, list):

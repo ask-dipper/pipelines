@@ -522,7 +522,7 @@ class OrdersReader:
                             return
                         handed.put(page)
                 handed.put(reader.observed)
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001  # hands any reader failure to the consumer thread to re-raise
                 handed.put(error)
 
         with ThreadPoolExecutor(max_workers=len(readers)) as pool:

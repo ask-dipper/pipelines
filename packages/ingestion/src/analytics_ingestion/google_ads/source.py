@@ -218,8 +218,10 @@ METRICS: Fields = {
     ),
     "conversions": (
         "metrics.conversions",
-        "Conversions counted for bidding, attributed to the click or view day; "
-        "fractional under data-driven attribution.",
+        (
+            "Conversions counted for bidding, attributed to the click or view day; "
+            "fractional under data-driven attribution."
+        ),
     ),
     "conversions_value": (
         "metrics.conversions_value",
@@ -305,13 +307,17 @@ REPORTS: dict[str, Table] = {
             **CAMPAIGN_KEY,
             "country_criterion_id": (
                 "geographic_view.country_criterion_id",
-                "Country geo target constant ID, such as 2840 for the United "
-                "States; merge key.",
+                (
+                    "Country geo target constant ID, such as 2840 for the United "
+                    "States; merge key."
+                ),
             ),
             "location_type": (
                 "geographic_view.location_type",
-                "Whether the country is where the user was or what they showed "
-                "interest in; merge key.",
+                (
+                    "Whether the country is where the user was or what they showed "
+                    "interest in; merge key."
+                ),
             ),
         },
         "Daily performance by campaign and country; recent days are re-read each run.",
@@ -387,9 +393,11 @@ def check(response: requests.Response, *_: object, **__: object) -> None:
     raise GoogleAdsError(
         "; ".join(
             [
-                f"Google Ads {path} returned HTTP {response.status_code} "
-                f"{details.get('status', '')}: "
-                f"{details.get('message', response.reason)}",
+                (
+                    f"Google Ads {path} returned HTTP {response.status_code} "
+                    f"{details.get('status', '')}: "
+                    f"{details.get('message', response.reason)}"
+                ),
                 *_failures(details),
             ]
         ),

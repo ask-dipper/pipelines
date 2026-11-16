@@ -36,8 +36,10 @@ class CompareTests(unittest.TestCase):
                 {"manual": "columns are read at run time"},
             ),
             [
-                "other: dbt source has no ingestion snapshot; map it in "
-                "scripts/raw_columns.py or list it as not covered",
+                (
+                    "other: dbt source has no ingestion snapshot; map it in "
+                    "scripts/raw_columns.py or list it as not covered"
+                ),
                 "shop.gone: dbt declares a table ingestion does not write",
                 "shop.orders.note: declared by dbt, not written by ingestion",
                 "shop.orders.total: written by ingestion, not declared by dbt",
@@ -81,8 +83,10 @@ class RepositoryTests(unittest.TestCase):
             self.assertEqual(
                 problems(root),
                 [
-                    "shopify_orders.orders.new_field: declared by dbt, "
-                    "not written by ingestion"
+                    (
+                        "shopify_orders.orders.new_field: declared by dbt, "
+                        "not written by ingestion"
+                    )
                 ],
             )
 

@@ -96,8 +96,10 @@ class RoutingTests(unittest.TestCase):
             (["packages/transformations/tests/fixtures/rows.csv"], "all"),
             (
                 [
-                    "packages/transformations/src/analytics_transformations/"
-                    "source_fields.json"
+                    (
+                        "packages/transformations/src/analytics_transformations/"
+                        "source_fields.json"
+                    )
                 ],
                 "all",
             ),

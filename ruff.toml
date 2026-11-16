@@ -2,7 +2,7 @@ target-version = "py312"
 line-length = 88
 
 [lint]
-select = ["E", "F", "I", "UP", "B", "ANN", "TID251"]
+select = ["E", "F", "I", "UP", "B", "ANN", "TID251", "PIE", "RET", "PGH", "PLE", "LOG", "RSE", "C4", "PERF", "SIM", "PYI", "RUF100", "TID252", "DTZ", "ERA", "BLE", "G", "ISC"]
 
 [lint.flake8-annotations]
 allow-star-arg-any = false

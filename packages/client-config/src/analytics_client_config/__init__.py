@@ -10,6 +10,7 @@ naming the file and the field. Unknown keys are errors, so a misspelled setting
 never falls back to a default silently.
 """
 
+import contextlib
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
@@ -345,10 +346,8 @@ class _Reader:
     def day(self, key: str) -> date:
         value = self.raw(key)
         if isinstance(value, str):
-            try:
+            with contextlib.suppress(ValueError):
                 value = date.fromisoformat(value)
-            except ValueError:
-                pass
         # A datetime is also a date; a day must not carry a time.
         if type(value) is not date:
             raise self.error("must be a date, such as 2024-01-01", key)

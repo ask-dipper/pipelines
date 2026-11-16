@@ -210,7 +210,7 @@ ACTION: Fields = {
     "view_1d": ("decimal", "Figure for actions within 1 day of a view."),
 }
 OBJECTS = {
-    # table: (edge, fields, statuses, description)
+    # Each table maps to (edge, fields, statuses, description).
     "campaigns": (
         "campaigns",
         CAMPAIGN,

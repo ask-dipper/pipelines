@@ -214,30 +214,45 @@ def test_source_without_schedule_registers_none() -> None:
             r"sources\.shopify_orders\.schedule\.start must be an instant",
         ),
         (
-            "sources:\n  shopify_orders:\n"
-            "    schedule: {start: '2024-01-01T00:00:00'}\n",
+            (
+                "sources:\n  shopify_orders:\n"
+                "    schedule: {start: '2024-01-01T00:00:00'}\n"
+            ),
             r"start must be an instant with a UTC offset",
         ),
         (
-            "sources:\n  shopify_orders:\n"
-            "    schedule: {start: 2024-01-01T00:00:00Z}\n",
-            r"sources\.shopify_orders\.schedule\.refresh must be one of "
-            r"every_5_minutes, every_15_minutes, hourly, daily, weekly",
+            (
+                "sources:\n  shopify_orders:\n"
+                "    schedule: {start: 2024-01-01T00:00:00Z}\n"
+            ),
+            (
+                r"sources\.shopify_orders\.schedule\.refresh must be one of "
+                r"every_5_minutes, every_15_minutes, hourly, daily, weekly"
+            ),
         ),
         (
-            "sources:\n  shopify_orders:\n"
-            "    schedule: {start: 2024-01-01T00:00:00Z, refresh: '*/5 * * * *'}\n",
+            (
+                "sources:\n  shopify_orders:\n"
+                "    schedule: {start: 2024-01-01T00:00:00Z, refresh: '*/5 * * * *'}\n"
+            ),
             r"schedule\.refresh must be one of every_5_minutes",
         ),
         (
-            "sources:\n  shopify_products:\n"
-            "    schedule: {start: 2024-01-01T00:00:00Z, refresh: every_15_minutes}\n",
-            r"sources\.shopify_products\.schedule\.refresh must be one of "
-            r"hourly, daily, weekly",
+            (
+                "sources:\n  shopify_products:\n"
+                "    schedule: {start: 2024-01-01T00:00:00Z, "
+                "refresh: every_15_minutes}\n"
+            ),
+            (
+                r"sources\.shopify_products\.schedule\.refresh must be one of "
+                r"hourly, daily, weekly"
+            ),
         ),
         (
-            "sources:\n  klaviyo:\n"
-            "    schedule: {start: 2024-01-01T00:00:00Z, refresh: hourly}\n",
+            (
+                "sources:\n  klaviyo:\n"
+                "    schedule: {start: 2024-01-01T00:00:00Z, refresh: hourly}\n"
+            ),
             r"sources\.klaviyo\.schedule\.refresh must be one of daily, weekly",
         ),
         (
@@ -261,8 +276,10 @@ def test_source_without_schedule_registers_none() -> None:
             r"history_start must be an instant",
         ),
         (
-            "sources:\n  shopify_customers:\n"
-            "    approved_metafields: [{namespace: custom, key: '*'}]\n",
+            (
+                "sources:\n  shopify_customers:\n"
+                "    approved_metafields: [{namespace: custom, key: '*'}]\n"
+            ),
             r"approved_metafields\[0\] must name one exact metafield",
         ),
         ("sources:\n  goodday: {}\n", r"sources\.goodday is not a setting"),
@@ -320,13 +337,17 @@ def test_source_without_schedule_registers_none() -> None:
         ),
         ("sources:\n  ga4: {history_start: '2024-13-01'}\n", r"must be a date"),
         (
-            "sources:\n  ga4:\n    history_start: 2024-01-01\n"
-            "    schedule: {start: '2024-01-01T00:00:00Z'}\n",
+            (
+                "sources:\n  ga4:\n    history_start: 2024-01-01\n"
+                "    schedule: {start: '2024-01-01T00:00:00Z'}\n"
+            ),
             r"sources\.ga4\.schedule\.start is not a setting",
         ),
         (
-            "sources:\n  ga4:\n    history_start: 2024-01-01\n"
-            "    schedule: {refresh: hourly}\n",
+            (
+                "sources:\n  ga4:\n    history_start: 2024-01-01\n"
+                "    schedule: {refresh: hourly}\n"
+            ),
             r"sources\.ga4\.schedule\.refresh must be one of daily, weekly",
         ),
         (

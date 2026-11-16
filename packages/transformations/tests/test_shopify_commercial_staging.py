@@ -1065,7 +1065,7 @@ def test_staging_preserves_commercial_evidence(built: Path) -> None:
             (
                 "agr-1",
                 "RefundAgreement",
-                datetime(2026, 7, 2, 16),
+                datetime(2026, 7, 2, 16),  # noqa: DTZ001  # DuckDB returns naive TIMESTAMP values
                 "refund",
                 "refund-1",
                 None,
@@ -1073,7 +1073,7 @@ def test_staging_preserves_commercial_evidence(built: Path) -> None:
             (
                 "agr-2",
                 "ReturnAgreement",
-                datetime(2026, 7, 2, 17),
+                datetime(2026, 7, 2, 17),  # noqa: DTZ001  # DuckDB returns naive TIMESTAMP values
                 "return",
                 None,
                 "return-1",

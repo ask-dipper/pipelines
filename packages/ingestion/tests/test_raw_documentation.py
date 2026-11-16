@@ -20,10 +20,14 @@ def undocumented(
     declared: Mapping[str, Sequence[Column]],
 ) -> list[str]:
     problems = [] if dataset.strip() else ["dataset: add a description"]
-    for table in sorted(declared.keys() - tables.keys()):
-        problems.append(f"{table}: add a table description")
-    for table in sorted(tables.keys() - declared.keys()):
-        problems.append(f"{table}: describes an undeclared table")
+    problems.extend(
+        f"{table}: add a table description"
+        for table in sorted(declared.keys() - tables.keys())
+    )
+    problems.extend(
+        f"{table}: describes an undeclared table"
+        for table in sorted(tables.keys() - declared.keys())
+    )
     for table, description in sorted(tables.items()):
         if not description.strip():
             problems.append(f"{table}: table description is blank")

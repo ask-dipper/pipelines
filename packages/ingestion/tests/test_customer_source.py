@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from analytics_ingestion.shopify.customer_model import FIELD_GROUPS, NESTED_TABLES
@@ -221,7 +222,7 @@ def test_failed_run_loads_nothing_and_recovers(tmp_path: Path) -> None:
 def _has_table(root: Path, name: str) -> bool:
     try:
         query(root, f"select 1 from shopify_customers_raw.{name}")
-    except Exception:
+    except duckdb.Error:
         return False
     return True
 

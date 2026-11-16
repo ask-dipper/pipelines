@@ -1,5 +1,6 @@
 """Classify a Git diff and check changed documentation without Docker dependencies."""
 
+import contextlib
 import json
 import re
 import subprocess
@@ -183,10 +184,8 @@ def main() -> None:
         sys.exit(2)
     names: list[str] = []
     if arguments:
-        try:
+        with contextlib.suppress(subprocess.CalledProcessError, UnicodeError):
             names = changed_paths(*arguments)
-        except (subprocess.CalledProcessError, UnicodeError):
-            pass
     # An unknown change runs every check, including every Markdown link.
     check_docs(names or git_paths("ls-files", "-z", "*.md"))
     print(

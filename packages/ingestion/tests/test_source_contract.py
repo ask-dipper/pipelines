@@ -43,12 +43,12 @@ def test_schedules_are_stopped_in_the_reporting_zone_and_loads_are_exclusive(
     registered = list(loaded.schedules or [])
     schedules = {s.name: s for s in registered if isinstance(s, dg.ScheduleDefinition)}
     assert len(schedules) == len(registered) > 0
-    assert {n: s.default_status for n, s in schedules.items()} == {
-        n: dg.DefaultScheduleStatus.STOPPED for n in schedules
-    }
-    assert {n: s.execution_timezone for n, s in schedules.items()} == {
-        n: ZONE for n in schedules
-    }
+    assert {n: s.default_status for n, s in schedules.items()} == dict.fromkeys(
+        schedules, dg.DefaultScheduleStatus.STOPPED
+    )
+    assert {n: s.execution_timezone for n, s in schedules.items()} == dict.fromkeys(
+        schedules, ZONE
+    )
     loads = [job for job in loaded.jobs or [] if job.name != DIAGNOSTIC]
     assert loads
     assert {

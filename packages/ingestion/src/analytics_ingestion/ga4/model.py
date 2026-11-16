@@ -296,8 +296,10 @@ _METRICS: dict[str, tuple[TDataType, bool, str]] = {
     "blocked_reasons": (
         "json",
         True,
-        "Why the credential cannot read the metric, such as missing cost "
-        "access, as a JSON list.",
+        (
+            "Why the credential cannot read the metric, such as missing cost "
+            "access, as a JSON list."
+        ),
     ),
 }
 

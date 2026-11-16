@@ -133,7 +133,7 @@ def test_window_searches_are_quoted_utc_half_open() -> None:
         'created_at:>="2026-10-05T17:00:00Z" created_at:<"2026-10-05T18:00:00Z"'
     )
     with pytest.raises(ValueError, match="timezone"):
-        search_window("updated_at", datetime(2026, 10, 5), end)
+        search_window("updated_at", datetime(2026, 10, 5), end)  # noqa: DTZ001  # naive on purpose: the window must reject it
 
 
 def test_configuration_fails_before_any_read_or_write(tmp_path: Path) -> None:

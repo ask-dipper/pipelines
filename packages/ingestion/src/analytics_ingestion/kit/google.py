@@ -14,5 +14,5 @@ def service_account_credentials(
         return service_account.Credentials.from_service_account_info(  # pyright: ignore[reportUnknownMemberType]  # SDK factory lacks typed kwargs.
             info, scopes=[scope]
         )
-    except Exception:
+    except Exception:  # noqa: BLE001  # wraps any SDK failure in a ValueError that omits the key
         raise ValueError(f"{what}: service-account credential is invalid") from None

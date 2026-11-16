@@ -112,7 +112,7 @@ def test_job_is_manual_exclusive_and_has_no_schedules(defs: dg.Definitions) -> N
 
 
 def test_asset_key_and_definitions_load(defs: dg.Definitions) -> None:
-    assert ASSET_KEY == dg.AssetKey(["raw", "loop_returns", "loop_returns_raw"])
+    assert dg.AssetKey(["raw", "loop_returns", "loop_returns_raw"]) == ASSET_KEY
     dg.Definitions.validate_loadable(defs)
 
 
@@ -160,8 +160,10 @@ def test_worker_limit_kills_a_blocked_step() -> None:
         [
             sys.executable,
             "-c",
-            "from analytics_ingestion.defs.loop_returns import worker_limit; "
-            "import time;\nwith worker_limit(0.1): time.sleep(60)",
+            (
+                "from analytics_ingestion.defs.loop_returns import worker_limit; "
+                "import time;\nwith worker_limit(0.1): time.sleep(60)"
+            ),
         ],
         timeout=15,
         check=False,

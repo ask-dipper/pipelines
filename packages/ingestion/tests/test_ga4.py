@@ -464,7 +464,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         _ = self.wfile.write(data)
 
-    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
 

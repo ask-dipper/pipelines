@@ -192,7 +192,7 @@ def test_money_is_exact_decimal_and_absent_money_is_null(
     assert fee == Decimal("15")
     assert exchange is None
     assert order == "12600441897332"
-    assert created == datetime(2026, 7, 2, 10, 0, 0)
+    assert created == datetime(2026, 7, 2, 10, 0, 0)  # noqa: DTZ001  # DuckDB returns a naive TIMESTAMP
 
 
 def test_boundary_rows_are_loaded_once(tmp_path: Path) -> None:

@@ -99,7 +99,7 @@ def level(
     available: int = 10,
     updated: str = "2026-10-01T00:00:00Z",
 ) -> JsonObject:
-    quantities = {name: 0 for name in QUANTITY_NAMES}
+    quantities: dict[str, int] = dict.fromkeys(QUANTITY_NAMES, 0)
     quantities.update(available=available, on_hand=available)
     return {
         "id": (
