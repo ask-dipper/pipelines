@@ -37,7 +37,6 @@ from analytics_ingestion.ga4.client import Api, HttpApi
 from analytics_ingestion.ga4.model import (
     DATASET,
     DATE,
-    DECIMAL_SCALE,
     DIMENSIONS_COLUMNS,
     DIMENSIONS_DESCRIPTION,
     DIMENSIONS_TABLE,
@@ -52,7 +51,9 @@ from analytics_ingestion.ga4.model import (
     report_columns,
 )
 from analytics_ingestion.kit.dagster import Metadata
+from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
+from analytics_ingestion.kit.schema import DECIMAL_SCALE
 from analytics_ingestion.kit.window import COVERED, local_day, reread_window
 from analytics_ingestion.kit.writes import open_writes
 
@@ -336,9 +337,10 @@ def _values(values: object) -> list[str]:
 
 
 def _object(value: object) -> dict[str, object]:
-    if not isinstance(value, dict):
+    found = json_object(value)
+    if found is None:
         raise ValueError("GA4 returned a value that is not an object")
-    return cast(dict[str, object], value)
+    return found
 
 
 def _catalog(items: object, fields: Mapping[str, str]) -> Iterator[Row]:

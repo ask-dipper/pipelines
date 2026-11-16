@@ -52,14 +52,15 @@ from dlt.sources.helpers.rest_client.paginators import JSONResponseCursorPaginat
 from dlt.sources.helpers.rest_client.typing import Hooks
 from google.auth.credentials import Credentials
 from google.auth.transport.requests import Request
-from google.oauth2 import service_account
 from requests.auth import AuthBase
 
 from analytics_ingestion.client import not_listed
 from analytics_ingestion.kit.dagster import Metadata
+from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
+from analytics_ingestion.kit.schema import text_columns
 from analytics_ingestion.kit.window import COVERED, local_day, reread_window
-from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "google_ads"
 DATASET = "raw_google_ads"
@@ -337,16 +338,6 @@ class GoogleAuth(AuthBase):
         return request
 
 
-def credentials_from_info(info: dict[str, object]) -> Credentials:
-    """A service-account credential scoped only to the Google Ads API."""
-    try:
-        return service_account.Credentials.from_service_account_info(  # pyright: ignore[reportUnknownMemberType]  # SDK factory lacks typed kwargs.
-            info, scopes=[SCOPE]
-        )
-    except Exception:
-        raise ValueError(f"{SOURCE}.json service_account is invalid") from None
-
-
 def _dicts(found: object) -> list[dict[str, object]]:
     if not isinstance(found, list):
         return []
@@ -407,10 +398,7 @@ def check(response: requests.Response, *_: object, **__: object) -> None:
 
 
 def columns(table: Table) -> TTableSchemaColumns:
-    return {
-        name: {"data_type": "text", "nullable": name not in table.key, "description": d}
-        for name, (_, d) in table.fields.items()
-    }
+    return text_columns({name: d for name, (_, d) in table.fields.items()}, table.key)
 
 
 def query(table: Table, where: str = "") -> str:
@@ -464,7 +452,9 @@ def load_google_ads(
     )
     info = mapping(settings, SOURCE, "service_account")
     if credentials is None:
-        credentials = credentials_from_info(info)
+        credentials = service_account_credentials(
+            info, SCOPE, f"{SOURCE}.json service_account"
+        )
     config = load(env)
     options = config.sources.google_ads
     if options is None:
@@ -563,9 +553,7 @@ def load_google_ads(
     pipeline = destination.pipeline("google_ads", DATASET)
     writes = open_writes(pipeline)
     info_ = writes.run(resources)
-    trace = pipeline.last_trace
-    normalized = trace.last_normalize_info if trace else None
-    counts = normalized.row_counts if normalized else {}
+    counts = row_counts(pipeline)
     metadata: Metadata = {
         f"{name}_rows": counts.get(name, 0) for name in (*ENTITIES, *REPORTS)
     }

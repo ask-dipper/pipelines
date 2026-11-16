@@ -31,7 +31,6 @@ from typing import cast
 import dlt
 import requests
 from dlt.common.data_types.typing import TDataType
-from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.extract.hints import make_hints
 from dlt.extract.resource import DltResource
 from dlt.sources.helpers.requests import Client
@@ -40,9 +39,11 @@ from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 
 from analytics_ingestion.kit.dagster import Metadata
+from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings, target, text
+from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.window import COVERED, local_day, reread_window
-from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "meta_ads"
 DATASET = "raw_meta_ads"
@@ -236,13 +237,6 @@ class MetaApiError(RuntimeError):
 Row = dict[str, object]
 
 
-def columns(fields: Fields, *keys: str) -> TTableSchemaColumns:
-    return {
-        name: {"data_type": kind, "nullable": name not in keys, "description": about}
-        for name, (kind, about) in fields.items()
-    }
-
-
 def body(response: requests.Response) -> object:
     """Meta's JSON body, or None when the body is not JSON."""
     try:
@@ -252,15 +246,8 @@ def body(response: requests.Response) -> object:
     return value
 
 
-def as_record(value: object) -> Row | None:
-    """A JSON object keyed by field name, or None for any other value."""
-    if not isinstance(value, dict):
-        return None
-    return {str(key): item for key, item in cast(dict[object, object], value).items()}
-
-
 def record(value: object, what: str) -> Row:
-    row = as_record(value)
+    row = json_object(value)
     if row is None:
         raise MetaApiError(f"Meta returned {what} that is not a JSON object")
     return row
@@ -286,7 +273,7 @@ def check(response: requests.Response) -> None:
     """Raise Meta's own error text, which dlt hides by default."""
     if response.ok:
         return
-    fields = as_record((as_record(body(response)) or {}).get("error"))
+    fields = json_object((json_object(body(response)) or {}).get("error"))
     if fields is None:
         raise MetaApiError(f"Meta API returned HTTP {response.status_code}")
     code = fields.get("code")
@@ -384,7 +371,7 @@ def meta_ads(
             name="ad_accounts",
             primary_key="id",
             write_disposition="merge",
-            columns=columns(ACCOUNT, "id"),
+            columns=columns(ACCOUNT, ("id",)),
         )
     ]
     for table, (edge, fields, statuses, _) in OBJECTS.items():
@@ -410,7 +397,7 @@ def meta_ads(
                 name=table,
                 primary_key="id",
                 write_disposition="merge",
-                columns=columns(fields, "id"),
+                columns=columns(fields, ("id",)),
             )
         )
 
@@ -453,10 +440,10 @@ def meta_ads(
             name="ad_insights",
             primary_key=["ad_id", "date_start"],
             write_disposition="merge",
-            columns=columns(INSIGHT, "ad_id", "date_start"),
+            columns=columns(INSIGHT, ("ad_id", "date_start")),
             nested_hints={
                 name: make_hints(
-                    columns=columns(ACTION, "action_type"),
+                    columns=columns(ACTION, ("action_type",)),
                     additional_table_hints={
                         "description": DESCRIPTIONS[f"ad_insights__{name}"]
                     },
@@ -524,9 +511,7 @@ def load_meta_ads(
         if since is None or until is None
         else {"window_start": since.isoformat(), "window_end": until.isoformat()}
     )
-    trace = pipeline.last_trace
-    normalized = trace.last_normalize_info if trace else None
-    counts = normalized.row_counts if normalized else {}
+    counts = row_counts(pipeline)
     return {
         **{f"{table}_rows": counts.get(table, 0) for table in DESCRIPTIONS},
         **window,

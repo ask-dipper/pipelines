@@ -18,6 +18,7 @@ from google.auth.transport.requests import AuthorizedSession
 from requests import RequestException
 
 from analytics_ingestion.google_sheets.spec import SheetSpec
+from analytics_ingestion.kit.parse import json_object
 
 Read = Callable[[dict[str, object]], object]
 Clock = Callable[[], datetime]
@@ -85,14 +86,10 @@ def google_reader(credentials: Credentials, spreadsheet_id: str) -> Read:
 
 
 def object_value(value: object) -> dict[str, object]:
-    if not isinstance(value, dict):
+    found = json_object(value)
+    if found is None:
         raise ValueError("Google Sheets expected JSON object")
-    result: dict[str, object] = {}
-    for key, child in cast(dict[object, object], value).items():
-        if not isinstance(key, str):
-            raise ValueError("Google Sheets expected string field name")
-        result[key] = child
-    return result
+    return found
 
 
 def array(value: object) -> list[object]:

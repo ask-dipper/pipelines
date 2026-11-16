@@ -15,8 +15,10 @@ from dlt.extract.resource import DltResource
 from dlt.sources.sql_database import sql_table
 from dlt.sources.sql_database.schema_types import TypeEngineAny
 from google.cloud import bigquery
-from google.oauth2 import service_account
 
+from analytics_ingestion.kit.google import service_account_credentials
+
+SCOPE = "https://www.googleapis.com/auth/bigquery"
 COLUMN_DESCRIPTION = "Source column as BigQuery returned it; meaning is not governed."
 
 
@@ -67,12 +69,7 @@ def engine_from_info(
     billing_project: str, location: str, info: dict[str, object]
 ) -> sa.Engine:
     """Never use generic Google credentials or an implicit billing project."""
-    try:
-        credentials = service_account.Credentials.from_service_account_info(  # pyright: ignore[reportUnknownMemberType]  # SDK factory lacks typed kwargs.
-            info, scopes=["https://www.googleapis.com/auth/bigquery"]
-        )
-    except Exception:
-        raise ValueError("BigQuery service-account credential is invalid") from None
+    credentials = service_account_credentials(info, SCOPE, "BigQuery")
     client = bigquery.Client(
         project=billing_project,
         credentials=credentials,

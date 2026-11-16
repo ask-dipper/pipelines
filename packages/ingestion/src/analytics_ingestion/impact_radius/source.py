@@ -16,7 +16,6 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
 import requests
-from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.sources.helpers.rest_client.auth import HttpBasicAuth
 from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
 from dlt.sources.rest_api import rest_api_source
@@ -24,7 +23,8 @@ from dlt.sources.rest_api.typing import RESTAPIConfig
 
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import read_settings, target, text
-from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.kit.schema import text_columns
+from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "impact_radius"
 DATASET = "raw_impact_radius"
@@ -61,10 +61,7 @@ FIELDS: dict[str, str] = {
     "CustomerCountry": "Customer country recorded by Impact.",
     "CustomerRegion": "Customer region recorded by Impact.",
 }
-COLUMNS: TTableSchemaColumns = {
-    name: {"data_type": "text", "nullable": name != "Id", "description": text_}
-    for name, text_ in FIELDS.items()
-}
+COLUMNS = text_columns(FIELDS, ("Id",))
 
 
 def keep(row: dict[str, object]) -> dict[str, object]:
@@ -130,9 +127,7 @@ def load_actions(
         }
     )
     info = writes.run(source)
-    trace = pipeline.last_trace
-    normalized = trace.last_normalize_info if trace else None
-    counts = normalized.row_counts if normalized else {}
+    counts = row_counts(pipeline)
     return {
         "row_count": counts.get("actions", 0),
         "window_start": start,

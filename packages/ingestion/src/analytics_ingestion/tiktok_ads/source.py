@@ -37,7 +37,6 @@ from urllib.parse import urlsplit
 import dlt
 import requests
 from analytics_client_config import load
-from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.extract.resource import DltResource
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
@@ -46,8 +45,9 @@ from dlt.sources.helpers.rest_client.typing import Hooks
 from analytics_ingestion.client import not_listed
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import read_settings, target, text
+from analytics_ingestion.kit.schema import text_columns
 from analytics_ingestion.kit.window import COVERED, local_day, reread_window
-from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "tiktok_ads"
 DATASET = "raw_tiktok_ads"
@@ -157,13 +157,6 @@ class TikTokError(RuntimeError):
     """TikTok answered with a nonzero ``code``; the message names the request."""
 
 
-def columns(fields: Mapping[str, str], keys: tuple[str, ...]) -> TTableSchemaColumns:
-    return {
-        name: {"data_type": "text", "nullable": name not in keys, "description": text_}
-        for name, text_ in fields.items()
-    }
-
-
 def check(response: requests.Response, *_: object, **__: object) -> None:
     """Raise on TikTok's in-body errors; messages never include the token."""
     response.raise_for_status()
@@ -238,7 +231,7 @@ def load_tiktok_ads(
                 name=name,
                 primary_key=ENTITY_KEYS[name],
                 write_disposition="merge",
-                columns=columns(fields, (ENTITY_KEYS[name],)),
+                columns=text_columns(fields, (ENTITY_KEYS[name],)),
             ),
             ENTITY_DESCRIPTIONS[name],
         )
@@ -289,7 +282,7 @@ def load_tiktok_ads(
                 name="ad_daily_report",
                 primary_key=("ad_id", "stat_time_day"),
                 write_disposition="merge",
-                columns=columns(REPORT_FIELDS, ("ad_id", "stat_time_day")),
+                columns=text_columns(REPORT_FIELDS, ("ad_id", "stat_time_day")),
             ),
             "TikTok basic ad report by advertiser day; recent days are re-read "
             "each run and merged on ad_id and stat_time_day.",
@@ -298,9 +291,7 @@ def load_tiktok_ads(
     pipeline = destination.pipeline("tiktok_ads", DATASET)
     writes = open_writes(pipeline)
     info = writes.run(resources)
-    trace = pipeline.last_trace
-    normalized = trace.last_normalize_info if trace else None
-    counts = normalized.row_counts if normalized else {}
+    counts = row_counts(pipeline)
     return {
         **{
             f"{name}_rows": counts.get(name, 0)

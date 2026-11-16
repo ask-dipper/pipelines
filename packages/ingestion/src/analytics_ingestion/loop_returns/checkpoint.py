@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import cast
 from uuid import UUID
 
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.loop_returns.errors import GuardError
 
 SOURCE = "loop_candidate"
@@ -43,9 +43,10 @@ class Checkpoint:
 
 
 def _mapping(value: object) -> dict[str, object]:
-    if not isinstance(value, dict):
+    found = json_object(value)
+    if found is None:
         raise GuardError("Loop checkpoint is not an object")
-    return cast(dict[str, object], value)
+    return found
 
 
 def _text(values: dict[str, object], key: str) -> str:

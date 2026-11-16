@@ -22,7 +22,7 @@ Callers serialize each pipeline (one exclusive-resource tag).
 """
 
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Literal
 
 from dlt.common.configuration import resolve_configuration
@@ -86,6 +86,13 @@ def open_writes(
         )
     _remove_payload(pipeline, loaded)
     return Writes(pipeline)
+
+
+def row_counts(pipeline: Pipeline) -> Mapping[str, int]:
+    """Rows per table that the pipeline's last run normalized."""
+    trace = pipeline.last_trace
+    normalized = trace.last_normalize_info if trace else None
+    return normalized.row_counts if normalized else {}
 
 
 def _remove_payload(pipeline: Pipeline, load_ids: Sequence[str]) -> None:

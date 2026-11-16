@@ -11,11 +11,11 @@ from dataclasses import dataclass
 from typing import Literal
 
 from dlt.common.data_types import TDataType
-from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
+from dlt.common.schema.typing import TTableSchemaColumns
+
+from analytics_ingestion.kit.schema import column
 
 DATASET = "raw_ga4"
-DECIMAL_PRECISION = 38
-DECIMAL_SCALE = 9
 
 MetricType = Literal["bigint", "decimal"]
 
@@ -303,19 +303,10 @@ _METRICS: dict[str, tuple[TDataType, bool, str]] = {
 
 
 def _hints(columns: dict[str, tuple[TDataType, bool, str]]) -> TTableSchemaColumns:
-    hints: TTableSchemaColumns = {}
-    for name, (data_type, nullable, description) in columns.items():
-        column: TColumnSchema = {
-            "name": name,
-            "data_type": data_type,
-            "nullable": nullable,
-            "description": description,
-        }
-        if data_type == "decimal":
-            column["precision"] = DECIMAL_PRECISION
-            column["scale"] = DECIMAL_SCALE
-        hints[name] = column
-    return hints
+    return {
+        name: column(name, data_type, nullable=nullable, description=description)
+        for name, (data_type, nullable, description) in columns.items()
+    }
 
 
 def report_columns(report: Report) -> TTableSchemaColumns:

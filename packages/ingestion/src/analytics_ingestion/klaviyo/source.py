@@ -37,6 +37,7 @@ from dlt.sources.rest_api import rest_api_resources
 from dlt.sources.rest_api.typing import RESTAPIConfig
 
 from analytics_ingestion.kit.dagster import Metadata
+from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings, target, text
 from analytics_ingestion.kit.writes import open_writes
 
@@ -141,9 +142,10 @@ class Entity:
 def _object(value: object) -> dict[str, object]:
     if value is None:
         return {}
-    if not isinstance(value, dict):
+    found = json_object(value)
+    if found is None:
         raise ValueError("Klaviyo returned a malformed record")
-    return cast(dict[str, object], value)
+    return found
 
 
 SEEN_AT: TColumnSchema = {
