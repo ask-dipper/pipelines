@@ -48,15 +48,13 @@ Rendering uses an owner-only temporary file and removes it after the command.
 
 ## Run concurrency
 
-Local and CI set `DAGSTER_MAX_CONCURRENT_RUNS=1` in service configuration to
-protect shared DuckDB files. A shared Snowflake deployment can select two in
-its env file. Without the setting, capacity stays at one. Values above two, zero,
-unlimited capacity, and a local/CI value of two fail at Dagster startup.
-Increasing the supported capacity requires a measured, reviewed change.
+Dagster runs one run at a time on every target: `max_concurrent_runs` is 1 in
+`deploy/dagster/dagster.yaml`, which protects shared DuckDB files. Increasing
+it requires a measured, reviewed change.
 
-The shared Dagster configuration serializes jobs with the same
-`analytics/exclusive-resource` run tag. Independent checks and other datasets
-can overlap on Snowflake. Same-dataset ingestion remains exclusive through both
+The shared Dagster configuration also serializes jobs with the same
+`analytics/exclusive-resource` run tag, so the limit holds per resource if
+capacity grows. Same-dataset ingestion remains exclusive through both
 queue admission and the owning package's recovery lock. See the
 [control-plane guide](../dagster/README.md) for the execution contract.
 
@@ -298,7 +296,7 @@ service's environment and mounts ([one configuration path](#one-configuration-pa
 | --- | --- | --- |
 | `permissions` | None | Every named volume, to give UID 10001 ownership once |
 | `postgres` | `POSTGRES_PASSWORD` from `DAGSTER_POSTGRES_PASSWORD` | `postgres` volume. DuckLake adds the catalog password file and `ducklake-catalog.sql` |
-| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_MAX_CONCURRENT_RUNS`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local and development add the settings folder at `/run/secrets/sources` and the webhook file at `/run/secrets/slack_webhook`. DuckLake adds the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
+| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local and development add the settings folder at `/run/secrets/sources` and the webhook file at `/run/secrets/slack_webhook`. DuckLake adds the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
 | `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only. DuckLake adds the same lake settings and mounts as `ingestion` |
 | `webserver`, `daemon` | The shared Dagster values, and `ANALYTICS_NETWORK` | Docker socket; `artifacts` volume |
 | `docs` | `DOCS_SITE_ADDRESS`, `DOCS_PASSWORD_HASH` | `Caddyfile`; `docs` volume, read-only; `docs-state` volume |

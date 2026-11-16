@@ -13,8 +13,6 @@ x-python-build: &python-build
 x-python-environment: &python-environment
   ANALYTICS_ENVIRONMENT: ${ANALYTICS_ENVIRONMENT:?Select an environment}
   DAGSTER_POSTGRES_PASSWORD: ${DAGSTER_POSTGRES_PASSWORD:?Set metadata password}
-  # Local/CI share DuckDB files. Remote topology overrides this capacity.
-  DAGSTER_MAX_CONCURRENT_RUNS: "1"
 
 # The client's settings (ADR 0032), from the client repository in CLIENT_DIR.
 # scripts/platform sets CLIENT_DIR; it defaults to examples/sample-client.

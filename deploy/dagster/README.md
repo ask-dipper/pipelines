@@ -9,17 +9,14 @@ bounded memory/CPU, and a fresh temporary directory. Only the webserver and
 daemon receive the Docker socket. Code-location container contexts declare the
 volumes and additional environment values their runs receive.
 
-One shared instance configuration reads `DAGSTER_MAX_CONCURRENT_RUNS` from the
-selected deployment. Local/CI use one run because they share working DuckDB
-files. Remote Snowflake targets can select two runs; the remote env example
-selects two. Existing environments without the setting retain one until older
-untagged write jobs have drained. Dagster startup accepts only one or two,
-and rejects two for local/CI. Run containers receive the same capacity setting.
+The instance runs one run at a time (`max_concurrent_runs: 1`) on every
+target, because local runs share working DuckDB files. Raising it requires a
+measured, reviewed change.
 
 Jobs that share writable state declare the `analytics/exclusive-resource` run
 tag with the same value. The queued coordinator admits only one run per unique
-resource value, including named jobs launched manually. Read-only checks and
-jobs with different resource values can use the remaining remote slot. Declare
+resource value, including named jobs launched manually, so the rule still holds
+if capacity grows. Declare
 these tags in the owning package; instance configuration stays source-agnostic.
 Use the existing queue priorities to choose the next waiting run; running work
 is not preempted. Long snapshots can still delay other runs.
