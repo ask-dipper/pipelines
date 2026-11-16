@@ -6,6 +6,7 @@ overrides its cron. Without one, the job runs only by hand.
 
 import os
 from collections.abc import Mapping
+from datetime import timedelta
 
 import dagster as dg
 
@@ -13,8 +14,8 @@ from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import manual_capture
 from analytics_ingestion.tiktok_ads.source import SOURCE, load_tiktok_ads
 
-# Daily, after TikTok has settled the previous advertiser day for most zones.
-DEFAULT_CRON = "0 6 * * *"
+# Run monitoring stops a run that outlives its bounded reads and load.
+MAX_RUNTIME = timedelta(minutes=30)
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
@@ -31,9 +32,8 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
             "re-read over recent days."
         ),
         run=load_tiktok_ads,
-        max_runtime_seconds=1800,
+        max_runtime=MAX_RUNTIME,
         schedule=None if options is None else options.schedule,
-        default_cron=DEFAULT_CRON,
     )
 
 

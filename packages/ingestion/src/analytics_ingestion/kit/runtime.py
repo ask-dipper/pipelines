@@ -28,6 +28,8 @@ from dlt.pipeline.pipeline import Pipeline
 
 STATE_ROOT = "/var/lib/analytics/ingestion"
 SECRETS_ROOT = "/run/secrets/sources"
+SECRETS_ROOT_VARIABLE = "ANALYTICS_SOURCE_SECRETS_ROOT"
+CATALOG_PASSWORD_VARIABLE = "DUCKLAKE_CATALOG_PASSWORD_PATH"
 NAME = re.compile(r"[a-z][a-z0-9_]*")
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # The DuckLake attach name and Postgres metadata schema, shared with dbt.
@@ -42,9 +44,7 @@ def _absolute(env: Mapping[str, str], name: str, default: str) -> Path:
 
 
 def settings_path(env: Mapping[str, str], source: str) -> Path:
-    return _absolute(env, "ANALYTICS_SOURCE_SECRETS_ROOT", SECRETS_ROOT) / (
-        f"{source}.json"
-    )
+    return _absolute(env, SECRETS_ROOT_VARIABLE, SECRETS_ROOT) / (f"{source}.json")
 
 
 def read_settings(env: Mapping[str, str], source: str) -> dict[str, object]:
@@ -129,11 +129,11 @@ class DuckLake:
             password = self.password_path.read_text().strip()
         except OSError:
             raise ValueError(
-                f"DUCKLAKE_CATALOG_PASSWORD_PATH: {self.password_path} must be readable"
+                f"{CATALOG_PASSWORD_VARIABLE}: {self.password_path} must be readable"
             ) from None
         if not password:
             raise ValueError(
-                f"DUCKLAKE_CATALOG_PASSWORD_PATH: {self.password_path} is empty"
+                f"{CATALOG_PASSWORD_VARIABLE}: {self.password_path} is empty"
             )
         return password
 
@@ -188,7 +188,7 @@ class Target:
             case Snowflake(private_key_path=path):
                 return [("SNOWFLAKE_PRIVATE_KEY_PATH", path)]
             case DuckLake(password_path=path):
-                return [("DUCKLAKE_CATALOG_PASSWORD_PATH", path)]
+                return [(CATALOG_PASSWORD_VARIABLE, path)]
 
     def pipeline(
         self,
@@ -276,7 +276,7 @@ def target(env: Mapping[str, str], source: str, *, local_only: bool = False) -> 
             port=port("DUCKLAKE_CATALOG_PORT"),
             database=identifier("DUCKLAKE_CATALOG_DATABASE"),
             user=required("DUCKLAKE_CATALOG_USER"),
-            password_path=file("DUCKLAKE_CATALOG_PASSWORD_PATH"),
+            password_path=file(CATALOG_PASSWORD_VARIABLE),
             data_path=file("DUCKLAKE_DATA_PATH"),
         )
         return Target(source, environment, root, lake)

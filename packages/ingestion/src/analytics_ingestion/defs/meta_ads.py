@@ -15,9 +15,6 @@ from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import manual_capture
 from analytics_ingestion.meta_ads.source import SOURCE, load_meta_ads
 
-# Daily in the reporting time zone, after Meta settles the previous day.
-DEFAULT_CRON = "0 6 * * *"
-
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
     options = config.sources.meta_ads
@@ -37,7 +34,6 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         ),
         run=lambda run_env: load_meta_ads(run_env, history_start=start),
         schedule=schedule,
-        default_cron=DEFAULT_CRON,
     )
 
 

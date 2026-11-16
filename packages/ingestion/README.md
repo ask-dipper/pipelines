@@ -1076,10 +1076,15 @@ new source named `<source>` needs:
 - A `defs/<source>.py` that calls `kit.dagster.manual_capture` with the client
   configuration. It builds one asset under `raw/<source>/`, one job with the
   `analytics/exclusive-resource` tag, no automatic retry, and a run time limit.
-  A source that passes its `client.yaml` `schedule` and a default cron also
-  gets one schedule for the job, named `<job without _load>_refresh_schedule`
-  as for Shopify. It is stopped at first, runs in `reporting_time_zone`, and
-  uses `schedule.refresh` when set.
+  A source that passes its `client.yaml` `schedule` also gets one schedule for
+  the job (`kit.dagster.refresh_schedule`), named
+  `<job without _load>_refresh_schedule` as for Shopify. It is stopped at
+  first, runs in `reporting_time_zone`, and uses `schedule.refresh` when set,
+  otherwise the source's default cron (`kit.dagster.DAILY_CRON`, daily at
+  06:00). A tick skips before `schedule.start` and while a run of the job is
+  queued, running or canceling. A source with several connections, such as
+  BigQuery, passes `connection=`: it is listed as `<source>.<connection>` and
+  reads `<source>_<connection>.json`.
   Such a source needs its own `client.yaml` options in `packages/client-config`.
   A source with several run kinds, such as refresh and sweep, builds its own
   asset and job instead and gets its schedules from `kit.dagster.build_schedules`
@@ -1502,13 +1507,14 @@ source's name. It names everything the connection owns:
 | Settings file | `bigquery_<name>.json`: the read-only service-account key, exactly as Google issues it. No generic Google credential is used. |
 | Raw schema | `raw_<name>`; each table loads under its source name |
 | Local raw file | `<state root>/<name>/local/<name>.duckdb`, which local dbt attaches ([ADR 0029](../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
-| Dagster | asset `raw/bigquery/<name>`, job `bigquery_<name>_load`, schedule `bigquery_<name>_schedule` |
+| Dagster | asset `raw/bigquery/<name>`, job `bigquery_<name>_load`, schedule `bigquery_<name>_refresh_schedule` |
 | dbt gate | `bigquery.<name>` in `ANALYTICS_ENABLED_SOURCES` |
 
 The job carries `analytics/exclusive-resource=bigquery-<name>`, so the queued run
 coordinator serializes the connection's writers, and it does not retry. Run
-monitoring stops it after an hour. The schedule skips a tick while a run of the
-job is queued or running. Imports and definition checks make no network calls.
+monitoring stops it after an hour. The schedule skips a tick before `schedule.start`
+and while a run of the job is queued, running or canceling. Imports and definition
+checks make no network calls.
 
 ### Load modes
 
