@@ -5,6 +5,9 @@ x-service: &service
   mem_limit: 1g
   pids_limit: 256
 
+# Also runs the permissions helper, so the stack pulls no extra image for it.
+x-postgres-image: &postgres-image postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297
+
 x-python-build: &python-build
   context: ../..
   dockerfile: deploy/compose/Dockerfile.python
@@ -43,7 +46,7 @@ x-control: &control
 
 services:
   permissions:
-    image: python:3.12.13-slim-bookworm@sha256:4766d8b510c428e595d74b9cc5bbb2fae8e26316fffb4adc89908d79aacd58a2
+    image: *postgres-image
     user: "0:0"
     # Every volume mounted under /state, including overlays' volumes.
     command: ["sh", "-c", "chown 10001:10001 /state/*"]
@@ -57,7 +60,7 @@ services:
 
   postgres:
     <<: *service
-    image: postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297
+    image: *postgres-image
     environment:
       POSTGRES_USER: dagster
       POSTGRES_DB: dagster

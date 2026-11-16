@@ -494,10 +494,11 @@ also blocks the usage tracking bundled in both pages.
 The [transformations `dbt_docs` job](../../packages/transformations/README.md#dbt-documentation-site)
 writes both pages. `DOCS_PASSWORD_HASH` is a base64-encoded bcrypt hash; an
 empty hash stops Caddy from loading, so the site never runs without a password.
-Generate one with:
+Generate one with the `docs` service's own Caddy image:
 
 ```sh
-docker run --rm caddy:2.11.7-alpine caddy hash-password --plaintext '<password>' | tr -d '\n' | base64
+./scripts/platform local compose run --rm --no-deps -T docs \
+  caddy hash-password --plaintext '<password>' | tr -d '\n' | base64
 ```
 
 `ci smoke` builds the docs and checks the login.
