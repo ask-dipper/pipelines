@@ -266,12 +266,6 @@ METADATA_COLUMNS = [
         "_batch_id", "Dagster run ID of the ingestion run that loaded the row.", False
     ),
     Column(
-        "_observation_sequence",
-        "bigint",
-        True,
-        description="Ledger-era observation order; null for rows the dlt source loads.",
-    ),
-    Column(
         "_observed_at",
         "timestamp",
         False,
@@ -281,10 +275,6 @@ METADATA_COLUMNS = [
         "_extraction_kind",
         "How the run selected the order: refresh, lookback or reextract.",
         False,
-    ),
-    text(
-        "_content_digest",
-        "Ledger-era digest of the parsed order; null for rows the dlt source loads.",
     ),
     text(
         "_query_version",
@@ -1165,12 +1155,6 @@ BATCH_EVIDENCE_COLUMNS = [
         False,
     ),
     Column(
-        "observation_sequence",
-        "bigint",
-        True,
-        description="Ledger-era sequence; null for runs of the dlt source.",
-    ),
-    Column(
         "observed_started_at",
         "timestamp",
         True,
@@ -1195,22 +1179,10 @@ BATCH_EVIDENCE_COLUMNS = [
         description="Complete orders the run read and loaded.",
     ),
     Column(
-        "orders_applied",
-        "bigint",
-        True,
-        description="Ledger-era applied count; null for runs of the dlt source.",
-    ),
-    Column(
         "exceptions",
         "bigint",
         True,
         description="Orders the run wrote to shopify_order_rejects.",
-    ),
-    Column(
-        "anomalies",
-        "bigint",
-        True,
-        description="Ledger-era anomaly count; null for runs of the dlt source.",
     ),
     text("load_ids", "Comma-separated dlt load IDs the run committed."),
     text("api_version", "Shopify Admin API version the run used.", False),
