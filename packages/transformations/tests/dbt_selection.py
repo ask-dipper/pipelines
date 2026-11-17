@@ -303,3 +303,8 @@ def undeclared(executed: set[str], selectors: tuple[str, ...]) -> set[str]:
         return set()
     nodes = _footprint(executed) & _all()
     return nodes - selected(selectors) if selectors else nodes
+
+
+def all_sources_manifest() -> Manifest:
+    """The real project parsed with every source enabled; parsed once."""
+    return _manifest()

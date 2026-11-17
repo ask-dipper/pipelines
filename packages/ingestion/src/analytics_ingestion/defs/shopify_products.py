@@ -46,7 +46,7 @@ SPEC: LoadSpec[ProductKind, ProductsRun, RunReport] = LoadSpec(
     "(manual).",
     resource=ShopifyProductsDltResource,
     kinds=("refresh", "reextract", "sweep"),
-    default_kind="reextract",
+    window_kind="reextract",
     run=lambda request: ProductsRun(
         request.run_id, request.kind, request.start, request.end
     ),

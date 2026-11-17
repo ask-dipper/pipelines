@@ -1,0 +1,88 @@
+"""What users of the toolkit may rely on in ``client.yaml``: every setting it
+accepts, by the mapping that holds it.
+
+``tests/fixtures/contract.json`` is the reviewed record. The repository's
+``contract.json`` is built from it and from the other packages' records
+(``scripts/contract.py``). After a deliberate change, review the diff and
+regenerate with::
+
+    UPDATE_CONTRACT=1 uv run pytest tests/test_contract.py
+"""
+
+import json
+import os
+import re
+from pathlib import Path
+
+from analytics_client_config import (
+    CADENCES,
+    CONFIG_VARIABLE,
+    DEFAULT_PATH,
+    LANES,
+    SOURCE_NAMES,
+    VERSION,
+    WAREHOUSES,
+    accepted_settings,
+)
+from tests.test_config import FULL
+
+SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
+# FULL lists every source but the two Shopify reports.
+EXAMPLE = (
+    FULL
+    + """  shopify_sessions:
+    schedule: {start: "2024-01-01T00:00:00Z", refresh: hourly}
+    history_start: "2024-01-01"
+  shopify_landing_pages:
+    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    history_start: "2024-01-01"
+"""
+)
+# The example's own names stand for any a client chooses.
+NAMES = (
+    (re.compile(r"^sources\.bigquery\.[^.]+"), "sources.bigquery.<connection>"),
+    (re.compile(r"\.tables\.[^.]+"), ".tables.<table>"),
+    (re.compile(r"\[\d+\]"), "[]"),
+)
+
+
+def settings() -> dict[str, list[str]]:
+    """Each mapping's settings, with the example's names made general."""
+    found: dict[str, list[str]] = {}
+    for path, allowed in accepted_settings(EXAMPLE).items():
+        for pattern, general in NAMES:
+            path = pattern.sub(general, path)
+        merged = found.setdefault(path, [])
+        merged += [key for key in allowed if key not in merged]
+    return dict(sorted(found.items()))
+
+
+def test_the_example_reaches_every_source() -> None:
+    found = settings()
+
+    assert found["sources"] == list(SOURCE_NAMES)
+    assert {name for name in SOURCE_NAMES if name != "bigquery"} <= {
+        path.removeprefix("sources.") for path in found
+    }
+
+
+def test_a_table_accepts_the_settings_of_every_mode() -> None:
+    table = settings()["sources.bigquery.<connection>.tables.<table>"]
+
+    assert table == ["mode", "primary_key", "cursor"]
+
+
+def test_the_contract_record_matches_the_code() -> None:
+    record = {
+        "version": VERSION,
+        "path": {"variable": CONFIG_VARIABLE, "default": str(DEFAULT_PATH)},
+        "warehouses": list(WAREHOUSES),
+        "cadences": list(CADENCES),
+        "lanes": dict(sorted(LANES.items())),
+        "settings": settings(),
+    }
+    found = json.dumps(record, indent=2) + "\n"
+    if os.environ.get("UPDATE_CONTRACT"):
+        _ = SNAPSHOT.write_text(found)
+    assert SNAPSHOT.is_file(), "No contract record; see this module's docstring"
+    assert SNAPSHOT.read_text() == found

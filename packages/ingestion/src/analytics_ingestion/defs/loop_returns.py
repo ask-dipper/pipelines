@@ -16,9 +16,10 @@ from datetime import UTC, date, datetime, time, timedelta
 from threading import Timer
 
 import dagster as dg
+from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig, client_config, not_listed
-from analytics_ingestion.kit.dagster import job_tags
+from analytics_ingestion.kit.dagster import STARTABLE, job_tags
 from analytics_ingestion.loop_returns.errors import (
     ConfigurationError,
     LoopIngestionError,
@@ -109,7 +110,11 @@ class LoopReturnsDltResource(dg.ConfigurableResource):  # pyright: ignore[report
 class LoopSnapshotConfig(dg.Config):
     """Explicitly rebuild a rejected candidate; ordinary retries retain progress."""
 
-    restart_candidate: bool = False
+    restart_candidate: bool = Field(
+        default=False,
+        description="Discard the unfinished snapshot and read every return "
+        "again. Leave false to resume where the last run stopped.",
+    )
 
 
 @dg.asset(
@@ -138,7 +143,7 @@ def loop_returns_raw(  # pyright: ignore[reportUnknownParameterType]  # Material
 JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
     JOB_NAME,
     selection=[ASSET_KEY],
-    tags=TAGS,
+    tags={**TAGS, **STARTABLE},
     description="Manual full snapshot of Loop Returns headers. No schedule.",
 )
 

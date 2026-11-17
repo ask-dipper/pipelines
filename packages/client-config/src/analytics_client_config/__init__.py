@@ -268,11 +268,19 @@ SOURCE_NAMES = tuple(sorted(field.name for field in fields(Sources)))
 
 
 class _Reader:
-    """Reads one mapping and remembers its path for error messages."""
+    """Reads one mapping and remembers its path for error messages. With
+    ``accepted``, it also records the settings each mapping allows."""
 
-    def __init__(self, origin: str, path: str, value: object) -> None:
+    def __init__(
+        self,
+        origin: str,
+        path: str,
+        value: object,
+        accepted: dict[str, tuple[str, ...]] | None = None,
+    ) -> None:
         self.origin = origin
         self.path = path
+        self.accepted = accepted
         if value is None:
             value = {}
         if not isinstance(value, dict):
@@ -287,6 +295,10 @@ class _Reader:
         return ConfigError(f"{self.origin}: {where} {message}")
 
     def only(self, *allowed: str) -> None:
+        if self.accepted is not None:
+            known = self.accepted.get(self.path, ())
+            new = tuple(key for key in allowed if key not in known)
+            self.accepted[self.path] = known + new
         for key in self.values:
             if key not in allowed:
                 raise self.error(
@@ -302,7 +314,10 @@ class _Reader:
 
     def child(self, key: str) -> "_Reader":
         return _Reader(
-            self.origin, ".".join(filter(None, (self.path, key))), self.raw(key)
+            self.origin,
+            ".".join(filter(None, (self.path, key))),
+            self.raw(key),
+            self.accepted,
         )
 
     def text(self, key: str, pattern: re.Pattern[str] | None = None) -> str:
@@ -394,7 +409,7 @@ def _metafields(reader: _Reader) -> frozenset[tuple[str, str]]:
     pairs: set[tuple[str, str]] = set()
     for index, item in enumerate(cast(list[object], value)):
         path = ".".join(filter(None, (reader.path, "approved_metafields")))
-        entry = _Reader(reader.origin, f"{path}[{index}]", item)
+        entry = _Reader(reader.origin, f"{path}[{index}]", item, reader.accepted)
         entry.only("namespace", "key")
         namespace, key = entry.text("namespace"), entry.text("key")
         if "*" in namespace or "*" in key:
@@ -554,11 +569,26 @@ def _alerts(reader: _Reader) -> Alerts:
 
 def parse(text: str, origin: str = "client.yaml") -> ClientConfig:
     """Parse configuration text; ``origin`` names it in errors."""
+    return _parse(text, origin, None)
+
+
+def accepted_settings(text: str) -> dict[str, tuple[str, ...]]:
+    """The settings each mapping of this valid client.yaml accepts, by the
+    mapping's path; the file itself is ``""``. It lists what the parser
+    allows there, whether or not the file sets it."""
+    accepted: dict[str, tuple[str, ...]] = {}
+    _ = _parse(text, "client.yaml", accepted)
+    return accepted
+
+
+def _parse(
+    text: str, origin: str, accepted: dict[str, tuple[str, ...]] | None
+) -> ClientConfig:
     try:
         document = cast(object, yaml.load(text, Loader=_ConfigLoader))
     except yaml.YAMLError:
         raise ConfigError(f"{origin}: file is not valid YAML") from None
-    root = _Reader(origin, "", document)
+    root = _Reader(origin, "", document, accepted)
     root.only(
         "version", "client", "reporting_time_zone", "warehouse", "sources", "alerts"
     )
@@ -630,6 +660,7 @@ __all__ = [
     "SlackAlerts",
     "Sources",
     "Warehouse",
+    "accepted_settings",
     "captures_table",
     "config_path",
     "load",

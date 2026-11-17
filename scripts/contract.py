@@ -1,0 +1,91 @@
+"""Build and check ``contract.json``: what users of the toolkit may rely on.
+
+Each package keeps a reviewed record of its part, and a test in that package
+keeps the record equal to the code:
+
+* ``packages/transformations/tests/fixtures/contract/staging.json``: every
+  staging model with its columns and types.
+* ``packages/ingestion/tests/fixtures/contract.json``: the coverage relation,
+  the jobs that are safe to start by hand, and the settings file of each
+  source.
+* ``packages/client-config/tests/fixtures/contract.json``: every setting
+  ``client.yaml`` accepts.
+
+``contract.json`` at the repository root joins them, so a release ships one
+file. Raw tables are not in it: staging is what users read. Joining committed
+JSON files needs no package installed.
+
+``python3 scripts/contract.py [repository root]`` fails when ``contract.json``
+differs from the records. ``python3 scripts/contract.py --write`` rewrites it.
+A change that removes or changes an entry breaks users: it needs a major
+version and a CHANGELOG entry.
+"""
+
+import json
+import sys
+from pathlib import Path
+from typing import cast
+
+CONTRACT = Path("contract.json")
+RECORDS = {
+    "client_config": Path("packages/client-config/tests/fixtures/contract.json"),
+    "ingestion": Path("packages/ingestion/tests/fixtures/contract.json"),
+    "staging": Path("packages/transformations/tests/fixtures/contract/staging.json"),
+}
+# Bump when the layout of contract.json itself changes.
+FORMAT = 1
+
+
+def _read(path: Path) -> dict[str, object]:
+    try:
+        value = cast(object, json.loads(path.read_text()))
+    except OSError:
+        raise ValueError(f"{path}: contract record is missing") from None
+    if not isinstance(value, dict):
+        raise ValueError(f"{path}: expected a JSON object")
+    return cast(dict[str, object], value)
+
+
+def build(root: Path) -> str:
+    """The text ``contract.json`` must hold, from the records under ``root``."""
+    ingestion = _read(root / RECORDS["ingestion"])
+    contract = {
+        "format": FORMAT,
+        "staging": _read(root / RECORDS["staging"]),
+        "coverage": ingestion["coverage"],
+        "startable_jobs": ingestion["startable_jobs"],
+        "client_yaml": _read(root / RECORDS["client_config"]),
+        "secrets_folder": ingestion["secrets_folder"],
+    }
+    return json.dumps(contract, indent=2) + "\n"
+
+
+def main(arguments: list[str]) -> int:
+    write = "--write" in arguments
+    roots = [argument for argument in arguments if argument != "--write"]
+    if len(roots) > 1:
+        _ = sys.stderr.write("Usage: contract.py [--write] [repository root]\n")
+        return 2
+    root = Path(roots[0]) if roots else Path(__file__).parent.parent
+    try:
+        expected = build(root)
+    except (ValueError, KeyError) as error:
+        _ = sys.stderr.write(f"{error}\n")
+        return 1
+    path = root / CONTRACT
+    if write:
+        _ = path.write_text(expected)
+        return 0
+    if not path.is_file() or path.read_text() != expected:
+        _ = sys.stderr.write(
+            "contract.json differs from the packages' contract records. Review "
+            "the change, then run: python3 scripts/contract.py --write\n"
+            "Removing or changing an entry breaks users: bump the major "
+            "version and add a CHANGELOG entry.\n"
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

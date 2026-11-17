@@ -1,0 +1,191 @@
+{
+  "version": 1,
+  "path": {
+    "variable": "ANALYTICS_CLIENT_CONFIG",
+    "default": "/etc/analytics/client.yaml"
+  },
+  "warehouses": [
+    "ducklake",
+    "snowflake"
+  ],
+  "cadences": [
+    "every_5_minutes",
+    "every_15_minutes",
+    "hourly",
+    "daily",
+    "weekly"
+  ],
+  "lanes": {
+    "bigquery": "daily",
+    "ga4": "daily",
+    "google_ads": "daily",
+    "google_sheets": "sub_hourly",
+    "klaviyo": "daily",
+    "meta_ads": "daily",
+    "shopify_customers": "sub_hourly",
+    "shopify_discounts": "daily",
+    "shopify_inventory": "hourly",
+    "shopify_landing_pages": "daily",
+    "shopify_orders": "sub_hourly",
+    "shopify_products": "hourly",
+    "shopify_sessions": "hourly",
+    "tiktok_ads": "daily"
+  },
+  "settings": {
+    "": [
+      "version",
+      "client",
+      "reporting_time_zone",
+      "warehouse",
+      "sources",
+      "alerts"
+    ],
+    "alerts": [
+      "slack"
+    ],
+    "alerts.slack": [
+      "dagster_url"
+    ],
+    "sources": [
+      "bigquery",
+      "ga4",
+      "google_ads",
+      "google_sheets",
+      "impact_radius",
+      "klaviyo",
+      "loop_returns",
+      "meta_ads",
+      "shopify_customers",
+      "shopify_discounts",
+      "shopify_inventory",
+      "shopify_landing_pages",
+      "shopify_orders",
+      "shopify_products",
+      "shopify_sessions",
+      "tiktok_ads"
+    ],
+    "sources.bigquery.<connection>": [
+      "project",
+      "dataset",
+      "billing_project",
+      "location",
+      "schedule",
+      "tables"
+    ],
+    "sources.bigquery.<connection>.schedule": [
+      "start",
+      "refresh"
+    ],
+    "sources.bigquery.<connection>.tables.<table>": [
+      "mode",
+      "primary_key",
+      "cursor"
+    ],
+    "sources.ga4": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.ga4.schedule": [
+      "refresh"
+    ],
+    "sources.google_ads": [
+      "schedule"
+    ],
+    "sources.google_ads.schedule": [
+      "start",
+      "refresh"
+    ],
+    "sources.google_sheets": [
+      "schedule"
+    ],
+    "sources.google_sheets.schedule": [
+      "refresh"
+    ],
+    "sources.impact_radius": [],
+    "sources.klaviyo": [
+      "schedule"
+    ],
+    "sources.klaviyo.schedule": [
+      "start",
+      "refresh"
+    ],
+    "sources.loop_returns": [
+      "shop_id",
+      "history_start",
+      "max_removed_rows"
+    ],
+    "sources.meta_ads": [
+      "schedule"
+    ],
+    "sources.meta_ads.schedule": [
+      "start",
+      "refresh"
+    ],
+    "sources.shopify_customers": [
+      "schedule",
+      "collect_tax_id",
+      "approved_metafields"
+    ],
+    "sources.shopify_customers.approved_metafields[]": [
+      "namespace",
+      "key"
+    ],
+    "sources.shopify_customers.schedule": [
+      "start",
+      "refresh"
+    ],
+    "sources.shopify_discounts": [
+      "schedule"
+    ],
+    "sources.shopify_discounts.schedule": [
+      "start",
+      "refresh"
+    ],
+    "sources.shopify_inventory": [
+      "schedule"
+    ],
+    "sources.shopify_inventory.schedule": [
+      "start",
+      "refresh"
+    ],
+    "sources.shopify_landing_pages": [
+      "schedule",
+      "history_start"
+    ],
+    "sources.shopify_landing_pages.schedule": [
+      "start",
+      "refresh"
+    ],
+    "sources.shopify_orders": [
+      "schedule",
+      "refresh_workers",
+      "history_start"
+    ],
+    "sources.shopify_orders.schedule": [
+      "start",
+      "refresh"
+    ],
+    "sources.shopify_products": [
+      "schedule"
+    ],
+    "sources.shopify_products.schedule": [
+      "start",
+      "refresh"
+    ],
+    "sources.shopify_sessions": [
+      "schedule",
+      "history_start"
+    ],
+    "sources.shopify_sessions.schedule": [
+      "start",
+      "refresh"
+    ],
+    "sources.tiktok_ads": [
+      "schedule"
+    ],
+    "sources.tiktok_ads.schedule": [
+      "start",
+      "refresh"
+    ]
+  }
+}
