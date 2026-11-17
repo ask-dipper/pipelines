@@ -52,7 +52,7 @@ SPEC: LoadSpec[Literal["sweep"], InventoryRun, RunReport] = LoadSpec(
     # Every run sweeps. Scheduled runs carry a start, as for every source; a
     # sweep checks it and reads everything.
     kinds=("sweep",),
-    default_kind="sweep",
+    window_kind="sweep",
     run=lambda request: InventoryRun(request.run_id, request.end),
     # One reject check per entity, by its connection name.
     checks={

@@ -4,8 +4,7 @@ Date: 2026-11-16
 
 ## Status
 
-Proposed. The owner decided on 2026-11-16 that the toolkit publishes
-coverage; the design below awaits the owner's review.
+Accepted by the owner on 2026-11-17.
 
 ## Context
 

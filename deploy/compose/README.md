@@ -185,7 +185,10 @@ Shared script lint and regression checks live in `scripts/validate-scripts.sh`,
 called by this command. This includes CI routing tests. Every `ci check` and
 `local check` first runs `scripts/raw_columns.py`, which compares ingestion's raw
 column names with the dbt source declarations
-([raw schema snapshots](../../packages/ingestion/README.md#raw-schema-snapshots)).
+([raw schema snapshots](../../packages/ingestion/README.md#raw-schema-snapshots)),
+and `scripts/contract.py`, which fails when `contract.json` differs from the
+packages' contract records
+([ADR 0042](../../docs/adrs/0042-ship-a-contract-with-each-release.md)).
 The command runs lint, configuration validation (the `ci` target, and the
 `development` target with fixture values), package checks, startup, and smoke
 tests. It detects the Linux Docker socket group unless already set, prints

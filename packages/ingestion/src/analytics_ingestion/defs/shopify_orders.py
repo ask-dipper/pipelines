@@ -83,7 +83,7 @@ SPEC: LoadSpec[ExtractionKind, OrdersRun, RunReport] = LoadSpec(
     resource=ShopifyOrdersDltResource,
     # Reloading by creation date is the history job's.
     kinds=("refresh", "lookback"),
-    default_kind=None,
+    window_kind="lookback",
     run=lambda request: OrdersRun(
         request.run_id,
         request.kind,

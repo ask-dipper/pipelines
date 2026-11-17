@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-11-16.
+Updated 2026-11-17.
 
 ## Goal
 
@@ -89,6 +89,9 @@ The reporting layer stays out of the toolkit under ADR 0039.
   ([ADR 0041](docs/adrs/0041-publish-source-coverage-from-ingestion.md)).
   It is proven on local DuckDB and on DuckLake with a file catalog and with
   a Postgres catalog, not yet on Snowflake.
+- `contract.json` lists what users may rely on, a check keeps it equal to
+  the code, and load jobs that are safe to start by hand carry a tag
+  ([ADR 0042](docs/adrs/0042-ship-a-contract-with-each-release.md)).
 - Phase 2 split the toolkit from its clients. Each client repository keeps a
   `client.yaml`, an `.env` file and its own dbt models, and pins a toolkit
   version. The sample client in `examples/sample-client` builds on the toolkit

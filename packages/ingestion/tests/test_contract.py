@@ -1,0 +1,186 @@
+"""What users of the toolkit may rely on from ingestion: the jobs that are
+safe to start by hand, the coverage relation and the settings files.
+
+``tests/fixtures/contract.json`` is the reviewed record. The repository's
+``contract.json`` is built from it and from the other packages' records
+(``scripts/contract.py``). After a deliberate change, review the diff and
+regenerate with::
+
+    UPDATE_CONTRACT=1 uv run pytest tests/test_contract.py
+"""
+
+import json
+import os
+from pathlib import Path
+from typing import TypedDict, cast
+
+import dagster as dg
+import pytest
+from dagster._config import ConfigType, ConfigTypeKind
+from dagster._config import Field as DagsterField
+
+from analytics_ingestion.kit import coverage
+from analytics_ingestion.kit.dagster import STARTABLE
+from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
+from analytics_ingestion.loop_returns.settings import SOURCE as LOOP_SETTINGS
+from analytics_ingestion.shopify.settings import SETTINGS_NAME as SHOPIFY_SETTINGS
+from tests.source_environment import SOURCES
+from tests.test_source_contract import load
+
+SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
+# The fixture client's one BigQuery connection; a client names its own.
+CONNECTION = "goodday"
+STARTABLE_JOBS = {
+    "bigquery_goodday_load",
+    "ga4_reports_load",
+    "google_ads_load",
+    "google_sheets_capture",
+    "impact_radius_actions_load",
+    "klaviyo_load",
+    "loop_returns_dlt_snapshot",
+    "meta_ads_load",
+    "shopify_customers_dlt_load",
+    "shopify_discounts_dlt_load",
+    "shopify_inventory_dlt_load",
+    "shopify_landing_pages_dlt_load",
+    "shopify_orders_dlt_load",
+    "shopify_products_dlt_load",
+    "shopify_sessions_dlt_load",
+    "tiktok_ads_load",
+}
+
+
+def startable(loaded: dg.Definitions) -> set[str]:
+    return {
+        job.name
+        for job in loaded.jobs or []
+        if STARTABLE.items() <= (job.tags or {}).items()
+    }
+
+
+class Setting(TypedDict):
+    type: str
+    required: bool
+    description: str | None
+
+
+class Described(TypedDict):
+    description: str | None
+    settings: dict[str, dict[str, Setting]]
+
+
+def type_name(kind: ConfigType) -> str:
+    """A setting's type as an API client sends it: String, Int or Bool."""
+    inner = kind.type_params
+    if kind.kind in (ConfigTypeKind.NONEABLE, ConfigTypeKind.SCALAR_UNION) and inner:
+        return type_name(inner[0])
+    assert kind.given_name is not None
+    return kind.given_name
+
+
+def settings_of(node: object) -> dict[str, Setting]:
+    """The run settings of one op, read from Dagster's untyped config schema."""
+    schema = getattr(node, "config_schema", None)
+    fields = cast(
+        dict[str, DagsterField],
+        getattr(getattr(schema, "config_type", None), "fields", None) or {},
+    )
+    return {
+        name: {
+            "type": type_name(declared.config_type),
+            "required": bool(declared.is_required),
+            "description": declared.description,
+        }
+        for name, declared in fields.items()
+    }
+
+
+def describe(loaded: dg.Definitions, name: str) -> Described:
+    """A job's description and run settings, as Dagster's API reports them."""
+    job = loaded.resolve_job_def(name)
+    settings = {node.name: settings_of(node) for node in job.all_node_defs}
+    return {
+        "description": job.description,
+        "settings": {op: found for op, found in settings.items() if found},
+    }
+
+
+def test_only_loads_are_marked_safe_to_start_by_hand(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Reconciliation marks and purges records, history loads need a
+    partition and the recovery trial is a development tool; none is marked."""
+    assert startable(load(monkeypatch, tmp_path)) == STARTABLE_JOBS
+
+
+def test_a_startable_job_says_what_it_does_and_what_each_setting_means(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded = load(monkeypatch, tmp_path)
+
+    undescribed: list[str] = []
+    for name in sorted(startable(loaded)):
+        described = describe(loaded, name)
+        if not str(described["description"] or "").strip():
+            undescribed.append(name)
+        for op, fields in described["settings"].items():
+            undescribed += [
+                f"{name}.{op}.{field}"
+                for field, declared in fields.items()
+                if not str(declared["description"] or "").strip()
+            ]
+    assert undescribed == []
+
+
+def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
+    """Ingestion's part of the contract. A job belongs to the source whose
+    removal from client.yaml removes it."""
+    loaded = load(monkeypatch, root)
+    every = startable(loaded)
+    jobs: dict[str, dict[str, object]] = {}
+    files: dict[str, str] = {}
+    for source in sorted(SOURCES):
+        without = startable(load(monkeypatch, root, (source,)))
+        # Names, setting types and whether each is required are the
+        # contract. Descriptions vary by client and are read from Dagster.
+        jobs[source] = {
+            name.replace(CONNECTION, "<connection>"): {
+                op: {
+                    field: {"type": found["type"], "required": found["required"]}
+                    for field, found in fields.items()
+                }
+                for op, fields in describe(loaded, name)["settings"].items()
+            }
+            for name in sorted(every - without)
+        }
+        files[source] = f"{source}.json"
+        if source.startswith("shopify_"):
+            files[source] = f"{SHOPIFY_SETTINGS}.json"
+    files["loop_returns"] = f"{LOOP_SETTINGS}.json"
+    files["bigquery"] = "bigquery_<connection>.json"
+    return {
+        "coverage": {
+            "schema": coverage.SCHEMA,
+            "relation": coverage.TABLE,
+            "columns": [
+                {"name": name, "type": kind}
+                for name, (kind, _) in coverage.COLUMNS.items()
+            ],
+        },
+        "startable_jobs": {"tag": STARTABLE, "by_source": jobs},
+        "secrets_folder": {
+            "variable": SECRETS_ROOT_VARIABLE,
+            "default": SECRETS_ROOT,
+            "files": files,
+        },
+    }
+
+
+def test_the_contract_record_matches_the_code(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    found = json.dumps(fragment(monkeypatch, tmp_path), indent=2) + "\n"
+    if os.environ.get("UPDATE_CONTRACT"):
+        _ = SNAPSHOT.write_text(found)
+    assert SNAPSHOT.is_file(), "No contract record; see this module's docstring"
+    assert SNAPSHOT.read_text() == found

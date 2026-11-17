@@ -176,6 +176,21 @@ model stays checked.
 DBT_NAMESPACE=check python -m analytics_transformations.manifest_checks dbt/target/manifest.json
 ```
 
+### Contract record
+
+`tests/fixtures/contract/staging.json` lists every staging model with its
+columns and types. It is this package's part of the repository's
+`contract.json`
+([ADR 0042](../../docs/adrs/0042-ship-a-contract-with-each-release.md)), and
+`tests/test_contract.py` keeps it equal to the model declarations. Every
+staging column must declare a type. After a deliberate change, review the diff
+and regenerate:
+
+```sh
+UPDATE_CONTRACT=1 uv run pytest tests/test_contract.py
+python3 ../../scripts/contract.py --write
+```
+
 ### Model declarations
 
 `analytics_transformations.model_declarations` requires every model, in every

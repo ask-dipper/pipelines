@@ -57,6 +57,10 @@ DEFAULT_MAX_RUNTIME = timedelta(hours=1)
 # Runs that share this tag's value never overlap; Dagster's run coordinator
 # limits each value to one run.
 EXCLUSIVE_RESOURCE = "analytics/exclusive-resource"
+# Marks a job that a person or an outside tool may start by hand: a load that
+# is safe to repeat, with a description and described run settings that
+# Dagster's API reports. Reconciliation, history and trial jobs carry no mark.
+STARTABLE = {"analytics/startable": "true"}
 # The hour, in the reporting time zone, of each kind of daily or weekly run.
 # One toolkit-wide choice per kind: nightly loads come first, reconciliation
 # follows them, and refreshes run once the sources have settled the day before.
@@ -139,7 +143,11 @@ def manual_capture(
     capture = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=job,
         selection=[materialize],
-        tags=job_tags(listing.replace(".", "-").replace("_", "-"), max_runtime),
+        description=description,
+        tags={
+            **job_tags(listing.replace(".", "-").replace("_", "-"), max_runtime),
+            **STARTABLE,
+        },
     )
     if schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[capture])
