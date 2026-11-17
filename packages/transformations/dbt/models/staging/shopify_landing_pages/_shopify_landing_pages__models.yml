@@ -1,0 +1,108 @@
+models:
+- name: stg_shopify_landing_pages__landing_pages
+  description: Shopify online-store session counts by shop-local day and landing page, bots included. Paths keep their case; nothing is filtered.
+  config:
+    meta:
+      grain: One row per shop, shop-local day, landing page type, landing page path and bot classification
+      no_unique_key_reason: Grouping values are nullable, so no set of columns identifies a row
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: Shopify shop identity.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: day
+    data_type: date
+    description: Calendar date in the shop's Shopify time zone.
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: day_started_at
+    data_type: timestamp
+    description: UTC instant of the shop-local midnight that starts the day, from the day's load record; null until that record has loaded.
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: landing_page_type
+    data_type: varchar
+    description: Shopify's type of the page the sessions started on; null when Shopify reports none.
+    config:
+      meta: {pii: false}
+  - name: landing_page_path
+    data_type: varchar
+    description: Path of the page the sessions started on, without query string or fragment. Null unless it is the home page or a public product, collection, page or blog path.
+    config:
+      meta: {pii: false}
+  - name: is_bot
+    data_type: boolean
+    description: Shopify's bot classification, true for bot and false for human; null when Shopify did not classify the sessions.
+    config:
+      meta: {pii: false}
+  - name: sessions
+    data_type: bigint
+    description: Number of sessions that started on the page, bots included according to is_bot.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: bounces
+    data_type: bigint
+    description: Shopify's bounce count for sessions that started on the page.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: pageviews
+    data_type: bigint
+    description: Page views during sessions that started on the page, on any page.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: sessions_with_cart_additions
+    data_type: bigint
+    description: Number of sessions that added to a cart; not the number of items added.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: sessions_that_completed_checkout
+    data_type: bigint
+    description: Number of sessions that completed checkout; not the number of orders.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: source_run_id
+    data_type: varchar
+    description: Dagster run that last replaced this day.
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: UTC instant the read of this day finished; not an event time.
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_api_version
+    data_type: varchar
+    description: Shopify Admin API version used for the read.
+    config:
+      meta: {pii: false}
+  - name: source_extraction_revision
+    data_type: bigint
+    description: Version of the query and parsing contract used for the read.
+    config:
+      meta: {pii: false}

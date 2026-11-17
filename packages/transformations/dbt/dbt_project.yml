@@ -26,10 +26,16 @@ models:
         +enabled: "{{ 'bigquery.goodday' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       loop_returns:
         +enabled: "{{ 'loop_returns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_costs:
+        +enabled: "{{ 'shopify_costs' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_customers:
         +enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_landing_pages:
+        +enabled: "{{ 'shopify_landing_pages' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_orders:
         +enabled: "{{ 'shopify_orders' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_sessions:
+        +enabled: "{{ 'shopify_sessions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       +schema: staging
       +materialized: view
       +meta:
@@ -46,10 +52,16 @@ sources:
         +enabled: "{{ 'bigquery.goodday' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       loop_returns:
         +enabled: "{{ 'loop_returns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_costs:
+        +enabled: "{{ 'shopify_costs' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_customers:
         +enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_landing_pages:
+        +enabled: "{{ 'shopify_landing_pages' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_orders:
         +enabled: "{{ 'shopify_orders' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_sessions:
+        +enabled: "{{ 'shopify_sessions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
 
 # Fail closed: a data test fails the build unless it explicitly opts down to
 # a warning. Native severity is the sole blocking declaration.

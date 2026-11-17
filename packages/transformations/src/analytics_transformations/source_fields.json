@@ -72,6 +72,17 @@
     "updated_at",
     "upsell"
   ],
+  "source.analytics_toolkit.shopify_costs.costs": [
+    "_api_version",
+    "_extraction_revision",
+    "_observed_at",
+    "_run_id",
+    "cost",
+    "currency_code",
+    "day",
+    "sale_id",
+    "shop_id"
+  ],
   "source.analytics_toolkit.shopify_customers.customer_batch_evidence": [
     "api_version",
     "batch_id",
@@ -204,6 +215,35 @@
     "customer_id",
     "position",
     "shop_id"
+  ],
+  "source.analytics_toolkit.shopify_landing_pages.landing_pages": [
+    "_api_version",
+    "_extraction_revision",
+    "_observed_at",
+    "_run_id",
+    "bounces",
+    "day",
+    "is_bot",
+    "landing_page_path",
+    "landing_page_type",
+    "pageviews",
+    "sessions",
+    "sessions_that_completed_checkout",
+    "sessions_with_cart_additions",
+    "shop_id"
+  ],
+  "source.analytics_toolkit.shopify_landing_pages.landing_pages_report_days": [
+    "api_version",
+    "day",
+    "extraction_revision",
+    "is_closed",
+    "observed_at",
+    "rows_loaded",
+    "run_id",
+    "shop_id",
+    "shop_time_zone",
+    "window_end",
+    "window_start"
   ],
   "source.analytics_toolkit.shopify_orders.ingestion_batches": [
     "api_version",
@@ -596,5 +636,23 @@
     "status",
     "test",
     "transaction_id"
+  ],
+  "source.analytics_toolkit.shopify_sessions.sessions": [
+    "_api_version",
+    "_extraction_revision",
+    "_observed_at",
+    "_run_id",
+    "country_code",
+    "day",
+    "device_type",
+    "hour",
+    "is_bot",
+    "marketing_channel",
+    "sessions",
+    "sessions_that_completed_checkout",
+    "sessions_that_reached_checkout",
+    "sessions_with_cart_additions",
+    "shop_id",
+    "traffic_type"
   ]
 }

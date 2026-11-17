@@ -245,6 +245,46 @@
         }
       ]
     },
+    "shopify_costs": {
+      "stg_shopify_costs__sale_costs": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "sale_id",
+          "type": "varchar"
+        },
+        {
+          "name": "cost_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "source_run_id",
+          "type": "varchar"
+        },
+        {
+          "name": "source_observed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_api_version",
+          "type": "varchar"
+        },
+        {
+          "name": "source_extraction_revision",
+          "type": "bigint"
+        }
+      ]
+    },
     "shopify_customers": {
       "stg_shopify_customers__addresses": [
         {
@@ -716,6 +756,70 @@
         {
           "name": "code",
           "type": "varchar"
+        }
+      ]
+    },
+    "shopify_landing_pages": {
+      "stg_shopify_landing_pages__landing_pages": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "landing_page_type",
+          "type": "varchar"
+        },
+        {
+          "name": "landing_page_path",
+          "type": "varchar"
+        },
+        {
+          "name": "is_bot",
+          "type": "boolean"
+        },
+        {
+          "name": "sessions",
+          "type": "bigint"
+        },
+        {
+          "name": "bounces",
+          "type": "bigint"
+        },
+        {
+          "name": "pageviews",
+          "type": "bigint"
+        },
+        {
+          "name": "sessions_with_cart_additions",
+          "type": "bigint"
+        },
+        {
+          "name": "sessions_that_completed_checkout",
+          "type": "bigint"
+        },
+        {
+          "name": "source_run_id",
+          "type": "varchar"
+        },
+        {
+          "name": "source_observed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_api_version",
+          "type": "varchar"
+        },
+        {
+          "name": "source_extraction_revision",
+          "type": "bigint"
         }
       ]
     },
@@ -2064,6 +2168,74 @@
         {
           "name": "transaction_presentment_amount",
           "type": "decimal(38, 9)"
+        }
+      ]
+    },
+    "shopify_sessions": {
+      "stg_shopify_sessions__sessions": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "hour_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "device_type",
+          "type": "varchar"
+        },
+        {
+          "name": "country_code",
+          "type": "varchar"
+        },
+        {
+          "name": "traffic_type",
+          "type": "varchar"
+        },
+        {
+          "name": "marketing_channel",
+          "type": "varchar"
+        },
+        {
+          "name": "is_bot",
+          "type": "boolean"
+        },
+        {
+          "name": "sessions",
+          "type": "bigint"
+        },
+        {
+          "name": "sessions_with_cart_additions",
+          "type": "bigint"
+        },
+        {
+          "name": "sessions_that_reached_checkout",
+          "type": "bigint"
+        },
+        {
+          "name": "sessions_that_completed_checkout",
+          "type": "bigint"
+        },
+        {
+          "name": "source_run_id",
+          "type": "varchar"
+        },
+        {
+          "name": "source_observed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_api_version",
+          "type": "varchar"
+        },
+        {
+          "name": "source_extraction_revision",
+          "type": "bigint"
         }
       ]
     }
