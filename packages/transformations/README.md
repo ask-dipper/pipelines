@@ -405,8 +405,11 @@ step, and exits nonzero.
 The ordinary suite is offline and uses DuckDB. `tests/model_build.py` builds a
 project in a disposable DuckDB file through the same gates: `dbt parse`, the
 model checks, `dbt build` with every data and unit test, and
-`validate_model_outputs`. `tests/fixtures/sample/` is a small project that
-exercises those gates, including a mart.
+`validate_model_outputs`. A staging test writes its raw tables to that file
+and calls `build_sources`, which enables the named sources in a `client.yaml`
+beside it and runs the same gates; `rows` reads the built models back.
+`tests/fixtures/sample/` is a small project that exercises those gates,
+including a mart.
 
 Tests choose their sources with a `client.yaml` (`tests/client_files.py`); dbt
 runs in the test process through the same environment `analytics-dbt` derives.
