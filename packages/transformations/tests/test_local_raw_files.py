@@ -324,6 +324,12 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_google_ads",
             "google_ads/local/google_ads.duckdb",
         ),
+        (
+            "meta_ads",
+            "raw_meta_ads",
+            "raw_meta_ads",
+            "meta_ads/local/meta_ads.duckdb",
+        ),
         # The Klaviyo loader names its dataset itself; no setting renames it.
         (
             "klaviyo",

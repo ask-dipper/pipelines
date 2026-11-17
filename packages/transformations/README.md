@@ -63,6 +63,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Klaviyo (`klaviyo`) | `stg_klaviyo__accounts`, `stg_klaviyo__metrics`, `stg_klaviyo__custom_metrics`, `stg_klaviyo__mapped_metrics`: account and metric definitions only, since that is all the loader reads |
 | TikTok Ads (`tiktok_ads`) | `stg_tiktok_ads__campaigns`, `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads`, `stg_tiktok_ads__ad_daily_report`: TikTok's text values given their real types |
 | Google Ads (`google_ads`) | `stg_google_ads__*`: customers, campaigns, ad groups, ads, and daily reports by campaign, ad, shopping product, keyword and country; Google's text values given their real types and micros turned into currency amounts |
+| Meta Ads (`meta_ads`) | `stg_meta_ads__*`: ad accounts, campaigns, ad sets, ads, ad creatives, daily ad insights, and the actions, action values and costs per action of each insights row, one row per action type |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers`, `stg_loop_returns__snapshots` |
 | GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_captures`, `stg_goodday__inventory_items` |
 
@@ -160,6 +161,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `klaviyo` | `raw_klaviyo` | `klaviyo/local/klaviyo.duckdb` |
 | `tiktok_ads` | `raw_tiktok_ads` | `tiktok_ads/local/tiktok_ads.duckdb` |
 | `loop_returns` | `raw_loop_returns` | `loop_returns/local/loop_returns.duckdb` |
+| `meta_ads` | `raw_meta_ads` | `meta_ads/local/meta_ads.duckdb` |
 | `bigquery.goodday` | `raw_goodday` | `goodday/local/goodday.duckdb` |
 
 File names differ from the raw schema names on purpose: a DuckDB file's

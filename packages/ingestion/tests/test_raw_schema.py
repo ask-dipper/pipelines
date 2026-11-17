@@ -23,7 +23,7 @@ from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 
 import analytics_ingestion.shopify
 from analytics_ingestion.google_ads import source as google_ads
-from analytics_ingestion.kit.schema import text_columns
+from analytics_ingestion.kit.schema import columns, text_columns
 from analytics_ingestion.klaviyo.source import (
     ENTITIES,
     EVIDENCE_COLUMNS,
@@ -38,6 +38,7 @@ from analytics_ingestion.loop_returns.dlt_load import (
     SOURCE_NAME,
 )
 from analytics_ingestion.loop_returns.dlt_load import column_hints as loop_hints
+from analytics_ingestion.meta_ads import source as meta_ads
 from analytics_ingestion.shopify.pipeline import column_hints
 from analytics_ingestion.tiktok_ads import source as tiktok_ads
 from tests.shopify_models import CONTRACTS
@@ -82,6 +83,20 @@ DECLARED: dict[str, Schema] = {
         {
             name: {**google_ads.CUSTOMER_COLUMN, **google_ads.columns(table)}
             for name, table in {**google_ads.ENTITIES, **google_ads.REPORTS}.items()
+        }
+    ),
+    meta_ads.SOURCE: schema(
+        {
+            "ad_accounts": columns(meta_ads.ACCOUNT, ("id",)),
+            **{
+                table: columns(fields, ("id",))
+                for table, (_, fields, _, _) in meta_ads.OBJECTS.items()
+            },
+            "ad_insights": columns(meta_ads.INSIGHT, ("ad_id", "date_start")),
+            **{
+                f"ad_insights__{name}": columns(meta_ads.ACTION, ("action_type",))
+                for name in meta_ads.ACTION_LISTS
+            },
         }
     ),
     tiktok_ads.SOURCE: schema(

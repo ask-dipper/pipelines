@@ -161,6 +161,7 @@ def test_selection_enables_every_source() -> None:
         )
     }
     assert gated == {
+        "meta_ads",
         "google_ads",
         "tiktok_ads",
         "bigquery.goodday",

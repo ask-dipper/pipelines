@@ -25,6 +25,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.schema import DECIMAL_PRECISION, DECIMAL_SCALE
+from analytics_ingestion.kit.tables import ensure_nested_tables
 from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.settings import Settings
 
@@ -76,25 +77,6 @@ def pipeline(settings: Settings, name: str) -> Pipeline:
     )
 
 
-_DUCKDB_TYPES = {
-    "text": "varchar",
-    "timestamp": "timestamp with time zone",
-    "date": "date",
-    "bool": "boolean",
-    "bigint": "bigint",
-    "decimal": f"decimal({DECIMAL_PRECISION}, {DECIMAL_SCALE})",
-}
-_SNOWFLAKE_TYPES = {
-    "text": "varchar",
-    "timestamp": "timestamp_tz",
-    "date": "date",
-    "bool": "boolean",
-    "bigint": "number(19, 0)",
-    "decimal": f"number({DECIMAL_PRECISION}, {DECIMAL_SCALE})",
-}
-_DLT_CHILD_COLUMNS = ("_dlt_root_id", "_dlt_parent_id", "_dlt_list_idx", "_dlt_id")
-
-
 def ensure_child_tables(
     pipeline: Pipeline,
     root: str,
@@ -105,24 +87,13 @@ def ensure_child_tables(
     customer addresses or refund duties. dlt creates a nested table only when a
     row first needs it; a later load finds the table, with the same columns dlt
     would have created, and fills it."""
-    snowflake = isinstance(pipeline.destination, dlt.destinations.snowflake)
-    types = _SNOWFLAKE_TYPES if snowflake else _DUCKDB_TYPES
-    with pipeline.sql_client() as client:
-        for path, columns in children.items():
-            name = client.make_qualified_table_name(f"{root}__{'__'.join(path)}")
-            declared = [
-                f"{client.escape_column_name(c.name)} {types[c.data_type]}"
-                for c in columns
-            ]
-            dlt_columns = [
-                f"{client.escape_column_name(c)} "
-                f"{types['bigint'] if c == '_dlt_list_idx' else types['text']}"
-                for c in _DLT_CHILD_COLUMNS
-            ]
-            client.execute_sql(
-                f"create table if not exists {name} "
-                f"({', '.join([*declared, *dlt_columns])})"
-            )
+    ensure_nested_tables(
+        pipeline,
+        {
+            f"{root}__{'__'.join(path)}": [(c.name, c.data_type) for c in columns]
+            for path, columns in children.items()
+        },
+    )
 
 
 def select_rows(
