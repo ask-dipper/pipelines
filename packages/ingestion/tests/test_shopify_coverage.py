@@ -156,3 +156,15 @@ def test_landing_pages_publish_under_their_own_name(
     )
 
     assert sessions(tmp_path, "landing_pages") == {"shopify.landing_pages": end}
+
+
+def test_costs_publish_as_shopify_costs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_report_source.Reports("costs").install(monkeypatch)
+    end = test_report_source.END
+    run = ReportRun("refresh", end, start=end - timedelta(hours=1))
+
+    _ = load_report(test_report_source.settings(tmp_path, "costs"), "costs", run)
+
+    assert sessions(tmp_path, "costs") == {"shopify.costs": end}

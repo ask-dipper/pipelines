@@ -27,7 +27,7 @@ from analytics_client_config import (
 from tests.test_config import FULL
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
-# FULL lists every source but the two Shopify reports.
+# FULL lists every source but the three Shopify reports.
 EXAMPLE = (
     FULL
     + """  shopify_sessions:
@@ -35,6 +35,9 @@ EXAMPLE = (
     history_start: "2024-01-01"
   shopify_landing_pages:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    history_start: "2024-01-01"
+  shopify_costs:
+    schedule: {start: "2024-01-01T00:00:00Z", refresh: hourly}
     history_start: "2024-01-01"
 """
 )

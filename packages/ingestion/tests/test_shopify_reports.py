@@ -3,6 +3,7 @@
 import json
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -16,7 +17,12 @@ from analytics_ingestion.shopify.client import (
 from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object, load_object
 from analytics_ingestion.shopify.queries import API_VERSION
-from analytics_ingestion.shopify.reports import ReportKind, report_rows, report_shop
+from analytics_ingestion.shopify.reports import (
+    ReportKind,
+    report_rows,
+    report_shop,
+    shop_currency,
+)
 
 DAY = date(2026, 11, 1)
 ZONE = ZoneInfo("America/New_York")
@@ -359,3 +365,59 @@ def test_report_shop_requires_reports_scope() -> None:
     data["currentAppInstallation"] = {"accessScopes": [{"handle": "read_orders"}]}
     with pytest.raises(ShopifyIngestionError, match="read_reports"):
         report_shop(Reports([{"data": data}]).client)
+
+
+def cost(sale: object, amount: object = "4.50") -> JsonObject:
+    return {"sale_id": sale, "cost_of_goods_sold": amount}
+
+
+def test_costs_keep_each_product_sale_that_has_a_recorded_cost() -> None:
+    """Shopify records an item's cost when it sells; a sale without one has
+    no row, which is not a cost of zero."""
+    fake = Reports([page([cost("11"), cost("12", None), cost("13", "0.00")])])
+
+    rows = report_rows(fake.client, "costs", DAY, ZONE)
+
+    assert rows == [
+        {"day": DAY, "sale_id": "gid://shopify/Sale/11", "cost": Decimal("4.50")},
+        {"day": DAY, "sale_id": "gid://shopify/Sale/13", "cost": Decimal("0.00")},
+    ]
+    assert as_object(fake.calls[0]["variables"], "variables")["query"] == (
+        "FROM sales SHOW cost_of_goods_sold WHERE line_type = 'product' "
+        "GROUP BY sale_id SINCE 2026-11-01 UNTIL 2026-11-01 "
+        "ORDER BY sale_id ASC LIMIT 5000 OFFSET 0"
+    )
+
+
+def test_costs_read_every_page() -> None:
+    first = [cost(str(number)) for number in range(5000)]
+    fake = Reports([page(first), page([cost("5000")])])
+
+    rows = report_rows(fake.client, "costs", DAY, ZONE)
+
+    assert len(rows) == 5001
+    query = str(as_object(fake.calls[1]["variables"], "variables")["query"])
+    assert query.endswith("LIMIT 5000 OFFSET 5000")
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        [cost("gid://shopify/Sale/11")],
+        [cost(11)],
+        [cost("11", 4.5)],
+        [cost("11"), cost("11")],
+    ],
+    ids=["sale-not-a-number", "sale-not-text", "cost-not-exact", "sale-twice"],
+)
+def test_costs_that_break_the_contract_fail(items: list[JsonObject]) -> None:
+    fake = Reports([page(items)])
+
+    with pytest.raises(ShopifyIngestionError):
+        _ = report_rows(fake.client, "costs", DAY, ZONE)
+
+
+def test_the_shop_currency_is_read_for_costs() -> None:
+    fake = Reports([{"data": {"shop": {"currencyCode": "USD"}}}])
+
+    assert shop_currency(fake.client) == "USD"

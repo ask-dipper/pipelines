@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -54,9 +55,13 @@ class Reports:
             raise SourceError("fixture interrupted report")
         return self.rows.get(day, [])
 
+    def currency(self, _client: ShopifyClient) -> str:
+        return "USD"
+
     def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(report_source, "report_shop", self.facts)
         monkeypatch.setattr(report_source, "report_rows", self.read)
+        monkeypatch.setattr(report_source, "shop_currency", self.currency)
 
 
 def row(day: date = DAY, sessions: int = 3, device: str = "mobile") -> Row:
@@ -334,3 +339,42 @@ def test_invalid_run_and_future_day_fail_before_extraction(
     with pytest.raises(ValueError, match="future"):
         load(tmp_path, date(2026, 10, 20))
     assert reports.reads == []
+
+
+def sale(number: int, amount: str = "4.50", day: date = DAY) -> Row:
+    return {
+        "day": day,
+        "sale_id": f"gid://shopify/Sale/{number}",
+        "cost": Decimal(amount),
+    }
+
+
+def test_costs_load_per_sale_in_the_shop_currency_and_replace_their_day(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reports = Reports("costs")
+    reports.install(monkeypatch)
+    reports.rows[DAY] = [sale(11), sale(12, "0.00")]
+    load(tmp_path, kind="costs")
+    assert query(
+        tmp_path,
+        "select shop_id, day, sale_id, cost, currency_code "
+        "from shopify_costs_raw.costs order by sale_id",
+        "costs",
+    ) == [
+        (SHOP, DAY, "gid://shopify/Sale/11", Decimal("4.5"), "USD"),
+        (SHOP, DAY, "gid://shopify/Sale/12", Decimal(0), "USD"),
+    ]
+
+    # A reread of the day replaces it, so a sale Shopify no longer reports goes.
+    reports.rows[DAY] = [sale(11, "5.25")]
+    load(tmp_path, kind="costs")
+
+    assert query(
+        tmp_path, "select sale_id, cost from shopify_costs_raw.costs", "costs"
+    ) == [("gid://shopify/Sale/11", Decimal("5.25"))]
+    assert query(
+        tmp_path,
+        "select rows_loaded, is_closed from shopify_costs_raw.costs_report_days",
+        "costs",
+    ) == [(1, True)]

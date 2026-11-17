@@ -1,4 +1,5 @@
-"""Extract ShopifyQL sessions and landing pages for one shop-local calendar day.
+"""Extract ShopifyQL sessions, landing pages and sale costs for one shop-local
+calendar day.
 
 Adapted from Dipper's session_report, landing_report and sales_report readers.
 The shared client pins the Admin API version and rejects partial GraphQL data.
@@ -12,8 +13,16 @@ still exist; unrecognized non-null classifications fail.
 Landing paths retain case but never query strings or fragments. Only home and
 public products/collections/pages/blogs paths with simple ASCII handle segments
 are retained. Encoded, traversal, credential-like and other paths become null.
-Counts are validated before these privacy-normalized groups are combined. This
-is extraction only: no sales, cost, loading, checkpoint or business models.
+Counts are validated before these privacy-normalized groups are combined.
+
+Costs are the cost of goods Shopify recorded for each product sale when it
+sold, so a later change of an item's cost leaves earlier sales alone. The
+order API does not return it; ShopifyQL's ``sales`` schema does, by sale ID,
+the ID of a row in the orders source's ``orders__agreements__sales``. A sale
+with no recorded cost comes back with none and gets no row: unknown, not zero.
+Amounts are in the shop's currency (``shop_currency``).
+
+This is extraction only: no loading, checkpoint or business models.
 """
 
 from __future__ import annotations
@@ -31,6 +40,7 @@ from analytics_ingestion.shopify.jsonvalue import (
     gid,
     objects,
     optional_str,
+    parse_decimal,
     required_instant,
     required_str,
     selected_value,
@@ -40,7 +50,7 @@ if TYPE_CHECKING:
     from analytics_ingestion.shopify.client import ShopifyClient
     from analytics_ingestion.shopify.pipeline import Row
 
-ReportKind = Literal["sessions", "landing_pages"]
+ReportKind = Literal["sessions", "landing_pages", "costs"]
 PAGE_SIZE = 5000
 SESSION_DIMENSIONS = {
     "device_type": "session_device_type",
@@ -77,6 +87,8 @@ query {
   currentAppInstallation { accessScopes { handle } }
 }
 """
+_SHOP_CURRENCY = "query { shop { currencyCode } }"
+_SALE_NUMBER = re.compile(r"[0-9]+")
 _PUBLIC_PATH = re.compile(
     r"/|/(?:products|collections|pages|blogs)(?:/[A-Za-z0-9_-]+)+/?"
 )
@@ -102,6 +114,45 @@ def report_shop(client: ShopifyClient) -> tuple[str, ZoneInfo]:
     return identity, zone
 
 
+def shop_currency(client: ShopifyClient) -> str:
+    """The currency of every cost: the shop's own."""
+    data = client.query(_SHOP_CURRENCY, path="report_currency")
+    return required_str(as_object(data.get("shop"), "shop"), "currencyCode")
+
+
+def _cost_rows(client: ShopifyClient, day: date) -> list[Row]:
+    """Every product sale on ``day`` with a recorded cost, paged by sale ID."""
+    when = day.isoformat()
+    found: dict[str, Row] = {}
+    offset = 0
+    while True:
+        query = (
+            "FROM sales SHOW cost_of_goods_sold WHERE line_type = 'product' "
+            f"GROUP BY sale_id SINCE {when} UNTIL {when} "
+            f"ORDER BY sale_id ASC LIMIT {PAGE_SIZE} OFFSET {offset}"
+        )
+        page = _page(client, query, "costs")
+        if len(page) > PAGE_SIZE:
+            raise SourceError("ShopifyQL exceeded the requested page size")
+        for item in page:
+            number = selected_value(item, "sale_id")
+            if not isinstance(number, str) or not _SALE_NUMBER.fullmatch(number):
+                raise ContractError("Expected a sale number: sale_id")
+            sale_id = f"gid://shopify/Sale/{number}"
+            if sale_id in found:
+                raise SourceError("ShopifyQL returned a sale twice")
+            amount = selected_value(item, "cost_of_goods_sold")
+            if amount is not None:
+                found[sale_id] = {
+                    "day": day,
+                    "sale_id": sale_id,
+                    "cost": parse_decimal(amount, "cost_of_goods_sold"),
+                }
+        if len(page) < PAGE_SIZE:
+            return list(found.values())
+        offset += PAGE_SIZE
+
+
 def report_rows(
     client: ShopifyClient, kind: ReportKind, day: date, zone: ZoneInfo
 ) -> list[Row]:
@@ -111,6 +162,8 @@ def report_rows(
     Rows have no shop ID: the caller attaches the validated shop identity.
     Reads are not a point-in-time snapshot of a report Shopify is still changing.
     """
+    if kind == "costs":
+        return _cost_rows(client, day)
     if kind == "sessions":
         dimensions, counts, period = SESSION_DIMENSIONS, SESSION_COUNTS, "hour"
     else:

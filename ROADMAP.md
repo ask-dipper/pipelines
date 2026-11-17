@@ -79,6 +79,8 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Shopify discounts keep a version per content change and append each redeem
   code once, so an order's code joins to the deal it stood for. A configurable
   daily refresh is stopped by default; a full sweep runs by hand.
+- Shopify sale costs, the cost of goods recorded for each sale when it sold,
+  load by shop-local day like sessions; no live read yet.
 - Shopify sessions and landing pages replace complete shop-local days, with
   independent schedules, daily history loads and bounded gap recovery.
   Schedules start stopped; no dbt models consume these reports yet.

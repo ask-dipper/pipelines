@@ -80,3 +80,26 @@ def test_report_schedule_requires_an_aware_instant(source: str) -> None:
 def test_report_options_reject_unknown_fields(source: str) -> None:
     with pytest.raises(ConfigError, match=rf"sources\.{source}\.zone is not a setting"):
         _ = parse(BASE + f"sources:\n  {source}: {{zone: UTC}}\n")
+
+
+def test_costs_are_a_report_of_their_own_in_the_hourly_lane() -> None:
+    config = parse(
+        BASE + "sources:\n  shopify_costs:\n"
+        "    history_start: 2024-03-10\n"
+        "    schedule: {start: '2024-03-10T05:00:00Z', refresh: hourly}\n"
+    )
+
+    costs = config.sources.shopify_costs
+    assert costs is not None
+    assert config.sources.enabled == ("shopify_costs",)
+    assert costs.history_start == date(2024, 3, 10)
+    assert costs.schedule == Schedule(datetime(2024, 3, 10, 5, tzinfo=UTC), "hourly")
+    assert parse(BASE).sources.shopify_costs is None
+
+
+def test_costs_run_no_faster_than_hourly() -> None:
+    with pytest.raises(ConfigError, match="hourly, daily, weekly"):
+        _ = parse(
+            BASE + "sources:\n  shopify_costs:\n"
+            "    schedule: {start: '2024-03-10T05:00:00Z', refresh: every_5_minutes}\n"
+        )
