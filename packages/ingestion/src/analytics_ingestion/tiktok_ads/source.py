@@ -47,12 +47,7 @@ from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import read_settings, target, text
 from analytics_ingestion.kit.schema import text_columns
-from analytics_ingestion.kit.window import (
-    COVERED,
-    complete_until,
-    local_day,
-    reread_window,
-)
+from analytics_ingestion.kit.window import COVERED, local_day, reread_window
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "tiktok_ads"
@@ -298,9 +293,8 @@ def load_tiktok_ads(
     pipeline = destination.source_pipeline(DATASET, scope=advertiser)
     writes = open_writes(pipeline)
     info = writes.run(resources)
-    if "end" in window:
-        covered = date.fromisoformat(window["end"])
-        coverage.publish(pipeline, SOURCE, complete_until(started, covered, zone))
+    covered = date.fromisoformat(window["end"]) if "end" in window else None
+    coverage.publish_days(pipeline, SOURCE, covered, zone, started=started)
     counts = row_counts(pipeline)
     return {
         **{

@@ -42,12 +42,7 @@ from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings, target, text
 from analytics_ingestion.kit.schema import columns
-from analytics_ingestion.kit.window import (
-    COVERED,
-    complete_until,
-    local_day,
-    reread_window,
-)
+from analytics_ingestion.kit.window import COVERED, local_day, reread_window
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "meta_ads"
@@ -503,8 +498,7 @@ def load_meta_ads(
     info = writes.run(source)
     since = stored_day(source.state, "window_start")
     until = stored_day(source.state, COVERED)
-    if until is not None:
-        coverage.publish(pipeline, SOURCE, complete_until(started, until, zone))
+    coverage.publish_days(pipeline, SOURCE, until, zone, started=started)
     window: Metadata = (
         {}
         if since is None or until is None

@@ -61,12 +61,7 @@ from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
 from analytics_ingestion.kit.schema import text_columns
-from analytics_ingestion.kit.window import (
-    COVERED,
-    complete_until,
-    local_day,
-    reread_window,
-)
+from analytics_ingestion.kit.window import COVERED, local_day, reread_window
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "google_ads"
@@ -589,9 +584,12 @@ def _publish_coverage(
 ) -> None:
     """Complete as far as the report that has caught up least; nothing while
     any report has no day to read yet."""
-    if len(windows) == len(REPORTS):
-        covered = min(date.fromisoformat(end) for _, end in windows.values())
-        coverage.publish(pipeline, SOURCE, complete_until(started, covered, zone))
+    covered = (
+        min(date.fromisoformat(end) for _, end in windows.values())
+        if len(windows) == len(REPORTS)
+        else None
+    )
+    coverage.publish_days(pipeline, SOURCE, covered, zone, started=started)
 
 
 CUSTOMER_COLUMN: TTableSchemaColumns = {
