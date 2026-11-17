@@ -1,0 +1,82 @@
+models:
+- name: stg_shopify_costs__sale_costs
+  description: Cost of goods Shopify recorded for each product sale when it sold. A sale without a recorded cost has no row; no margin is computed.
+  config:
+    meta:
+      grain: One row per shop and sale that has a recorded cost
+      key:
+      - shop_id
+      - sale_id
+  data_tests:
+  - unique_combination:
+      name: shopify_costs_sale_costs_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - sale_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: Shopify shop identity.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: day
+    data_type: date
+    description: Calendar date of the sale in the shop's Shopify time zone.
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: sale_id
+    data_type: varchar
+    description: Shopify sale identity; matches sale_id in stg_shopify_orders__agreement_sales.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: cost_amount
+    data_type: decimal(38, 9)
+    description: Cost of goods Shopify recorded for the sale when it happened, in currency_code. Zero is a recorded cost of zero.
+    config:
+      meta:
+        pii: false
+        currency:
+          column: currency_code
+    data_tests:
+    - not_null
+  - name: currency_code
+    data_type: varchar
+    description: The shop's currency when the day was read, which cost_amount is in.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: source_run_id
+    data_type: varchar
+    description: Dagster run that last replaced this day.
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: UTC instant the read of this day finished; not an event time.
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_api_version
+    data_type: varchar
+    description: Shopify Admin API version used for the read.
+    config:
+      meta: {pii: false}
+  - name: source_extraction_revision
+    data_type: bigint
+    description: Version of the query and parsing contract used for the read.
+    config:
+      meta: {pii: false}

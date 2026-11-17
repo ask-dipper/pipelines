@@ -32,6 +32,10 @@ COVERED = {
     "shopify_orders": "shopify_orders",
     "shopify_customers": "shopify_customers",
     "loop_return_headers": "loop_returns",
+    # One snapshot holds every ShopifyQL report's tables.
+    "shopify_sessions": "shopify_reports",
+    "shopify_landing_pages": "shopify_reports",
+    "shopify_costs": "shopify_reports",
 }
 # dbt source name -> why ingestion has no static column declaration for it.
 NOT_COVERED = {

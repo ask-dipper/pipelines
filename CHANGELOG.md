@@ -55,5 +55,9 @@ First toolkit version: the toolkit and its clients are separate.
 - Shopify sale costs load as their own source, `shopify_costs`: the cost of
   goods Shopify recorded for each product sale when it sold, read through
   ShopifyQL by shop-local day, with coverage published as `shopify.costs`.
+- Shopify sessions, landing pages and sale costs have staging models:
+  `stg_shopify_sessions__sessions`,
+  `stg_shopify_landing_pages__landing_pages` and
+  `stg_shopify_costs__sale_costs`.
 
 **Upgrade steps:** none. This is the first version.
