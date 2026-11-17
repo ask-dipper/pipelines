@@ -60,7 +60,7 @@ from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
-from analytics_ingestion.kit.schema import text_columns
+from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.window import COVERED, local_day, reread_window
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
@@ -516,7 +516,7 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
 
     def resource(name: str, table: Table, rows: Rows) -> DltResource:
         made = dlt.resource(
-            rows,
+            with_table(rows),
             name=name,
             primary_key=table.key,
             write_disposition="merge",

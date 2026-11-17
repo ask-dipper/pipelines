@@ -22,6 +22,7 @@ import pytest
 from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 
 import analytics_ingestion.shopify
+from analytics_ingestion.google_ads import source as google_ads
 from analytics_ingestion.kit.schema import text_columns
 from analytics_ingestion.klaviyo.source import (
     ENTITIES,
@@ -75,6 +76,12 @@ DECLARED: dict[str, Schema] = {
         {
             RETURNS_TABLE: loop_hints(RETURN_COLUMNS),
             SNAPSHOTS_TABLE: loop_hints(SNAPSHOT_COLUMNS),
+        }
+    ),
+    google_ads.SOURCE: schema(
+        {
+            name: {**google_ads.CUSTOMER_COLUMN, **google_ads.columns(table)}
+            for name, table in {**google_ads.ENTITIES, **google_ads.REPORTS}.items()
         }
     ),
     tiktok_ads.SOURCE: schema(

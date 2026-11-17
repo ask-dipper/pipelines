@@ -1,0 +1,682 @@
+models:
+- name: stg_google_ads__customers
+  description: 'The Google Ads account: its currency and the time zone of every report date.'
+  config:
+    meta:
+      grain: One row per Google Ads account
+      key:
+      - customer_id
+  columns:
+  - name: customer_id
+    data_type: varchar
+    description: 'Google Ads account identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: customer_name
+    data_type: varchar
+    description: 'Account name.'
+    config:
+      meta: {pii: false}
+  - name: currency_code
+    data_type: varchar
+    description: 'Account currency of every amount in this source.'
+    config:
+      meta: {pii: false}
+  - name: time_zone
+    data_type: varchar
+    description: 'Account time zone, which defines every report date.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Account status, such as ENABLED.'
+    config:
+      meta: {pii: false}
+  - name: is_manager
+    data_type: boolean
+    description: 'Whether the account is a manager account.'
+    config:
+      meta: {pii: false}
+  - name: is_test_account
+    data_type: boolean
+    description: 'Whether it is a test account.'
+    config:
+      meta: {pii: false}
+- name: stg_google_ads__campaigns
+  description: 'Google Ads campaigns, including removed ones, as last read.'
+  config:
+    meta:
+      grain: One row per Google Ads campaign
+      key:
+      - campaign_id
+  columns:
+  - name: customer_id
+    data_type: varchar
+    description: 'Google Ads account the row belongs to; matches customer_id in stg_google_ads__customers.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Google Ads campaign identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: campaign_name
+    data_type: varchar
+    description: 'Campaign name when last read.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Status the advertiser set: ENABLED, PAUSED or REMOVED.'
+    config:
+      meta: {pii: false}
+  - name: serving_status
+    data_type: varchar
+    description: 'Whether the campaign serves.'
+    config:
+      meta: {pii: false}
+  - name: primary_status
+    data_type: varchar
+    description: 'Google''s overall delivery status for the campaign.'
+    config:
+      meta: {pii: false}
+  - name: advertising_channel_type
+    data_type: varchar
+    description: 'Campaign type, such as SEARCH, SHOPPING or PERFORMANCE_MAX.'
+    config:
+      meta: {pii: false}
+  - name: advertising_channel_sub_type
+    data_type: varchar
+    description: 'Campaign subtype, refining the channel type.'
+    config:
+      meta: {pii: false}
+  - name: bidding_strategy_type
+    data_type: varchar
+    description: 'Bidding strategy, such as MAXIMIZE_CONVERSION_VALUE.'
+    config:
+      meta: {pii: false}
+  - name: start_date_time
+    data_type: varchar
+    description: 'Campaign start in the account time zone, as Google''s text; not an instant.'
+    config:
+      meta: {pii: false}
+  - name: end_date_time
+    data_type: varchar
+    description: 'Campaign end in the account time zone, as Google''s text; not an instant.'
+    config:
+      meta: {pii: false}
+  - name: budget_amount
+    data_type: decimal(38, 9)
+    description: 'Budget per budget period in the account currency (currency_code in stg_google_ads__customers). Google''s micros divided by 1,000,000.'
+    config:
+      meta: {pii: false}
+- name: stg_google_ads__ad_groups
+  description: 'Google Ads ad groups, including removed ones, as last read.'
+  config:
+    meta:
+      grain: One row per Google Ads ad group
+      key:
+      - ad_group_id
+  columns:
+  - name: customer_id
+    data_type: varchar
+    description: 'Google Ads account the row belongs to; matches customer_id in stg_google_ads__customers.'
+    config:
+      meta: {pii: false}
+  - name: ad_group_id
+    data_type: varchar
+    description: 'Google Ads ad group identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that contains the ad group; matches campaign_id in stg_google_ads__campaigns.'
+    config:
+      meta: {pii: false}
+  - name: ad_group_name
+    data_type: varchar
+    description: 'Ad group name when last read.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Status the advertiser set: ENABLED, PAUSED or REMOVED.'
+    config:
+      meta: {pii: false}
+  - name: ad_group_type
+    data_type: varchar
+    description: 'Ad group type, such as SEARCH_STANDARD.'
+    config:
+      meta: {pii: false}
+  - name: cpc_bid_amount
+    data_type: decimal(38, 9)
+    description: 'Maximum cost per click in the account currency (currency_code in stg_google_ads__customers). Google''s micros divided by 1,000,000.'
+    config:
+      meta: {pii: false}
+- name: stg_google_ads__ads
+  description: 'Google Ads ads, including removed ones, as last read. An ad ID is unique only within its ad group.'
+  config:
+    meta:
+      grain: One row per Google Ads ad group and ad
+      key:
+      - ad_group_id
+      - ad_id
+  data_tests:
+  - unique_combination:
+      name: google_ads_ads_unique_key
+      arguments:
+        columns:
+        - ad_group_id
+        - ad_id
+  columns:
+  - name: customer_id
+    data_type: varchar
+    description: 'Google Ads account the row belongs to; matches customer_id in stg_google_ads__customers.'
+    config:
+      meta: {pii: false}
+  - name: ad_group_id
+    data_type: varchar
+    description: 'Ad group that contains the ad; matches ad_group_id in stg_google_ads__ad_groups.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: ad_id
+    data_type: varchar
+    description: 'Google Ads ad identity, unique within its ad group.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that contains the ad.'
+    config:
+      meta: {pii: false}
+  - name: ad_name
+    data_type: varchar
+    description: 'Ad name, which only some ad types have.'
+    config:
+      meta: {pii: false}
+  - name: ad_type
+    data_type: varchar
+    description: 'Ad type, such as RESPONSIVE_SEARCH_AD.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Status the advertiser set: ENABLED, PAUSED or REMOVED.'
+    config:
+      meta: {pii: false}
+  - name: approval_status
+    data_type: varchar
+    description: 'Policy approval status, such as APPROVED or DISAPPROVED.'
+    config:
+      meta: {pii: false}
+  - name: final_urls
+    data_type: varchar
+    description: 'Landing page URLs, as the text of a JSON list.'
+    config:
+      meta: {pii: false}
+- name: stg_google_ads__campaign_daily
+  description: 'Daily performance by campaign, the only report with all Performance Max spend. Recent days change as Google revises them.'
+  config:
+    meta:
+      grain: One row per Google Ads campaign and account day
+      key:
+      - campaign_id
+      - report_date
+  data_tests:
+  - unique_combination:
+      name: google_ads_campaign_daily_unique_key
+      arguments:
+        columns:
+        - campaign_id
+        - report_date
+  columns:
+  - name: customer_id
+    data_type: varchar
+    description: 'Google Ads account the row belongs to; matches customer_id in stg_google_ads__customers.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign of the row; matches campaign_id in stg_google_ads__campaigns.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: impressions
+    data_type: bigint
+    description: 'Times an ad was shown.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'Clicks on an ad.'
+    config:
+      meta: {pii: false}
+  - name: cost_amount
+    data_type: decimal(38, 9)
+    description: 'Cost in the account currency (currency_code in stg_google_ads__customers). Google''s micros divided by 1,000,000.'
+    config:
+      meta: {pii: false}
+  - name: conversions
+    data_type: decimal(38, 9)
+    description: 'Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.'
+    config:
+      meta: {pii: false}
+  - name: conversions_value_amount
+    data_type: decimal(38, 9)
+    description: 'Value of conversions in the account currency (currency_code in stg_google_ads__customers).'
+    config:
+      meta: {pii: false}
+  - name: all_conversions
+    data_type: decimal(38, 9)
+    description: 'All conversions, including those not counted for bidding.'
+    config:
+      meta: {pii: false}
+  - name: all_conversions_value_amount
+    data_type: decimal(38, 9)
+    description: 'Value of all conversions in the account currency (currency_code in stg_google_ads__customers).'
+    config:
+      meta: {pii: false}
+  - name: view_through_conversions
+    data_type: bigint
+    description: 'Conversions after an ad was shown but not clicked.'
+    config:
+      meta: {pii: false}
+- name: stg_google_ads__ad_daily
+  description: 'Daily performance by ad. Performance Max has no ad rows, so this does not add up to stg_google_ads__campaign_daily. Recent days change as Google revises them.'
+  config:
+    meta:
+      grain: One row per Google Ads ad group, ad and account day
+      key:
+      - ad_group_id
+      - ad_id
+      - report_date
+  data_tests:
+  - unique_combination:
+      name: google_ads_ad_daily_unique_key
+      arguments:
+        columns:
+        - ad_group_id
+        - ad_id
+        - report_date
+  columns:
+  - name: customer_id
+    data_type: varchar
+    description: 'Google Ads account the row belongs to; matches customer_id in stg_google_ads__customers.'
+    config:
+      meta: {pii: false}
+  - name: ad_group_id
+    data_type: varchar
+    description: 'Ad group of the ad.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad of the row; with ad_group_id matches stg_google_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: impressions
+    data_type: bigint
+    description: 'Times an ad was shown.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'Clicks on an ad.'
+    config:
+      meta: {pii: false}
+  - name: cost_amount
+    data_type: decimal(38, 9)
+    description: 'Cost in the account currency (currency_code in stg_google_ads__customers). Google''s micros divided by 1,000,000.'
+    config:
+      meta: {pii: false}
+  - name: conversions
+    data_type: decimal(38, 9)
+    description: 'Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.'
+    config:
+      meta: {pii: false}
+  - name: conversions_value_amount
+    data_type: decimal(38, 9)
+    description: 'Value of conversions in the account currency (currency_code in stg_google_ads__customers).'
+    config:
+      meta: {pii: false}
+  - name: all_conversions
+    data_type: decimal(38, 9)
+    description: 'All conversions, including those not counted for bidding.'
+    config:
+      meta: {pii: false}
+  - name: all_conversions_value_amount
+    data_type: decimal(38, 9)
+    description: 'Value of all conversions in the account currency (currency_code in stg_google_ads__customers).'
+    config:
+      meta: {pii: false}
+  - name: view_through_conversions
+    data_type: bigint
+    description: 'Conversions after an ad was shown but not clicked.'
+    config:
+      meta: {pii: false}
+- name: stg_google_ads__shopping_product_daily
+  description: 'Daily Shopping and Performance Max performance by campaign and product. Recent days change as Google revises them.'
+  config:
+    meta:
+      grain: One row per Google Ads campaign, product item and account day
+      key:
+      - campaign_id
+      - product_item_id
+      - report_date
+  data_tests:
+  - unique_combination:
+      name: google_ads_shopping_product_daily_unique_key
+      arguments:
+        columns:
+        - campaign_id
+        - product_item_id
+        - report_date
+  columns:
+  - name: customer_id
+    data_type: varchar
+    description: 'Google Ads account the row belongs to; matches customer_id in stg_google_ads__customers.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign of the row; matches campaign_id in stg_google_ads__campaigns.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_item_id
+    data_type: varchar
+    description: 'Merchant Center product item ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: impressions
+    data_type: bigint
+    description: 'Times an ad was shown.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'Clicks on an ad.'
+    config:
+      meta: {pii: false}
+  - name: cost_amount
+    data_type: decimal(38, 9)
+    description: 'Cost in the account currency (currency_code in stg_google_ads__customers). Google''s micros divided by 1,000,000.'
+    config:
+      meta: {pii: false}
+  - name: conversions
+    data_type: decimal(38, 9)
+    description: 'Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.'
+    config:
+      meta: {pii: false}
+  - name: conversions_value_amount
+    data_type: decimal(38, 9)
+    description: 'Value of conversions in the account currency (currency_code in stg_google_ads__customers).'
+    config:
+      meta: {pii: false}
+  - name: all_conversions
+    data_type: decimal(38, 9)
+    description: 'All conversions, including those not counted for bidding.'
+    config:
+      meta: {pii: false}
+  - name: all_conversions_value_amount
+    data_type: decimal(38, 9)
+    description: 'Value of all conversions in the account currency (currency_code in stg_google_ads__customers).'
+    config:
+      meta: {pii: false}
+  - name: view_through_conversions
+    data_type: bigint
+    description: 'Conversions after an ad was shown but not clicked.'
+    config:
+      meta: {pii: false}
+- name: stg_google_ads__keyword_daily
+  description: 'Daily performance by keyword. Recent days change as Google revises them.'
+  config:
+    meta:
+      grain: One row per Google Ads ad group, keyword criterion, keyword text, match type and account day
+      key:
+      - ad_group_id
+      - criterion_id
+      - keyword_text
+      - match_type
+      - report_date
+  data_tests:
+  - unique_combination:
+      name: google_ads_keyword_daily_unique_key
+      arguments:
+        columns:
+        - ad_group_id
+        - criterion_id
+        - keyword_text
+        - match_type
+        - report_date
+  columns:
+  - name: customer_id
+    data_type: varchar
+    description: 'Google Ads account the row belongs to; matches customer_id in stg_google_ads__customers.'
+    config:
+      meta: {pii: false}
+  - name: ad_group_id
+    data_type: varchar
+    description: 'Ad group of the keyword.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: criterion_id
+    data_type: varchar
+    description: 'Keyword criterion ID, unique within its ad group.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: keyword_text
+    data_type: varchar
+    description: 'Keyword text when the day was read.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: match_type
+    data_type: varchar
+    description: 'Keyword match type: EXACT, PHRASE or BROAD.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: impressions
+    data_type: bigint
+    description: 'Times an ad was shown.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'Clicks on an ad.'
+    config:
+      meta: {pii: false}
+  - name: cost_amount
+    data_type: decimal(38, 9)
+    description: 'Cost in the account currency (currency_code in stg_google_ads__customers). Google''s micros divided by 1,000,000.'
+    config:
+      meta: {pii: false}
+  - name: conversions
+    data_type: decimal(38, 9)
+    description: 'Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.'
+    config:
+      meta: {pii: false}
+  - name: conversions_value_amount
+    data_type: decimal(38, 9)
+    description: 'Value of conversions in the account currency (currency_code in stg_google_ads__customers).'
+    config:
+      meta: {pii: false}
+  - name: all_conversions
+    data_type: decimal(38, 9)
+    description: 'All conversions, including those not counted for bidding.'
+    config:
+      meta: {pii: false}
+  - name: all_conversions_value_amount
+    data_type: decimal(38, 9)
+    description: 'Value of all conversions in the account currency (currency_code in stg_google_ads__customers).'
+    config:
+      meta: {pii: false}
+  - name: view_through_conversions
+    data_type: bigint
+    description: 'Conversions after an ad was shown but not clicked.'
+    config:
+      meta: {pii: false}
+- name: stg_google_ads__geo_daily
+  description: 'Daily performance by campaign and country. Recent days change as Google revises them.'
+  config:
+    meta:
+      grain: One row per Google Ads campaign, country, location type and account day
+      key:
+      - campaign_id
+      - country_criterion_id
+      - location_type
+      - report_date
+  data_tests:
+  - unique_combination:
+      name: google_ads_geo_daily_unique_key
+      arguments:
+        columns:
+        - campaign_id
+        - country_criterion_id
+        - location_type
+        - report_date
+  columns:
+  - name: customer_id
+    data_type: varchar
+    description: 'Google Ads account the row belongs to; matches customer_id in stg_google_ads__customers.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign of the row; matches campaign_id in stg_google_ads__campaigns.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: country_criterion_id
+    data_type: varchar
+    description: 'Country geo target constant ID, such as 2840 for the United States.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: location_type
+    data_type: varchar
+    description: 'Whether the country is where the user was or what they showed interest in.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: impressions
+    data_type: bigint
+    description: 'Times an ad was shown.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'Clicks on an ad.'
+    config:
+      meta: {pii: false}
+  - name: cost_amount
+    data_type: decimal(38, 9)
+    description: 'Cost in the account currency (currency_code in stg_google_ads__customers). Google''s micros divided by 1,000,000.'
+    config:
+      meta: {pii: false}
+  - name: conversions
+    data_type: decimal(38, 9)
+    description: 'Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.'
+    config:
+      meta: {pii: false}
+  - name: conversions_value_amount
+    data_type: decimal(38, 9)
+    description: 'Value of conversions in the account currency (currency_code in stg_google_ads__customers).'
+    config:
+      meta: {pii: false}
+  - name: all_conversions
+    data_type: decimal(38, 9)
+    description: 'All conversions, including those not counted for bidding.'
+    config:
+      meta: {pii: false}
+  - name: all_conversions_value_amount
+    data_type: decimal(38, 9)
+    description: 'Value of all conversions in the account currency (currency_code in stg_google_ads__customers).'
+    config:
+      meta: {pii: false}
+  - name: view_through_conversions
+    data_type: bigint
+    description: 'Conversions after an ad was shown but not clicked.'
+    config:
+      meta: {pii: false}

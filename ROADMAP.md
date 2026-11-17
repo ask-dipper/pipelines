@@ -44,13 +44,13 @@ or dashboards (ADR 0039).
 
 - **Active now:** raw loading for Phase 6, and what is still open in the
   [tracking issue](https://github.com/ask-dipper/pipelines/issues/57):
-  staging for Google Ads and Meta Ads, and running a client's own dbt models
+  staging for Meta Ads, and running a client's own dbt models
   in Dagster. Dropping street addresses and phone numbers at load was
   skipped.
 - **Done from that issue:** published coverage, jobs marked as safe to start
   by hand, a contract file with each release, staging for what Shopify marts
-  read, for Klaviyo's account and metric definitions and for TikTok Ads, and
-  the Shopify loading options (sale costs and a lookback that
+  read, for Klaviyo's account and metric definitions, for TikTok Ads and for
+  Google Ads, and the Shopify loading options (sale costs and a lookback that
   compares before it reads).
 - **Evidence:** a raw pipeline or staging model is proven on local DuckDB
   with offline fixtures, plus a read against the live source where
