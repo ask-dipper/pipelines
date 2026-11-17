@@ -42,12 +42,14 @@ own models read the toolkit's staging tables, never raw tables, so staging for
 a loaded source can no longer wait. The toolkit still builds no marts, metrics
 or dashboards (ADR 0039).
 
-- **Active now:** raw loading for Phase 6, and the work in the
-  [tracking issue](https://github.com/ask-dipper/pipelines/issues/57), in its
-  order: published coverage, jobs marked as safe to start by hand, a contract
-  file with each release, dropping street addresses and phone numbers at
-  load, staging for Shopify, Klaviyo and one ads platform, further Shopify
-  loading options, and running a client's own dbt models in Dagster.
+- **Active now:** raw loading for Phase 6, and what is still open in the
+  [tracking issue](https://github.com/ask-dipper/pipelines/issues/57):
+  dropping street addresses and phone numbers at load, staging for Klaviyo
+  and one ads platform, and running a client's own dbt models in Dagster.
+- **Done from that issue:** published coverage, jobs marked as safe to start
+  by hand, a contract file with each release, staging for what Shopify marts
+  read, and the Shopify loading options (sale costs and a lookback that
+  compares before it reads).
 - **Evidence:** a raw pipeline or staging model is proven on local DuckDB
   with offline fixtures, plus a read against the live source where
   credentials exist. It does not need to reach a serving warehouse yet
@@ -88,6 +90,11 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Shopify products, variants, variant options and inventory items are
   staged at their current version, with a flag for records Shopify no longer
   has.
+- A Shopify orders lookback can list each order's ID and change time and
+  read in full only the orders raw lacks or holds older, with
+  `lookback: compare` in `client.yaml`
+  ([ADR 0043](docs/adrs/0043-let-an-orders-lookback-compare-before-it-reads.md));
+  no live read yet.
 - dbt holds only raw sources and staging models. Cube was removed under
   ADR 0039; there is no metrics or dashboard layer.
 - Every source except Impact Radius publishes how far its raw data is
