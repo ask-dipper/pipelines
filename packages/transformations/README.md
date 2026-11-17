@@ -61,6 +61,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Shopify landing pages (`shopify_landing_pages`) | `stg_shopify_landing_pages__landing_pages` |
 | Shopify sale costs (`shopify_costs`) | `stg_shopify_costs__sale_costs` |
 | Klaviyo (`klaviyo`) | `stg_klaviyo__accounts`, `stg_klaviyo__metrics`, `stg_klaviyo__custom_metrics`, `stg_klaviyo__mapped_metrics`: account and metric definitions only, since that is all the loader reads |
+| TikTok Ads (`tiktok_ads`) | `stg_tiktok_ads__campaigns`, `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads`, `stg_tiktok_ads__ad_daily_report`: TikTok's text values given their real types |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers`, `stg_loop_returns__snapshots` |
 | GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_captures`, `stg_goodday__inventory_items` |
 
@@ -155,6 +156,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `shopify_landing_pages` | `raw_shopify_landing_pages` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
 | `shopify_costs` | `raw_shopify_costs` | `shopify_costs/local/shopify_costs.duckdb` |
 | `klaviyo` | `raw_klaviyo` | `klaviyo/local/klaviyo.duckdb` |
+| `tiktok_ads` | `raw_tiktok_ads` | `tiktok_ads/local/tiktok_ads.duckdb` |
 | `loop_returns` | `raw_loop_returns` | `loop_returns/local/loop_returns.duckdb` |
 | `bigquery.goodday` | `raw_goodday` | `goodday/local/goodday.duckdb` |
 

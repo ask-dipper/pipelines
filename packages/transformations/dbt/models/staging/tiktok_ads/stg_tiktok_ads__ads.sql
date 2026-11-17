@@ -1,0 +1,21 @@
+with source as (
+    select * from {{ source('tiktok_ads', 'ads') }}
+)
+
+select
+    source.ad_id,
+    source.adgroup_id as ad_group_id,
+    source.campaign_id,
+    source.advertiser_id,
+    source.ad_name,
+    source.ad_format,
+    source.ad_text,
+    source.call_to_action,
+    source.landing_page_url,
+    source.video_id,
+    source.identity_id,
+    source.operation_status,
+    source.secondary_status,
+    cast(source.create_time as timestamp) as created_at,
+    cast(source.modify_time as timestamp) as updated_at
+from source

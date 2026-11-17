@@ -4,8 +4,9 @@ Every decimal column keeps the same exact precision, so money and other
 decimals load identically on DuckDB, DuckLake and Snowflake.
 """
 
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 
+import dlt
 from dlt.common.data_types import TDataType
 from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 
@@ -41,3 +42,14 @@ def text_columns(
 ) -> TTableSchemaColumns:
     """Hints for source-text fields, ``name -> description``."""
     return columns({name: ("text", about) for name, about in fields.items()}, keys)
+
+
+def with_table(read: Callable[[], Iterator[object]]) -> Callable[[], Iterator[object]]:
+    """``read``, followed by dlt's marker to create the resource's table even
+    when nothing was read, so a reader finds it empty rather than missing."""
+
+    def rows() -> Iterator[object]:
+        yield from read()
+        yield dlt.mark.materialize_table_schema()
+
+    return rows

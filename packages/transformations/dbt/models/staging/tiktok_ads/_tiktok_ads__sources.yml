@@ -1,0 +1,307 @@
+sources:
+- name: tiktok_ads
+  description: 'Raw TikTok Ads campaigns, ad groups, ads and the daily ad report for one advertiser account, every value as TikTok''s text.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_tiktok_ads'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_tiktok_ads
+  config:
+    meta: {raw_file: tiktok_ads/local/tiktok_ads.duckdb}
+  tables:
+  - name: campaigns
+    description: 'TikTok campaigns, read in full each run and merged on campaign_id.'
+    columns:
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'TikTok campaign identity; merge key.'
+      data_type: text
+    - name: advertiser_id
+      config:
+        meta: {pii: false}
+      description: 'Advertiser account that owns the campaign.'
+      data_type: text
+    - name: campaign_name
+      config:
+        meta: {pii: false}
+      description: 'Campaign name at extraction.'
+      data_type: text
+    - name: objective_type
+      config:
+        meta: {pii: false}
+      description: 'Advertising objective, such as WEB_CONVERSIONS.'
+      data_type: text
+    - name: budget_mode
+      config:
+        meta: {pii: false}
+      description: 'Budget type, such as BUDGET_MODE_DAY or BUDGET_MODE_INFINITE.'
+      data_type: text
+    - name: budget
+      config:
+        meta: {pii: false}
+      description: 'Campaign budget in the account currency, as source text.'
+      data_type: text
+    - name: operation_status
+      config:
+        meta: {pii: false}
+      description: 'Status the advertiser set: ENABLE, DISABLE or DELETE.'
+      data_type: text
+    - name: secondary_status
+      config:
+        meta: {pii: false}
+      description: 'Delivery status TikTok reports for the campaign.'
+      data_type: text
+    - name: create_time
+      config:
+        meta: {pii: false}
+      description: 'Creation time text, in UTC.'
+      data_type: text
+    - name: modify_time
+      config:
+        meta: {pii: false}
+      description: 'Last modification time text, in UTC.'
+      data_type: text
+  - name: ad_groups
+    description: 'TikTok ad groups, read in full each run and merged on adgroup_id.'
+    columns:
+    - name: adgroup_id
+      config:
+        meta: {pii: false}
+      description: 'TikTok ad group identity; merge key.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that contains the ad group.'
+      data_type: text
+    - name: advertiser_id
+      config:
+        meta: {pii: false}
+      description: 'Advertiser account that owns the ad group.'
+      data_type: text
+    - name: adgroup_name
+      config:
+        meta: {pii: false}
+      description: 'Ad group name at extraction.'
+      data_type: text
+    - name: placement_type
+      config:
+        meta: {pii: false}
+      description: 'Placement selection, automatic or chosen by hand.'
+      data_type: text
+    - name: optimization_goal
+      config:
+        meta: {pii: false}
+      description: 'Event the ad group optimizes delivery for.'
+      data_type: text
+    - name: billing_event
+      config:
+        meta: {pii: false}
+      description: 'Event the advertiser is charged for, such as CPM.'
+      data_type: text
+    - name: bid_type
+      config:
+        meta: {pii: false}
+      description: 'Bidding strategy.'
+      data_type: text
+    - name: bid_price
+      config:
+        meta: {pii: false}
+      description: 'Bid in the account currency, as source text.'
+      data_type: text
+    - name: budget_mode
+      config:
+        meta: {pii: false}
+      description: 'Budget type, such as BUDGET_MODE_DAY or BUDGET_MODE_TOTAL.'
+      data_type: text
+    - name: budget
+      config:
+        meta: {pii: false}
+      description: 'Ad group budget in the account currency, as source text.'
+      data_type: text
+    - name: schedule_type
+      config:
+        meta: {pii: false}
+      description: 'Whether the ad group runs continuously or between dates.'
+      data_type: text
+    - name: schedule_start_time
+      config:
+        meta: {pii: false}
+      description: 'Delivery start time text, in UTC.'
+      data_type: text
+    - name: schedule_end_time
+      config:
+        meta: {pii: false}
+      description: 'Delivery end time text, in UTC.'
+      data_type: text
+    - name: operation_status
+      config:
+        meta: {pii: false}
+      description: 'Status the advertiser set: ENABLE, DISABLE or DELETE.'
+      data_type: text
+    - name: secondary_status
+      config:
+        meta: {pii: false}
+      description: 'Delivery status TikTok reports for the ad group.'
+      data_type: text
+    - name: create_time
+      config:
+        meta: {pii: false}
+      description: 'Creation time text, in UTC.'
+      data_type: text
+    - name: modify_time
+      config:
+        meta: {pii: false}
+      description: 'Last modification time text, in UTC.'
+      data_type: text
+  - name: ads
+    description: 'TikTok ads, read in full each run and merged on ad_id.'
+    columns:
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'TikTok ad identity; merge key.'
+      data_type: text
+    - name: adgroup_id
+      config:
+        meta: {pii: false}
+      description: 'Ad group that contains the ad.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that contains the ad.'
+      data_type: text
+    - name: advertiser_id
+      config:
+        meta: {pii: false}
+      description: 'Advertiser account that owns the ad.'
+      data_type: text
+    - name: ad_name
+      config:
+        meta: {pii: false}
+      description: 'Ad name at extraction.'
+      data_type: text
+    - name: ad_format
+      config:
+        meta: {pii: false}
+      description: 'Creative format, such as SINGLE_VIDEO.'
+      data_type: text
+    - name: ad_text
+      config:
+        meta: {pii: false}
+      description: 'Caption shown with the ad.'
+      data_type: text
+    - name: call_to_action
+      config:
+        meta: {pii: false}
+      description: 'Call-to-action button text code.'
+      data_type: text
+    - name: landing_page_url
+      config:
+        meta: {pii: false}
+      description: 'Destination URL the ad links to.'
+      data_type: text
+    - name: video_id
+      config:
+        meta: {pii: false}
+      description: 'TikTok video identity used by the ad, if any.'
+      data_type: text
+    - name: identity_id
+      config:
+        meta: {pii: false}
+      description: 'Identity (account) the ad is posted as.'
+      data_type: text
+    - name: operation_status
+      config:
+        meta: {pii: false}
+      description: 'Status the advertiser set: ENABLE, DISABLE or DELETE.'
+      data_type: text
+    - name: secondary_status
+      config:
+        meta: {pii: false}
+      description: 'Delivery status TikTok reports for the ad.'
+      data_type: text
+    - name: create_time
+      config:
+        meta: {pii: false}
+      description: 'Creation time text, in UTC.'
+      data_type: text
+    - name: modify_time
+      config:
+        meta: {pii: false}
+      description: 'Last modification time text, in UTC.'
+      data_type: text
+  - name: ad_daily_report
+    description: 'TikTok basic ad report by advertiser day; recent days are re-read each run and merged on ad_id and stat_time_day.'
+    columns:
+    - name: advertiser_id
+      config:
+        meta: {pii: false}
+      description: 'Advertiser account the report was read for.'
+      data_type: text
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Ad the metrics belong to; part of the merge key.'
+      data_type: text
+    - name: stat_time_day
+      config:
+        meta: {pii: false}
+      description: 'Day text in the advertiser account''s time zone; part of the merge key.'
+      data_type: text
+    - name: spend
+      config:
+        meta: {pii: false}
+      description: 'Amount spent that day in the account currency, as source text.'
+      data_type: text
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times the ad was shown that day, as source text.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Destination clicks that day, as source text.'
+      data_type: text
+    - name: reach
+      config:
+        meta: {pii: false}
+      description: 'Unique users who saw the ad that day, as source text; not additive across days.'
+      data_type: text
+    - name: conversion
+      config:
+        meta: {pii: false}
+      description: 'Conversions for the ad group''s optimization event, as source text.'
+      data_type: text
+    - name: complete_payment
+      config:
+        meta: {pii: false}
+      description: 'Purchase events attributed to the ad, as source text.'
+      data_type: text
+    - name: video_play_actions
+      config:
+        meta: {pii: false}
+      description: 'Video plays that day, as source text.'
+      data_type: text
+    - name: video_views_p100
+      config:
+        meta: {pii: false}
+      description: 'Video plays to completion that day, as source text.'
+      data_type: text
+    - name: likes
+      config:
+        meta: {pii: false}
+      description: 'Likes on the ad that day, as source text.'
+      data_type: text
+    - name: comments
+      config:
+        meta: {pii: false}
+      description: 'Comments on the ad that day, as source text.'
+      data_type: text
+    - name: shares
+      config:
+        meta: {pii: false}
+      description: 'Shares of the ad that day, as source text.'
+      data_type: text

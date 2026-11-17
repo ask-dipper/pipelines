@@ -67,6 +67,11 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`, with
   `is_deleted_at_source` for records Klaviyo no longer returns. The account's
   contact details stay in raw.
+- TikTok Ads has staging models: `stg_tiktok_ads__campaigns`,
+  `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads` and
+  `stg_tiktok_ads__ad_daily_report`. The loader keeps TikTok's values as
+  text; staging gives each its real type. A TikTok Ads run now creates every
+  table even when the account has nothing to read.
 - A Shopify orders lookback can compare before it reads: with
   `lookback: compare` in `client.yaml`, it lists each order's ID and change
   time and reads in full only the orders raw lacks or holds at an older one.

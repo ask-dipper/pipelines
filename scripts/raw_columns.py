@@ -29,6 +29,7 @@ PREFIX = "source.analytics_toolkit."
 
 # dbt source name -> the ingestion snapshot that declares its tables.
 COVERED = {
+    "tiktok_ads": "tiktok_ads",
     "klaviyo": "klaviyo",
     "shopify_orders": "shopify_orders",
     "shopify_customers": "shopify_customers",
