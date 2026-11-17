@@ -284,6 +284,7 @@ def _invoke(command: list[str], options: Mapping[str, object]) -> Completed:
         # dbt-duckdb keeps the database open between invocations; a later
         # command may attach the same file under another name.
         DuckDBConnectionManager.close_all_connections()
+        dbt_selection.close_dbt_log()
         os.environ.clear()
         os.environ.update(saved)
     if isinstance(result.result, RunExecutionResult):

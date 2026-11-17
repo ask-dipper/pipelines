@@ -108,7 +108,7 @@ def test_job_is_manual_exclusive_and_has_no_schedules(defs: dg.Definitions) -> N
     assert JOB.tags["dagster/retry_on_asset_or_op_failure"] == "false"
     assert list(defs.schedules or []) == []
     assert list(defs.sensors or []) == []
-    assert defs.get_job_def(JOB_NAME).name == JOB_NAME
+    assert defs.resolve_job_def(JOB_NAME).name == JOB_NAME
 
 
 def test_asset_key_and_definitions_load(defs: dg.Definitions) -> None:

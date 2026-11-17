@@ -71,6 +71,11 @@ are enforced in review.
 - Untyped third-party code is confined to small adapters with typed outputs.
 - *(checked: `scripts/check_suppressions.py`)* A suppression names its
   diagnostic and gives a reason. No blanket ignores or error baselines.
+- *(checked: `scripts/check_suppressions.py`)* `suppressions.json` caps each
+  file's lint, type, format and pytest skip/xfail suppressions, and SQLFluff
+  `-- noqa`. Counts only go down: after removing one, run
+  `python3 scripts/check_suppressions.py --tighten`. Raising an allowance
+  needs review.
 
 ## Tooling
 
@@ -92,6 +97,12 @@ are enforced in review.
   arguments and `print` in library code. Command-line entry points that print
   on purpose are listed in its `per-file-ignores`. pytest rejects unknown
   markers, unknown configuration keys and passing `xfail` tests.
+- *(checked: `scripts/check-size.sh`)* New code stays within the size limits:
+  function complexity 10, 4 parameters, and 400 lines per file that are not
+  blank or comments. `size-limits.json` holds each existing file's excess over
+  them, and excess only goes down: after shrinking a file, run
+  `sh scripts/check-size.sh --tighten`. Split code by responsibility rather
+  than raising an allowance, which needs review.
 - *(checked: `scripts/check-scripts.sh`)* Pylint's duplicate-code check fails on
   12 or more similar lines between two files in a package's source.
 
@@ -102,6 +113,15 @@ are enforced in review.
 - The ordinary suite is offline and deterministic: fixed inputs,
   injected clocks, temporary storage. Live checks need an explicit development
   target.
+- *(checked: package pytest settings)* Tests reach no network host
+  (`pytest-socket`): ingestion tests may serve HTTP on loopback, and the other
+  packages open only Unix sockets, which event loops need. Tests run in
+  `America/New_York` rather than UTC (each package's root `conftest.py`), and
+  fail on warnings. A third-party warning is ignored only by its message,
+  category and module, with a comment saying why.
+- *(checked: `scripts/uncollected_tests.py`)* Every tracked `test_*.py` or
+  `*_test.py` is collected: package tests sit under their `testpaths`, and
+  `scripts/test_*.py` sit directly in `scripts/`.
 
 ## Governance enforcement
 
@@ -265,6 +285,9 @@ that deferred gate.
 - Secrets never appear in source, images, build arguments, or logs.
   *(checked: gitleaks in CI and the `.githooks/pre-commit` hook)* Allowlist
   only documented fixture values in `.gitleaks.toml`.
+- *(checked: `scripts/staged_files.py` in the `.githooks/pre-commit` hook)*
+  No data files (Parquet, DuckDB, CSV, spreadsheets and similar) outside a
+  package's `tests/fixtures/`, and no file over 500 KB except `uv.lock`.
 - Only launcher services mount the Docker socket.
 - *(checked: `scripts/test-release.sh`)* A release is a set of images built
   from one commit and labeled with the toolkit version and that commit.

@@ -59,7 +59,8 @@ from the checkout:
 ./scripts/platform local check
 ```
 
-Enable the secret-scanning commit hook once per clone (needs
+Enable the commit hook, which blocks secrets, data files and files over
+500 KB, once per clone (needs
 [gitleaks](https://github.com/gitleaks/gitleaks)):
 
 ```sh

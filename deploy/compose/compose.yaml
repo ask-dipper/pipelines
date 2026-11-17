@@ -45,7 +45,8 @@ x-code-location: &code-location
 x-check: &check
   profiles: [checks]
   network_mode: none
-  mem_limit: 2g
+  # Four test workers in ingestion and transformations.
+  mem_limit: 4g
 
 x-control: &control
   <<: *service
