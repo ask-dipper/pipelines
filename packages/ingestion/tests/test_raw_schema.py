@@ -22,6 +22,7 @@ import pytest
 from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 
 import analytics_ingestion.shopify
+from analytics_ingestion.kit.schema import text_columns
 from analytics_ingestion.klaviyo.source import (
     ENTITIES,
     EVIDENCE_COLUMNS,
@@ -37,6 +38,7 @@ from analytics_ingestion.loop_returns.dlt_load import (
 )
 from analytics_ingestion.loop_returns.dlt_load import column_hints as loop_hints
 from analytics_ingestion.shopify.pipeline import column_hints
+from analytics_ingestion.tiktok_ads import source as tiktok_ads
 from tests.shopify_models import CONTRACTS
 
 SNAPSHOTS = Path(__file__).parent / "fixtures" / "raw_schema"
@@ -73,6 +75,17 @@ DECLARED: dict[str, Schema] = {
         {
             RETURNS_TABLE: loop_hints(RETURN_COLUMNS),
             SNAPSHOTS_TABLE: loop_hints(SNAPSHOT_COLUMNS),
+        }
+    ),
+    tiktok_ads.SOURCE: schema(
+        {
+            **{
+                table: text_columns(fields, (tiktok_ads.ENTITY_KEYS[table],))
+                for table, fields in tiktok_ads.ENTITY_FIELDS.items()
+            },
+            "ad_daily_report": text_columns(
+                tiktok_ads.REPORT_FIELDS, ("ad_id", "stat_time_day")
+            ),
         }
     ),
     KLAVIYO: schema(
