@@ -11,6 +11,8 @@ commit() (
     cd "$release_fixture/repo"
     printf '%s\n' "$1" > VERSION
     printf '# Changelog\n\n%s\n' "$2" > CHANGELOG.md
+    # A release ships the contract; the third argument leaves it out.
+    if [ "${3:-}" = no-contract ]; then rm -f contract.json; else echo '{}' > contract.json; fi
     mkdir -p deploy/compose
     : > deploy/compose/compose.yaml
     git add -A
@@ -73,6 +75,9 @@ expect_failure 'VERSION must be MAJOR.MINOR.PATCH'
 
 commit 0.1.0 '## 0.0.9' > /dev/null
 expect_failure "no '## 0.1.0' section"
+
+commit 0.1.0 '## 0.1.0' no-contract > /dev/null
+expect_failure 'contract.json is missing'
 
 first=$(commit 0.1.0 '## 0.1.0')
 reset_state

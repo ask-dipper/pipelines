@@ -1203,6 +1203,35 @@ the check drops afterwards. It exits with an error if a publish fails or a row
 is wrong. Run it after a change to `kit.coverage`, and before a client's first
 load on a new kind of warehouse. Nothing prunes `coverage_records` yet.
 
+## Jobs that may be started by hand
+
+A job that a person or an outside tool may start carries the tag
+`analytics/startable: "true"` (`kit.dagster.STARTABLE`,
+[ADR 0042](../../docs/adrs/0042-ship-a-contract-with-each-release.md)).
+Dagster's API reports each job's tags, description and run settings, so a
+tool can list the tagged jobs and build a run without knowing the toolkit.
+
+| Tagged | Jobs |
+| --- | --- |
+| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_dlt_snapshot`, and each kit source's job, such as `klaviyo_load` or `bigquery_<connection>_load` |
+| No | `shopify_orders_reconcile_counts` and `shopify_customers_reconcile`, which mark or purge records; the `*_history` jobs, which need a partition; `loop_returns_dlt_recovery_trial`; `scaffold_check` |
+
+A tagged job is a load that is safe to repeat. Every tagged job has a
+description, and each of its run settings has one. A source that `client.yaml`
+does not list registers no job. `tests/test_contract.py` holds the list.
+
+## Contract record
+
+`tests/fixtures/contract.json` is ingestion's part of the repository's
+`contract.json`: the coverage relation, the tagged jobs with their run
+settings, and each source's settings file. `tests/test_contract.py` keeps it
+equal to the code. After a deliberate change, review the diff and regenerate:
+
+```sh
+UPDATE_CONTRACT=1 uv run pytest tests/test_contract.py
+python3 ../../scripts/contract.py --write
+```
+
 ## Raw schema snapshots
 
 `tests/fixtures/raw_schema/<source>.json` lists every raw table a source
@@ -1246,7 +1275,9 @@ new source named `<source>` needs:
   `analytics/exclusive-resource` tag, no automatic retry, and a run time limit.
   A source that passes its `client.yaml` `schedule` also gets one schedule for
   the job (`kit.dagster.refresh_schedule`), named
-  `<job without _load>_refresh_schedule` as for Shopify. It is stopped at
+  `<job without _load>_refresh_schedule` as for Shopify. The job carries the
+  [startable tag](#jobs-that-may-be-started-by-hand) and the asset's
+  description. It is stopped at
   first and runs in `reporting_time_zone` at the `schedule.refresh`
   [cadence](#schedules-and-lanes). A tick skips before `schedule.start` and
   while a run of the job is queued, running or canceling. A source with

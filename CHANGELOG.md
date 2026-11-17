@@ -46,5 +46,11 @@ First toolkit version: the toolkit and its clients are separate.
 - Every source except Impact Radius records how far its raw data is complete
   in `pipelines.coverage`, one row per source with `source` and
   `complete_until`, written after each completed load.
+- Each release ships `contract.json`: staging models with columns and types,
+  the coverage relation, the jobs that may be started by hand, every
+  `client.yaml` setting and each source's settings file. Toolkit images hold
+  it at `/opt/analytics/contract.json`.
+- Load jobs that are safe to start by hand carry the tag
+  `analytics/startable: "true"`, with described run settings.
 
 **Upgrade steps:** none. This is the first version.

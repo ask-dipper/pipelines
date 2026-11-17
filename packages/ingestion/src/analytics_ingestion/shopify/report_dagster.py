@@ -11,10 +11,12 @@ from datetime import UTC, date, datetime, timedelta
 
 import dagster as dg
 from analytics_client_config import ClientConfig, ShopifyReport
+from pydantic import Field
 
 from analytics_ingestion.client import client_config, not_listed
 from analytics_ingestion.kit.dagster import (
     BACKGROUND_PRIORITY,
+    STARTABLE,
     ScheduleSpec,
     bound,
     build_schedules,
@@ -36,10 +38,22 @@ class ShopifyReportConfig(dg.Config):
     ``kind`` is always ``refresh``: scheduled runs name it, as for every
     source."""
 
-    start: str | None = None
-    day: str | None = None
-    end: str | None = None
-    kind: str = "refresh"
+    start: str | None = Field(
+        default=None,
+        description="Refresh from this instant's shop-local day: an ISO instant "
+        "with a UTC offset. Set this or day, not both.",
+    )
+    day: str | None = Field(
+        default=None,
+        description="Reload this one shop-local day, YYYY-MM-DD. Set this or "
+        "start, not both.",
+    )
+    end: str | None = Field(
+        default=None,
+        description="The instant the run reads up to: an ISO instant with a UTC "
+        "offset. Defaults to when the run starts.",
+    )
+    kind: str = Field(default="refresh", description="Always refresh.")
 
 
 class ShopifyReportResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]  # Dagster's ConfigurableResource is generic with no type argument to give.
@@ -138,7 +152,7 @@ def build_report_definitions(config: ClientConfig, kind: ReportKind) -> dg.Defin
     manual = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=f"{source}_dlt_load",
         selection=[report_asset],
-        tags=tags,
+        tags={**tags, **STARTABLE},
         executor_def=dg.in_process_executor,
         description="Refresh from a seed instant, or reload one shop-local day.",
     )

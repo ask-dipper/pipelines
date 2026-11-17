@@ -25,8 +25,10 @@ from typing import Literal, Protocol, TypeGuard
 
 import dagster as dg
 from analytics_client_config import ClientConfig, Schedule, Sources
+from pydantic import Field
 
 from analytics_ingestion.kit.dagster import (
+    STARTABLE,
     ScheduleSpec,
     bound,
     build_schedules,
@@ -106,10 +108,24 @@ class ShopifyLoadConfig(dg.Config):
     """One load run. ``kind`` defaults to the source's default kind;
     ``workers`` applies only to a source that reads concurrently."""
 
-    start: str
-    end: str
-    kind: str | None = None
-    workers: int | None = None
+    start: str = Field(
+        description="Start of the window: an ISO instant with a UTC offset, in "
+        "whole seconds. A refresh uses it only on its first run; a sweep "
+        "ignores it."
+    )
+    end: str = Field(
+        description="End of the window, exclusive: an ISO instant with a UTC "
+        "offset, in whole seconds, no later than now."
+    )
+    kind: str | None = Field(
+        default=None,
+        description="The kind of run, as the job's description lists them. "
+        "Required for orders; other sources have a default.",
+    )
+    workers: int | None = Field(
+        default=None,
+        description="Concurrent readers, at least 1. Only orders accept it.",
+    )
 
 
 @dataclass(frozen=True)
@@ -249,7 +265,7 @@ def build_load_definitions[KindT: str, RunT, ReportT: Reported](
     job = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=spec.job_name,
         selection=[load],
-        tags=spec.tags,
+        tags={**spec.tags, **STARTABLE},
         executor_def=dg.in_process_executor,
         description=spec.job_description,
     )

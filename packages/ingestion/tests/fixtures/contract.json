@@ -1,0 +1,237 @@
+{
+  "coverage": {
+    "schema": "pipelines",
+    "relation": "coverage",
+    "columns": [
+      {
+        "name": "source",
+        "type": "varchar"
+      },
+      {
+        "name": "complete_until",
+        "type": "timestamp with time zone"
+      },
+      {
+        "name": "recorded_at",
+        "type": "timestamp with time zone"
+      }
+    ]
+  },
+  "startable_jobs": {
+    "tag": {
+      "analytics/startable": "true"
+    },
+    "by_source": {
+      "bigquery": {
+        "bigquery_<connection>_load": {}
+      },
+      "ga4": {
+        "ga4_reports_load": {}
+      },
+      "google_ads": {
+        "google_ads_load": {}
+      },
+      "google_sheets": {
+        "google_sheets_capture": {}
+      },
+      "impact_radius": {
+        "impact_radius_actions_load": {}
+      },
+      "klaviyo": {
+        "klaviyo_load": {}
+      },
+      "loop_returns": {
+        "loop_returns_dlt_snapshot": {
+          "raw__loop_returns__loop_returns_raw": {
+            "restart_candidate": {
+              "type": "Bool",
+              "required": false
+            }
+          }
+        }
+      },
+      "meta_ads": {
+        "meta_ads_load": {}
+      },
+      "shopify_customers": {
+        "shopify_customers_dlt_load": {
+          "raw__shopify__shopify_customers_raw": {
+            "start": {
+              "type": "String",
+              "required": true
+            },
+            "end": {
+              "type": "String",
+              "required": true
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            },
+            "workers": {
+              "type": "Int",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_discounts": {
+        "shopify_discounts_dlt_load": {
+          "raw__shopify__shopify_discounts_raw": {
+            "start": {
+              "type": "String",
+              "required": true
+            },
+            "end": {
+              "type": "String",
+              "required": true
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            },
+            "workers": {
+              "type": "Int",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_inventory": {
+        "shopify_inventory_dlt_load": {
+          "raw__shopify__shopify_inventory_raw": {
+            "start": {
+              "type": "String",
+              "required": true
+            },
+            "end": {
+              "type": "String",
+              "required": true
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            },
+            "workers": {
+              "type": "Int",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_landing_pages": {
+        "shopify_landing_pages_dlt_load": {
+          "raw__shopify__shopify_landing_pages_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_orders": {
+        "shopify_orders_dlt_load": {
+          "raw__shopify__shopify_orders_raw": {
+            "start": {
+              "type": "String",
+              "required": true
+            },
+            "end": {
+              "type": "String",
+              "required": true
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            },
+            "workers": {
+              "type": "Int",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_products": {
+        "shopify_products_dlt_load": {
+          "raw__shopify__shopify_products_raw": {
+            "start": {
+              "type": "String",
+              "required": true
+            },
+            "end": {
+              "type": "String",
+              "required": true
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            },
+            "workers": {
+              "type": "Int",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_sessions": {
+        "shopify_sessions_dlt_load": {
+          "raw__shopify__shopify_sessions_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
+      "tiktok_ads": {
+        "tiktok_ads_load": {}
+      }
+    }
+  },
+  "secrets_folder": {
+    "variable": "ANALYTICS_SOURCE_SECRETS_ROOT",
+    "default": "/run/secrets/sources",
+    "files": {
+      "bigquery": "bigquery_<connection>.json",
+      "ga4": "ga4.json",
+      "google_ads": "google_ads.json",
+      "google_sheets": "google_sheets.json",
+      "impact_radius": "impact_radius.json",
+      "klaviyo": "klaviyo.json",
+      "loop_returns": "loop_returns.json",
+      "meta_ads": "meta_ads.json",
+      "shopify_customers": "shopify.json",
+      "shopify_discounts": "shopify.json",
+      "shopify_inventory": "shopify.json",
+      "shopify_landing_pages": "shopify.json",
+      "shopify_orders": "shopify.json",
+      "shopify_products": "shopify.json",
+      "shopify_sessions": "shopify.json",
+      "tiktok_ads": "tiktok_ads.json"
+    }
+  }
+}

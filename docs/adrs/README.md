@@ -50,6 +50,7 @@ rules for implementing those choices.
 | 0039 | [Focus the toolkit on source pipelines](0039-focus-the-toolkit-on-source-pipelines.md) | Accepted |
 | 0040 | [Schedule sources by lane](0040-schedule-sources-by-lane.md) | Accepted |
 | 0041 | [Publish source coverage from ingestion](0041-publish-source-coverage-from-ingestion.md) | Proposed |
+| 0042 | [Ship a contract with each release](0042-ship-a-contract-with-each-release.md) | Proposed |
 
 ## Convention
 
