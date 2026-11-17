@@ -7,8 +7,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from tests.client_files import write_client
-from tests.model_build import build_models
+from tests.model_build import build_sources, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -76,22 +75,15 @@ NOON = datetime(2026, 11, 13, 12)  # noqa: DTZ001  # staging stores UTC instants
 ONE = datetime(2026, 11, 13, 13)  # noqa: DTZ001  # staging stores UTC instants without a zone
 
 
-def build(root: Path, raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Build through the model gates: the manifest checks, every test, and
     declared column types against the built ones."""
-    for name, value in write_client(root, "klaviyo").items():
-        monkeypatch.setenv(name, value)
-    _ = build_models(raw, namespace="klaviyo")
+    _ = build_sources(monkeypatch, raw, "klaviyo", namespace="klaviyo")
 
 
 def write_raw(raw: Path, extra: str = "") -> None:
     with duckdb.connect(str(raw)) as db:
         _ = db.execute(RAW + extra)
-
-
-def rows(raw: Path, sql: str) -> list[tuple[object, ...]]:
-    with duckdb.connect(str(raw), read_only=True) as db:
-        return db.execute(sql).fetchall()
 
 
 def test_definitions_are_renamed_typed_and_flagged(
@@ -100,7 +92,7 @@ def test_definitions_are_renamed_typed_and_flagged(
     raw = tmp_path / "klaviyo.duckdb"
     write_raw(raw)
 
-    build(tmp_path, raw, monkeypatch)
+    build(raw, monkeypatch)
 
     # The sender's contact details stay in raw.
     assert rows(
@@ -165,7 +157,7 @@ def test_an_entity_never_swept_has_no_deleted_flag(
         raw, "delete from raw_klaviyo.klaviyo_batch_evidence where entity = 'account';"
     )
 
-    build(tmp_path, raw, monkeypatch)
+    build(raw, monkeypatch)
 
     assert rows(
         raw, "select is_deleted_at_source from klaviyo_staging.stg_klaviyo__accounts"
@@ -183,4 +175,4 @@ def test_a_metric_loaded_twice_fails_the_build(
     )
 
     with pytest.raises(RuntimeError, match="unique_stg_klaviyo__metrics_metric_id"):
-        build(tmp_path, raw, monkeypatch)
+        build(raw, monkeypatch)

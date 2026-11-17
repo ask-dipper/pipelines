@@ -5,11 +5,9 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
-from tests.client_files import write_client
-from tests.model_build import build_models
+from tests.model_build import build_sources, rows
 from tests.shopify_catalog_fixtures import (
     INVENTORY_TABLES,
     PRODUCT_TABLES,
@@ -186,19 +184,18 @@ def build(
     raw = root / "catalog.duckdb"
     write_tables(raw, "raw_products", PRODUCT_TABLES, products)
     write_tables(raw, "raw_inventory", INVENTORY_TABLES, inventory)
-    env = write_client(root, "shopify_products", "shopify_inventory") | {
-        "SHOPIFY_PRODUCTS_DATASET": "raw_products",
-        "SHOPIFY_INVENTORY_DATASET": "raw_inventory",
-    }
-    for name, value in env.items():
-        monkeypatch.setenv(name, value)
-    _ = build_models(raw, namespace="catalog")
+    _ = build_sources(
+        monkeypatch,
+        raw,
+        "shopify_products",
+        "shopify_inventory",
+        namespace="catalog",
+        datasets={
+            "SHOPIFY_PRODUCTS_DATASET": "raw_products",
+            "SHOPIFY_INVENTORY_DATASET": "raw_inventory",
+        },
+    )
     return raw
-
-
-def rows(raw: Path, sql: str) -> list[tuple[object, ...]]:
-    with duckdb.connect(str(raw), read_only=True) as db:
-        return db.execute(sql).fetchall()
 
 
 def test_each_record_is_its_current_version_with_deletions_flagged(
