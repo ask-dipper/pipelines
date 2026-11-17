@@ -8,8 +8,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from tests.client_files import write_client
-from tests.model_build import build_models
+from tests.model_build import build_sources, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -72,30 +71,27 @@ from (values (11, 4.5), (12, 0)) as rows(number, amount);
 """
 
 
-def build(root: Path, raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Build the three sources through the model gates: the manifest checks,
     every test, and declared column types against the built ones."""
-    client = write_client(
-        root, "shopify_sessions", "shopify_landing_pages", "shopify_costs"
+    _ = build_sources(
+        monkeypatch,
+        raw,
+        "shopify_sessions",
+        "shopify_landing_pages",
+        "shopify_costs",
+        namespace="reports",
+        datasets={
+            "SHOPIFY_SESSIONS_DATASET": "raw_sessions",
+            "SHOPIFY_LANDING_PAGES_DATASET": "raw_landing",
+            "SHOPIFY_COSTS_DATASET": "raw_costs",
+        },
     )
-    datasets = {
-        "SHOPIFY_SESSIONS_DATASET": "raw_sessions",
-        "SHOPIFY_LANDING_PAGES_DATASET": "raw_landing",
-        "SHOPIFY_COSTS_DATASET": "raw_costs",
-    }
-    for name, value in (client | datasets).items():
-        monkeypatch.setenv(name, value)
-    _ = build_models(raw, namespace="reports")
 
 
 def write_raw(raw: Path, extra: str = "") -> None:
     with duckdb.connect(str(raw)) as db:
         _ = db.execute(RAW + extra)
-
-
-def rows(raw: Path, sql: str) -> list[tuple[object, ...]]:
-    with duckdb.connect(str(raw), read_only=True) as db:
-        return db.execute(sql).fetchall()
 
 
 def test_reports_are_renamed_typed_and_keyed(
@@ -104,7 +100,7 @@ def test_reports_are_renamed_typed_and_keyed(
     raw = tmp_path / "reports.duckdb"
     write_raw(raw)
 
-    build(tmp_path, raw, monkeypatch)
+    build(raw, monkeypatch)
 
     # An instant is stored in UTC; an unknown bot classification stays unknown.
     assert rows(
@@ -184,4 +180,4 @@ def test_a_sale_with_two_costs_fails_the_build(
     )
 
     with pytest.raises(RuntimeError, match="shopify_costs_sale_costs_unique_key"):
-        build(tmp_path, raw, monkeypatch)
+        build(raw, monkeypatch)

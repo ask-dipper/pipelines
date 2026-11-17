@@ -14,6 +14,9 @@ import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+import duckdb
+import pytest
+
 from analytics_transformations.client_dbt import executable
 from analytics_transformations.layer_dependencies import governed_projects
 from analytics_transformations.manifest_checks import check_manifest
@@ -23,6 +26,7 @@ from analytics_transformations.manifest_values import (
     sequence,
     text,
 )
+from tests.client_files import write_client
 
 ROOT = Path(__file__).parents[1]
 
@@ -83,6 +87,28 @@ def build_models(
         timeout=timeout,
     )
     return built
+
+
+def build_sources(
+    monkeypatch: pytest.MonkeyPatch,
+    database: Path,
+    *sources: str,
+    namespace: str,
+    datasets: Mapping[str, str] | None = None,
+) -> Path:
+    """Enable ``sources`` in a client.yaml beside ``database``, name their raw
+    datasets with ``datasets`` (variable to schema), and build through the
+    model gates; return the build artifacts."""
+    env = write_client(database.parent, *sources) | dict(datasets or {})
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    return build_models(database, namespace=namespace)
+
+
+def rows(database: Path, sql: str) -> list[tuple[object, ...]]:
+    """The rows ``sql`` returns from ``database``, opened read-only."""
+    with duckdb.connect(str(database), read_only=True) as db:
+        return db.execute(sql).fetchall()
 
 
 def validate_outputs(
