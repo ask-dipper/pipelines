@@ -4,9 +4,7 @@ Date: 2026-11-17
 
 ## Status
 
-Proposed. The owner decided on 2026-11-16 that each release ships a contract
-file and that some jobs are marked as safe to start by hand; the design below
-awaits the owner's review.
+Accepted by the owner on 2026-11-17.
 
 ## Context
 
