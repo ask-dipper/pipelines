@@ -1731,8 +1731,8 @@ Google retires API v26 around October 2027; upgrade `VERSION` in `google_ads.sou
 ## Meta Ads
 `meta_ads.source.load_meta_ads(env, history_start=...)` reads one ad account
 from Meta's Marketing API (Graph API v27.0) with dlt's REST client. It loads
-the client's warehouse remotely and local DuckDB locally, and has no dbt models
-yet. With `meta_ads` listed in `client.yaml`, the code location registers the
+the client's warehouse remotely and local DuckDB locally. Staging reads its
+tables as the `meta_ads` dbt source. With `meta_ads` listed in `client.yaml`, the code location registers the
 `meta_ads_load` job. A `schedule` block adds `meta_ads_refresh_schedule` at
 the `schedule.refresh` [cadence](#schedules-and-lanes): `daily` or `weekly`.
 
@@ -1765,6 +1765,9 @@ the `schedule.refresh` [cadence](#schedules-and-lanes): `daily` or `weekly`.
   exact decimals in its currency, as `ad_accounts` records. Budgets are in the
   currency's minor units, such as cents. Nested settings, such as targeting,
   are JSON columns.
+- **Empty tables.** A run creates every table, the three action tables
+  included, even with nothing to read, so staging finds it empty rather than
+  missing.
 
 `meta_ads.json` holds `access_token` and `ad_account_id`, the `act_` ID of the
 ad account. Use a system user token from Meta Business Settings with the

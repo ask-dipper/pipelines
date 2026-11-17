@@ -789,6 +789,462 @@
           }
         ]
       },
+      "meta_ads": {
+        "stg_meta_ads__ad_accounts": [
+          {
+            "name": "ad_account_id",
+            "type": "varchar"
+          },
+          {
+            "name": "account_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_account_name",
+            "type": "varchar"
+          },
+          {
+            "name": "currency_code",
+            "type": "varchar"
+          },
+          {
+            "name": "time_zone",
+            "type": "varchar"
+          },
+          {
+            "name": "time_zone_offset_hours_utc",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "account_status_code",
+            "type": "bigint"
+          },
+          {
+            "name": "disable_reason_code",
+            "type": "bigint"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_meta_ads__ad_creatives": [
+          {
+            "name": "ad_creative_id",
+            "type": "varchar"
+          },
+          {
+            "name": "account_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_creative_name",
+            "type": "varchar"
+          },
+          {
+            "name": "status",
+            "type": "varchar"
+          },
+          {
+            "name": "object_type",
+            "type": "varchar"
+          },
+          {
+            "name": "title",
+            "type": "varchar"
+          },
+          {
+            "name": "body",
+            "type": "varchar"
+          },
+          {
+            "name": "call_to_action_type",
+            "type": "varchar"
+          },
+          {
+            "name": "link_url",
+            "type": "varchar"
+          },
+          {
+            "name": "url_tags",
+            "type": "varchar"
+          },
+          {
+            "name": "effective_object_story_id",
+            "type": "varchar"
+          },
+          {
+            "name": "object_story_spec",
+            "type": "json"
+          },
+          {
+            "name": "asset_feed_spec",
+            "type": "json"
+          }
+        ],
+        "stg_meta_ads__ad_insight_action_values": [
+          {
+            "name": "ad_id",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "action_type",
+            "type": "varchar"
+          },
+          {
+            "name": "action_value",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "click_1d_value",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "click_7d_value",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "view_1d_value",
+            "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_meta_ads__ad_insight_actions": [
+          {
+            "name": "ad_id",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "action_type",
+            "type": "varchar"
+          },
+          {
+            "name": "action_value",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "click_1d_value",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "click_7d_value",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "view_1d_value",
+            "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_meta_ads__ad_insight_costs_per_action": [
+          {
+            "name": "ad_id",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "action_type",
+            "type": "varchar"
+          },
+          {
+            "name": "action_value",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "click_1d_value",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "click_7d_value",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "view_1d_value",
+            "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_meta_ads__ad_insights": [
+          {
+            "name": "ad_id",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "account_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_set_id",
+            "type": "varchar"
+          },
+          {
+            "name": "account_currency",
+            "type": "varchar"
+          },
+          {
+            "name": "spend_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "reach",
+            "type": "bigint"
+          },
+          {
+            "name": "frequency",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "unique_clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "inline_link_clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "ctr",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "cpc_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "cpm_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "cpp_amount",
+            "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_meta_ads__ad_sets": [
+          {
+            "name": "ad_set_id",
+            "type": "varchar"
+          },
+          {
+            "name": "account_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_set_name",
+            "type": "varchar"
+          },
+          {
+            "name": "status",
+            "type": "varchar"
+          },
+          {
+            "name": "effective_status",
+            "type": "varchar"
+          },
+          {
+            "name": "optimization_goal",
+            "type": "varchar"
+          },
+          {
+            "name": "billing_event",
+            "type": "varchar"
+          },
+          {
+            "name": "bid_strategy",
+            "type": "varchar"
+          },
+          {
+            "name": "bid_minor_units",
+            "type": "bigint"
+          },
+          {
+            "name": "daily_budget_minor_units",
+            "type": "bigint"
+          },
+          {
+            "name": "lifetime_budget_minor_units",
+            "type": "bigint"
+          },
+          {
+            "name": "budget_remaining_minor_units",
+            "type": "bigint"
+          },
+          {
+            "name": "destination_type",
+            "type": "varchar"
+          },
+          {
+            "name": "promoted_object",
+            "type": "json"
+          },
+          {
+            "name": "attribution_spec",
+            "type": "json"
+          },
+          {
+            "name": "targeting",
+            "type": "json"
+          },
+          {
+            "name": "start_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "end_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_meta_ads__ads": [
+          {
+            "name": "ad_id",
+            "type": "varchar"
+          },
+          {
+            "name": "account_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_set_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_creative_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_name",
+            "type": "varchar"
+          },
+          {
+            "name": "status",
+            "type": "varchar"
+          },
+          {
+            "name": "effective_status",
+            "type": "varchar"
+          },
+          {
+            "name": "tracking_specs",
+            "type": "json"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_meta_ads__campaigns": [
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "account_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_name",
+            "type": "varchar"
+          },
+          {
+            "name": "objective",
+            "type": "varchar"
+          },
+          {
+            "name": "status",
+            "type": "varchar"
+          },
+          {
+            "name": "effective_status",
+            "type": "varchar"
+          },
+          {
+            "name": "buying_type",
+            "type": "varchar"
+          },
+          {
+            "name": "bid_strategy",
+            "type": "varchar"
+          },
+          {
+            "name": "daily_budget_minor_units",
+            "type": "bigint"
+          },
+          {
+            "name": "lifetime_budget_minor_units",
+            "type": "bigint"
+          },
+          {
+            "name": "budget_remaining_minor_units",
+            "type": "bigint"
+          },
+          {
+            "name": "spend_cap_minor_units",
+            "type": "bigint"
+          },
+          {
+            "name": "special_ad_categories",
+            "type": "json"
+          },
+          {
+            "name": "start_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "end_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          }
+        ]
+      },
       "shopify_costs": {
         "stg_shopify_costs__sale_costs": [
           {
