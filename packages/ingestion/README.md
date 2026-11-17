@@ -62,6 +62,11 @@ sources:
       start: "2026-10-14T00:00:00Z"
       refresh: daily
     history_start: "2025-01-01"
+  shopify_costs:
+    schedule:
+      start: "2026-10-14T00:00:00Z"
+      refresh: hourly
+    history_start: "2025-01-01"
   shopify_discounts:
     schedule:
       start: "2026-10-14T15:00:00Z"
@@ -150,6 +155,7 @@ cadences the source accepts.
 | `hourly` | `hourly` | `shopify_products` | Incremental reads; each change adds a version |
 | | | `shopify_inventory` | Every run sweeps every inventory level |
 | | | `shopify_sessions` | Hourly rows; a refresh rereads yesterday and today |
+| | | `shopify_costs` | A row per sale; a refresh rereads yesterday and today |
 | `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
 | | | `shopify_discounts` | Orders name a discount by its code; a day's lag is enough to join them |
 | | | `klaviyo` | Every run sweeps every entity |
@@ -181,7 +187,7 @@ differ by environment or hold secrets:
 | `ANALYTICS_INGESTION_STATE_ROOT` | Durable state root shared by every source (default `/var/lib/analytics/ingestion`) |
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | Folder of settings files, one per system, such as `shopify.json` (default `/run/secrets/sources`) |
 | `SLACK_WEBHOOK_PATH` | File holding the Slack incoming-webhook URL. Required when `alerts.slack` is set; not read otherwise |
-| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `SHOPIFY_DISCOUNTS_DATASET`, `SHOPIFY_SESSIONS_DATASET`, `SHOPIFY_LANDING_PAGES_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
+| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `SHOPIFY_DISCOUNTS_DATASET`, `SHOPIFY_COSTS_DATASET`, `SHOPIFY_SESSIONS_DATASET`, `SHOPIFY_LANDING_PAGES_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
 | `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | The DuckLake's Postgres catalog, the file holding the catalog password, and the absolute folder for its Parquet files, when `warehouse: ducklake` |
 | `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path, when `warehouse: snowflake` |
 
@@ -816,7 +822,7 @@ The asset has one reject check per entity, such as
 record whose `_observed_at` is before the latest complete sweep of its entity
 no longer exists in Shopify.
 
-## Shopify sessions and landing pages
+## Shopify sessions, landing pages and sale costs
 
 These independent ShopifyQL sources use the existing `shopify.json` credential,
 Admin API version and shared destination. They require `read_reports` and the
@@ -843,9 +849,31 @@ or session identifiers, full URLs, precise locations or raw report error text
 are retained. The source preserves Shopify's historical measurement definitions;
 reading an old date does not reconstruct information Shopify did not collect.
 
+### Sale costs
+
+`shopify_costs` loads the cost of goods Shopify recorded for each product
+sale when it sold. Shopify fixes that cost at the sale, so a later change of
+an item's cost leaves earlier sales alone. The order API does not return it;
+ShopifyQL's `sales` schema does. The source runs like the two above: whole
+shop-local days, each replaced by a complete read, with the same schedule,
+history and recovery.
+
+| Source | Raw table and grain | Values |
+| --- | --- | --- |
+| `shopify_costs` | `costs`: shop, shop-local day and sale | `cost`, an exact decimal in `currency_code`, the shop's currency |
+
+- `sale_id` is the `sale_id` of a row in the orders source's
+  `orders__agreements__sales`. A refund is its own sale, on the day it
+  happens.
+- Only product lines carry a cost. A sale with no recorded cost has no row:
+  the cost is unknown, not zero. A recorded cost of zero keeps its row.
+- No margin or profit is computed. It publishes coverage as `shopify.costs`.
+- The query was read against a live shop in Dipper's pipe, which this
+  adapts. This toolkit has not yet run it against a live shop.
+
 ### Configuration and schedules
 
-List either source in `client.yaml` to register its asset and manual job.
+List any of the three sources in `client.yaml` to register its asset and manual job.
 The optional `schedule` uses the standard `start` instant and `refresh`
 [cadence](#schedules-and-lanes).
 The optional `history_start` is a quoted `YYYY-MM-DD` shop-local date, unlike
@@ -855,6 +883,7 @@ the order history setting's timestamp.
 | --- | --- | --- |
 | `shopify_sessions` | `hourly` | `SHOPIFY_SESSIONS_RAW` |
 | `shopify_landing_pages` | `daily` | `SHOPIFY_LANDING_PAGES_RAW` |
+| `shopify_costs` | `hourly` | `SHOPIFY_COSTS_RAW` |
 
 Schedules start stopped and tick in `reporting_time_zone`. Extraction days use
 the shop's `ianaTimezone` returned by Shopify, even when it differs from that
@@ -1174,7 +1203,7 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `shopify.orders`, `shopify.customers` | On `refresh`; customers also on `sweep` | The window's end less the two-minute lag |
 | `shopify.products`, `shopify.discounts` | On `refresh` and `sweep` | The same, for the entity that is least complete |
 | `shopify.inventory` | Every run | The sweep's end less the lag, for the entity that is least complete |
-| `shopify.sessions`, `shopify.landing_pages` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
+| `shopify.sessions`, `shopify.landing_pages`, `shopify.costs` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
 | `klaviyo` | Every run | When the sweep started |
 | `tiktok_ads`, `google_ads`, `meta_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |

@@ -1,4 +1,90 @@
 {
+  "costs": {
+    "_api_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "_extraction_revision": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "_observed_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "_run_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "cost": {
+      "data_type": "decimal",
+      "nullable": false,
+      "precision": 38,
+      "scale": 9
+    },
+    "currency_code": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "day": {
+      "data_type": "date",
+      "nullable": false
+    },
+    "sale_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "costs_report_days": {
+    "api_version": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "day": {
+      "data_type": "date",
+      "nullable": false
+    },
+    "extraction_revision": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "is_closed": {
+      "data_type": "bool",
+      "nullable": false
+    },
+    "observed_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "rows_loaded": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "run_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_time_zone": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "window_end": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "window_start": {
+      "data_type": "timestamp",
+      "nullable": false
+    }
+  },
   "landing_pages": {
     "_api_version": {
       "data_type": "text",

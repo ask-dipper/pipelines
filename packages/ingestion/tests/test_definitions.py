@@ -25,6 +25,8 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
         "shopify_sessions_history",
         "shopify_landing_pages_dlt_load",
         "shopify_landing_pages_history",
+        "shopify_costs_dlt_load",
+        "shopify_costs_history",
         "shopify_discounts_dlt_load",
         "loop_returns_dlt_snapshot",
     } <= jobs
@@ -35,5 +37,6 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
         "shopify_inventory_dlt_sweep_schedule",
         "shopify_sessions_dlt_refresh_schedule",
         "shopify_landing_pages_dlt_refresh_schedule",
+        "shopify_costs_dlt_refresh_schedule",
         "shopify_discounts_dlt_refresh_schedule",
     }

@@ -6,7 +6,7 @@ The loader discovers the shop zone and owns bounded refresh catch-up.
 """
 
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, date, datetime, timedelta
 
 import dagster as dg
@@ -129,13 +129,21 @@ def _schedules(
     return build_schedules(spec, options.schedule, time_zone)
 
 
+_OPTIONS: Mapping[ReportKind, Callable[[ClientConfig], ShopifyReport | None]] = {
+    "sessions": lambda config: config.sources.shopify_sessions,
+    "landing_pages": lambda config: config.sources.shopify_landing_pages,
+    "costs": lambda config: config.sources.shopify_costs,
+}
+_SUBJECTS: Mapping[ReportKind, str] = {
+    "sessions": "sessions report rows",
+    "landing_pages": "landing pages report rows",
+    "costs": "cost of goods per sale",
+}
+
+
 def build_report_definitions(config: ClientConfig, kind: ReportKind) -> dg.Definitions:
     """Register one report's manual load, optional refresh and daily history."""
-    options = (
-        config.sources.shopify_sessions
-        if kind == "sessions"
-        else config.sources.shopify_landing_pages
-    )
+    options = _OPTIONS[kind](config)
     if options is None:
         return dg.Definitions()
     source = f"shopify_{kind}"
@@ -149,8 +157,7 @@ def build_report_definitions(config: ClientConfig, kind: ReportKind) -> dg.Defin
         group_name="shopify",
         kinds={"dlt", "shopify"},
         description=(
-            f"Raw Shopify {kind.replace('_', ' ')} report rows by shop-local day, "
-            "with load evidence."
+            f"Raw Shopify {_SUBJECTS[kind]} by shop-local day, with load evidence."
         ),
     )
     # MaterializeResult has no value type when only metadata is emitted.
