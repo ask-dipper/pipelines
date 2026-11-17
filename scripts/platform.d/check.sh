@@ -9,6 +9,10 @@ python3 scripts/raw_columns.py || exit $?
 python3 scripts/contract.py || exit $?
 # Every lint or type suppression names its rule and gives a reason.
 python3 scripts/check_suppressions.py || exit $?
+# Every tracked test_*.py or *_test.py is collected by a test run.
+python3 scripts/uncollected_tests.py || exit $?
+# Each file's excess over the size limits stays within size-limits.json.
+sh scripts/check-size.sh || exit $?
 
 check_package=
 case "${1:-}" in
@@ -116,9 +120,9 @@ check_wait() {
     check_pending=
 }
 
-# Checks run two at a time, in lane order, using at most 4 GiB combined: each
-# check service has a 2 GiB limit or less, and so does the sample client's
-# one check. Wait for every result, even when one fails.
+# Checks run two at a time, in lane order, using at most 8 GiB combined: each
+# check service has a 4 GiB limit or less (ingestion and transformations run
+# four test workers each), and the sample client's one check has 2 GiB. Wait for every result, even when one fails.
 # Changed dbt tests compare with the base commit's packages/transformations.
 case " $check_services " in
     *" transformations-check "*)

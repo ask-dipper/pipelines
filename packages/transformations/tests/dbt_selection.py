@@ -31,6 +31,7 @@ import ast
 import contextlib
 import io
 import json
+import logging
 import os
 import tempfile
 from collections.abc import Generator
@@ -86,6 +87,18 @@ def _directory() -> Path:
     return Path(tempfile.mkdtemp(prefix="dbt-selection-"))
 
 
+def close_dbt_log() -> None:
+    """Close the log file that an in-process dbt command opened.
+
+    dbt drops its log file handler unclosed when the next command starts, so
+    each command run in this process would leak an open file.
+    """
+    log = logging.getLogger("file_log")
+    for handler in list(log.handlers):
+        log.removeHandler(handler)
+        handler.close()
+
+
 @contextlib.contextmanager
 def _environment(target: Path) -> Generator[None]:
     saved = dict(os.environ)
@@ -95,6 +108,7 @@ def _environment(target: Path) -> Generator[None]:
         with contextlib.redirect_stdout(io.StringIO()):
             yield
     finally:
+        close_dbt_log()
         os.environ.clear()
         os.environ.update(saved)
 

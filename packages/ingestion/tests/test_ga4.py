@@ -485,6 +485,7 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     thread.start()
     yield f"http://127.0.0.1:{httpd.server_port}/v1beta"
     httpd.shutdown()
+    httpd.server_close()
 
 
 def test_http_api_retries_rate_limits_then_reads(server: str) -> None:

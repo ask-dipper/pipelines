@@ -15,14 +15,11 @@ fi
 sh scripts/check-scripts.sh
 sh scripts/check-versions.sh
 sh scripts/test-check-versions.sh
-python3 scripts/test_ci_docs.py
-python3 scripts/test_raw_columns.py
-python3 scripts/test_contract.py
-python3 scripts/test_check_suppressions.py
+# Every scripts/test_*.py; scripts/uncollected_tests.py relies on this.
+python3 -m unittest discover -s scripts -p 'test_*.py'
 sh scripts/test-platform-defaults.sh
 sh scripts/test-check.sh
 sh scripts/test-verify.sh
 sh scripts/test-release.sh
 sh scripts/test-worktree-setup.sh
 sh scripts/test-container-entrypoint.sh
-python3 scripts/test_run_context.py
