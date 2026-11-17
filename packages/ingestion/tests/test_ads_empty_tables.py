@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from analytics_ingestion.google_ads.source import ENTITIES, REPORTS, load_google_ads
 from analytics_ingestion.tiktok_ads.source import ENTITY_FIELDS, load_tiktok_ads
+from tests import test_google_ads as google
 from tests import test_tiktok_ads as tiktok
 from tests.duckdb_reads import raw_count, raw_rows
 
@@ -34,3 +36,18 @@ def test_an_empty_tiktok_account_has_every_table(
     assert tables(
         tmp_path / "state/tiktok_ads/local/tiktok_ads.duckdb", "raw_tiktok_ads"
     ) == dict.fromkeys([*ENTITY_FIELDS, "ad_daily_report"], 0)
+
+
+def test_an_empty_google_ads_account_has_every_table(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _ = load_google_ads(
+        google.environment(monkeypatch, tmp_path),
+        session=google.GoogleAds(),
+        credentials=google.token(),
+        now=google.NOW,
+    )
+
+    assert tables(
+        tmp_path / "state/google_ads/local/google_ads.duckdb", "raw_google_ads"
+    ) == dict.fromkeys([*ENTITIES, *REPORTS], 0)

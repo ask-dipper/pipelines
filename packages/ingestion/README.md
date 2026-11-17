@@ -1649,7 +1649,7 @@ Google Ads API v26. Each read is one Google Ads Query Language (GAQL) query
 sent to the REST `googleAds:search` method, through dlt's REST client. The
 source does not use dlt's verified `google_ads` source: that source is a
 preliminary stub with four replace-only tables and no performance metrics, and
-it adds the `google-ads` SDK. No dbt models read these tables yet. With
+it adds the `google-ads` SDK. Staging reads these tables as the `google_ads` dbt source. With
 `google_ads` listed in `client.yaml`, the code location registers the
 `google_ads_load` job, which run monitoring stops after 1800 seconds. A
 `schedule` block adds `google_ads_refresh_schedule` at the `schedule.refresh`
@@ -1698,6 +1698,8 @@ value, all conversions, all conversion value and view-through conversions.
 - **Fields.** Only the fields in `google_ads.source` are kept, all as source
   text. Google sends 64-bit integers such as `cost_micros` as strings, so they
   stay exact. Lists, such as an ad's `final_urls`, are kept as JSON text.
+- **Empty tables.** A run creates every table, even one with nothing to read,
+  so staging finds it empty rather than missing.
 - **Recovery.** The last covered day is dlt state that loads with the package.
   A run that fails while reading saves nothing, so the next run repeats its
   window. A run that fails while loading keeps its package, with the new

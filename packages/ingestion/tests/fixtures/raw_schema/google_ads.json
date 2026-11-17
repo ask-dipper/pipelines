@@ -1,0 +1,505 @@
+{
+  "ad_daily": {
+    "ad_group_id": {
+      "data_type": "text",
+      "description": "Ad group of the ad; merge key.",
+      "nullable": false
+    },
+    "ad_id": {
+      "data_type": "text",
+      "description": "Ad of the row; merge key.",
+      "nullable": false
+    },
+    "all_conversions": {
+      "data_type": "text",
+      "description": "All conversions, including those not counted for bidding.",
+      "nullable": true
+    },
+    "all_conversions_value": {
+      "data_type": "text",
+      "description": "Value of all conversions, in the account currency.",
+      "nullable": true
+    },
+    "clicks": {
+      "data_type": "text",
+      "description": "Clicks on an ad.",
+      "nullable": true
+    },
+    "conversions": {
+      "data_type": "text",
+      "description": "Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.",
+      "nullable": true
+    },
+    "conversions_value": {
+      "data_type": "text",
+      "description": "Value of the conversions column, in the account currency.",
+      "nullable": true
+    },
+    "cost_micros": {
+      "data_type": "text",
+      "description": "Cost in millionths of the account currency, as source text.",
+      "nullable": true
+    },
+    "customer_id": {
+      "data_type": "text",
+      "description": "Google Ads account the row belongs to.",
+      "nullable": false
+    },
+    "date": {
+      "data_type": "text",
+      "description": "Report day in the account time zone; merge key.",
+      "nullable": false
+    },
+    "impressions": {
+      "data_type": "text",
+      "description": "Times an ad was shown.",
+      "nullable": true
+    },
+    "view_through_conversions": {
+      "data_type": "text",
+      "description": "Conversions after an ad was shown but not clicked.",
+      "nullable": true
+    }
+  },
+  "ad_groups": {
+    "ad_group_id": {
+      "data_type": "text",
+      "description": "Google Ads ad group identity; merge key.",
+      "nullable": false
+    },
+    "ad_group_name": {
+      "data_type": "text",
+      "description": "Ad group name at extraction.",
+      "nullable": true
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign that contains the ad group.",
+      "nullable": true
+    },
+    "cpc_bid_micros": {
+      "data_type": "text",
+      "description": "Maximum cost per click in millionths of the account currency.",
+      "nullable": true
+    },
+    "customer_id": {
+      "data_type": "text",
+      "description": "Google Ads account the row belongs to.",
+      "nullable": false
+    },
+    "status": {
+      "data_type": "text",
+      "description": "Status the advertiser set: ENABLED, PAUSED or REMOVED.",
+      "nullable": true
+    },
+    "type": {
+      "data_type": "text",
+      "description": "Ad group type, such as SEARCH_STANDARD.",
+      "nullable": true
+    }
+  },
+  "ads": {
+    "ad_group_id": {
+      "data_type": "text",
+      "description": "Ad group that contains the ad; merge key.",
+      "nullable": false
+    },
+    "ad_id": {
+      "data_type": "text",
+      "description": "Google Ads ad identity, unique within its ad group; merge key.",
+      "nullable": false
+    },
+    "ad_name": {
+      "data_type": "text",
+      "description": "Ad name, which only some ad types have.",
+      "nullable": true
+    },
+    "ad_type": {
+      "data_type": "text",
+      "description": "Ad type, such as RESPONSIVE_SEARCH_AD.",
+      "nullable": true
+    },
+    "approval_status": {
+      "data_type": "text",
+      "description": "Policy approval status, such as APPROVED or DISAPPROVED.",
+      "nullable": true
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign that contains the ad.",
+      "nullable": true
+    },
+    "customer_id": {
+      "data_type": "text",
+      "description": "Google Ads account the row belongs to.",
+      "nullable": false
+    },
+    "final_urls": {
+      "data_type": "text",
+      "description": "Landing page URLs, as a JSON list.",
+      "nullable": true
+    },
+    "status": {
+      "data_type": "text",
+      "description": "Status the advertiser set: ENABLED, PAUSED or REMOVED.",
+      "nullable": true
+    }
+  },
+  "campaign_daily": {
+    "all_conversions": {
+      "data_type": "text",
+      "description": "All conversions, including those not counted for bidding.",
+      "nullable": true
+    },
+    "all_conversions_value": {
+      "data_type": "text",
+      "description": "Value of all conversions, in the account currency.",
+      "nullable": true
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign of the row; merge key.",
+      "nullable": false
+    },
+    "clicks": {
+      "data_type": "text",
+      "description": "Clicks on an ad.",
+      "nullable": true
+    },
+    "conversions": {
+      "data_type": "text",
+      "description": "Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.",
+      "nullable": true
+    },
+    "conversions_value": {
+      "data_type": "text",
+      "description": "Value of the conversions column, in the account currency.",
+      "nullable": true
+    },
+    "cost_micros": {
+      "data_type": "text",
+      "description": "Cost in millionths of the account currency, as source text.",
+      "nullable": true
+    },
+    "customer_id": {
+      "data_type": "text",
+      "description": "Google Ads account the row belongs to.",
+      "nullable": false
+    },
+    "date": {
+      "data_type": "text",
+      "description": "Report day in the account time zone; merge key.",
+      "nullable": false
+    },
+    "impressions": {
+      "data_type": "text",
+      "description": "Times an ad was shown.",
+      "nullable": true
+    },
+    "view_through_conversions": {
+      "data_type": "text",
+      "description": "Conversions after an ad was shown but not clicked.",
+      "nullable": true
+    }
+  },
+  "campaigns": {
+    "advertising_channel_sub_type": {
+      "data_type": "text",
+      "description": "Campaign subtype, refining the channel type.",
+      "nullable": true
+    },
+    "advertising_channel_type": {
+      "data_type": "text",
+      "description": "Campaign type, such as SEARCH, SHOPPING or PERFORMANCE_MAX.",
+      "nullable": true
+    },
+    "bidding_strategy_type": {
+      "data_type": "text",
+      "description": "Bidding strategy, such as MAXIMIZE_CONVERSION_VALUE.",
+      "nullable": true
+    },
+    "budget_amount_micros": {
+      "data_type": "text",
+      "description": "Budget per budget period in millionths of the account currency.",
+      "nullable": true
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Google Ads campaign identity; merge key.",
+      "nullable": false
+    },
+    "campaign_name": {
+      "data_type": "text",
+      "description": "Campaign name at extraction.",
+      "nullable": true
+    },
+    "customer_id": {
+      "data_type": "text",
+      "description": "Google Ads account the row belongs to.",
+      "nullable": false
+    },
+    "end_date_time": {
+      "data_type": "text",
+      "description": "Campaign end, in the account time zone, as source text.",
+      "nullable": true
+    },
+    "primary_status": {
+      "data_type": "text",
+      "description": "Google's overall delivery status for the campaign.",
+      "nullable": true
+    },
+    "serving_status": {
+      "data_type": "text",
+      "description": "Whether the campaign serves.",
+      "nullable": true
+    },
+    "start_date_time": {
+      "data_type": "text",
+      "description": "Campaign start, in the account time zone, as source text.",
+      "nullable": true
+    },
+    "status": {
+      "data_type": "text",
+      "description": "Status the advertiser set: ENABLED, PAUSED or REMOVED.",
+      "nullable": true
+    }
+  },
+  "customer": {
+    "currency_code": {
+      "data_type": "text",
+      "description": "Account currency of every cost and micros amount.",
+      "nullable": true
+    },
+    "customer_id": {
+      "data_type": "text",
+      "description": "Google Ads account identity; merge key.",
+      "nullable": false
+    },
+    "descriptive_name": {
+      "data_type": "text",
+      "description": "Account name.",
+      "nullable": true
+    },
+    "manager": {
+      "data_type": "text",
+      "description": "Whether the account is a manager account.",
+      "nullable": true
+    },
+    "status": {
+      "data_type": "text",
+      "description": "Account status, such as ENABLED.",
+      "nullable": true
+    },
+    "test_account": {
+      "data_type": "text",
+      "description": "Whether it is a test account.",
+      "nullable": true
+    },
+    "time_zone": {
+      "data_type": "text",
+      "description": "Account time zone, which defines every report date.",
+      "nullable": true
+    }
+  },
+  "geo_daily": {
+    "all_conversions": {
+      "data_type": "text",
+      "description": "All conversions, including those not counted for bidding.",
+      "nullable": true
+    },
+    "all_conversions_value": {
+      "data_type": "text",
+      "description": "Value of all conversions, in the account currency.",
+      "nullable": true
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign of the row; merge key.",
+      "nullable": false
+    },
+    "clicks": {
+      "data_type": "text",
+      "description": "Clicks on an ad.",
+      "nullable": true
+    },
+    "conversions": {
+      "data_type": "text",
+      "description": "Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.",
+      "nullable": true
+    },
+    "conversions_value": {
+      "data_type": "text",
+      "description": "Value of the conversions column, in the account currency.",
+      "nullable": true
+    },
+    "cost_micros": {
+      "data_type": "text",
+      "description": "Cost in millionths of the account currency, as source text.",
+      "nullable": true
+    },
+    "country_criterion_id": {
+      "data_type": "text",
+      "description": "Country geo target constant ID, such as 2840 for the United States; merge key.",
+      "nullable": false
+    },
+    "customer_id": {
+      "data_type": "text",
+      "description": "Google Ads account the row belongs to.",
+      "nullable": false
+    },
+    "date": {
+      "data_type": "text",
+      "description": "Report day in the account time zone; merge key.",
+      "nullable": false
+    },
+    "impressions": {
+      "data_type": "text",
+      "description": "Times an ad was shown.",
+      "nullable": true
+    },
+    "location_type": {
+      "data_type": "text",
+      "description": "Whether the country is where the user was or what they showed interest in; merge key.",
+      "nullable": false
+    },
+    "view_through_conversions": {
+      "data_type": "text",
+      "description": "Conversions after an ad was shown but not clicked.",
+      "nullable": true
+    }
+  },
+  "keyword_daily": {
+    "ad_group_id": {
+      "data_type": "text",
+      "description": "Ad group of the keyword; merge key.",
+      "nullable": false
+    },
+    "all_conversions": {
+      "data_type": "text",
+      "description": "All conversions, including those not counted for bidding.",
+      "nullable": true
+    },
+    "all_conversions_value": {
+      "data_type": "text",
+      "description": "Value of all conversions, in the account currency.",
+      "nullable": true
+    },
+    "clicks": {
+      "data_type": "text",
+      "description": "Clicks on an ad.",
+      "nullable": true
+    },
+    "conversions": {
+      "data_type": "text",
+      "description": "Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.",
+      "nullable": true
+    },
+    "conversions_value": {
+      "data_type": "text",
+      "description": "Value of the conversions column, in the account currency.",
+      "nullable": true
+    },
+    "cost_micros": {
+      "data_type": "text",
+      "description": "Cost in millionths of the account currency, as source text.",
+      "nullable": true
+    },
+    "criterion_id": {
+      "data_type": "text",
+      "description": "Keyword criterion ID, unique within its ad group; merge key.",
+      "nullable": false
+    },
+    "customer_id": {
+      "data_type": "text",
+      "description": "Google Ads account the row belongs to.",
+      "nullable": false
+    },
+    "date": {
+      "data_type": "text",
+      "description": "Report day in the account time zone; merge key.",
+      "nullable": false
+    },
+    "impressions": {
+      "data_type": "text",
+      "description": "Times an ad was shown.",
+      "nullable": true
+    },
+    "keyword_text": {
+      "data_type": "text",
+      "description": "Keyword text at extraction.",
+      "nullable": false
+    },
+    "match_type": {
+      "data_type": "text",
+      "description": "Keyword match type: EXACT, PHRASE or BROAD.",
+      "nullable": false
+    },
+    "view_through_conversions": {
+      "data_type": "text",
+      "description": "Conversions after an ad was shown but not clicked.",
+      "nullable": true
+    }
+  },
+  "shopping_product_daily": {
+    "all_conversions": {
+      "data_type": "text",
+      "description": "All conversions, including those not counted for bidding.",
+      "nullable": true
+    },
+    "all_conversions_value": {
+      "data_type": "text",
+      "description": "Value of all conversions, in the account currency.",
+      "nullable": true
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign of the row; merge key.",
+      "nullable": false
+    },
+    "clicks": {
+      "data_type": "text",
+      "description": "Clicks on an ad.",
+      "nullable": true
+    },
+    "conversions": {
+      "data_type": "text",
+      "description": "Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.",
+      "nullable": true
+    },
+    "conversions_value": {
+      "data_type": "text",
+      "description": "Value of the conversions column, in the account currency.",
+      "nullable": true
+    },
+    "cost_micros": {
+      "data_type": "text",
+      "description": "Cost in millionths of the account currency, as source text.",
+      "nullable": true
+    },
+    "customer_id": {
+      "data_type": "text",
+      "description": "Google Ads account the row belongs to.",
+      "nullable": false
+    },
+    "date": {
+      "data_type": "text",
+      "description": "Report day in the account time zone; merge key.",
+      "nullable": false
+    },
+    "impressions": {
+      "data_type": "text",
+      "description": "Times an ad was shown.",
+      "nullable": true
+    },
+    "product_item_id": {
+      "data_type": "text",
+      "description": "Merchant Center product item ID; merge key.",
+      "nullable": false
+    },
+    "view_through_conversions": {
+      "data_type": "text",
+      "description": "Conversions after an ad was shown but not clicked.",
+      "nullable": true
+    }
+  }
+}

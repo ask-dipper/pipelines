@@ -1,0 +1,522 @@
+sources:
+- name: google_ads
+  description: 'Raw Google Ads account, campaigns, ad groups, ads and daily reports for one account, every value as Google''s text.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_google_ads'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_google_ads
+  config:
+    meta: {raw_file: google_ads/local/google_ads.duckdb}
+  tables:
+  - name: customer
+    description: 'The Google Ads account, read in full each run and merged on its ID.'
+    columns:
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads account identity; merge key.'
+      data_type: text
+    - name: descriptive_name
+      config:
+        meta: {pii: false}
+      description: 'Account name.'
+      data_type: text
+    - name: currency_code
+      config:
+        meta: {pii: false}
+      description: 'Account currency of every cost and micros amount.'
+      data_type: text
+    - name: time_zone
+      config:
+        meta: {pii: false}
+      description: 'Account time zone, which defines every report date.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Account status, such as ENABLED.'
+      data_type: text
+    - name: manager
+      config:
+        meta: {pii: false}
+      description: 'Whether the account is a manager account.'
+      data_type: text
+    - name: test_account
+      config:
+        meta: {pii: false}
+      description: 'Whether it is a test account.'
+      data_type: text
+  - name: campaigns
+    description: 'Google Ads campaigns, including removed ones, merged on campaign_id.'
+    columns:
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads account the row belongs to.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads campaign identity; merge key.'
+      data_type: text
+    - name: campaign_name
+      config:
+        meta: {pii: false}
+      description: 'Campaign name at extraction.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Status the advertiser set: ENABLED, PAUSED or REMOVED.'
+      data_type: text
+    - name: serving_status
+      config:
+        meta: {pii: false}
+      description: 'Whether the campaign serves.'
+      data_type: text
+    - name: primary_status
+      config:
+        meta: {pii: false}
+      description: 'Google''s overall delivery status for the campaign.'
+      data_type: text
+    - name: advertising_channel_type
+      config:
+        meta: {pii: false}
+      description: 'Campaign type, such as SEARCH, SHOPPING or PERFORMANCE_MAX.'
+      data_type: text
+    - name: advertising_channel_sub_type
+      config:
+        meta: {pii: false}
+      description: 'Campaign subtype, refining the channel type.'
+      data_type: text
+    - name: bidding_strategy_type
+      config:
+        meta: {pii: false}
+      description: 'Bidding strategy, such as MAXIMIZE_CONVERSION_VALUE.'
+      data_type: text
+    - name: start_date_time
+      config:
+        meta: {pii: false}
+      description: 'Campaign start, in the account time zone, as source text.'
+      data_type: text
+    - name: end_date_time
+      config:
+        meta: {pii: false}
+      description: 'Campaign end, in the account time zone, as source text.'
+      data_type: text
+    - name: budget_amount_micros
+      config:
+        meta: {pii: false}
+      description: 'Budget per budget period in millionths of the account currency.'
+      data_type: text
+  - name: ad_groups
+    description: 'Google Ads ad groups, including removed ones, merged on ad_group_id.'
+    columns:
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads account the row belongs to.'
+      data_type: text
+    - name: ad_group_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads ad group identity; merge key.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that contains the ad group.'
+      data_type: text
+    - name: ad_group_name
+      config:
+        meta: {pii: false}
+      description: 'Ad group name at extraction.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Status the advertiser set: ENABLED, PAUSED or REMOVED.'
+      data_type: text
+    - name: type
+      config:
+        meta: {pii: false}
+      description: 'Ad group type, such as SEARCH_STANDARD.'
+      data_type: text
+    - name: cpc_bid_micros
+      config:
+        meta: {pii: false}
+      description: 'Maximum cost per click in millionths of the account currency.'
+      data_type: text
+  - name: ads
+    description: 'Google Ads ads, including removed ones, merged on ad_group_id and ad_id.'
+    columns:
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads account the row belongs to.'
+      data_type: text
+    - name: ad_group_id
+      config:
+        meta: {pii: false}
+      description: 'Ad group that contains the ad; merge key.'
+      data_type: text
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads ad identity, unique within its ad group; merge key.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that contains the ad.'
+      data_type: text
+    - name: ad_name
+      config:
+        meta: {pii: false}
+      description: 'Ad name, which only some ad types have.'
+      data_type: text
+    - name: ad_type
+      config:
+        meta: {pii: false}
+      description: 'Ad type, such as RESPONSIVE_SEARCH_AD.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Status the advertiser set: ENABLED, PAUSED or REMOVED.'
+      data_type: text
+    - name: approval_status
+      config:
+        meta: {pii: false}
+      description: 'Policy approval status, such as APPROVED or DISAPPROVED.'
+      data_type: text
+    - name: final_urls
+      config:
+        meta: {pii: false}
+      description: 'Landing page URLs, as a JSON list.'
+      data_type: text
+  - name: campaign_daily
+    description: 'Daily performance by campaign, the only report with all Performance Max spend; recent days are re-read each run.'
+    columns:
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads account the row belongs to.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign of the row; merge key.'
+      data_type: text
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'Report day in the account time zone; merge key.'
+      data_type: text
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times an ad was shown.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks on an ad.'
+      data_type: text
+    - name: cost_micros
+      config:
+        meta: {pii: false}
+      description: 'Cost in millionths of the account currency, as source text.'
+      data_type: text
+    - name: conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.'
+      data_type: text
+    - name: conversions_value
+      config:
+        meta: {pii: false}
+      description: 'Value of the conversions column, in the account currency.'
+      data_type: text
+    - name: all_conversions
+      config:
+        meta: {pii: false}
+      description: 'All conversions, including those not counted for bidding.'
+      data_type: text
+    - name: all_conversions_value
+      config:
+        meta: {pii: false}
+      description: 'Value of all conversions, in the account currency.'
+      data_type: text
+    - name: view_through_conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversions after an ad was shown but not clicked.'
+      data_type: text
+  - name: ad_daily
+    description: 'Daily performance by ad; Performance Max has no ad rows, so it does not add up to campaign_daily. Recent days are re-read each run.'
+    columns:
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads account the row belongs to.'
+      data_type: text
+    - name: ad_group_id
+      config:
+        meta: {pii: false}
+      description: 'Ad group of the ad; merge key.'
+      data_type: text
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Ad of the row; merge key.'
+      data_type: text
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'Report day in the account time zone; merge key.'
+      data_type: text
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times an ad was shown.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks on an ad.'
+      data_type: text
+    - name: cost_micros
+      config:
+        meta: {pii: false}
+      description: 'Cost in millionths of the account currency, as source text.'
+      data_type: text
+    - name: conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.'
+      data_type: text
+    - name: conversions_value
+      config:
+        meta: {pii: false}
+      description: 'Value of the conversions column, in the account currency.'
+      data_type: text
+    - name: all_conversions
+      config:
+        meta: {pii: false}
+      description: 'All conversions, including those not counted for bidding.'
+      data_type: text
+    - name: all_conversions_value
+      config:
+        meta: {pii: false}
+      description: 'Value of all conversions, in the account currency.'
+      data_type: text
+    - name: view_through_conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversions after an ad was shown but not clicked.'
+      data_type: text
+  - name: shopping_product_daily
+    description: 'Daily Shopping and Performance Max performance by campaign and product; recent days are re-read each run.'
+    columns:
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads account the row belongs to.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign of the row; merge key.'
+      data_type: text
+    - name: product_item_id
+      config:
+        meta: {pii: false}
+      description: 'Merchant Center product item ID; merge key.'
+      data_type: text
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'Report day in the account time zone; merge key.'
+      data_type: text
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times an ad was shown.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks on an ad.'
+      data_type: text
+    - name: cost_micros
+      config:
+        meta: {pii: false}
+      description: 'Cost in millionths of the account currency, as source text.'
+      data_type: text
+    - name: conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.'
+      data_type: text
+    - name: conversions_value
+      config:
+        meta: {pii: false}
+      description: 'Value of the conversions column, in the account currency.'
+      data_type: text
+    - name: all_conversions
+      config:
+        meta: {pii: false}
+      description: 'All conversions, including those not counted for bidding.'
+      data_type: text
+    - name: all_conversions_value
+      config:
+        meta: {pii: false}
+      description: 'Value of all conversions, in the account currency.'
+      data_type: text
+    - name: view_through_conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversions after an ad was shown but not clicked.'
+      data_type: text
+  - name: keyword_daily
+    description: 'Daily performance by keyword; recent days are re-read each run.'
+    columns:
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads account the row belongs to.'
+      data_type: text
+    - name: ad_group_id
+      config:
+        meta: {pii: false}
+      description: 'Ad group of the keyword; merge key.'
+      data_type: text
+    - name: criterion_id
+      config:
+        meta: {pii: false}
+      description: 'Keyword criterion ID, unique within its ad group; merge key.'
+      data_type: text
+    - name: keyword_text
+      config:
+        meta: {pii: false}
+      description: 'Keyword text at extraction.'
+      data_type: text
+    - name: match_type
+      config:
+        meta: {pii: false}
+      description: 'Keyword match type: EXACT, PHRASE or BROAD.'
+      data_type: text
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'Report day in the account time zone; merge key.'
+      data_type: text
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times an ad was shown.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks on an ad.'
+      data_type: text
+    - name: cost_micros
+      config:
+        meta: {pii: false}
+      description: 'Cost in millionths of the account currency, as source text.'
+      data_type: text
+    - name: conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.'
+      data_type: text
+    - name: conversions_value
+      config:
+        meta: {pii: false}
+      description: 'Value of the conversions column, in the account currency.'
+      data_type: text
+    - name: all_conversions
+      config:
+        meta: {pii: false}
+      description: 'All conversions, including those not counted for bidding.'
+      data_type: text
+    - name: all_conversions_value
+      config:
+        meta: {pii: false}
+      description: 'Value of all conversions, in the account currency.'
+      data_type: text
+    - name: view_through_conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversions after an ad was shown but not clicked.'
+      data_type: text
+  - name: geo_daily
+    description: 'Daily performance by campaign and country; recent days are re-read each run.'
+    columns:
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Google Ads account the row belongs to.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign of the row; merge key.'
+      data_type: text
+    - name: country_criterion_id
+      config:
+        meta: {pii: false}
+      description: 'Country geo target constant ID, such as 2840 for the United States; merge key.'
+      data_type: text
+    - name: location_type
+      config:
+        meta: {pii: false}
+      description: 'Whether the country is where the user was or what they showed interest in; merge key.'
+      data_type: text
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'Report day in the account time zone; merge key.'
+      data_type: text
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times an ad was shown.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks on an ad.'
+      data_type: text
+    - name: cost_micros
+      config:
+        meta: {pii: false}
+      description: 'Cost in millionths of the account currency, as source text.'
+      data_type: text
+    - name: conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversions counted for bidding, attributed to the click or view day; fractional under data-driven attribution.'
+      data_type: text
+    - name: conversions_value
+      config:
+        meta: {pii: false}
+      description: 'Value of the conversions column, in the account currency.'
+      data_type: text
+    - name: all_conversions
+      config:
+        meta: {pii: false}
+      description: 'All conversions, including those not counted for bidding.'
+      data_type: text
+    - name: all_conversions_value
+      config:
+        meta: {pii: false}
+      description: 'Value of all conversions, in the account currency.'
+      data_type: text
+    - name: view_through_conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversions after an ad was shown but not clicked.'
+      data_type: text

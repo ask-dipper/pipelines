@@ -145,6 +145,414 @@
           }
         ]
       },
+      "google_ads": {
+        "stg_google_ads__ad_daily": [
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_group_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_id",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "cost_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "conversions",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "conversions_value_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "all_conversions",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "all_conversions_value_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "view_through_conversions",
+            "type": "bigint"
+          }
+        ],
+        "stg_google_ads__ad_groups": [
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_group_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_group_name",
+            "type": "varchar"
+          },
+          {
+            "name": "status",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_group_type",
+            "type": "varchar"
+          },
+          {
+            "name": "cpc_bid_amount",
+            "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_google_ads__ads": [
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_group_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_name",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_type",
+            "type": "varchar"
+          },
+          {
+            "name": "status",
+            "type": "varchar"
+          },
+          {
+            "name": "approval_status",
+            "type": "varchar"
+          },
+          {
+            "name": "final_urls",
+            "type": "varchar"
+          }
+        ],
+        "stg_google_ads__campaign_daily": [
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "cost_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "conversions",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "conversions_value_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "all_conversions",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "all_conversions_value_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "view_through_conversions",
+            "type": "bigint"
+          }
+        ],
+        "stg_google_ads__campaigns": [
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_name",
+            "type": "varchar"
+          },
+          {
+            "name": "status",
+            "type": "varchar"
+          },
+          {
+            "name": "serving_status",
+            "type": "varchar"
+          },
+          {
+            "name": "primary_status",
+            "type": "varchar"
+          },
+          {
+            "name": "advertising_channel_type",
+            "type": "varchar"
+          },
+          {
+            "name": "advertising_channel_sub_type",
+            "type": "varchar"
+          },
+          {
+            "name": "bidding_strategy_type",
+            "type": "varchar"
+          },
+          {
+            "name": "start_date_time",
+            "type": "varchar"
+          },
+          {
+            "name": "end_date_time",
+            "type": "varchar"
+          },
+          {
+            "name": "budget_amount",
+            "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_google_ads__customers": [
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "customer_name",
+            "type": "varchar"
+          },
+          {
+            "name": "currency_code",
+            "type": "varchar"
+          },
+          {
+            "name": "time_zone",
+            "type": "varchar"
+          },
+          {
+            "name": "status",
+            "type": "varchar"
+          },
+          {
+            "name": "is_manager",
+            "type": "boolean"
+          },
+          {
+            "name": "is_test_account",
+            "type": "boolean"
+          }
+        ],
+        "stg_google_ads__geo_daily": [
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "country_criterion_id",
+            "type": "varchar"
+          },
+          {
+            "name": "location_type",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "cost_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "conversions",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "conversions_value_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "all_conversions",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "all_conversions_value_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "view_through_conversions",
+            "type": "bigint"
+          }
+        ],
+        "stg_google_ads__keyword_daily": [
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_group_id",
+            "type": "varchar"
+          },
+          {
+            "name": "criterion_id",
+            "type": "varchar"
+          },
+          {
+            "name": "keyword_text",
+            "type": "varchar"
+          },
+          {
+            "name": "match_type",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "cost_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "conversions",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "conversions_value_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "all_conversions",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "all_conversions_value_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "view_through_conversions",
+            "type": "bigint"
+          }
+        ],
+        "stg_google_ads__shopping_product_daily": [
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "product_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "cost_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "conversions",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "conversions_value_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "all_conversions",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "all_conversions_value_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "view_through_conversions",
+            "type": "bigint"
+          }
+        ]
+      },
       "klaviyo": {
         "stg_klaviyo__accounts": [
           {
