@@ -1,0 +1,270 @@
+sources:
+- name: shopify_inventory
+  description: 'Raw Shopify inventory items, kept as versions, with the last read of each item and the evidence of each sweep.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_shopify_inventory'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
+  # lookups match case.
+  schema: '{{ env_var(''SHOPIFY_INVENTORY_DATASET'', ''SHOPIFY_INVENTORY_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_INVENTORY_DATASET'', ''SHOPIFY_INVENTORY_RAW'') }}'
+  config:
+    meta: {raw_file: shopify_inventory/local/shopify_inventory.duckdb}
+  tables:
+  - name: inventory_items
+    description: 'One row per (shop_id, inventory_item_id, updated_at): an inventory item version.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_item_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the inventory item.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant a run first read this content of the inventory item; the version key.'
+      data_type: timestamp with time zone
+    - name: shopify_updated_at
+      config:
+        meta: {pii: false}
+      description: 'Shopify updatedAt of the inventory item.'
+      data_type: timestamp with time zone
+    - name: legacy_id
+      config:
+        meta: {pii: false}
+      description: 'Numeric inventory item ID shown in Shopify admin URLs.'
+      data_type: text
+    - name: variant_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the variant the item stocks.'
+      data_type: text
+    - name: sku
+      config:
+        meta: {pii: false}
+      description: 'Stock keeping unit; null when none is set.'
+      data_type: text
+    - name: tracked
+      config:
+        meta: {pii: false}
+      description: 'Whether Shopify tracks stock of the item.'
+      data_type: bool
+    - name: requires_shipping
+      config:
+        meta: {pii: false}
+      description: 'Whether the item needs shipping.'
+      data_type: bool
+    - name: unit_cost_amount
+      config:
+        meta: {pii: false}
+      description: 'Unit cost the merchant entered.'
+      data_type: decimal(38, 9)
+    - name: unit_cost_currency_code
+      config:
+        meta: {pii: false}
+      description: 'Currency of the unit cost.'
+      data_type: text
+    - name: country_code_of_origin
+      config:
+        meta: {pii: false}
+      description: 'Two-letter code of the country of origin.'
+      data_type: text
+    - name: province_code_of_origin
+      config:
+        meta: {pii: false}
+      description: 'Province or state code of origin.'
+      data_type: text
+    - name: harmonized_system_code
+      config:
+        meta: {pii: false}
+      description: 'Harmonized System customs code.'
+      data_type: text
+    - name: weight_value
+      config:
+        meta: {pii: false}
+      description: 'Package weight of the item.'
+      data_type: decimal(38, 9)
+    - name: weight_unit
+      config:
+        meta: {pii: false}
+      description: 'Unit of the weight, such as POUNDS.'
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant Shopify created the item.'
+      data_type: timestamp with time zone
+    - name: _batch_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run ID of the run that loaded the row.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant ingestion read the inventory item.'
+      data_type: timestamp with time zone
+    - name: _extraction_kind
+      config:
+        meta: {pii: false}
+      description: 'How the run selected the inventory item: sweep.'
+      data_type: text
+    - name: content_hash
+      config:
+        meta: {pii: false}
+      description: 'SHA-256 of the inventory item''s parsed fields and children, without updated_at fields.'
+      data_type: text
+    - name: _query_version
+      config:
+        meta: {pii: false}
+      description: 'Fingerprint of the GraphQL query documents used.'
+      data_type: text
+    - name: _extraction_revision
+      config:
+        meta: {pii: false}
+      description: 'Raw contract revision that parsed the inventory item.'
+      data_type: bigint
+    - name: _api_version
+      config:
+        meta: {pii: false}
+      description: 'Shopify Admin API version that served the inventory item.'
+      data_type: text
+  - name: inventory_item_observations
+    description: 'One row per inventory item: content hash and time of last read.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_item_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the inventory item.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant a run last read the inventory item whole.'
+      data_type: timestamp with time zone
+    - name: _batch_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run ID of the run that loaded the row.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant ingestion read the inventory item.'
+      data_type: timestamp with time zone
+    - name: _extraction_kind
+      config:
+        meta: {pii: false}
+      description: 'How the run selected the inventory item: sweep.'
+      data_type: text
+    - name: content_hash
+      config:
+        meta: {pii: false}
+      description: 'SHA-256 of the inventory item''s parsed fields and children, without updated_at fields.'
+      data_type: text
+  - name: inventory_batch_evidence
+    description: 'One row per entity per successful run, written after its records load.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: batch_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run ID of the ingestion run.'
+      data_type: text
+    - name: entity
+      config:
+        meta: {pii: false}
+      description: 'What the row covers: locations, inventoryItems, inventoryLevels, inventoryTransfers or inventoryShipments.'
+      data_type: text
+    - name: kind
+      config:
+        meta: {pii: false}
+      description: 'Run kind: sweep.'
+      data_type: text
+    - name: window_start
+      config:
+        meta: {pii: false}
+      description: 'Start of the covered window; every sweep covers all time.'
+      data_type: timestamp with time zone
+    - name: window_end
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the run was scheduled for.'
+      data_type: timestamp with time zone
+    - name: completeness
+      config:
+        meta: {pii: false}
+      description: 'complete, or partial when records vanished during the read or were rejected.'
+      data_type: text
+    - name: is_full_sweep
+      config:
+        meta: {pii: false}
+      description: 'Whether the run read every record of the entity.'
+      data_type: bool
+    - name: observed_started_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant extraction started.'
+      data_type: timestamp with time zone
+    - name: observed_finished_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant extraction finished.'
+      data_type: timestamp with time zone
+    - name: completed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the run recorded this evidence after its load.'
+      data_type: timestamp with time zone
+    - name: records_observed
+      config:
+        meta: {pii: false}
+      description: 'Complete records the run read.'
+      data_type: bigint
+    - name: versions_loaded
+      config:
+        meta: {pii: false}
+      description: 'Records whose content had changed, loaded as versions.'
+      data_type: bigint
+    - name: rejects
+      config:
+        meta: {pii: false}
+      description: 'Records the run rejected.'
+      data_type: bigint
+    - name: pages
+      config:
+        meta: {pii: false}
+      description: 'Source pages the run read.'
+      data_type: bigint
+    - name: load_ids
+      config:
+        meta: {pii: false}
+      description: 'Comma-separated dlt load IDs the run committed.'
+      data_type: text
+    - name: api_version
+      config:
+        meta: {pii: false}
+      description: 'Shopify Admin API version the run used.'
+      data_type: text
+    - name: query_version
+      config:
+        meta: {pii: false}
+      description: 'Fingerprint of the GraphQL query documents used.'
+      data_type: text
+    - name: extraction_revision
+      config:
+        meta: {pii: false}
+      description: 'Raw contract revision of the run''s parser.'
+      data_type: bigint

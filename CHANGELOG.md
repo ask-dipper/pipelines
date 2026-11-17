@@ -59,5 +59,8 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_shopify_sessions__sessions`,
   `stg_shopify_landing_pages__landing_pages` and
   `stg_shopify_costs__sale_costs`.
+- Shopify products, variants, variant options and inventory items have
+  staging models at each record's current version, with
+  `is_deleted_at_source` for records Shopify no longer has.
 
 **Upgrade steps:** none. This is the first version.
