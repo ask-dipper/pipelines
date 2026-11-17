@@ -17,8 +17,9 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import dagster as dg
+from analytics_client_config import Lookback
 
-from analytics_ingestion.client import ClientConfig, client_config
+from analytics_ingestion.client import ClientConfig, client_config, not_listed
 from analytics_ingestion.kit.dagster import bound
 from analytics_ingestion.shopify.dagster import (
     REJECT_CHECK,
@@ -29,6 +30,7 @@ from analytics_ingestion.shopify.dagster import (
     reject_check,
     rejects,
 )
+from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.reconcile import ReconcileReport, reconcile
 from analytics_ingestion.shopify.settings import settings_from_env
 from analytics_ingestion.shopify.source import (
@@ -63,7 +65,17 @@ class ShopifyOrdersDltResource(dg.ConfigurableResource):  # pyright: ignore[repo
     """Loads one run with settings from the runtime environment."""
 
     def load(self, run: OrdersRun) -> RunReport:
-        return load_orders(settings_from_env(os.environ, SOURCE), run)
+        return load_orders(
+            settings_from_env(os.environ, SOURCE), run, lookback=self.lookback()
+        )
+
+    def lookback(self) -> Lookback:
+        """How a lookback reads its window, from client.yaml as the run
+        starts. A run of a source that is no longer listed is refused."""
+        orders = client_config().sources.shopify_orders
+        if orders is None:
+            raise ConfigurationError(not_listed(SOURCE))
+        return orders.lookback
 
     def reconcile(self, run_id: str) -> ReconcileReport:
         return reconcile(settings_from_env(os.environ, SOURCE), run_id)

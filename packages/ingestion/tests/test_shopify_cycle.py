@@ -22,6 +22,7 @@ from analytics_ingestion.shopify.load_cycle import (
     Reject,
     RejectLedger,
     Run,
+    Select,
     Tally,
     Window,
     run_load_cycle,
@@ -141,6 +142,7 @@ def cycle(
     end: datetime = END,
     run_id: str = "run",
     tables: RawTables = TABLES,
+    select: Select | None = None,
 ) -> CycleReport:
     report = CycleReport(run_id, f"kind-{mode}")
     connection = Connection(SHOP, [], lambda: pytest.fail("no client is needed"))
@@ -162,6 +164,7 @@ def cycle(
         report,
         reader=lambda: FakeReader(shop),
         evidence=evidence,
+        select=select,
     )
     return report
 
@@ -423,3 +426,45 @@ def test_a_refresh_with_nothing_left_to_read_claims_nothing(tmp_path: Path) -> N
     report = cycle(tmp_path, shop, "refresh", end=START, run_id="empty")
 
     assert report.complete_until is None
+
+
+def test_a_bounded_run_can_read_only_chosen_records_of_its_window(
+    tmp_path: Path,
+) -> None:
+    """The run is still a read of the window: it records it and its evidence,
+    takes no cursor, and loads only what was chosen, by ID."""
+    shop = Shop()
+    shop.add(1, START + timedelta(minutes=5))
+    shop.add(2, START + timedelta(minutes=30))
+    _ = cycle(tmp_path, shop, "refresh", run_id="first")
+    shop.add(1, START + timedelta(minutes=40), title="B")
+    asked: list[Window] = []
+
+    def select(window: Window) -> list[str]:
+        asked.append(window)
+        return ["item/1"]
+
+    report = cycle(tmp_path, shop, run_id="chosen", select=select)
+    again = cycle(tmp_path, shop, "refresh", end=END + timedelta(hours=1))
+
+    assert asked == [Window("updated_at", START, END)]
+    assert shop.id_reads == [["item/1"]]
+    assert (report.window_start, report.window_end) == (START, END)
+    assert (report.records, report.complete_until) == (1, None)
+    assert report.observed_started_at is not None
+    assert query(tmp_path, "select item_id, title from {s}.items order by 1") == [
+        ("item/1", "B"),
+        ("item/2", "A"),
+    ]
+    assert query(tmp_path, "select run_id from {s}.evidence order by 1") == [
+        ("chosen",),
+        ("first",),
+        ("run",),
+    ]
+    # The refresh cursor is where the first refresh left it, less the lag.
+    assert again.window_start == START + timedelta(minutes=28)
+
+
+def test_only_a_bounded_run_may_choose_its_records(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="bounded"):
+        _ = cycle(tmp_path, Shop(), "refresh", select=lambda _: [])

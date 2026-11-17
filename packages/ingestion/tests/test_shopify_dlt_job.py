@@ -19,6 +19,7 @@ from analytics_ingestion.defs.shopify_orders import (
     build_history_job,
 )
 from analytics_ingestion.shopify.dagster import reject_check
+from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.reconcile import ReconcileReport, reconcile
 from analytics_ingestion.shopify.source import OrdersRun, RunReport, load_orders
 from tests.client_files import client
@@ -39,6 +40,12 @@ LISTED = listed(SPEC.source)
 CONFIG: dict[str, object] = {**WINDOW, "kind": "lookback", "workers": 2}
 
 
+@pytest.fixture(autouse=True)
+def listed_orders(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A run reads client.yaml as it starts; by default it lists orders."""
+    _ = client(monkeypatch, tmp_path, "sources:\n  shopify_orders:\n")
+
+
 class FakeDltOrders(ShopifyOrdersDltResource):
     root: str
 
@@ -48,6 +55,7 @@ class FakeDltOrders(ShopifyOrdersDltResource):
             run,
             transport=shop_for(self.root),
             sleeper=no_sleep,
+            lookback=self.lookback(),
         )
 
     def reconcile(self, run_id: str) -> ReconcileReport:
@@ -282,3 +290,48 @@ def test_history_week_reloads_the_orders_created_in_it(
         "open_rejects",
         True,
     )
+
+
+def test_a_lookback_compares_first_when_client_yaml_says_so(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, shops: Shops
+) -> None:
+    """The option is read when the run starts, not when definitions load."""
+    _ = client(
+        monkeypatch, tmp_path, "sources:\n  shopify_orders: {lookback: compare}\n"
+    )
+    shop = FakeShop()
+    shop.add(order(1, updated="2026-10-01T00:10:00Z"))
+    shops[tmp_path] = shop
+    assert launch(tmp_path, {**CONFIG, "kind": "refresh"}).success
+    shop.add(order(2, updated="2026-10-01T00:20:00Z"))
+
+    result = launch(tmp_path, CONFIG)
+
+    assert result.success
+    [materialization] = result.get_asset_materialization_events()
+    metadata = materialization.materialization.metadata
+    assert (metadata["listed"].value, metadata["orders"].value) == (2, 1)
+
+
+def test_a_lookback_rereads_by_default(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, shops: Shops
+) -> None:
+    _ = client(monkeypatch, tmp_path, "sources:\n  shopify_orders:\n")
+    shop = FakeShop()
+    shop.add(order(1, updated="2026-10-01T00:10:00Z"))
+    shops[tmp_path] = shop
+
+    result = launch(tmp_path, CONFIG)
+
+    [materialization] = result.get_asset_materialization_events()
+    assert "listed" not in materialization.materialization.metadata
+    assert "versions_page" not in shop.calls
+
+
+def test_a_run_of_a_source_no_longer_listed_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _ = client(monkeypatch, tmp_path, "sources:\n  shopify_customers:\n")
+
+    with pytest.raises(ConfigurationError, match="shopify_orders is not listed"):
+        _ = ShopifyOrdersDltResource().lookback()

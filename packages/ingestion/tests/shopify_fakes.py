@@ -26,6 +26,7 @@ from analytics_ingestion.shopify.queries import (
     PAGE_LINE_ITEMS,
     PAGE_SIZE,
     REFUND_CHILD_PAGE,
+    VERSIONS_PAGE_SIZE,
 )
 from analytics_ingestion.shopify.settings import (
     Settings,
@@ -170,6 +171,8 @@ class FakeShop:
     # Called after hydration requests; lets a test move an order mid-extraction.
     on_refund_hydration: Callable[[FakeShop], None] | None = None
     on_orders_page: Callable[[FakeShop], None] | None = None
+    # Called once after a listing page is served.
+    on_versions_page: Callable[[FakeShop], None] | None = None
     version_overrides: dict[str, str] = field(default_factory=dict)
     # Replaces pageInfo on order pages.
     page_info: JsonObject | None = None
@@ -246,6 +249,9 @@ class FakeShop:
                     },
                 }
             }
+        if f"orders(first: {VERSIONS_PAGE_SIZE}, after: $after" in query:
+            self.calls.append("versions_page")
+            return {"orders": self._versions_page(variables)}
         if f"orders(first: {PAGE_SIZE}, after: $after" in query:
             self.calls.append("orders_page")
             return {"orders": self._orders_page(variables)}
@@ -317,6 +323,34 @@ class FakeShop:
             hook(self)
         info = self.page_info or {
             "hasNextPage": len(remaining) > PAGE_SIZE,
+            "endCursor": f"{page[-1][0]}|{page[-1][1]}" if page else None,
+        }
+        return {"nodes": nodes, "pageInfo": info}
+
+    def _versions_page(self, variables: JsonObject) -> JsonObject:
+        """One page of the listing: only each order's ID and change time, in
+        the same order and with the same cap as full pages."""
+        after = str(variables.get("after") or "")
+        start = tuple(after.split("|", 1)) if "|" in after else ("", "")
+        matching = sorted(
+            (str(data["updatedAt"]), identity)
+            for identity, data in self._matching(str(variables["search"]))
+        )[: self.cap]
+        remaining = [item for item in matching if item > start]
+        page = remaining[:VERSIONS_PAGE_SIZE]
+        nodes: list[JsonObject] = [
+            {
+                "id": identity,
+                "updatedAt": self.version_overrides.get(identity, updated),
+            }
+            for updated, identity in page
+        ]
+        if self.on_versions_page is not None:
+            hook = self.on_versions_page
+            self.on_versions_page = None
+            hook(self)
+        info: JsonObject = {
+            "hasNextPage": len(remaining) > VERSIONS_PAGE_SIZE,
             "endCursor": f"{page[-1][0]}|{page[-1][1]}" if page else None,
         }
         return {"nodes": nodes, "pageInfo": info}

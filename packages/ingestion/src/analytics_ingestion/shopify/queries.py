@@ -194,6 +194,22 @@ EARLIEST_ORDER = (
     "query { orders(first: 1, sortKey: CREATED_AT) { nodes { id createdAt } } }"
 )
 
+# A comparing lookback lists only each order's ID and change time. Dipper's
+# pipe measured this listing on 2026-11-07: 250 orders cost 13 points in 0.2
+# seconds, about a hundredth of full pages of those orders. The listing loads
+# none of its fields, so it is not part of ``PAGED_QUERY_VERSION``.
+VERSIONS_PAGE_SIZE = 250
+
+
+def orders_versions_query() -> str:
+    """One page of order IDs and change times, sorted by change time."""
+    return (
+        "query($search: String!, $after: String) { orders(first: "
+        f"{VERSIONS_PAGE_SIZE}, after: $after, query: $search, sortKey: UPDATED_AT) "
+        f"{{ nodes {{ id updatedAt }} {PAGE_INFO} }} }}"
+    )
+
+
 ORDER_VERSIONS = (
     "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Order { id updatedAt } } }"
 )

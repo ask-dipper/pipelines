@@ -84,6 +84,8 @@ ReadMode = Literal["refresh", "bounded", "sweep"]
 MetaValue = str | int | float | None
 # Record ID to its newest rejected version.
 Recorded = Mapping[str, datetime]
+# Chooses the records of a bounded window to read in full, by ID.
+Select = Callable[["Window"], Sequence[str]]
 
 
 @dataclass(frozen=True)
@@ -321,13 +323,18 @@ def run_load_cycle(
     reader: Callable[[], Reader],
     evidence: Callable[[], Sequence[DltResource]] = list,
     evidence_start: datetime | None = None,
+    select: Select | None = None,
 ) -> None:
     """Run the four steps, filling ``report``. ``reader`` makes a fresh reader
-    for each read. Evidence that proves coverage is the entity row of
+    for each read. With ``select``, a bounded run reads in full only the
+    records it returns for the window, by ID; the run is still a read of that
+    window and records it as one. Evidence that proves coverage is the entity row of
     ``tables.evidence`` (``evidence_row``), if declared, and what ``evidence``
     builds; ``evidence_start`` replaces the row's ``window_start`` when the
     source chose what to read itself. Source failures surface as
     ShopifyIngestionError."""
+    if select is not None and run.mode != "bounded":
+        raise ValueError("Only a bounded run can select the records it reads")
     report.stats = connection.stats
     ledger, shop_id = tables.rejects, connection.shop_id
     with ExitStack() as destination:
@@ -363,6 +370,7 @@ def run_load_cycle(
                 _versions(known),
                 report,
                 _seen_hashes(pipeline, shop_id, ledger),
+                select=select,
             )
             report.load_ids += writes.run(window).loads_ids
         _count_open_rejects(pipeline, shop_id, ledger, report)
@@ -509,7 +517,7 @@ def _cursor(run: Run) -> dlt.sources.incremental[datetime] | None:
     return None
 
 
-def _resource(  # noqa: C901, PLR0915  # existing complexity; split when next changed
+def _resource(
     run: Run,
     tables: RawTables,
     shop_id: str,
@@ -518,6 +526,8 @@ def _resource(  # noqa: C901, PLR0915  # existing complexity; split when next ch
     report: CycleReport,
     hashes: dict[str, str],
     ids: Sequence[str] = (),
+    *,
+    select: Select | None = None,
 ) -> DltResource:
     """Merge resource on (shop_id, key), or on (shop_id, key, updated_at) when
     the source keeps versions; rejects go to an append table. With versions
@@ -530,9 +540,14 @@ def _resource(  # noqa: C901, PLR0915  # existing complexity; split when next ch
     than the refresh cursor, and only counts rejects. A record read twice keeps
     its newest ``updated_at`` through dlt's dedup, unless versions are kept.
     ``recorded`` maps open rejects to their newest rejected version, so a
-    record that fails again at that version is not appended twice."""
+    record that fails again at that version is not appended twice.
+
+    With ``select`` it reads the window's chosen records by ID and still
+    fills ``report`` as a read of the window. It takes no cursor: a record
+    read by ID may be at a version past the window's end, which a bounded
+    cursor would drop."""
     ledger = tables.rejects
-    cursor = None if ids else _cursor(run)
+    cursor = None if ids or select is not None else _cursor(run)
 
     def rows(
         window: dlt.sources.incremental[datetime] | None = cursor,
@@ -549,42 +564,13 @@ def _resource(  # noqa: C901, PLR0915  # existing complexity; split when next ch
                 return
             report.observed_started_at = datetime.now(UTC)
             sweep = run.mode == "sweep"
-            pages = reader.read(Window(run.field, None if sweep else start, run.end))
+            asked = Window(run.field, None if sweep else start, run.end)
+            pages = (
+                reader.read(asked) if select is None else reader.read_ids(select(asked))
+            )
         loaded = 0
         for page in pages:
-            records: list[Row] = []
-            seen: list[Row] = []
-            for row, observed_at in page:
-                metadata: Row = {
-                    "_batch_id": run.run_id,
-                    "_observed_at": observed_at,
-                    "_extraction_kind": run.kind,
-                }
-                if ledger.seen is not None:
-                    record_id = str(row[ledger.key])
-                    digest = content_hash(row)
-                    seen.append(
-                        {
-                            "shop_id": shop_id,
-                            ledger.key: record_id,
-                            "updated_at": row["updated_at"],
-                            "content_hash": digest,
-                            **metadata,
-                        }
-                    )
-                    if hashes.get(record_id) == digest:
-                        continue
-                    hashes[record_id] = digest
-                    metadata["content_hash"] = digest
-                records.append(
-                    {
-                        **row,
-                        **metadata,
-                        "_query_version": tables.query_version,
-                        "_extraction_revision": tables.extraction_revision,
-                        "_api_version": API_VERSION,
-                    }
-                )
+            seen, records = _page_rows(page, run, tables, shop_id, hashes)
             if seen and ledger.seen is not None:
                 yield dlt.mark.with_table_name(seen, ledger.seen)
             if records:
@@ -621,6 +607,57 @@ def _resource(  # noqa: C901, PLR0915  # existing complexity; split when next ch
                 ledger.table,
             )
 
+    return _declared(rows, tables)
+
+
+def _page_rows(
+    page: Page, run: Run, tables: RawTables, shop_id: str, hashes: dict[str, str]
+) -> tuple[list[Row], list[Row]]:
+    """One page as rows of the seen table and of the record table, each with
+    the run's metadata. With versions kept, every record read gets a seen row
+    and only a record whose content differs from ``hashes`` gets a record row;
+    ``hashes`` then holds its new content."""
+    ledger = tables.rejects
+    records: list[Row] = []
+    seen: list[Row] = []
+    for row, observed_at in page:
+        metadata: Row = {
+            "_batch_id": run.run_id,
+            "_observed_at": observed_at,
+            "_extraction_kind": run.kind,
+        }
+        if ledger.seen is not None:
+            record_id = str(row[ledger.key])
+            digest = content_hash(row)
+            seen.append(
+                {
+                    "shop_id": shop_id,
+                    ledger.key: record_id,
+                    "updated_at": row["updated_at"],
+                    "content_hash": digest,
+                    **metadata,
+                }
+            )
+            if hashes.get(record_id) == digest:
+                continue
+            hashes[record_id] = digest
+            metadata["content_hash"] = digest
+        records.append(
+            {
+                **row,
+                **metadata,
+                "_query_version": tables.query_version,
+                "_extraction_revision": tables.extraction_revision,
+                "_api_version": API_VERSION,
+            }
+        )
+    return seen, records
+
+
+def _declared(rows: Callable[..., Iterator[object]], tables: RawTables) -> DltResource:
+    """The dlt resource of ``rows``: the record table merged on its key, the
+    append-only rejects table and, with versions kept, the seen table."""
+    ledger = tables.rejects
     columns = column_hints(tables.columns)
     key: tuple[str, ...] = ("shop_id", ledger.key)
     if ledger.seen is not None:
