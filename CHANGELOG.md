@@ -72,6 +72,11 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_tiktok_ads__ad_daily_report`. The loader keeps TikTok's values as
   text; staging gives each its real type. A TikTok Ads run now creates every
   table even when the account has nothing to read.
+- Google Ads has staging models, `stg_google_ads__*`: customers, campaigns,
+  ad groups, ads, and daily reports by campaign, ad, shopping product,
+  keyword and country. Staging gives Google's text values their real types
+  and turns micros into currency amounts. A Google Ads run now creates every
+  table even when the account has nothing to read.
 - A Shopify orders lookback can compare before it reads: with
   `lookback: compare` in `client.yaml`, it lists each order's ID and change
   time and reads in full only the orders raw lacks or holds at an older one.
