@@ -1,0 +1,622 @@
+sources:
+- name: meta_ads
+  description: 'Raw Meta Ads account, campaigns, ad sets, ads, creatives and daily ad insights for one ad account.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_meta_ads'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_meta_ads
+  config:
+    meta: {raw_file: meta_ads/local/meta_ads.duckdb}
+  tables:
+  - name: ad_accounts
+    description: 'The ad account, merged on id.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Ad account identity with the act_ prefix; merge key.'
+      data_type: text
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Ad account name at extraction.'
+      data_type: text
+    - name: currency
+      config:
+        meta: {pii: false}
+      description: 'ISO currency code of every money value in this account.'
+      data_type: text
+    - name: timezone_name
+      config:
+        meta: {pii: false}
+      description: 'Time zone that insights dates are reported in.'
+      data_type: text
+    - name: timezone_offset_hours_utc
+      config:
+        meta: {pii: false}
+      description: 'Offset of that time zone from UTC, in hours.'
+      data_type: decimal(38, 9)
+    - name: account_status
+      config:
+        meta: {pii: false}
+      description: 'Meta''s account status code; 1 is active.'
+      data_type: bigint
+    - name: disable_reason
+      config:
+        meta: {pii: false}
+      description: 'Meta''s reason code when the account is disabled.'
+      data_type: bigint
+    - name: created_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad account was created.'
+      data_type: timestamp with time zone
+  - name: campaigns
+    description: 'Every campaign, merged on id.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Campaign identity; merge key.'
+      data_type: text
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Campaign name at extraction.'
+      data_type: text
+    - name: objective
+      config:
+        meta: {pii: false}
+      description: 'Campaign objective, such as OUTCOME_SALES.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.'
+      data_type: text
+    - name: effective_status
+      config:
+        meta: {pii: false}
+      description: 'Delivery status after parent and review states.'
+      data_type: text
+    - name: buying_type
+      config:
+        meta: {pii: false}
+      description: 'Buying type, such as AUCTION.'
+      data_type: text
+    - name: bid_strategy
+      config:
+        meta: {pii: false}
+      description: 'Bid strategy for campaign budgets.'
+      data_type: text
+    - name: daily_budget
+      config:
+        meta: {pii: false}
+      description: 'Daily budget in the currency''s minor units, such as cents.'
+      data_type: bigint
+    - name: lifetime_budget
+      config:
+        meta: {pii: false}
+      description: 'Lifetime budget in the currency''s minor units.'
+      data_type: bigint
+    - name: budget_remaining
+      config:
+        meta: {pii: false}
+      description: 'Budget left in the currency''s minor units.'
+      data_type: bigint
+    - name: spend_cap
+      config:
+        meta: {pii: false}
+      description: 'Spend limit in the currency''s minor units.'
+      data_type: bigint
+    - name: special_ad_categories
+      config:
+        meta: {pii: false}
+      description: 'Special ad categories the campaign declares.'
+      data_type: json
+    - name: start_time
+      config:
+        meta: {pii: false}
+      description: 'When the campaign starts delivering.'
+      data_type: timestamp with time zone
+    - name: stop_time
+      config:
+        meta: {pii: false}
+      description: 'When the campaign stops delivering.'
+      data_type: timestamp with time zone
+    - name: created_time
+      config:
+        meta: {pii: false}
+      description: 'When the campaign was created.'
+      data_type: timestamp with time zone
+    - name: updated_time
+      config:
+        meta: {pii: false}
+      description: 'When the campaign last changed.'
+      data_type: timestamp with time zone
+  - name: ad_sets
+    description: 'Every ad set, merged on id.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Ad set identity; merge key.'
+      data_type: text
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that holds the ad set.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Ad set name at extraction.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.'
+      data_type: text
+    - name: effective_status
+      config:
+        meta: {pii: false}
+      description: 'Delivery status after parent and review states.'
+      data_type: text
+    - name: optimization_goal
+      config:
+        meta: {pii: false}
+      description: 'What delivery optimizes for, such as OFFSITE_CONVERSIONS.'
+      data_type: text
+    - name: billing_event
+      config:
+        meta: {pii: false}
+      description: 'What the advertiser pays for, such as IMPRESSIONS.'
+      data_type: text
+    - name: bid_strategy
+      config:
+        meta: {pii: false}
+      description: 'Bid strategy for the ad set.'
+      data_type: text
+    - name: bid_amount
+      config:
+        meta: {pii: false}
+      description: 'Bid cap in the currency''s minor units.'
+      data_type: bigint
+    - name: daily_budget
+      config:
+        meta: {pii: false}
+      description: 'Daily budget in the currency''s minor units, such as cents.'
+      data_type: bigint
+    - name: lifetime_budget
+      config:
+        meta: {pii: false}
+      description: 'Lifetime budget in the currency''s minor units.'
+      data_type: bigint
+    - name: budget_remaining
+      config:
+        meta: {pii: false}
+      description: 'Budget left in the currency''s minor units.'
+      data_type: bigint
+    - name: destination_type
+      config:
+        meta: {pii: false}
+      description: 'Where the ad sends people, such as WEBSITE.'
+      data_type: text
+    - name: promoted_object
+      config:
+        meta: {pii: false}
+      description: 'The pixel, event or object the ad set promotes.'
+      data_type: json
+    - name: attribution_spec
+      config:
+        meta: {pii: false}
+      description: 'Attribution windows the ad set optimizes for.'
+      data_type: json
+    - name: targeting
+      config:
+        meta: {pii: false}
+      description: 'Audience targeting specification.'
+      data_type: json
+    - name: start_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad set starts delivering.'
+      data_type: timestamp with time zone
+    - name: end_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad set stops delivering.'
+      data_type: timestamp with time zone
+    - name: created_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad set was created.'
+      data_type: timestamp with time zone
+    - name: updated_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad set last changed.'
+      data_type: timestamp with time zone
+  - name: ads
+    description: 'Every ad, merged on id.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Ad identity; merge key.'
+      data_type: text
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that holds the ad.'
+      data_type: text
+    - name: adset_id
+      config:
+        meta: {pii: false}
+      description: 'Ad set that holds the ad.'
+      data_type: text
+    - name: creative_id
+      config:
+        meta: {pii: false}
+      description: 'Ad creative the ad shows.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Ad name at extraction.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.'
+      data_type: text
+    - name: effective_status
+      config:
+        meta: {pii: false}
+      description: 'Delivery status after parent and review states.'
+      data_type: text
+    - name: tracking_specs
+      config:
+        meta: {pii: false}
+      description: 'Pixels and events that track the ad''s conversions.'
+      data_type: json
+    - name: created_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad was created.'
+      data_type: timestamp with time zone
+    - name: updated_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad last changed.'
+      data_type: timestamp with time zone
+  - name: ad_creatives
+    description: 'Every ad creative, merged on id.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Ad creative identity; merge key.'
+      data_type: text
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Ad creative name at extraction.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Creative status, such as ACTIVE or DELETED.'
+      data_type: text
+    - name: object_type
+      config:
+        meta: {pii: false}
+      description: 'Kind of creative, such as SHARE or VIDEO.'
+      data_type: text
+    - name: title
+      config:
+        meta: {pii: false}
+      description: 'Headline text.'
+      data_type: text
+    - name: body
+      config:
+        meta: {pii: false}
+      description: 'Primary text.'
+      data_type: text
+    - name: call_to_action_type
+      config:
+        meta: {pii: false}
+      description: 'Call-to-action button, such as SHOP_NOW.'
+      data_type: text
+    - name: link_url
+      config:
+        meta: {pii: false}
+      description: 'Destination link.'
+      data_type: text
+    - name: url_tags
+      config:
+        meta: {pii: false}
+      description: 'Query string Meta appends to the destination link.'
+      data_type: text
+    - name: effective_object_story_id
+      config:
+        meta: {pii: false}
+      description: 'Page post that the creative publishes.'
+      data_type: text
+    - name: object_story_spec
+      config:
+        meta: {pii: false}
+      description: 'Page post specification: link, media and text.'
+      data_type: json
+    - name: asset_feed_spec
+      config:
+        meta: {pii: false}
+      description: 'Dynamic creative assets: texts, images and links.'
+      data_type: json
+  - name: ad_insights
+    description: 'Daily ad-level delivery and spend, merged on ad_id and date_start.'
+    columns:
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Ad the row measures; merge key with date_start.'
+      data_type: text
+    - name: date_start
+      config:
+        meta: {pii: false}
+      description: 'Day measured, in the ad account''s time zone; merge key.'
+      data_type: date
+    - name: date_stop
+      config:
+        meta: {pii: false}
+      description: 'Last day measured; equals date_start for daily rows.'
+      data_type: date
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that holds the ad.'
+      data_type: text
+    - name: adset_id
+      config:
+        meta: {pii: false}
+      description: 'Ad set that holds the ad.'
+      data_type: text
+    - name: account_currency
+      config:
+        meta: {pii: false}
+      description: 'ISO currency code of the money values.'
+      data_type: text
+    - name: spend
+      config:
+        meta: {pii: false}
+      description: 'Amount spent, in the account currency.'
+      data_type: decimal(38, 9)
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times the ad was on screen.'
+      data_type: bigint
+    - name: reach
+      config:
+        meta: {pii: false}
+      description: 'People who saw the ad at least once that day.'
+      data_type: bigint
+    - name: frequency
+      config:
+        meta: {pii: false}
+      description: 'Average impressions per person reached.'
+      data_type: decimal(38, 9)
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'All clicks on the ad.'
+      data_type: bigint
+    - name: unique_clicks
+      config:
+        meta: {pii: false}
+      description: 'People who clicked the ad.'
+      data_type: bigint
+    - name: inline_link_clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks on links that lead to destinations.'
+      data_type: bigint
+    - name: ctr
+      config:
+        meta: {pii: false}
+      description: 'Clicks divided by impressions, as a percentage.'
+      data_type: decimal(38, 9)
+    - name: cpc
+      config:
+        meta: {pii: false}
+      description: 'Spend per click, in the account currency.'
+      data_type: decimal(38, 9)
+    - name: cpm
+      config:
+        meta: {pii: false}
+      description: 'Spend per 1,000 impressions, in the account currency.'
+      data_type: decimal(38, 9)
+    - name: cpp
+      config:
+        meta: {pii: false}
+      description: 'Spend per 1,000 people reached, in the account currency.'
+      data_type: decimal(38, 9)
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the row, which its action rows point to.'
+      data_type: text
+  - name: ad_insights__actions
+    description: 'Conversions and other actions credited to the ad that day.'
+    columns:
+    - name: action_type
+      config:
+        meta: {pii: false}
+      description: 'Action type, such as purchase or link_click.'
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Meta''s headline figure for the action type.'
+      data_type: decimal(38, 9)
+    - name: click_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a click.'
+      data_type: decimal(38, 9)
+    - name: click_7d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 7 days of a click.'
+      data_type: decimal(38, 9)
+    - name: view_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a view.'
+      data_type: decimal(38, 9)
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights row the action belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the action in Meta''s list for that row.'
+      data_type: bigint
+    - name: _dlt_root_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights row at the root of the nesting.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of this action row.'
+      data_type: text
+  - name: ad_insights__action_values
+    description: 'Value of the actions credited to the ad, in account currency.'
+    columns:
+    - name: action_type
+      config:
+        meta: {pii: false}
+      description: 'Action type, such as purchase or link_click.'
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Meta''s headline figure for the action type.'
+      data_type: decimal(38, 9)
+    - name: click_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a click.'
+      data_type: decimal(38, 9)
+    - name: click_7d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 7 days of a click.'
+      data_type: decimal(38, 9)
+    - name: view_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a view.'
+      data_type: decimal(38, 9)
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights row the action belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the action in Meta''s list for that row.'
+      data_type: bigint
+    - name: _dlt_root_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights row at the root of the nesting.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of this action row.'
+      data_type: text
+  - name: ad_insights__cost_per_action_type
+    description: 'Spend per action, in the account currency.'
+    columns:
+    - name: action_type
+      config:
+        meta: {pii: false}
+      description: 'Action type, such as purchase or link_click.'
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Meta''s headline figure for the action type.'
+      data_type: decimal(38, 9)
+    - name: click_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a click.'
+      data_type: decimal(38, 9)
+    - name: click_7d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 7 days of a click.'
+      data_type: decimal(38, 9)
+    - name: view_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a view.'
+      data_type: decimal(38, 9)
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights row the action belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the action in Meta''s list for that row.'
+      data_type: bigint
+    - name: _dlt_root_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights row at the root of the nesting.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of this action row.'
+      data_type: text

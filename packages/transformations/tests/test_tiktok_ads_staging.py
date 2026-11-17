@@ -8,8 +8,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from tests.client_files import write_client
-from tests.model_build import build_models
+from tests.model_build import build_sources, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -56,22 +55,13 @@ from (
 """
 
 
-def build(root: Path, raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Build through the model gates: the manifest checks, every test, and
-    declared column types against the built ones."""
-    for name, value in write_client(root, "tiktok_ads").items():
-        monkeypatch.setenv(name, value)
-    _ = build_models(raw, namespace="tiktok")
+def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _ = build_sources(monkeypatch, raw, "tiktok_ads", namespace="tiktok")
 
 
 def write_raw(raw: Path, extra: str = "") -> None:
     with duckdb.connect(str(raw)) as db:
         _ = db.execute(RAW + extra)
-
-
-def rows(raw: Path, sql: str) -> list[tuple[object, ...]]:
-    with duckdb.connect(str(raw), read_only=True) as db:
-        return db.execute(sql).fetchall()
 
 
 def test_text_becomes_typed_and_keyed(
@@ -80,7 +70,7 @@ def test_text_becomes_typed_and_keyed(
     raw = tmp_path / "tiktok.duckdb"
     write_raw(raw)
 
-    build(tmp_path, raw, monkeypatch)
+    build(raw, monkeypatch)
 
     # Budgets are exact amounts; TikTok's UTC time text is an instant.
     assert rows(
@@ -132,7 +122,7 @@ def test_an_ad_reported_twice_for_a_day_fails_the_build(
     )
 
     with pytest.raises(RuntimeError, match="tiktok_ads_ad_daily_report_unique_key"):
-        build(tmp_path, raw, monkeypatch)
+        build(raw, monkeypatch)
 
 
 def test_a_value_that_is_not_a_number_is_refused_not_emptied(
@@ -141,7 +131,7 @@ def test_a_value_that_is_not_a_number_is_refused_not_emptied(
     """Staging is views, so the cast runs when the column is read."""
     raw = tmp_path / "tiktok.duckdb"
     write_raw(raw, "update raw_tiktok_ads.ad_daily_report set spend = 'n/a';")
-    build(tmp_path, raw, monkeypatch)
+    build(raw, monkeypatch)
 
     with pytest.raises(duckdb.ConversionException, match="n/a"):
         _ = rows(

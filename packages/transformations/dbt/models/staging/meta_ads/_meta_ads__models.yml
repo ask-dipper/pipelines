@@ -1,0 +1,749 @@
+models:
+- name: stg_meta_ads__ad_accounts
+  description: 'The Meta ad account: its currency and the time zone of every insights date.'
+  config:
+    meta:
+      grain: One row per Meta ad account
+      key:
+      - ad_account_id
+  columns:
+  - name: ad_account_id
+    data_type: varchar
+    description: 'Ad account identity with the act_ prefix.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix, as other tables carry it.'
+    config:
+      meta: {pii: false}
+  - name: ad_account_name
+    data_type: varchar
+    description: 'Ad account name when last read.'
+    config:
+      meta: {pii: false}
+  - name: currency_code
+    data_type: varchar
+    description: 'ISO currency code of every money value in this account.'
+    config:
+      meta: {pii: false}
+  - name: time_zone
+    data_type: varchar
+    description: 'Time zone that insights dates are reported in.'
+    config:
+      meta: {pii: false}
+  - name: time_zone_offset_hours_utc
+    data_type: decimal(38, 9)
+    description: 'Offset of that time zone from UTC when last read, in hours.'
+    config:
+      meta: {pii: false}
+  - name: account_status_code
+    data_type: bigint
+    description: 'Meta''s account status code; 1 is active.'
+    config:
+      meta: {pii: false}
+  - name: disable_reason_code
+    data_type: bigint
+    description: 'Meta''s reason code when the account is disabled.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the ad account was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_meta_ads__campaigns
+  description: 'Meta campaigns, including archived and deleted ones, as last read.'
+  config:
+    meta:
+      grain: One row per Meta campaign
+      key:
+      - campaign_id
+  columns:
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_name
+    data_type: varchar
+    description: 'Campaign name when last read.'
+    config:
+      meta: {pii: false}
+  - name: objective
+    data_type: varchar
+    description: 'Campaign objective, such as OUTCOME_SALES.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.'
+    config:
+      meta: {pii: false}
+  - name: effective_status
+    data_type: varchar
+    description: 'Delivery status after parent and review states.'
+    config:
+      meta: {pii: false}
+  - name: buying_type
+    data_type: varchar
+    description: 'Buying type, such as AUCTION.'
+    config:
+      meta: {pii: false}
+  - name: bid_strategy
+    data_type: varchar
+    description: 'Bid strategy for campaign budgets.'
+    config:
+      meta: {pii: false}
+  - name: daily_budget_minor_units
+    data_type: bigint
+    description: 'Daily budget in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: lifetime_budget_minor_units
+    data_type: bigint
+    description: 'Lifetime budget in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: budget_remaining_minor_units
+    data_type: bigint
+    description: 'Budget left in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: spend_cap_minor_units
+    data_type: bigint
+    description: 'Spend limit in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: special_ad_categories
+    data_type: json
+    description: 'Special ad categories the campaign declares, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: start_at
+    data_type: timestamp
+    description: 'UTC instant the campaign starts delivering.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: end_at
+    data_type: timestamp
+    description: 'UTC instant the campaign stops delivering.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the campaign was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the campaign last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_meta_ads__ad_sets
+  description: 'Meta ad sets, including archived and deleted ones, as last read.'
+  config:
+    meta:
+      grain: One row per Meta ad set
+      key:
+      - ad_set_id
+  columns:
+  - name: ad_set_id
+    data_type: varchar
+    description: 'Ad set identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that holds the ad set; matches campaign_id in stg_meta_ads__campaigns.'
+    config:
+      meta: {pii: false}
+  - name: ad_set_name
+    data_type: varchar
+    description: 'Ad set name when last read.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.'
+    config:
+      meta: {pii: false}
+  - name: effective_status
+    data_type: varchar
+    description: 'Delivery status after parent and review states.'
+    config:
+      meta: {pii: false}
+  - name: optimization_goal
+    data_type: varchar
+    description: 'What delivery optimizes for, such as OFFSITE_CONVERSIONS.'
+    config:
+      meta: {pii: false}
+  - name: billing_event
+    data_type: varchar
+    description: 'What the advertiser pays for, such as IMPRESSIONS.'
+    config:
+      meta: {pii: false}
+  - name: bid_strategy
+    data_type: varchar
+    description: 'Bid strategy for the ad set.'
+    config:
+      meta: {pii: false}
+  - name: bid_minor_units
+    data_type: bigint
+    description: 'Bid cap in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: daily_budget_minor_units
+    data_type: bigint
+    description: 'Daily budget in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: lifetime_budget_minor_units
+    data_type: bigint
+    description: 'Lifetime budget in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: budget_remaining_minor_units
+    data_type: bigint
+    description: 'Budget left in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: destination_type
+    data_type: varchar
+    description: 'Where the ad sends people, such as WEBSITE.'
+    config:
+      meta: {pii: false}
+  - name: promoted_object
+    data_type: json
+    description: 'The pixel, event or object the ad set promotes, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: attribution_spec
+    data_type: json
+    description: 'Attribution windows the ad set optimizes for, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: targeting
+    data_type: json
+    description: 'Audience targeting specification, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: start_at
+    data_type: timestamp
+    description: 'UTC instant the ad set starts delivering.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: end_at
+    data_type: timestamp
+    description: 'UTC instant the ad set stops delivering.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the ad set was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the ad set last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_meta_ads__ads
+  description: 'Meta ads, including archived and deleted ones, as last read.'
+  config:
+    meta:
+      grain: One row per Meta ad
+      key:
+      - ad_id
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: ad_set_id
+    data_type: varchar
+    description: 'Ad set that holds the ad; matches ad_set_id in stg_meta_ads__ad_sets.'
+    config:
+      meta: {pii: false}
+  - name: ad_creative_id
+    data_type: varchar
+    description: 'Ad creative the ad shows; matches ad_creative_id in stg_meta_ads__ad_creatives.'
+    config:
+      meta: {pii: false}
+  - name: ad_name
+    data_type: varchar
+    description: 'Ad name when last read.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.'
+    config:
+      meta: {pii: false}
+  - name: effective_status
+    data_type: varchar
+    description: 'Delivery status after parent and review states.'
+    config:
+      meta: {pii: false}
+  - name: tracking_specs
+    data_type: json
+    description: 'Pixels and events that track the ad''s conversions, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the ad was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the ad last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_meta_ads__ad_creatives
+  description: 'Meta ad creatives, as last read.'
+  config:
+    meta:
+      grain: One row per Meta ad creative
+      key:
+      - ad_creative_id
+  columns:
+  - name: ad_creative_id
+    data_type: varchar
+    description: 'Ad creative identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: ad_creative_name
+    data_type: varchar
+    description: 'Ad creative name when last read.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Creative status, such as ACTIVE or DELETED.'
+    config:
+      meta: {pii: false}
+  - name: object_type
+    data_type: varchar
+    description: 'Kind of creative, such as SHARE or VIDEO.'
+    config:
+      meta: {pii: false}
+  - name: title
+    data_type: varchar
+    description: 'Headline text.'
+    config:
+      meta: {pii: false}
+  - name: body
+    data_type: varchar
+    description: 'Primary text.'
+    config:
+      meta: {pii: false}
+  - name: call_to_action_type
+    data_type: varchar
+    description: 'Call-to-action button, such as SHOP_NOW.'
+    config:
+      meta: {pii: false}
+  - name: link_url
+    data_type: varchar
+    description: 'Destination link.'
+    config:
+      meta: {pii: false}
+  - name: url_tags
+    data_type: varchar
+    description: 'Query string Meta appends to the destination link.'
+    config:
+      meta: {pii: false}
+  - name: effective_object_story_id
+    data_type: varchar
+    description: 'Page post that the creative publishes.'
+    config:
+      meta: {pii: false}
+  - name: object_story_spec
+    data_type: json
+    description: 'Page post specification: link, media and text, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: asset_feed_spec
+    data_type: json
+    description: 'Dynamic creative assets: texts, images and links, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads__ad_insights
+  description: 'Daily ad-level delivery and spend. Recent days change as Meta revises conversions.'
+  config:
+    meta:
+      grain: One row per Meta ad and ad account day
+      key:
+      - ad_id
+      - report_date
+  data_tests:
+  - unique_combination:
+      name: meta_ads_ad_insights_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the row measures; matches ad_id in stg_meta_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: ad_set_id
+    data_type: varchar
+    description: 'Ad set that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: account_currency
+    data_type: varchar
+    description: 'ISO currency code of the money values.'
+    config:
+      meta: {pii: false}
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was on screen.'
+    config:
+      meta: {pii: false}
+  - name: reach
+    data_type: bigint
+    description: 'People who saw the ad at least once that day; not additive across days.'
+    config:
+      meta: {pii: false}
+  - name: frequency
+    data_type: decimal(38, 9)
+    description: 'Average impressions per person reached, as Meta reports it.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'All clicks on the ad.'
+    config:
+      meta: {pii: false}
+  - name: unique_clicks
+    data_type: bigint
+    description: 'People who clicked the ad.'
+    config:
+      meta: {pii: false}
+  - name: inline_link_clicks
+    data_type: bigint
+    description: 'Clicks on links that lead to destinations.'
+    config:
+      meta: {pii: false}
+  - name: ctr
+    data_type: decimal(38, 9)
+    description: 'Clicks divided by impressions, as a percentage, as Meta reports it.'
+    config:
+      meta: {pii: false}
+  - name: cpc_amount
+    data_type: decimal(38, 9)
+    description: 'Spend per click, as Meta reports it, in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: cpm_amount
+    data_type: decimal(38, 9)
+    description: 'Spend per 1,000 impressions, as Meta reports it, in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: cpp_amount
+    data_type: decimal(38, 9)
+    description: 'Spend per 1,000 people reached, as Meta reports it, in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads__ad_insight_actions
+  description: 'Conversions and other actions credited to an ad on a day, one row per action type, with each attribution window as a column.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day and action type
+      key:
+      - ad_id
+      - report_date
+      - action_type
+  data_tests:
+  - unique_combination:
+      name: meta_ads_ad_insight_actions_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - action_type
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the figures belong to; with report_date matches stg_meta_ads__ad_insights.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: action_type
+    data_type: varchar
+    description: 'Action type, such as purchase or link_click.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: action_value
+    data_type: decimal(38, 9)
+    description: 'Meta''s headline count for the action type, under the ad set''s attribution setting.'
+    config:
+      meta: {pii: false}
+  - name: click_1d_value
+    data_type: decimal(38, 9)
+    description: 'The count for actions within 1 day of a click.'
+    config:
+      meta: {pii: false}
+  - name: click_7d_value
+    data_type: decimal(38, 9)
+    description: 'The count for actions within 7 days of a click.'
+    config:
+      meta: {pii: false}
+  - name: view_1d_value
+    data_type: decimal(38, 9)
+    description: 'The count for actions within 1 day of a view.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads__ad_insight_action_values
+  description: 'Value of the actions credited to an ad on a day, in the account currency, one row per action type, with each attribution window as a column.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day and action type
+      key:
+      - ad_id
+      - report_date
+      - action_type
+  data_tests:
+  - unique_combination:
+      name: meta_ads_ad_insight_action_values_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - action_type
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the figures belong to; with report_date matches stg_meta_ads__ad_insights.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: action_type
+    data_type: varchar
+    description: 'Action type, such as purchase or link_click.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: action_value
+    data_type: decimal(38, 9)
+    description: 'Meta''s headline value for the action type, under the ad set''s attribution setting.'
+    config:
+      meta: {pii: false}
+  - name: click_1d_value
+    data_type: decimal(38, 9)
+    description: 'The value for actions within 1 day of a click.'
+    config:
+      meta: {pii: false}
+  - name: click_7d_value
+    data_type: decimal(38, 9)
+    description: 'The value for actions within 7 days of a click.'
+    config:
+      meta: {pii: false}
+  - name: view_1d_value
+    data_type: decimal(38, 9)
+    description: 'The value for actions within 1 day of a view.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads__ad_insight_costs_per_action
+  description: 'Spend per action for an ad on a day, in the account currency, as Meta reports it, one row per action type.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day and action type
+      key:
+      - ad_id
+      - report_date
+      - action_type
+  data_tests:
+  - unique_combination:
+      name: meta_ads_ad_insight_costs_per_action_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - action_type
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the figures belong to; with report_date matches stg_meta_ads__ad_insights.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: action_type
+    data_type: varchar
+    description: 'Action type, such as purchase or link_click.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: action_value
+    data_type: decimal(38, 9)
+    description: 'Meta''s headline cost per action for the action type, under the ad set''s attribution setting.'
+    config:
+      meta: {pii: false}
+  - name: click_1d_value
+    data_type: decimal(38, 9)
+    description: 'The cost per action for actions within 1 day of a click.'
+    config:
+      meta: {pii: false}
+  - name: click_7d_value
+    data_type: decimal(38, 9)
+    description: 'The cost per action for actions within 7 days of a click.'
+    config:
+      meta: {pii: false}
+  - name: view_1d_value
+    data_type: decimal(38, 9)
+    description: 'The cost per action for actions within 1 day of a view.'
+    config:
+      meta: {pii: false}

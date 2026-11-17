@@ -68,7 +68,7 @@
   "lines": {
     "packages/client-config/src/analytics_client_config/__init__.py": 154,
     "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 140,
-    "packages/ingestion/src/analytics_ingestion/meta_ads/source.py": 55,
+    "packages/ingestion/src/analytics_ingestion/meta_ads/source.py": 47,
     "packages/ingestion/src/analytics_ingestion/shopify/customer_source.py": 5,
     "packages/ingestion/src/analytics_ingestion/shopify/discount_source.py": 27,
     "packages/ingestion/src/analytics_ingestion/shopify/load_cycle.py": 256,

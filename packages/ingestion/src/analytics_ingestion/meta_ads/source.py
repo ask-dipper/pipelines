@@ -41,9 +41,15 @@ from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings, target, text
-from analytics_ingestion.kit.schema import columns
+from analytics_ingestion.kit.schema import columns, with_table
 from analytics_ingestion.kit.window import COVERED, local_day, reread_window
 from analytics_ingestion.kit.writes import open_writes, row_counts
+from analytics_ingestion.meta_ads.actions import (
+    ACTION,
+    ACTION_LISTS,
+    WINDOWS,
+    ensure_action_tables,
+)
 
 SOURCE = "meta_ads"
 DATASET = "raw_meta_ads"
@@ -53,8 +59,6 @@ REREAD_DAYS = 28
 MAX_DAYS = 90
 # Meta keeps about 37 months of insights and rejects older start dates.
 RETENTION = timedelta(days=1080)
-# Meta stopped returning the 7d_view and 28d_view windows on 2026-01-12.
-WINDOWS = {"1d_click": "click_1d", "7d_click": "click_7d", "1d_view": "view_1d"}
 # Meta's throttling error codes; the request may succeed later.
 THROTTLED = {4, 17, 32, 613, *range(80000, 80015)}
 
@@ -197,18 +201,6 @@ INSIGHT: Fields = {
     "cpc": ("decimal", "Spend per click, in the account currency."),
     "cpm": ("decimal", "Spend per 1,000 impressions, in the account currency."),
     "cpp": ("decimal", "Spend per 1,000 people reached, in the account currency."),
-}
-ACTION_LISTS = {
-    "actions": "Conversions and other actions credited to the ad that day.",
-    "action_values": "Value of the actions credited to the ad, in account currency.",
-    "cost_per_action_type": "Spend per action, in the account currency.",
-}
-ACTION: Fields = {
-    "action_type": ("text", "Action type, such as purchase or link_click."),
-    "value": ("decimal", "Meta's headline figure for the action type."),
-    "click_1d": ("decimal", "Figure for actions within 1 day of a click."),
-    "click_7d": ("decimal", "Figure for actions within 7 days of a click."),
-    "view_1d": ("decimal", "Figure for actions within 1 day of a view."),
 }
 OBJECTS = {
     # Each table maps to (edge, fields, statuses, description).
@@ -393,7 +385,7 @@ def meta_ads(
 
         resources.append(
             dlt.resource(
-                objects(),
+                with_table(objects),
                 name=table,
                 primary_key="id",
                 write_disposition="merge",
@@ -436,7 +428,7 @@ def meta_ads(
 
     resources.append(
         dlt.resource(
-            insights(),
+            with_table(insights),
             name="ad_insights",
             primary_key=["ad_id", "date_start"],
             write_disposition="merge",
@@ -444,11 +436,9 @@ def meta_ads(
             nested_hints={
                 name: make_hints(
                     columns=columns(ACTION, ("action_type",)),
-                    additional_table_hints={
-                        "description": DESCRIPTIONS[f"ad_insights__{name}"]
-                    },
+                    additional_table_hints={"description": about},
                 )
-                for name in ACTION_LISTS
+                for name, about in ACTION_LISTS.items()
             },
         )
     )
@@ -496,6 +486,7 @@ def load_meta_ads(
     first = None if schedule_start is None else local_day(schedule_start, zone)
     source = meta_ads(client, account, first, today)
     info = writes.run(source)
+    ensure_action_tables(pipeline)
     since = stored_day(source.state, "window_start")
     until = stored_day(source.state, COVERED)
     coverage.publish_days(pipeline, SOURCE, until, zone, started=started)
