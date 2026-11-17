@@ -42,7 +42,6 @@ COVERED = {
 }
 # dbt source name -> why ingestion has no static column declaration for it.
 NOT_COVERED = {
-    "klaviyo": "klaviyo",
     "goodday": "BigQuery tables are copied with the columns read at run time",
 }
 # dbt tables that read dlt's own tables, which ingestion does not declare.
@@ -65,9 +64,15 @@ def compare(
             raise ValueError(f"{key}: expected a toolkit source id")
         source, table = key.removeprefix(PREFIX).split(".", 1)
         declared.setdefault(source, {})[table] = set(names)
-    problems: list[str] = []
+    # A source in both maps is still compared: an excuse must not hide a snapshot.
+    problems = [
+        f"{source}: mapped to a snapshot and listed as not covered; "
+        "remove one in scripts/raw_columns.py"
+        for source in sorted(covered.keys() & not_covered.keys())
+    ]
+    excused = not_covered.keys() - covered.keys()
     for source, tables in sorted(declared.items()):
-        if source in not_covered:
+        if source in excused:
             continue
         if source not in covered:
             problems.append(

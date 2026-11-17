@@ -53,6 +53,21 @@ class CompareTests(unittest.TestCase):
             ["shop: ingestion snapshot shop_raw.json is missing"],
         )
 
+    def test_a_source_both_mapped_and_excused_is_reported(self) -> None:
+        # An excuse would otherwise silently skip a source that has a snapshot.
+        inventory = {"source.analytics_toolkit.shop.orders": ["id", "note"]}
+        snapshots = {"shop": {"orders": ["id"]}}
+        self.assertEqual(
+            compare(inventory, snapshots, {"shop": "shop"}, {"shop": "why"}),
+            [
+                (
+                    "shop: mapped to a snapshot and listed as not covered; "
+                    "remove one in scripts/raw_columns.py"
+                ),
+                "shop.orders.note: declared by dbt, not written by ingestion",
+            ],
+        )
+
 
 class RepositoryTests(unittest.TestCase):
     """The committed artifacts agree, and a one-sided column fails."""
