@@ -85,6 +85,9 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Shopify sessions and landing pages replace complete shop-local days, with
   independent schedules, daily history loads and bounded gap recovery.
   Schedules start stopped; each has a staging model.
+- Shopify products, variants, variant options and inventory items are
+  staged at their current version, with a flag for records Shopify no longer
+  has.
 - dbt holds only raw sources and staging models. Cube was removed under
   ADR 0039; there is no metrics or dashboard layer.
 - Every source except Impact Radius publishes how far its raw data is

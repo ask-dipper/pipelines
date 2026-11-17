@@ -1,0 +1,537 @@
+models:
+- name: stg_shopify_products__products
+  description: 'Shopify products at their current version, one row per product, including products Shopify no longer has. Values are as Shopify reports them; earlier versions stay in raw.'
+  config:
+    meta:
+      grain: One row per shop and product, at its latest version
+      key:
+      - shop_id
+      - product_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_products_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - product_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_id
+    data_type: varchar
+    description: 'Shopify global ID of the product.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: updated_at
+    data_type: timestamp
+    description: 'Shopify updated_at of the product when this content was first read.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: legacy_id
+    data_type: varchar
+    description: 'Numeric product ID shown in Shopify admin URLs.'
+    config:
+      meta: {pii: false}
+  - name: title
+    data_type: varchar
+    description: 'Product title.'
+    config:
+      meta: {pii: false}
+  - name: handle
+    data_type: varchar
+    description: 'URL handle of the product.'
+    config:
+      meta: {pii: false}
+  - name: description_html
+    data_type: varchar
+    description: 'Product description as HTML.'
+    config:
+      meta: {pii: false}
+  - name: vendor
+    data_type: varchar
+    description: 'Vendor name; empty when none is set.'
+    config:
+      meta: {pii: false}
+  - name: product_type
+    data_type: varchar
+    description: 'Merchant-defined product type; empty when none is set.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'ACTIVE, ARCHIVED, DRAFT or UNLISTED.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant Shopify created the product.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: published_at
+    data_type: timestamp
+    description: 'UTC instant the product was published to the online store.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: template_suffix
+    data_type: varchar
+    description: 'Theme template suffix of the product page.'
+    config:
+      meta: {pii: false}
+  - name: gift_card_template_suffix
+    data_type: varchar
+    description: 'Theme template suffix for a gift card.'
+    config:
+      meta: {pii: false}
+  - name: is_gift_card
+    data_type: boolean
+    description: 'Whether the product is a gift card.'
+    config:
+      meta: {pii: false}
+  - name: has_only_default_variant
+    data_type: boolean
+    description: 'Whether the product has no real options.'
+    config:
+      meta: {pii: false}
+  - name: has_out_of_stock_variants
+    data_type: boolean
+    description: 'Whether any variant is out of stock.'
+    config:
+      meta: {pii: false}
+  - name: has_variants_requiring_components
+    data_type: boolean
+    description: 'Whether any variant is a bundle that needs components.'
+    config:
+      meta: {pii: false}
+  - name: requires_selling_plan
+    data_type: boolean
+    description: 'Whether the product sells only by subscription.'
+    config:
+      meta: {pii: false}
+  - name: tracks_inventory
+    data_type: boolean
+    description: 'Whether Shopify tracks stock for the product.'
+    config:
+      meta: {pii: false}
+  - name: variant_count
+    data_type: bigint
+    description: 'Shopify''s count of the product''s variants.'
+    config:
+      meta: {pii: false}
+  - name: media_count
+    data_type: bigint
+    description: 'Shopify''s count of the product''s media.'
+    config:
+      meta: {pii: false}
+  - name: online_store_url
+    data_type: varchar
+    description: 'Online store URL; null when not published there.'
+    config:
+      meta: {pii: false}
+  - name: online_store_preview_url
+    data_type: varchar
+    description: 'Online store preview URL.'
+    config:
+      meta: {pii: false}
+  - name: seo_title
+    data_type: varchar
+    description: 'Search engine title.'
+    config:
+      meta: {pii: false}
+  - name: seo_description
+    data_type: varchar
+    description: 'Search engine description.'
+    config:
+      meta: {pii: false}
+  - name: category_id
+    data_type: varchar
+    description: 'Shopify global ID of the standard product category.'
+    config:
+      meta: {pii: false}
+  - name: category_name
+    data_type: varchar
+    description: 'Name of the standard product category.'
+    config:
+      meta: {pii: false}
+  - name: category_full_name
+    data_type: varchar
+    description: 'Full path of the standard product category.'
+    config:
+      meta: {pii: false}
+  - name: min_variant_price_amount
+    data_type: decimal(38, 9)
+    description: 'Lowest variant price in the shop currency.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: price_currency_code
+  - name: max_variant_price_amount
+    data_type: decimal(38, 9)
+    description: 'Highest variant price in the shop currency.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: price_currency_code
+  - name: price_currency_code
+    data_type: varchar
+    description: 'Currency of the variant price range.'
+    config:
+      meta: {pii: false}
+  - name: min_variant_compare_at_price_amount
+    data_type: decimal(38, 9)
+    description: 'Lowest variant compare-at price; null when no variant has one.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: compare_at_price_currency_code
+  - name: max_variant_compare_at_price_amount
+    data_type: decimal(38, 9)
+    description: 'Highest variant compare-at price; null when no variant has one.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: compare_at_price_currency_code
+  - name: compare_at_price_currency_code
+    data_type: varchar
+    description: 'Currency of the compare-at price range.'
+    config:
+      meta: {pii: false}
+  - name: combined_listing_role
+    data_type: varchar
+    description: 'PARENT or CHILD of a combined listing, or null.'
+    config:
+      meta: {pii: false}
+  - name: featured_media_id
+    data_type: varchar
+    description: 'Shopify global ID of the featured media.'
+    config:
+      meta: {pii: false}
+  - name: source_batch_id
+    data_type: varchar
+    description: 'Dagster run ID of the run that loaded the row.'
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: 'UTC instant ingestion read the product.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_extraction_kind
+    data_type: varchar
+    description: 'How the run selected the product: refresh, reextract or sweep.'
+    config:
+      meta: {pii: false}
+  - name: content_hash
+    data_type: varchar
+    description: 'SHA-256 of the product''s parsed fields and children, without updated_at fields.'
+    config:
+      meta: {pii: false}
+  - name: source_query_version
+    data_type: varchar
+    description: 'Fingerprint of the GraphQL query documents used.'
+    config:
+      meta: {pii: false}
+  - name: source_extraction_revision
+    data_type: bigint
+    description: 'Raw contract revision that parsed the product.'
+    config:
+      meta: {pii: false}
+  - name: source_api_version
+    data_type: varchar
+    description: 'Shopify Admin API version that served the product.'
+    config:
+      meta: {pii: false}
+  - name: source_last_observed_at
+    data_type: timestamp
+    description: 'UTC instant a run last read the record in Shopify.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: is_deleted_at_source
+    data_type: boolean
+    description: 'Whether Shopify no longer has the record: true when it was last read before the latest complete full sweep started, false when that sweep read it, and null until a complete full sweep has run.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_products__variants
+  description: 'Variants of each Shopify product''s current version, one row per variant. Join stg_shopify_products__products to tell whether the product still exists.'
+  config:
+    meta:
+      grain: One row per shop and variant of a product's latest version
+      key:
+      - shop_id
+      - variant_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_variants_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - variant_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_id
+    data_type: varchar
+    description: 'Shopify global ID of the product.'
+    config:
+      meta: {pii: false}
+  - name: product_updated_at
+    data_type: timestamp
+    description: 'updated_at of the product version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: variant_id
+    data_type: varchar
+    description: 'Shopify global ID of the variant.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: legacy_id
+    data_type: varchar
+    description: 'Numeric variant ID shown in Shopify admin URLs.'
+    config:
+      meta: {pii: false}
+  - name: title
+    data_type: varchar
+    description: 'Variant title, built from its option values.'
+    config:
+      meta: {pii: false}
+  - name: display_name
+    data_type: varchar
+    description: 'Product title and variant title together.'
+    config:
+      meta: {pii: false}
+  - name: sku
+    data_type: varchar
+    description: 'Stock keeping unit.'
+    config:
+      meta: {pii: false}
+  - name: barcode
+    data_type: varchar
+    description: 'Barcode, such as a UPC or ISBN.'
+    config:
+      meta: {pii: false}
+  - name: variant_position
+    data_type: bigint
+    description: 'One-based position of the variant in the product.'
+    config:
+      meta: {pii: false}
+  - name: price_amount
+    data_type: decimal(38, 9)
+    description: 'Price in the shop currency.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: price_currency_code
+  - name: compare_at_price_amount
+    data_type: decimal(38, 9)
+    description: 'Compare-at price in the shop currency.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: price_currency_code
+  - name: is_taxable
+    data_type: boolean
+    description: 'Whether tax is charged on the variant.'
+    config:
+      meta: {pii: false}
+  - name: inventory_item_id
+    data_type: varchar
+    description: 'Shopify global ID of the inventory item.'
+    config:
+      meta: {pii: false}
+  - name: inventory_policy
+    data_type: varchar
+    description: 'DENY or CONTINUE selling when out of stock.'
+    config:
+      meta: {pii: false}
+  - name: is_available_for_sale
+    data_type: boolean
+    description: 'Whether the variant can be bought.'
+    config:
+      meta: {pii: false}
+  - name: requires_components
+    data_type: boolean
+    description: 'Whether the variant is a bundle.'
+    config:
+      meta: {pii: false}
+  - name: shows_unit_price
+    data_type: boolean
+    description: 'Whether the store shows a unit price.'
+    config:
+      meta: {pii: false}
+  - name: unit_price_amount
+    data_type: decimal(38, 9)
+    description: 'Price per reference unit.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: unit_price_currency_code
+  - name: unit_price_currency_code
+    data_type: varchar
+    description: 'Currency of unit_price_amount.'
+    config:
+      meta: {pii: false}
+  - name: unit_price_measured_type
+    data_type: varchar
+    description: 'VOLUME, WEIGHT, LENGTH, AREA or COUNT.'
+    config:
+      meta: {pii: false}
+  - name: unit_price_quantity_value
+    data_type: decimal(38, 9)
+    description: 'Quantity of product the variant holds.'
+    config:
+      meta: {pii: false}
+  - name: unit_price_quantity_unit
+    data_type: varchar
+    description: 'Unit of unit_price_quantity_value.'
+    config:
+      meta: {pii: false}
+  - name: unit_price_reference_value
+    data_type: bigint
+    description: 'Quantity the unit price refers to.'
+    config:
+      meta: {pii: false}
+  - name: unit_price_reference_unit
+    data_type: varchar
+    description: 'Unit of unit_price_reference_value.'
+    config:
+      meta: {pii: false}
+  - name: media_id
+    data_type: varchar
+    description: 'Shopify global ID of the variant''s first media.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant Shopify created the variant.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'Shopify updated_at of the variant when this version was read.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: price_currency_code
+    data_type: varchar
+    description: 'Currency of price_amount and compare_at_price_amount: the product''s price currency.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_products__variant_options
+  description: 'The option values each variant of a product''s current version has, such as Size with the value M.'
+  config:
+    meta:
+      grain: One row per shop, variant and option position
+      key:
+      - shop_id
+      - variant_id
+      - option_position
+  data_tests:
+  - unique_combination:
+      name: shopify_products_variant_options_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - variant_id
+        - option_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_id
+    data_type: varchar
+    description: 'Shopify global ID of the product.'
+    config:
+      meta: {pii: false}
+  - name: product_updated_at
+    data_type: timestamp
+    description: 'updated_at of the product version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: variant_id
+    data_type: varchar
+    description: 'Shopify global ID of the variant.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: option_position
+    data_type: bigint
+    description: 'Zero-based position in the source list; not a durable ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: option_name
+    data_type: varchar
+    description: 'Option name, such as Size.'
+    config:
+      meta: {pii: false}
+  - name: option_value
+    data_type: varchar
+    description: 'Value the variant selects, such as Large.'
+    config:
+      meta: {pii: false}
+  - name: option_value_id
+    data_type: varchar
+    description: 'Shopify global ID of the option value.'
+    config:
+      meta: {pii: false}

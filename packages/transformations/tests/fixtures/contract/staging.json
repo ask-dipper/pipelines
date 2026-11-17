@@ -759,6 +759,114 @@
         }
       ]
     },
+    "shopify_inventory": {
+      "stg_shopify_inventory__inventory_items": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "inventory_item_id",
+          "type": "varchar"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "shopify_updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "legacy_id",
+          "type": "varchar"
+        },
+        {
+          "name": "variant_id",
+          "type": "varchar"
+        },
+        {
+          "name": "sku",
+          "type": "varchar"
+        },
+        {
+          "name": "tracked",
+          "type": "boolean"
+        },
+        {
+          "name": "requires_shipping",
+          "type": "boolean"
+        },
+        {
+          "name": "unit_cost_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "unit_cost_currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "country_code_of_origin",
+          "type": "varchar"
+        },
+        {
+          "name": "province_code_of_origin",
+          "type": "varchar"
+        },
+        {
+          "name": "harmonized_system_code",
+          "type": "varchar"
+        },
+        {
+          "name": "weight_value",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "weight_unit",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_batch_id",
+          "type": "varchar"
+        },
+        {
+          "name": "source_observed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_extraction_kind",
+          "type": "varchar"
+        },
+        {
+          "name": "content_hash",
+          "type": "varchar"
+        },
+        {
+          "name": "source_query_version",
+          "type": "varchar"
+        },
+        {
+          "name": "source_extraction_revision",
+          "type": "bigint"
+        },
+        {
+          "name": "source_api_version",
+          "type": "varchar"
+        },
+        {
+          "name": "source_last_observed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_deleted_at_source",
+          "type": "boolean"
+        }
+      ]
+    },
     "shopify_landing_pages": {
       "stg_shopify_landing_pages__landing_pages": [
         {
@@ -2168,6 +2276,346 @@
         {
           "name": "transaction_presentment_amount",
           "type": "decimal(38, 9)"
+        }
+      ]
+    },
+    "shopify_products": {
+      "stg_shopify_products__products": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_id",
+          "type": "varchar"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "legacy_id",
+          "type": "varchar"
+        },
+        {
+          "name": "title",
+          "type": "varchar"
+        },
+        {
+          "name": "handle",
+          "type": "varchar"
+        },
+        {
+          "name": "description_html",
+          "type": "varchar"
+        },
+        {
+          "name": "vendor",
+          "type": "varchar"
+        },
+        {
+          "name": "product_type",
+          "type": "varchar"
+        },
+        {
+          "name": "status",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "published_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "template_suffix",
+          "type": "varchar"
+        },
+        {
+          "name": "gift_card_template_suffix",
+          "type": "varchar"
+        },
+        {
+          "name": "is_gift_card",
+          "type": "boolean"
+        },
+        {
+          "name": "has_only_default_variant",
+          "type": "boolean"
+        },
+        {
+          "name": "has_out_of_stock_variants",
+          "type": "boolean"
+        },
+        {
+          "name": "has_variants_requiring_components",
+          "type": "boolean"
+        },
+        {
+          "name": "requires_selling_plan",
+          "type": "boolean"
+        },
+        {
+          "name": "tracks_inventory",
+          "type": "boolean"
+        },
+        {
+          "name": "variant_count",
+          "type": "bigint"
+        },
+        {
+          "name": "media_count",
+          "type": "bigint"
+        },
+        {
+          "name": "online_store_url",
+          "type": "varchar"
+        },
+        {
+          "name": "online_store_preview_url",
+          "type": "varchar"
+        },
+        {
+          "name": "seo_title",
+          "type": "varchar"
+        },
+        {
+          "name": "seo_description",
+          "type": "varchar"
+        },
+        {
+          "name": "category_id",
+          "type": "varchar"
+        },
+        {
+          "name": "category_name",
+          "type": "varchar"
+        },
+        {
+          "name": "category_full_name",
+          "type": "varchar"
+        },
+        {
+          "name": "min_variant_price_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "max_variant_price_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "price_currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "min_variant_compare_at_price_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "max_variant_compare_at_price_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "compare_at_price_currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "combined_listing_role",
+          "type": "varchar"
+        },
+        {
+          "name": "featured_media_id",
+          "type": "varchar"
+        },
+        {
+          "name": "source_batch_id",
+          "type": "varchar"
+        },
+        {
+          "name": "source_observed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_extraction_kind",
+          "type": "varchar"
+        },
+        {
+          "name": "content_hash",
+          "type": "varchar"
+        },
+        {
+          "name": "source_query_version",
+          "type": "varchar"
+        },
+        {
+          "name": "source_extraction_revision",
+          "type": "bigint"
+        },
+        {
+          "name": "source_api_version",
+          "type": "varchar"
+        },
+        {
+          "name": "source_last_observed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_deleted_at_source",
+          "type": "boolean"
+        }
+      ],
+      "stg_shopify_products__variant_options": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "variant_id",
+          "type": "varchar"
+        },
+        {
+          "name": "option_position",
+          "type": "bigint"
+        },
+        {
+          "name": "option_name",
+          "type": "varchar"
+        },
+        {
+          "name": "option_value",
+          "type": "varchar"
+        },
+        {
+          "name": "option_value_id",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_products__variants": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "variant_id",
+          "type": "varchar"
+        },
+        {
+          "name": "legacy_id",
+          "type": "varchar"
+        },
+        {
+          "name": "title",
+          "type": "varchar"
+        },
+        {
+          "name": "display_name",
+          "type": "varchar"
+        },
+        {
+          "name": "sku",
+          "type": "varchar"
+        },
+        {
+          "name": "barcode",
+          "type": "varchar"
+        },
+        {
+          "name": "variant_position",
+          "type": "bigint"
+        },
+        {
+          "name": "price_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "compare_at_price_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "is_taxable",
+          "type": "boolean"
+        },
+        {
+          "name": "inventory_item_id",
+          "type": "varchar"
+        },
+        {
+          "name": "inventory_policy",
+          "type": "varchar"
+        },
+        {
+          "name": "is_available_for_sale",
+          "type": "boolean"
+        },
+        {
+          "name": "requires_components",
+          "type": "boolean"
+        },
+        {
+          "name": "shows_unit_price",
+          "type": "boolean"
+        },
+        {
+          "name": "unit_price_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "unit_price_currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "unit_price_measured_type",
+          "type": "varchar"
+        },
+        {
+          "name": "unit_price_quantity_value",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "unit_price_quantity_unit",
+          "type": "varchar"
+        },
+        {
+          "name": "unit_price_reference_value",
+          "type": "bigint"
+        },
+        {
+          "name": "unit_price_reference_unit",
+          "type": "varchar"
+        },
+        {
+          "name": "media_id",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "price_currency_code",
+          "type": "varchar"
         }
       ]
     },

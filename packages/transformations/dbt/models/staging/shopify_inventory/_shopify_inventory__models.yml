@@ -1,0 +1,174 @@
+models:
+- name: stg_shopify_inventory__inventory_items
+  description: 'Shopify inventory items at their current version, one row per item, with the variant each belongs to and its unit cost now. Earlier versions stay in raw.'
+  config:
+    meta:
+      grain: One row per shop and inventory item, at its latest version
+      key:
+      - shop_id
+      - inventory_item_id
+  data_tests:
+  - unique_combination:
+      name: shopify_inventory_items_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - inventory_item_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_item_id
+    data_type: varchar
+    description: 'Shopify global ID of the inventory item.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant a run first read this content of the inventory item; the version key.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: shopify_updated_at
+    data_type: timestamp
+    description: 'Shopify updatedAt of the inventory item.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: legacy_id
+    data_type: varchar
+    description: 'Numeric inventory item ID shown in Shopify admin URLs.'
+    config:
+      meta: {pii: false}
+  - name: variant_id
+    data_type: varchar
+    description: 'Shopify global ID of the variant the item stocks.'
+    config:
+      meta: {pii: false}
+  - name: sku
+    data_type: varchar
+    description: 'Stock keeping unit; null when none is set.'
+    config:
+      meta: {pii: false}
+  - name: tracked
+    data_type: boolean
+    description: 'Whether Shopify tracks stock of the item.'
+    config:
+      meta: {pii: false}
+  - name: requires_shipping
+    data_type: boolean
+    description: 'Whether the item needs shipping.'
+    config:
+      meta: {pii: false}
+  - name: unit_cost_amount
+    data_type: decimal(38, 9)
+    description: 'Unit cost the merchant entered.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: unit_cost_currency_code
+  - name: unit_cost_currency_code
+    data_type: varchar
+    description: 'Currency of the unit cost.'
+    config:
+      meta: {pii: false}
+  - name: country_code_of_origin
+    data_type: varchar
+    description: 'Two-letter code of the country of origin.'
+    config:
+      meta: {pii: false}
+  - name: province_code_of_origin
+    data_type: varchar
+    description: 'Province or state code of origin.'
+    config:
+      meta: {pii: false}
+  - name: harmonized_system_code
+    data_type: varchar
+    description: 'Harmonized System customs code.'
+    config:
+      meta: {pii: false}
+  - name: weight_value
+    data_type: decimal(38, 9)
+    description: 'Package weight of the item.'
+    config:
+      meta: {pii: false}
+  - name: weight_unit
+    data_type: varchar
+    description: 'Unit of the weight, such as POUNDS.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant Shopify created the item.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_batch_id
+    data_type: varchar
+    description: 'Dagster run ID of the run that loaded the row.'
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: 'UTC instant ingestion read the inventory item.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_extraction_kind
+    data_type: varchar
+    description: 'How the run selected the inventory item: sweep.'
+    config:
+      meta: {pii: false}
+  - name: content_hash
+    data_type: varchar
+    description: 'SHA-256 of the inventory item''s parsed fields and children, without updated_at fields.'
+    config:
+      meta: {pii: false}
+  - name: source_query_version
+    data_type: varchar
+    description: 'Fingerprint of the GraphQL query documents used.'
+    config:
+      meta: {pii: false}
+  - name: source_extraction_revision
+    data_type: bigint
+    description: 'Raw contract revision that parsed the inventory item.'
+    config:
+      meta: {pii: false}
+  - name: source_api_version
+    data_type: varchar
+    description: 'Shopify Admin API version that served the inventory item.'
+    config:
+      meta: {pii: false}
+  - name: source_last_observed_at
+    data_type: timestamp
+    description: 'UTC instant a run last read the record in Shopify.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: is_deleted_at_source
+    data_type: boolean
+    description: 'Whether Shopify no longer has the record: true when it was last read before the latest complete full sweep started, false when that sweep read it, and null until a complete full sweep has run.'
+    config:
+      meta: {pii: false}

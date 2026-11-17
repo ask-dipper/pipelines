@@ -165,8 +165,10 @@ def test_selection_enables_every_source() -> None:
         "loop_returns",
         "shopify_costs",
         "shopify_customers",
+        "shopify_inventory",
         "shopify_landing_pages",
         "shopify_orders",
+        "shopify_products",
         "shopify_sessions",
     }
     enabled = dbt_selection.ENV["ANALYTICS_ENABLED_SOURCES"].split(",")
