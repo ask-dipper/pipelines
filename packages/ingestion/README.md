@@ -683,8 +683,8 @@ needs the `read_products` and `read_publications` scopes.
 
 Local runs load `<state root>/shopify_products/local/shopify_products.duckdb`.
 The pipeline is `shopify_products_dlt_<environment>_<shop>`, and the job
-carries `analytics/exclusive-resource=shopify-products`. No dbt model reads
-the dataset yet.
+carries `analytics/exclusive-resource=shopify-products`. Staging reads the
+current version of each product, its variants and their options.
 
 ### Versions are kept
 
@@ -796,7 +796,7 @@ Local runs load `<state root>/shopify_inventory/local/shopify_inventory.duckdb`.
 The job `shopify_inventory_dlt_load` carries
 `analytics/exclusive-resource=shopify-inventory`. Launch it by hand with
 `ops.raw__shopify__shopify_inventory_raw.config` set to `start` and `end`
-(`kind` is always `sweep`; a sweep checks `start` and reads everything). No dbt model reads the dataset yet.
+(`kind` is always `sweep`; a sweep checks `start` and reads everything). Staging reads the current version of each inventory item.
 
 A record loads as a version only when its content hash differs from the last
 read, as for products. Shopify gives inventory levels no reliable change
@@ -1288,8 +1288,9 @@ names with the transformations source-field inventory, which the model checks
 keep equal to the dbt source declarations. For each table a dbt source
 declares, the names must match exactly, apart from dlt's `_dlt_*` columns, so
 add or remove a raw column on both sides in one change. It covers the
-`shopify_orders`, `shopify_customers`, `shopify_sessions`,
-`shopify_landing_pages`, `shopify_costs` and `loop_return_headers` dbt sources.
+`shopify_orders`, `shopify_customers`, `shopify_products`,
+`shopify_inventory`, `shopify_sessions`, `shopify_landing_pages`,
+`shopify_costs` and `loop_return_headers` dbt sources.
 GoodDay is not covered: its BigQuery tables keep the columns read at run time,
 so ingestion declares none. A new dbt source fails the check until it is mapped
 to a snapshot or listed as not covered in the script.

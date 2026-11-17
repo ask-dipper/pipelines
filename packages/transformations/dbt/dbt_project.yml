@@ -30,10 +30,14 @@ models:
         +enabled: "{{ 'shopify_costs' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_customers:
         +enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_inventory:
+        +enabled: "{{ 'shopify_inventory' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_landing_pages:
         +enabled: "{{ 'shopify_landing_pages' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_orders:
         +enabled: "{{ 'shopify_orders' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_products:
+        +enabled: "{{ 'shopify_products' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_sessions:
         +enabled: "{{ 'shopify_sessions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       +schema: staging
@@ -56,10 +60,14 @@ sources:
         +enabled: "{{ 'shopify_costs' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_customers:
         +enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_inventory:
+        +enabled: "{{ 'shopify_inventory' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_landing_pages:
         +enabled: "{{ 'shopify_landing_pages' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_orders:
         +enabled: "{{ 'shopify_orders' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_products:
+        +enabled: "{{ 'shopify_products' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_sessions:
         +enabled: "{{ 'shopify_sessions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
 
