@@ -312,6 +312,12 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "goodday_raw",
             "goodday/local/goodday.duckdb",
         ),
+        (
+            "tiktok_ads",
+            "raw_tiktok_ads",
+            "raw_tiktok_ads",
+            "tiktok_ads/local/tiktok_ads.duckdb",
+        ),
         # The Klaviyo loader names its dataset itself; no setting renames it.
         (
             "klaviyo",

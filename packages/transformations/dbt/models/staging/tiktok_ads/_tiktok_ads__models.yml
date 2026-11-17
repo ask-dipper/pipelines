@@ -1,0 +1,374 @@
+models:
+- name: stg_tiktok_ads__campaigns
+  description: 'TikTok campaigns, including deleted ones, as last read.'
+  config:
+    meta:
+      grain: One row per TikTok campaign
+      key:
+      - campaign_id
+  columns:
+  - name: campaign_id
+    data_type: varchar
+    description: 'TikTok campaign identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: advertiser_id
+    data_type: varchar
+    description: 'Advertiser account that owns the campaign.'
+    config:
+      meta: {pii: false}
+  - name: campaign_name
+    data_type: varchar
+    description: 'Campaign name when last read.'
+    config:
+      meta: {pii: false}
+  - name: objective_type
+    data_type: varchar
+    description: 'Advertising objective, such as WEB_CONVERSIONS.'
+    config:
+      meta: {pii: false}
+  - name: budget_mode
+    data_type: varchar
+    description: 'Budget type, such as BUDGET_MODE_DAY or BUDGET_MODE_INFINITE.'
+    config:
+      meta: {pii: false}
+  - name: budget_amount
+    data_type: decimal(38, 9)
+    description: 'Campaign budget in the advertiser account''s currency, which TikTok Ads does not load.'
+    config:
+      meta: {pii: false}
+  - name: operation_status
+    data_type: varchar
+    description: 'Status the advertiser set: ENABLE, DISABLE or DELETE.'
+    config:
+      meta: {pii: false}
+  - name: secondary_status
+    data_type: varchar
+    description: 'Delivery status TikTok reports.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the record was created in TikTok.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the record was last modified in TikTok.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_tiktok_ads__ad_groups
+  description: 'TikTok ad groups, including deleted ones, as last read.'
+  config:
+    meta:
+      grain: One row per TikTok ad group
+      key:
+      - ad_group_id
+  columns:
+  - name: ad_group_id
+    data_type: varchar
+    description: 'TikTok ad group identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that contains the ad group; matches campaign_id in stg_tiktok_ads__campaigns.'
+    config:
+      meta: {pii: false}
+  - name: advertiser_id
+    data_type: varchar
+    description: 'Advertiser account that owns the ad group.'
+    config:
+      meta: {pii: false}
+  - name: ad_group_name
+    data_type: varchar
+    description: 'Ad group name when last read.'
+    config:
+      meta: {pii: false}
+  - name: placement_type
+    data_type: varchar
+    description: 'Placement selection, automatic or chosen by hand.'
+    config:
+      meta: {pii: false}
+  - name: optimization_goal
+    data_type: varchar
+    description: 'Event the ad group optimizes delivery for.'
+    config:
+      meta: {pii: false}
+  - name: billing_event
+    data_type: varchar
+    description: 'Event the advertiser is charged for, such as CPM.'
+    config:
+      meta: {pii: false}
+  - name: bid_type
+    data_type: varchar
+    description: 'Bidding strategy.'
+    config:
+      meta: {pii: false}
+  - name: bid_amount
+    data_type: decimal(38, 9)
+    description: 'Bid in the advertiser account''s currency, which TikTok Ads does not load.'
+    config:
+      meta: {pii: false}
+  - name: budget_mode
+    data_type: varchar
+    description: 'Budget type, such as BUDGET_MODE_DAY or BUDGET_MODE_TOTAL.'
+    config:
+      meta: {pii: false}
+  - name: budget_amount
+    data_type: decimal(38, 9)
+    description: 'Ad group budget in the advertiser account''s currency, which TikTok Ads does not load.'
+    config:
+      meta: {pii: false}
+  - name: schedule_type
+    data_type: varchar
+    description: 'Whether the ad group runs continuously or between dates.'
+    config:
+      meta: {pii: false}
+  - name: schedule_start_at
+    data_type: timestamp
+    description: 'UTC instant delivery starts.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: schedule_end_at
+    data_type: timestamp
+    description: 'UTC instant delivery ends; null when it runs continuously.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: operation_status
+    data_type: varchar
+    description: 'Status the advertiser set: ENABLE, DISABLE or DELETE.'
+    config:
+      meta: {pii: false}
+  - name: secondary_status
+    data_type: varchar
+    description: 'Delivery status TikTok reports.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the record was created in TikTok.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the record was last modified in TikTok.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_tiktok_ads__ads
+  description: 'TikTok ads, including deleted ones, as last read.'
+  config:
+    meta:
+      grain: One row per TikTok ad
+      key:
+      - ad_id
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'TikTok ad identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: ad_group_id
+    data_type: varchar
+    description: 'Ad group that contains the ad; matches ad_group_id in stg_tiktok_ads__ad_groups.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that contains the ad.'
+    config:
+      meta: {pii: false}
+  - name: advertiser_id
+    data_type: varchar
+    description: 'Advertiser account that owns the ad.'
+    config:
+      meta: {pii: false}
+  - name: ad_name
+    data_type: varchar
+    description: 'Ad name when last read.'
+    config:
+      meta: {pii: false}
+  - name: ad_format
+    data_type: varchar
+    description: 'Creative format, such as SINGLE_VIDEO.'
+    config:
+      meta: {pii: false}
+  - name: ad_text
+    data_type: varchar
+    description: 'Caption shown with the ad.'
+    config:
+      meta: {pii: false}
+  - name: call_to_action
+    data_type: varchar
+    description: 'Call-to-action button text code.'
+    config:
+      meta: {pii: false}
+  - name: landing_page_url
+    data_type: varchar
+    description: 'Destination URL the ad links to.'
+    config:
+      meta: {pii: false}
+  - name: video_id
+    data_type: varchar
+    description: 'TikTok video identity used by the ad, if any.'
+    config:
+      meta: {pii: false}
+  - name: identity_id
+    data_type: varchar
+    description: 'Identity (account) the ad is posted as.'
+    config:
+      meta: {pii: false}
+  - name: operation_status
+    data_type: varchar
+    description: 'Status the advertiser set: ENABLE, DISABLE or DELETE.'
+    config:
+      meta: {pii: false}
+  - name: secondary_status
+    data_type: varchar
+    description: 'Delivery status TikTok reports.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the record was created in TikTok.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the record was last modified in TikTok.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_tiktok_ads__ad_daily_report
+  description: 'TikTok''s basic ad report by day. Spend of deleted ads stays. Recent days change as TikTok revises them.'
+  config:
+    meta:
+      grain: One row per TikTok ad and advertiser day
+      key:
+      - ad_id
+      - report_date
+  data_tests:
+  - unique_combination:
+      name: tiktok_ads_ad_daily_report_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+  columns:
+  - name: advertiser_id
+    data_type: varchar
+    description: 'Advertiser account the report was read for.'
+    config:
+      meta: {pii: false}
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the figures belong to; matches ad_id in stg_tiktok_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the advertiser account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent that day in the advertiser account''s currency, which TikTok Ads does not load.'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was shown that day.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'Destination clicks that day.'
+    config:
+      meta: {pii: false}
+  - name: reach
+    data_type: bigint
+    description: 'Unique users who saw the ad that day; not additive across days.'
+    config:
+      meta: {pii: false}
+  - name: conversions
+    data_type: bigint
+    description: 'Conversions for the ad group''s optimization event.'
+    config:
+      meta: {pii: false}
+  - name: complete_payments
+    data_type: bigint
+    description: 'Purchase events attributed to the ad.'
+    config:
+      meta: {pii: false}
+  - name: video_plays
+    data_type: bigint
+    description: 'Video plays that day.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p100
+    data_type: bigint
+    description: 'Video plays to completion that day.'
+    config:
+      meta: {pii: false}
+  - name: ad_likes
+    data_type: bigint
+    description: 'Likes on the ad that day.'
+    config:
+      meta: {pii: false}
+  - name: ad_comments
+    data_type: bigint
+    description: 'Comments on the ad that day.'
+    config:
+      meta: {pii: false}
+  - name: ad_shares
+    data_type: bigint
+    description: 'Shares of the ad that day.'
+    config:
+      meta: {pii: false}

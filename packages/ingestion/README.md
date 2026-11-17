@@ -1523,7 +1523,7 @@ the TikTok API for Business (Marketing API) v1.3. This is not the TikTok for
 Developers API that serves a creator's own videos. It uses dlt's REST client
 rather than the declarative REST API source, because the report window comes
 from saved state, splits into chunks, and errors arrive in the response body.
-No dbt models read these tables yet. With `tiktok_ads` listed in
+Staging reads these tables as the `tiktok_ads` dbt source. With `tiktok_ads` listed in
 `client.yaml`, the code location registers the `tiktok_ads_load` job, which
 run monitoring stops after 1800 seconds. A `schedule` block adds
 `tiktok_ads_refresh_schedule` at the `schedule.refresh`
@@ -1555,6 +1555,8 @@ run monitoring stops after 1800 seconds. A `schedule` block adds
   retries HTTP rate limits and server errors and gives each request a timeout.
 - **Fields.** Only the documented fields in `tiktok_ads.source` are kept, all
   as source text. Metric values stay TikTok's strings, in the account currency.
+- **Empty tables.** A run creates every table, even one with nothing to read,
+  so staging finds it empty rather than missing.
 - **Recovery.** The last covered day is dlt state that loads with the package.
   A failed load keeps its package, and the next run loads it before reading
   again.

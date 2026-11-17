@@ -1,0 +1,295 @@
+{
+  "ad_daily_report": {
+    "ad_id": {
+      "data_type": "text",
+      "description": "Ad the metrics belong to; part of the merge key.",
+      "nullable": false
+    },
+    "advertiser_id": {
+      "data_type": "text",
+      "description": "Advertiser account the report was read for.",
+      "nullable": true
+    },
+    "clicks": {
+      "data_type": "text",
+      "description": "Destination clicks that day, as source text.",
+      "nullable": true
+    },
+    "comments": {
+      "data_type": "text",
+      "description": "Comments on the ad that day, as source text.",
+      "nullable": true
+    },
+    "complete_payment": {
+      "data_type": "text",
+      "description": "Purchase events attributed to the ad, as source text.",
+      "nullable": true
+    },
+    "conversion": {
+      "data_type": "text",
+      "description": "Conversions for the ad group's optimization event, as source text.",
+      "nullable": true
+    },
+    "impressions": {
+      "data_type": "text",
+      "description": "Times the ad was shown that day, as source text.",
+      "nullable": true
+    },
+    "likes": {
+      "data_type": "text",
+      "description": "Likes on the ad that day, as source text.",
+      "nullable": true
+    },
+    "reach": {
+      "data_type": "text",
+      "description": "Unique users who saw the ad that day, as source text; not additive across days.",
+      "nullable": true
+    },
+    "shares": {
+      "data_type": "text",
+      "description": "Shares of the ad that day, as source text.",
+      "nullable": true
+    },
+    "spend": {
+      "data_type": "text",
+      "description": "Amount spent that day in the account currency, as source text.",
+      "nullable": true
+    },
+    "stat_time_day": {
+      "data_type": "text",
+      "description": "Day text in the advertiser account's time zone; part of the merge key.",
+      "nullable": false
+    },
+    "video_play_actions": {
+      "data_type": "text",
+      "description": "Video plays that day, as source text.",
+      "nullable": true
+    },
+    "video_views_p100": {
+      "data_type": "text",
+      "description": "Video plays to completion that day, as source text.",
+      "nullable": true
+    }
+  },
+  "ad_groups": {
+    "adgroup_id": {
+      "data_type": "text",
+      "description": "TikTok ad group identity; merge key.",
+      "nullable": false
+    },
+    "adgroup_name": {
+      "data_type": "text",
+      "description": "Ad group name at extraction.",
+      "nullable": true
+    },
+    "advertiser_id": {
+      "data_type": "text",
+      "description": "Advertiser account that owns the ad group.",
+      "nullable": true
+    },
+    "bid_price": {
+      "data_type": "text",
+      "description": "Bid in the account currency, as source text.",
+      "nullable": true
+    },
+    "bid_type": {
+      "data_type": "text",
+      "description": "Bidding strategy.",
+      "nullable": true
+    },
+    "billing_event": {
+      "data_type": "text",
+      "description": "Event the advertiser is charged for, such as CPM.",
+      "nullable": true
+    },
+    "budget": {
+      "data_type": "text",
+      "description": "Ad group budget in the account currency, as source text.",
+      "nullable": true
+    },
+    "budget_mode": {
+      "data_type": "text",
+      "description": "Budget type, such as BUDGET_MODE_DAY or BUDGET_MODE_TOTAL.",
+      "nullable": true
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign that contains the ad group.",
+      "nullable": true
+    },
+    "create_time": {
+      "data_type": "text",
+      "description": "Creation time text, in UTC.",
+      "nullable": true
+    },
+    "modify_time": {
+      "data_type": "text",
+      "description": "Last modification time text, in UTC.",
+      "nullable": true
+    },
+    "operation_status": {
+      "data_type": "text",
+      "description": "Status the advertiser set: ENABLE, DISABLE or DELETE.",
+      "nullable": true
+    },
+    "optimization_goal": {
+      "data_type": "text",
+      "description": "Event the ad group optimizes delivery for.",
+      "nullable": true
+    },
+    "placement_type": {
+      "data_type": "text",
+      "description": "Placement selection, automatic or chosen by hand.",
+      "nullable": true
+    },
+    "schedule_end_time": {
+      "data_type": "text",
+      "description": "Delivery end time text, in UTC.",
+      "nullable": true
+    },
+    "schedule_start_time": {
+      "data_type": "text",
+      "description": "Delivery start time text, in UTC.",
+      "nullable": true
+    },
+    "schedule_type": {
+      "data_type": "text",
+      "description": "Whether the ad group runs continuously or between dates.",
+      "nullable": true
+    },
+    "secondary_status": {
+      "data_type": "text",
+      "description": "Delivery status TikTok reports for the ad group.",
+      "nullable": true
+    }
+  },
+  "ads": {
+    "ad_format": {
+      "data_type": "text",
+      "description": "Creative format, such as SINGLE_VIDEO.",
+      "nullable": true
+    },
+    "ad_id": {
+      "data_type": "text",
+      "description": "TikTok ad identity; merge key.",
+      "nullable": false
+    },
+    "ad_name": {
+      "data_type": "text",
+      "description": "Ad name at extraction.",
+      "nullable": true
+    },
+    "ad_text": {
+      "data_type": "text",
+      "description": "Caption shown with the ad.",
+      "nullable": true
+    },
+    "adgroup_id": {
+      "data_type": "text",
+      "description": "Ad group that contains the ad.",
+      "nullable": true
+    },
+    "advertiser_id": {
+      "data_type": "text",
+      "description": "Advertiser account that owns the ad.",
+      "nullable": true
+    },
+    "call_to_action": {
+      "data_type": "text",
+      "description": "Call-to-action button text code.",
+      "nullable": true
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign that contains the ad.",
+      "nullable": true
+    },
+    "create_time": {
+      "data_type": "text",
+      "description": "Creation time text, in UTC.",
+      "nullable": true
+    },
+    "identity_id": {
+      "data_type": "text",
+      "description": "Identity (account) the ad is posted as.",
+      "nullable": true
+    },
+    "landing_page_url": {
+      "data_type": "text",
+      "description": "Destination URL the ad links to.",
+      "nullable": true
+    },
+    "modify_time": {
+      "data_type": "text",
+      "description": "Last modification time text, in UTC.",
+      "nullable": true
+    },
+    "operation_status": {
+      "data_type": "text",
+      "description": "Status the advertiser set: ENABLE, DISABLE or DELETE.",
+      "nullable": true
+    },
+    "secondary_status": {
+      "data_type": "text",
+      "description": "Delivery status TikTok reports for the ad.",
+      "nullable": true
+    },
+    "video_id": {
+      "data_type": "text",
+      "description": "TikTok video identity used by the ad, if any.",
+      "nullable": true
+    }
+  },
+  "campaigns": {
+    "advertiser_id": {
+      "data_type": "text",
+      "description": "Advertiser account that owns the campaign.",
+      "nullable": true
+    },
+    "budget": {
+      "data_type": "text",
+      "description": "Campaign budget in the account currency, as source text.",
+      "nullable": true
+    },
+    "budget_mode": {
+      "data_type": "text",
+      "description": "Budget type, such as BUDGET_MODE_DAY or BUDGET_MODE_INFINITE.",
+      "nullable": true
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "TikTok campaign identity; merge key.",
+      "nullable": false
+    },
+    "campaign_name": {
+      "data_type": "text",
+      "description": "Campaign name at extraction.",
+      "nullable": true
+    },
+    "create_time": {
+      "data_type": "text",
+      "description": "Creation time text, in UTC.",
+      "nullable": true
+    },
+    "modify_time": {
+      "data_type": "text",
+      "description": "Last modification time text, in UTC.",
+      "nullable": true
+    },
+    "objective_type": {
+      "data_type": "text",
+      "description": "Advertising objective, such as WEB_CONVERSIONS.",
+      "nullable": true
+    },
+    "operation_status": {
+      "data_type": "text",
+      "description": "Status the advertiser set: ENABLE, DISABLE or DELETE.",
+      "nullable": true
+    },
+    "secondary_status": {
+      "data_type": "text",
+      "description": "Delivery status TikTok reports for the campaign.",
+      "nullable": true
+    }
+  }
+}

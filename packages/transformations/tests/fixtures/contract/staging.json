@@ -2820,6 +2820,244 @@
           "type": "bigint"
         }
       ]
+    },
+    "tiktok_ads": {
+      "stg_tiktok_ads__ad_daily_report": [
+        {
+          "name": "advertiser_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "spend_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "reach",
+          "type": "bigint"
+        },
+        {
+          "name": "conversions",
+          "type": "bigint"
+        },
+        {
+          "name": "complete_payments",
+          "type": "bigint"
+        },
+        {
+          "name": "video_plays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p100",
+          "type": "bigint"
+        },
+        {
+          "name": "ad_likes",
+          "type": "bigint"
+        },
+        {
+          "name": "ad_comments",
+          "type": "bigint"
+        },
+        {
+          "name": "ad_shares",
+          "type": "bigint"
+        }
+      ],
+      "stg_tiktok_ads__ad_groups": [
+        {
+          "name": "ad_group_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "advertiser_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_group_name",
+          "type": "varchar"
+        },
+        {
+          "name": "placement_type",
+          "type": "varchar"
+        },
+        {
+          "name": "optimization_goal",
+          "type": "varchar"
+        },
+        {
+          "name": "billing_event",
+          "type": "varchar"
+        },
+        {
+          "name": "bid_type",
+          "type": "varchar"
+        },
+        {
+          "name": "bid_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "budget_mode",
+          "type": "varchar"
+        },
+        {
+          "name": "budget_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "schedule_type",
+          "type": "varchar"
+        },
+        {
+          "name": "schedule_start_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "schedule_end_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "operation_status",
+          "type": "varchar"
+        },
+        {
+          "name": "secondary_status",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_tiktok_ads__ads": [
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_group_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "advertiser_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_name",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_format",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_text",
+          "type": "varchar"
+        },
+        {
+          "name": "call_to_action",
+          "type": "varchar"
+        },
+        {
+          "name": "landing_page_url",
+          "type": "varchar"
+        },
+        {
+          "name": "video_id",
+          "type": "varchar"
+        },
+        {
+          "name": "identity_id",
+          "type": "varchar"
+        },
+        {
+          "name": "operation_status",
+          "type": "varchar"
+        },
+        {
+          "name": "secondary_status",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_tiktok_ads__campaigns": [
+        {
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "advertiser_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_name",
+          "type": "varchar"
+        },
+        {
+          "name": "objective_type",
+          "type": "varchar"
+        },
+        {
+          "name": "budget_mode",
+          "type": "varchar"
+        },
+        {
+          "name": "budget_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "operation_status",
+          "type": "varchar"
+        },
+        {
+          "name": "secondary_status",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ]
     }
   }
 }
