@@ -34,7 +34,7 @@ from analytics_ingestion.loop_returns.dlt_load import (
     stage_window,
 )
 from analytics_ingestion.loop_returns.errors import GuardError
-from analytics_ingestion.loop_returns.settings import LoopSettings
+from analytics_ingestion.loop_returns.settings import SOURCE, LoopSettings
 from analytics_ingestion.loop_returns.snapshot import windows
 
 Progress = Callable[[dict[str, object]], None]
@@ -207,7 +207,7 @@ def _load_snapshot(  # noqa: C901, PLR0915  # existing complexity; split when ne
         result = published_result(pipe, saved)
         if result is not None:
             stage_window(candidate_writes, [], replace(saved, published=True))
-            coverage.publish(pipe, "loop_returns", saved.end)
+            coverage.publish(pipe, SOURCE, saved.end)
             return report(saved, *result)
     if saved is None or saved.published or restart_candidate:
         upper = end or clock()
@@ -298,6 +298,6 @@ def _load_snapshot(  # noqa: C901, PLR0915  # existing complexity; split when ne
     run_snapshot(snapshot_writes, candidate_rows(candidate), evidence)
     stage_window(candidate_writes, [], replace(saved, published=True))
     # The snapshot holds every return read up to its end.
-    coverage.publish(pipe, "loop_returns", saved.end)
+    coverage.publish(pipe, SOURCE, saved.end)
     notify("published", saved)
     return report(saved, removed, completed_at)
