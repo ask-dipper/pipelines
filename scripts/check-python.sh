@@ -7,8 +7,8 @@ uv pip check
 if [ -z "${ANALYTICS_CLIENT_CONFIG:-}" ] && [ -f tests/client.yaml ]; then
     export ANALYTICS_CLIENT_CONFIG="$PWD/tests/client.yaml"
 fi
-ruff format --check src tests
-ruff check src tests
+ruff format --check src tests conftest.py
+ruff check src tests conftest.py
 basedpyright
 pytest
 # Dagster projects declare [tool.dg]; the client configuration library does not.

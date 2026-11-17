@@ -76,6 +76,9 @@ def engine_from_info(
         location=location,
         default_query_job_config=bigquery.QueryJobConfig(use_query_cache=False),
     )
+    # The BigQuery Storage client is not installed, so read through the REST
+    # API rather than warn on every connection that it falls back to it.
     return sa.create_engine(
-        "bigquery://?user_supplied_client=True", connect_args={"client": client}
+        "bigquery://?user_supplied_client=True",
+        connect_args={"client": client, "prefer_bqstorage_client": False},
     )

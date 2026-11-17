@@ -13,6 +13,7 @@ analytics-client-config = "analytics_client_config.__main__:main"
 dev = [
     "basedpyright==1.40.2",
     "pytest==9.1.1",
+    "pytest-socket==0.8.1",
     "ruff==0.16.10",
     "types-pyyaml==6.0.12.20250915",
 ]
@@ -28,7 +29,7 @@ packages = ["src/analytics_client_config"]
 extend = "../../ruff.toml"
 
 [tool.basedpyright]
-include = ["src", "tests"]
+include = ["src", "tests", "conftest.py"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 reportAny = "error"
@@ -38,8 +39,9 @@ reportUnreachable = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--import-mode=importlib --strict-markers --strict-config"
+addopts = "--import-mode=importlib --strict-markers --strict-config --disable-socket --allow-unix-socket"
 xfail_strict = true
+filterwarnings = ["error"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "analytics_ingestion" = { msg = "The client configuration depends on no package." }

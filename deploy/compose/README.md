@@ -85,8 +85,8 @@ In the transformation image, dbt writes its artifacts to
 does not mount that volume. dbt errors can contain data values, so do not
 serve these files or copy them into tickets.
 
-Checks run two at a time, each in its own container with a 2 GiB memory limit
-or less: ingestion and transformations first, then client-config and the sample
+Checks run two at a time, each in its own container with a 4 GiB memory limit
+or less; ingestion and transformations run their tests on four workers: ingestion and transformations first, then client-config and the sample
 client. Every package's status is
 collected, so one failure cannot hide another. Output is grouped by package.
 Focused checks still run only the selected package. Transformation tests use
@@ -189,6 +189,13 @@ column names with the dbt source declarations
 and `scripts/contract.py`, which fails when `contract.json` differs from the
 packages' contract records
 ([ADR 0042](../../docs/adrs/0042-ship-a-contract-with-each-release.md)).
+It also runs `scripts/check_suppressions.py`, which requires a reason on every
+suppression and holds each file's count within `suppressions.json`, and
+`scripts/uncollected_tests.py`, which fails a tracked `test_*.py` or
+`*_test.py` that no test run collects, and `scripts/check-size.sh`, which
+holds each file's excess over the size limits within `size-limits.json`.
+Package tests run offline (`pytest-socket`), in the `America/New_York` time
+zone, and treat warnings as errors.
 The command runs lint, configuration validation (the `ci` target, and the
 `development` target with fixture values), package checks, startup, and smoke
 tests. It detects the Linux Docker socket group unless already set, prints

@@ -28,6 +28,8 @@ dev = [
     "basedpyright==1.40.2",
     "dagster-dg-cli==1.13.25",
     "pytest==9.1.1",
+    "pytest-socket==0.8.1",
+    "pytest-xdist==3.8.0",
     "ruff==0.16.10",
 
 ]
@@ -53,7 +55,7 @@ enabled = false
 extend = "../../ruff.toml"
 
 [tool.basedpyright]
-include = ["src", "tests"]
+include = ["src", "tests", "conftest.py"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 reportAny = "error"
@@ -63,8 +65,19 @@ reportUnreachable = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--import-mode=importlib --strict-markers --strict-config"
+# Tests may serve HTTP on the loopback interface; no other host is reachable.
+# Four workers; a file's tests stay on one worker, so module fixtures build once.
+addopts = "--import-mode=importlib --strict-markers --strict-config --allow-hosts=127.0.0.1,::1 -n 4 --dist loadfile"
 xfail_strict = true
+filterwarnings = [
+    "error",
+    # Dagster 1.13.25 reads pydantic's deprecated `__fields__` when it builds a
+    # resource; nothing in this package can change that.
+    "ignore:The `__fields__` attribute is deprecated:pydantic.warnings.PydanticDeprecatedSince20:dagster_shared",
+    # Dagster 1.13.25's event log storage calls the deprecated
+    # datetime.utcfromtimestamp when it records an asset check evaluation.
+    "ignore:datetime.datetime.utcfromtimestamp\\(\\) is deprecated:DeprecationWarning:dagster._core.storage.event_log",
+]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "analytics_transformations" = { msg = "No cross-package dependency is declared." }

@@ -32,7 +32,20 @@ local, CI, and deployment operations; `scripts/platform help` lists commands.
   `check-versions.sh` checks version pins. `check-scripts.sh` also runs the
   duplicate-code check over each package's source.
 - `check_suppressions.py` fails a suppression comment that names no rule or gives
-  no reason; `platform ci check` runs it and `test_check_suppressions.py` covers it.
+  no reason, and holds each file's suppression count within `suppressions.json`
+  (`--tighten` lowers allowances); `platform ci check` runs it and
+  `test_check_suppressions.py` covers it.
+- `check-size.sh` runs the pinned Ruff and `check_size.py` to hold each file's
+  excess over the size limits within `size-limits.json` (`--tighten` lowers
+  allowances); `platform ci check` runs it and `test_check_size.py` covers it.
+  `pinned-tools.sh` holds the pinned-tool helpers it shares with
+  `check-scripts.sh`.
+- `uncollected_tests.py` fails a tracked test-named file that no test run
+  collects; `platform ci check` runs it. `validate-scripts.sh` discovers every
+  `scripts/test_*.py` with unittest, so name script tests that way and keep them
+  directly in `scripts/`.
+- `staged_files.py` blocks staged data files and files over 500 KB; the
+  `.githooks/pre-commit` hook runs it after gitleaks.
 - `run_context.py` renders Dagster run-container context from resolved Compose
   configuration. `test_run_context.py` covers it.
 - `container-entrypoint.sh` is the container entrypoint. `worktree-setup.sh`

@@ -33,6 +33,8 @@ dev = [
     "basedpyright==1.40.2",
     "dagster-dg-cli==1.13.25",
     "pytest==9.1.1",
+    "pytest-socket==0.8.1",
+    "pytest-xdist==3.8.0",
     "ruff==0.16.10",
 ]
 
@@ -57,7 +59,7 @@ enabled = false
 extend = "../../ruff.toml"
 
 [tool.basedpyright]
-include = ["src", "tests"]
+include = ["src", "tests", "conftest.py"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 reportAny = "error"
@@ -67,9 +69,17 @@ reportUnreachable = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# One process reuses dbt imports and module fixtures instead of rebuilding them.
-addopts = "--import-mode=importlib --strict-markers --strict-config"
+# Four workers; a file's tests stay on one worker, so each worker reuses dbt
+# imports and module fixtures instead of rebuilding them per test.
+addopts = "--import-mode=importlib --strict-markers --strict-config --disable-socket --allow-unix-socket -n 4 --dist loadfile"
 xfail_strict = true
+filterwarnings = [
+    "error",
+    # snowflake-connector-python's vendored requests warns at import about the
+    # chardet 7 that sqlfluff requires. Naming its category would import the
+    # connector while parsing this list, so match its message and module.
+    "ignore:urllib3 .* doesn't match a supported version:Warning:snowflake\\.connector\\.vendored\\.requests",
+]
 markers = [
     "dbt(*selectors, files=()): real dbt project nodes the test executes, as dbt selectors, and project files it copies (ADR 0026)",
     "dbt_subprocess: start real dbt processes instead of running dbt in the test process",
