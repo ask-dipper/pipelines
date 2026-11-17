@@ -37,12 +37,13 @@ from analytics_ingestion.shopify.pipeline import (
     source_failures,
 )
 from analytics_ingestion.shopify.queries import API_VERSION
-from analytics_ingestion.shopify.report_model import (
-    EVIDENCE_COLUMNS,
-    LANDING_COLUMNS,
-    SESSION_COLUMNS,
+from analytics_ingestion.shopify.report_model import EVIDENCE_COLUMNS, TABLES
+from analytics_ingestion.shopify.reports import (
+    ReportKind,
+    report_rows,
+    report_shop,
+    shop_currency,
 )
-from analytics_ingestion.shopify.reports import ReportKind, report_rows, report_shop
 from analytics_ingestion.shopify.settings import Settings
 
 EXTRACTION_REVISION = 1
@@ -148,7 +149,7 @@ def day_resource(
 ) -> DltResource:
     """Explicit replacement also clears empty days; merge keys alone cannot."""
     safe_shop = gid(shop_id, "Shop", "shop_id")
-    columns = SESSION_COLUMNS if kind == "sessions" else LANDING_COLUMNS
+    columns = TABLES[kind]
     data: list[object] = list(rows) or [dlt.mark.materialize_table_schema()]
     return dlt.resource(
         data,
@@ -218,6 +219,8 @@ def load_report(
             settings, ExecutionLimits(), transport=transport, sleeper=sleeper
         )
         shop_id, zone = report_shop(client)
+        # Costs are amounts in the shop's currency; the other reports count.
+        money: Row = {"currency_code": shop_currency(client)} if kind == "costs" else {}
         days, remaining = _days(pipe, kind, shop_id, zone, run)
         count = 0
         for day in days:
@@ -226,6 +229,7 @@ def load_report(
             loaded = [
                 {
                     **row,
+                    **money,
                     "shop_id": shop_id,
                     "_run_id": run.run_id,
                     "_observed_at": observed,

@@ -52,5 +52,8 @@ First toolkit version: the toolkit and its clients are separate.
   it at `/opt/analytics/contract.json`.
 - Load jobs that are safe to start by hand carry the tag
   `analytics/startable: "true"`, with described run settings.
+- Shopify sale costs load as their own source, `shopify_costs`: the cost of
+  goods Shopify recorded for each product sale when it sold, read through
+  ShopifyQL by shop-local day, with coverage published as `shopify.costs`.
 
 **Upgrade steps:** none. This is the first version.

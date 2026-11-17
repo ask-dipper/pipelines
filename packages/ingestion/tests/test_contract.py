@@ -39,6 +39,7 @@ STARTABLE_JOBS = {
     "klaviyo_load",
     "loop_returns_dlt_snapshot",
     "meta_ads_load",
+    "shopify_costs_dlt_load",
     "shopify_customers_dlt_load",
     "shopify_discounts_dlt_load",
     "shopify_inventory_dlt_load",

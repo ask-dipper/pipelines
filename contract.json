@@ -2125,6 +2125,28 @@
       "meta_ads": {
         "meta_ads_load": {}
       },
+      "shopify_costs": {
+        "shopify_costs_dlt_load": {
+          "raw__shopify__shopify_costs_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
       "shopify_customers": {
         "shopify_customers_dlt_load": {
           "raw__shopify__shopify_customers_raw": {
@@ -2308,6 +2330,7 @@
       "google_sheets": "sub_hourly",
       "klaviyo": "daily",
       "meta_ads": "daily",
+      "shopify_costs": "hourly",
       "shopify_customers": "sub_hourly",
       "shopify_discounts": "daily",
       "shopify_inventory": "hourly",
@@ -2341,6 +2364,7 @@
         "klaviyo",
         "loop_returns",
         "meta_ads",
+        "shopify_costs",
         "shopify_customers",
         "shopify_discounts",
         "shopify_inventory",
@@ -2404,6 +2428,14 @@
         "schedule"
       ],
       "sources.meta_ads.schedule": [
+        "start",
+        "refresh"
+      ],
+      "sources.shopify_costs": [
+        "schedule",
+        "history_start"
+      ],
+      "sources.shopify_costs.schedule": [
         "start",
         "refresh"
       ],
@@ -2487,6 +2519,7 @@
       "klaviyo": "klaviyo.json",
       "loop_returns": "loop_returns.json",
       "meta_ads": "meta_ads.json",
+      "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
       "shopify_discounts": "shopify.json",
       "shopify_inventory": "shopify.json",

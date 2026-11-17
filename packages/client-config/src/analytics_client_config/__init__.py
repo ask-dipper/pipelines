@@ -72,6 +72,8 @@ LANES: Mapping[str, Lane] = {
     # pages daily rows.
     "shopify_sessions": "hourly",
     "shopify_landing_pages": "daily",
+    # A refresh rereads yesterday and today, a page or two of sales a day.
+    "shopify_costs": "hourly",
 }
 
 _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
@@ -213,6 +215,7 @@ class Sources:
     shopify_inventory: Scheduled | None
     shopify_sessions: ShopifyReport | None
     shopify_landing_pages: ShopifyReport | None
+    shopify_costs: ShopifyReport | None
     shopify_discounts: Scheduled | None
     klaviyo: Scheduled | None
     loop_returns: LoopReturns | None
@@ -545,6 +548,7 @@ def _sources(reader: _Reader) -> Sources:
         shopify_inventory=scheduled("shopify_inventory"),
         shopify_sessions=report("shopify_sessions"),
         shopify_landing_pages=report("shopify_landing_pages"),
+        shopify_costs=report("shopify_costs"),
         shopify_discounts=scheduled("shopify_discounts"),
         klaviyo=scheduled("klaviyo"),
         loop_returns=loop,

@@ -53,6 +53,28 @@
       "meta_ads": {
         "meta_ads_load": {}
       },
+      "shopify_costs": {
+        "shopify_costs_dlt_load": {
+          "raw__shopify__shopify_costs_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
       "shopify_customers": {
         "shopify_customers_dlt_load": {
           "raw__shopify__shopify_customers_raw": {
@@ -224,6 +246,7 @@
       "klaviyo": "klaviyo.json",
       "loop_returns": "loop_returns.json",
       "meta_ads": "meta_ads.json",
+      "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
       "shopify_discounts": "shopify.json",
       "shopify_inventory": "shopify.json",

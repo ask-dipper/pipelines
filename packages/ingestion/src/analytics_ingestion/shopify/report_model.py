@@ -1,8 +1,10 @@
-"""Source-shaped ShopifyQL aggregates and the last successful read of each day.
+"""Source-shaped ShopifyQL reports and the last successful read of each day.
 
-Report rows are current snapshots, not individual visits or revision history.
-Each complete read replaces its shop/day, including an empty result. Counts
-include bots; source bot classification is nullable for historical unknowns.
+Session and landing-page rows are current snapshots, not individual visits or
+revision history. Counts include bots; source bot classification is nullable
+for historical unknowns. Cost rows hold the cost of goods Shopify recorded for
+one sale when it sold. Each complete read replaces its shop/day, including an
+empty result.
 """
 
 from analytics_ingestion.shopify.columns import SHOP_ID, Tables
@@ -19,6 +21,15 @@ TABLE_DESCRIPTIONS = {
     "landing_pages": (
         "Session, bounce, page-view and funnel counts by shop-local day, "
         "entry-page type, privacy-safe path and bot classification."
+    ),
+    "costs": (
+        "Cost of goods Shopify recorded for each product sale when it sold, "
+        "by shop, shop-local day and sale. A sale without a recorded cost has "
+        "no row."
+    ),
+    "costs_report_days": (
+        "Last successful costs read per shop/day, including empty days; a "
+        "refund adds a sale to the day it happens, not to the original day."
     ),
     "sessions_report_days": (
         "Last successful sessions read per shop/day, including empty days; "
@@ -172,6 +183,36 @@ LANDING_COLUMNS = [
     CHECKOUTS,
     *METADATA,
 ]
+COST_COLUMNS = [
+    SHOP_ID,
+    DAY,
+    Column(
+        "sale_id",
+        "text",
+        False,
+        description=(
+            "Shopify sale identity: the sale_id of a row in the orders "
+            "source's orders__agreements__sales."
+        ),
+    ),
+    Column(
+        "cost",
+        "decimal",
+        False,
+        description=(
+            "Cost of goods Shopify recorded for the sale when it happened, in "
+            "currency_code. Zero is a recorded cost of zero; a sale with no "
+            "recorded cost has no row."
+        ),
+    ),
+    Column(
+        "currency_code",
+        "text",
+        False,
+        description="The shop's currency when the day was read, which cost is in.",
+    ),
+    *METADATA,
+]
 EVIDENCE_COLUMNS = [
     SHOP_ID,
     DAY,
@@ -222,7 +263,7 @@ EVIDENCE_COLUMNS = [
         "bigint",
         False,
         description=(
-            "Number of privacy-normalized aggregate rows loaded for this day; "
+            "Number of rows loaded for this day, after privacy normalization; "
             "zero is a successful empty result."
         ),
     ),
@@ -240,8 +281,10 @@ EVIDENCE_COLUMNS = [
     ),
 ]
 
-# Both report datasets: each report writes its rows and its day evidence.
+# Every report dataset: each report writes its rows and its day evidence.
 TABLES: Tables = {
+    "costs": COST_COLUMNS,
+    "costs_report_days": EVIDENCE_COLUMNS,
     "sessions": SESSION_COLUMNS,
     "landing_pages": LANDING_COLUMNS,
     "sessions_report_days": EVIDENCE_COLUMNS,
