@@ -16,7 +16,7 @@ from analytics_ingestion.kit.dagster import cron
 from analytics_ingestion.tiktok_ads.source import TikTokError, load_tiktok_ads
 from tests.client_files import attach_only, client, listing, write_client
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import coverage, raw_rows
 from tests.source_environment import ADVERTISER, write_environment
 from tests.source_environment import TIKTOK_TOKEN as TOKEN
 
@@ -438,3 +438,18 @@ def test_today_is_the_reporting_time_zone_day(
         "2026-11-13",
         "2026-11-20",
     )
+
+
+def test_coverage_follows_the_report_days_then_the_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = environment(monkeypatch, tmp_path, SCHEDULED)
+    raw = tmp_path / "state/tiktok_ads/local/tiktok_ads.duckdb"
+
+    # The first run reads 180 days from 2026-01-01, through June 29.
+    _ = load_tiktok_ads(env, session=TikTok(report=daily("111")), now=NOW)
+    assert coverage(raw) == {"tiktok_ads": datetime(2026, 6, 30, tzinfo=UTC)}
+
+    # The next reaches today, so the data is as complete as that read.
+    _ = load_tiktok_ads(env, session=TikTok(report=daily("111")), now=NOW)
+    assert coverage(raw) == {"tiktok_ads": NOW}

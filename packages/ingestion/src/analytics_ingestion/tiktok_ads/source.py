@@ -43,10 +43,16 @@ from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
 from dlt.sources.helpers.rest_client.typing import Hooks
 
 from analytics_ingestion.client import not_listed
+from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import read_settings, target, text
 from analytics_ingestion.kit.schema import text_columns
-from analytics_ingestion.kit.window import COVERED, local_day, reread_window
+from analytics_ingestion.kit.window import (
+    COVERED,
+    complete_until,
+    local_day,
+    reread_window,
+)
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "tiktok_ads"
@@ -195,7 +201,8 @@ def load_tiktok_ads(
     if options is None:
         raise ValueError(not_listed(SOURCE, env))
     zone = config.reporting_time_zone
-    today = local_day(now or datetime.now(UTC), zone)
+    started = now or datetime.now(UTC)
+    today = local_day(started, zone)
     first = (
         None if options.schedule is None else local_day(options.schedule.start, zone)
     )
@@ -291,6 +298,9 @@ def load_tiktok_ads(
     pipeline = destination.source_pipeline(DATASET, scope=advertiser)
     writes = open_writes(pipeline)
     info = writes.run(resources)
+    if "end" in window:
+        covered = date.fromisoformat(window["end"])
+        coverage.publish(pipeline, SOURCE, complete_until(started, covered, zone))
     counts = row_counts(pipeline)
     return {
         **{

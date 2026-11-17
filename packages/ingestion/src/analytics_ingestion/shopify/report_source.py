@@ -20,6 +20,7 @@ import dlt
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.shopify.client import (
     ExecutionLimits,
@@ -238,6 +239,12 @@ def load_report(
                 _evidence(kind, shop_id, zone, day, run, observed, len(rows))
             )
             count += len(rows)
+        if run.start is not None:
+            # Closed days load oldest first, so everything before the oldest
+            # one still missing is loaded. A single day says nothing about
+            # the others.
+            until = midnight(remaining[0], zone) if remaining else run.end
+            coverage.publish(pipe, f"shopify.{kind}", until)
         return ReportSummary(
             len(days),
             count,

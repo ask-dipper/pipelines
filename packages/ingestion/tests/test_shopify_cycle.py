@@ -26,7 +26,7 @@ from analytics_ingestion.shopify.load_cycle import (
     Window,
     run_load_cycle,
 )
-from analytics_ingestion.shopify.pipeline import Column, Row, pipeline
+from analytics_ingestion.shopify.pipeline import LAG_SECONDS, Column, Row, pipeline
 from tests.shopify_fakes import SHOP, at, settings
 
 START = at("2026-10-01T00:00:00Z")
@@ -373,3 +373,53 @@ def test_metadata_places_source_keys_before_load_ids() -> None:
     assert report.metadata()["items"] == 4
     assert keys[-2:] == ["extra", "load_ids"]
     assert report.metadata()["load_ids"] == "a,b"
+
+
+def test_a_refresh_is_complete_until_its_end_less_the_lag(tmp_path: Path) -> None:
+    """Shopify may show a change up to the lag late, so the tail is not final."""
+    shop = Shop()
+    shop.add(1, START + timedelta(minutes=5))
+
+    report = cycle(tmp_path, shop, "refresh")
+
+    assert report.complete_until == END - timedelta(seconds=LAG_SECONDS)
+
+
+def test_a_sweep_is_complete_until_its_end_less_the_lag(tmp_path: Path) -> None:
+    shop = Shop()
+    shop.add(1, EPOCH + timedelta(days=1))
+
+    report = cycle(tmp_path, shop, "sweep")
+
+    assert report.complete_until == END - timedelta(seconds=LAG_SECONDS)
+
+
+def test_a_bounded_window_claims_nothing(tmp_path: Path) -> None:
+    """A reread of one window says nothing about changes outside it."""
+    shop = Shop()
+    shop.add(1, START + timedelta(minutes=5))
+
+    report = cycle(tmp_path, shop)
+
+    assert report.complete_until is None
+
+
+def test_an_open_reject_does_not_hold_completeness_back(tmp_path: Path) -> None:
+    """The window was read whole; the open-rejects check reports the reject."""
+    shop = Shop()
+    shop.add(1, START + timedelta(minutes=5), bad=True)
+    shop.add(2, START + timedelta(minutes=30))
+
+    report = cycle(tmp_path, shop, "refresh")
+
+    assert report.open_rejects == 1
+    assert report.complete_until == END - timedelta(seconds=LAG_SECONDS)
+
+
+def test_a_refresh_with_nothing_left_to_read_claims_nothing(tmp_path: Path) -> None:
+    shop = Shop()
+    _ = cycle(tmp_path, shop, "refresh", end=END, run_id="first")
+
+    report = cycle(tmp_path, shop, "refresh", end=START, run_id="empty")
+
+    assert report.complete_until is None

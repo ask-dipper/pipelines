@@ -65,6 +65,7 @@ from analytics_ingestion.shopify.load_cycle import (
     Tally,
     Window,
     connect,
+    publish_coverage,
     run_load_cycle,
 )
 from analytics_ingestion.shopify.model import (
@@ -618,6 +619,7 @@ def load_orders(
         reader=lambda: OrdersReader(connection, run.workers, report),
         evidence=evidence,
     )
+    publish_coverage(pipeline, "shopify.orders", report)
     return report
 
 

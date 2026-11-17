@@ -2,7 +2,7 @@
 
 from datetime import UTC, date, datetime
 
-from analytics_ingestion.kit.window import local_day, reread_window
+from analytics_ingestion.kit.window import complete_until, local_day, reread_window
 
 LAST = date(2026, 11, 20)
 
@@ -45,3 +45,18 @@ def test_days_are_local_to_the_zone() -> None:
     instant = datetime(2026, 11, 21, 3, 0, tzinfo=UTC)
     assert local_day(instant, "UTC") == date(2026, 11, 21)
     assert local_day(instant, "America/Los_Angeles") == LAST
+
+
+def test_whole_days_are_complete_until_the_day_after_the_last_one() -> None:
+    """While a history catches up, the days not yet read may hold anything."""
+    started = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
+
+    until = complete_until(started, date(2026, 6, 29), "America/New_York")
+
+    assert until == datetime(2026, 6, 30, 4, tzinfo=UTC)
+
+
+def test_a_day_still_in_progress_is_complete_until_the_read_started() -> None:
+    started = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
+
+    assert complete_until(started, date(2026, 11, 20), "UTC") == started

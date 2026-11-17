@@ -28,7 +28,7 @@ from analytics_ingestion.meta_ads.source import (
 )
 from tests.client_files import attach_only, client
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import coverage, raw_rows
 from tests.source_environment import ACCOUNT, write_settings
 
 # 05:00 UTC is still 1 November in the account's Los Angeles time zone.
@@ -629,3 +629,12 @@ def test_without_a_schedule_the_first_run_reads_28_days(tmp_path: Path) -> None:
         environment(tmp_path), schedule_start=None, session=meta, now=NOW
     )
     assert report["window_start"] == (TODAY - timedelta(days=28)).isoformat()
+
+
+def test_a_run_that_reaches_today_is_complete_until_its_read_started(
+    tmp_path: Path,
+) -> None:
+    _ = load(tmp_path, fixture())
+
+    raw = tmp_path / "state/meta_ads/local/meta_ads.duckdb"
+    assert coverage(raw) == {"meta_ads": NOW}

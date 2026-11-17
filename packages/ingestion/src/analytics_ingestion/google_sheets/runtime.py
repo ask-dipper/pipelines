@@ -7,12 +7,14 @@ through its own dlt pipeline, so one tab's pending package never blocks another.
 """
 
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from functools import partial
 from time import monotonic
 
 from analytics_ingestion.google_sheets.client import READONLY_SCOPE, Read, google_reader
 from analytics_ingestion.google_sheets.source import capture_sheet
 from analytics_ingestion.google_sheets.spec import SOURCE, parse_sheets
+from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.runtime import mapping, read_settings, target
 
@@ -67,11 +69,15 @@ def load_google_sheets(
                 info, READONLY_SCOPE, f"{SOURCE}.json service_account"
             ),
         )
-    return {
-        spec.table: capture_sheet(
-            destination.source_pipeline(DATASET, scope=spec.table),
-            bounded(reader(spec.spreadsheet_id)),
-            spec,
+    started = datetime.now(UTC)
+    captures: dict[str, str] = {}
+    pipeline = None
+    for spec in specs:
+        pipeline = destination.source_pipeline(DATASET, scope=spec.table)
+        captures[spec.table] = capture_sheet(
+            pipeline, bounded(reader(spec.spreadsheet_id)), spec
         )
-        for spec in specs
-    }
+    if pipeline is not None:
+        # Every tab was read in full after the run started.
+        coverage.publish(pipeline, SOURCE, started)
+    return captures

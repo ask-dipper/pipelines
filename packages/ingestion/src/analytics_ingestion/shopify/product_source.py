@@ -60,6 +60,7 @@ from analytics_ingestion.shopify.load_cycle import (
     RejectLedger,
     Run,
     connect,
+    publish_coverage,
     run_load_cycle,
 )
 from analytics_ingestion.shopify.pipeline import (
@@ -324,6 +325,9 @@ def load_products(
 
     load(PRODUCTS, PRODUCT_TABLES, parse_product, result.products, publications)
     load(COLLECTIONS, COLLECTION_TABLES, parse_collection, result.collections, list)
+    publish_coverage(
+        destination, "shopify.products", result.products, result.collections
+    )
     return result
 
 

@@ -94,6 +94,7 @@ from analytics_ingestion.shopify.load_cycle import (
     Run,
     Window,
     connect,
+    publish_coverage,
     run_load_cycle,
 )
 from analytics_ingestion.shopify.pipeline import (
@@ -382,6 +383,7 @@ def load_customers(
         ),
         evidence=evidence,
     )
+    publish_coverage(pipeline, "shopify.customers", report)
     return report
 
 
