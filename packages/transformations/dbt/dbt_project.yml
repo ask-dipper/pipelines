@@ -24,6 +24,8 @@ models:
     staging:
       goodday:
         +enabled: "{{ 'bigquery.goodday' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      klaviyo:
+        +enabled: "{{ 'klaviyo' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       loop_returns:
         +enabled: "{{ 'loop_returns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_costs:
@@ -54,6 +56,8 @@ sources:
     staging:
       goodday:
         +enabled: "{{ 'bigquery.goodday' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      klaviyo:
+        +enabled: "{{ 'klaviyo' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       loop_returns:
         +enabled: "{{ 'loop_returns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_costs:

@@ -1,0 +1,175 @@
+sources:
+- name: klaviyo
+  description: Raw Klaviyo account and metric definitions as the REST API returned them, merged on Klaviyo id, with one evidence row per entity for every completed read.
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_klaviyo'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_klaviyo
+  config:
+    meta: {raw_file: klaviyo/local/klaviyo.duckdb}
+  tables:
+  - name: account
+    description: 'The Klaviyo account the API key belongs to.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo account id; merge key.'
+      data_type: text
+    - name: test_account
+      config:
+        meta: {pii: false}
+      description: 'Whether this is a Klaviyo test account.'
+      data_type: boolean
+    - name: contact_information
+      config:
+        meta: {pii: true}
+      description: 'Sender name and email, organization name, street address and website, as Klaviyo returns them.'
+      data_type: json
+    - name: industry
+      config:
+        meta: {pii: false}
+      description: 'Industry the business selected in Klaviyo.'
+      data_type: text
+    - name: timezone
+      config:
+        meta: {pii: false}
+      description: 'IANA time zone Klaviyo uses to display the account''s dates.'
+      data_type: text
+    - name: preferred_currency
+      config:
+        meta: {pii: false}
+      description: 'Currency of the account''s currency-based metrics.'
+      data_type: text
+    - name: public_api_key
+      config:
+        meta: {pii: false}
+      description: 'Public key (site id) for client-side calls; not a secret.'
+      data_type: text
+    - name: locale
+      config:
+        meta: {pii: false}
+      description: 'Locale for the account''s region and language.'
+      data_type: text
+    - name: _seen_at
+      config:
+        meta: {pii: false}
+      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
+      data_type: timestamp with time zone
+  - name: metrics
+    description: 'Event types (metrics), such as Opened Email or Placed Order.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo metric id; merge key.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Metric name, such as Opened Email.'
+      data_type: text
+    - name: created
+      config:
+        meta: {pii: false}
+      description: 'When the record was created in Klaviyo.'
+      data_type: timestamp with time zone
+    - name: updated
+      config:
+        meta: {pii: false}
+      description: 'When Klaviyo last updated the record.'
+      data_type: timestamp with time zone
+    - name: integration
+      config:
+        meta: {pii: false}
+      description: 'The integration that sends the metric''s events, such as Shopify or Klaviyo itself; null for custom API metrics.'
+      data_type: json
+    - name: _seen_at
+      config:
+        meta: {pii: false}
+      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
+      data_type: timestamp with time zone
+  - name: custom_metrics
+    description: 'Custom metrics: named combinations of metrics.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo custom-metric id; merge key.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Custom metric name, unique in the account.'
+      data_type: text
+    - name: created
+      config:
+        meta: {pii: false}
+      description: 'When the record was created in Klaviyo.'
+      data_type: timestamp with time zone
+    - name: updated
+      config:
+        meta: {pii: false}
+      description: 'When Klaviyo last updated the record.'
+      data_type: timestamp with time zone
+    - name: definition
+      config:
+        meta: {pii: false}
+      description: 'Aggregation method and metric groups, with their metric ids and filters.'
+      data_type: json
+    - name: _seen_at
+      config:
+        meta: {pii: false}
+      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
+      data_type: timestamp with time zone
+  - name: mapped_metrics
+    description: 'Klaviyo''s built-in metric roles, such as revenue, and the metric or custom metric mapped to each.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo mapped-metric id; merge key.'
+      data_type: text
+    - name: updated
+      config:
+        meta: {pii: false}
+      description: 'When the mapping last changed.'
+      data_type: timestamp with time zone
+    - name: metric_id
+      config:
+        meta: {pii: false}
+      description: 'Mapped metric id; null if none.'
+      data_type: text
+    - name: custom_metric_id
+      config:
+        meta: {pii: false}
+      description: 'Mapped custom metric id; null if none.'
+      data_type: text
+    - name: _seen_at
+      config:
+        meta: {pii: false}
+      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
+      data_type: timestamp with time zone
+  - name: klaviyo_batch_evidence
+    description: 'One row per entity per completed read, in the same load package as its rows.'
+    columns:
+    - name: run_id
+      config:
+        meta: {pii: false}
+      description: 'Load run that read every record of the entity.'
+      data_type: text
+    - name: entity
+      config:
+        meta: {pii: false}
+      description: 'Table the read loaded, such as metrics.'
+      data_type: text
+    - name: seen_at
+      config:
+        meta: {pii: false}
+      description: 'Run start; the _seen_at of every row this read loaded.'
+      data_type: timestamp with time zone
+    - name: row_count
+      config:
+        meta: {pii: false}
+      description: 'Records the read returned.'
+      data_type: bigint

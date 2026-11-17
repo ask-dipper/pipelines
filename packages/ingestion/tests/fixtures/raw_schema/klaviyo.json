@@ -1,0 +1,148 @@
+{
+  "account": {
+    "_seen_at": {
+      "data_type": "timestamp",
+      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
+      "nullable": false
+    },
+    "contact_information": {
+      "data_type": "json",
+      "description": "Sender name and email, organization name, street address and website, as Klaviyo returns them."
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Klaviyo account id; merge key.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "industry": {
+      "data_type": "text",
+      "description": "Industry the business selected in Klaviyo."
+    },
+    "locale": {
+      "data_type": "text",
+      "description": "Locale for the account's region and language."
+    },
+    "preferred_currency": {
+      "data_type": "text",
+      "description": "Currency of the account's currency-based metrics."
+    },
+    "public_api_key": {
+      "data_type": "text",
+      "description": "Public key (site id) for client-side calls; not a secret."
+    },
+    "test_account": {
+      "data_type": "bool",
+      "description": "Whether this is a Klaviyo test account."
+    },
+    "timezone": {
+      "data_type": "text",
+      "description": "IANA time zone Klaviyo uses to display the account's dates."
+    }
+  },
+  "custom_metrics": {
+    "_seen_at": {
+      "data_type": "timestamp",
+      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
+      "nullable": false
+    },
+    "created": {
+      "data_type": "timestamp",
+      "description": "When the record was created in Klaviyo."
+    },
+    "definition": {
+      "data_type": "json",
+      "description": "Aggregation method and metric groups, with their metric ids and filters."
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Klaviyo custom-metric id; merge key.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "name": {
+      "data_type": "text",
+      "description": "Custom metric name, unique in the account."
+    },
+    "updated": {
+      "data_type": "timestamp",
+      "description": "When Klaviyo last updated the record."
+    }
+  },
+  "klaviyo_batch_evidence": {
+    "entity": {
+      "data_type": "text",
+      "description": "Table the read loaded, such as metrics.",
+      "nullable": false
+    },
+    "row_count": {
+      "data_type": "bigint",
+      "description": "Records the read returned.",
+      "nullable": false
+    },
+    "run_id": {
+      "data_type": "text",
+      "description": "Load run that read every record of the entity.",
+      "nullable": false
+    },
+    "seen_at": {
+      "data_type": "timestamp",
+      "description": "Run start; the _seen_at of every row this read loaded.",
+      "nullable": false
+    }
+  },
+  "mapped_metrics": {
+    "_seen_at": {
+      "data_type": "timestamp",
+      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
+      "nullable": false
+    },
+    "custom_metric_id": {
+      "data_type": "text",
+      "description": "Mapped custom metric id; null if none."
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Klaviyo mapped-metric id; merge key.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "metric_id": {
+      "data_type": "text",
+      "description": "Mapped metric id; null if none."
+    },
+    "updated": {
+      "data_type": "timestamp",
+      "description": "When the mapping last changed."
+    }
+  },
+  "metrics": {
+    "_seen_at": {
+      "data_type": "timestamp",
+      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
+      "nullable": false
+    },
+    "created": {
+      "data_type": "timestamp",
+      "description": "When the record was created in Klaviyo."
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Klaviyo metric id; merge key.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "integration": {
+      "data_type": "json",
+      "description": "The integration that sends the metric's events, such as Shopify or Klaviyo itself; null for custom API metrics."
+    },
+    "name": {
+      "data_type": "text",
+      "description": "Metric name, such as Opened Email."
+    },
+    "updated": {
+      "data_type": "timestamp",
+      "description": "When Klaviyo last updated the record."
+    }
+  }
+}

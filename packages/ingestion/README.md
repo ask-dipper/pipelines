@@ -1622,6 +1622,9 @@ the catalog follow in later issues (#19).
 | `mapped_metrics` | Klaviyo's built-in metric roles, such as revenue, and the metric mapped to each |
 | `klaviyo_batch_evidence` | One row per entity per completed read |
 
+Staging reads these tables as the `klaviyo` dbt source; the account's
+`contact_information` stays in raw.
+
 Local runs load `<state root>/klaviyo/local/klaviyo.duckdb`. The job carries
 `analytics/exclusive-resource=klaviyo`, so one Klaviyo run runs at a time, and
 run monitoring stops it after an hour. A schedule tick skips while a run is
