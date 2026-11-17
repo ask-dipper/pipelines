@@ -68,6 +68,10 @@ def fail_closed[T](load: Callable[[], T]) -> T:
         raise dg.Failure(str(error), allow_retries=False) from None
 
 
+def _now() -> datetime:
+    return datetime.now(UTC).replace(microsecond=0)
+
+
 class Reported(Protocol):
     def metadata(self) -> Mapping[str, MetaValue]: ...
 
@@ -105,22 +109,24 @@ class LoadRequest[KindT: str]:
 
 
 class ShopifyLoadConfig(dg.Config):
-    """One load run. ``kind`` defaults to the source's default kind;
-    ``workers`` applies only to a source that reads concurrently."""
+    """One load run. With no settings it refreshes the source from where the
+    last run stopped until now; with a window it rereads that window."""
 
-    start: str = Field(
-        description="Start of the window: an ISO instant with a UTC offset, in "
-        "whole seconds. A refresh uses it only on its first run; a sweep "
-        "ignores it."
+    start: str | None = Field(
+        default=None,
+        description="Start of a window to reread: an ISO instant with a UTC "
+        "offset, in whole seconds. Leave it out to refresh from where the last "
+        "run stopped; the first refresh starts at client.yaml's schedule.start.",
     )
-    end: str = Field(
-        description="End of the window, exclusive: an ISO instant with a UTC "
-        "offset, in whole seconds, no later than now."
+    end: str | None = Field(
+        default=None,
+        description="End of the run, exclusive: an ISO instant with a UTC "
+        "offset, in whole seconds. Defaults to when the run starts.",
     )
     kind: str | None = Field(
         default=None,
         description="The kind of run, as the job's description lists them. "
-        "Required for orders; other sources have a default.",
+        "Defaults to a refresh, or with a start to a reread of the window.",
     )
     workers: int | None = Field(
         default=None,
@@ -151,9 +157,10 @@ class LoadSpec[KindT: str, RunT, ReportT: Reported]:
     description: str
     job_description: str
     resource: type[Loader[RunT, ReportT]]
-    # The run kinds the load job accepts, and the one a run without a kind gets.
+    # The run kinds the load job accepts, and the one that rereads a given
+    # window. A run with no start gets the frequent kind, ``runs.refresh_kind``.
     kinds: tuple[KindT, ...]
-    default_kind: KindT | None
+    window_kind: KindT
     run: Callable[[LoadRequest[KindT]], RunT]
     checks: Mapping[str, Check[ReportT]]
     options: Callable[[Sources], SourceOptions | None]
@@ -183,19 +190,49 @@ class LoadSpec[KindT: str, RunT, ReportT: Reported]:
     def loads_with(self, resource: object) -> TypeGuard[Loader[RunT, ReportT]]:
         return isinstance(resource, self.resource)
 
-    def request(self, run_id: str, config: ShopifyLoadConfig) -> RunT:
+    def request(
+        self, run_id: str, config: ShopifyLoadConfig, client: ClientConfig
+    ) -> RunT:
         """Parse the run config into the source's run."""
-        name = config.kind or self.default_kind
+        return self.run(self.parse(run_id, config, client))
+
+    def parse(
+        self, run_id: str, config: ShopifyLoadConfig, client: ClientConfig
+    ) -> LoadRequest[KindT]:
+        """The run the config asks for. With no settings it is the source's
+        frequent kind until now; with a start and no kind it rereads that
+        window."""
+        default = self.runs.refresh_kind if config.start is None else self.window_kind
+        name = config.kind or default
         kind = next((kind for kind in self.kinds if kind == name), None)
         if kind is None:
             raise ValueError(f"kind must be one of {', '.join(self.kinds)}")
         if config.workers is not None and not self.reads_concurrently:
             raise ValueError(f"workers does not apply to {self.source}")
-        return self.run(
-            LoadRequest(
-                run_id, kind, bound(config.start), bound(config.end), config.workers
+        end = _now() if config.end is None else bound(config.end)
+        start = self._start(kind, config.start, end, client)
+        return LoadRequest(run_id, kind, start, end, config.workers)
+
+    def _start(
+        self, kind: KindT, given: str | None, end: datetime, client: ClientConfig
+    ) -> datetime:
+        """The run's start. A sweep reads everything and ignores it. A refresh
+        resumes from its cursor and needs it only the first time, when it is
+        client.yaml's ``schedule.start``: reading all history by default could
+        take hours, so nothing guesses. Any other kind rereads a window."""
+        if given is not None:
+            return bound(given)
+        if kind == "sweep":
+            return end
+        if kind != "refresh":
+            raise ValueError(f"A {kind} run rereads a window; set start")
+        options = self.options(client.sources)
+        if options is None or options.schedule is None:
+            raise ValueError(
+                f"Set start, or sources.{self.source}.schedule.start in "
+                "client.yaml: the first refresh needs somewhere to start"
             )
-        )
+        return options.schedule.start
 
     def schedules(self, config: ClientConfig) -> list[dg.ScheduleDefinition]:
         """The source's schedules, or none without a schedule block."""
@@ -229,6 +266,8 @@ def build_load_definitions[KindT: str, RunT, ReportT: Reported](
     definitions that also write it, or nothing unless client.yaml lists it."""
     if not config.enabled(spec.source):
         return dg.Definitions()
+    # The asset's own ``config`` parameter is its run config.
+    client = config
 
     @dg.asset(
         name=f"{spec.source}_raw",
@@ -251,7 +290,7 @@ def build_load_definitions[KindT: str, RunT, ReportT: Reported](
         if not spec.loads_with(resource):
             raise TypeError(f"Resource {spec.source} is not a {spec.resource}")
         report = fail_closed(
-            lambda: resource.load(spec.request(context.run.run_id, config))
+            lambda: resource.load(spec.request(context.run.run_id, config, client))
         )
         now = datetime.now(UTC)
         return dg.MaterializeResult(

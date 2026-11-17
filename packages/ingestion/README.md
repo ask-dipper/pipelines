@@ -323,8 +323,13 @@ ops:
       workers: 4             # concurrent readers (default 4)
 ```
 
-`kind` is required; other Shopify load jobs default it. Only orders take
-`workers`.
+Every Shopify load job takes the same settings, all optional. With none, the
+run refreshes the source from where the last run stopped until now (inventory
+sweeps). The first refresh starts at `schedule.start` in `client.yaml`;
+without one it is refused, since reading all history by default could take
+hours. With a `start`, and an `end` that defaults to now, the run rereads
+that window: a `lookback` for orders, a `reextract` for customers, products
+and discounts. `kind` overrides either default. Only orders take `workers`.
 
 The `raw/shopify/shopify_orders_raw` materialization reports orders, rejects,
 re-reads, open rejects, pages, requests, throttled requests, requested and
@@ -882,7 +887,10 @@ ops:
 ```
 
 For landing pages, replace `sessions` with `landing_pages` in both names. Supply
-exactly one of `day` or `start`; `start` runs the bounded refresh/catch-up flow.
+`day` to reload one day, or `start` to run the refresh and catch-up flow from
+that instant's day; not both. With neither, the run refreshes from
+`schedule.start` in `client.yaml`. Without one it is refused: a guessed start
+could publish coverage across days that never loaded.
 `end` defaults to execution time, or accepts an explicit offset-aware cutoff.
 `kind` may be omitted; scheduled refreshes set it to `refresh`, its only value.
 Future shop-local days fail before report extraction.

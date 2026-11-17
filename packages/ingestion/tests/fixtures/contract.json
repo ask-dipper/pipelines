@@ -58,11 +58,11 @@
           "raw__shopify__shopify_customers_raw": {
             "start": {
               "type": "String",
-              "required": true
+              "required": false
             },
             "end": {
               "type": "String",
-              "required": true
+              "required": false
             },
             "kind": {
               "type": "String",
@@ -80,11 +80,11 @@
           "raw__shopify__shopify_discounts_raw": {
             "start": {
               "type": "String",
-              "required": true
+              "required": false
             },
             "end": {
               "type": "String",
-              "required": true
+              "required": false
             },
             "kind": {
               "type": "String",
@@ -102,11 +102,11 @@
           "raw__shopify__shopify_inventory_raw": {
             "start": {
               "type": "String",
-              "required": true
+              "required": false
             },
             "end": {
               "type": "String",
-              "required": true
+              "required": false
             },
             "kind": {
               "type": "String",
@@ -146,11 +146,11 @@
           "raw__shopify__shopify_orders_raw": {
             "start": {
               "type": "String",
-              "required": true
+              "required": false
             },
             "end": {
               "type": "String",
-              "required": true
+              "required": false
             },
             "kind": {
               "type": "String",
@@ -168,11 +168,11 @@
           "raw__shopify__shopify_products_raw": {
             "start": {
               "type": "String",
-              "required": true
+              "required": false
             },
             "end": {
               "type": "String",
-              "required": true
+              "required": false
             },
             "kind": {
               "type": "String",
