@@ -30,6 +30,7 @@ from queue import Empty, SimpleQueue
 from threading import Event
 from typing import ClassVar, Literal
 
+from analytics_client_config import Lookback
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
@@ -67,6 +68,11 @@ from analytics_ingestion.shopify.load_cycle import (
     connect,
     publish_coverage,
     run_load_cycle,
+)
+from analytics_ingestion.shopify.lookback import (
+    listed_versions,
+    loaded_versions,
+    stale,
 )
 from analytics_ingestion.shopify.model import (
     BATCH_EVIDENCE_COLUMNS,
@@ -248,7 +254,7 @@ class PageReader:
     def _read_batch(self, wanted: set[str]) -> Iterator[OrderPage]:
         numbers = [order_id.rsplit("/", 1)[-1] for order_id in sorted(wanted)]
         if not all(number.isdigit() for number in numbers):
-            raise SourceError("Rejected order identity is not numeric")
+            raise SourceError("Order identity is not numeric")
         search = " OR ".join(f"id:{number}" for number in numbers)
         return self._search(search, lambda node: node.get("id") in wanted)
 
@@ -577,9 +583,13 @@ class RunReport(CycleReport):
     RECORDS_KEY: ClassVar[str] = "orders"
 
     workers: int = 0
+    # Orders a comparing lookback listed; None for every other run.
+    listed: int | None = None
 
     def extra_metadata(self) -> Mapping[str, MetaValue]:
-        return {"workers": self.workers}
+        if self.listed is None:
+            return {"workers": self.workers}
+        return {"workers": self.workers, "listed": self.listed}
 
 
 def build_pipeline(settings: Settings) -> Pipeline:
@@ -593,8 +603,11 @@ def load_orders(
     transport: Transport | None = None,
     limits: ExecutionLimits | None = None,
     sleeper: Callable[[float], None] = time.sleep,
+    lookback: Lookback = "reread",
 ) -> RunReport:
-    """Read and load one run; source failures surface as ShopifyIngestionError."""
+    """Read and load one run; source failures surface as ShopifyIngestionError.
+    With ``lookback`` set to ``compare``, a lookback reads in full only the
+    orders raw lacks or holds at an older change time (``shopify.lookback``)."""
     if run.workers < 1:
         raise ConfigurationError("workers must be at least 1")
     connection = connect(
@@ -610,6 +623,11 @@ def load_orders(
     def evidence() -> list[DltResource]:
         return [evidence_resource(run, connection.shop_id, report)]
 
+    def select(window: Window) -> list[str]:
+        listed = listed_versions(connection.client(), window)
+        report.listed = len(listed)
+        return stale(listed, loaded_versions(pipeline, connection.shop_id, run.start))
+
     run_load_cycle(
         pipeline,
         connection,
@@ -618,6 +636,7 @@ def load_orders(
         report,
         reader=lambda: OrdersReader(connection, run.workers, report),
         evidence=evidence,
+        select=select if run.kind == "lookback" and lookback == "compare" else None,
     )
     publish_coverage(pipeline, "shopify.orders", report)
     return report

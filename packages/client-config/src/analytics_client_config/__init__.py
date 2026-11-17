@@ -40,6 +40,9 @@ CADENCES: tuple[Cadence, ...] = (
 # How often a source's scheduled load can run for most brands. A lane is a
 # floor: a client may name its fastest cadence or any slower one.
 Lane = Literal["sub_hourly", "hourly", "daily", "weekly"]
+# How a Shopify orders lookback reads its window.
+Lookback = Literal["reread", "compare"]
+LOOKBACKS: tuple[Lookback, ...] = ("reread", "compare")
 FASTEST: Mapping[Lane, Cadence] = {
     "sub_hourly": "every_5_minutes",
     "hourly": "hourly",
@@ -119,11 +122,15 @@ class Refresh:
 @dataclass(frozen=True)
 class ShopifyOrders:
     """``history_start`` turns on weekly history loads from that instant's
-    week; None registers none."""
+    week; None registers none. ``lookback`` says how a lookback reads its
+    window: ``reread`` reads every order changed in it, ``compare`` lists
+    their change times first and reads only the orders raw lacks or holds at
+    an older one."""
 
     schedule: Schedule | None
     refresh_workers: int
     history_start: datetime | None
+    lookback: Lookback = "reread"
 
 
 @dataclass(frozen=True)
@@ -405,6 +412,14 @@ def _refresh(source: _Reader, lane: Lane) -> Refresh | None:
     return Refresh(reader.cadence("refresh", lane))
 
 
+def _lookback(reader: _Reader) -> Lookback:
+    value = reader.raw("lookback") if reader.has("lookback") else "reread"
+    for lookback in LOOKBACKS:
+        if value == lookback:
+            return lookback
+    raise reader.error(f"must be one of {', '.join(LOOKBACKS)}", "lookback")
+
+
 def _metafields(reader: _Reader) -> frozenset[tuple[str, str]]:
     value: object = reader.raw("approved_metafields") or []
     if not isinstance(value, list):
@@ -486,11 +501,12 @@ def _sources(reader: _Reader) -> Sources:
 
     orders = None
     if (source := options("shopify_orders")) is not None:
-        source.only("schedule", "refresh_workers", "history_start")
+        source.only("schedule", "refresh_workers", "history_start", "lookback")
         orders = ShopifyOrders(
             _schedule(source, LANES["shopify_orders"]),
             source.integer("refresh_workers", 4, minimum=1),
             source.instant("history_start") if source.has("history_start") else None,
+            _lookback(source),
         )
     customers = None
     if (source := options("shopify_customers")) is not None:
@@ -654,6 +670,7 @@ __all__ = [
     "Ga4",
     "GoogleSheets",
     "Lane",
+    "Lookback",
     "LoopReturns",
     "Refresh",
     "Schedule",
