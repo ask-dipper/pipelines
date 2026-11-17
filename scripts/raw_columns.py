@@ -29,6 +29,7 @@ PREFIX = "source.analytics_toolkit."
 
 # dbt source name -> the ingestion snapshot that declares its tables.
 COVERED = {
+    "klaviyo": "klaviyo",
     "shopify_orders": "shopify_orders",
     "shopify_customers": "shopify_customers",
     "loop_return_headers": "loop_returns",
@@ -41,6 +42,7 @@ COVERED = {
 }
 # dbt source name -> why ingestion has no static column declaration for it.
 NOT_COVERED = {
+    "klaviyo": "klaviyo",
     "goodday": "BigQuery tables are copied with the columns read at run time",
 }
 # dbt tables that read dlt's own tables, which ingestion does not declare.

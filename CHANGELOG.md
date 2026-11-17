@@ -62,6 +62,11 @@ First toolkit version: the toolkit and its clients are separate.
 - Shopify products, variants, variant options and inventory items have
   staging models at each record's current version, with
   `is_deleted_at_source` for records Shopify no longer has.
+- Klaviyo's account and metric definitions have staging models:
+  `stg_klaviyo__accounts`, `stg_klaviyo__metrics`,
+  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`, with
+  `is_deleted_at_source` for records Klaviyo no longer returns. The account's
+  contact details stay in raw.
 - A Shopify orders lookback can compare before it reads: with
   `lookback: compare` in `client.yaml`, it lists each order's ID and change
   time and reads in full only the orders raw lacks or holds at an older one.

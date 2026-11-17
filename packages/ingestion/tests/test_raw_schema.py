@@ -15,12 +15,19 @@ from __future__ import annotations
 import json
 import os
 import pkgutil
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from dlt.common.schema.typing import TTableSchemaColumns
+from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 
 import analytics_ingestion.shopify
+from analytics_ingestion.klaviyo.source import (
+    ENTITIES,
+    EVIDENCE_COLUMNS,
+    EVIDENCE_TABLE,
+)
+from analytics_ingestion.klaviyo.source import SOURCE as KLAVIYO
 from analytics_ingestion.loop_returns.contract import RETURN_COLUMNS
 from analytics_ingestion.loop_returns.dlt_load import (
     RETURNS_TABLE,
@@ -46,6 +53,15 @@ def schema(tables: dict[str, TTableSchemaColumns]) -> Schema:
     }
 
 
+def named(columns: Sequence[TColumnSchema]) -> TTableSchemaColumns:
+    found: TTableSchemaColumns = {}
+    for column in columns:
+        name = column.get("name")
+        assert name is not None
+        found[name] = column
+    return found
+
+
 DECLARED: dict[str, Schema] = {
     **{
         contract.source: schema(
@@ -57,6 +73,12 @@ DECLARED: dict[str, Schema] = {
         {
             RETURNS_TABLE: loop_hints(RETURN_COLUMNS),
             SNAPSHOTS_TABLE: loop_hints(SNAPSHOT_COLUMNS),
+        }
+    ),
+    KLAVIYO: schema(
+        {
+            **{entity.table: named(entity.columns()) for entity in ENTITIES},
+            EVIDENCE_TABLE: named(EVIDENCE_COLUMNS),
         }
     ),
 }

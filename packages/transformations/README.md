@@ -60,6 +60,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Shopify sessions (`shopify_sessions`) | `stg_shopify_sessions__sessions` |
 | Shopify landing pages (`shopify_landing_pages`) | `stg_shopify_landing_pages__landing_pages` |
 | Shopify sale costs (`shopify_costs`) | `stg_shopify_costs__sale_costs` |
+| Klaviyo (`klaviyo`) | `stg_klaviyo__accounts`, `stg_klaviyo__metrics`, `stg_klaviyo__custom_metrics`, `stg_klaviyo__mapped_metrics`: account and metric definitions only, since that is all the loader reads |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers`, `stg_loop_returns__snapshots` |
 | GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_captures`, `stg_goodday__inventory_items` |
 
@@ -153,6 +154,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `shopify_sessions` | `raw_shopify_sessions` | `shopify_sessions/local/shopify_sessions.duckdb` |
 | `shopify_landing_pages` | `raw_shopify_landing_pages` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
 | `shopify_costs` | `raw_shopify_costs` | `shopify_costs/local/shopify_costs.duckdb` |
+| `klaviyo` | `raw_klaviyo` | `klaviyo/local/klaviyo.duckdb` |
 | `loop_returns` | `raw_loop_returns` | `loop_returns/local/loop_returns.duckdb` |
 | `bigquery.goodday` | `raw_goodday` | `goodday/local/goodday.duckdb` |
 
