@@ -109,8 +109,8 @@ def test_text_becomes_typed_and_keyed(
     # The report day is the advertiser's day; a count TikTok left out is unknown.
     assert rows(
         raw,
-        "select ad_id, report_date, spend_amount, impressions, clicks, reach, conversions, "
-        "complete_payments, video_plays, video_views_p100, ad_shares, "
+        "select ad_id, report_date, spend_amount, impressions, clicks, reach, "
+        "conversions, complete_payments, video_plays, video_views_p100, ad_shares, "
         "typeof(impressions) from tiktok_staging.stg_tiktok_ads__ad_daily_report "
         "order by report_date",
     ) == [
