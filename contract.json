@@ -145,6 +145,140 @@
           }
         ]
       },
+      "klaviyo": {
+        "stg_klaviyo__accounts": [
+          {
+            "name": "account_id",
+            "type": "varchar"
+          },
+          {
+            "name": "is_test_account",
+            "type": "boolean"
+          },
+          {
+            "name": "industry",
+            "type": "varchar"
+          },
+          {
+            "name": "time_zone",
+            "type": "varchar"
+          },
+          {
+            "name": "preferred_currency_code",
+            "type": "varchar"
+          },
+          {
+            "name": "locale",
+            "type": "varchar"
+          },
+          {
+            "name": "public_api_key",
+            "type": "varchar"
+          },
+          {
+            "name": "source_last_seen_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_deleted_at_source",
+            "type": "boolean"
+          }
+        ],
+        "stg_klaviyo__custom_metrics": [
+          {
+            "name": "custom_metric_id",
+            "type": "varchar"
+          },
+          {
+            "name": "custom_metric_name",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "definition",
+            "type": "json"
+          },
+          {
+            "name": "source_last_seen_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_deleted_at_source",
+            "type": "boolean"
+          }
+        ],
+        "stg_klaviyo__mapped_metrics": [
+          {
+            "name": "mapped_metric_id",
+            "type": "varchar"
+          },
+          {
+            "name": "metric_id",
+            "type": "varchar"
+          },
+          {
+            "name": "custom_metric_id",
+            "type": "varchar"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_last_seen_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_deleted_at_source",
+            "type": "boolean"
+          }
+        ],
+        "stg_klaviyo__metrics": [
+          {
+            "name": "metric_id",
+            "type": "varchar"
+          },
+          {
+            "name": "metric_name",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "integration_id",
+            "type": "varchar"
+          },
+          {
+            "name": "integration_name",
+            "type": "varchar"
+          },
+          {
+            "name": "integration_category",
+            "type": "varchar"
+          },
+          {
+            "name": "source_last_seen_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_deleted_at_source",
+            "type": "boolean"
+          }
+        ]
+      },
       "loop_returns": {
         "stg_loop_returns__headers": [
           {

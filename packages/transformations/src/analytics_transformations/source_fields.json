@@ -826,5 +826,45 @@
     "sessions_with_cart_additions",
     "shop_id",
     "traffic_type"
+  ],
+  "source.analytics_toolkit.klaviyo.account": [
+    "_seen_at",
+    "contact_information",
+    "id",
+    "industry",
+    "locale",
+    "preferred_currency",
+    "public_api_key",
+    "test_account",
+    "timezone"
+  ],
+  "source.analytics_toolkit.klaviyo.custom_metrics": [
+    "_seen_at",
+    "created",
+    "definition",
+    "id",
+    "name",
+    "updated"
+  ],
+  "source.analytics_toolkit.klaviyo.klaviyo_batch_evidence": [
+    "entity",
+    "row_count",
+    "run_id",
+    "seen_at"
+  ],
+  "source.analytics_toolkit.klaviyo.mapped_metrics": [
+    "_seen_at",
+    "custom_metric_id",
+    "id",
+    "metric_id",
+    "updated"
+  ],
+  "source.analytics_toolkit.klaviyo.metrics": [
+    "_seen_at",
+    "created",
+    "id",
+    "integration",
+    "name",
+    "updated"
   ]
 }

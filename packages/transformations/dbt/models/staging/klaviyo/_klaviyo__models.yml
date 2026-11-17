@@ -1,0 +1,236 @@
+models:
+- name: stg_klaviyo__accounts
+  description: 'The Klaviyo account the API key belongs to. The sender''s contact details stay in raw.'
+  config:
+    meta:
+      grain: One row per Klaviyo account
+      key:
+      - account_id
+  columns:
+  - name: account_id
+    data_type: varchar
+    description: 'Klaviyo account id.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: is_test_account
+    data_type: boolean
+    description: 'Whether this is a Klaviyo test account.'
+    config:
+      meta: {pii: false}
+  - name: industry
+    data_type: varchar
+    description: 'Industry the business selected in Klaviyo.'
+    config:
+      meta: {pii: false}
+  - name: time_zone
+    data_type: varchar
+    description: 'IANA time zone Klaviyo uses to display the account''s dates.'
+    config:
+      meta: {pii: false}
+  - name: preferred_currency_code
+    data_type: varchar
+    description: 'Currency of the account''s currency-based metrics.'
+    config:
+      meta: {pii: false}
+  - name: locale
+    data_type: varchar
+    description: 'Locale for the account''s region and language.'
+    config:
+      meta: {pii: false}
+  - name: public_api_key
+    data_type: varchar
+    description: 'Public key (site id) for client-side calls; not a secret.'
+    config:
+      meta: {pii: false}
+  - name: source_last_seen_at
+    data_type: timestamp
+    description: 'UTC instant the last run that read the account started.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: is_deleted_at_source
+    data_type: boolean
+    description: 'Whether Klaviyo no longer returns the account: true when it was last read before the latest sweep of its entity started, false when that sweep read it, and null until a sweep has loaded.'
+    config:
+      meta: {pii: false}
+- name: stg_klaviyo__metrics
+  description: 'Klaviyo event types (metrics), such as Opened Email or Placed Order. Definitions only; no events or counts.'
+  config:
+    meta:
+      grain: One row per Klaviyo metric
+      key:
+      - metric_id
+  columns:
+  - name: metric_id
+    data_type: varchar
+    description: 'Klaviyo metric id.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: metric_name
+    data_type: varchar
+    description: 'Metric name, such as Opened Email.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the metric was created in Klaviyo.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant Klaviyo last updated the metric.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: integration_id
+    data_type: varchar
+    description: 'Id of the integration that sends the metric''s events; null for a metric sent through the API.'
+    config:
+      meta: {pii: false}
+  - name: integration_name
+    data_type: varchar
+    description: 'Name of that integration, such as Shopify or Klaviyo.'
+    config:
+      meta: {pii: false}
+  - name: integration_category
+    data_type: varchar
+    description: 'Klaviyo''s category for that integration, such as eCommerce.'
+    config:
+      meta: {pii: false}
+  - name: source_last_seen_at
+    data_type: timestamp
+    description: 'UTC instant the last run that read the metric started.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: is_deleted_at_source
+    data_type: boolean
+    description: 'Whether Klaviyo no longer returns the metric: true when it was last read before the latest sweep of its entity started, false when that sweep read it, and null until a sweep has loaded.'
+    config:
+      meta: {pii: false}
+- name: stg_klaviyo__custom_metrics
+  description: 'Klaviyo custom metrics: named combinations of metrics. The definition is passed on as Klaviyo''s JSON, not interpreted.'
+  config:
+    meta:
+      grain: One row per Klaviyo custom metric
+      key:
+      - custom_metric_id
+  columns:
+  - name: custom_metric_id
+    data_type: varchar
+    description: 'Klaviyo custom metric id.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: custom_metric_name
+    data_type: varchar
+    description: 'Custom metric name, unique in the account.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the custom metric was created in Klaviyo.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant Klaviyo last updated the custom metric.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: definition
+    data_type: json
+    description: 'Aggregation method and metric groups, with their metric ids and filters, as Klaviyo returns them.'
+    config:
+      meta: {pii: false}
+  - name: source_last_seen_at
+    data_type: timestamp
+    description: 'UTC instant the last run that read the custom metric started.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: is_deleted_at_source
+    data_type: boolean
+    description: 'Whether Klaviyo no longer returns the custom metric: true when it was last read before the latest sweep of its entity started, false when that sweep read it, and null until a sweep has loaded.'
+    config:
+      meta: {pii: false}
+- name: stg_klaviyo__mapped_metrics
+  description: 'Klaviyo''s built-in metric roles, such as revenue, and the metric or custom metric mapped to each.'
+  config:
+    meta:
+      grain: One row per Klaviyo built-in metric role
+      key:
+      - mapped_metric_id
+  columns:
+  - name: mapped_metric_id
+    data_type: varchar
+    description: 'Klaviyo''s name for the role, such as revenue.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: metric_id
+    data_type: varchar
+    description: 'Metric mapped to the role; matches metric_id in stg_klaviyo__metrics. Null if none.'
+    config:
+      meta: {pii: false}
+  - name: custom_metric_id
+    data_type: varchar
+    description: 'Custom metric mapped to the role; matches custom_metric_id in stg_klaviyo__custom_metrics. Null if none.'
+    config:
+      meta: {pii: false}
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the mapping last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_last_seen_at
+    data_type: timestamp
+    description: 'UTC instant the last run that read the mapping started.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: is_deleted_at_source
+    data_type: boolean
+    description: 'Whether Klaviyo no longer returns the mapping: true when it was last read before the latest sweep of its entity started, false when that sweep read it, and null until a sweep has loaded.'
+    config:
+      meta: {pii: false}

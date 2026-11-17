@@ -44,11 +44,12 @@ or dashboards (ADR 0039).
 
 - **Active now:** raw loading for Phase 6, and what is still open in the
   [tracking issue](https://github.com/ask-dipper/pipelines/issues/57):
-  dropping street addresses and phone numbers at load, staging for Klaviyo
-  and one ads platform, and running a client's own dbt models in Dagster.
+  dropping street addresses and phone numbers at load, staging for one ads
+  platform, and running a client's own dbt models in Dagster.
 - **Done from that issue:** published coverage, jobs marked as safe to start
   by hand, a contract file with each release, staging for what Shopify marts
-  read, and the Shopify loading options (sale costs and a lookback that
+  read and for Klaviyo's account and metric definitions, and the Shopify
+  loading options (sale costs and a lookback that
   compares before it reads).
 - **Evidence:** a raw pipeline or staging model is proven on local DuckDB
   with offline fixtures, plus a read against the live source where
@@ -84,6 +85,8 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Shopify sale costs, the cost of goods recorded for each sale when it sold,
   load by shop-local day like sessions and have a staging model; no live
   read yet.
+- Klaviyo loads the account and its metric definitions only, each with a
+  staging model. It loads no campaigns, flows, events or profiles yet.
 - Shopify sessions and landing pages replace complete shop-local days, with
   independent schedules, daily history loads and bounded gap recovery.
   Schedules start stopped; each has a staging model.
