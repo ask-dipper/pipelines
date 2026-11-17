@@ -4,8 +4,7 @@ Date: 2026-11-17
 
 ## Status
 
-Proposed. The owner asked on 2026-11-16 for this behavior as an option; the
-design below awaits the owner's review.
+Accepted by the owner on 2026-11-17.
 
 ## Context
 
