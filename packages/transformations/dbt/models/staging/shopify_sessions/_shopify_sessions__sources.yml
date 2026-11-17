@@ -1,0 +1,94 @@
+sources:
+- name: shopify_sessions
+  description: Raw Shopify online-store sessions, counted by hour and group through ShopifyQL. Each loaded shop-local day replaces that day's rows.
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_shopify_sessions'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
+  # lookups match case.
+  schema: '{{ env_var(''SHOPIFY_SESSIONS_DATASET'', ''SHOPIFY_SESSIONS_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_SESSIONS_DATASET'', ''SHOPIFY_SESSIONS_RAW'') }}'
+  config:
+    meta: {raw_file: shopify_sessions/local/shopify_sessions.duckdb}
+  tables:
+  - name: sessions
+    description: 'Session and funnel counts by shop, UTC hour, device, country, traffic, channel and bot classification.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: day
+      config:
+        meta: {pii: false}
+      description: 'Calendar date in the shop''s Shopify time zone.'
+      data_type: date
+    - name: hour
+      config:
+        meta: {pii: false}
+      description: 'UTC start of the hour Shopify reports, retaining repeated local hours at daylight-saving changes.'
+      data_type: timestamp with time zone
+    - name: device_type
+      config:
+        meta: {pii: false}
+      description: 'Shopify''s device category for the session group.'
+      data_type: text
+    - name: country_code
+      config:
+        meta: {pii: false}
+      description: 'Shopify''s session country code; no finer location is collected.'
+      data_type: text
+    - name: traffic_type
+      config:
+        meta: {pii: false}
+      description: 'Shopify traffic classification, such as direct, organic or paid.'
+      data_type: text
+    - name: marketing_channel
+      config:
+        meta: {pii: false}
+      description: 'Marketing channel Shopify attributes to the session group.'
+      data_type: text
+    - name: is_bot
+      config:
+        meta: {pii: false}
+      description: 'Shopify bot classification: true for bot, false for human, null for unknown historical classification.'
+      data_type: bool
+    - name: sessions
+      config:
+        meta: {pii: false}
+      description: 'Number of online-store sessions, including bots according to is_bot; not distinct visitors.'
+      data_type: bigint
+    - name: sessions_with_cart_additions
+      config:
+        meta: {pii: false}
+      description: 'Number of sessions with an addition to cart, not the number of items added.'
+      data_type: bigint
+    - name: sessions_that_reached_checkout
+      config:
+        meta: {pii: false}
+      description: 'Number of sessions reaching checkout, whether or not they complete it.'
+      data_type: bigint
+    - name: sessions_that_completed_checkout
+      config:
+        meta: {pii: false}
+      description: 'Number of sessions completing checkout, not the number of orders.'
+      data_type: bigint
+    - name: _run_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run that last replaced this day.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the complete day finished extraction; not an event time.'
+      data_type: timestamp with time zone
+    - name: _api_version
+      config:
+        meta: {pii: false}
+      description: 'Pinned Shopify Admin API version used for this observation.'
+      data_type: text
+    - name: _extraction_revision
+      config:
+        meta: {pii: false}
+      description: 'Version of the query and parsing contract; currently 1.'
+      data_type: bigint

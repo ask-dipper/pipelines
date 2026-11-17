@@ -80,10 +80,11 @@ The reporting layer stays out of the toolkit under ADR 0039.
   code once, so an order's code joins to the deal it stood for. A configurable
   daily refresh is stopped by default; a full sweep runs by hand.
 - Shopify sale costs, the cost of goods recorded for each sale when it sold,
-  load by shop-local day like sessions; no live read yet.
+  load by shop-local day like sessions and have a staging model; no live
+  read yet.
 - Shopify sessions and landing pages replace complete shop-local days, with
   independent schedules, daily history loads and bounded gap recovery.
-  Schedules start stopped; no dbt models consume these reports yet.
+  Schedules start stopped; each has a staging model.
 - dbt holds only raw sources and staging models. Cube was removed under
   ADR 0039; there is no metrics or dashboard layer.
 - Every source except Impact Radius publishes how far its raw data is

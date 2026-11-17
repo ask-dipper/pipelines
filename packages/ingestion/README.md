@@ -892,7 +892,7 @@ reporting zone. UTC hour values preserve daylight-saving repeated hours.
 Each source has its own kit state folder and local DuckDB file, for example
 `shopify_sessions/local/shopify_sessions.duckdb`. Override the schemas with
 `SHOPIFY_SESSIONS_DATASET` or `SHOPIFY_LANDING_PAGES_DATASET`. Warehouse selection
-still comes from `client.yaml`. No dbt models consume these tables yet.
+still comes from `client.yaml`. Each of the three has a staging model in the transformations package.
 
 A refresh reads yesterday and today, bounded by the calendar date of
 `schedule.start`, then at most one older missing closed day since that seed.
@@ -1288,7 +1288,8 @@ names with the transformations source-field inventory, which the model checks
 keep equal to the dbt source declarations. For each table a dbt source
 declares, the names must match exactly, apart from dlt's `_dlt_*` columns, so
 add or remove a raw column on both sides in one change. It covers the
-`shopify_orders`, `shopify_customers` and `loop_return_headers` dbt sources.
+`shopify_orders`, `shopify_customers`, `shopify_sessions`,
+`shopify_landing_pages`, `shopify_costs` and `loop_return_headers` dbt sources.
 GoodDay is not covered: its BigQuery tables keep the columns read at run time,
 so ingestion declares none. A new dbt source fails the check until it is mapped
 to a snapshot or listed as not covered in the script.

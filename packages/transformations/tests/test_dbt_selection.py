@@ -163,8 +163,11 @@ def test_selection_enables_every_source() -> None:
     assert gated == {
         "bigquery.goodday",
         "loop_returns",
+        "shopify_costs",
         "shopify_customers",
+        "shopify_landing_pages",
         "shopify_orders",
+        "shopify_sessions",
     }
     enabled = dbt_selection.ENV["ANALYTICS_ENABLED_SOURCES"].split(",")
     assert enabled == sorted(
