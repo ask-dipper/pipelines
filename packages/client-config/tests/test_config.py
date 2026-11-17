@@ -42,6 +42,7 @@ sources:
       start: 2024-01-01T00:00:00Z
       refresh: every_5_minutes
     refresh_workers: 2
+    lookback: compare
     history_start: 2023-03-15T00:00:00Z
   shopify_customers:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: every_15_minutes}
@@ -146,6 +147,7 @@ def test_full_file_parses_every_setting() -> None:
         Schedule(START, "every_5_minutes"),
         refresh_workers=2,
         history_start=datetime(2023, 3, 15, tzinfo=UTC),
+        lookback="compare",
     )
     assert config.sources.shopify_customers == ShopifyCustomers(
         Schedule(START, "every_15_minutes"),
@@ -180,7 +182,7 @@ def test_ga4_keeps_iso_date_forms_alongside_shopify_reports(value: str) -> None:
 
 def test_source_without_schedule_registers_none() -> None:
     config = parse(MINIMAL + "sources:\n  shopify_orders: {}\n")
-    assert config.sources.shopify_orders == ShopifyOrders(None, 4, None)
+    assert config.sources.shopify_orders == ShopifyOrders(None, 4, None, "reread")
     config = parse(MINIMAL + "sources:\n  tiktok_ads:\n  meta_ads:\n")
     assert config.sources.tiktok_ads == Scheduled(None)
     assert config.sources.meta_ads == Scheduled(None)
@@ -266,6 +268,10 @@ def test_source_without_schedule_registers_none() -> None:
         (
             "sources:\n  shopify_orders: {refresh_workers: 0}\n",
             r"refresh_workers must be a whole number of at least 1",
+        ),
+        (
+            "sources:\n  shopify_orders: {lookback: listed}\n",
+            r"shopify_orders\.lookback must be one of reread, compare",
         ),
         (
             "sources:\n  loop_returns: {shop_id: '123'}\n",

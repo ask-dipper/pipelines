@@ -36,6 +36,7 @@ sources:
       start: "2026-10-14T15:00:00Z"  # the first refresh's start
       refresh: every_5_minutes       # required; no faster than the source's lane
     refresh_workers: 4
+    lookback: reread  # or compare: list change times, read only what raw lacks
     history_start: "2023-03-01T00:00:00Z"  # optional; turns on weekly history loads
   shopify_customers:
     schedule:
@@ -221,6 +222,7 @@ defines the tables and columns.
 | `dagster` | `build_load_definitions`: each load source's asset, manual job, resource, exclusive-resource tag and schedules, built from its `LoadSpec`; the `open_rejects` check |
 | `settings` | Credential, target and dataset selection for every Shopify source: `<SOURCE>_DATASET`, default `<SOURCE>_RAW` |
 | `reconcile` | Monthly count comparison and confirmed-deletion marks |
+| `lookback` | For a comparing lookback: the listing of order IDs and change times, raw's change times, and the orders to read |
 | `extract` | Shop identity, order counts and cursor paging shared by the two above |
 | `defs/shopify_orders.py` | Dagster assets, three jobs and three schedules (all stopped by default) |
 
@@ -244,6 +246,7 @@ Configuration is explicit; nothing falls back to production.
 | `schedule.start` | The first refresh's start (instant with offset, whole seconds). Later refreshes resume from the dlt cursor. No `schedule` block means no schedules |
 | `schedule.refresh` | Refresh [cadence](#schedules-and-lanes), `every_5_minutes` or slower. Required in a `schedule` block |
 | `refresh_workers` | Concurrent readers per scheduled run (default 4, at least 1). Four keep a refresh inside its tick at about four times the 2026-08-18 peak hour |
+| `lookback` | How a lookback reads its window: `reread` (default) reads every order changed in it; `compare` lists their IDs and change times first and reads in full only the orders raw lacks or holds at an older change time. See [comparing lookbacks](#comparing-lookbacks) |
 | `history_start` | Optional instant with offset. Adds the [weekly history job](#history-loads), starting with the week that holds it. Without it the job does not register |
 | `ANALYTICS_ENVIRONMENT` | `local` loads DuckDB under the state root; `development`/`production` load the warehouse `client.yaml` names; `ci` is refused |
 | `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` | `shop_domain` (`<shop>.myshopify.com`) and `access_token`. Shopify customers read the same file |
@@ -337,6 +340,34 @@ hours. With a `start`, and an `end` that defaults to now, the run rereads
 that window: a `lookback` for orders, a `reextract` for customers, products
 and discounts. `kind` overrides either default. Only orders take `workers`.
 
+#### Comparing lookbacks
+
+A lookback exists for orders Shopify showed after the refresh had read past
+them. Nearly every order in its window is already in raw at the version
+Shopify lists, so reading each in full again changes nothing. With
+`lookback: compare` in `client.yaml`
+([ADR 0043](../../docs/adrs/0043-let-an-orders-lookback-compare-before-it-reads.md)),
+a lookback instead:
+
+1. lists the ID and `updatedAt` of every order with a change time in the
+   window, 250 per request;
+2. reads from raw the change time of every order changed since the window's
+   start;
+3. reads in full, by ID, only the orders raw lacks or holds at an older
+   change time.
+
+It applies to every lookback, scheduled or started by hand, and changes
+nothing else: the cursor stays put, the window is recorded in
+`ingestion_batches`, and no coverage is published. The materialization also
+reports `listed`, the number of orders the listing found.
+
+It trusts that Shopify moves `updatedAt` when an order changes, as every
+refresh does. It does not refresh an order whose content changed at an
+unchanged `updatedAt`; a [history load](#history-loads) rewrites a week in
+full. It does nothing about an order raw holds that Shopify no longer lists;
+[count reconciliation](#count-reconciliation) finds those. The listing's cost
+was measured on another pipeline of the same shop, not yet by this toolkit.
+
 The `raw/shopify/shopify_orders_raw` materialization reports orders, rejects,
 re-reads, open rejects, pages, requests, throttled requests, requested and
 actual query cost, the lowest available throttle points and extraction seconds.
@@ -353,7 +384,7 @@ client's `reporting_time_zone`, the same calendar dbt uses for order dates.
 | Schedule | Cadence | Run |
 | --- | --- | --- |
 | `shopify_orders_dlt_refresh_schedule` | `schedule.refresh` | `refresh` from the dlt cursor; the first reads from `schedule.start`. Priority 10 |
-| `shopify_orders_dlt_lookback_schedule` | Daily, in the 01:00 hour | `lookback` over the last 26 hours, cursor untouched, for orders Shopify indexed after the two-minute lag. Priority -5 |
+| `shopify_orders_dlt_lookback_schedule` | Daily, in the 01:00 hour | `lookback` over the last 26 hours, cursor untouched, [rereading or comparing](#comparing-lookbacks), for orders Shopify indexed after the two-minute lag. Priority -5 |
 | `shopify_orders_reconcile_counts_schedule` | Sunday, in the 04:00 hour | Count reconciliation, below. Priority -5 |
 
 Each scheduled run reads its window with `refresh_workers` concurrent

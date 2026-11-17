@@ -169,7 +169,8 @@
     "sources.shopify_orders": [
       "schedule",
       "refresh_workers",
-      "history_start"
+      "history_start",
+      "lookback"
     ],
     "sources.shopify_orders.schedule": [
       "start",
