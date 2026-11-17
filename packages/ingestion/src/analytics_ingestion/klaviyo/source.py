@@ -36,6 +36,7 @@ from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 from dlt.sources.rest_api import rest_api_resources
 from dlt.sources.rest_api.typing import RESTAPIConfig
 
+from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings, target, text
@@ -366,6 +367,9 @@ def load(env: Mapping[str, str], run: KlaviyoRun | None = None) -> Metadata:
             for entity, endpoint in zip(ENTITIES, endpoints, strict=True)
         ]
     )
+    # Every run reads every entity in full, so raw is as complete as the
+    # instant the sweep started.
+    coverage.publish(writes.pipeline, SOURCE, run.seen_at)
     return {
         "run_id": run.run_id,
         "seen_at": run.seen_at.isoformat(),

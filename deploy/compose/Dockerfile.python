@@ -43,6 +43,11 @@ COPY examples/sample-client/ /workspace/examples/sample-client/
 RUN useradd --uid 10001 --create-home analytics && chown -R analytics /workspace
 ENV PATH="/opt/venv/bin:${PATH}"
 USER analytics
+# The checks run offline, and some load a DuckLake with a file catalog, so the
+# ducklake extension is installed here as in the runtime image.
+RUN if python -c 'import duckdb' 2>/dev/null; then \
+      python -c "import duckdb; duckdb.connect().install_extension('ducklake')"; \
+    fi
 ENTRYPOINT ["sh", "/workspace/scripts/check-python.sh"]
 
 FROM ${PYTHON_IMAGE} AS runtime

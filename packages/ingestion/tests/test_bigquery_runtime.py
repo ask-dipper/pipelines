@@ -1,6 +1,7 @@
 """Live access requires an explicit target, a listed connection and its key file."""
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,7 @@ import sqlalchemy as sa
 
 from analytics_ingestion.bigquery import runtime
 from analytics_ingestion.bigquery.runtime import load_connection, settings_from_env
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import coverage, raw_rows
 
 ACCOUNT: dict[str, object] = {"type": "service_account"}
 CLIENT = """\
@@ -140,3 +141,36 @@ def test_local_loads_every_table_into_the_raw_file_local_dbt_attaches(
         "(select row_count from raw_goodday.inventory_by_item_captures), "
         "(select count(*) from raw_goodday.items)",
     ) == [(2, 2, 2)]
+
+
+def test_a_connection_is_complete_until_its_reads_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = sa.create_engine(f"sqlite:///{tmp_path / 'source.sqlite'}")
+    with source.begin() as connection:
+        for table in ("inventory_by_item", "items"):
+            _ = connection.exec_driver_sql(f"create table {table} (id integer)")
+    original = runtime.load_table
+
+    def load_table(
+        writes: runtime.Writes,
+        engine: sa.Engine,
+        _schema: str,
+        table: str,
+        spec: runtime.BigQueryTable,
+    ) -> runtime.TableReport:
+        return original(writes, engine, "main", table, spec)
+
+    def engine(_billing: str, _location: str, _info: dict[str, object]) -> sa.Engine:
+        return source
+
+    monkeypatch.setattr(runtime, "engine_from_info", engine)
+    monkeypatch.setattr(runtime, "load_table", load_table)
+    before = datetime.now(UTC)
+
+    _ = load_connection(local_environment(tmp_path), "goodday")
+
+    raw = tmp_path / "state" / "goodday" / "local" / "goodday.duckdb"
+    [(name, until)] = coverage(raw).items()
+    assert name == "bigquery.goodday"
+    assert before <= until <= datetime.now(UTC)

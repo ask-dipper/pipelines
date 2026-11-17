@@ -47,6 +47,7 @@ import requests
 from analytics_client_config import load
 from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.extract.resource import DltResource
+from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import JSONResponseCursorPaginator
 from dlt.sources.helpers.rest_client.typing import Hooks
@@ -55,11 +56,17 @@ from google.auth.transport.requests import Request
 from requests.auth import AuthBase
 
 from analytics_ingestion.client import not_listed
+from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
 from analytics_ingestion.kit.schema import text_columns
-from analytics_ingestion.kit.window import COVERED, local_day, reread_window
+from analytics_ingestion.kit.window import (
+    COVERED,
+    complete_until,
+    local_day,
+    reread_window,
+)
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "google_ads"
@@ -468,7 +475,8 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
     if options is None:
         raise ValueError(not_listed(SOURCE, env))
     zone = config.reporting_time_zone
-    today = local_day(now or datetime.now(UTC), zone)
+    started = now or datetime.now(UTC)
+    today = local_day(started, zone)
     first = (
         None if options.schedule is None else local_day(options.schedule.start, zone)
     )
@@ -561,6 +569,7 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
     pipeline = destination.source_pipeline(DATASET, scope=customer)
     writes = open_writes(pipeline)
     info_ = writes.run(resources)
+    _publish_coverage(pipeline, windows, started, zone)
     counts = row_counts(pipeline)
     metadata: Metadata = {
         f"{name}_rows": counts.get(name, 0) for name in (*ENTITIES, *REPORTS)
@@ -570,6 +579,19 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
         metadata[f"{name}_through"] = end
     metadata["load_ids"] = list(info_.loads_ids)
     return metadata
+
+
+def _publish_coverage(
+    pipeline: Pipeline,
+    windows: Mapping[str, tuple[str, str]],
+    started: datetime,
+    zone: str,
+) -> None:
+    """Complete as far as the report that has caught up least; nothing while
+    any report has no day to read yet."""
+    if len(windows) == len(REPORTS):
+        covered = min(date.fromisoformat(end) for _, end in windows.values())
+        coverage.publish(pipeline, SOURCE, complete_until(started, covered, zone))
 
 
 CUSTOMER_COLUMN: TTableSchemaColumns = {

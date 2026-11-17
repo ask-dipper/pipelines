@@ -1132,6 +1132,77 @@ schedule, historical load, or production use accompanies this implementation.
 Loop header runs stay opt-in and manual; deploying the wiring does not load or
 schedule a snapshot.
 
+## Published coverage
+
+Every source records how far its raw data is complete in `pipelines.coverage`,
+one table in the warehouse beside the raw schemas, with one row per source
+([ADR 0041](../../docs/adrs/0041-publish-source-coverage-from-ingestion.md)).
+
+| Column | Meaning |
+| --- | --- |
+| `source` | The source, such as `shopify.orders` |
+| `complete_until` | UTC instant. Every change the source made before it is loaded |
+| `recorded_at` | UTC instant the source last published |
+
+`complete_until` is not the newest row's time or the time a run finished. A
+shop with no orders since Monday is still complete until a few minutes ago,
+and a run that is catching up on history is complete only as far as it has
+read. It says nothing about history before the source's configured start.
+
+`kit.coverage.publish` writes the row. A source calls it after the loads its
+claim describes have completed, and it refuses while a load package is
+pending, so a row never claims data that is not there. A run that fails
+leaves the earlier row. A row only moves forward, so rereading an older
+window changes nothing. The record is written after the load, not inside it,
+because a dlt load is not one transaction on DuckLake or Snowflake.
+
+`pipelines.coverage` is a view. Each publish appends one row to
+`pipelines.coverage_records`, and the view shows the furthest claim per
+source. Sources publish at the same time, and DuckLake refuses concurrent
+updates of one table; appends never conflict. Read the view, not the records.
+
+| `source` | A run publishes | `complete_until` |
+| --- | --- | --- |
+| `shopify.orders`, `shopify.customers` | On `refresh`; customers also on `sweep` | The window's end less the two-minute lag |
+| `shopify.products`, `shopify.discounts` | On `refresh` and `sweep` | The same, for the entity that is least complete |
+| `shopify.inventory` | Every run | The sweep's end less the lag, for the entity that is least complete |
+| `shopify.sessions`, `shopify.landing_pages` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
+| `klaviyo` | Every run | When the sweep started |
+| `tiktok_ads`, `google_ads`, `meta_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
+| `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
+| `bigquery.<connection>` | Every run | When the run started |
+| `google_sheets` | Every run | When the run started |
+| `loop_returns` | Every published snapshot | The snapshot's end |
+
+The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
+load and a re-extraction reread one window, so they publish nothing. A
+rejected record does not hold the row back: the run read its whole window, and
+the `open_rejects` check warns while a reject is open and fails after 24
+hours. Report days follow `kit.window.complete_until`.
+TikTok Ads and Google Ads take a report day to end in `reporting_time_zone`,
+as their loads do for "today".
+
+Impact Radius publishes nothing. It runs by hand over the last window before
+the run, so nothing shows that two runs left no gap between them.
+
+On the local target each source loads its own DuckDB file, and each file holds
+its own `pipelines.coverage` with that source's rows.
+
+Coverage has not run on Snowflake. The tests cover local DuckDB and a DuckLake
+with a file catalog. A file catalog admits one process, so they cannot show
+sources publishing together. For that, run the concurrency check in the
+ingestion container of a development target, whose DuckLake has a Postgres
+catalog:
+
+```sh
+python -m analytics_ingestion.kit.coverage_check
+```
+
+Four processes publish at once to a `pipelines_coverage_check` schema, which
+the check drops afterwards. It exits with an error if a publish fails or a row
+is wrong. Run it after a change to `kit.coverage`, and before a client's first
+load on a new kind of warehouse. Nothing prunes `coverage_records` yet.
+
 ## Raw schema snapshots
 
 `tests/fixtures/raw_schema/<source>.json` lists every raw table a source
@@ -1190,6 +1261,10 @@ new source named `<source>` needs:
 - A field named after the source in the client configuration's `Sources`, in
   `packages/client-config`; `SOURCE_NAMES` and `Sources.enabled` follow from
   its fields. A source whose only option is `schedule` uses `Scheduled`.
+- A coverage claim. After its load the source calls `kit.coverage.publish`
+  with its name and the instant its raw data is complete until (see
+  [Published coverage](#published-coverage)). A source that cannot state one
+  truthfully publishes nothing, and its section says why.
 - Offline fixture tests. CI never reads a live source.
 
 No deployment file changes. These conventions replace per-source settings:

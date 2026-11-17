@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
+from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.loop_returns.checkpoint import Checkpoint, restore
 from analytics_ingestion.loop_returns.client import (
@@ -206,6 +207,7 @@ def _load_snapshot(  # noqa: C901, PLR0915  # existing complexity; split when ne
         result = published_result(pipe, saved)
         if result is not None:
             stage_window(candidate_writes, [], replace(saved, published=True))
+            coverage.publish(pipe, "loop_returns", saved.end)
             return report(saved, *result)
     if saved is None or saved.published or restart_candidate:
         upper = end or clock()
@@ -295,5 +297,7 @@ def _load_snapshot(  # noqa: C901, PLR0915  # existing complexity; split when ne
     notify("publishing", saved)
     run_snapshot(snapshot_writes, candidate_rows(candidate), evidence)
     stage_window(candidate_writes, [], replace(saved, published=True))
+    # The snapshot holds every return read up to its end.
+    coverage.publish(pipe, "loop_returns", saved.end)
     notify("published", saved)
     return report(saved, removed, completed_at)

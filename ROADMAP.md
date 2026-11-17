@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-11-13.
+Updated 2026-11-16.
 
 ## Goal
 
@@ -30,24 +30,31 @@ toolkit version and holds its own configuration and custom models
 
 The project has one real client so far.
 
-## Current focus: raw data pipelines
+## Current focus: raw data pipelines and their staging
 
-Set by the owner on 2026-11-12. Work now goes into loading raw data: dlt
-extraction and loading, with Dagster assets, schedules and recovery, for as
-much of each source as its API offers.
+Set by the owner on 2026-11-12 and widened on 2026-11-16. Work goes into
+loading raw data and, again, into the staging models and published records a
+reader of the warehouse relies on.
 
-- **Active now:** the raw-loading part of Phase 6, starting with comprehensive
-  Shopify raw data: every entity the Admin API offers a store, not only orders
-  and customers.
-- **Evidence:** a raw pipeline is proven on local DuckDB with offline fixtures,
-  plus a read against the live source where credentials exist. It does not
-  need to reach a serving warehouse or a mart yet
-  ([delivery policy](docs/delivery-policy.md#current-focus-raw-reliable)).
+Staging work has resumed. On 2026-11-16 the owner decided that all loading and
+staging for the toolkit's clients happens here, and nowhere else. A client's
+own models read the toolkit's staging tables, never raw tables, so staging for
+a loaded source can no longer wait. The toolkit still builds no marts, metrics
+or dashboards (ADR 0039).
+
+- **Active now:** raw loading for Phase 6, and the work in the
+  [tracking issue](https://github.com/ask-dipper/pipelines/issues/57), in its
+  order: published coverage, jobs marked as safe to start by hand, a contract
+  file with each release, dropping street addresses and phone numbers at
+  load, staging for Shopify, Klaviyo and one ads platform, further Shopify
+  loading options, and running a client's own dbt models in Dagster.
+- **Evidence:** a raw pipeline or staging model is proven on local DuckDB
+  with offline fixtures, plus a read against the live source where
+  credentials exist. It does not need to reach a serving warehouse yet
+  ([delivery policy](docs/delivery-policy.md#current-focus-raw-reliable-and-staged)).
 - **Paused, not dropped:** the rest of Phase 3 (Snowflake credentials in the
   containers and remaining warehouse acceptance), Phase 4 (server deployment),
-  Phase 5 (Elementary) and Phase 7
-  (reverse ETL). Staging models for newly loaded raw tables also wait. Existing
-  staging models stay and keep passing their checks.
+  Phase 5 (Elementary) and Phase 7 (reverse ETL).
 - **Kept open:** `client.yaml`, the client repository split and the choice of
   DuckLake or Snowflake stay as built. New raw pipelines use the shared
   ingestion target and take their switches and schedules from `client.yaml`,
@@ -77,6 +84,11 @@ The reporting layer stays out of the toolkit under ADR 0039.
   Schedules start stopped; no dbt models consume these reports yet.
 - dbt holds only raw sources and staging models. Cube was removed under
   ADR 0039; there is no metrics or dashboard layer.
+- Every source except Impact Radius publishes how far its raw data is
+  complete, one row per source in `pipelines.coverage`
+  ([ADR 0041](docs/adrs/0041-publish-source-coverage-from-ingestion.md)).
+  It is proven on local DuckDB and on DuckLake with a file catalog and with
+  a Postgres catalog, not yet on Snowflake.
 - Phase 2 split the toolkit from its clients. Each client repository keeps a
   `client.yaml`, an `.env` file and its own dbt models, and pins a toolkit
   version. The sample client in `examples/sample-client` builds on the toolkit
@@ -173,7 +185,7 @@ one documented command, and a restore from backup brings back the lake.
 **Done when** a deliberately broken source on the client's development target, such
 as an unexpected schema change, raises a Slack alert and shows in the report.
 
-### Phase 6: Grow the source library (active: raw loading)
+### Phase 6: Grow the source library (active)
 
 - First, comprehensive Shopify raw data beyond orders and customers. Products,
   variants, collections and publications load, as do inventory locations,
@@ -186,12 +198,13 @@ as an unexpected schema change, raises a Slack alert and shows in the report.
   they fit.
 - Each source loads incrementally, recovers from a failed load, and describes
   every raw table and column.
-- Later, when the pause ends: staging models with keys, types and
-  personal-data classification, and a scheduled run for a client.
+- Staging models with keys, types and personal-data classification for each
+  loaded source, starting with what Shopify marts read, then Klaviyo, then
+  one ads platform. A scheduled run for a client comes later.
 
 **Done for the current focus when** each source has offline fixtures, raw
-table documentation, a Dagster asset with a schedule a client can set, and a
-passing load into local DuckDB.
+table documentation, a Dagster asset with a schedule a client can set, a
+passing load into local DuckDB, and staging models that pass on DuckDB.
 
 **Fully done when** each source also has staging models with tests on both
 adapters, and is switched on for at least one client.

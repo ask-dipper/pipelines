@@ -25,10 +25,11 @@ The platform runs only locally, including in Docker on a developer machine.
 - Keep building the release and compatibility safeguards that
   accepted ADRs describe; they are part of the product. Do not weaken a design
   to protect current behavior or data.
-- Current focus is raw data pipelines: dlt loading with Dagster assets and
-  schedules, proven on local DuckDB. Server deployment, new staging models and
-  the reporting layer are paused; keep `client.yaml` and the warehouse choice
-  working. See the [roadmap](../ROADMAP.md#current-focus-raw-data-pipelines).
+- Current focus is raw data pipelines and their staging models: dlt loading
+  with Dagster assets and schedules, staging, and the records readers rely
+  on, proven on local DuckDB. Server deployment and the reporting layer are
+  paused; keep `client.yaml` and the warehouse choice working. See the
+  [roadmap](../ROADMAP.md#current-focus-raw-data-pipelines-and-their-staging).
 - Update this section when the first shared deployment or consumer exists.
 
 ## Folder guidance

@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import dagster as dg
@@ -16,7 +17,7 @@ from analytics_ingestion.google_sheets.runtime import (
 from analytics_ingestion.kit.dagster import cron
 from analytics_ingestion.kit.google import service_account_credentials
 from tests.client_files import client, listing
-from tests.duckdb_reads import raw_rows
+from tests.duckdb_reads import coverage, raw_rows
 from tests.test_google_sheets import FIELDS, SHEET_ID, SPREADSHEET_ID, Sheet
 
 SHEET: dict[str, object] = {
@@ -220,3 +221,14 @@ def test_first_tab_id_zero_is_valid() -> None:
 
     entry = SHEET | {"sheet_id": 0}
     assert parse_sheet(entry, 0).sheet_id == 0
+
+
+def test_captures_are_complete_until_the_run_started(tmp_path: Path) -> None:
+    before = datetime.now(UTC)
+
+    _ = load_google_sheets(environment(tmp_path), reader=fixture_reader(Sheet(["A"])))
+
+    raw = tmp_path / "state" / "google_sheets" / "local" / "google_sheets.duckdb"
+    [(source, until)] = coverage(raw).items()
+    assert source == "google_sheets"
+    assert before <= until <= datetime.now(UTC)
