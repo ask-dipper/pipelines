@@ -51,7 +51,7 @@ rules for implementing those choices.
 | 0040 | [Schedule sources by lane](0040-schedule-sources-by-lane.md) | Accepted |
 | 0041 | [Publish source coverage from ingestion](0041-publish-source-coverage-from-ingestion.md) | Accepted |
 | 0042 | [Ship a contract with each release](0042-ship-a-contract-with-each-release.md) | Accepted |
-| 0043 | [Let an orders lookback compare before it reads](0043-let-an-orders-lookback-compare-before-it-reads.md) | Proposed |
+| 0043 | [Let an orders lookback compare before it reads](0043-let-an-orders-lookback-compare-before-it-reads.md) | Accepted |
 
 ## Convention
 
