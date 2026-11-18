@@ -46,7 +46,6 @@ def test_an_empty_google_ads_account_has_every_table(
     _ = load_google_ads(
         google.environment(monkeypatch, tmp_path),
         session=google.GoogleAds(),
-        credentials=google.token(),
         now=google.NOW,
     )
 

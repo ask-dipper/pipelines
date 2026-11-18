@@ -15,6 +15,7 @@ from google.oauth2.credentials import Credentials
 from requests.hooks import dispatch_hook
 
 from analytics_ingestion.defs.google_ads import build_definitions
+from analytics_ingestion.google_ads import source
 from analytics_ingestion.google_ads.source import (
     ENTITIES,
     REPORTS,
@@ -22,6 +23,9 @@ from analytics_ingestion.google_ads.source import (
     load_google_ads,
 )
 from analytics_ingestion.kit.dagster import cron
+from analytics_ingestion.kit.google import (
+    service_account_credentials as real_credentials,
+)
 from tests.client_files import attach_only, client, listing, write_client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import coverage, raw_rows
@@ -206,6 +210,7 @@ def environment(
     body: str = "sources:\n  google_ads:\n",
     settings: dict[str, object] | None = None,
 ) -> dict[str, str]:
+    monkeypatch.setattr(source, "service_account_credentials", fake_credentials)
     return write_environment(
         monkeypatch, root, body, {"google_ads": settings} if settings else None
     )
@@ -214,6 +219,10 @@ def environment(
 def token() -> Credentials:
     """An unexpiring access token, so tests never reach Google's token endpoint."""
     return Credentials(token=ACCESS_TOKEN)
+
+
+def fake_credentials(*_: object) -> Credentials:
+    return token()
 
 
 SCHEDULED = """
@@ -249,7 +258,7 @@ def test_reads_every_entity_page_and_the_recent_reports(
     )
 
     report = load_google_ads(
-        environment(monkeypatch, tmp_path), session=google, credentials=token(), now=NOW
+        environment(monkeypatch, tmp_path), session=google, now=NOW
     )
 
     assert report["customer_rows"] == 1
@@ -292,9 +301,7 @@ def test_nested_lists_and_omitted_fields_are_kept_as_text(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     google = GoogleAds(entities={"ad_group_ad": [ad("11", "111"), ad("12", "111")]})
-    _ = load_google_ads(
-        environment(monkeypatch, tmp_path), session=google, credentials=token(), now=NOW
-    )
+    _ = load_google_ads(environment(monkeypatch, tmp_path), session=google, now=NOW)
     # An ad ID is unique only within its ad group.
     assert rows(
         tmp_path,
@@ -370,7 +377,7 @@ def test_every_report_selects_its_key_and_metrics(
 
     google = GoogleAds(report=report)
     result = load_google_ads(
-        environment(monkeypatch, tmp_path), session=google, credentials=token(), now=NOW
+        environment(monkeypatch, tmp_path), session=google, now=NOW
     )
 
     for name in ("ad_daily", "shopping_product_daily", "keyword_daily", "geo_daily"):
@@ -400,14 +407,14 @@ def test_first_scheduled_run_starts_at_schedule_start_and_catches_up(
 ) -> None:
     env = environment(monkeypatch, tmp_path, SCHEDULED)
 
-    report = load_google_ads(env, session=GoogleAds(), credentials=token(), now=NOW)
+    report = load_google_ads(env, session=GoogleAds(), now=NOW)
 
     # 180 days from 2026-01-01; the rest waits for the next run.
     assert (report["campaign_daily_from"], report["campaign_daily_through"]) == (
         "2026-01-01",
         "2026-06-29",
     )
-    report = load_google_ads(env, session=GoogleAds(), credentials=token(), now=NOW)
+    report = load_google_ads(env, session=GoogleAds(), now=NOW)
     assert (report["campaign_daily_from"], report["campaign_daily_through"]) == (
         "2026-05-30",
         "2026-11-20",
@@ -418,14 +425,11 @@ def test_reruns_update_recent_days_without_duplicates(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     env = environment(monkeypatch, tmp_path)
-    _ = load_google_ads(
-        env, session=GoogleAds(report=daily("1", "2")), credentials=token(), now=NOW
-    )
+    _ = load_google_ads(env, session=GoogleAds(report=daily("1", "2")), now=NOW)
     later = NOW + timedelta(days=1)
     report = load_google_ads(
         env,
         session=GoogleAds(report=daily("1", "2", cost="2000000")),
-        credentials=token(),
         now=later,
     )
     # The next run re-reads the lookback before the last covered day.
@@ -445,12 +449,10 @@ def test_a_failed_request_fails_the_run_and_the_next_run_repeats_the_window(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     env = environment(monkeypatch, tmp_path)
-    _ = load_google_ads(env, session=GoogleAds(), credentials=token(), now=NOW)
+    _ = load_google_ads(env, session=GoogleAds(), now=NOW)
     later = NOW + timedelta(days=3)
     with pytest.raises(Exception, match="PERMISSION_DENIED") as error:
-        _ = load_google_ads(
-            env, session=GoogleAds(status=403), credentials=token(), now=later
-        )
+        _ = load_google_ads(env, session=GoogleAds(status=403), now=later)
     causes: list[BaseException] = []
     cause: BaseException | None = error.value
     while cause is not None:
@@ -463,7 +465,7 @@ def test_a_failed_request_fails_the_run_and_the_next_run_repeats_the_window(
     assert "request fixture-request" in str(error.value)
     assert ACCESS_TOKEN not in str(error.value)
     assert DEVELOPER_TOKEN not in str(error.value)
-    report = load_google_ads(env, session=GoogleAds(), credentials=token(), now=later)
+    report = load_google_ads(env, session=GoogleAds(), now=later)
     assert report["campaign_daily_from"] == "2026-10-21"
 
 
@@ -471,9 +473,7 @@ def test_a_row_without_a_key_fails_the_run_before_anything_is_saved(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     env = environment(monkeypatch, tmp_path)
-    _ = load_google_ads(
-        env, session=GoogleAds(report=daily("1")), credentials=token(), now=NOW
-    )
+    _ = load_google_ads(env, session=GoogleAds(report=daily("1")), now=NOW)
 
     def keyless(resource: str, start: date, end: date) -> list[Row]:
         found = daily("1")(resource, start, end)
@@ -483,15 +483,11 @@ def test_a_row_without_a_key_fails_the_run_before_anything_is_saved(
 
     later = NOW + timedelta(days=3)
     with pytest.raises(Exception, match="campaign_daily row has no campaign_id"):
-        _ = load_google_ads(
-            env, session=GoogleAds(report=keyless), credentials=token(), now=later
-        )
+        _ = load_google_ads(env, session=GoogleAds(report=keyless), now=later)
     pipeline = attach_only(tmp_path / "state/google_ads/local")
     # Nothing is left to block the next run, and it repeats the window.
     assert not pipeline.has_pending_data
-    report = load_google_ads(
-        env, session=GoogleAds(report=daily("1")), credentials=token(), now=later
-    )
+    report = load_google_ads(env, session=GoogleAds(report=daily("1")), now=later)
     assert report["campaign_daily_from"] == "2026-10-21"
 
 
@@ -502,9 +498,7 @@ def test_a_failed_load_is_finished_by_the_next_run(
     from dlt.destinations.insert_job_client import InsertValuesLoadJob
 
     env = environment(monkeypatch, tmp_path)
-    _ = load_google_ads(
-        env, session=GoogleAds(report=daily("1")), credentials=token(), now=NOW
-    )
+    _ = load_google_ads(env, session=GoogleAds(report=daily("1")), now=NOW)
     original = InsertValuesLoadJob.run
 
     def fail(job: InsertValuesLoadJob) -> None:
@@ -519,14 +513,13 @@ def test_a_failed_load_is_finished_by_the_next_run(
             _ = load_google_ads(
                 env,
                 session=GoogleAds(report=daily("1", cost="2000000")),
-                credentials=token(),
                 now=later,
             )
     pipeline = attach_only(tmp_path / "state/google_ads/local")
     assert pipeline.has_pending_data
 
     google = GoogleAds(report=daily("1", cost="3000000"))
-    report = load_google_ads(env, session=google, credentials=token(), now=later)
+    report = load_google_ads(env, session=google, now=later)
 
     # The pending package loaded first, with its covered day, so this run
     # re-reads the lookback before 2026-11-23 and has every day once.
@@ -544,11 +537,9 @@ def test_reports_never_read_before_the_schedule_start(
 ) -> None:
     recent = SCHEDULED.replace("2026-01-01", "2026-11-10")
     env = environment(monkeypatch, tmp_path, recent)
-    _ = load_google_ads(env, session=GoogleAds(), credentials=token(), now=NOW)
+    _ = load_google_ads(env, session=GoogleAds(), now=NOW)
     google = GoogleAds()
-    report = load_google_ads(
-        env, session=google, credentials=token(), now=NOW + timedelta(days=1)
-    )
+    report = load_google_ads(env, session=google, now=NOW + timedelta(days=1))
     assert google.windows("campaign") == [("2026-11-10", "2026-11-21")]
     assert report["campaign_daily_from"] == "2026-11-10"
 
@@ -559,14 +550,12 @@ def test_a_future_schedule_start_reads_no_report_and_keeps_its_start(
     future = SCHEDULED.replace("2026-01-01", "2027-01-01")
     env = environment(monkeypatch, tmp_path, future)
     google = GoogleAds()
-    report = load_google_ads(env, session=google, credentials=token(), now=NOW)
+    report = load_google_ads(env, session=google, now=NOW)
     assert google.windows("campaign") == []
     assert "campaign_daily_from" not in report
     assert report["customer_rows"] == 0
     google = GoogleAds()
-    report = load_google_ads(
-        env, session=google, credentials=token(), now=datetime(2027, 1, 2, tzinfo=UTC)
-    )
+    report = load_google_ads(env, session=google, now=datetime(2027, 1, 2, tzinfo=UTC))
     assert google.windows("campaign") == [("2027-01-01", "2027-01-02")]
 
 
@@ -583,7 +572,6 @@ def test_a_manager_login_is_sent_when_set(
     _ = load_google_ads(
         environment(monkeypatch, tmp_path, settings=settings),
         session=google,
-        credentials=token(),
         now=NOW,
     )
     assert google.requests[0].headers["login-customer-id"] == MANAGER
@@ -600,7 +588,7 @@ def test_live_requests_retry_rate_limits_with_a_timeout(
         "googleads.googleapis.com", '{"fieldMask": "fixture"}', [429]
     )
 
-    report = load_google_ads(env, credentials=token(), now=NOW)
+    report = load_google_ads(env, now=NOW)
 
     assert report["campaigns_rows"] == 0
     # One retry, then four entities and five reports.
@@ -650,9 +638,12 @@ def test_settings_are_checked_before_any_request(
     message: str,
 ) -> None:
     google = GoogleAds()
+    env = environment(monkeypatch, tmp_path, settings=settings)
+    # This test reads the service account for real.
+    monkeypatch.setattr(source, "service_account_credentials", real_credentials)
     with pytest.raises(ValueError, match=rf"google_ads\.json.*{message}") as error:
         _ = load_google_ads(
-            environment(monkeypatch, tmp_path, settings=settings),
+            env,
             session=google,
             now=NOW,
         )
@@ -666,7 +657,7 @@ def test_an_unlisted_source_reads_nothing(
     env = environment(monkeypatch, tmp_path, "sources:\n  impact_radius:\n")
     google = GoogleAds()
     with pytest.raises(ValueError, match="sources.google_ads"):
-        _ = load_google_ads(env, session=google, credentials=token(), now=NOW)
+        _ = load_google_ads(env, session=google, now=NOW)
     assert not google.requests
 
 
@@ -698,9 +689,7 @@ def test_every_raw_table_and_column_is_described(
         },
         report=daily("1"),
     )
-    _ = load_google_ads(
-        environment(monkeypatch, tmp_path), session=google, credentials=token(), now=NOW
-    )
+    _ = load_google_ads(environment(monkeypatch, tmp_path), session=google, now=NOW)
     pipeline = attach_only(tmp_path / "state/google_ads/local")
     tables = pipeline.default_schema.data_tables()
     # Reports without rows still have their described table.
@@ -721,7 +710,7 @@ def test_today_is_the_reporting_time_zone_day(
     )
     # 03:00 UTC on 21 November is still 20 November in Los Angeles.
     late = datetime(2026, 11, 21, 3, 0, tzinfo=UTC)
-    report = load_google_ads(env, session=GoogleAds(), credentials=token(), now=late)
+    report = load_google_ads(env, session=GoogleAds(), now=late)
     assert (report["campaign_daily_from"], report["campaign_daily_through"]) == (
         "2026-10-21",
         "2026-11-20",
@@ -734,7 +723,6 @@ def test_a_run_that_reaches_today_is_complete_until_its_read_started(
     _ = load_google_ads(
         environment(monkeypatch, tmp_path),
         session=GoogleAds(),
-        credentials=token(),
         now=NOW,
     )
 

@@ -19,6 +19,8 @@ or ``split_days`` (calendar days) into pieces no longer than the source's
 largest, so every source splits the same way.
 """
 
+from collections.abc import MutableMapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -58,6 +60,89 @@ def reread_window(
     if start > last:
         return None
     return start, min(last, start + timedelta(days=max_days - 1))
+
+
+@dataclass(frozen=True)
+class DayRequest:
+    """Days a run was asked to read, both included, instead of recent days.
+    Without an ``end`` it reads through the last day the source can report."""
+
+    start: date
+    end: date | None = None
+
+    @classmethod
+    def parse(cls, start: str | None, end: str | None) -> "DayRequest | None":
+        """A job's ``start`` and ``end`` run settings; None when neither is set."""
+        if start is None:
+            if end is not None:
+                raise ValueError("A run with an end needs a start")
+            return None
+        return cls(_day("start", start), None if end is None else _day("end", end))
+
+
+def _day(name: str, value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"{name} must be a day as YYYY-MM-DD, not {value!r}") from None
+
+
+@dataclass(frozen=True)
+class Days:
+    """The inclusive days a run reads. A ``requested`` run read days someone
+    asked for: it says nothing about how far the source is covered, so it
+    neither saves ``COVERED`` nor publishes coverage."""
+
+    start: date
+    end: date
+    requested: bool
+
+    def save(self, state: MutableMapping[str, object]) -> None:
+        """Record in dlt ``state`` that recent runs got to ``end``; a
+        requested run leaves their place where it was."""
+        if not self.requested:
+            state[COVERED] = self.end.isoformat()
+
+
+def covered_day(days: Days | None) -> date | None:
+    """The day a finished run may publish coverage through: the last day of a
+    recent run, and nothing after a requested run or one that read no days."""
+    return None if days is None or days.requested else days.end
+
+
+@dataclass(frozen=True)
+class Reread:
+    """How a source of daily reports rereads: the ``lookback`` days before
+    the last covered day, at most ``max_days`` days a run."""
+
+    lookback: int
+    max_days: int
+
+    def days(
+        self,
+        request: DayRequest | None,
+        first: date | None,
+        covered: date | None,
+        last: date,
+    ) -> Days | None:
+        """The days the run reads: recent days by ``reread_window``, or
+        exactly the ``request``, which may reach before ``first``. A request
+        the source cannot serve is refused."""
+        if request is None:
+            found = reread_window(
+                first, covered, last, lookback=self.lookback, max_days=self.max_days
+            )
+            return None if found is None else Days(*found, requested=False)
+        end = last if request.end is None else request.end
+        if end > last:
+            raise ValueError(
+                f"end {end} is after {last}, the last day the source reports"
+            )
+        if request.start > end:
+            raise ValueError(f"start {request.start} is after its end {end}")
+        if (end - request.start).days >= self.max_days:
+            raise ValueError(f"A run reads at most {self.max_days} days; ask for fewer")
+        return Days(request.start, end, requested=True)
 
 
 def split[T: date](start: T, end: T, largest: timedelta) -> list[tuple[T, T]]:

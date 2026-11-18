@@ -40,6 +40,7 @@ from typing import Literal
 
 import dagster as dg
 from analytics_client_config import Cadence, Refresh, Schedule
+from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.kit.runtime import (
@@ -48,9 +49,20 @@ from analytics_ingestion.kit.runtime import (
     settings_path,
     target,
 )
+from analytics_ingestion.kit.window import DayRequest
 
 Metadata = dict[str, str | int | list[str]]
 Run = Callable[[Mapping[str, str]], Metadata]
+
+
+@dataclass(frozen=True)
+class Windowed:
+    """A loader of daily reports, as ``manual_capture``'s ``run``: its job
+    takes optional ``start`` and ``end`` settings and ``load`` receives them
+    as a request, or None to read recent days."""
+
+    load: Callable[[Mapping[str, str], DayRequest | None], Metadata]
+
 
 # Run monitoring stops a run that outlives its bounded reads and load.
 DEFAULT_MAX_RUNTIME = timedelta(hours=1)
@@ -98,6 +110,23 @@ def job_tags(resource: str, max_runtime: timedelta | None) -> dict[str, str]:
     return tags
 
 
+class DaysConfig(dg.Config):
+    """One run of a daily report source. With no settings it reads recent
+    days; with a start it reads exactly the days asked for."""
+
+    start: str | None = Field(
+        default=None,
+        description="First day to read, as YYYY-MM-DD in the source's own "
+        "time zone. Leave it out to read recent days from where the last run "
+        "stopped.",
+    )
+    end: str | None = Field(
+        default=None,
+        description="Last day to read, included, as YYYY-MM-DD. Needs a "
+        "start. Defaults to the last day the source can report.",
+    )
+
+
 def manual_capture(
     config: ClientConfig,
     env: Mapping[str, str],
@@ -107,13 +136,15 @@ def manual_capture(
     job: str,
     kinds: set[str],
     description: str,
-    run: Run,
+    run: Run | Windowed,
     local_only: bool = False,
     max_runtime: timedelta = DEFAULT_MAX_RUNTIME,
     schedule: Schedule | Refresh | None = None,
     connection: str | None = None,
 ) -> dg.Definitions:
     """``run`` receives the process environment and returns run metadata.
+    A source of daily reports wraps its loader in ``Windowed``: its job takes
+    optional ``start`` and ``end`` settings (``DaysConfig``).
 
     A ``connection`` is one of several a source lists, such as BigQuery's: it
     is listed as ``<source>.<connection>``, keeps its settings in
@@ -129,15 +160,27 @@ def manual_capture(
             env, connection, local_only=local_only, settings=f"{source}_{connection}"
         )
 
-    @dg.asset(
+    decorate = dg.asset(
         name=asset,
         key_prefix=["raw", source],
         group_name=source,
         kinds=kinds,
         description=description,
     )
-    def materialize() -> dg.MaterializeResult[None]:
-        return dg.MaterializeResult(value=None, metadata=run(os.environ))
+    if isinstance(run, Windowed):
+        days = run.load
+
+        @decorate
+        def materialize(config: DaysConfig) -> dg.MaterializeResult[None]:
+            request = DayRequest.parse(config.start, config.end)
+            return dg.MaterializeResult(value=None, metadata=days(os.environ, request))
+
+    else:
+        whole = run
+
+        @decorate
+        def materialize() -> dg.MaterializeResult[None]:
+            return dg.MaterializeResult(value=None, metadata=whole(os.environ))
 
     # The pinned Dagster factory's return type is partially untyped.
     capture = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
