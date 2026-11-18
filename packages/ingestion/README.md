@@ -1405,7 +1405,7 @@ days with `kit.window.reread_window`, one rule for all of them:
 - The last covered day is dlt state under `covered_through`, saved with the
   load package, so a failed run repeats its window.
 
-TikTok Ads and Google Ads can also load a chosen stretch. Their jobs take
+All four can also load a chosen stretch. Their jobs take
 optional `start` and `end` run settings, days as `YYYY-MM-DD` in the source's
 own time zone, both included; `end` defaults to the last day the source can
 report. With no settings a run reads recent days as above.
@@ -1418,7 +1418,7 @@ report. With no settings a run reads recent days as above.
 
 A source opts in by wrapping its loader in `kit.dagster.Windowed` and choosing
 its days with `kit.window.Reread.days`, which returns the request or the recent
-days. Meta Ads and GA4 still read recent days only.
+days.
 
 A span longer than a source can read at once is cut with `kit.window.split`
 (instants, each piece ending where the next starts) or `kit.window.split_days`
@@ -1750,7 +1750,7 @@ error details, that Google returns every report key (a missing
 Google retires API v26 around October 2027; upgrade `VERSION` in `google_ads.source` before then.
 
 ## Meta Ads
-`meta_ads.source.load_meta_ads(env, history_start=...)` reads one ad account
+`meta_ads.source.load_meta_ads(env)` reads one ad account
 from Meta's Marketing API (Graph API v27.0) with dlt's REST client. It loads
 the client's warehouse remotely and local DuckDB locally. Staging reads its
 tables as the `meta_ads` dbt source. With `meta_ads` listed in `client.yaml`, the code location registers the

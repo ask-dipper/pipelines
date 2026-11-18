@@ -13,7 +13,7 @@ import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.ga4.source import REREAD_DAYS, SOURCE, load_ga4
-from analytics_ingestion.kit.dagster import manual_capture
+from analytics_ingestion.kit.dagster import Windowed, manual_capture
 
 # Run monitoring stops a run that outlives its bounded reads and load.
 MAX_RUNTIME = timedelta(minutes=30)
@@ -29,7 +29,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         job="ga4_reports_load",
         kinds={"dlt"},
         description=f"GA4 daily reports, rereading the last {REREAD_DAYS} days.",
-        run=load_ga4,
+        run=Windowed(load_ga4),
         max_runtime=MAX_RUNTIME,
         schedule=None if options is None else options.schedule,
     )

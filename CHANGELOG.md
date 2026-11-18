@@ -83,8 +83,8 @@ First toolkit version: the toolkit and its clients are separate.
   action type with every attribution window as a column. A Meta Ads run now
   creates every table, the nested action tables included, even when it reads
   nothing.
-- The TikTok Ads and Google Ads jobs take optional `start` and `end` run
-  settings (days as `YYYY-MM-DD`) to load a chosen stretch. With no settings
+- The TikTok Ads, Google Ads, Meta Ads and GA4 jobs take optional `start` and
+  `end` run settings (days as `YYYY-MM-DD`) to load a chosen stretch. With no settings
   they read recent days as before. A requested stretch never moves where
   recent runs got to and publishes no coverage.
 - A Shopify orders lookback can compare before it reads: with
