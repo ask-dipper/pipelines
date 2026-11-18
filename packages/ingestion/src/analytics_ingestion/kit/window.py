@@ -13,6 +13,10 @@ turns both the current instant and ``schedule.start`` into such days.
 
 The last covered day is kept in dlt state under ``COVERED`` and saved with the
 run's load package, so a failed run repeats its window.
+
+A span longer than a source can read at once is cut by ``split`` (instants)
+or ``split_days`` (calendar days) into pieces no longer than the source's
+largest, so every source splits the same way.
 """
 
 from datetime import UTC, date, datetime, time, timedelta
@@ -54,3 +58,26 @@ def reread_window(
     if start > last:
         return None
     return start, min(last, start + timedelta(days=max_days - 1))
+
+
+def split[T: date](start: T, end: T, largest: timedelta) -> list[tuple[T, T]]:
+    """``start`` up to, not including, ``end``, cut into touching pieces no
+    longer than ``largest``, oldest first; the last piece is what remains.
+    An empty or reversed span has no pieces."""
+    if largest <= timedelta(0):
+        raise ValueError("The largest piece of a window must be positive")
+    pieces: list[tuple[T, T]] = []
+    while start < end:
+        stop = min(start + largest, end)
+        pieces.append((start, stop))
+        start = stop
+    return pieces
+
+
+def split_days(start: date, end: date, largest: int) -> list[tuple[date, date]]:
+    """The days ``start`` through ``end``, both included, cut into ranges of at
+    most ``largest`` days, oldest first."""
+    day = timedelta(days=1)
+    return [
+        (first, after - day) for first, after in split(start, end + day, largest * day)
+    ]

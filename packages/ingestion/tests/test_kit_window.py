@@ -1,8 +1,16 @@
 """One report-window rule for every daily report source."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
-from analytics_ingestion.kit.window import complete_until, local_day, reread_window
+import pytest
+
+from analytics_ingestion.kit.window import (
+    complete_until,
+    local_day,
+    reread_window,
+    split,
+    split_days,
+)
 
 LAST = date(2026, 11, 20)
 
@@ -60,3 +68,53 @@ def test_a_day_still_in_progress_is_complete_until_the_read_started() -> None:
     started = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
 
     assert complete_until(started, date(2026, 11, 20), "UTC") == started
+
+
+def test_a_span_splits_into_pieces_no_longer_than_the_largest() -> None:
+    start = datetime(2026, 7, 1, tzinfo=UTC)
+    week = timedelta(days=7)
+
+    # The pieces touch, each ends where the next starts, and the last is cut.
+    assert split(start, start + timedelta(days=16), week) == [
+        (start, start + week),
+        (start + week, start + 2 * week),
+        (start + 2 * week, start + timedelta(days=16)),
+    ]
+    assert split(start, start + 2 * week, week) == [
+        (start, start + week),
+        (start + week, start + 2 * week),
+    ]
+    assert split(start, start + timedelta(hours=1), week) == [
+        (start, start + timedelta(hours=1))
+    ]
+
+
+def test_an_empty_or_reversed_span_has_no_pieces() -> None:
+    start = datetime(2026, 7, 1, tzinfo=UTC)
+
+    assert split(start, start, timedelta(days=1)) == []
+    assert split(start, start - timedelta(days=1), timedelta(days=1)) == []
+    assert split_days(date(2026, 7, 2), date(2026, 7, 1), 30) == []
+
+
+def test_days_split_into_inclusive_ranges() -> None:
+    assert split_days(date(2026, 1, 1), date(2026, 3, 5), 30) == [
+        (date(2026, 1, 1), date(2026, 1, 30)),
+        (date(2026, 1, 31), date(2026, 3, 1)),
+        (date(2026, 3, 2), date(2026, 3, 5)),
+    ]
+    assert split_days(date(2026, 1, 1), date(2026, 1, 30), 30) == [
+        (date(2026, 1, 1), date(2026, 1, 30))
+    ]
+    assert split_days(date(2026, 1, 1), date(2026, 1, 1), 30) == [
+        (date(2026, 1, 1), date(2026, 1, 1))
+    ]
+
+
+def test_the_largest_piece_must_be_positive() -> None:
+    start = datetime(2026, 7, 1, tzinfo=UTC)
+
+    with pytest.raises(ValueError, match="positive"):
+        _ = split(start, start + timedelta(days=1), timedelta(0))
+    with pytest.raises(ValueError, match="positive"):
+        _ = split_days(date(2026, 1, 1), date(2026, 1, 2), 0)
