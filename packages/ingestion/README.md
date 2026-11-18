@@ -1405,6 +1405,12 @@ days with `kit.window.reread_window`, one rule for all of them:
 - The last covered day is dlt state under `covered_through`, saved with the
   load package, so a failed run repeats its window.
 
+A span longer than a source can read at once is cut with `kit.window.split`
+(instants, each piece ending where the next starts) or `kit.window.split_days`
+(calendar days, both ends included). Each source names its largest piece:
+TikTok Ads requests at most 30 days, and a Loop Returns history window is a
+set number of hours. A new source uses these instead of writing its own loop.
+
 ### Write policy
 
 Every source load and reconciliation writes through `kit.writes.open_writes`,

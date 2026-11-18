@@ -19,7 +19,7 @@ and reports unless asked, so every request asks for all statuses.
   (``kit.window``). The first run starts at the day of ``schedule.start`` in
   client.yaml, or ``LOOKBACK_DAYS`` days back without a schedule, and no run
   reads before it. After missed runs the next run catches up from the last
-  covered day, at most ``MAX_DAYS`` per run. Requests span at most ``CHUNK``
+  covered day, at most ``MAX_DAYS`` per run. Requests span at most ``CHUNK_DAYS``
   days, TikTok's limit for daily reports. A row TikTok stops returning is not
   removed.
 
@@ -30,7 +30,7 @@ window. Only the fields below are kept, all as source text.
 
 import json
 from collections.abc import Iterator, Mapping
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import cast
 from urllib.parse import urlsplit
 
@@ -47,7 +47,12 @@ from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import read_settings, target, text
 from analytics_ingestion.kit.schema import text_columns, with_table
-from analytics_ingestion.kit.window import COVERED, local_day, reread_window
+from analytics_ingestion.kit.window import (
+    COVERED,
+    local_day,
+    reread_window,
+    split_days,
+)
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "tiktok_ads"
@@ -55,7 +60,7 @@ DATASET = "raw_tiktok_ads"
 BASE_URL = "https://business-api.tiktok.com/open_api/v1.3/"
 PAGE_SIZE = 1000
 LOOKBACK_DAYS = 7
-CHUNK = timedelta(days=30)
+CHUNK_DAYS = 30
 MAX_DAYS = 180
 # Entity lists and the ad report include deleted objects only when asked.
 ALL_ENTITIES = json.dumps({"primary_status": "STATUS_ALL"})
@@ -170,14 +175,6 @@ def check(response: requests.Response, *_: object, **__: object) -> None:
         raise TikTokError(f"TikTok {path} returned code {code}: {message}")
 
 
-def windows(start: date, end: date) -> Iterator[tuple[date, date]]:
-    """Inclusive day ranges of at most ``CHUNK`` days covering ``start``..``end``."""
-    while start <= end:
-        stop = min(start + CHUNK - timedelta(days=1), end)
-        yield start, stop
-        start = stop + timedelta(days=1)
-
-
 def load_tiktok_ads(
     env: Mapping[str, str],
     *,
@@ -254,7 +251,7 @@ def load_tiktok_ads(
             return  # schedule.start is in the future; nothing is covered yet.
         start, end = days
         window.update(start=start.isoformat(), end=end.isoformat())
-        for chunk_start, chunk_end in windows(start, end):
+        for chunk_start, chunk_end in split_days(start, end, CHUNK_DAYS):
             params: dict[str, object] = {
                 "report_type": "BASIC",
                 "data_level": "AUCTION_AD",
