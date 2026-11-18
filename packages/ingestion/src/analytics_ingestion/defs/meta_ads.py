@@ -13,14 +13,12 @@ from collections.abc import Mapping
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.kit.dagster import manual_capture
+from analytics_ingestion.kit.dagster import Windowed, manual_capture
 from analytics_ingestion.meta_ads.source import SOURCE, load_meta_ads
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
     options = config.sources.meta_ads
-    schedule = None if options is None else options.schedule
-    start = None if schedule is None else schedule.start
     return manual_capture(
         config,
         env,
@@ -32,8 +30,8 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
             "Meta Ads account, campaigns, ad sets, ads and creatives, and daily "
             "ad insights, merged on their identities."
         ),
-        run=lambda run_env: load_meta_ads(run_env, schedule_start=start),
-        schedule=schedule,
+        run=Windowed(load_meta_ads),
+        schedule=None if options is None else options.schedule,
     )
 
 

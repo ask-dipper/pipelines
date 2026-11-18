@@ -3,7 +3,7 @@
 import json
 import shutil
 from collections.abc import Mapping
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
@@ -21,6 +21,7 @@ from requests.hooks import dispatch_hook
 from analytics_ingestion.defs import meta_ads as meta_ads_defs
 from analytics_ingestion.defs.meta_ads import build_definitions
 from analytics_ingestion.kit.dagster import Metadata, cron
+from analytics_ingestion.kit.window import DayRequest
 from analytics_ingestion.meta_ads.source import (
     AD_STATUSES,
     MetaApiError,
@@ -214,21 +215,26 @@ def fixture() -> Meta:
     )
 
 
-def environment(root: Path, settings: Row | None = None) -> dict[str, str]:
-    return write_settings(root, {"meta_ads": settings} if settings else None)
-
-
-def instant(day: date) -> datetime:
-    """A schedule start whose day is ``day`` in the account's time zone."""
-    return datetime.combine(day, time(12), UTC)
+def environment(
+    root: Path, settings: Row | None = None, history: date | None = HISTORY
+) -> dict[str, str]:
+    """Settings and a client.yaml whose schedule starts on ``history``, a day
+    in the account's time zone; None leaves the schedule out."""
+    env = write_settings(root, {"meta_ads": settings} if settings else None)
+    start = "" if history is None else f"{history}T12:00:00Z"
+    options = f"{{schedule: {{start: '{start}', refresh: daily}}}}" if start else "{}"
+    path = root / "client.yaml"
+    _ = path.write_text(
+        "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"
+        f"warehouse: snowflake\nsources:\n  meta_ads: {options}\n"
+    )
+    return {**env, "ANALYTICS_CLIENT_CONFIG": str(path)}
 
 
 def load(
     root: Path, meta: Meta, now: datetime = NOW, history: date = HISTORY
 ) -> Metadata:
-    return load_meta_ads(
-        environment(root), schedule_start=instant(history), session=meta, now=now
-    )
+    return load_meta_ads(environment(root, history=history), session=meta, now=now)
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
@@ -488,9 +494,7 @@ def test_live_requests_retry_server_errors_with_a_timeout(
 
     timeouts = throttled_adapter("graph.facebook.com", body, status)
 
-    report = load_meta_ads(
-        environment(tmp_path), schedule_start=instant(HISTORY), now=NOW
-    )
+    report = load_meta_ads(environment(tmp_path), now=NOW)
 
     assert report["campaigns_rows"] == 0
     assert not statuses["campaigns"]
@@ -551,12 +555,7 @@ def test_every_raw_table_and_column_is_described(tmp_path: Path) -> None:
 def test_settings_are_checked_before_any_request(tmp_path: Path, settings: Row) -> None:
     meta = fixture()
     with pytest.raises(ValueError, match="meta_ads.json"):
-        _ = load_meta_ads(
-            environment(tmp_path, settings),
-            schedule_start=instant(HISTORY),
-            session=meta,
-            now=NOW,
-        )
+        _ = load_meta_ads(environment(tmp_path, settings), session=meta, now=NOW)
     assert not meta.requests
 
 
@@ -594,40 +593,25 @@ def test_schedule_comes_from_client_yaml(
     assert timer.cron_schedule == cron(refresh, timer.name)
 
 
-@pytest.mark.parametrize(
-    ("options", "first"),
-    [
-        (
-            "{schedule: {start: '2024-01-01T00:00:00-05:00', refresh: daily}}",
-            datetime.fromisoformat("2024-01-01T00:00:00-05:00"),
-        ),
-        ("{}", None),
-    ],
-)
-def test_job_starts_insights_at_the_schedule_start(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    options: str,
-    first: datetime | None,
+def test_job_reads_recent_days_with_no_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    starts: list[datetime | None] = []
+    asked: list[DayRequest | None] = []
 
-    def fake(_env: Mapping[str, str], *, schedule_start: datetime | None) -> Metadata:
-        starts.append(schedule_start)
+    def fake(_env: Mapping[str, str], request: DayRequest | None) -> Metadata:
+        asked.append(request)
         return {}
 
     monkeypatch.setattr(meta_ads_defs, "load_meta_ads", fake)
-    job = definitions(monkeypatch, tmp_path, options).resolve_job_def("meta_ads_load")
+    job = definitions(monkeypatch, tmp_path, "{}").resolve_job_def("meta_ads_load")
     with dg.instance_for_test() as instance:
         assert job.execute_in_process(instance=instance).success
-    assert starts == [first]
+    assert asked == [None]
 
 
 def test_without_a_schedule_the_first_run_reads_28_days(tmp_path: Path) -> None:
     meta = fixture()
-    report = load_meta_ads(
-        environment(tmp_path), schedule_start=None, session=meta, now=NOW
-    )
+    report = load_meta_ads(environment(tmp_path, history=None), session=meta, now=NOW)
     assert report["window_start"] == (TODAY - timedelta(days=28)).isoformat()
 
 
