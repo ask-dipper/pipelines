@@ -61,7 +61,14 @@ from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
 from analytics_ingestion.kit.schema import text_columns, with_table
-from analytics_ingestion.kit.window import COVERED, local_day, reread_window
+from analytics_ingestion.kit.window import (
+    COVERED,
+    DayRequest,
+    Days,
+    Reread,
+    covered_day,
+    local_day,
+)
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
 SOURCE = "google_ads"
@@ -71,6 +78,7 @@ BASE_URL = f"https://googleads.googleapis.com/{VERSION}/"
 SCOPE = "https://www.googleapis.com/auth/adwords"
 LOOKBACK_DAYS = 30
 MAX_DAYS = 180
+REREAD = Reread(lookback=LOOKBACK_DAYS, max_days=MAX_DAYS)
 
 # Column -> (GAQL field, description); a column is the field's loaded name.
 Fields = dict[str, tuple[str, str]]
@@ -444,13 +452,13 @@ def numeric(settings: Mapping[str, object], key: str) -> str:
 
 def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next changed
     env: Mapping[str, str],
+    request: DayRequest | None = None,
     *,
     session: requests.Session | None = None,
-    credentials: Credentials | None = None,
     now: datetime | None = None,
 ) -> Metadata:
-    """One run: every entity plus each report's window. Tests supply
-    ``session`` and ``credentials``."""
+    """One run: every entity plus each report's days, recent or the
+    ``request``. Tests supply ``session``."""
     destination = target(env, SOURCE)
     settings = read_settings(env, SOURCE)
     developer_token = text(settings, SOURCE, "developer_token")
@@ -461,10 +469,9 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
         else None
     )
     info = mapping(settings, SOURCE, "service_account")
-    if credentials is None:
-        credentials = service_account_credentials(
-            info, SCOPE, f"{SOURCE}.json service_account"
-        )
+    credentials = service_account_credentials(
+        info, SCOPE, f"{SOURCE}.json service_account"
+    )
     config = load(env)
     options = config.sources.google_ads
     if options is None:
@@ -529,7 +536,7 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
         table = ENTITIES[name]
         return resource(name, table, lambda: pages(name, table))
 
-    windows: dict[str, tuple[str, str]] = {}
+    read: dict[str, Days] = {}
 
     def report(name: str) -> DltResource:
         table = REPORTS[name]
@@ -537,23 +544,17 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
         def rows() -> Iterator[list[dict[str, object]]]:
             state = dlt.current.resource_state()
             covered = cast(object, state.get(COVERED))
-            days = reread_window(
-                first,
-                date.fromisoformat(str(covered)) if covered else None,
-                today,
-                lookback=LOOKBACK_DAYS,
-                max_days=MAX_DAYS,
-            )
+            last = date.fromisoformat(str(covered)) if covered else None
+            days = REREAD.days(request, first, last, today)
             if days is None:
                 return
-            start, end = days
-            windows[name] = (start.isoformat(), end.isoformat())
-            where = f"WHERE segments.date BETWEEN '{start}' AND '{end}'"
+            read[name] = days
+            where = f"WHERE segments.date BETWEEN '{days.start}' AND '{days.end}'"
             yield from pages(name, table, where)
             # The state saves with this package: a failed read saves nothing
             # and the next run repeats the window; a failed load keeps the
             # package, which the next run loads before it reads again.
-            state[COVERED] = end.isoformat()
+            days.save(state)
 
         return resource(name, table, rows)
 
@@ -564,31 +565,28 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
     pipeline = destination.source_pipeline(DATASET, scope=customer)
     writes = open_writes(pipeline)
     info_ = writes.run(resources)
-    _publish_coverage(pipeline, windows, started, zone)
+    _publish_coverage(pipeline, read, started, zone)
     counts = row_counts(pipeline)
     metadata: Metadata = {
         f"{name}_rows": counts.get(name, 0) for name in (*ENTITIES, *REPORTS)
     }
-    for name, (start, end) in windows.items():
-        metadata[f"{name}_from"] = start
-        metadata[f"{name}_through"] = end
+    for name, days in read.items():
+        metadata[f"{name}_from"] = days.start.isoformat()
+        metadata[f"{name}_through"] = days.end.isoformat()
     metadata["load_ids"] = list(info_.loads_ids)
     return metadata
 
 
 def _publish_coverage(
     pipeline: Pipeline,
-    windows: Mapping[str, tuple[str, str]],
+    read: Mapping[str, Days],
     started: datetime,
     zone: str,
 ) -> None:
     """Complete as far as the report that has caught up least; nothing while
-    any report has no day to read yet."""
-    covered = (
-        min(date.fromisoformat(end) for _, end in windows.values())
-        if len(windows) == len(REPORTS)
-        else None
-    )
+    any report has no day to read yet, or after a requested run."""
+    ends = [day for days in read.values() if (day := covered_day(days))]
+    covered = min(ends) if len(ends) == len(REPORTS) else None
     coverage.publish_days(pipeline, SOURCE, covered, zone, started=started)
 
 

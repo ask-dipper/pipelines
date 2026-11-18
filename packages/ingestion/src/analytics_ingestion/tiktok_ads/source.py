@@ -49,8 +49,11 @@ from analytics_ingestion.kit.runtime import read_settings, target, text
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.window import (
     COVERED,
+    DayRequest,
+    Days,
+    Reread,
+    covered_day,
     local_day,
-    reread_window,
     split_days,
 )
 from analytics_ingestion.kit.writes import open_writes, row_counts
@@ -62,6 +65,7 @@ PAGE_SIZE = 1000
 LOOKBACK_DAYS = 7
 CHUNK_DAYS = 30
 MAX_DAYS = 180
+REREAD = Reread(lookback=LOOKBACK_DAYS, max_days=MAX_DAYS)
 # Entity lists and the ad report include deleted objects only when asked.
 ALL_ENTITIES = json.dumps({"primary_status": "STATUS_ALL"})
 ALL_ADS = json.dumps(
@@ -177,11 +181,13 @@ def check(response: requests.Response, *_: object, **__: object) -> None:
 
 def load_tiktok_ads(
     env: Mapping[str, str],
+    request: DayRequest | None = None,
     *,
     session: requests.Session | None = None,
     now: datetime | None = None,
 ) -> Metadata:
-    """One run: every entity plus the report window; tests supply ``session``."""
+    """One run: every entity plus the report days, recent or the ``request``;
+    tests supply ``session``."""
     destination = target(env, SOURCE)
     settings = read_settings(env, SOURCE)
     token = text(settings, SOURCE, "access_token")
@@ -236,22 +242,18 @@ def load_tiktok_ads(
         )
 
     window: dict[str, str] = {}
+    read: list[Days] = []
 
     def report() -> Iterator[list[dict[str, object]]]:
         state = dlt.current.resource_state()
         covered = cast(object, state.get(COVERED))
-        days = reread_window(
-            first,
-            date.fromisoformat(str(covered)) if covered else None,
-            today,
-            lookback=LOOKBACK_DAYS,
-            max_days=MAX_DAYS,
-        )
+        last = date.fromisoformat(str(covered)) if covered else None
+        days = REREAD.days(request, first, last, today)
         if days is None:
             return  # schedule.start is in the future; nothing is covered yet.
-        start, end = days
-        window.update(start=start.isoformat(), end=end.isoformat())
-        for chunk_start, chunk_end in split_days(start, end, CHUNK_DAYS):
+        window.update(start=days.start.isoformat(), end=days.end.isoformat())
+        read.append(days)
+        for chunk_start, chunk_end in split_days(days.start, days.end, CHUNK_DAYS):
             params: dict[str, object] = {
                 "report_type": "BASIC",
                 "data_level": "AUCTION_AD",
@@ -271,7 +273,7 @@ def load_tiktok_ads(
                     for row in page
                 ]
         # State loads with the package, so a failed run repeats the window.
-        state[COVERED] = end.isoformat()
+        days.save(state)
 
     resources = [
         *(entity(name) for name in ENTITY_FIELDS),
@@ -290,7 +292,7 @@ def load_tiktok_ads(
     pipeline = destination.source_pipeline(DATASET, scope=advertiser)
     writes = open_writes(pipeline)
     info = writes.run(resources)
-    covered = date.fromisoformat(window["end"]) if "end" in window else None
+    covered = covered_day(next(iter(read), None))
     coverage.publish_days(pipeline, SOURCE, covered, zone, started=started)
     counts = row_counts(pipeline)
     return {
