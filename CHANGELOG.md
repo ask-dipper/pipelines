@@ -84,7 +84,8 @@ First toolkit version: the toolkit and its clients are separate.
   creates every table, the nested action tables included, even when it reads
   nothing.
 - The TikTok Ads, Google Ads, Meta Ads and GA4 jobs take optional `start` and
-  `end` run settings (days as `YYYY-MM-DD`) to load a chosen stretch. With no settings
+  `end` run settings (days as `YYYY-MM-DD`) to load a chosen stretch of any
+  length; a long one loads in pieces within the run. With no settings
   they read recent days as before. A requested stretch never moves where
   recent runs got to and publishes no coverage.
 - A Shopify orders lookback can compare before it reads: with

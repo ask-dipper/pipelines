@@ -133,6 +133,8 @@ class Reread:
                 first, covered, last, lookback=self.lookback, max_days=self.max_days
             )
             return None if found is None else Days(*found, requested=False)
+        if request.end is None and request.start > last:
+            return None  # An open request for days the source has not reached.
         end = last if request.end is None else request.end
         if end > last:
             raise ValueError(
@@ -166,3 +168,17 @@ def split_days(start: date, end: date, largest: int) -> list[tuple[date, date]]:
     return [
         (first, after - day) for first, after in split(start, end + day, largest * day)
     ]
+
+
+def pieces(request: DayRequest, largest: int, today: date) -> list[DayRequest]:
+    """``request`` cut into requests of at most ``largest`` days, oldest
+    first, for a source to load one at a time. Without an end the last piece
+    stays open, and the source ends it at the last day it can report; that day
+    may be the day after ``today``, where the job runs, so the cut allows for
+    it."""
+    if request.end is not None:
+        spans = split_days(request.start, request.end, largest)
+        return [DayRequest(start, end) for start, end in spans]
+    spans = split_days(request.start, today + timedelta(days=1), largest)
+    closed = [DayRequest(start, end) for start, end in spans[:-1]]
+    return [*closed, DayRequest(spans[-1][0] if spans else request.start)]

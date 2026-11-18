@@ -1413,10 +1413,18 @@ report. With no settings a run reads recent days as above.
 - A requested stretch may reach before the first day scheduled runs start at.
 - It never moves the last covered day and publishes no coverage, so the next
   recent run carries on from where recent runs got to.
-- A stretch that ends in the future, starts after its end, or is longer than
-  the source's maximum per run is refused.
+- A stretch may be any length. One longer than the source's largest piece
+  (TikTok Ads and Google Ads 180 days, Meta Ads and GA4 90) is cut into
+  pieces, oldest first, and each piece is loaded before the next is read. A
+  piece that fails stops the run and keeps the pieces already loaded;
+  starting the same stretch again merges over them.
+- A stretch that ends in the future or starts after its end is refused.
 
-A source opts in by wrapping its loader in `kit.dagster.Windowed` and choosing
+Recent runs keep their per-run maximum and catch up over several runs; ask
+for a stretch to load a long history in one run.
+
+A source opts in by wrapping its loader in `kit.dagster.Windowed`, with its
+largest piece in days, and choosing
 its days with `kit.window.Reread.days`, which returns the request or the recent
 days.
 

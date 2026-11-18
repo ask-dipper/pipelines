@@ -49,7 +49,7 @@ from analytics_ingestion.kit.runtime import (
     settings_path,
     target,
 )
-from analytics_ingestion.kit.window import DayRequest
+from analytics_ingestion.kit.window import DayRequest, pieces
 
 Metadata = dict[str, str | int | list[str]]
 Run = Callable[[Mapping[str, str]], Metadata]
@@ -59,9 +59,41 @@ Run = Callable[[Mapping[str, str]], Metadata]
 class Windowed:
     """A loader of daily reports, as ``manual_capture``'s ``run``: its job
     takes optional ``start`` and ``end`` settings and ``load`` receives them
-    as a request, or None to read recent days."""
+    as a request, or None to read recent days. A request longer than
+    ``largest`` days reaches ``load`` as pieces, oldest first, each loaded
+    before the next is read."""
 
     load: Callable[[Mapping[str, str], DayRequest | None], Metadata]
+    largest: int
+
+    def run(self, env: Mapping[str, str], request: DayRequest | None) -> Metadata:
+        """Recent days, or every piece of the ``request``. A piece that fails
+        stops the run and keeps the pieces already loaded."""
+        if request is None:
+            return self.load(env, None)
+        cut = pieces(request, self.largest, datetime.now(UTC).date())
+        total: Metadata = {}
+        for piece in cut:
+            for name, value in self.load(env, piece).items():
+                total[name] = _sum(total.get(name), value)
+        end = "" if request.end is None else request.end.isoformat()
+        return {
+            **total,
+            "pieces": len(cut),
+            "requested_start": request.start.isoformat(),
+            "requested_end": end,
+        }
+
+
+def _sum(
+    so_far: str | int | list[str] | None, value: str | int | list[str]
+) -> str | int | list[str]:
+    """Counts and lists add up across pieces; text keeps the last piece's."""
+    if isinstance(so_far, int) and isinstance(value, int):
+        return so_far + value
+    if isinstance(so_far, list) and isinstance(value, list):
+        return [*so_far, *value]
+    return value
 
 
 # Run monitoring stops a run that outlives its bounded reads and load.
@@ -168,7 +200,7 @@ def manual_capture(
         description=description,
     )
     if isinstance(run, Windowed):
-        days = run.load
+        days = run.run
 
         @decorate
         def materialize(config: DaysConfig) -> dg.MaterializeResult[None]:
