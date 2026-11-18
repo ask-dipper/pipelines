@@ -2,7 +2,7 @@
   "complexity": {
     ".agents/skills/maintaining-dbt-documentation/audit_coverage.py": 6,
     "packages/client-config/src/analytics_client_config/__init__.py": 3,
-    "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 5,
+    "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 4,
     "packages/ingestion/src/analytics_ingestion/google_sheets/spec.py": 2,
     "packages/ingestion/src/analytics_ingestion/kit/runtime.py": 3,
     "packages/ingestion/src/analytics_ingestion/meta_ads/source.py": 3,
@@ -67,7 +67,7 @@
   },
   "lines": {
     "packages/client-config/src/analytics_client_config/__init__.py": 154,
-    "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 140,
+    "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 138,
     "packages/ingestion/src/analytics_ingestion/meta_ads/source.py": 47,
     "packages/ingestion/src/analytics_ingestion/shopify/customer_source.py": 5,
     "packages/ingestion/src/analytics_ingestion/shopify/discount_source.py": 27,
@@ -76,7 +76,7 @@
     "packages/ingestion/src/analytics_ingestion/shopify/source.py": 179,
     "packages/ingestion/tests/shopify_fakes.py": 72,
     "packages/ingestion/tests/test_ga4.py": 52,
-    "packages/ingestion/tests/test_google_ads.py": 243,
+    "packages/ingestion/tests/test_google_ads.py": 228,
     "packages/ingestion/tests/test_google_sheets.py": 165,
     "packages/ingestion/tests/test_loop_returns_client.py": 4,
     "packages/ingestion/tests/test_loop_returns_load.py": 75,

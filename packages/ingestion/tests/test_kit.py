@@ -2,7 +2,8 @@
 
 import json
 import os
-from datetime import UTC, datetime
+from collections.abc import Mapping
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import cast
 
@@ -11,8 +12,9 @@ import pytest
 from analytics_client_config import CADENCES, Cadence, Schedule
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 
-from analytics_ingestion.kit.dagster import cron, manual_capture
+from analytics_ingestion.kit.dagster import Metadata, Windowed, cron, manual_capture
 from analytics_ingestion.kit.runtime import DuckLake, read_settings, target
+from analytics_ingestion.kit.window import DayRequest
 from tests.client_files import client, listing
 from tests.client_files import serving as client_serving
 from tests.dagster_runs import tick
@@ -375,3 +377,55 @@ def test_a_schedule_follows_the_reporting_time_zone(
     (timer,) = definitions.schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.execution_timezone == "America/New_York"
+
+
+def windowed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, seen: list[DayRequest | None]
+) -> dg.JobDefinition:
+    """A job whose loader takes the days a run asks for."""
+
+    def run(_env: Mapping[str, str], request: DayRequest | None) -> Metadata:
+        seen.append(request)
+        return {"rows": 1}
+
+    definitions = manual_capture(
+        listing(monkeypatch, tmp_path, SOURCE),
+        secrets(tmp_path, SOURCE, {}),
+        source=SOURCE,
+        asset="fixture_raw",
+        job="fixture_capture",
+        kinds={"dlt"},
+        description="Fixture capture.",
+        run=Windowed(run),
+    )
+    return definitions.resolve_job_def("fixture_capture")
+
+
+def test_a_windowed_job_reads_recent_days_with_no_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen: list[DayRequest | None] = []
+    job = windowed(monkeypatch, tmp_path, seen)
+
+    with dg.instance_for_test() as instance:
+        assert job.execute_in_process(instance=instance).success
+
+    assert seen == [None]
+
+
+def test_a_windowed_job_passes_the_days_asked_for(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen: list[DayRequest | None] = []
+    job = windowed(monkeypatch, tmp_path, seen)
+    settings = {"start": "2026-09-01", "end": "2026-09-30"}
+
+    with dg.instance_for_test() as instance:
+        assert job.execute_in_process(
+            instance=instance,
+            run_config={
+                "ops": {"raw__impact_radius__fixture_raw": {"config": settings}}
+            },
+        ).success
+
+    assert seen == [DayRequest(date(2026, 9, 1), date(2026, 9, 30))]

@@ -5,7 +5,11 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from analytics_ingestion.kit.window import (
+    DayRequest,
+    Days,
+    Reread,
     complete_until,
+    covered_day,
     local_day,
     reread_window,
     split,
@@ -118,3 +122,71 @@ def test_the_largest_piece_must_be_positive() -> None:
         _ = split(start, start + timedelta(days=1), timedelta(0))
     with pytest.raises(ValueError, match="positive"):
         _ = split_days(date(2026, 1, 1), date(2026, 1, 2), 0)
+
+
+def chosen(
+    request: DayRequest | None, first: date | None = None, covered: date | None = None
+) -> Days | None:
+    return Reread(lookback=7, max_days=30).days(request, first, covered, LAST)
+
+
+def test_a_run_with_no_request_reads_recent_days() -> None:
+    assert chosen(None) == Days(date(2026, 11, 13), LAST, requested=False)
+    assert chosen(None, date(2026, 1, 1), date(2026, 11, 19)) == Days(
+        date(2026, 11, 12), LAST, requested=False
+    )
+    assert chosen(None, date(2026, 11, 21)) is None
+
+
+def test_a_request_reads_exactly_the_days_asked_for() -> None:
+    september = DayRequest(date(2026, 9, 1), date(2026, 9, 30))
+
+    assert chosen(september) == Days(
+        date(2026, 9, 1), date(2026, 9, 30), requested=True
+    )
+    # A request may reach before the first day scheduled runs start at, and
+    # where earlier runs got to does not move it.
+    assert chosen(september, date(2026, 10, 1), LAST) == Days(
+        date(2026, 9, 1), date(2026, 9, 30), requested=True
+    )
+
+
+def test_a_request_without_an_end_reads_through_the_last_day() -> None:
+    assert chosen(DayRequest(date(2026, 11, 10))) == Days(
+        date(2026, 11, 10), LAST, requested=True
+    )
+
+
+def test_a_request_the_source_cannot_serve_is_refused() -> None:
+    with pytest.raises(ValueError, match="after its end"):
+        _ = chosen(DayRequest(date(2026, 9, 2), date(2026, 9, 1)))
+    with pytest.raises(ValueError, match="2026-11-20"):
+        _ = chosen(DayRequest(date(2026, 11, 1), date(2026, 11, 21)))
+    with pytest.raises(ValueError, match="30 days"):
+        _ = chosen(DayRequest(date(2026, 9, 1), date(2026, 9, 30) + timedelta(days=1)))
+
+
+def test_run_settings_become_a_request() -> None:
+    assert DayRequest.parse(None, None) is None
+    assert DayRequest.parse("2026-09-01", None) == DayRequest(date(2026, 9, 1))
+    assert DayRequest.parse("2026-09-01", "2026-09-30") == DayRequest(
+        date(2026, 9, 1), date(2026, 9, 30)
+    )
+    with pytest.raises(ValueError, match="start"):
+        _ = DayRequest.parse(None, "2026-09-30")
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        _ = DayRequest.parse("September", None)
+
+
+def test_only_a_recent_run_moves_the_place_or_claims_coverage() -> None:
+    recent = Days(date(2026, 11, 13), LAST, requested=False)
+    asked = Days(date(2026, 9, 1), date(2026, 9, 30), requested=True)
+    state: dict[str, object] = {"covered_through": "2026-11-01"}
+
+    asked.save(state)
+    assert state == {"covered_through": "2026-11-01"}
+    recent.save(state)
+    assert state == {"covered_through": "2026-11-20"}
+    assert covered_day(recent) == LAST
+    assert covered_day(asked) is None
+    assert covered_day(None) is None
