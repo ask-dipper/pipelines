@@ -36,7 +36,7 @@ def test_tiktok_reads_the_days_asked_for_and_keeps_its_place(
     report = load_tiktok_ads(env, SEPTEMBER, session=asked, now=tiktok.NOW)
 
     assert asked.report_ranges() == [("2026-09-01", "2026-09-30")]
-    assert (report["report_start"], report["report_end"]) == (
+    assert (report["window_start"], report["window_end"]) == (
         "2026-09-01",
         "2026-09-30",
     )

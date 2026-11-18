@@ -44,12 +44,13 @@ from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings, target, text
 from analytics_ingestion.kit.schema import columns, with_table
 from analytics_ingestion.kit.window import (
-    COVERED,
     DayRequest,
     Days,
     Reread,
     covered_day,
+    covered_through,
     local_day,
+    window_metadata,
 )
 from analytics_ingestion.kit.writes import open_writes, row_counts
 from analytics_ingestion.meta_ads.actions import (
@@ -179,15 +180,6 @@ def insight_row(value: object) -> Row:
     }
 
 
-def stored_day(state: Mapping[str, object], key: str) -> date | None:
-    value = state.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        raise ValueError(f"{SOURCE} dlt state {key} must be an ISO date")
-    return date.fromisoformat(value)
-
-
 @dlt.source(name=SOURCE, max_table_nesting=1)
 def meta_ads(
     client: RESTClient, account: Row, choose: Callable[[date | None], Days | None]
@@ -195,7 +187,7 @@ def meta_ads(
     """``choose`` turns the last covered day into the days this run reads."""
     account_path = str(account["id"])
     state: dict[str, object] = dlt.current.source_state()
-    window = choose(stored_day(state, COVERED))
+    window = choose(covered_through(state, SOURCE))
 
     def pages(path: str, params: Row) -> Iterator[list[object]]:
         for page in client.paginate(
@@ -352,17 +344,9 @@ def load_meta_ads(
     ensure_action_tables(pipeline)
     days = next(iter(read), None)
     coverage.publish_days(pipeline, SOURCE, covered_day(days), zone, started=started)
-    window: Metadata = (
-        {}
-        if days is None
-        else {
-            "window_start": days.start.isoformat(),
-            "window_end": days.end.isoformat(),
-        }
-    )
     counts = row_counts(pipeline)
     return {
         **{f"{table}_rows": counts.get(table, 0) for table in DESCRIPTIONS},
-        **window,
+        **window_metadata(days),
         "load_ids": list(info.loads_ids),
     }
