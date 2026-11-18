@@ -268,11 +268,10 @@ def test_reads_every_page_of_a_day(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ga4 = Ga4()
-    ga4.rows[("events", "2026-11-01")] = [
-        ([name], ["1", "1", "0"]) for name in ("a", "b", "c", "d", "e")
-    ]
+    ga4.rows[("events", "2026-11-01")] = [([n], ["1", "1", "0"]) for n in "abcde"]
 
-    _ = load_ga4(environment(tmp_path, monkeypatch), api=ga4, now=NOW, page_size=2)
+    monkeypatch.setattr("analytics_ingestion.ga4.source.PAGE_SIZE", 2)
+    _ = load_ga4(environment(tmp_path, monkeypatch), api=ga4, now=NOW)
 
     offsets = [
         body["offset"]

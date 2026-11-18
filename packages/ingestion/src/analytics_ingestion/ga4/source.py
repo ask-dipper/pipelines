@@ -55,13 +55,22 @@ from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
 from analytics_ingestion.kit.schema import DECIMAL_SCALE
-from analytics_ingestion.kit.window import COVERED, local_day, reread_window
+from analytics_ingestion.kit.window import (
+    COVERED,
+    DayRequest,
+    Days,
+    Reread,
+    covered_day,
+    local_day,
+)
 from analytics_ingestion.kit.writes import open_writes
 
 SOURCE = "ga4"
 REREAD_DAYS = 14
 MAX_DAYS = 90
 BATCH_DAYS = 7
+# The covered day and the days before it make REREAD_DAYS.
+REREAD = Reread(lookback=REREAD_DAYS - 1, max_days=MAX_DAYS)
 PAGE_SIZE = 100_000
 MERGE: TWriteDispositionConfig = {"disposition": "merge", "strategy": "delete-insert"}
 _INTEGER = re.compile(r"-?[0-9]+")
@@ -71,19 +80,17 @@ Row = dict[str, object]
 
 
 def window(history_start: date, covered: date | None, yesterday: date) -> list[date]:
-    """Days the next run reads, oldest first; empty before ``history_start``."""
-    days = reread_window(
-        history_start,
-        covered,
-        yesterday,
-        # The covered day and the days before it make REREAD_DAYS.
-        lookback=REREAD_DAYS - 1,
-        max_days=MAX_DAYS,
-    )
+    """Days the next recent run reads, oldest first; empty before
+    ``history_start``."""
+    return _each(REREAD.days(None, history_start, covered, yesterday))
+
+
+def _each(days: Days | None) -> list[date]:
     if days is None:
         return []
-    start, end = days
-    return [start + timedelta(days=n) for n in range((end - start).days + 1)]
+    return [
+        days.start + timedelta(days=n) for n in range((days.end - days.start).days + 1)
+    ]
 
 
 @dataclass(frozen=True)
@@ -95,12 +102,13 @@ class Property:
 
 def load_ga4(
     env: Mapping[str, str],
+    request: DayRequest | None = None,
     *,
     api: Api | None = None,
     now: datetime | None = None,
-    page_size: int = PAGE_SIZE,
 ) -> Metadata:
-    """One run; tests supply ``api`` and ``now``."""
+    """One run of recent days, or of the ``request``; tests supply ``api``
+    and ``now``."""
     ga4 = load(env).sources.ga4
     if ga4 is None:
         raise ValueError(not_listed(SOURCE, env))
@@ -120,23 +128,23 @@ def load_ga4(
     prop = _property(api, property_id)
     started = now or datetime.now(UTC)
     today = local_day(started, prop.time_zone)
-    days = window(
-        ga4.history_start,
-        _covered(pipeline, ga4.history_start),
-        today - timedelta(days=1),
-    )
+    covered = _covered(pipeline, ga4.history_start)
+    chosen = REREAD.days(request, ga4.history_start, covered, today - timedelta(days=1))
+    days = _each(chosen)
     run_id = uuid4().hex
     batches: list[Sequence[date]] = list(batched(days, BATCH_DAYS)) or [()]
     load_ids: list[str] = []
     rows = 0
     for index, batch in enumerate(batches):
-        tables, evidence = _read(api, prop, batch, run_id, page_size)
+        tables, evidence = _read(api, prop, batch, run_id, PAGE_SIZE)
         rows += sum(len(table) for table in tables.values())
         catalog = api.metadata() if index == 0 else None
-        source = _batch(tables, evidence, catalog, ga4.history_start, batch)
+        # Only a recent run saves how far it got.
+        reached = () if request else batch
+        source = _batch(tables, evidence, catalog, ga4.history_start, reached)
         load_ids.extend(writes.run(source).loads_ids)
     # Reports end with yesterday, so today's events are never claimed.
-    last = days[-1] if days else None
+    last = covered_day(chosen)
     coverage.publish_days(pipeline, SOURCE, last, prop.time_zone, started=started)
     return {
         "run_id": run_id,
