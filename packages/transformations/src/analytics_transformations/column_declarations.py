@@ -172,31 +172,25 @@ def _temporal(
         _test(temporal["test"], {model_id}, nodes)
 
 
-def _column(  # noqa: C901  # existing complexity; split when next changed
-    name: str,
-    column: dict[str, object],
-    model_id: str,
-    node: dict[str, object],
-    columns: dict[str, dict[str, object]],
-    nodes: dict[str, dict[str, object]],
-) -> None:
+def _check_declaration(name: str, column: dict[str, object]) -> None:
     _ = _name(name)
     if "name" in column and column["name"] != name:
         raise ValueError("column name must match its declaration key")
     if not str(column.get("description", "")).strip():
         raise ValueError("add a column description")
-    meta = _meta(column)
-    published = str(node.get("original_file_path", "")).startswith("models/marts/")
+
+
+def _needs_type(name: str, meta: dict[str, object], published: bool) -> bool:
     # Keep types where a declared correctness guarantee needs them. Ordinary
     # internal fields need an inventory and PII decision, not a second schema.
-    needs_type = (
+    return (
         published
         or name.endswith(("_amount", "_count", "_quantity"))
         or any(key in meta for key in ("currency", "temporal"))
     )
-    if column.get("data_type") is None and not needs_type:
-        return
-    data_type = normalize_data_type(column.get("data_type"))
+
+
+def _check_numeric(name: str, data_type: str) -> None:
     integer = data_type in {"smallint", "integer", "bigint", "hugeint"} or bool(
         re.fullmatch(r"decimal\([0-9]+,0\)", data_type)
     )
@@ -208,6 +202,49 @@ def _column(  # noqa: C901  # existing complexity; split when next changed
         or re.fullmatch(r"decimal\([0-9]+,[0-9]+\)", data_type)
     ):
         raise ValueError("quantities require a numeric type")
+
+
+def _check_money_type(data_type: str) -> None:
+    decimal = re.fullmatch(r"decimal\(([0-9]+),([0-9]+)\)", data_type)
+    if (
+        decimal is None
+        or not 0 <= int(decimal[2]) <= int(decimal[1]) <= 38
+        or int(decimal[1]) == 0
+    ):
+        raise ValueError("money requires an exact decimal type")
+
+
+def _check_mart_identity(name: str, meta: dict[str, object]) -> None:
+    identity = mapping(meta.get("identity", {}))
+    if identity.get("kind") == "source":
+        source = _name(identity.get("source"))
+        if not name.startswith(source + "_") or name == source + "_id":
+            raise ValueError(
+                "mart source identities require a source-qualified entity_id"
+            )
+    elif identity.get("kind") == "analytical":
+        _ = text(identity.get("meaning"))
+    else:
+        raise ValueError(
+            "mart identities require explicit source or analytical meaning"
+        )
+
+
+def _column(
+    name: str,
+    column: dict[str, object],
+    model_id: str,
+    node: dict[str, object],
+    columns: dict[str, dict[str, object]],
+    nodes: dict[str, dict[str, object]],
+) -> None:
+    _check_declaration(name, column)
+    meta = _meta(column)
+    published = str(node.get("original_file_path", "")).startswith("models/marts/")
+    if column.get("data_type") is None and not _needs_type(name, meta, published):
+        return
+    data_type = normalize_data_type(column.get("data_type"))
+    _check_numeric(name, data_type)
     timestamp = data_type.startswith("timestamp")
     if timestamp or data_type == "date":
         if published or "temporal" in meta:
@@ -215,29 +252,11 @@ def _column(  # noqa: C901  # existing complexity; split when next changed
     elif "temporal" in meta:
         raise ValueError("temporal meaning requires a timestamp or date type")
     if name.endswith("_amount") or "currency" in meta:
-        decimal = re.fullmatch(r"decimal\(([0-9]+),([0-9]+)\)", data_type)
-        if (
-            decimal is None
-            or not 0 <= int(decimal[2]) <= int(decimal[1]) <= 38
-            or int(decimal[1]) == 0
-        ):
-            raise ValueError("money requires an exact decimal type")
+        _check_money_type(data_type)
         if published or "currency" in meta:
             _currency(meta.get("currency"), model_id, node, columns, nodes)
     if published and (name == "id" or name.endswith("_id") or "identity" in meta):
-        identity = mapping(meta.get("identity", {}))
-        if identity.get("kind") == "source":
-            source = _name(identity.get("source"))
-            if not name.startswith(source + "_") or name == source + "_id":
-                raise ValueError(
-                    "mart source identities require a source-qualified entity_id"
-                )
-        elif identity.get("kind") == "analytical":
-            _ = text(identity.get("meaning"))
-        else:
-            raise ValueError(
-                "mart identities require explicit source or analytical meaning"
-            )
+        _check_mart_identity(name, meta)
 
 
 def check_column_declarations(data: object) -> None:

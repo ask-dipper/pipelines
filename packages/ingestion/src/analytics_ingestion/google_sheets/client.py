@@ -169,16 +169,19 @@ class Capture:
     rows: tuple[dict[str, object], ...]
 
 
-def read_capture(  # noqa: C901, PLR0915  # existing complexity; split when next changed
-    read: Read, spec: SheetSpec, *, clock: Clock = lambda: datetime.now(UTC)
-) -> Capture:
-    """Read tab metadata, bounded headers, then one exact approved-column batch.
+@dataclass(frozen=True)
+class _Tab:
+    title: str
+    rows: int
+    columns: int
 
-    Source strings and other cells' display text (including dates) are retained.
-    Grid bounds and headers are revalidated in the data response. This is observed
-    membership, not proof of transactional isolation from concurrent sheet edits.
-    """
-    started = clock()
+    @property
+    def quoted(self) -> str:
+        """The title as an A1 range prefix, with embedded quotes doubled."""
+        return "'" + self.title.replace("'", "''") + "'"
+
+
+def _approved_tab(read: Read, sheet_id: int) -> _Tab:
     metadata = array(object_value(read({"fields": _METADATA_FIELDS})).get("sheets"))
     selected: list[object] = []
     for raw in metadata:
@@ -186,25 +189,27 @@ def read_capture(  # noqa: C901, PLR0915  # existing complexity; split when next
         if "data" in sheet:
             raise ValueError("Google Sheets metadata unexpectedly includes cell data")
         properties = object_value(sheet.get("properties"))
-        if properties.get("sheetId") == spec.sheet_id:
+        if properties.get("sheetId") == sheet_id:
             selected.append(properties)
     if len(selected) != 1:
         raise ValueError(
             "Google Sheets metadata must identify exactly one approved tab"
         )
-    title, row_count, column_count = sheet_properties(selected[0], spec.sheet_id)
-    quoted = "'" + title.replace("'", "''") + "'"
+    return _Tab(*sheet_properties(selected[0], sheet_id))
+
+
+def _read_headers(read: Read, tab: _Tab, sheet_id: int) -> list[str | None]:
     header_rows_count, header_columns_count, blocks = sheet_parts(
         read(
             {
                 "fields": _RESPONSE_FIELDS,
-                "ranges": [f"{quoted}!A1:{column_name(column_count - 1)}1"],
+                "ranges": [f"{tab.quoted}!A1:{column_name(tab.columns - 1)}1"],
             }
         ),
-        title,
-        spec.sheet_id,
+        tab.title,
+        sheet_id,
     )
-    if (header_rows_count, header_columns_count) != (row_count, column_count):
+    if (header_rows_count, header_columns_count) != (tab.rows, tab.columns):
         raise ValueError("Google Sheets grid changed during header read")
     if len(blocks) != 1:
         raise ValueError("Google Sheets header response is incomplete")
@@ -217,34 +222,40 @@ def read_capture(  # noqa: C901, PLR0915  # existing complexity; split when next
     header_rows = array(block.get("rowData"))
     if len(header_rows) != 1:
         raise ValueError("Google Sheets requires one header row")
-    headers = [cell_text(c) for c in array(object_value(header_rows[0]).get("values"))]
-    if len(headers) > column_count:
+    return [cell_text(c) for c in array(object_value(header_rows[0]).get("values"))]
+
+
+def _approved_positions(
+    headers: list[str | None], spec: SheetSpec, columns: int
+) -> dict[int, tuple[str, str]]:
+    """Map each approved header's physical column to its header and field name."""
+    if len(headers) > columns:
         raise ValueError("Google Sheets header exceeds grid width")
     positions: dict[int, tuple[str, str]] = {}
     for header, name in spec.fields:
         if headers.count(header) != 1:
             raise ValueError(f"Google Sheets requires one approved header: {name}")
         positions[headers.index(header)] = (header, name)
-    ranges = [
-        f"{quoted}!{column_name(col)}1:{column_name(col)}{row_count}"
-        for col in positions
-    ]
-    returned_rows, returned_columns, blocks = sheet_parts(
-        read({"fields": _RESPONSE_FIELDS, "ranges": ranges}), title, spec.sheet_id
-    )
-    observed = clock()
-    if (
-        started.utcoffset() is None
-        or observed.utcoffset() is None
-        or observed < started
-    ):
-        raise ValueError(
-            "Google Sheets observation bounds must be ordered aware instants"
-        )
-    if (returned_rows, returned_columns) != (row_count, column_count) or len(
-        blocks
-    ) != len(positions):
-        raise ValueError("Google Sheets data response is incomplete or grid changed")
+    return positions
+
+
+def _range_cells(data: list[object], text: bool) -> list[str | None]:
+    """One requested column's cells, header first; text applies below the header."""
+    cells: list[str | None] = []
+    for index, raw_row in enumerate(data):
+        values = array(object_value(raw_row).get("values", []))
+        if len(values) > 1:
+            raise ValueError("Google Sheets response includes unrequested columns")
+        cells.append(cell_text(values[0], text=text and index > 0) if values else None)
+    return cells
+
+
+def _read_columns(
+    blocks: list[object],
+    positions: dict[int, tuple[str, str]],
+    spec: SheetSpec,
+    row_count: int,
+) -> dict[str, list[str | None]]:
     columns: dict[str, list[str | None]] = {}
     seen: set[int] = set()
     for raw in blocks:
@@ -261,19 +272,15 @@ def read_capture(  # noqa: C901, PLR0915  # existing complexity; split when next
         data = array(block.get("rowData"))
         if not data or len(data) > row_count:
             raise ValueError("Google Sheets range header missing or oversized")
-        cells: list[str | None] = []
-        for index, raw_row in enumerate(data):
-            values = array(object_value(raw_row).get("values", []))
-            if len(values) > 1:
-                raise ValueError("Google Sheets response includes unrequested columns")
-            cells.append(
-                cell_text(values[0], text=name in spec.text_columns and index > 0)
-                if values
-                else None
-            )
+        cells = _range_cells(data, name in spec.text_columns)
         if cells[0] != header:
             raise ValueError("Google Sheets selected header changed during read")
         columns[name] = cells[1:]
+    return columns
+
+
+def _records(columns: dict[str, list[str | None]]) -> list[dict[str, object]]:
+    """Rows with any value, numbered by physical sheet row."""
     records: list[dict[str, object]] = []
     for index in range(max(map(len, columns.values()), default=0)):
         row: dict[str, object] = {
@@ -284,4 +291,44 @@ def read_capture(  # noqa: C901, PLR0915  # existing complexity; split when next
             continue
         row["_sheet_row"] = index + 2
         records.append(row)
-    return Capture(started.astimezone(UTC), observed.astimezone(UTC), tuple(records))
+    return records
+
+
+def read_capture(
+    read: Read, spec: SheetSpec, *, clock: Clock = lambda: datetime.now(UTC)
+) -> Capture:
+    """Read tab metadata, bounded headers, then one exact approved-column batch.
+
+    Source strings and other cells' display text (including dates) are retained.
+    Grid bounds and headers are revalidated in the data response. This is observed
+    membership, not proof of transactional isolation from concurrent sheet edits.
+    """
+    started = clock()
+    tab = _approved_tab(read, spec.sheet_id)
+    positions = _approved_positions(
+        _read_headers(read, tab, spec.sheet_id), spec, tab.columns
+    )
+    ranges = [
+        f"{tab.quoted}!{column_name(col)}1:{column_name(col)}{tab.rows}"
+        for col in positions
+    ]
+    returned_rows, returned_columns, blocks = sheet_parts(
+        read({"fields": _RESPONSE_FIELDS, "ranges": ranges}), tab.title, spec.sheet_id
+    )
+    observed = clock()
+    if (
+        started.utcoffset() is None
+        or observed.utcoffset() is None
+        or observed < started
+    ):
+        raise ValueError(
+            "Google Sheets observation bounds must be ordered aware instants"
+        )
+    if (returned_rows, returned_columns) != (tab.rows, tab.columns) or len(
+        blocks
+    ) != len(positions):
+        raise ValueError("Google Sheets data response is incomplete or grid changed")
+    columns = _read_columns(blocks, positions, spec, tab.rows)
+    return Capture(
+        started.astimezone(UTC), observed.astimezone(UTC), tuple(_records(columns))
+    )

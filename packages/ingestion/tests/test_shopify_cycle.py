@@ -19,8 +19,6 @@ from analytics_ingestion.shopify.load_cycle import (
     Page,
     RawTables,
     ReadMode,
-    Reject,
-    RejectLedger,
     Run,
     Select,
     Tally,
@@ -28,6 +26,7 @@ from analytics_ingestion.shopify.load_cycle import (
     run_load_cycle,
 )
 from analytics_ingestion.shopify.pipeline import LAG_SECONDS, Column, Row, pipeline
+from analytics_ingestion.shopify.rejects import Reject, RejectLedger
 from tests.shopify_fakes import SHOP, at, settings
 
 START = at("2026-10-01T00:00:00Z")

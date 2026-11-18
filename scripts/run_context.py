@@ -30,6 +30,53 @@ def string(value: object) -> str:
     return value
 
 
+def _mount(
+    name: str, raw: object, volumes: dict[str, object]
+) -> tuple[str, PurePosixPath]:
+    """One Compose mount as a Docker bind and its run-container target."""
+    mount = mapping(raw)
+    kind = string(mount.get("type"))
+    source, target = string(mount.get("source")), string(mount.get("target"))
+    if kind == "volume":
+        if source not in volumes:
+            raise ValueError(f"{name}: undeclared volume")
+        source = string(mapping(volumes[source]).get("name"))
+    elif kind != "bind":
+        raise ValueError(f"{name}: unsupported run mount type")
+    # Do not silently lose mount options in translation to Docker binds.
+    options = mapping(mount.get(kind, {}))
+    if set(options) - {"create_host_path"}:
+        raise ValueError(f"{name}: unsupported run mount options")
+    mode = "ro" if mount.get("read_only") else "rw"
+    return f"{source}:{target}:{mode}", PurePosixPath(target)
+
+
+def _mounted(raw: str, targets: list[PurePosixPath]) -> bool:
+    """Whether an absolute path without ``..`` lies under a run-container mount."""
+    path = PurePosixPath(raw)
+    return (
+        path.is_absolute()
+        and ".." not in path.parts
+        and any(path == target or target in path.parents for target in targets)
+    )
+
+
+def _forwarded(
+    name: str, env: dict[str, object], targets: list[PurePosixPath]
+) -> list[str]:
+    """The service environment a run container receives, as KEY=value."""
+    forwarded: list[str] = []
+    for key, raw in env.items():
+        if key in LAUNCHER_ENV:
+            continue
+        if not isinstance(raw, str):
+            raise ValueError(f"{name}: {key} must have an explicit value")
+        if raw and key.endswith(("_PATH", "_ROOT")) and not _mounted(raw, targets):
+            raise ValueError(f"{name}: {key} requires a run-container mount")
+        forwarded.append(f"{key}={raw}")
+    return forwarded
+
+
 def add_run_contexts(config: dict[str, object]) -> None:
     volumes = mapping(config.get("volumes", {}))
     for name, value in mapping(config.get("services", {})).items():
@@ -39,52 +86,19 @@ def add_run_contexts(config: dict[str, object]) -> None:
             continue
         if "DAGSTER_CONTAINER_CONTEXT" in env:
             raise ValueError(f"{name}: DAGSTER_CONTAINER_CONTEXT is generated")
-        mounts: list[str] = []
-        targets: list[PurePosixPath] = []
         raw_mounts = service.get("volumes", [])
         if not isinstance(raw_mounts, list):
             raise ValueError(f"{name}: expected a volume list")
-        for raw in cast(list[object], raw_mounts):
-            mount = mapping(raw)
-            kind = string(mount.get("type"))
-            source, target = string(mount.get("source")), string(mount.get("target"))
-            if kind == "volume":
-                if source not in volumes:
-                    raise ValueError(f"{name}: undeclared volume")
-                source = string(mapping(volumes[source]).get("name"))
-            elif kind != "bind":
-                raise ValueError(f"{name}: unsupported run mount type")
-            # Do not silently lose mount options in translation to Docker binds.
-            options = mapping(mount.get(kind, {}))
-            if set(options) - {"create_host_path"}:
-                raise ValueError(f"{name}: unsupported run mount options")
-            mode = "ro" if mount.get("read_only") else "rw"
-            mounts.append(f"{source}:{target}:{mode}")
-            targets.append(PurePosixPath(target))
-        forwarded: list[str] = []
-        for key, raw in env.items():
-            if key in LAUNCHER_ENV:
-                continue
-            if not isinstance(raw, str):
-                raise ValueError(f"{name}: {key} must have an explicit value")
-            if raw and key.endswith(("_PATH", "_ROOT")):
-                path = PurePosixPath(raw)
-                if (
-                    not path.is_absolute()
-                    or ".." in path.parts
-                    or not any(
-                        path == target or target in path.parents for target in targets
-                    )
-                ):
-                    raise ValueError(f"{name}: {key} requires a run-container mount")
-            forwarded.append(f"{key}={raw}")
+        binds = [_mount(name, raw, volumes) for raw in cast(list[object], raw_mounts)]
+        targets = [target for _, target in binds]
+        forwarded = _forwarded(name, env, targets)
         env["DAGSTER_CONTAINER_CONTEXT"] = json.dumps(
             {
                 "docker": {
                     "env_vars": forwarded,
                     "container_kwargs": {
                         "labels": {"analytics/project": string(config.get("name"))},
-                        "volumes": mounts,
+                        "volumes": [mount for mount, _ in binds],
                     },
                 }
             }

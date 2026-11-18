@@ -23,7 +23,7 @@ fails with Meta's message, and the next run resumes from the last loaded day.
 
 import json
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import cast
 
@@ -227,6 +227,7 @@ class MetaApiError(RuntimeError):
 
 
 Row = dict[str, object]
+Pages = Callable[[str, Row], Iterator[list[object]]]
 
 
 def body(response: requests.Response) -> object:
@@ -330,6 +331,29 @@ def stored_day(state: Mapping[str, object], key: str) -> date | None:
     return date.fromisoformat(value)
 
 
+def _objects(table: str, pages: Pages) -> DltResource:
+    """Every object of one ``OBJECTS`` table, whatever its status."""
+    edge, fields, statuses, _ = OBJECTS[table]
+    requested = [name for name in fields if name != "creative_id"]
+    if "creative_id" in fields:
+        requested.append("creative{id}")
+    params: Row = {"fields": ",".join(requested)}
+    if statuses is not None:
+        params["effective_status"] = json.dumps(statuses)
+
+    def objects() -> Iterator[list[Row]]:
+        for page in pages(edge, params):
+            yield [object_row(row, table, fields) for row in page]
+
+    return dlt.resource(
+        with_table(objects),
+        name=table,
+        primary_key="id",
+        write_disposition="merge",
+        columns=columns(fields, ("id",)),
+    )
+
+
 @dlt.source(name=SOURCE, max_table_nesting=1)
 def meta_ads(
     client: RESTClient, account: Row, first: date | None, today: date
@@ -366,32 +390,7 @@ def meta_ads(
             columns=columns(ACCOUNT, ("id",)),
         )
     ]
-    for table, (edge, fields, statuses, _) in OBJECTS.items():
-        requested = [name for name in fields if name != "creative_id"]
-        if "creative_id" in fields:
-            requested.append("creative{id}")
-        params: Row = {"fields": ",".join(requested)}
-        if statuses is not None:
-            params["effective_status"] = json.dumps(statuses)
-
-        def objects(
-            table: str = table,
-            edge: str = edge,
-            params: Row = params,
-            fields: Fields = fields,
-        ) -> Iterator[list[Row]]:
-            for page in pages(edge, params):
-                yield [object_row(row, table, fields) for row in page]
-
-        resources.append(
-            dlt.resource(
-                with_table(objects),
-                name=table,
-                primary_key="id",
-                write_disposition="merge",
-                columns=columns(fields, ("id",)),
-            )
-        )
+    resources += [_objects(table, pages) for table in OBJECTS]
 
     def insights() -> Iterator[list[Row]]:
         if window is None:

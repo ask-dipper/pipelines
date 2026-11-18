@@ -307,41 +307,11 @@ GOOD_LINES = [
 def add_financial_raw(path: Path) -> None:
     """Add two resolved USD orders with a 200/100 shipping allocation basis."""
     with duckdb.connect(str(path)) as db:
-
-        def insert(table: str, row: dict[str, object]) -> None:
-            _ = db.execute(
-                f"insert into raw.{table} ({', '.join(row)}) values "
-                f"({', '.join('?' for _ in row)})",
-                list(row.values()),
-            )
-
         for order_id in ("money-1", "money-2"):
             identity: dict[str, object] = {"shop_id": "shop-1", "order_id": order_id}
-            order = order_row(
-                order_id,
-                "2026-07-01 12:00:00+00",
-                presentment_currency_code="USD",
-                _query_version="verified-fixture",
-                transactions_count=1,
-                transactions_count_precision="EXACT",
-            )
-            for prefix in MONEY:
-                amount = Decimal("0")
-                if prefix in (
-                    "total_price",
-                    "current_total_price",
-                    "original_total_price",
-                ):
-                    amount = Decimal("310")
-                elif prefix in ("subtotal_price", "current_subtotal_price"):
-                    amount = Decimal("300")
-                elif prefix == "total_shipping_price":
-                    amount = Decimal("10")
-                for currency in ("shop", "presentment"):
-                    order[f"{prefix}_{currency}_amount"] = amount
-                    order[f"{prefix}_{currency}_currency"] = "USD"
-            insert("orders", order)
-            insert(
+            _insert(db, "orders", _financial_order(order_id))
+            _insert(
+                db,
                 "orders__agreements",
                 identity
                 | {
@@ -351,7 +321,8 @@ def add_financial_raw(path: Path) -> None:
                     "happened_at": "2026-07-01 12:00:00+00",
                 },
             )
-            insert(
+            _insert(
+                db,
                 "orders__shipping_lines",
                 identity | {"shipping_line_id": order_id + "-shipping"},
             )
@@ -360,39 +331,13 @@ def add_financial_raw(path: Path) -> None:
                 ("b", 1, "100"),
                 ("shipping", 1, "10"),
             ]:
-                shipping = suffix == "shipping"
-                line_id = order_id + "-" + suffix
-                if not shipping:
-                    line = line_row(order_id, line_id, quantity, "100") | {
-                        "is_gift_card": False
-                    }
-                    for key in list(line):
-                        if key.endswith("_currency"):
-                            line[key] = "USD"
-                    insert("orders__lines", line)
-                sale = identity | {
-                    "agreement_id": order_id + "-agreement",
-                    "sale_id": line_id + "-sale",
-                    "type": "ShippingLineSale" if shipping else "ProductSale",
-                    "action_type": "ORDER",
-                    "line_type": "SHIPPING" if shipping else "PRODUCT",
-                    "quantity": quantity,
-                    "line_item_id": None if shipping else line_id,
-                    "shipping_line_id": line_id if shipping else None,
-                }
-                for prefix in (
-                    "total_amount",
-                    "total_tax_amount",
-                    "total_discount_amount_before_taxes",
-                    "total_discount_amount_after_taxes",
-                ):
-                    for currency in ("shop", "presentment"):
-                        sale[f"{prefix}_{currency}_amount"] = Decimal(
-                            amount if prefix == "total_amount" else "0"
-                        )
-                        sale[f"{prefix}_{currency}_currency"] = "USD"
-                insert("orders__agreements__sales", sale)
-            insert(
+                if suffix != "shipping":
+                    line = _financial_line(order_id, order_id + "-" + suffix, quantity)
+                    _insert(db, "orders__lines", line)
+                sale = _financial_sale(order_id, suffix, quantity, amount)
+                _insert(db, "orders__agreements__sales", sale)
+            _insert(
+                db,
                 "orders__transactions",
                 identity
                 | {
@@ -408,3 +353,79 @@ def add_financial_raw(path: Path) -> None:
                     "amount_presentment_currency": "USD",
                 },
             )
+
+
+# Financial order money amounts; every other money column is 0.
+_FINANCIAL_ORDER_AMOUNTS = {
+    "total_price": "310",
+    "current_total_price": "310",
+    "original_total_price": "310",
+    "subtotal_price": "300",
+    "current_subtotal_price": "300",
+    "total_shipping_price": "10",
+}
+
+
+def _insert(db: duckdb.DuckDBPyConnection, table: str, row: dict[str, object]) -> None:
+    _ = db.execute(
+        f"insert into raw.{table} ({', '.join(row)}) values "
+        f"({', '.join('?' for _ in row)})",
+        list(row.values()),
+    )
+
+
+def _set_usd(row: dict[str, object], prefix: str, amount: Decimal) -> None:
+    """Set ``prefix``'s shop and presentment money columns to ``amount`` USD."""
+    for currency in ("shop", "presentment"):
+        row[f"{prefix}_{currency}_amount"] = amount
+        row[f"{prefix}_{currency}_currency"] = "USD"
+
+
+def _financial_order(order_id: str) -> dict[str, object]:
+    order = order_row(
+        order_id,
+        "2026-07-01 12:00:00+00",
+        presentment_currency_code="USD",
+        _query_version="verified-fixture",
+        transactions_count=1,
+        transactions_count_precision="EXACT",
+    )
+    for prefix in MONEY:
+        _set_usd(order, prefix, Decimal(_FINANCIAL_ORDER_AMOUNTS.get(prefix, "0")))
+    return order
+
+
+def _financial_line(order_id: str, line_id: str, quantity: int) -> dict[str, object]:
+    line = line_row(order_id, line_id, quantity, "100") | {"is_gift_card": False}
+    for key in list(line):
+        if key.endswith("_currency"):
+            line[key] = "USD"
+    return line
+
+
+def _financial_sale(
+    order_id: str, suffix: str, quantity: int, amount: str
+) -> dict[str, object]:
+    """The sale of line ``suffix``, or of the shipping line when it is "shipping"."""
+    shipping = suffix == "shipping"
+    line_id = order_id + "-" + suffix
+    sale: dict[str, object] = {
+        "shop_id": "shop-1",
+        "order_id": order_id,
+        "agreement_id": order_id + "-agreement",
+        "sale_id": line_id + "-sale",
+        "type": "ShippingLineSale" if shipping else "ProductSale",
+        "action_type": "ORDER",
+        "line_type": "SHIPPING" if shipping else "PRODUCT",
+        "quantity": quantity,
+        "line_item_id": None if shipping else line_id,
+        "shipping_line_id": line_id if shipping else None,
+    }
+    for prefix in (
+        "total_amount",
+        "total_tax_amount",
+        "total_discount_amount_before_taxes",
+        "total_discount_amount_after_taxes",
+    ):
+        _set_usd(sale, prefix, Decimal(amount if prefix == "total_amount" else "0"))
+    return sale

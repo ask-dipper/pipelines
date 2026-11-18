@@ -29,7 +29,7 @@ window. Only the fields below are kept, all as source text.
 """
 
 import json
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, date, datetime
 from typing import cast
 from urllib.parse import urlsplit
@@ -161,6 +161,8 @@ REPORT_FIELDS = {
     **REPORT_DIMENSIONS,
     **REPORT_METRICS,
 }
+# Reads one endpoint's pages for the advertiser: (path, params) -> pages of rows.
+Pages = Callable[[str, dict[str, object]], Iterator[list[dict[str, object]]]]
 
 
 class TikTokError(RuntimeError):
@@ -223,24 +225,6 @@ def load_tiktok_ads(
         for page in client.paginate(path, params=query, hooks=hooks):
             yield cast(list[dict[str, object]], page)
 
-    def entity(name: str) -> DltResource:
-        fields = ENTITY_FIELDS[name]
-
-        def rows() -> Iterator[list[dict[str, object]]]:
-            for page in pages(ENTITY_PATHS[name], {"filtering": ALL_ENTITIES}):
-                yield [{field: row.get(field) for field in fields} for row in page]
-
-        return described(
-            dlt.resource(
-                with_table(rows),
-                name=name,
-                primary_key=ENTITY_KEYS[name],
-                write_disposition="merge",
-                columns=text_columns(fields, (ENTITY_KEYS[name],)),
-            ),
-            ENTITY_DESCRIPTIONS[name],
-        )
-
     window: dict[str, str] = {}
     read: list[Days] = []
 
@@ -276,7 +260,7 @@ def load_tiktok_ads(
         days.save(state)
 
     resources = [
-        *(entity(name) for name in ENTITY_FIELDS),
+        *(_entity(name, pages) for name in ENTITY_FIELDS),
         described(
             dlt.resource(
                 with_table(report),
@@ -304,6 +288,26 @@ def load_tiktok_ads(
         "report_end": window.get("end", ""),
         "load_ids": list(info.loads_ids),
     }
+
+
+def _entity(name: str, pages: Pages) -> DltResource:
+    """One entity list, read in full with every status."""
+    fields = ENTITY_FIELDS[name]
+
+    def rows() -> Iterator[list[dict[str, object]]]:
+        for page in pages(ENTITY_PATHS[name], {"filtering": ALL_ENTITIES}):
+            yield [{field: row.get(field) for field in fields} for row in page]
+
+    return described(
+        dlt.resource(
+            with_table(rows),
+            name=name,
+            primary_key=ENTITY_KEYS[name],
+            write_disposition="merge",
+            columns=text_columns(fields, (ENTITY_KEYS[name],)),
+        ),
+        ENTITY_DESCRIPTIONS[name],
+    )
 
 
 def described(resource: DltResource, description: str) -> DltResource:

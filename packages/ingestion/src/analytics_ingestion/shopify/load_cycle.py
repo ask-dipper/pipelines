@@ -63,7 +63,6 @@ from analytics_ingestion.shopify.client import (
     ShopifyClient,
     Transport,
 )
-from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.extract import REQUIRED_SCOPES, shop_identity
 from analytics_ingestion.shopify.pipeline import (
     LAG_SECONDS,
@@ -77,6 +76,7 @@ from analytics_ingestion.shopify.pipeline import (
     source_failures,
 )
 from analytics_ingestion.shopify.queries import API_VERSION, WindowField
+from analytics_ingestion.shopify.rejects import Reject, RejectLedger, open_rejects
 from analytics_ingestion.shopify.settings import Settings
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -113,15 +113,6 @@ class Window:
 
 
 @dataclass(frozen=True)
-class Reject:
-    """A record version that failed parsing at ingestion."""
-
-    record_id: str
-    version: datetime
-    reason: str
-
-
-@dataclass(frozen=True)
 class Tally:
     """A reader's counts for one finished read. ``rejects`` are final: a
     reader leaves out any it saw superseded by a version it kept."""
@@ -149,30 +140,6 @@ class Reader(Protocol):
     def tally(self) -> Tally:
         """Counts for the read; valid once reading has finished."""
         ...
-
-
-@dataclass(frozen=True)
-class RejectLedger:
-    """Where a source records rejects and what closes one. ``key`` names the
-    record identity in all three tables. A newer loaded version closes a
-    reject. So does a confirmed deletion, for a source with a status table, or
-    a later complete full sweep of ``entity``, for one with ``sweeps``: that
-    sweep read every record, so a record it did not read no longer exists.
-
-    A source that keeps versions names its ``seen`` table: one row per record
-    with the hash of the content last read. There a version read whole closes
-    a reject, whether or not it loaded as a new version."""
-
-    table: str
-    records: str
-    key: str
-    status_table: str | None = None
-    deleted_status: str = ""
-    checked_at: str = ""
-    # The evidence table of the source's sweeps, and the entity swept.
-    sweeps: str | None = None
-    entity: str = ""
-    seen: str | None = None
 
 
 @dataclass(frozen=True)
@@ -593,21 +560,27 @@ def _resource(
             or recorded[reject.record_id] < reject.version
         ]
         report.rejects += len(fresh)
-        rejected_at = datetime.now(UTC)
-        for reject in fresh:
-            yield dlt.mark.with_table_name(
-                {
-                    "shop_id": shop_id,
-                    ledger.key: reject.record_id,
-                    "updated_at": reject.version,
-                    "run_id": run.run_id,
-                    "error": reject.reason,
-                    "rejected_at": rejected_at,
-                },
-                ledger.table,
-            )
+        yield from _reject_rows(fresh, run, shop_id, ledger)
 
     return _declared(rows, tables)
+
+
+def _reject_rows(
+    fresh: Sequence[Reject], run: Run, shop_id: str, ledger: RejectLedger
+) -> Iterator[object]:
+    rejected_at = datetime.now(UTC)
+    for reject in fresh:
+        yield dlt.mark.with_table_name(
+            {
+                "shop_id": shop_id,
+                ledger.key: reject.record_id,
+                "updated_at": reject.version,
+                "run_id": run.run_id,
+                "error": reject.reason,
+                "rejected_at": rejected_at,
+            },
+            ledger.table,
+        )
 
 
 def _page_rows(
@@ -701,69 +674,3 @@ def _declared(rows: Callable[..., Iterator[object]], tables: RawTables) -> DltRe
                 create_table_variant=True,
             )
     return resource
-
-
-def open_rejects(
-    pipeline: Pipeline, shop_id: str, ledger: RejectLedger
-) -> dict[str, tuple[datetime, datetime]]:
-    """Record ID to (newest rejected version, first rejected_at) for rejects
-    that no loaded version supersedes and that no later confirmed deletion or
-    complete sweep closes. Empty before the first rejects are written."""
-    with pipeline.sql_client() as client:
-
-        def exists(table: str) -> bool:
-            try:
-                client.execute_sql(f"select 1 from {table} where 1 = 0")
-            except DestinationUndefinedEntity:
-                return False
-            return True
-
-        rejects = client.make_qualified_table_name(ledger.table)
-        records = client.make_qualified_table_name(ledger.seen or ledger.records)
-        key = ledger.key
-        resolved = ""
-        closing = ""
-        # The status or evidence table appears with the first reconciliation
-        # or load. Keep the resolution in SQL so its history is not read into
-        # memory.
-        if ledger.status_table is not None:
-            status = client.make_qualified_table_name(ledger.status_table)
-            if exists(status):
-                closing = ledger.deleted_status
-                resolved = f"""and not exists (
-                    select 1 from {status} s where s.shop_id = r.shop_id
-                    and s.{key} = r.{key} and s.status = %s
-                    and s.{ledger.checked_at} >= r.rejected_at)"""
-        elif ledger.sweeps is not None:
-            sweeps = client.make_qualified_table_name(ledger.sweeps)
-            if exists(sweeps):
-                closing = ledger.entity
-                resolved = f"""and not exists (
-                    select 1 from {sweeps} s where s.shop_id = r.shop_id
-                    and s.entity = %s and s.is_full_sweep
-                    and s.completeness = 'complete'
-                    and s.observed_started_at >= r.rejected_at)"""
-        arguments = (shop_id, closing) if resolved else (shop_id,)
-        # A source that keeps versions has no seen table until it reads a
-        # record whole.
-        loaded = ""
-        if exists(records):
-            loaded = f"""and not exists (
-                select 1 from {records} c where c.shop_id = r.shop_id
-                and c.{key} = r.{key} and c.updated_at >= r.updated_at)"""
-        try:
-            rows: Sequence[Sequence[object]] | None = client.execute_sql(
-                f"""select r.{key}, max(r.updated_at), min(r.rejected_at)
-                from {rejects} r where r.shop_id = %s {loaded}
-                {resolved}
-                group by r.{key}""",
-                *arguments,
-            )
-        except DestinationUndefinedEntity:
-            return {}
-    result: dict[str, tuple[datetime, datetime]] = {}
-    for record_id, version, first in rows or []:
-        if not isinstance(version, datetime) or not isinstance(first, datetime):
-            raise SourceError("Open rejects returned a non-timestamp value")
-        result[str(record_id)] = (version.astimezone(UTC), first.astimezone(UTC))
-    return result

@@ -57,7 +57,6 @@ from analytics_ingestion.shopify.load_cycle import (
     MetaValue,
     RawTables,
     ReadMode,
-    RejectLedger,
     Run,
     connect,
     publish_coverage,
@@ -104,6 +103,7 @@ from analytics_ingestion.shopify.product_queries import (
     PUBLICATIONS,
     Entity,
 )
+from analytics_ingestion.shopify.rejects import RejectLedger
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.windows import (
     MAX_WINDOW_NODES,

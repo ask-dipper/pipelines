@@ -209,18 +209,20 @@ class FakeShop:
             nodes: list[object] = [
                 self._refund_node(str(item)) for item in _ids(variables)
             ]
-            result: JsonObject = {"nodes": nodes}
-            if self.on_refund_hydration is not None:
-                hook = self.on_refund_hydration
-                self.on_refund_hydration = None
+            hook, self.on_refund_hydration = self.on_refund_hydration, None
+            if hook is not None:
                 hook(self)
-            return result
+            return {"nodes": nodes}
         if "node(id: $id) { ... on Refund" in query:
             self.calls.append("refund_page")
             return {"node": self._refund_page(query, variables)}
         if "... on Order { id updatedAt" in query:
             self.calls.append("versions")
             return {"nodes": [self._version(str(item)) for item in _ids(variables)]}
+        return self._route_orders(query, variables)
+
+    # order(...) and orders(...) queries, checked after _route's own markers.
+    def _route_orders(self, query: str, variables: JsonObject) -> JsonObject:
         if "order(id: $id) { id agreements(first: 2, query:" in query:
             self.calls.append("sales_page")
             identity = str(variables["id"])

@@ -241,6 +241,57 @@ class Target:
         )
 
 
+def _required(env: Mapping[str, str], name: str) -> str:
+    value = env.get(name, "").strip()
+    if not value:
+        raise ValueError(f"Set {name}")
+    return value
+
+
+def _identifier(env: Mapping[str, str], name: str) -> str:
+    value = _required(env, name)
+    if not IDENTIFIER.fullmatch(value):
+        raise ValueError(f"{name} must be an identifier")
+    return value
+
+
+def _file(env: Mapping[str, str], name: str) -> Path:
+    path = Path(_required(env, name))
+    if not path.is_absolute():
+        raise ValueError(f"{name} must be an absolute path")
+    return path
+
+
+def _port(env: Mapping[str, str], name: str) -> int:
+    value = _required(env, name)
+    if not value.isdigit() or not 0 < int(value) < 65536:
+        raise ValueError(f"{name} must be a port number")
+    return int(value)
+
+
+def _ducklake(env: Mapping[str, str]) -> DuckLake:
+    return DuckLake(
+        host=_required(env, "DUCKLAKE_CATALOG_HOST"),
+        port=_port(env, "DUCKLAKE_CATALOG_PORT"),
+        database=_identifier(env, "DUCKLAKE_CATALOG_DATABASE"),
+        user=_required(env, "DUCKLAKE_CATALOG_USER"),
+        password_path=_file(env, CATALOG_PASSWORD_VARIABLE),
+        data_path=_file(env, "DUCKLAKE_DATA_PATH"),
+    )
+
+
+def _snowflake(env: Mapping[str, str]) -> Snowflake:
+    key = _file(env, "SNOWFLAKE_PRIVATE_KEY_PATH")
+    return Snowflake(
+        account=_required(env, "SNOWFLAKE_ACCOUNT"),
+        user=_required(env, "SNOWFLAKE_USER"),
+        role=_required(env, "SNOWFLAKE_ROLE"),
+        database=_identifier(env, "SNOWFLAKE_DATABASE"),
+        warehouse=_required(env, "SNOWFLAKE_WAREHOUSE"),
+        private_key_path=key,
+    )
+
+
 def target(env: Mapping[str, str], source: str, *, local_only: bool = False) -> Target:
     """Validate the environment and destination before any source access.
 
@@ -261,51 +312,9 @@ def target(env: Mapping[str, str], source: str, *, local_only: bool = False) -> 
     root = root / source / environment
     if environment == "local":
         return Target(source, environment, root, None)
-
-    def required(name: str) -> str:
-        value = env.get(name, "").strip()
-        if not value:
-            raise ValueError(f"Set {name}")
-        return value
-
-    def identifier(name: str) -> str:
-        value = required(name)
-        if not IDENTIFIER.fullmatch(value):
-            raise ValueError(f"{name} must be an identifier")
-        return value
-
-    def file(name: str) -> Path:
-        path = Path(required(name))
-        if not path.is_absolute():
-            raise ValueError(f"{name} must be an absolute path")
-        return path
-
-    def port(name: str) -> int:
-        value = required(name)
-        if not value.isdigit() or not 0 < int(value) < 65536:
-            raise ValueError(f"{name} must be a port number")
-        return int(value)
-
     if load(env).warehouse == "ducklake":
-        lake = DuckLake(
-            host=required("DUCKLAKE_CATALOG_HOST"),
-            port=port("DUCKLAKE_CATALOG_PORT"),
-            database=identifier("DUCKLAKE_CATALOG_DATABASE"),
-            user=required("DUCKLAKE_CATALOG_USER"),
-            password_path=file(CATALOG_PASSWORD_VARIABLE),
-            data_path=file("DUCKLAKE_DATA_PATH"),
-        )
-        return Target(source, environment, root, lake)
-    key = file("SNOWFLAKE_PRIVATE_KEY_PATH")
-    snowflake = Snowflake(
-        account=required("SNOWFLAKE_ACCOUNT"),
-        user=required("SNOWFLAKE_USER"),
-        role=required("SNOWFLAKE_ROLE"),
-        database=identifier("SNOWFLAKE_DATABASE"),
-        warehouse=required("SNOWFLAKE_WAREHOUSE"),
-        private_key_path=key,
-    )
-    return Target(source, environment, root, snowflake)
+        return Target(source, environment, root, _ducklake(env))
+    return Target(source, environment, root, _snowflake(env))
 
 
 def readable(path: Path) -> bool:

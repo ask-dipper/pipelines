@@ -30,9 +30,10 @@ import json
 import os
 import sys
 from collections import defaultdict
+from typing import Any
 
 
-def load_models(manifest_path):
+def load_models(manifest_path: str) -> list[dict[str, Any]]:
     if not os.path.isfile(manifest_path):
         sys.exit(
             f"Manifest not found at '{manifest_path}'.\n"
@@ -48,7 +49,7 @@ def load_models(manifest_path):
     ]
 
 
-def col_stats(node):
+def col_stats(node: dict[str, Any]) -> tuple[int, int]:
     """(#columns with a description, #declared columns) for a model node."""
     columns = node.get("columns", {}) or {}
     documented_columns = sum(
@@ -57,7 +58,96 @@ def col_stats(node):
     return documented_columns, len(columns)
 
 
-def main():
+def is_documented(model: dict[str, Any]) -> bool:
+    return bool((model.get("description") or "").strip())
+
+
+def print_folder_detail(folder: str, models_in_folder: list[dict[str, Any]]) -> None:
+    """Undocumented models, then documented models missing column docs."""
+    models_in_folder = sorted(models_in_folder, key=lambda model: model["name"])
+    documented_models = [model for model in models_in_folder if is_documented(model)]
+    undocumented_models = [
+        model for model in models_in_folder if not is_documented(model)
+    ]
+    print(
+        f"\n# {folder}  ({len(documented_models)}/{len(models_in_folder)} "
+        "models documented)"
+    )
+    if undocumented_models:
+        print(f"  undocumented models ({len(undocumented_models)}):")
+        for model in undocumented_models:
+            print("   -", model["name"])
+    # Documented models that still have undocumented declared columns.
+    partially_documented = []
+    for model in documented_models:
+        documented_columns, total_columns = col_stats(model)
+        if total_columns and documented_columns < total_columns:
+            partially_documented.append(
+                (model["name"], documented_columns, total_columns)
+            )
+    if partially_documented:
+        print(f"  documented models missing column docs ({len(partially_documented)}):")
+        for name, documented_columns, total_columns in partially_documented:
+            print(f"   - {name}  ({documented_columns}/{total_columns} columns)")
+
+
+def audit_folder(folder_arg: str, folders: dict[str, list[dict[str, Any]]]) -> None:
+    """Detail every folder matching the argument, or list folders and exit 1."""
+    target = folder_arg.rstrip("/")
+    matches = [
+        folder
+        for folder in folders
+        if folder == target or folder.endswith("/" + target)
+    ]
+    if not matches:
+        print(f"No folder matches '{target}'. Folders:")
+        for folder in sorted(folders):
+            print("  ", folder)
+        sys.exit(1)
+    for folder in sorted(matches):
+        print_folder_detail(folder, folders[folder])
+
+
+def summary_row(folder: str, models_in_folder: list[dict[str, Any]]) -> str:
+    """One folder's model and column coverage, flagged when it has a gap."""
+    documented_model_count = sum(
+        1 for model in models_in_folder if is_documented(model)
+    )
+    folder_documented_columns = folder_total_columns = 0
+    for model in models_in_folder:
+        model_documented_columns, model_total_columns = col_stats(model)
+        folder_documented_columns += model_documented_columns
+        folder_total_columns += model_total_columns
+    col_str = (
+        f"{folder_documented_columns}/{folder_total_columns}"
+        if folder_total_columns
+        else "-"
+    )
+    has_gap = documented_model_count < len(models_in_folder) or (
+        folder_total_columns and folder_documented_columns < folder_total_columns
+    )
+    flag = "  <-- gap" if has_gap else ""
+    return (
+        f"  {documented_model_count:3d}/{len(models_in_folder):<3d}  "
+        f"{col_str:>9s}  {folder}{flag}"
+    )
+
+
+def print_summary(
+    models: list[dict[str, Any]], folders: dict[str, list[dict[str, Any]]]
+) -> None:
+    total_models = len(models)
+    documented_model_count = sum(1 for model in models if is_documented(model))
+    print(
+        f"Model description coverage: {documented_model_count}/{total_models} "
+        f"({100 * documented_model_count // total_models}%)\n"
+    )
+    print("models    columns    folder")
+    for folder in sorted(folders):
+        print(summary_row(folder, folders[folder]))
+
+
+def main() -> None:
     parser = argparse.ArgumentParser(
         description="Audit dbt doc coverage from the manifest."
     )
@@ -77,83 +167,10 @@ def main():
     for model in models:
         folders[os.path.dirname(model.get("original_file_path", ""))].append(model)
 
-    def is_documented(model):
-        return bool((model.get("description") or "").strip())
-
     if args.folder:
-        target = args.folder.rstrip("/")
-        matches = [
-            folder
-            for folder in folders
-            if folder == target or folder.endswith("/" + target)
-        ]
-        if not matches:
-            print(f"No folder matches '{target}'. Folders:")
-            for folder in sorted(folders):
-                print("  ", folder)
-            sys.exit(1)
-        for folder in sorted(matches):
-            models_in_folder = sorted(folders[folder], key=lambda model: model["name"])
-            documented_models = [
-                model for model in models_in_folder if is_documented(model)
-            ]
-            undocumented_models = [
-                model for model in models_in_folder if not is_documented(model)
-            ]
-            print(
-                f"\n# {folder}  ({len(documented_models)}/{len(models_in_folder)} models documented)"
-            )
-            if undocumented_models:
-                print(f"  undocumented models ({len(undocumented_models)}):")
-                for model in undocumented_models:
-                    print("   -", model["name"])
-            # Documented models that still have undocumented declared columns.
-            partially_documented = []
-            for model in documented_models:
-                documented_columns, total_columns = col_stats(model)
-                if total_columns and documented_columns < total_columns:
-                    partially_documented.append(
-                        (model["name"], documented_columns, total_columns)
-                    )
-            if partially_documented:
-                print(
-                    f"  documented models missing column docs ({len(partially_documented)}):"
-                )
-                for name, documented_columns, total_columns in partially_documented:
-                    print(
-                        f"   - {name}  ({documented_columns}/{total_columns} columns)"
-                    )
+        audit_folder(args.folder, folders)
         return
-
-    total_models = len(models)
-    documented_model_count = sum(1 for model in models if is_documented(model))
-    print(
-        f"Model description coverage: {documented_model_count}/{total_models} "
-        f"({100 * documented_model_count // total_models}%)\n"
-    )
-    print("models    columns    folder")
-    for folder in sorted(folders):
-        models_in_folder = folders[folder]
-        documented_model_count = sum(
-            1 for model in models_in_folder if is_documented(model)
-        )
-        folder_documented_columns = folder_total_columns = 0
-        for model in models_in_folder:
-            model_documented_columns, model_total_columns = col_stats(model)
-            folder_documented_columns += model_documented_columns
-            folder_total_columns += model_total_columns
-        col_str = (
-            f"{folder_documented_columns}/{folder_total_columns}"
-            if folder_total_columns
-            else "-"
-        )
-        has_gap = documented_model_count < len(models_in_folder) or (
-            folder_total_columns and folder_documented_columns < folder_total_columns
-        )
-        flag = "  <-- gap" if has_gap else ""
-        print(
-            f"  {documented_model_count:3d}/{len(models_in_folder):<3d}  {col_str:>9s}  {folder}{flag}"
-        )
+    print_summary(models, folders)
 
 
 if __name__ == "__main__":

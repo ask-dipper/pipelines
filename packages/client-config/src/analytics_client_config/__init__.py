@@ -12,7 +12,7 @@ never falls back to a default silently.
 
 import contextlib
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
 from datetime import date, datetime
 from pathlib import Path
@@ -493,70 +493,81 @@ def _bigquery(reader: _Reader) -> dict[str, BigQueryConnection]:
     return connections
 
 
+def _shopify_orders(source: _Reader) -> ShopifyOrders:
+    source.only("schedule", "refresh_workers", "history_start", "lookback")
+    return ShopifyOrders(
+        _schedule(source, LANES["shopify_orders"]),
+        source.integer("refresh_workers", 4, minimum=1),
+        source.instant("history_start") if source.has("history_start") else None,
+        _lookback(source),
+    )
+
+
+def _shopify_customers(source: _Reader) -> ShopifyCustomers:
+    source.only("schedule", "collect_tax_id", "approved_metafields")
+    return ShopifyCustomers(
+        _schedule(source, LANES["shopify_customers"]),
+        source.boolean("collect_tax_id", False),
+        _metafields(source),
+    )
+
+
+def _loop_returns(source: _Reader) -> LoopReturns:
+    source.only("shop_id", "history_start", "max_removed_rows")
+    return LoopReturns(
+        source.text("shop_id", _SHOP_ID),
+        source.instant("history_start"),
+        source.integer("max_removed_rows", 0, minimum=0),
+    )
+
+
+def _ga4(source: _Reader) -> Ga4:
+    source.only("history_start", "schedule")
+    return Ga4(source.day("history_start"), _refresh(source, LANES["ga4"]))
+
+
+def _google_sheets(source: _Reader) -> GoogleSheets:
+    source.only("schedule")
+    return GoogleSheets(_refresh(source, LANES["google_sheets"]))
+
+
+def _scheduled(source: _Reader, lane: Lane) -> Scheduled:
+    source.only("schedule")
+    return Scheduled(_schedule(source, lane))
+
+
+def _report(source: _Reader, lane: Lane) -> ShopifyReport:
+    source.only("schedule", "history_start")
+    return ShopifyReport(
+        _schedule(source, lane),
+        source.shop_day("history_start") if source.has("history_start") else None,
+    )
+
+
 def _sources(reader: _Reader) -> Sources:
     reader.only(*SOURCE_NAMES)
 
-    def options(name: str) -> _Reader | None:
-        return reader.child(name) if reader.has(name) else None
-
-    orders = None
-    if (source := options("shopify_orders")) is not None:
-        source.only("schedule", "refresh_workers", "history_start", "lookback")
-        orders = ShopifyOrders(
-            _schedule(source, LANES["shopify_orders"]),
-            source.integer("refresh_workers", 4, minimum=1),
-            source.instant("history_start") if source.has("history_start") else None,
-            _lookback(source),
-        )
-    customers = None
-    if (source := options("shopify_customers")) is not None:
-        source.only("schedule", "collect_tax_id", "approved_metafields")
-        customers = ShopifyCustomers(
-            _schedule(source, LANES["shopify_customers"]),
-            source.boolean("collect_tax_id", False),
-            _metafields(source),
-        )
+    def parsed[T](name: str, parse: Callable[[_Reader], T]) -> T | None:
+        return parse(reader.child(name)) if reader.has(name) else None
 
     def scheduled(name: str) -> Scheduled | None:
-        source = options(name)
-        if source is None:
-            return None
-        source.only("schedule")
-        return Scheduled(_schedule(source, LANES[name]))
+        return parsed(name, lambda source: _scheduled(source, LANES[name]))
 
     def report(name: str) -> ShopifyReport | None:
-        source = options(name)
-        if source is None:
-            return None
-        source.only("schedule", "history_start")
-        return ShopifyReport(
-            _schedule(source, LANES[name]),
-            source.shop_day("history_start") if source.has("history_start") else None,
-        )
+        return parsed(name, lambda source: _report(source, LANES[name]))
 
     def listed(name: str) -> bool:
         """A source without options; listing it enables it."""
-        source = options(name)
-        if source is not None:
-            source.only()
-        return source is not None
+        if reader.has(name):
+            reader.child(name).only()
+        return reader.has(name)
 
-    loop = None
-    if (source := options("loop_returns")) is not None:
-        source.only("shop_id", "history_start", "max_removed_rows")
-        loop = LoopReturns(
-            source.text("shop_id", _SHOP_ID),
-            source.instant("history_start"),
-            source.integer("max_removed_rows", 0, minimum=0),
-        )
-    ga4 = None
-    if (source := options("ga4")) is not None:
-        source.only("history_start", "schedule")
-        ga4 = Ga4(source.day("history_start"), _refresh(source, LANES["ga4"]))
-    sheets = None
-    if (source := options("google_sheets")) is not None:
-        source.only("schedule")
-        sheets = GoogleSheets(_refresh(source, LANES["google_sheets"]))
+    # Parsed ahead of the call, which fixes the order errors and settings appear in.
+    orders = parsed("shopify_orders", _shopify_orders)
+    customers = parsed("shopify_customers", _shopify_customers)
+    loop = parsed("loop_returns", _loop_returns)
+    ga4 = parsed("ga4", _ga4)
+    sheets = parsed("google_sheets", _google_sheets)
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
