@@ -396,7 +396,7 @@ def windowed(
         job="fixture_capture",
         kinds={"dlt"},
         description="Fixture capture.",
-        run=Windowed(run),
+        run=Windowed(run, largest=30),
     )
     return definitions.resolve_job_def("fixture_capture")
 
@@ -429,3 +429,50 @@ def test_a_windowed_job_passes_the_days_asked_for(
         ).success
 
     assert seen == [DayRequest(date(2026, 9, 1), date(2026, 9, 30))]
+
+
+def test_a_windowed_job_loads_a_long_stretch_piece_by_piece(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen: list[DayRequest | None] = []
+    job = windowed(monkeypatch, tmp_path, seen)
+    settings = {"start": "2026-01-01", "end": "2026-03-05"}
+
+    with dg.instance_for_test() as instance:
+        result = job.execute_in_process(
+            instance=instance,
+            run_config={
+                "ops": {"raw__impact_radius__fixture_raw": {"config": settings}}
+            },
+        )
+
+    assert seen == [
+        DayRequest(date(2026, 1, 1), date(2026, 1, 30)),
+        DayRequest(date(2026, 1, 31), date(2026, 3, 1)),
+        DayRequest(date(2026, 3, 2), date(2026, 3, 5)),
+    ]
+    # Counts add up across the pieces, and the run says what it was asked.
+    [event] = result.get_asset_materialization_events()
+    metadata = event.step_materialization_data.materialization.metadata
+    assert {name: value.value for name, value in metadata.items()} == {
+        "rows": 3,
+        "pieces": 3,
+        "requested_start": "2026-01-01",
+        "requested_end": "2026-03-05",
+    }
+
+
+def test_a_piece_that_fails_stops_the_run_after_the_pieces_before_it() -> None:
+    loaded: list[DayRequest | None] = []
+
+    def load(_env: Mapping[str, str], request: DayRequest | None) -> Metadata:
+        if len(loaded) == 1:
+            raise RuntimeError("the source is down")
+        loaded.append(request)
+        return {"rows": 1}
+
+    stretch = DayRequest(date(2026, 1, 1), date(2026, 3, 5))
+    with pytest.raises(RuntimeError, match="the source is down"):
+        _ = Windowed(load, largest=30).run({}, stretch)
+
+    assert loaded == [DayRequest(date(2026, 1, 1), date(2026, 1, 30))]

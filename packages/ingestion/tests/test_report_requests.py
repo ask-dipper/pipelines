@@ -2,6 +2,7 @@
 is asked for. A request never moves where recent runs got to, and never
 claims the source is covered."""
 
+from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 from typing import cast
@@ -10,9 +11,10 @@ import pytest
 
 from analytics_ingestion.ga4.source import load_ga4
 from analytics_ingestion.google_ads.source import load_google_ads
+from analytics_ingestion.kit.dagster import Metadata, Windowed
 from analytics_ingestion.kit.window import DayRequest
 from analytics_ingestion.meta_ads.source import load_meta_ads
-from analytics_ingestion.tiktok_ads.source import load_tiktok_ads
+from analytics_ingestion.tiktok_ads.source import MAX_DAYS, load_tiktok_ads
 from tests import test_ga4 as ga4
 from tests import test_google_ads as google
 from tests import test_meta_ads as meta
@@ -132,3 +134,31 @@ def test_meta_ads_reads_the_days_asked_for_and_keeps_its_place(tmp_path: Path) -
         "2026-10-04",
         "2026-11-01",
     )
+
+
+def test_a_stretch_of_over_a_year_loads_in_pieces(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The job cuts the stretch by the source's largest piece; each piece is
+    its own load, and TikTok still asks for 30 days at a time within it."""
+    env = tiktok.environment(monkeypatch, tmp_path)
+    api = tiktok.TikTok(report=tiktok.daily("111"))
+
+    def load(run_env: Mapping[str, str], request: DayRequest | None) -> Metadata:
+        return load_tiktok_ads(run_env, request, session=api, now=tiktok.NOW)
+
+    stretch = DayRequest(date(2025, 10, 1), date(2026, 11, 20))
+    report = Windowed(load, largest=MAX_DAYS).run(env, stretch)
+
+    days = (date(2026, 11, 20) - date(2025, 10, 1)).days + 1
+    assert report["pieces"] == 3
+    assert len(cast(list[str], report["load_ids"])) == 3
+    ranges = api.report_ranges()
+    assert (ranges[0][0], ranges[-1][1]) == ("2025-10-01", "2026-11-20")
+    assert tiktok.rows(
+        tmp_path,
+        "select count(*), count(distinct stat_time_day) "
+        "from raw_tiktok_ads.ad_daily_report",
+    ) == [(days, days)]
+    # Nothing was claimed: a requested stretch publishes no coverage.
+    assert coverage(tmp_path / "state/tiktok_ads/local/tiktok_ads.duckdb") == {}

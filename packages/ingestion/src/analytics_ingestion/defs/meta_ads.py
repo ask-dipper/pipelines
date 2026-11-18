@@ -14,7 +14,7 @@ import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import Windowed, manual_capture
-from analytics_ingestion.meta_ads.source import SOURCE, load_meta_ads
+from analytics_ingestion.meta_ads.source import MAX_DAYS, SOURCE, load_meta_ads
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
@@ -30,7 +30,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
             "Meta Ads account, campaigns, ad sets, ads and creatives, and daily "
             "ad insights, merged on their identities."
         ),
-        run=Windowed(load_meta_ads),
+        run=Windowed(load_meta_ads, largest=MAX_DAYS),
         schedule=None if options is None else options.schedule,
     )
 
