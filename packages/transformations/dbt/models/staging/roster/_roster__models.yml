@@ -1,6 +1,6 @@
 models:
 - name: stg_roster__attributions
-  description: 'Orders Roster credits to an ambassador, including the ones Roster has deleted, as last read.'
+  description: 'Orders Roster credits to an ambassador, as last read. A row a reread confirmed Roster deleted is left out; it stays in raw.'
   config:
     meta:
       grain: One row per Roster attribution
@@ -157,13 +157,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: is_deleted_at_source
-    data_type: boolean
-    description: 'Whether a reread confirmed that Roster deleted the row and no later run has read it again.'
-    config:
-      meta: {pii: false}
 - name: stg_roster__referral_rewards
-  description: 'Commission or points an ambassador earned for a referral, including the rewards Roster has deleted, as last read.'
+  description: 'Commission or points an ambassador earned for a referral, as last read. A reward a reread confirmed Roster deleted is left out; it stays in raw.'
   config:
     meta:
       grain: One row per Roster referral reward
@@ -315,11 +310,6 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: is_deleted_at_source
-    data_type: boolean
-    description: 'Whether a reread confirmed that Roster deleted the row and no later run has read it again.'
-    config:
-      meta: {pii: false}
 - name: stg_roster__clicks
   description: 'Clicks on ambassador referral links.'
   config:

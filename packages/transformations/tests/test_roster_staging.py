@@ -1,5 +1,5 @@
 """Roster comes through staging renamed, typed and keyed. The loader keeps
-Roster's values as text; staging gives each its real type and marks the rows
+Roster's values as text; staging gives each its real type and leaves out the rows
 Roster deleted."""
 
 from decimal import Decimal
@@ -130,12 +130,11 @@ def test_text_becomes_typed_and_keyed(
         raw,
         "select referral_reward_id, attribution_id, reward_value, reward_status, "
         "order_subtotal_amount, reward_setting_id, program_id, reward_rate, "
-        "cast(reward_setting_started_at as varchar), reward_setting_ended_at, "
-        "is_deleted_at_source "
+        "cast(reward_setting_started_at as varchar), reward_setting_ended_at "
         "from roster_staging.stg_roster__referral_rewards",
     ) == [
         (21, 1, Decimal("5.25"), "pending", Decimal("52.5"), 4, 3, Decimal(10))
-        + ("2025-06-01 00:00:00", None, False)
+        + ("2025-06-01 00:00:00", None)
     ]
     assert rows(
         raw,
@@ -156,7 +155,7 @@ def test_text_becomes_typed_and_keyed(
     ]
 
 
-def test_a_row_roster_deleted_stays_and_is_marked_until_it_is_read_again(
+def test_a_row_roster_deleted_is_left_out_until_it_is_read_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "roster.duckdb"
@@ -166,9 +165,10 @@ def test_a_row_roster_deleted_stays_and_is_marked_until_it_is_read_again(
 
     assert rows(
         raw,
-        "select attribution_id, is_deleted_at_source "
-        "from roster_staging.stg_roster__attributions order by 1",
-    ) == [(1, False), (2, True), (3, False)]
+        "select attribution_id from roster_staging.stg_roster__attributions order by 1",
+    ) == [(1,), (3,)]
+    # Raw keeps the deleted row.
+    assert rows(raw, "select count(*) from raw_roster.attributions") == [(3,)]
 
 
 def test_a_repeated_key_fails_the_build(

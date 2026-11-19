@@ -39,8 +39,8 @@ First toolkit version: the toolkit and its clients are separate.
   run rereads the last three days; a weekly reread of 120 days records the
   rows Roster deleted. A `schedule` block in `client.yaml` runs both. Staging
   models: `stg_roster__attributions`, `stg_roster__referral_rewards`,
-  `stg_roster__clicks` and `stg_roster__contacts`, with
-  `is_deleted_at_source` on attributions and rewards.
+  `stg_roster__clicks` and `stg_roster__contacts`. Attributions and
+  rewards leave out the rows Roster deleted; raw keeps them.
 - GA4 loads fixed daily reports for one property, rereading the last 14
   days; a `schedule` block in `client.yaml` runs it daily.
 - The toolkit sets no source's schedule

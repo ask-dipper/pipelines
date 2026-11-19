@@ -40,10 +40,10 @@ select
         as reward_setting_ended_at,
     cast(source.created_at as timestamp) as created_at,
     cast(source.updated_at as timestamp) as updated_at,
-    {{ utc_timestamp('source._synced_at') }} as source_last_seen_at,
-    coalesce(
-        source._synced_at < deleted.confirmed_at,
-        false
-    ) as is_deleted_at_source
+    {{ utc_timestamp('source._synced_at') }} as source_last_seen_at
 from source
 left join deleted on source.referral_reward_id = deleted.row_id
+-- A row read again after its deletion was confirmed is live again.
+where
+    deleted.row_id is null
+    or source._synced_at >= deleted.confirmed_at

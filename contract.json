@@ -1354,10 +1354,6 @@
           {
             "name": "source_last_seen_at",
             "type": "timestamp"
-          },
-          {
-            "name": "is_deleted_at_source",
-            "type": "boolean"
           }
         ],
         "stg_roster__clicks": [
@@ -1644,10 +1640,6 @@
           {
             "name": "source_last_seen_at",
             "type": "timestamp"
-          },
-          {
-            "name": "is_deleted_at_source",
-            "type": "boolean"
           }
         ]
       },

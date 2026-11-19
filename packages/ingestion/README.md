@@ -1739,7 +1739,8 @@ on 2026-11-16 and 2026-11-17:
   Load the missed days with a `start` first.
 - Contacts are never marked deleted.
 
-Staging reads these tables as the `roster` dbt source.
+Staging reads these tables as the `roster` dbt source, and leaves out the
+attributions and rewards that are deleted by this rule. Raw keeps them.
 
 Local runs load `<state root>/roster/local/roster.duckdb`. Both jobs carry
 `analytics/exclusive-resource=roster`, so one writes at a time. Run
