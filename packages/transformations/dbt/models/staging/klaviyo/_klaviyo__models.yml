@@ -1,6 +1,6 @@
 models:
 - name: stg_klaviyo__accounts
-  description: 'The Klaviyo account the API key belongs to. The sender''s contact details stay in raw.'
+  description: 'The Klaviyo account the API key belongs to. The sender''s contact details stay in raw. A record the latest sweep of its entity did not read is left out; it stays in raw.'
   config:
     meta:
       grain: One row per Klaviyo account
@@ -54,13 +54,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: is_deleted_at_source
-    data_type: boolean
-    description: 'Whether Klaviyo no longer returns the account: true when it was last read before the latest sweep of its entity started, false when that sweep read it, and null until a sweep has loaded.'
-    config:
-      meta: {pii: false}
 - name: stg_klaviyo__metrics
-  description: 'Klaviyo event types (metrics), such as Opened Email or Placed Order. Definitions only; no events or counts.'
+  description: 'Klaviyo event types (metrics), such as Opened Email or Placed Order. Definitions only; no events or counts. A record the latest sweep of its entity did not read is left out; it stays in raw.'
   config:
     meta:
       grain: One row per Klaviyo metric
@@ -122,13 +117,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: is_deleted_at_source
-    data_type: boolean
-    description: 'Whether Klaviyo no longer returns the metric: true when it was last read before the latest sweep of its entity started, false when that sweep read it, and null until a sweep has loaded.'
-    config:
-      meta: {pii: false}
 - name: stg_klaviyo__custom_metrics
-  description: 'Klaviyo custom metrics: named combinations of metrics. The definition is passed on as Klaviyo''s JSON, not interpreted.'
+  description: 'Klaviyo custom metrics: named combinations of metrics. The definition is passed on as Klaviyo''s JSON, not interpreted. A record the latest sweep of its entity did not read is left out; it stays in raw.'
   config:
     meta:
       grain: One row per Klaviyo custom metric
@@ -180,13 +170,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: is_deleted_at_source
-    data_type: boolean
-    description: 'Whether Klaviyo no longer returns the custom metric: true when it was last read before the latest sweep of its entity started, false when that sweep read it, and null until a sweep has loaded.'
-    config:
-      meta: {pii: false}
 - name: stg_klaviyo__mapped_metrics
-  description: 'Klaviyo''s built-in metric roles, such as revenue, and the metric or custom metric mapped to each.'
+  description: 'Klaviyo''s built-in metric roles, such as revenue, and the metric or custom metric mapped to each. A record the latest sweep of its entity did not read is left out; it stays in raw.'
   config:
     meta:
       grain: One row per Klaviyo built-in metric role
@@ -229,8 +214,3 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: is_deleted_at_source
-    data_type: boolean
-    description: 'Whether Klaviyo no longer returns the mapping: true when it was last read before the latest sweep of its entity started, false when that sweep read it, and null until a sweep has loaded.'
-    config:
-      meta: {pii: false}

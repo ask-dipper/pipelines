@@ -22,6 +22,7 @@
     "google_sheets": "sub_hourly",
     "klaviyo": "daily",
     "meta_ads": "daily",
+    "roster": "daily",
     "shopify_costs": "hourly",
     "shopify_customers": "sub_hourly",
     "shopify_discounts": "daily",
@@ -56,6 +57,7 @@
       "klaviyo",
       "loop_returns",
       "meta_ads",
+      "roster",
       "shopify_costs",
       "shopify_customers",
       "shopify_discounts",
@@ -121,6 +123,12 @@
     ],
     "sources.meta_ads.schedule": [
       "start",
+      "refresh"
+    ],
+    "sources.roster": [
+      "schedule"
+    ],
+    "sources.roster.schedule": [
       "refresh"
     ],
     "sources.shopify_costs": [
