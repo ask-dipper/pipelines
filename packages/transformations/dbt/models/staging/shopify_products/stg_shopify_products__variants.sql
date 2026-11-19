@@ -8,6 +8,18 @@ observations as (
 
 products as (
     select * from {{ source('shopify_products', 'products') }}
+),
+
+sweeps as (
+    select
+        shop_id,
+        max(observed_started_at) as swept_at
+    from {{ source('shopify_products', 'product_batch_evidence') }}
+    where
+        entity = 'products'
+        and is_full_sweep
+        and completeness = 'complete'
+    group by shop_id
 )
 
 select
@@ -53,3 +65,10 @@ left join products
         variants.shop_id = products.shop_id
         and variants.product_id = products.product_id
         and variants.product_updated_at = products.updated_at
+left join sweeps
+    on variants.shop_id = sweeps.shop_id
+-- A product the latest complete full sweep did not read is one Shopify no
+-- longer has.
+where
+    sweeps.swept_at is null
+    or observations._observed_at >= sweeps.swept_at

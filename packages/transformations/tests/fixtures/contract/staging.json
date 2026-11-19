@@ -584,10 +584,6 @@
         {
           "name": "source_last_seen_at",
           "type": "timestamp"
-        },
-        {
-          "name": "is_deleted_at_source",
-          "type": "boolean"
         }
       ],
       "stg_klaviyo__custom_metrics": [
@@ -614,10 +610,6 @@
         {
           "name": "source_last_seen_at",
           "type": "timestamp"
-        },
-        {
-          "name": "is_deleted_at_source",
-          "type": "boolean"
         }
       ],
       "stg_klaviyo__mapped_metrics": [
@@ -640,10 +632,6 @@
         {
           "name": "source_last_seen_at",
           "type": "timestamp"
-        },
-        {
-          "name": "is_deleted_at_source",
-          "type": "boolean"
         }
       ],
       "stg_klaviyo__metrics": [
@@ -678,10 +666,6 @@
         {
           "name": "source_last_seen_at",
           "type": "timestamp"
-        },
-        {
-          "name": "is_deleted_at_source",
-          "type": "boolean"
         }
       ]
     },
@@ -2256,10 +2240,6 @@
         {
           "name": "source_last_observed_at",
           "type": "timestamp"
-        },
-        {
-          "name": "is_deleted_at_source",
-          "type": "boolean"
         }
       ]
     },
@@ -3856,10 +3836,6 @@
         {
           "name": "source_last_observed_at",
           "type": "timestamp"
-        },
-        {
-          "name": "is_deleted_at_source",
-          "type": "boolean"
         }
       ],
       "stg_shopify_products__variant_options": [

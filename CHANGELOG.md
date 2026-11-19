@@ -66,12 +66,12 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_shopify_landing_pages__landing_pages` and
   `stg_shopify_costs__sale_costs`.
 - Shopify products, variants, variant options and inventory items have
-  staging models at each record's current version, with
-  `is_deleted_at_source` for records Shopify no longer has.
+  staging models at each record's current version. Records Shopify no
+  longer has are left out of staging and stay in raw.
 - Klaviyo's account and metric definitions have staging models:
   `stg_klaviyo__accounts`, `stg_klaviyo__metrics`,
-  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`, with
-  `is_deleted_at_source` for records Klaviyo no longer returns. The account's
+  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`. Records
+  Klaviyo no longer returns are left out of staging and stay in raw. The account's
   contact details stay in raw.
 - TikTok Ads has staging models: `stg_tiktok_ads__campaigns`,
   `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads` and

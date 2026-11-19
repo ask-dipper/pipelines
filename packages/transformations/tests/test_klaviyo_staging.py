@@ -109,47 +109,45 @@ def test_definitions_are_renamed_typed_and_flagged(
         ("locale",),
         ("public_api_key",),
         ("source_last_seen_at",),
-        ("is_deleted_at_source",),
     ]
     assert rows(raw, "select * from klaviyo_staging.stg_klaviyo__accounts") == [
         ("AbC123", False, "Apparel", "America/Denver", "USD", "en-US", "AbC123")
-        + (NOON, False)
+        + (NOON,)
     ]
     # The integration is unpacked; a metric sent through the API has none. M2
-    # was not in the later sweep of metrics, so Klaviyo no longer returns it.
+    # was not in the later sweep of metrics, so Klaviyo no longer returns it
+    # and staging leaves it out. Raw keeps it.
     assert rows(
         raw,
         "select metric_id, metric_name, created_at, updated_at, integration_id, "
-        "integration_name, integration_category, source_last_seen_at, "
-        "is_deleted_at_source from klaviyo_staging.stg_klaviyo__metrics "
-        "order by metric_id",
+        "integration_name, integration_category, source_last_seen_at "
+        "from klaviyo_staging.stg_klaviyo__metrics order by metric_id",
     ) == [
         ("M1", "Opened Email", datetime(2024, 5, 1, 10), datetime(2024, 5, 2, 10))  # noqa: DTZ001  # staging stores UTC instants without a zone
-        + ("0rG4eQ", "Klaviyo", "Internal", ONE, False),
-        ("M2", "Placed Order", datetime(2024, 5, 1, 10), datetime(2024, 5, 2, 10))  # noqa: DTZ001  # staging stores UTC instants without a zone
-        + ("0eMvjm", "Shopify", "eCommerce", NOON, True),
+        + ("0rG4eQ", "Klaviyo", "Internal", ONE),
         ("M3", "Custom Event", datetime(2024, 5, 1, 10), datetime(2024, 5, 2, 10))  # noqa: DTZ001  # staging stores UTC instants without a zone
-        + (None, None, None, ONE, False),
+        + (None, None, None, ONE),
     ]
+    assert rows(raw, "select count(*) from raw_klaviyo.metrics") == [(3,)]
     # The definition is passed on as Klaviyo's JSON.
     assert rows(
         raw,
         "select custom_metric_id, custom_metric_name, "
-        "definition ->> 'aggregation_method', is_deleted_at_source "
+        "definition ->> 'aggregation_method' "
         "from klaviyo_staging.stg_klaviyo__custom_metrics",
-    ) == [("C1", "Net revenue", "value", False)]
+    ) == [("C1", "Net revenue", "value")]
     assert rows(
         raw,
-        "select mapped_metric_id, metric_id, custom_metric_id, updated_at, "
-        "is_deleted_at_source from klaviyo_staging.stg_klaviyo__mapped_metrics "
+        "select mapped_metric_id, metric_id, custom_metric_id, updated_at "
+        "from klaviyo_staging.stg_klaviyo__mapped_metrics "
         "order by mapped_metric_id",
     ) == [
-        ("added_to_cart", "M2", None, datetime(2025, 1, 3), False),  # noqa: DTZ001  # staging stores UTC instants without a zone
-        ("revenue", None, "C1", datetime(2025, 1, 3), False),  # noqa: DTZ001  # staging stores UTC instants without a zone
+        ("added_to_cart", "M2", None, datetime(2025, 1, 3)),  # noqa: DTZ001  # staging stores UTC instants without a zone
+        ("revenue", None, "C1", datetime(2025, 1, 3)),  # noqa: DTZ001  # staging stores UTC instants without a zone
     ]
 
 
-def test_an_entity_never_swept_has_no_deleted_flag(
+def test_an_entity_never_swept_leaves_nothing_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "klaviyo.duckdb"
@@ -160,8 +158,8 @@ def test_an_entity_never_swept_has_no_deleted_flag(
     build(raw, monkeypatch)
 
     assert rows(
-        raw, "select is_deleted_at_source from klaviyo_staging.stg_klaviyo__accounts"
-    ) == [(None,)]
+        raw, "select account_id from klaviyo_staging.stg_klaviyo__accounts"
+    ) == [("AbC123",)]
 
 
 def test_a_metric_loaded_twice_fails_the_build(
