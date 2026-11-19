@@ -86,6 +86,8 @@ sources:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
   meta_ads:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: weekly}
+  roster:
+    schedule: {refresh: daily}
 """
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
@@ -118,6 +120,7 @@ def test_full_file_parses_every_setting() -> None:
         "klaviyo",
         "loop_returns",
         "meta_ads",
+        "roster",
         "shopify_customers",
         "shopify_discounts",
         "shopify_inventory",

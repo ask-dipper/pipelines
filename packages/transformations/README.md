@@ -64,6 +64,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | TikTok Ads (`tiktok_ads`) | `stg_tiktok_ads__campaigns`, `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads`, `stg_tiktok_ads__ad_daily_report`: TikTok's text values given their real types |
 | Google Ads (`google_ads`) | `stg_google_ads__*`: customers, campaigns, ad groups, ads, and daily reports by campaign, ad, shopping product, keyword and country; Google's text values given their real types and micros turned into currency amounts |
 | Meta Ads (`meta_ads`) | `stg_meta_ads__*`: ad accounts, campaigns, ad sets, ads, ad creatives, daily ad insights, and the actions, action values and costs per action of each insights row, one row per action type |
+| Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster deleted, which stay in raw |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers`, `stg_loop_returns__snapshots` |
 | GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_captures`, `stg_goodday__inventory_items` |
 
@@ -75,9 +76,13 @@ expression in its `enabled` config.
 
 The product and inventory sources keep every version of a record and never
 remove a row. Their staging models show each record once, at its latest
-version, and add `is_deleted_at_source`: true when the record was last read
-before the latest complete full sweep started, false when that sweep read it,
-and null until a complete full sweep has run. Earlier versions stay in raw.
+version.
+
+Staging leaves out records the source has deleted; raw keeps them. A product
+or inventory item is deleted when it was last read before the latest complete
+full sweep started, a Klaviyo record when the latest sweep of its entity did
+not read it, and a Roster attribution or reward when a reread confirmed it
+by ID. Until a source's first sweep or reread, nothing is left out.
 
 Staging keeps source identities, exact decimal money with its currency, UTC
 instants and evidence columns such as extraction revision and load identity.
@@ -160,6 +165,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `google_ads` | `raw_google_ads` | `google_ads/local/google_ads.duckdb` |
 | `klaviyo` | `raw_klaviyo` | `klaviyo/local/klaviyo.duckdb` |
 | `tiktok_ads` | `raw_tiktok_ads` | `tiktok_ads/local/tiktok_ads.duckdb` |
+| `roster` | `raw_roster` | `roster/local/roster.duckdb` |
 | `loop_returns` | `raw_loop_returns` | `loop_returns/local/loop_returns.duckdb` |
 | `meta_ads` | `raw_meta_ads` | `meta_ads/local/meta_ads.duckdb` |
 | `bigquery.goodday` | `raw_goodday` | `goodday/local/goodday.duckdb` |

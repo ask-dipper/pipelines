@@ -586,10 +586,6 @@
           {
             "name": "source_last_seen_at",
             "type": "timestamp"
-          },
-          {
-            "name": "is_deleted_at_source",
-            "type": "boolean"
           }
         ],
         "stg_klaviyo__custom_metrics": [
@@ -616,10 +612,6 @@
           {
             "name": "source_last_seen_at",
             "type": "timestamp"
-          },
-          {
-            "name": "is_deleted_at_source",
-            "type": "boolean"
           }
         ],
         "stg_klaviyo__mapped_metrics": [
@@ -642,10 +634,6 @@
           {
             "name": "source_last_seen_at",
             "type": "timestamp"
-          },
-          {
-            "name": "is_deleted_at_source",
-            "type": "boolean"
           }
         ],
         "stg_klaviyo__metrics": [
@@ -680,10 +668,6 @@
           {
             "name": "source_last_seen_at",
             "type": "timestamp"
-          },
-          {
-            "name": "is_deleted_at_source",
-            "type": "boolean"
           }
         ]
       },
@@ -1241,6 +1225,404 @@
           },
           {
             "name": "updated_at",
+            "type": "timestamp"
+          }
+        ]
+      },
+      "roster": {
+        "stg_roster__attributions": [
+          {
+            "name": "attribution_id",
+            "type": "bigint"
+          },
+          {
+            "name": "attribution_method",
+            "type": "varchar"
+          },
+          {
+            "name": "attribution_source",
+            "type": "varchar"
+          },
+          {
+            "name": "attribution_status",
+            "type": "varchar"
+          },
+          {
+            "name": "attribution_type",
+            "type": "varchar"
+          },
+          {
+            "name": "ambassador_contact_id",
+            "type": "bigint"
+          },
+          {
+            "name": "ambassador_email",
+            "type": "varchar"
+          },
+          {
+            "name": "ambassador_first_name",
+            "type": "varchar"
+          },
+          {
+            "name": "ambassador_last_name",
+            "type": "varchar"
+          },
+          {
+            "name": "roster_order_id",
+            "type": "bigint"
+          },
+          {
+            "name": "external_order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "external_order_number",
+            "type": "varchar"
+          },
+          {
+            "name": "external_order_source",
+            "type": "varchar"
+          },
+          {
+            "name": "ordered_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "order_subtotal_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "order_total_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "order_currency",
+            "type": "varchar"
+          },
+          {
+            "name": "financial_status",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_status",
+            "type": "varchar"
+          },
+          {
+            "name": "order_status",
+            "type": "varchar"
+          },
+          {
+            "name": "cancelled_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "discount_codes",
+            "type": "json"
+          },
+          {
+            "name": "referral_link_id",
+            "type": "varchar"
+          },
+          {
+            "name": "is_new_customer",
+            "type": "boolean"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_last_seen_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_roster__clicks": [
+          {
+            "name": "click_id",
+            "type": "bigint"
+          },
+          {
+            "name": "ambassador_contact_id",
+            "type": "bigint"
+          },
+          {
+            "name": "ambassador_email",
+            "type": "varchar"
+          },
+          {
+            "name": "ambassador_first_name",
+            "type": "varchar"
+          },
+          {
+            "name": "ambassador_last_name",
+            "type": "varchar"
+          },
+          {
+            "name": "referral_link_id",
+            "type": "varchar"
+          },
+          {
+            "name": "landing_page_url",
+            "type": "varchar"
+          },
+          {
+            "name": "referrer_url",
+            "type": "varchar"
+          },
+          {
+            "name": "user_agent",
+            "type": "varchar"
+          },
+          {
+            "name": "query_params",
+            "type": "varchar"
+          },
+          {
+            "name": "utm_params",
+            "type": "varchar"
+          },
+          {
+            "name": "clicked_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_last_seen_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_roster__contacts": [
+          {
+            "name": "contact_id",
+            "type": "bigint"
+          },
+          {
+            "name": "first_name",
+            "type": "varchar"
+          },
+          {
+            "name": "last_name",
+            "type": "varchar"
+          },
+          {
+            "name": "email",
+            "type": "varchar"
+          },
+          {
+            "name": "phone",
+            "type": "varchar"
+          },
+          {
+            "name": "program_id",
+            "type": "varchar"
+          },
+          {
+            "name": "program_key",
+            "type": "varchar"
+          },
+          {
+            "name": "program_name",
+            "type": "varchar"
+          },
+          {
+            "name": "program_added_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "referral_link",
+            "type": "varchar"
+          },
+          {
+            "name": "referral_link_ids",
+            "type": "varchar"
+          },
+          {
+            "name": "shareable_codes",
+            "type": "varchar"
+          },
+          {
+            "name": "magic_code",
+            "type": "varchar"
+          },
+          {
+            "name": "instagram_handles",
+            "type": "varchar"
+          },
+          {
+            "name": "tiktok_handles",
+            "type": "varchar"
+          },
+          {
+            "name": "facebook_handles",
+            "type": "varchar"
+          },
+          {
+            "name": "twitter_handles",
+            "type": "varchar"
+          },
+          {
+            "name": "shipping_city",
+            "type": "varchar"
+          },
+          {
+            "name": "shipping_state",
+            "type": "varchar"
+          },
+          {
+            "name": "shipping_country",
+            "type": "varchar"
+          },
+          {
+            "name": "shipping_postal_code",
+            "type": "varchar"
+          },
+          {
+            "name": "shipping_street",
+            "type": "varchar"
+          },
+          {
+            "name": "shipping_street_2",
+            "type": "varchar"
+          },
+          {
+            "name": "owner_email",
+            "type": "varchar"
+          },
+          {
+            "name": "tags",
+            "type": "varchar"
+          },
+          {
+            "name": "date_of_birth",
+            "type": "varchar"
+          },
+          {
+            "name": "lifetime_points",
+            "type": "varchar"
+          },
+          {
+            "name": "last_portal_access_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "terms_agreed_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "added_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_last_seen_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_roster__referral_rewards": [
+          {
+            "name": "referral_reward_id",
+            "type": "bigint"
+          },
+          {
+            "name": "attribution_id",
+            "type": "bigint"
+          },
+          {
+            "name": "ambassador_contact_id",
+            "type": "bigint"
+          },
+          {
+            "name": "ambassador_email",
+            "type": "varchar"
+          },
+          {
+            "name": "ambassador_first_name",
+            "type": "varchar"
+          },
+          {
+            "name": "ambassador_last_name",
+            "type": "varchar"
+          },
+          {
+            "name": "reward_type",
+            "type": "varchar"
+          },
+          {
+            "name": "reward_value",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "reward_status",
+            "type": "varchar"
+          },
+          {
+            "name": "internal_note",
+            "type": "varchar"
+          },
+          {
+            "name": "roster_order_id",
+            "type": "bigint"
+          },
+          {
+            "name": "external_order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "external_order_number",
+            "type": "varchar"
+          },
+          {
+            "name": "ordered_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "order_subtotal_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "reward_setting_id",
+            "type": "bigint"
+          },
+          {
+            "name": "program_id",
+            "type": "bigint"
+          },
+          {
+            "name": "reward_calculation_type",
+            "type": "varchar"
+          },
+          {
+            "name": "reward_rate",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "approval_method",
+            "type": "varchar"
+          },
+          {
+            "name": "reward_recurrence",
+            "type": "varchar"
+          },
+          {
+            "name": "reward_setting_started_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "reward_setting_ended_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_last_seen_at",
             "type": "timestamp"
           }
         ]
@@ -1860,10 +2242,6 @@
           {
             "name": "source_last_observed_at",
             "type": "timestamp"
-          },
-          {
-            "name": "is_deleted_at_source",
-            "type": "boolean"
           }
         ]
       },
@@ -3460,10 +3838,6 @@
           {
             "name": "source_last_observed_at",
             "type": "timestamp"
-          },
-          {
-            "name": "is_deleted_at_source",
-            "type": "boolean"
           }
         ],
         "stg_shopify_products__variant_options": [
@@ -4014,6 +4388,20 @@
           }
         }
       },
+      "roster": {
+        "roster_load": {
+          "raw__roster__roster_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
       "shopify_costs": {
         "shopify_costs_dlt_load": {
           "raw__shopify__shopify_costs_raw": {
@@ -4230,6 +4618,7 @@
       "google_sheets": "sub_hourly",
       "klaviyo": "daily",
       "meta_ads": "daily",
+      "roster": "daily",
       "shopify_costs": "hourly",
       "shopify_customers": "sub_hourly",
       "shopify_discounts": "daily",
@@ -4264,6 +4653,7 @@
         "klaviyo",
         "loop_returns",
         "meta_ads",
+        "roster",
         "shopify_costs",
         "shopify_customers",
         "shopify_discounts",
@@ -4329,6 +4719,12 @@
       ],
       "sources.meta_ads.schedule": [
         "start",
+        "refresh"
+      ],
+      "sources.roster": [
+        "schedule"
+      ],
+      "sources.roster.schedule": [
         "refresh"
       ],
       "sources.shopify_costs": [
@@ -4420,6 +4816,7 @@
       "klaviyo": "klaviyo.json",
       "loop_returns": "loop_returns.json",
       "meta_ads": "meta_ads.json",
+      "roster": "roster.json",
       "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
       "shopify_discounts": "shopify.json",

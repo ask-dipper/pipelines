@@ -350,7 +350,7 @@ start a source's schedule there.
 
 Every source reads its credentials and settings from one folder of JSON
 files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `bigquery_<connection>.json` (one per BigQuery connection),
-`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`. The
+`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `roster.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`. The
 [ingestion guide](../../packages/ingestion/README.md) lists each file's keys.
 
 Keep the folder outside the checkout, readable only by you. Put each file in
@@ -406,6 +406,7 @@ sharing.
 | Google Ads | `google_ads.json` | `google_ads_load` | `google_ads/local/google_ads.duckdb` |
 | Meta Ads | `meta_ads.json` | `meta_ads_load` | `meta_ads/local/meta_ads.duckdb` |
 | Klaviyo | `klaviyo.json` | `klaviyo_load` | `klaviyo/local/klaviyo.duckdb` |
+| Roster | `roster.json` | `roster_load`, `roster_reread` | `roster/local/roster.duckdb` |
 | GA4 reports | `ga4.json` | `ga4_reports_load` | `ga4/local/ga4.duckdb` |
 
 Adding another source needs no change to these Compose files: list it in
@@ -461,6 +462,12 @@ Klaviyo sweeps the account and metrics with the read-only private key in
 `klaviyo.json`, as the
 [Klaviyo section](../../packages/ingestion/README.md#klaviyo) describes. No dbt
 models read these tables yet.
+
+Roster loads attributions, referral rewards, clicks and contacts with the API
+token in `roster.json`, as the
+[Roster section](../../packages/ingestion/README.md#roster) describes. Its
+first run reads the last three days; load earlier history by starting
+`roster_load` with a `start` day.
 
 GA4 rereads the last 14 days of its daily reports for the property in
 `ga4.json`, up to 90 days per run, and has no dbt models yet. List `ga4` with

@@ -33,6 +33,7 @@ COVERED = {
     "google_ads": "google_ads",
     "tiktok_ads": "tiktok_ads",
     "klaviyo": "klaviyo",
+    "roster": "roster",
     "shopify_orders": "shopify_orders",
     "shopify_customers": "shopify_customers",
     "loop_return_headers": "loop_returns",

@@ -156,10 +156,12 @@ PRODUCTS: Rows = {
         variant(10, CASE, at(1)),
         variant(11, CASE, at(5)),
         variant(12, CASE, at(5)),
+        variant(13, GONE, at(1)),
     ],
     "products__variants__selected_options": [
         option(10, CASE, at(1)),
         option(11, CASE, at(5)),
+        option(13, GONE, at(1)),
     ],
 }
 INVENTORY: Rows = {
@@ -198,7 +200,7 @@ def build(
     return raw
 
 
-def test_each_record_is_its_current_version_with_deletions_flagged(
+def test_each_record_is_its_current_version_and_deleted_ones_are_left_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = build(tmp_path, monkeypatch, PRODUCTS, INVENTORY)
@@ -206,14 +208,18 @@ def test_each_record_is_its_current_version_with_deletions_flagged(
     # Staging keeps the raw values: the blank product type is not made null.
     assert rows(
         raw,
-        "select product_id, title, product_type, updated_at, is_deleted_at_source "
+        "select product_id, title, product_type, updated_at "
         "from catalog_staging.stg_shopify_products__products order by product_id",
     ) == [
-        (CASE, "Case v2", "", datetime(2026, 11, 1, 5), False),  # noqa: DTZ001  # staging stores UTC instants without a zone
-        (STRAP, "Strap", "", datetime(2026, 11, 1, 2), False),  # noqa: DTZ001  # staging stores UTC instants without a zone
-        (GONE, "Gone", "", datetime(2026, 11, 1, 1), True),  # noqa: DTZ001  # staging stores UTC instants without a zone
+        (CASE, "Case v2", "", datetime(2026, 11, 1, 5)),  # noqa: DTZ001  # staging stores UTC instants without a zone
+        (STRAP, "Strap", "", datetime(2026, 11, 1, 2)),  # noqa: DTZ001  # staging stores UTC instants without a zone
     ]
-    # Only the current version's variants and options; the title stays as read.
+    # Raw keeps the product Shopify no longer has.
+    assert rows(
+        raw, f"select count(*) from raw_products.products where product_id = '{GONE}'"
+    ) == [(1,)]
+    # Only the current version's variants and options, and none of the product
+    # Shopify no longer has; the title stays as read.
     assert rows(
         raw,
         "select variant_id, product_id, title, sku, variant_position, price_amount, "
@@ -241,23 +247,15 @@ def test_each_record_is_its_current_version_with_deletions_flagged(
     assert rows(
         raw,
         "select inventory_item_id, variant_id, sku, unit_cost_amount, "
-        "unit_cost_currency_code, is_deleted_at_source "
+        "unit_cost_currency_code "
         "from catalog_staging.stg_shopify_inventory__inventory_items "
         "order by inventory_item_id",
     ) == [
-        (
-            ITEM,
-            "gid://shopify/ProductVariant/11",
-            "SKU-11",
-            Decimal("4.5"),
-            "USD",
-            False,
-        ),
-        (OLD_ITEM, "gid://shopify/ProductVariant/11", "SKU-11", None, None, True),
+        (ITEM, "gid://shopify/ProductVariant/11", "SKU-11", Decimal("4.5"), "USD"),
     ]
 
 
-def test_deletion_is_unknown_until_a_complete_sweep(
+def test_nothing_is_left_out_until_a_complete_sweep(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Only a sweep that read everything can show a record is gone."""
@@ -271,11 +269,17 @@ def test_deletion_is_unknown_until_a_complete_sweep(
 
     assert rows(
         raw,
-        "select distinct is_deleted_at_source "
-        "from catalog_staging.stg_shopify_products__products",
-    ) == [(None,)]
+        "select product_id from catalog_staging.stg_shopify_products__products "
+        "order by product_id",
+    ) == [(CASE,), (STRAP,), (GONE,)]
     assert rows(
         raw,
-        "select distinct is_deleted_at_source "
-        "from catalog_staging.stg_shopify_inventory__inventory_items",
-    ) == [(None,)]
+        "select variant_id from catalog_staging.stg_shopify_products__variants "
+        "order by variant_id",
+    ) == [(f"gid://shopify/ProductVariant/{number}",) for number in (11, 12, 13)]
+    assert rows(
+        raw,
+        "select inventory_item_id "
+        "from catalog_staging.stg_shopify_inventory__inventory_items "
+        "order by inventory_item_id",
+    ) == [(ITEM,), (OLD_ITEM,)]
