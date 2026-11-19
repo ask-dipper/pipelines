@@ -18,8 +18,8 @@ First toolkit version: the toolkit and its clients are separate.
 - Every source reads its credentials and settings from one folder of JSON
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
-  `impact_radius.json`, `klaviyo.json`, `tiktok_ads.json`, `google_ads.json`,
-  `ga4.json` and `meta_ads.json`.
+  `impact_radius.json`, `klaviyo.json`, `roster.json`, `tiktok_ads.json`,
+  `google_ads.json`, `ga4.json` and `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
@@ -35,6 +35,12 @@ First toolkit version: the toolkit and its clients are separate.
   or by change timestamp. GoodDay inventory is the connection `goodday`.
 - Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
   sweeps them daily.
+- Roster loads attributions, referral rewards, clicks and contacts. Each
+  run rereads the last three days; a weekly reread of 120 days records the
+  rows Roster deleted. A `schedule` block in `client.yaml` runs both. Staging
+  models: `stg_roster__attributions`, `stg_roster__referral_rewards`,
+  `stg_roster__clicks` and `stg_roster__contacts`, with
+  `is_deleted_at_source` on attributions and rewards.
 - GA4 loads fixed daily reports for one property, rereading the last 14
   days; a `schedule` block in `client.yaml` runs it daily.
 - The toolkit sets no source's schedule

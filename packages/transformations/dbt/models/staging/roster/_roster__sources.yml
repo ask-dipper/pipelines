@@ -1,0 +1,525 @@
+sources:
+- name: roster
+  description: 'Raw Roster attributions, referral rewards, clicks and contacts, merged on Roster''s ids, with the rows Roster has confirmed it deleted.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_roster'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_roster
+  config:
+    meta: {raw_file: roster/local/roster.duckdb}
+  tables:
+  - name: attributions
+    description: 'Orders Roster credits to an ambassador, merged on attribution_id. Roster deletes attributions; deletions lists those confirmed gone.'
+    columns:
+    - name: attribution_id
+      config:
+        meta: {pii: false}
+      description: 'Roster attribution identity; merge key.'
+      data_type: bigint
+    - name: attribution_method
+      config:
+        meta: {pii: false}
+      description: 'How the order was matched: discountCode, referralLink, emailAddress or rewardCode.'
+      data_type: text
+    - name: attribution_source
+      config:
+        meta: {pii: false}
+      description: 'The discount code or referral link used.'
+      data_type: text
+    - name: attribution_status
+      config:
+        meta: {pii: false}
+      description: 'Attribution status, such as active.'
+      data_type: text
+    - name: attribution_type
+      config:
+        meta: {pii: false}
+      description: 'Attribution type: referral or personal.'
+      data_type: text
+    - name: ambassador__contact_id
+      config:
+        meta: {pii: false}
+      description: 'Contact id of the ambassador credited with the order.'
+      data_type: text
+    - name: ambassador__email_address
+      config:
+        meta: {pii: true}
+      description: 'The ambassador''s email address.'
+      data_type: text
+    - name: ambassador__first_name
+      config:
+        meta: {pii: true}
+      description: 'The ambassador''s first name.'
+      data_type: text
+    - name: ambassador__last_name
+      config:
+        meta: {pii: true}
+      description: 'The ambassador''s last name.'
+      data_type: text
+    - name: order__order_id
+      config:
+        meta: {pii: false}
+      description: 'Roster''s identity of the order.'
+      data_type: text
+    - name: order__external_order_id
+      config:
+        meta: {pii: false}
+      description: 'The store''s order id, such as Shopify''s.'
+      data_type: text
+    - name: order__external_order_number
+      config:
+        meta: {pii: false}
+      description: 'The store''s order number.'
+      data_type: text
+    - name: order__external_order_source
+      config:
+        meta: {pii: false}
+      description: 'The store the order came from.'
+      data_type: text
+    - name: order__order_date
+      config:
+        meta: {pii: false}
+      description: 'When the order was placed, as source text.'
+      data_type: text
+    - name: order__subtotal_price
+      config:
+        meta: {pii: false}
+      description: 'Order subtotal before tax and shipping.'
+      data_type: text
+    - name: order__total_price
+      config:
+        meta: {pii: false}
+      description: 'Order total with tax and shipping.'
+      data_type: text
+    - name: order__currency
+      config:
+        meta: {pii: false}
+      description: 'Currency of the order''s prices.'
+      data_type: text
+    - name: order__financial_status
+      config:
+        meta: {pii: false}
+      description: 'Payment status of the order.'
+      data_type: text
+    - name: order__fulfillment_status
+      config:
+        meta: {pii: false}
+      description: 'Fulfillment status of the order.'
+      data_type: text
+    - name: order__status
+      config:
+        meta: {pii: false}
+      description: 'Order status, such as created or fulfilled.'
+      data_type: text
+    - name: order__cancelled_at
+      config:
+        meta: {pii: false}
+      description: 'When the order was cancelled; null if not.'
+      data_type: text
+    - name: order__discount_codes
+      config:
+        meta: {pii: false}
+      description: 'Discount codes used on the order, a list.'
+      data_type: json
+    - name: order__referral_link_id
+      config:
+        meta: {pii: false}
+      description: 'Referral link the order came through.'
+      data_type: text
+    - name: new_customer
+      config:
+        meta: {pii: false}
+      description: 'Whether the order came from a new customer.'
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'When Roster created the row, as UTC text.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'When Roster last updated the row, as UTC text. Roster changes some fields without moving it.'
+      data_type: text
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'Start of the last run that read this row from Roster. Older than the row''s confirmed_at in deletions means Roster has deleted the row.'
+      data_type: timestamp with time zone
+  - name: referral_rewards
+    description: 'Commission or points an ambassador earned for a referral, merged on referral_reward_id. Roster deletes rewards; deletions lists those confirmed gone.'
+    columns:
+    - name: referral_reward_id
+      config:
+        meta: {pii: false}
+      description: 'Roster reward identity; merge key.'
+      data_type: bigint
+    - name: attribution_id
+      config:
+        meta: {pii: false}
+      description: 'Attribution the reward is for; null for some.'
+      data_type: text
+    - name: ambassador__contact_id
+      config:
+        meta: {pii: false}
+      description: 'Contact id of the ambassador who earned the reward.'
+      data_type: text
+    - name: ambassador__email_address
+      config:
+        meta: {pii: true}
+      description: 'The ambassador''s email address.'
+      data_type: text
+    - name: ambassador__first_name
+      config:
+        meta: {pii: true}
+      description: 'The ambassador''s first name.'
+      data_type: text
+    - name: ambassador__last_name
+      config:
+        meta: {pii: true}
+      description: 'The ambassador''s last name.'
+      data_type: text
+    - name: reward_type
+      config:
+        meta: {pii: false}
+      description: 'Kind of reward: commission or points.'
+      data_type: text
+    - name: reward_value
+      config:
+        meta: {pii: false}
+      description: 'Reward earned, in currency units or points.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Reward status: pending, approved, rejected or paid.'
+      data_type: text
+    - name: internal_note
+      config:
+        meta: {pii: true}
+      description: 'Free-text note the program''s staff wrote.'
+      data_type: text
+    - name: order_details__order_id
+      config:
+        meta: {pii: false}
+      description: 'Roster''s identity of the order.'
+      data_type: text
+    - name: order_details__external_order_id
+      config:
+        meta: {pii: false}
+      description: 'The store''s order id.'
+      data_type: text
+    - name: order_details__external_order_number
+      config:
+        meta: {pii: false}
+      description: 'The store''s order number.'
+      data_type: text
+    - name: order_details__order_date
+      config:
+        meta: {pii: false}
+      description: 'When the order was placed.'
+      data_type: text
+    - name: order_details__order_subtotal
+      config:
+        meta: {pii: false}
+      description: 'Order subtotal the reward used.'
+      data_type: text
+    - name: reward_settings__reward_setting_id
+      config:
+        meta: {pii: false}
+      description: 'Reward rule that applied.'
+      data_type: text
+    - name: reward_settings__program_id
+      config:
+        meta: {pii: false}
+      description: 'Program the reward rule belongs to.'
+      data_type: text
+    - name: reward_settings__type
+      config:
+        meta: {pii: false}
+      description: 'How the rule pays: percentage or fixed.'
+      data_type: text
+    - name: reward_settings__amount
+      config:
+        meta: {pii: false}
+      description: 'The rule''s percentage or fixed amount.'
+      data_type: text
+    - name: reward_settings__approval_method
+      config:
+        meta: {pii: false}
+      description: 'Approval: Manual or Auto.'
+      data_type: text
+    - name: reward_settings__recurrence
+      config:
+        meta: {pii: false}
+      description: 'Whether the rule pays repeatedly.'
+      data_type: text
+    - name: reward_settings__start_date
+      config:
+        meta: {pii: false}
+      description: 'When the rule starts to apply.'
+      data_type: text
+    - name: reward_settings__end_date
+      config:
+        meta: {pii: false}
+      description: 'When the rule ends; null if open.'
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'When Roster created the row, as UTC text.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'When Roster last updated the row, as UTC text. Roster changes some fields without moving it.'
+      data_type: text
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'Start of the last run that read this row from Roster. Older than the row''s confirmed_at in deletions means Roster has deleted the row.'
+      data_type: timestamp with time zone
+  - name: clicks
+    description: 'Clicks on ambassador referral links, merged on click_id.'
+    columns:
+    - name: click_id
+      config:
+        meta: {pii: false}
+      description: 'Roster click identity; merge key.'
+      data_type: bigint
+    - name: ambassador__contact_id
+      config:
+        meta: {pii: false}
+      description: 'Contact id of the ambassador whose link was clicked.'
+      data_type: text
+    - name: ambassador__email_address
+      config:
+        meta: {pii: true}
+      description: 'The ambassador''s email address.'
+      data_type: text
+    - name: ambassador__first_name
+      config:
+        meta: {pii: true}
+      description: 'The ambassador''s first name.'
+      data_type: text
+    - name: ambassador__last_name
+      config:
+        meta: {pii: true}
+      description: 'The ambassador''s last name.'
+      data_type: text
+    - name: referral_link_id
+      config:
+        meta: {pii: false}
+      description: 'Referral link that was clicked.'
+      data_type: text
+    - name: landing_page_url
+      config:
+        meta: {pii: false}
+      description: 'Page the click arrived at.'
+      data_type: text
+    - name: referrer_url
+      config:
+        meta: {pii: false}
+      description: 'Page the click came from.'
+      data_type: text
+    - name: user_agent
+      config:
+        meta: {pii: false}
+      description: 'Browser user agent of the visitor.'
+      data_type: text
+    - name: query_params
+      config:
+        meta: {pii: false}
+      description: 'Query parameters of the clicked URL.'
+      data_type: text
+    - name: utm_params
+      config:
+        meta: {pii: false}
+      description: 'UTM parameters of the clicked URL.'
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'When the click happened, as UTC text.'
+      data_type: text
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'Start of the last run that read this row from Roster. Older than the row''s confirmed_at in deletions means Roster has deleted the row.'
+      data_type: timestamp with time zone
+  - name: contacts
+    description: 'Ambassador profiles, read in full each run and merged on contact_id. A contact Roster no longer returns stays.'
+    columns:
+    - name: contact_id
+      config:
+        meta: {pii: false}
+      description: 'Roster contact identity; merge key.'
+      data_type: bigint
+    - name: first_name
+      config:
+        meta: {pii: true}
+      description: 'The contact''s first name.'
+      data_type: text
+    - name: last_name
+      config:
+        meta: {pii: true}
+      description: 'The contact''s last name.'
+      data_type: text
+    - name: email_address
+      config:
+        meta: {pii: true}
+      description: 'The contact''s email address.'
+      data_type: text
+    - name: phone_number
+      config:
+        meta: {pii: true}
+      description: 'The contact''s phone number.'
+      data_type: text
+    - name: program__program_id
+      config:
+        meta: {pii: false}
+      description: 'Program the contact belongs to.'
+      data_type: text
+    - name: program__program_key
+      config:
+        meta: {pii: false}
+      description: 'The program''s key.'
+      data_type: text
+    - name: program__program_name
+      config:
+        meta: {pii: false}
+      description: 'The program''s name.'
+      data_type: text
+    - name: program__date_added
+      config:
+        meta: {pii: false}
+      description: 'When the contact joined the program.'
+      data_type: text
+    - name: referral_link
+      config:
+        meta: {pii: false}
+      description: 'The contact''s referral link URL.'
+      data_type: text
+    - name: referral_link_ids
+      config:
+        meta: {pii: false}
+      description: 'Ids of the contact''s referral links.'
+      data_type: text
+    - name: sharable_codes
+      config:
+        meta: {pii: false}
+      description: 'Discount codes the contact can share.'
+      data_type: text
+    - name: magic_code
+      config:
+        meta: {pii: true}
+      description: 'Code the contact signs in to the portal with.'
+      data_type: text
+    - name: instagram_handles
+      config:
+        meta: {pii: true}
+      description: 'The contact''s Instagram handles.'
+      data_type: text
+    - name: tiktok_handles
+      config:
+        meta: {pii: true}
+      description: 'The contact''s TikTok handles.'
+      data_type: text
+    - name: facebook_handles
+      config:
+        meta: {pii: true}
+      description: 'The contact''s Facebook handles.'
+      data_type: text
+    - name: twitter_handles
+      config:
+        meta: {pii: true}
+      description: 'The contact''s Twitter handles.'
+      data_type: text
+    - name: shipping_address__city
+      config:
+        meta: {pii: false}
+      description: 'Shipping city.'
+      data_type: text
+    - name: shipping_address__province
+      config:
+        meta: {pii: false}
+      description: 'Shipping state or province.'
+      data_type: text
+    - name: shipping_address__country
+      config:
+        meta: {pii: false}
+      description: 'Shipping country.'
+      data_type: text
+    - name: shipping_address__postal_code
+      config:
+        meta: {pii: false}
+      description: 'Shipping postal code.'
+      data_type: text
+    - name: shipping_address__street
+      config:
+        meta: {pii: true}
+      description: 'Shipping street address.'
+      data_type: text
+    - name: shipping_address__street2
+      config:
+        meta: {pii: true}
+      description: 'Second line of the street address.'
+      data_type: text
+    - name: contact_owner_email
+      config:
+        meta: {pii: true}
+      description: 'Email of the staff member who owns it.'
+      data_type: text
+    - name: tags
+      config:
+        meta: {pii: false}
+      description: 'Tags the program gave the contact.'
+      data_type: text
+    - name: date_of_birth
+      config:
+        meta: {pii: true}
+      description: 'The contact''s date of birth.'
+      data_type: text
+    - name: life_time_points
+      config:
+        meta: {pii: false}
+      description: 'Points the contact has earned in total.'
+      data_type: text
+    - name: last_accessed_portal_date
+      config:
+        meta: {pii: false}
+      description: 'When the contact last used the portal.'
+      data_type: text
+    - name: terms_agreement_date
+      config:
+        meta: {pii: false}
+      description: 'When the contact agreed to the terms.'
+      data_type: text
+    - name: date_added
+      config:
+        meta: {pii: false}
+      description: 'When the contact was added to Roster.'
+      data_type: text
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'Start of the last run that read this row from Roster. Older than the row''s confirmed_at in deletions means Roster has deleted the row.'
+      data_type: timestamp with time zone
+  - name: deletions
+    description: 'Rows a reread looked up by id and Roster answered were gone, merged on table_name and row_id. The rows stay in their tables.'
+    columns:
+    - name: table_name
+      config:
+        meta: {pii: false}
+      description: 'Table the deleted row is in, such as attributions.'
+      data_type: text
+    - name: row_id
+      config:
+        meta: {pii: false}
+      description: 'The deleted row''s key in that table.'
+      data_type: bigint
+    - name: confirmed_at
+      config:
+        meta: {pii: false}
+      description: 'Start of the reread that confirmed the deletion. A row read again after it has a later _synced_at and is live again.'
+      data_type: timestamp with time zone

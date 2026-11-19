@@ -23,6 +23,7 @@ TIKTOK_TOKEN = "fixture-token"
 ACCOUNT = "act_1234"
 SID = "IRfixtureSID"
 KLAVIYO_KEY = "pk_fixture"
+ROSTER_TOKEN = "fixture-roster-token"
 
 SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
 START = "2026-01-01T00:00:00Z"
@@ -55,6 +56,7 @@ SETTINGS: dict[str, dict[str, object]] = {
     },
     "klaviyo": {"api_key": KLAVIYO_KEY},
     "meta_ads": {"access_token": "secret-token", "ad_account_id": ACCOUNT},
+    "roster": {"api_token": ROSTER_TOKEN},
     "tiktok_ads": {"access_token": TIKTOK_TOKEN, "advertiser_id": ADVERTISER},
     "bigquery_goodday": SERVICE_ACCOUNT,
 }
@@ -119,6 +121,7 @@ SOURCES: dict[str, object] = {
             "refresh": FASTEST[LANES["meta_ads"]],
         }
     },
+    "roster": {"schedule": {"refresh": FASTEST[LANES["roster"]]}},
     "tiktok_ads": {"schedule": scheduled("tiktok_ads")},
 }
 

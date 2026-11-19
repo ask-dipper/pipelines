@@ -12,7 +12,7 @@ never falls back to a default silently.
 
 import contextlib
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
 from datetime import date, datetime
 from pathlib import Path
@@ -21,6 +21,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
+from analytics_client_config.lanes import CADENCES, FASTEST, LANES, Cadence, Lane
+
 CONFIG_VARIABLE = "ANALYTICS_CLIENT_CONFIG"
 DEFAULT_PATH = Path("/etc/analytics/client.yaml")
 VERSION = 1
@@ -28,57 +30,9 @@ VERSION = 1
 Warehouse = Literal["ducklake", "snowflake"]
 WAREHOUSES: tuple[Warehouse, ...] = ("ducklake", "snowflake")
 
-# What a client may ask for in ``schedule.refresh``, fastest first (ADR 0040).
-Cadence = Literal["every_5_minutes", "every_15_minutes", "hourly", "daily", "weekly"]
-CADENCES: tuple[Cadence, ...] = (
-    "every_5_minutes",
-    "every_15_minutes",
-    "hourly",
-    "daily",
-    "weekly",
-)
-# How often a source's scheduled load can run for most brands. A lane is a
-# floor: a client may name its fastest cadence or any slower one.
-Lane = Literal["sub_hourly", "hourly", "daily", "weekly"]
 # How a Shopify orders lookback reads its window.
 Lookback = Literal["reread", "compare"]
 LOOKBACKS: tuple[Lookback, ...] = ("reread", "compare")
-FASTEST: Mapping[Lane, Cadence] = {
-    "sub_hourly": "every_5_minutes",
-    "hourly": "hourly",
-    "daily": "daily",
-    "weekly": "weekly",
-}
-# Estimates from each load's cost and its source's limits, not measurements
-# across brands. Sources that are not listed here have no schedule.
-LANES: Mapping[str, Lane] = {
-    # One query job per table, billed by bytes read; snapshots keep every read.
-    "bigquery": "daily",
-    # Reports are per day and each run rereads the last 14 days.
-    "ga4": "daily",
-    # Ad platforms report per day and restate recent days.
-    "google_ads": "daily",
-    "meta_ads": "daily",
-    "tiktok_ads": "daily",
-    # A capture is a few bounded reads of the configured tabs.
-    "google_sheets": "sub_hourly",
-    # Every run sweeps every entity.
-    "klaviyo": "daily",
-    "shopify_discounts": "daily",
-    # Incremental reads from a cursor.
-    "shopify_orders": "sub_hourly",
-    "shopify_customers": "sub_hourly",
-    "shopify_products": "hourly",
-    # Every run sweeps every inventory level.
-    "shopify_inventory": "hourly",
-    # A refresh rereads yesterday and today; sessions are hourly rows, landing
-    # pages daily rows.
-    "shopify_sessions": "hourly",
-    "shopify_landing_pages": "daily",
-    # A refresh rereads yesterday and today, a page or two of sales a day.
-    "shopify_costs": "hourly",
-}
-
 _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _SHOP_ID = re.compile(r"gid://shopify/Shop/[0-9]+")
 _URL = re.compile(r"https?://[^\s]+")
@@ -213,6 +167,11 @@ class GoogleSheets:
 
 
 @dataclass(frozen=True)
+class Roster:
+    schedule: Refresh | None
+
+
+@dataclass(frozen=True)
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
@@ -235,6 +194,7 @@ class Sources:
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: GoogleSheets | None
     impact_radius: bool
+    roster: Roster | None
 
     @property
     def enabled(self) -> tuple[str, ...]:
@@ -412,6 +372,17 @@ def _refresh(source: _Reader, lane: Lane) -> Refresh | None:
     return Refresh(reader.cadence("refresh", lane))
 
 
+def _refreshed[T](
+    sources: _Reader, name: str, kind: Callable[[Refresh | None], T]
+) -> T | None:
+    """A listed source whose only setting is a ``schedule`` without a start."""
+    if not sources.has(name):
+        return None
+    source = sources.child(name)
+    source.only("schedule")
+    return kind(_refresh(source, LANES[name]))
+
+
 def _lookback(reader: _Reader) -> Lookback:
     value = reader.raw("lookback") if reader.has("lookback") else "reread"
     for lookback in LOOKBACKS:
@@ -553,10 +524,6 @@ def _sources(reader: _Reader) -> Sources:
     if (source := options("ga4")) is not None:
         source.only("history_start", "schedule")
         ga4 = Ga4(source.day("history_start"), _refresh(source, LANES["ga4"]))
-    sheets = None
-    if (source := options("google_sheets")) is not None:
-        source.only("schedule")
-        sheets = GoogleSheets(_refresh(source, LANES["google_sheets"]))
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
@@ -573,8 +540,9 @@ def _sources(reader: _Reader) -> Sources:
         google_ads=scheduled("google_ads"),
         meta_ads=scheduled("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
-        google_sheets=sheets,
+        google_sheets=_refreshed(reader, "google_sheets", GoogleSheets),
         impact_radius=listed("impact_radius"),
+        roster=_refreshed(reader, "roster", Roster),
     )
 
 
@@ -673,6 +641,7 @@ __all__ = [
     "Lookback",
     "LoopReturns",
     "Refresh",
+    "Roster",
     "Schedule",
     "Scheduled",
     "ShopifyCustomers",

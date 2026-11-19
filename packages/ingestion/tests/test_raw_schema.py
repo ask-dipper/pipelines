@@ -39,6 +39,8 @@ from analytics_ingestion.loop_returns.dlt_load import (
 )
 from analytics_ingestion.loop_returns.dlt_load import column_hints as loop_hints
 from analytics_ingestion.meta_ads import source as meta_ads
+from analytics_ingestion.roster import source as roster
+from analytics_ingestion.roster import tables as roster_tables
 from analytics_ingestion.shopify.pipeline import column_hints
 from analytics_ingestion.tiktok_ads import source as tiktok_ads
 from tests.shopify_models import CONTRACTS
@@ -108,6 +110,12 @@ DECLARED: dict[str, Schema] = {
             "ad_daily_report": text_columns(
                 tiktok_ads.REPORT_FIELDS, ("ad_id", "stat_time_day")
             ),
+        }
+    ),
+    roster.SOURCE: schema(
+        {
+            **{table.name: table.columns() for table in roster_tables.TABLES},
+            roster_tables.DELETIONS: roster_tables.DELETION_COLUMNS,
         }
     ),
     KLAVIYO: schema(

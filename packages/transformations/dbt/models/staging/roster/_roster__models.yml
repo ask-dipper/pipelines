@@ -1,0 +1,576 @@
+models:
+- name: stg_roster__attributions
+  description: 'Orders Roster credits to an ambassador, including the ones Roster has deleted, as last read.'
+  config:
+    meta:
+      grain: One row per Roster attribution
+      key:
+      - attribution_id
+  columns:
+  - name: attribution_id
+    data_type: bigint
+    description: 'Roster attribution identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: attribution_method
+    data_type: varchar
+    description: 'How the order was matched: discountCode, referralLink, emailAddress or rewardCode.'
+    config:
+      meta: {pii: false}
+  - name: attribution_source
+    data_type: varchar
+    description: 'The discount code or referral link that matched the order.'
+    config:
+      meta: {pii: false}
+  - name: attribution_status
+    data_type: varchar
+    description: 'Attribution status, such as active.'
+    config:
+      meta: {pii: false}
+  - name: attribution_type
+    data_type: varchar
+    description: 'Attribution type: referral or personal.'
+    config:
+      meta: {pii: false}
+  - name: ambassador_contact_id
+    data_type: bigint
+    description: 'Roster contact id of the ambassador.'
+    config:
+      meta: {pii: false}
+  - name: ambassador_email
+    data_type: varchar
+    description: 'The ambassador''s email address when the row was last read.'
+    config:
+      meta: {pii: true}
+  - name: ambassador_first_name
+    data_type: varchar
+    description: 'The ambassador''s first name when the row was last read.'
+    config:
+      meta: {pii: true}
+  - name: ambassador_last_name
+    data_type: varchar
+    description: 'The ambassador''s last name when the row was last read.'
+    config:
+      meta: {pii: true}
+  - name: roster_order_id
+    data_type: bigint
+    description: 'Roster''s own identity of the order.'
+    config:
+      meta: {pii: false}
+  - name: external_order_id
+    data_type: varchar
+    description: 'The store''s order id, such as a Shopify order id.'
+    config:
+      meta: {pii: false}
+  - name: external_order_number
+    data_type: varchar
+    description: 'The store''s order number.'
+    config:
+      meta: {pii: false}
+  - name: external_order_source
+    data_type: varchar
+    description: 'The store the order came from.'
+    config:
+      meta: {pii: false}
+  - name: ordered_at
+    data_type: timestamp
+    description: 'When the order was placed, as Roster sends it.'
+    config:
+      meta: {pii: false}
+  - name: order_subtotal_amount
+    data_type: decimal(38, 9)
+    description: 'Order subtotal before tax and shipping, in order_currency.'
+    config:
+      meta: {pii: false}
+  - name: order_total_amount
+    data_type: decimal(38, 9)
+    description: 'Order total with tax and shipping, in order_currency.'
+    config:
+      meta: {pii: false}
+  - name: order_currency
+    data_type: varchar
+    description: 'Currency of the order''s amounts.'
+    config:
+      meta: {pii: false}
+  - name: financial_status
+    data_type: varchar
+    description: 'Payment status of the order when the row was last read.'
+    config:
+      meta: {pii: false}
+  - name: fulfillment_status
+    data_type: varchar
+    description: 'Fulfillment status of the order when the row was last read.'
+    config:
+      meta: {pii: false}
+  - name: order_status
+    data_type: varchar
+    description: 'Order status, such as created or fulfilled, when the row was last read.'
+    config:
+      meta: {pii: false}
+  - name: cancelled_at
+    data_type: timestamp
+    description: 'When the order was cancelled, as Roster sends it; null if it was not.'
+    config:
+      meta: {pii: false}
+  - name: discount_codes
+    data_type: json
+    description: 'Discount codes used on the order, a JSON list.'
+    config:
+      meta: {pii: false}
+  - name: referral_link_id
+    data_type: varchar
+    description: 'Referral link the order came through.'
+    config:
+      meta: {pii: false}
+  - name: is_new_customer
+    data_type: boolean
+    description: 'Whether Roster counts the order as a new customer''s.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant Roster created the attribution.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant Roster last updated the attribution. Roster changes some fields without moving it.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_last_seen_at
+    data_type: timestamp
+    description: 'UTC instant the last run that read the row started.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: is_deleted_at_source
+    data_type: boolean
+    description: 'Whether a reread confirmed that Roster deleted the row and no later run has read it again.'
+    config:
+      meta: {pii: false}
+- name: stg_roster__referral_rewards
+  description: 'Commission or points an ambassador earned for a referral, including the rewards Roster has deleted, as last read.'
+  config:
+    meta:
+      grain: One row per Roster referral reward
+      key:
+      - referral_reward_id
+  columns:
+  - name: referral_reward_id
+    data_type: bigint
+    description: 'Roster reward identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: attribution_id
+    data_type: bigint
+    description: 'Attribution the reward is for; null for some rewards.'
+    config:
+      meta: {pii: false}
+  - name: ambassador_contact_id
+    data_type: bigint
+    description: 'Roster contact id of the ambassador.'
+    config:
+      meta: {pii: false}
+  - name: ambassador_email
+    data_type: varchar
+    description: 'The ambassador''s email address when the row was last read.'
+    config:
+      meta: {pii: true}
+  - name: ambassador_first_name
+    data_type: varchar
+    description: 'The ambassador''s first name when the row was last read.'
+    config:
+      meta: {pii: true}
+  - name: ambassador_last_name
+    data_type: varchar
+    description: 'The ambassador''s last name when the row was last read.'
+    config:
+      meta: {pii: true}
+  - name: reward_type
+    data_type: varchar
+    description: 'Kind of reward: commission or points.'
+    config:
+      meta: {pii: false}
+  - name: reward_value
+    data_type: decimal(38, 9)
+    description: 'Reward earned: currency units for a commission, points for a points reward.'
+    config:
+      meta: {pii: false}
+  - name: reward_status
+    data_type: varchar
+    description: 'Reward status: pending, approved, rejected or paid.'
+    config:
+      meta: {pii: false}
+  - name: internal_note
+    data_type: varchar
+    description: 'Free-text note the program''s staff wrote on the reward.'
+    config:
+      meta: {pii: true}
+  - name: roster_order_id
+    data_type: bigint
+    description: 'Roster''s own identity of the order.'
+    config:
+      meta: {pii: false}
+  - name: external_order_id
+    data_type: varchar
+    description: 'The store''s order id, such as a Shopify order id.'
+    config:
+      meta: {pii: false}
+  - name: external_order_number
+    data_type: varchar
+    description: 'The store''s order number.'
+    config:
+      meta: {pii: false}
+  - name: ordered_at
+    data_type: timestamp
+    description: 'When the order was placed, as Roster sends it.'
+    config:
+      meta: {pii: false}
+  - name: order_subtotal_amount
+    data_type: decimal(38, 9)
+    description: 'Order subtotal the reward was worked out from, in the order''s currency, which rewards do not carry.'
+    config:
+      meta: {pii: false}
+  - name: reward_setting_id
+    data_type: bigint
+    description: 'Reward rule that applied.'
+    config:
+      meta: {pii: false}
+  - name: program_id
+    data_type: bigint
+    description: 'Program the reward rule belongs to.'
+    config:
+      meta: {pii: false}
+  - name: reward_calculation_type
+    data_type: varchar
+    description: 'How the rule pays: percentage or fixed.'
+    config:
+      meta: {pii: false}
+  - name: reward_rate
+    data_type: decimal(38, 9)
+    description: 'The rule''s percentage, or its fixed reward.'
+    config:
+      meta: {pii: false}
+  - name: approval_method
+    data_type: varchar
+    description: 'How rewards under the rule are approved: Manual or Auto.'
+    config:
+      meta: {pii: false}
+  - name: reward_recurrence
+    data_type: varchar
+    description: 'Whether the rule pays repeatedly, as Roster sends it.'
+    config:
+      meta: {pii: false}
+  - name: reward_setting_started_at
+    data_type: timestamp
+    description: 'When the rule starts to apply, as Roster sends it.'
+    config:
+      meta: {pii: false}
+  - name: reward_setting_ended_at
+    data_type: timestamp
+    description: 'When the rule stops applying, as Roster sends it; null while open.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant Roster created the reward.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant Roster last updated the reward. Roster changes some fields without moving it.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_last_seen_at
+    data_type: timestamp
+    description: 'UTC instant the last run that read the row started.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: is_deleted_at_source
+    data_type: boolean
+    description: 'Whether a reread confirmed that Roster deleted the row and no later run has read it again.'
+    config:
+      meta: {pii: false}
+- name: stg_roster__clicks
+  description: 'Clicks on ambassador referral links.'
+  config:
+    meta:
+      grain: One row per click on a referral link
+      key:
+      - click_id
+  columns:
+  - name: click_id
+    data_type: bigint
+    description: 'Roster click identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: ambassador_contact_id
+    data_type: bigint
+    description: 'Roster contact id of the ambassador.'
+    config:
+      meta: {pii: false}
+  - name: ambassador_email
+    data_type: varchar
+    description: 'The ambassador''s email address when the row was last read.'
+    config:
+      meta: {pii: true}
+  - name: ambassador_first_name
+    data_type: varchar
+    description: 'The ambassador''s first name when the row was last read.'
+    config:
+      meta: {pii: true}
+  - name: ambassador_last_name
+    data_type: varchar
+    description: 'The ambassador''s last name when the row was last read.'
+    config:
+      meta: {pii: true}
+  - name: referral_link_id
+    data_type: varchar
+    description: 'Referral link that was clicked.'
+    config:
+      meta: {pii: false}
+  - name: landing_page_url
+    data_type: varchar
+    description: 'Page the click arrived at.'
+    config:
+      meta: {pii: false}
+  - name: referrer_url
+    data_type: varchar
+    description: 'Page the click came from.'
+    config:
+      meta: {pii: false}
+  - name: user_agent
+    data_type: varchar
+    description: 'Browser user agent of the visitor.'
+    config:
+      meta: {pii: false}
+  - name: query_params
+    data_type: varchar
+    description: 'Query parameters of the clicked URL, as Roster sends them.'
+    config:
+      meta: {pii: false}
+  - name: utm_params
+    data_type: varchar
+    description: 'UTM parameters of the clicked URL, as Roster sends them.'
+    config:
+      meta: {pii: false}
+  - name: clicked_at
+    data_type: timestamp
+    description: 'UTC instant of the click.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_last_seen_at
+    data_type: timestamp
+    description: 'UTC instant the last run that read the row started.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_roster__contacts
+  description: 'Ambassador profiles as last read. A contact Roster no longer returns stays; source_last_seen_at shows when it was last read.'
+  config:
+    meta:
+      grain: One row per Roster contact
+      key:
+      - contact_id
+  columns:
+  - name: contact_id
+    data_type: bigint
+    description: 'Roster contact identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: first_name
+    data_type: varchar
+    description: 'The contact''s first name.'
+    config:
+      meta: {pii: true}
+  - name: last_name
+    data_type: varchar
+    description: 'The contact''s last name.'
+    config:
+      meta: {pii: true}
+  - name: email
+    data_type: varchar
+    description: 'The contact''s email address.'
+    config:
+      meta: {pii: true}
+  - name: phone
+    data_type: varchar
+    description: 'The contact''s phone number.'
+    config:
+      meta: {pii: true}
+  - name: program_id
+    data_type: varchar
+    description: 'Program the contact belongs to.'
+    config:
+      meta: {pii: false}
+  - name: program_key
+    data_type: varchar
+    description: 'The program''s key.'
+    config:
+      meta: {pii: false}
+  - name: program_name
+    data_type: varchar
+    description: 'The program''s name.'
+    config:
+      meta: {pii: false}
+  - name: program_added_at
+    data_type: timestamp
+    description: 'When the contact joined the program; null when Roster''s text is not a time.'
+    config:
+      meta: {pii: false}
+  - name: referral_link
+    data_type: varchar
+    description: 'The contact''s referral link URL.'
+    config:
+      meta: {pii: false}
+  - name: referral_link_ids
+    data_type: varchar
+    description: 'Ids of the contact''s referral links, as Roster sends them.'
+    config:
+      meta: {pii: false}
+  - name: shareable_codes
+    data_type: varchar
+    description: 'Discount codes the contact can share, as Roster sends them.'
+    config:
+      meta: {pii: false}
+  - name: magic_code
+    data_type: varchar
+    description: 'Code the contact signs in to the portal with.'
+    config:
+      meta: {pii: true}
+  - name: instagram_handles
+    data_type: varchar
+    description: 'The contact''s Instagram handles.'
+    config:
+      meta: {pii: true}
+  - name: tiktok_handles
+    data_type: varchar
+    description: 'The contact''s TikTok handles.'
+    config:
+      meta: {pii: true}
+  - name: facebook_handles
+    data_type: varchar
+    description: 'The contact''s Facebook handles.'
+    config:
+      meta: {pii: true}
+  - name: twitter_handles
+    data_type: varchar
+    description: 'The contact''s Twitter handles.'
+    config:
+      meta: {pii: true}
+  - name: shipping_city
+    data_type: varchar
+    description: 'Shipping city.'
+    config:
+      meta: {pii: false}
+  - name: shipping_state
+    data_type: varchar
+    description: 'Shipping state or province.'
+    config:
+      meta: {pii: false}
+  - name: shipping_country
+    data_type: varchar
+    description: 'Shipping country.'
+    config:
+      meta: {pii: false}
+  - name: shipping_postal_code
+    data_type: varchar
+    description: 'Shipping postal code.'
+    config:
+      meta: {pii: false}
+  - name: shipping_street
+    data_type: varchar
+    description: 'Shipping street address.'
+    config:
+      meta: {pii: true}
+  - name: shipping_street_2
+    data_type: varchar
+    description: 'Second line of the shipping street address.'
+    config:
+      meta: {pii: true}
+  - name: owner_email
+    data_type: varchar
+    description: 'Email of the staff member who owns the contact.'
+    config:
+      meta: {pii: true}
+  - name: tags
+    data_type: varchar
+    description: 'Tags the program gave the contact, as Roster sends them.'
+    config:
+      meta: {pii: false}
+  - name: date_of_birth
+    data_type: varchar
+    description: 'The contact''s date of birth, as Roster''s text.'
+    config:
+      meta: {pii: true}
+  - name: lifetime_points
+    data_type: varchar
+    description: 'Points the contact has earned in total, as Roster''s text.'
+    config:
+      meta: {pii: false}
+  - name: last_portal_access_at
+    data_type: timestamp
+    description: 'When the contact last used the portal; null when Roster''s text is not a time.'
+    config:
+      meta: {pii: false}
+  - name: terms_agreed_at
+    data_type: timestamp
+    description: 'When the contact agreed to the terms; null when Roster''s text is not a time.'
+    config:
+      meta: {pii: false}
+  - name: added_at
+    data_type: timestamp
+    description: 'When the contact was added to Roster; null when Roster''s text is not a time.'
+    config:
+      meta: {pii: false}
+  - name: source_last_seen_at
+    data_type: timestamp
+    description: 'UTC instant the last run that read the row started.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
