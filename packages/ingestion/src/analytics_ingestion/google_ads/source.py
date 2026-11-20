@@ -38,7 +38,7 @@ JSON text.
 import json
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from typing import cast
 from urllib.parse import urlsplit
 
@@ -62,12 +62,13 @@ from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.window import (
-    COVERED,
     DayRequest,
     Days,
     Reread,
     covered_day,
+    covered_through,
     local_day,
+    window_metadata,
 )
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
@@ -537,9 +538,8 @@ def load_google_ads(
 
         def rows() -> Iterator[list[dict[str, object]]]:
             state = dlt.current.resource_state()
-            covered = cast(object, state.get(COVERED))
-            last = date.fromisoformat(str(covered)) if covered else None
-            days = REREAD.days(request, first, last, today)
+            covered = covered_through(state, SOURCE)
+            days = REREAD.days(request, first, covered, today)
             if days is None:
                 return
             read[name] = days
@@ -571,8 +571,7 @@ def _metadata(
         f"{name}_rows": counts.get(name, 0) for name in (*ENTITIES, *REPORTS)
     }
     for name, days in read.items():
-        metadata[f"{name}_from"] = days.start.isoformat()
-        metadata[f"{name}_through"] = days.end.isoformat()
+        metadata.update(window_metadata(days, prefix=name))
     metadata["load_ids"] = load_ids
     return metadata
 

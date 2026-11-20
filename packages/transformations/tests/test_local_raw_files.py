@@ -337,4 +337,11 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_klaviyo",
             "klaviyo/local/klaviyo.duckdb",
         ),
+        # The Roster loader names its dataset itself too.
+        (
+            "roster",
+            "raw_roster",
+            "raw_roster",
+            "roster/local/roster.duckdb",
+        ),
     }

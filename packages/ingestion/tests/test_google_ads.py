@@ -266,7 +266,7 @@ def test_reads_every_entity_page_and_the_recent_reports(
     assert report["ad_groups_rows"] == 1
     assert report["ads_rows"] == 1
     # Without a schedule the first run reads the lookback window up to today.
-    assert (report["campaign_daily_from"], report["campaign_daily_through"]) == (
+    assert (report["campaign_daily_start"], report["campaign_daily_end"]) == (
         "2026-10-21",
         "2026-11-20",
     )
@@ -410,12 +410,12 @@ def test_first_scheduled_run_starts_at_schedule_start_and_catches_up(
     report = load_google_ads(env, session=GoogleAds(), now=NOW)
 
     # 180 days from 2026-01-01; the rest waits for the next run.
-    assert (report["campaign_daily_from"], report["campaign_daily_through"]) == (
+    assert (report["campaign_daily_start"], report["campaign_daily_end"]) == (
         "2026-01-01",
         "2026-06-29",
     )
     report = load_google_ads(env, session=GoogleAds(), now=NOW)
-    assert (report["campaign_daily_from"], report["campaign_daily_through"]) == (
+    assert (report["campaign_daily_start"], report["campaign_daily_end"]) == (
         "2026-05-30",
         "2026-11-20",
     )
@@ -433,7 +433,7 @@ def test_reruns_update_recent_days_without_duplicates(
         now=later,
     )
     # The next run re-reads the lookback before the last covered day.
-    assert (report["campaign_daily_from"], report["campaign_daily_through"]) == (
+    assert (report["campaign_daily_start"], report["campaign_daily_end"]) == (
         "2026-10-21",
         "2026-11-21",
     )
@@ -466,7 +466,7 @@ def test_a_failed_request_fails_the_run_and_the_next_run_repeats_the_window(
     assert ACCESS_TOKEN not in str(error.value)
     assert DEVELOPER_TOKEN not in str(error.value)
     report = load_google_ads(env, session=GoogleAds(), now=later)
-    assert report["campaign_daily_from"] == "2026-10-21"
+    assert report["campaign_daily_start"] == "2026-10-21"
 
 
 def test_a_row_without_a_key_fails_the_run_before_anything_is_saved(
@@ -488,7 +488,7 @@ def test_a_row_without_a_key_fails_the_run_before_anything_is_saved(
     # Nothing is left to block the next run, and it repeats the window.
     assert not pipeline.has_pending_data
     report = load_google_ads(env, session=GoogleAds(report=daily("1")), now=later)
-    assert report["campaign_daily_from"] == "2026-10-21"
+    assert report["campaign_daily_start"] == "2026-10-21"
 
 
 def test_a_failed_load_is_finished_by_the_next_run(
@@ -523,7 +523,7 @@ def test_a_failed_load_is_finished_by_the_next_run(
 
     # The pending package loaded first, with its covered day, so this run
     # re-reads the lookback before 2026-11-23 and has every day once.
-    assert report["campaign_daily_from"] == "2026-10-24"
+    assert report["campaign_daily_start"] == "2026-10-24"
     assert rows(
         tmp_path,
         "select min(date), max(date), count(*), count(distinct date), "
@@ -541,7 +541,7 @@ def test_reports_never_read_before_the_schedule_start(
     google = GoogleAds()
     report = load_google_ads(env, session=google, now=NOW + timedelta(days=1))
     assert google.windows("campaign") == [("2026-11-10", "2026-11-21")]
-    assert report["campaign_daily_from"] == "2026-11-10"
+    assert report["campaign_daily_start"] == "2026-11-10"
 
 
 def test_a_future_schedule_start_reads_no_report_and_keeps_its_start(
@@ -552,7 +552,7 @@ def test_a_future_schedule_start_reads_no_report_and_keeps_its_start(
     google = GoogleAds()
     report = load_google_ads(env, session=google, now=NOW)
     assert google.windows("campaign") == []
-    assert "campaign_daily_from" not in report
+    assert "campaign_daily_start" not in report
     assert report["customer_rows"] == 0
     google = GoogleAds()
     report = load_google_ads(env, session=google, now=datetime(2027, 1, 2, tzinfo=UTC))
@@ -711,7 +711,7 @@ def test_today_is_the_reporting_time_zone_day(
     # 03:00 UTC on 21 November is still 20 November in Los Angeles.
     late = datetime(2026, 11, 21, 3, 0, tzinfo=UTC)
     report = load_google_ads(env, session=GoogleAds(), now=late)
-    assert (report["campaign_daily_from"], report["campaign_daily_through"]) == (
+    assert (report["campaign_daily_start"], report["campaign_daily_end"]) == (
         "2026-10-21",
         "2026-11-20",
     )

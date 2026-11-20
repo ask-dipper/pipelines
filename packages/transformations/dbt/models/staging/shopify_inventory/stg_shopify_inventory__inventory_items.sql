@@ -45,8 +45,7 @@ select
     cast(records._extraction_revision as bigint) as source_extraction_revision,
     records._api_version as source_api_version,
     {{ utc_timestamp('observations._observed_at') }}
-        as source_last_observed_at,
-    observations._observed_at < sweeps.swept_at as is_deleted_at_source
+        as source_last_observed_at
 from records
 inner join observations
     on
@@ -55,3 +54,8 @@ inner join observations
         and records.updated_at = observations.updated_at
 left join sweeps
     on records.shop_id = sweeps.shop_id
+-- A record the latest complete full sweep did not read is one Shopify no
+-- longer has.
+where
+    sweeps.swept_at is null
+    or observations._observed_at >= sweeps.swept_at

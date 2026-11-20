@@ -18,8 +18,8 @@ First toolkit version: the toolkit and its clients are separate.
 - Every source reads its credentials and settings from one folder of JSON
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
-  `impact_radius.json`, `klaviyo.json`, `tiktok_ads.json`, `google_ads.json`,
-  `ga4.json` and `meta_ads.json`.
+  `impact_radius.json`, `klaviyo.json`, `roster.json`, `tiktok_ads.json`,
+  `google_ads.json`, `ga4.json` and `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
@@ -35,6 +35,12 @@ First toolkit version: the toolkit and its clients are separate.
   or by change timestamp. GoodDay inventory is the connection `goodday`.
 - Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
   sweeps them daily.
+- Roster loads attributions, referral rewards, clicks and contacts. Each
+  run rereads the last three days; a weekly reread of 120 days records the
+  rows Roster deleted. A `schedule` block in `client.yaml` runs both. Staging
+  models: `stg_roster__attributions`, `stg_roster__referral_rewards`,
+  `stg_roster__clicks` and `stg_roster__contacts`. Attributions and
+  rewards leave out the rows Roster deleted; raw keeps them.
 - GA4 loads fixed daily reports for one property, rereading the last 14
   days; a `schedule` block in `client.yaml` runs it daily.
 - The toolkit sets no source's schedule
@@ -60,12 +66,12 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_shopify_landing_pages__landing_pages` and
   `stg_shopify_costs__sale_costs`.
 - Shopify products, variants, variant options and inventory items have
-  staging models at each record's current version, with
-  `is_deleted_at_source` for records Shopify no longer has.
+  staging models at each record's current version. Records Shopify no
+  longer has are left out of staging and stay in raw.
 - Klaviyo's account and metric definitions have staging models:
   `stg_klaviyo__accounts`, `stg_klaviyo__metrics`,
-  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`, with
-  `is_deleted_at_source` for records Klaviyo no longer returns. The account's
+  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`. Records
+  Klaviyo no longer returns are left out of staging and stay in raw. The account's
   contact details stay in raw.
 - TikTok Ads has staging models: `stg_tiktok_ads__campaigns`,
   `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads` and
@@ -83,8 +89,9 @@ First toolkit version: the toolkit and its clients are separate.
   action type with every attribution window as a column. A Meta Ads run now
   creates every table, the nested action tables included, even when it reads
   nothing.
-- The TikTok Ads and Google Ads jobs take optional `start` and `end` run
-  settings (days as `YYYY-MM-DD`) to load a chosen stretch. With no settings
+- The TikTok Ads, Google Ads, Meta Ads and GA4 jobs take optional `start` and
+  `end` run settings (days as `YYYY-MM-DD`) to load a chosen stretch of any
+  length; a long one loads in pieces within the run. With no settings
   they read recent days as before. A requested stretch never moves where
   recent runs got to and publishes no coverage.
 - A Shopify orders lookback can compare before it reads: with

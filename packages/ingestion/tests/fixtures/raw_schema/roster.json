@@ -1,0 +1,512 @@
+{
+  "attributions": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "Start of the last run that read this row from Roster. Older than the row's confirmed_at in deletions means Roster has deleted the row.",
+      "nullable": false
+    },
+    "ambassador__contact_id": {
+      "data_type": "text",
+      "description": "Contact id of the ambassador credited with the order.",
+      "nullable": true
+    },
+    "ambassador__email_address": {
+      "data_type": "text",
+      "description": "The ambassador's email address.",
+      "nullable": true
+    },
+    "ambassador__first_name": {
+      "data_type": "text",
+      "description": "The ambassador's first name.",
+      "nullable": true
+    },
+    "ambassador__last_name": {
+      "data_type": "text",
+      "description": "The ambassador's last name.",
+      "nullable": true
+    },
+    "attribution_id": {
+      "data_type": "bigint",
+      "description": "Roster attribution identity; merge key.",
+      "nullable": false
+    },
+    "attribution_method": {
+      "data_type": "text",
+      "description": "How the order was matched: discountCode, referralLink, emailAddress or rewardCode.",
+      "nullable": true
+    },
+    "attribution_source": {
+      "data_type": "text",
+      "description": "The discount code or referral link used.",
+      "nullable": true
+    },
+    "attribution_status": {
+      "data_type": "text",
+      "description": "Attribution status, such as active.",
+      "nullable": true
+    },
+    "attribution_type": {
+      "data_type": "text",
+      "description": "Attribution type: referral or personal.",
+      "nullable": true
+    },
+    "created_at": {
+      "data_type": "text",
+      "description": "When Roster created the row, as UTC text.",
+      "nullable": true
+    },
+    "new_customer": {
+      "data_type": "text",
+      "description": "Whether the order came from a new customer.",
+      "nullable": true
+    },
+    "order__cancelled_at": {
+      "data_type": "text",
+      "description": "When the order was cancelled; null if not.",
+      "nullable": true
+    },
+    "order__currency": {
+      "data_type": "text",
+      "description": "Currency of the order's prices.",
+      "nullable": true
+    },
+    "order__discount_codes": {
+      "data_type": "json",
+      "description": "Discount codes used on the order, a list.",
+      "nullable": true
+    },
+    "order__external_order_id": {
+      "data_type": "text",
+      "description": "The store's order id, such as Shopify's.",
+      "nullable": true
+    },
+    "order__external_order_number": {
+      "data_type": "text",
+      "description": "The store's order number.",
+      "nullable": true
+    },
+    "order__external_order_source": {
+      "data_type": "text",
+      "description": "The store the order came from.",
+      "nullable": true
+    },
+    "order__financial_status": {
+      "data_type": "text",
+      "description": "Payment status of the order.",
+      "nullable": true
+    },
+    "order__fulfillment_status": {
+      "data_type": "text",
+      "description": "Fulfillment status of the order.",
+      "nullable": true
+    },
+    "order__order_date": {
+      "data_type": "text",
+      "description": "When the order was placed, as source text.",
+      "nullable": true
+    },
+    "order__order_id": {
+      "data_type": "text",
+      "description": "Roster's identity of the order.",
+      "nullable": true
+    },
+    "order__referral_link_id": {
+      "data_type": "text",
+      "description": "Referral link the order came through.",
+      "nullable": true
+    },
+    "order__status": {
+      "data_type": "text",
+      "description": "Order status, such as created or fulfilled.",
+      "nullable": true
+    },
+    "order__subtotal_price": {
+      "data_type": "text",
+      "description": "Order subtotal before tax and shipping.",
+      "nullable": true
+    },
+    "order__total_price": {
+      "data_type": "text",
+      "description": "Order total with tax and shipping.",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "text",
+      "description": "When Roster last updated the row, as UTC text. Roster changes some fields without moving it.",
+      "nullable": true
+    }
+  },
+  "clicks": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "Start of the last run that read this row from Roster. Older than the row's confirmed_at in deletions means Roster has deleted the row.",
+      "nullable": false
+    },
+    "ambassador__contact_id": {
+      "data_type": "text",
+      "description": "Contact id of the ambassador whose link was clicked.",
+      "nullable": true
+    },
+    "ambassador__email_address": {
+      "data_type": "text",
+      "description": "The ambassador's email address.",
+      "nullable": true
+    },
+    "ambassador__first_name": {
+      "data_type": "text",
+      "description": "The ambassador's first name.",
+      "nullable": true
+    },
+    "ambassador__last_name": {
+      "data_type": "text",
+      "description": "The ambassador's last name.",
+      "nullable": true
+    },
+    "click_id": {
+      "data_type": "bigint",
+      "description": "Roster click identity; merge key.",
+      "nullable": false
+    },
+    "created_at": {
+      "data_type": "text",
+      "description": "When the click happened, as UTC text.",
+      "nullable": true
+    },
+    "landing_page_url": {
+      "data_type": "text",
+      "description": "Page the click arrived at.",
+      "nullable": true
+    },
+    "query_params": {
+      "data_type": "text",
+      "description": "Query parameters of the clicked URL.",
+      "nullable": true
+    },
+    "referral_link_id": {
+      "data_type": "text",
+      "description": "Referral link that was clicked.",
+      "nullable": true
+    },
+    "referrer_url": {
+      "data_type": "text",
+      "description": "Page the click came from.",
+      "nullable": true
+    },
+    "user_agent": {
+      "data_type": "text",
+      "description": "Browser user agent of the visitor.",
+      "nullable": true
+    },
+    "utm_params": {
+      "data_type": "text",
+      "description": "UTM parameters of the clicked URL.",
+      "nullable": true
+    }
+  },
+  "contacts": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "Start of the last run that read this row from Roster. Older than the row's confirmed_at in deletions means Roster has deleted the row.",
+      "nullable": false
+    },
+    "contact_id": {
+      "data_type": "bigint",
+      "description": "Roster contact identity; merge key.",
+      "nullable": false
+    },
+    "contact_owner_email": {
+      "data_type": "text",
+      "description": "Email of the staff member who owns it.",
+      "nullable": true
+    },
+    "date_added": {
+      "data_type": "text",
+      "description": "When the contact was added to Roster.",
+      "nullable": true
+    },
+    "date_of_birth": {
+      "data_type": "text",
+      "description": "The contact's date of birth.",
+      "nullable": true
+    },
+    "email_address": {
+      "data_type": "text",
+      "description": "The contact's email address.",
+      "nullable": true
+    },
+    "facebook_handles": {
+      "data_type": "text",
+      "description": "The contact's Facebook handles.",
+      "nullable": true
+    },
+    "first_name": {
+      "data_type": "text",
+      "description": "The contact's first name.",
+      "nullable": true
+    },
+    "instagram_handles": {
+      "data_type": "text",
+      "description": "The contact's Instagram handles.",
+      "nullable": true
+    },
+    "last_accessed_portal_date": {
+      "data_type": "text",
+      "description": "When the contact last used the portal.",
+      "nullable": true
+    },
+    "last_name": {
+      "data_type": "text",
+      "description": "The contact's last name.",
+      "nullable": true
+    },
+    "life_time_points": {
+      "data_type": "text",
+      "description": "Points the contact has earned in total.",
+      "nullable": true
+    },
+    "magic_code": {
+      "data_type": "text",
+      "description": "Code the contact signs in to the portal with.",
+      "nullable": true
+    },
+    "phone_number": {
+      "data_type": "text",
+      "description": "The contact's phone number.",
+      "nullable": true
+    },
+    "program__date_added": {
+      "data_type": "text",
+      "description": "When the contact joined the program.",
+      "nullable": true
+    },
+    "program__program_id": {
+      "data_type": "text",
+      "description": "Program the contact belongs to.",
+      "nullable": true
+    },
+    "program__program_key": {
+      "data_type": "text",
+      "description": "The program's key.",
+      "nullable": true
+    },
+    "program__program_name": {
+      "data_type": "text",
+      "description": "The program's name.",
+      "nullable": true
+    },
+    "referral_link": {
+      "data_type": "text",
+      "description": "The contact's referral link URL.",
+      "nullable": true
+    },
+    "referral_link_ids": {
+      "data_type": "text",
+      "description": "Ids of the contact's referral links.",
+      "nullable": true
+    },
+    "sharable_codes": {
+      "data_type": "text",
+      "description": "Discount codes the contact can share.",
+      "nullable": true
+    },
+    "shipping_address__city": {
+      "data_type": "text",
+      "description": "Shipping city.",
+      "nullable": true
+    },
+    "shipping_address__country": {
+      "data_type": "text",
+      "description": "Shipping country.",
+      "nullable": true
+    },
+    "shipping_address__postal_code": {
+      "data_type": "text",
+      "description": "Shipping postal code.",
+      "nullable": true
+    },
+    "shipping_address__province": {
+      "data_type": "text",
+      "description": "Shipping state or province.",
+      "nullable": true
+    },
+    "shipping_address__street": {
+      "data_type": "text",
+      "description": "Shipping street address.",
+      "nullable": true
+    },
+    "shipping_address__street2": {
+      "data_type": "text",
+      "description": "Second line of the street address.",
+      "nullable": true
+    },
+    "tags": {
+      "data_type": "text",
+      "description": "Tags the program gave the contact.",
+      "nullable": true
+    },
+    "terms_agreement_date": {
+      "data_type": "text",
+      "description": "When the contact agreed to the terms.",
+      "nullable": true
+    },
+    "tiktok_handles": {
+      "data_type": "text",
+      "description": "The contact's TikTok handles.",
+      "nullable": true
+    },
+    "twitter_handles": {
+      "data_type": "text",
+      "description": "The contact's Twitter handles.",
+      "nullable": true
+    }
+  },
+  "deletions": {
+    "confirmed_at": {
+      "data_type": "timestamp",
+      "description": "Start of the reread that confirmed the deletion. A row read again after it has a later _synced_at and is live again.",
+      "nullable": false
+    },
+    "row_id": {
+      "data_type": "bigint",
+      "description": "The deleted row's key in that table.",
+      "nullable": false
+    },
+    "table_name": {
+      "data_type": "text",
+      "description": "Table the deleted row is in, such as attributions.",
+      "nullable": false
+    }
+  },
+  "referral_rewards": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "Start of the last run that read this row from Roster. Older than the row's confirmed_at in deletions means Roster has deleted the row.",
+      "nullable": false
+    },
+    "ambassador__contact_id": {
+      "data_type": "text",
+      "description": "Contact id of the ambassador who earned the reward.",
+      "nullable": true
+    },
+    "ambassador__email_address": {
+      "data_type": "text",
+      "description": "The ambassador's email address.",
+      "nullable": true
+    },
+    "ambassador__first_name": {
+      "data_type": "text",
+      "description": "The ambassador's first name.",
+      "nullable": true
+    },
+    "ambassador__last_name": {
+      "data_type": "text",
+      "description": "The ambassador's last name.",
+      "nullable": true
+    },
+    "attribution_id": {
+      "data_type": "text",
+      "description": "Attribution the reward is for; null for some.",
+      "nullable": true
+    },
+    "created_at": {
+      "data_type": "text",
+      "description": "When Roster created the row, as UTC text.",
+      "nullable": true
+    },
+    "internal_note": {
+      "data_type": "text",
+      "description": "Free-text note the program's staff wrote.",
+      "nullable": true
+    },
+    "order_details__external_order_id": {
+      "data_type": "text",
+      "description": "The store's order id.",
+      "nullable": true
+    },
+    "order_details__external_order_number": {
+      "data_type": "text",
+      "description": "The store's order number.",
+      "nullable": true
+    },
+    "order_details__order_date": {
+      "data_type": "text",
+      "description": "When the order was placed.",
+      "nullable": true
+    },
+    "order_details__order_id": {
+      "data_type": "text",
+      "description": "Roster's identity of the order.",
+      "nullable": true
+    },
+    "order_details__order_subtotal": {
+      "data_type": "text",
+      "description": "Order subtotal the reward used.",
+      "nullable": true
+    },
+    "referral_reward_id": {
+      "data_type": "bigint",
+      "description": "Roster reward identity; merge key.",
+      "nullable": false
+    },
+    "reward_settings__amount": {
+      "data_type": "text",
+      "description": "The rule's percentage or fixed amount.",
+      "nullable": true
+    },
+    "reward_settings__approval_method": {
+      "data_type": "text",
+      "description": "Approval: Manual or Auto.",
+      "nullable": true
+    },
+    "reward_settings__end_date": {
+      "data_type": "text",
+      "description": "When the rule ends; null if open.",
+      "nullable": true
+    },
+    "reward_settings__program_id": {
+      "data_type": "text",
+      "description": "Program the reward rule belongs to.",
+      "nullable": true
+    },
+    "reward_settings__recurrence": {
+      "data_type": "text",
+      "description": "Whether the rule pays repeatedly.",
+      "nullable": true
+    },
+    "reward_settings__reward_setting_id": {
+      "data_type": "text",
+      "description": "Reward rule that applied.",
+      "nullable": true
+    },
+    "reward_settings__start_date": {
+      "data_type": "text",
+      "description": "When the rule starts to apply.",
+      "nullable": true
+    },
+    "reward_settings__type": {
+      "data_type": "text",
+      "description": "How the rule pays: percentage or fixed.",
+      "nullable": true
+    },
+    "reward_type": {
+      "data_type": "text",
+      "description": "Kind of reward: commission or points.",
+      "nullable": true
+    },
+    "reward_value": {
+      "data_type": "text",
+      "description": "Reward earned, in currency units or points.",
+      "nullable": true
+    },
+    "status": {
+      "data_type": "text",
+      "description": "Reward status: pending, approved, rejected or paid.",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "text",
+      "description": "When Roster last updated the row, as UTC text. Roster changes some fields without moving it.",
+      "nullable": true
+    }
+  }
+}

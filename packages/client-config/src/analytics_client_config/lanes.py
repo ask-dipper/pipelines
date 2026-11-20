@@ -1,0 +1,60 @@
+"""How often each source's scheduled load can run (ADR 0040).
+
+A client names a cadence in ``schedule.refresh``. Each source has a lane, the
+fastest cadence its load can run at for most brands; a client may name that
+cadence or any slower one.
+"""
+
+from collections.abc import Mapping
+from typing import Literal
+
+# What a client may ask for in ``schedule.refresh``, fastest first (ADR 0040).
+Cadence = Literal["every_5_minutes", "every_15_minutes", "hourly", "daily", "weekly"]
+CADENCES: tuple[Cadence, ...] = (
+    "every_5_minutes",
+    "every_15_minutes",
+    "hourly",
+    "daily",
+    "weekly",
+)
+# How often a source's scheduled load can run for most brands. A lane is a
+# floor: a client may name its fastest cadence or any slower one.
+Lane = Literal["sub_hourly", "hourly", "daily", "weekly"]
+FASTEST: Mapping[Lane, Cadence] = {
+    "sub_hourly": "every_5_minutes",
+    "hourly": "hourly",
+    "daily": "daily",
+    "weekly": "weekly",
+}
+# Estimates from each load's cost and its source's limits, not measurements
+# across brands. Sources that are not listed here have no schedule.
+LANES: Mapping[str, Lane] = {
+    # One query job per table, billed by bytes read; snapshots keep every read.
+    "bigquery": "daily",
+    # Reports are per day and each run rereads the last 14 days.
+    "ga4": "daily",
+    # Ad platforms report per day and restate recent days.
+    "google_ads": "daily",
+    "meta_ads": "daily",
+    "tiktok_ads": "daily",
+    # A capture is a few bounded reads of the configured tabs.
+    "google_sheets": "sub_hourly",
+    # Every run sweeps every entity.
+    "klaviyo": "daily",
+    "shopify_discounts": "daily",
+    # Every run rereads three days and every contact, a quarter of an hour
+    # or more.
+    "roster": "daily",
+    # Incremental reads from a cursor.
+    "shopify_orders": "sub_hourly",
+    "shopify_customers": "sub_hourly",
+    "shopify_products": "hourly",
+    # Every run sweeps every inventory level.
+    "shopify_inventory": "hourly",
+    # A refresh rereads yesterday and today; sessions are hourly rows, landing
+    # pages daily rows.
+    "shopify_sessions": "hourly",
+    "shopify_landing_pages": "daily",
+    # A refresh rereads yesterday and today, a page or two of sales a day.
+    "shopify_costs": "hourly",
+}

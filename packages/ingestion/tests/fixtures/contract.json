@@ -26,7 +26,18 @@
         "bigquery_<connection>_load": {}
       },
       "ga4": {
-        "ga4_reports_load": {}
+        "ga4_reports_load": {
+          "raw__ga4__ga4_reports_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
       },
       "google_ads": {
         "google_ads_load": {
@@ -62,7 +73,32 @@
         }
       },
       "meta_ads": {
-        "meta_ads_load": {}
+        "meta_ads_load": {
+          "raw__meta_ads__meta_ads_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
+      "roster": {
+        "roster_load": {
+          "raw__roster__roster_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
       },
       "shopify_costs": {
         "shopify_costs_dlt_load": {
@@ -268,6 +304,7 @@
       "klaviyo": "klaviyo.json",
       "loop_returns": "loop_returns.json",
       "meta_ads": "meta_ads.json",
+      "roster": "roster.json",
       "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
       "shopify_discounts": "shopify.json",

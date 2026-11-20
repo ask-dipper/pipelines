@@ -16,7 +16,8 @@ select
     {{ json_text('source.integration', 'id') }} as integration_id,
     {{ json_text('source.integration', 'name') }} as integration_name,
     {{ json_text('source.integration', 'category') }} as integration_category,
-    {{ utc_timestamp('source._seen_at') }} as source_last_seen_at,
-    source._seen_at < sweeps.swept_at as is_deleted_at_source
+    {{ utc_timestamp('source._seen_at') }} as source_last_seen_at
 from source
 cross join sweeps
+-- A record the latest sweep did not read is one Klaviyo no longer returns.
+where sweeps.swept_at is null or source._seen_at >= sweeps.swept_at

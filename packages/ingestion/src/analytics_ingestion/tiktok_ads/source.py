@@ -30,7 +30,7 @@ window. Only the fields below are kept, all as source text.
 
 import json
 from collections.abc import Callable, Iterator, Mapping
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from typing import cast
 from urllib.parse import urlsplit
 
@@ -48,13 +48,14 @@ from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import read_settings, target, text
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.window import (
-    COVERED,
     DayRequest,
     Days,
     Reread,
     covered_day,
+    covered_through,
     local_day,
     split_days,
+    window_metadata,
 )
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
@@ -225,17 +226,14 @@ def load_tiktok_ads(
         for page in client.paginate(path, params=query, hooks=hooks):
             yield cast(list[dict[str, object]], page)
 
-    window: dict[str, str] = {}
     read: list[Days] = []
 
     def report() -> Iterator[list[dict[str, object]]]:
         state = dlt.current.resource_state()
-        covered = cast(object, state.get(COVERED))
-        last = date.fromisoformat(str(covered)) if covered else None
-        days = REREAD.days(request, first, last, today)
+        covered = covered_through(state, SOURCE)
+        days = REREAD.days(request, first, covered, today)
         if days is None:
             return  # schedule.start is in the future; nothing is covered yet.
-        window.update(start=days.start.isoformat(), end=days.end.isoformat())
         read.append(days)
         for chunk_start, chunk_end in split_days(days.start, days.end, CHUNK_DAYS):
             params: dict[str, object] = {
@@ -276,7 +274,8 @@ def load_tiktok_ads(
     pipeline = destination.source_pipeline(DATASET, scope=advertiser)
     writes = open_writes(pipeline)
     info = writes.run(resources)
-    covered = covered_day(next(iter(read), None))
+    days = next(iter(read), None)
+    covered = covered_day(days)
     coverage.publish_days(pipeline, SOURCE, covered, zone, started=started)
     counts = row_counts(pipeline)
     return {
@@ -284,8 +283,7 @@ def load_tiktok_ads(
             f"{name}_rows": counts.get(name, 0)
             for name in (*ENTITY_FIELDS, "ad_daily_report")
         },
-        "report_start": window.get("start", ""),
-        "report_end": window.get("end", ""),
+        **window_metadata(days),
         "load_ids": list(info.loads_ids),
     }
 

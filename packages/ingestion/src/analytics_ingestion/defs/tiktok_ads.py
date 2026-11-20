@@ -12,7 +12,7 @@ import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import Windowed, manual_capture
-from analytics_ingestion.tiktok_ads.source import SOURCE, load_tiktok_ads
+from analytics_ingestion.tiktok_ads.source import MAX_DAYS, SOURCE, load_tiktok_ads
 
 # Run monitoring stops a run that outlives its bounded reads and load.
 MAX_RUNTIME = timedelta(minutes=30)
@@ -31,7 +31,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
             "TikTok campaigns, ad groups and ads, plus the daily ad report "
             "re-read over recent days."
         ),
-        run=Windowed(load_tiktok_ads),
+        run=Windowed(load_tiktok_ads, largest=MAX_DAYS),
         max_runtime=MAX_RUNTIME,
         schedule=None if options is None else options.schedule,
     )

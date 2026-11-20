@@ -29,7 +29,7 @@ from typing import cast
 
 import dlt
 import requests
-from dlt.common.data_types.typing import TDataType
+from analytics_client_config import load
 from dlt.extract.hints import make_hints
 from dlt.extract.resource import DltResource
 from dlt.sources.helpers.requests import Client
@@ -37,18 +37,35 @@ from dlt.sources.helpers.rest_client.auth import BearerTokenAuth
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 
+from analytics_ingestion.client import not_listed
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings, target, text
 from analytics_ingestion.kit.schema import columns, with_table
-from analytics_ingestion.kit.window import COVERED, local_day, reread_window
+from analytics_ingestion.kit.window import (
+    DayRequest,
+    Days,
+    Reread,
+    covered_day,
+    covered_through,
+    local_day,
+    window_metadata,
+)
 from analytics_ingestion.kit.writes import open_writes, row_counts
 from analytics_ingestion.meta_ads.actions import (
     ACTION,
     ACTION_LISTS,
     WINDOWS,
     ensure_action_tables,
+)
+from analytics_ingestion.meta_ads.fields import (
+    ACCOUNT,
+    AD_STATUSES,
+    DESCRIPTIONS,
+    INSIGHT,
+    OBJECTS,
+    Fields,
 )
 
 SOURCE = "meta_ads"
@@ -57,169 +74,11 @@ API = "https://graph.facebook.com/v27.0/"
 PAGE_SIZE = 500
 REREAD_DAYS = 28
 MAX_DAYS = 90
+REREAD = Reread(lookback=REREAD_DAYS, max_days=MAX_DAYS)
 # Meta keeps about 37 months of insights and rejects older start dates.
 RETENTION = timedelta(days=1080)
 # Meta's throttling error codes; the request may succeed later.
 THROTTLED = {4, 17, 32, 613, *range(80000, 80015)}
-
-CAMPAIGN_STATUSES = [
-    "ACTIVE",
-    "PAUSED",
-    "DELETED",
-    "ARCHIVED",
-    "IN_PROCESS",
-    "WITH_ISSUES",
-]
-AD_SET_STATUSES = [*CAMPAIGN_STATUSES, "CAMPAIGN_PAUSED"]
-AD_STATUSES = [
-    *AD_SET_STATUSES,
-    "ADSET_PAUSED",
-    "PENDING_REVIEW",
-    "DISAPPROVED",
-    "PREAPPROVED",
-    "PENDING_BILLING_INFO",
-]
-
-Fields = dict[str, tuple[TDataType, str]]
-
-ACCOUNT: Fields = {
-    "id": ("text", "Ad account identity with the act_ prefix; merge key."),
-    "account_id": ("text", "Ad account number without the act_ prefix."),
-    "name": ("text", "Ad account name at extraction."),
-    "currency": ("text", "ISO currency code of every money value in this account."),
-    "timezone_name": ("text", "Time zone that insights dates are reported in."),
-    "timezone_offset_hours_utc": (
-        "decimal",
-        "Offset of that time zone from UTC, in hours.",
-    ),
-    "account_status": ("bigint", "Meta's account status code; 1 is active."),
-    "disable_reason": ("bigint", "Meta's reason code when the account is disabled."),
-    "created_time": ("timestamp", "When the ad account was created."),
-}
-BUDGETS: Fields = {
-    "daily_budget": (
-        "bigint",
-        "Daily budget in the currency's minor units, such as cents.",
-    ),
-    "lifetime_budget": ("bigint", "Lifetime budget in the currency's minor units."),
-    "budget_remaining": ("bigint", "Budget left in the currency's minor units."),
-}
-CAMPAIGN: Fields = {
-    "id": ("text", "Campaign identity; merge key."),
-    "account_id": ("text", "Ad account number without the act_ prefix."),
-    "name": ("text", "Campaign name at extraction."),
-    "objective": ("text", "Campaign objective, such as OUTCOME_SALES."),
-    "status": (
-        "text",
-        "Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.",
-    ),
-    "effective_status": ("text", "Delivery status after parent and review states."),
-    "buying_type": ("text", "Buying type, such as AUCTION."),
-    "bid_strategy": ("text", "Bid strategy for campaign budgets."),
-    **BUDGETS,
-    "spend_cap": ("bigint", "Spend limit in the currency's minor units."),
-    "special_ad_categories": ("json", "Special ad categories the campaign declares."),
-    "start_time": ("timestamp", "When the campaign starts delivering."),
-    "stop_time": ("timestamp", "When the campaign stops delivering."),
-    "created_time": ("timestamp", "When the campaign was created."),
-    "updated_time": ("timestamp", "When the campaign last changed."),
-}
-AD_SET: Fields = {
-    "id": ("text", "Ad set identity; merge key."),
-    "account_id": ("text", "Ad account number without the act_ prefix."),
-    "campaign_id": ("text", "Campaign that holds the ad set."),
-    "name": ("text", "Ad set name at extraction."),
-    "status": (
-        "text",
-        "Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.",
-    ),
-    "effective_status": ("text", "Delivery status after parent and review states."),
-    "optimization_goal": (
-        "text",
-        "What delivery optimizes for, such as OFFSITE_CONVERSIONS.",
-    ),
-    "billing_event": ("text", "What the advertiser pays for, such as IMPRESSIONS."),
-    "bid_strategy": ("text", "Bid strategy for the ad set."),
-    "bid_amount": ("bigint", "Bid cap in the currency's minor units."),
-    **BUDGETS,
-    "destination_type": ("text", "Where the ad sends people, such as WEBSITE."),
-    "promoted_object": ("json", "The pixel, event or object the ad set promotes."),
-    "attribution_spec": ("json", "Attribution windows the ad set optimizes for."),
-    "targeting": ("json", "Audience targeting specification."),
-    "start_time": ("timestamp", "When the ad set starts delivering."),
-    "end_time": ("timestamp", "When the ad set stops delivering."),
-    "created_time": ("timestamp", "When the ad set was created."),
-    "updated_time": ("timestamp", "When the ad set last changed."),
-}
-AD: Fields = {
-    "id": ("text", "Ad identity; merge key."),
-    "account_id": ("text", "Ad account number without the act_ prefix."),
-    "campaign_id": ("text", "Campaign that holds the ad."),
-    "adset_id": ("text", "Ad set that holds the ad."),
-    "creative_id": ("text", "Ad creative the ad shows."),
-    "name": ("text", "Ad name at extraction."),
-    "status": (
-        "text",
-        "Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.",
-    ),
-    "effective_status": ("text", "Delivery status after parent and review states."),
-    "tracking_specs": ("json", "Pixels and events that track the ad's conversions."),
-    "created_time": ("timestamp", "When the ad was created."),
-    "updated_time": ("timestamp", "When the ad last changed."),
-}
-CREATIVE: Fields = {
-    "id": ("text", "Ad creative identity; merge key."),
-    "account_id": ("text", "Ad account number without the act_ prefix."),
-    "name": ("text", "Ad creative name at extraction."),
-    "status": ("text", "Creative status, such as ACTIVE or DELETED."),
-    "object_type": ("text", "Kind of creative, such as SHARE or VIDEO."),
-    "title": ("text", "Headline text."),
-    "body": ("text", "Primary text."),
-    "call_to_action_type": ("text", "Call-to-action button, such as SHOP_NOW."),
-    "link_url": ("text", "Destination link."),
-    "url_tags": ("text", "Query string Meta appends to the destination link."),
-    "effective_object_story_id": ("text", "Page post that the creative publishes."),
-    "object_story_spec": ("json", "Page post specification: link, media and text."),
-    "asset_feed_spec": ("json", "Dynamic creative assets: texts, images and links."),
-}
-INSIGHT: Fields = {
-    "ad_id": ("text", "Ad the row measures; merge key with date_start."),
-    "date_start": ("date", "Day measured, in the ad account's time zone; merge key."),
-    "date_stop": ("date", "Last day measured; equals date_start for daily rows."),
-    "account_id": ("text", "Ad account number without the act_ prefix."),
-    "campaign_id": ("text", "Campaign that holds the ad."),
-    "adset_id": ("text", "Ad set that holds the ad."),
-    "account_currency": ("text", "ISO currency code of the money values."),
-    "spend": ("decimal", "Amount spent, in the account currency."),
-    "impressions": ("bigint", "Times the ad was on screen."),
-    "reach": ("bigint", "People who saw the ad at least once that day."),
-    "frequency": ("decimal", "Average impressions per person reached."),
-    "clicks": ("bigint", "All clicks on the ad."),
-    "unique_clicks": ("bigint", "People who clicked the ad."),
-    "inline_link_clicks": ("bigint", "Clicks on links that lead to destinations."),
-    "ctr": ("decimal", "Clicks divided by impressions, as a percentage."),
-    "cpc": ("decimal", "Spend per click, in the account currency."),
-    "cpm": ("decimal", "Spend per 1,000 impressions, in the account currency."),
-    "cpp": ("decimal", "Spend per 1,000 people reached, in the account currency."),
-}
-OBJECTS = {
-    # Each table maps to (edge, fields, statuses, description).
-    "campaigns": (
-        "campaigns",
-        CAMPAIGN,
-        CAMPAIGN_STATUSES,
-        "Every campaign, merged on id.",
-    ),
-    "ad_sets": ("adsets", AD_SET, AD_SET_STATUSES, "Every ad set, merged on id."),
-    "ads": ("ads", AD, AD_STATUSES, "Every ad, merged on id."),
-    "ad_creatives": ("adcreatives", CREATIVE, None, "Every ad creative, merged on id."),
-}
-DESCRIPTIONS = {
-    "ad_accounts": "The ad account, merged on id.",
-    **{table: spec[3] for table, spec in OBJECTS.items()},
-    "ad_insights": "Daily ad-level delivery and spend, merged on ad_id and date_start.",
-    **{f"ad_insights__{name}": text_ for name, text_ in ACTION_LISTS.items()},
-}
 
 
 class MetaApiError(RuntimeError):
@@ -322,15 +181,6 @@ def insight_row(value: object) -> Row:
     }
 
 
-def stored_day(state: Mapping[str, object], key: str) -> date | None:
-    value = state.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        raise ValueError(f"{SOURCE} dlt state {key} must be an ISO date")
-    return date.fromisoformat(value)
-
-
 def _objects(table: str, pages: Pages) -> DltResource:
     """Every object of one ``OBJECTS`` table, whatever its status."""
     edge, fields, statuses, _ = OBJECTS[table]
@@ -356,20 +206,12 @@ def _objects(table: str, pages: Pages) -> DltResource:
 
 @dlt.source(name=SOURCE, max_table_nesting=1)
 def meta_ads(
-    client: RESTClient, account: Row, first: date | None, today: date
+    client: RESTClient, account: Row, choose: Callable[[date | None], Days | None]
 ) -> list[DltResource]:
+    """``choose`` turns the last covered day into the days this run reads."""
     account_path = str(account["id"])
     state: dict[str, object] = dlt.current.source_state()
-    if first is not None:
-        # Meta rejects start dates older than its retention.
-        first = max(first, today - RETENTION)
-    window = reread_window(
-        first,
-        stored_day(state, COVERED),
-        today,
-        lookback=REREAD_DAYS,
-        max_days=MAX_DAYS,
-    )
+    window = choose(covered_through(state, SOURCE))
 
     def pages(path: str, params: Row) -> Iterator[list[object]]:
         for page in client.paginate(
@@ -395,7 +237,7 @@ def meta_ads(
     def insights() -> Iterator[list[Row]]:
         if window is None:
             return  # The schedule starts in the future.
-        since, until = window
+        since, until = window.start, window.end
         params: Row = {
             "level": "ad",
             "time_increment": 1,
@@ -421,9 +263,7 @@ def meta_ads(
         for page in pages("insights", params):
             yield [insight_row(row) for row in page]
         # Committed with this run's load package, never before it.
-        written: dict[str, object] = dlt.current.source_state()
-        written[COVERED] = until.isoformat()
-        written["window_start"] = since.isoformat()
+        window.save(dlt.current.source_state())
 
     resources.append(
         dlt.resource(
@@ -450,13 +290,17 @@ def meta_ads(
 
 def load_meta_ads(
     env: Mapping[str, str],
+    request: DayRequest | None = None,
     *,
-    schedule_start: datetime | None,
     session: requests.Session | None = None,
     now: datetime | None = None,
 ) -> Metadata:
-    """One run: every object, then the next insights window. Tests supply
-    ``session`` and ``now``."""
+    """One run: every object, then insights for recent days or the
+    ``request``. Tests supply ``session`` and ``now``."""
+    options = load(env).sources.meta_ads
+    if options is None:
+        raise ValueError(not_listed(SOURCE, env))
+    schedule = options.schedule
     destination = target(env, SOURCE)
     settings = read_settings(env, SOURCE)
     token = text(settings, SOURCE, "access_token")
@@ -482,21 +326,26 @@ def load_meta_ads(
         raise MetaApiError(f"Meta returned no id and timezone_name for {account_id}")
     started = now or datetime.now(UTC)
     today = local_day(started, zone)
-    first = None if schedule_start is None else local_day(schedule_start, zone)
-    source = meta_ads(client, account, first, today)
-    info = writes.run(source)
-    ensure_action_tables(pipeline)
-    since = stored_day(source.state, "window_start")
-    until = stored_day(source.state, COVERED)
-    coverage.publish_days(pipeline, SOURCE, until, zone, started=started)
-    window: Metadata = (
-        {}
-        if since is None or until is None
-        else {"window_start": since.isoformat(), "window_end": until.isoformat()}
+    # Meta rejects start dates older than its retention.
+    first = (
+        None
+        if schedule is None
+        else max(local_day(schedule.start, zone), today - RETENTION)
     )
+    read: list[Days] = []
+
+    def choose(covered: date | None) -> Days | None:
+        days = REREAD.days(request, first, covered, today)
+        read.extend(() if days is None else (days,))
+        return days
+
+    info = writes.run(meta_ads(client, account, choose))
+    ensure_action_tables(pipeline)
+    days = next(iter(read), None)
+    coverage.publish_days(pipeline, SOURCE, covered_day(days), zone, started=started)
     counts = row_counts(pipeline)
     return {
         **{f"{table}_rows": counts.get(table, 0) for table in DESCRIPTIONS},
-        **window,
+        **window_metadata(days),
         "load_ids": list(info.loads_ids),
     }
