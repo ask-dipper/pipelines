@@ -61,7 +61,9 @@ from analytics_ingestion.kit.window import (
     Days,
     Reread,
     covered_day,
+    covered_through,
     local_day,
+    window_metadata,
 )
 from analytics_ingestion.kit.writes import open_writes
 
@@ -149,8 +151,7 @@ def load_ga4(
     return {
         "run_id": run_id,
         "property_id": property_id,
-        "window_start": days[0].isoformat() if days else "",
-        "window_end": days[-1].isoformat() if days else "",
+        **window_metadata(chosen),
         "day_count": len(days),
         "row_count": rows,
         "load_ids": load_ids,
@@ -164,10 +165,7 @@ def _covered(pipeline: Pipeline, history_start: date) -> date | None:
     state = _object(sources.get(SOURCE, {}))
     if state.get("history_start") != history_start.isoformat():
         return None
-    value = state.get(COVERED)
-    if not isinstance(value, str):
-        return None
-    return date.fromisoformat(value)
+    return covered_through(state, SOURCE)
 
 
 def _property(api: Api, property_id: str) -> Property:

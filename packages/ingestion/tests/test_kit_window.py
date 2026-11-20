@@ -10,6 +10,7 @@ from analytics_ingestion.kit.window import (
     Reread,
     complete_until,
     covered_day,
+    covered_through,
     local_day,
     pieces,
     reread_window,
@@ -191,6 +192,22 @@ def test_only_a_recent_run_moves_the_place_or_claims_coverage() -> None:
     assert covered_day(recent) == LAST
     assert covered_day(asked) is None
     assert covered_day(None) is None
+
+
+def test_a_saved_place_reads_back_as_the_same_day() -> None:
+    state: dict[str, object] = {}
+    assert covered_through(state, "tiktok_ads") is None
+
+    Days(date(2026, 11, 13), LAST, requested=False).save(state)
+    assert covered_through(state, "tiktok_ads") == LAST
+
+
+@pytest.mark.parametrize("value", [20261120, "", "yesterday"])
+def test_a_damaged_place_stops_the_run_rather_than_rereading_history(
+    value: object,
+) -> None:
+    with pytest.raises(ValueError, match="tiktok_ads dlt state covered_through"):
+        _ = covered_through({"covered_through": value}, "tiktok_ads")
 
 
 def test_a_long_request_is_cut_into_pieces_oldest_first() -> None:

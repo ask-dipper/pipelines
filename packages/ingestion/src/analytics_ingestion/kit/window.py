@@ -19,12 +19,26 @@ or ``split_days`` (calendar days) into pieces no longer than the source's
 largest, so every source splits the same way.
 """
 
-from collections.abc import MutableMapping
+from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 COVERED = "covered_through"
+
+
+def covered_through(state: Mapping[str, object], source: str) -> date | None:
+    """The last covered day kept in a source's or resource's dlt ``state``,
+    or None before any run covered a day."""
+    value = state.get(COVERED)
+    if value is None:
+        return None
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            pass
+    raise ValueError(f"{source} dlt state {COVERED} must be a day as YYYY-MM-DD")
 
 
 def local_day(instant: datetime, zone: str) -> date:
@@ -102,6 +116,17 @@ class Days:
         requested run leaves their place where it was."""
         if not self.requested:
             state[COVERED] = self.end.isoformat()
+
+
+def window_metadata(days: Days | None, prefix: str = "window") -> dict[str, str]:
+    """Run metadata for the days a run read: ``<prefix>_start`` and
+    ``<prefix>_end``, or nothing when it read no days."""
+    if days is None:
+        return {}
+    return {
+        f"{prefix}_start": days.start.isoformat(),
+        f"{prefix}_end": days.end.isoformat(),
+    }
 
 
 def covered_day(days: Days | None) -> date | None:

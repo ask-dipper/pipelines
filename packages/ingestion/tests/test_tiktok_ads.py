@@ -165,7 +165,7 @@ def test_reads_every_entity_page_and_the_recent_report(
     assert report["ad_groups_rows"] == 1
     assert report["ads_rows"] == 1
     # Without a schedule the first run reads the lookback window up to today.
-    assert (report["report_start"], report["report_end"]) == (
+    assert (report["window_start"], report["window_end"]) == (
         "2026-11-13",
         "2026-11-20",
     )
@@ -231,7 +231,7 @@ def test_first_scheduled_run_starts_at_schedule_start_in_bounded_chunks(
     report = load_tiktok_ads(env, session=tiktok, now=NOW)
 
     # 180 days from 2026-01-01; the rest waits for the next run.
-    assert (report["report_start"], report["report_end"]) == (
+    assert (report["window_start"], report["window_end"]) == (
         "2026-01-01",
         "2026-06-29",
     )
@@ -244,7 +244,7 @@ def test_first_scheduled_run_starts_at_schedule_start_in_bounded_chunks(
 
     tiktok = TikTok(report=daily("111"))
     report = load_tiktok_ads(env, session=tiktok, now=NOW)
-    assert (report["report_start"], report["report_end"]) == (
+    assert (report["window_start"], report["window_end"]) == (
         "2026-06-22",
         "2026-11-20",
     )
@@ -260,7 +260,7 @@ def test_reruns_update_recent_days_without_duplicates(
         env, session=TikTok(report=daily("111", "222", spend="2.00")), now=later
     )
     # The next run re-reads the lookback before the last covered day.
-    assert (report["report_start"], report["report_end"]) == (
+    assert (report["window_start"], report["window_end"]) == (
         "2026-11-13",
         "2026-11-21",
     )
@@ -284,7 +284,7 @@ def test_a_future_schedule_start_reads_nothing_and_covers_nothing(
     report = load_tiktok_ads(
         env, session=TikTok(), now=datetime(2027, 3, 2, tzinfo=UTC)
     )
-    assert (report["report_start"], report["report_end"]) == (
+    assert (report["window_start"], report["window_end"]) == (
         "2027-03-01",
         "2027-03-02",
     )
@@ -296,7 +296,7 @@ def test_a_missed_cycle_catches_up_from_the_last_covered_day(
     env = environment(monkeypatch, tmp_path)
     _ = load_tiktok_ads(env, session=TikTok(), now=NOW)
     report = load_tiktok_ads(env, session=TikTok(), now=NOW + timedelta(days=40))
-    assert (report["report_start"], report["report_end"]) == (
+    assert (report["window_start"], report["window_end"]) == (
         "2026-11-13",
         "2026-12-30",
     )
@@ -318,7 +318,7 @@ def test_an_in_body_error_fails_the_run_and_the_next_run_repeats_the_window(
     assert any(isinstance(c, TikTokError) for c in causes)
     assert TOKEN not in str(error.value)
     report = load_tiktok_ads(env, session=TikTok(), now=later)
-    assert report["report_start"] == "2026-11-13"
+    assert report["window_start"] == "2026-11-13"
 
 
 def test_live_requests_retry_rate_limits_with_a_timeout(
@@ -417,7 +417,7 @@ def test_later_runs_never_read_before_the_schedule_start(
     _ = load_tiktok_ads(env, session=TikTok(), now=NOW)
     tiktok = TikTok()
     report = load_tiktok_ads(env, session=tiktok, now=NOW + timedelta(days=1))
-    assert (report["report_start"], report["report_end"]) == (
+    assert (report["window_start"], report["window_end"]) == (
         "2026-11-18",
         "2026-11-21",
     )
@@ -434,7 +434,7 @@ def test_today_is_the_reporting_time_zone_day(
     # 03:00 UTC on 21 November is still 20 November in Los Angeles.
     late = datetime(2026, 11, 21, 3, 0, tzinfo=UTC)
     report = load_tiktok_ads(env, session=TikTok(), now=late)
-    assert (report["report_start"], report["report_end"]) == (
+    assert (report["window_start"], report["window_end"]) == (
         "2026-11-13",
         "2026-11-20",
     )
