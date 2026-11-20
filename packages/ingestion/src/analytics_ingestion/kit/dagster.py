@@ -22,7 +22,8 @@ first:
   skips, since it runs once. Priority -5. A source whose frequent run is
   already a sweep has none (``refresh_kind``).
 * reconciliation, daily or weekly, for a source with a reconcile job. It also
-  queues. Priority -5.
+  queues. Priority -5. ``background_schedule`` builds it, and the schedule of
+  any other job that follows the loads, such as Roster's reread.
 
 The toolkit names no source's times (ADR 0040). client.yaml names the refresh
 cadence, no faster than the source's lane, and ``cron`` turns a cadence into a
@@ -53,6 +54,10 @@ from analytics_ingestion.kit.window import DayRequest, pieces
 
 Metadata = dict[str, str | int | list[str]]
 Run = Callable[[Mapping[str, str]], Metadata]
+Evaluate = Callable[
+    [dg.ScheduleEvaluationContext],
+    Iterator[dg.RunRequest | dg.SkipReason] | dg.RunRequest,
+]
 
 
 @dataclass(frozen=True)
@@ -261,14 +266,44 @@ def refresh_schedule(
         yield dg.RunRequest(run_key=f"{job}:{tick.isoformat()}", tags=REFRESH_PRIORITY)
 
     name = f"{job.removesuffix('_load')}_refresh_schedule"
-    return dg.ScheduleDefinition(
-        name=name,
-        job_name=job,
-        cron_schedule=cron(cadence, name),
-        execution_timezone=time_zone,
-        execution_fn=evaluate,
-        default_status=dg.DefaultScheduleStatus.STOPPED,
-    )
+    return _stopped(name, job, cron(cadence, name), time_zone)(evaluate)
+
+
+def background_schedule(
+    job: str, *, cadence: Literal["daily", "weekly"], time_zone: str
+) -> dg.ScheduleDefinition:
+    """``<job>_schedule`` at ``cadence``, stopped at first, for a job that
+    follows the loads, such as a reconciliation or a reread. A tick queues
+    rather than skips, since the job runs once, and waits behind a running
+    load."""
+
+    def evaluate(context: dg.ScheduleEvaluationContext) -> dg.RunRequest:
+        return dg.RunRequest(
+            run_key=f"{job}:{_tick(context).isoformat()}", tags=BACKGROUND_PRIORITY
+        )
+
+    name = f"{job}_schedule"
+    timing = cron(cadence, name, RECONCILE_HOUR)
+    return _stopped(name, job, timing, time_zone)(evaluate)
+
+
+def _stopped(
+    name: str, job: str, cron_schedule: str, time_zone: str
+) -> Callable[[Evaluate], dg.ScheduleDefinition]:
+    """Every schedule here: in the client's time zone and stopped at first.
+    Call the result with what a tick does."""
+
+    def build(evaluate: Evaluate) -> dg.ScheduleDefinition:
+        return dg.ScheduleDefinition(
+            name=name,
+            job_name=job,
+            cron_schedule=cron_schedule,
+            execution_timezone=time_zone,
+            execution_fn=evaluate,
+            default_status=dg.DefaultScheduleStatus.STOPPED,
+        )
+
+    return build
 
 
 def require_files(
@@ -378,47 +413,16 @@ def build_schedules(
 
     prefix = spec.job.removesuffix("_load")
     name = f"{prefix}_{spec.refresh_kind}_schedule"
-    schedules = [
-        dg.ScheduleDefinition(
-            name=name,
-            job_name=spec.job,
-            cron_schedule=cron(schedule.refresh, name),
-            execution_timezone=time_zone,
-            execution_fn=refresh,
-            default_status=dg.DefaultScheduleStatus.STOPPED,
-        )
-    ]
+    timing = cron(schedule.refresh, name)
+    schedules = [_stopped(name, spec.job, timing, time_zone)(refresh)]
     if spec.nightly:
         name = f"{prefix}_{spec.nightly_kind}_schedule"
+        timing = cron("daily", name, NIGHTLY_HOUR)
+        schedules.append(_stopped(name, spec.job, timing, time_zone)(nightly))
+    if spec.reconcile_job is not None and spec.reconcile is not None:
         schedules.append(
-            dg.ScheduleDefinition(
-                name=name,
-                job_name=spec.job,
-                cron_schedule=cron("daily", name, NIGHTLY_HOUR),
-                execution_timezone=time_zone,
-                execution_fn=nightly,
-                default_status=dg.DefaultScheduleStatus.STOPPED,
-            )
-        )
-    reconcile_job, cadence = spec.reconcile_job, spec.reconcile
-    if reconcile_job is not None and cadence is not None:
-
-        def reconcile(context: dg.ScheduleEvaluationContext) -> dg.RunRequest:
-            return dg.RunRequest(
-                run_key=f"{reconcile_job}:{_tick(context).isoformat()}",
-                tags=BACKGROUND_PRIORITY,
-            )
-
-        schedules.append(
-            dg.ScheduleDefinition(
-                name=f"{reconcile_job}_schedule",
-                job_name=reconcile_job,
-                cron_schedule=cron(
-                    cadence, f"{reconcile_job}_schedule", RECONCILE_HOUR
-                ),
-                execution_timezone=time_zone,
-                execution_fn=reconcile,
-                default_status=dg.DefaultScheduleStatus.STOPPED,
+            background_schedule(
+                spec.reconcile_job, cadence=spec.reconcile, time_zone=time_zone
             )
         )
     return schedules

@@ -20,10 +20,8 @@ from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import (
-    BACKGROUND_PRIORITY,
-    RECONCILE_HOUR,
     Windowed,
-    cron,
+    background_schedule,
     job_tags,
     manual_capture,
 )
@@ -79,26 +77,6 @@ roster_reread_job = dg.JobDefinition(
 )
 
 
-def _reread_schedule(time_zone: str) -> dg.ScheduleDefinition:
-    """Weekly, stopped at first. A tick queues behind a running load."""
-    name = f"{REREAD_JOB_NAME}_schedule"
-
-    def evaluate(context: dg.ScheduleEvaluationContext) -> dg.RunRequest:
-        tick = context.scheduled_execution_time.isoformat()
-        return dg.RunRequest(
-            run_key=f"{REREAD_JOB_NAME}:{tick}", tags=BACKGROUND_PRIORITY
-        )
-
-    return dg.ScheduleDefinition(
-        name=name,
-        job_name=REREAD_JOB_NAME,
-        cron_schedule=cron("weekly", name, RECONCILE_HOUR),
-        execution_timezone=time_zone,
-        execution_fn=evaluate,
-        default_status=dg.DefaultScheduleStatus.STOPPED,
-    )
-
-
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
     options = config.sources.roster
     if options is None:
@@ -115,10 +93,17 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         max_runtime=MAX_RUNTIME,
         schedule=options.schedule,
     )
+    # Weekly and stopped at first. A tick queues behind a running load.
     schedules = (
         []
         if options.schedule is None
-        else [_reread_schedule(config.reporting_time_zone)]
+        else [
+            background_schedule(
+                REREAD_JOB_NAME,
+                cadence="weekly",
+                time_zone=config.reporting_time_zone,
+            )
+        ]
     )
     rereads = dg.Definitions(jobs=[roster_reread_job], schedules=schedules)
     return dg.Definitions.merge(loads, rereads)
