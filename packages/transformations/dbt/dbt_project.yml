@@ -32,6 +32,8 @@ models:
         +enabled: "{{ 'loop_returns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       meta_ads:
         +enabled: "{{ 'meta_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      roster:
+        +enabled: "{{ 'roster' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_costs:
         +enabled: "{{ 'shopify_costs' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_customers:
@@ -70,6 +72,8 @@ sources:
         +enabled: "{{ 'loop_returns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       meta_ads:
         +enabled: "{{ 'meta_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      roster:
+        +enabled: "{{ 'roster' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_costs:
         +enabled: "{{ 'shopify_costs' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_customers:

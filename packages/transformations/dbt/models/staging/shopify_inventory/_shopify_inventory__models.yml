@@ -1,6 +1,6 @@
 models:
 - name: stg_shopify_inventory__inventory_items
-  description: 'Shopify inventory items at their current version, one row per item, with the variant each belongs to and its unit cost now. Earlier versions stay in raw.'
+  description: 'Shopify inventory items at their current version, one row per item, with the variant each belongs to and its unit cost now. An item the latest complete full sweep did not read is left out. Earlier versions and deleted items stay in raw.'
   config:
     meta:
       grain: One row per shop and inventory item, at its latest version
@@ -167,8 +167,3 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: is_deleted_at_source
-    data_type: boolean
-    description: 'Whether Shopify no longer has the record: true when it was last read before the latest complete full sweep started, false when that sweep read it, and null until a complete full sweep has run.'
-    config:
-      meta: {pii: false}

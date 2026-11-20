@@ -1,6 +1,6 @@
 models:
 - name: stg_shopify_products__products
-  description: 'Shopify products at their current version, one row per product, including products Shopify no longer has. Values are as Shopify reports them; earlier versions stay in raw.'
+  description: 'Shopify products at their current version, one row per product. A product the latest complete full sweep did not read is left out. Values are as Shopify reports them; earlier versions and deleted products stay in raw.'
   config:
     meta:
       grain: One row per shop and product, at its latest version
@@ -276,13 +276,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: is_deleted_at_source
-    data_type: boolean
-    description: 'Whether Shopify no longer has the record: true when it was last read before the latest complete full sweep started, false when that sweep read it, and null until a complete full sweep has run.'
-    config:
-      meta: {pii: false}
 - name: stg_shopify_products__variants
-  description: 'Variants of each Shopify product''s current version, one row per variant. Join stg_shopify_products__products to tell whether the product still exists.'
+  description: 'Variants of each Shopify product''s current version, one row per variant. Variants of a product Shopify no longer has are left out, as the product is.'
   config:
     meta:
       grain: One row per shop and variant of a product's latest version
@@ -468,7 +463,7 @@ models:
     config:
       meta: {pii: false}
 - name: stg_shopify_products__variant_options
-  description: 'The option values each variant of a product''s current version has, such as Size with the value M.'
+  description: 'The option values each variant of a product''s current version has, such as Size with the value M. Options of a product Shopify no longer has are left out.'
   config:
     meta:
       grain: One row per shop, variant and option position
