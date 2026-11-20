@@ -91,7 +91,6 @@ from analytics_ingestion.shopify.load_cycle import (
     Page,
     RawTables,
     ReadMode,
-    RejectLedger,
     Run,
     Tally,
     Window,
@@ -104,6 +103,7 @@ from analytics_ingestion.shopify.pipeline import (
     Row,
     pipeline,
 )
+from analytics_ingestion.shopify.rejects import RejectLedger
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.windows import (
     READER_LIMITS,

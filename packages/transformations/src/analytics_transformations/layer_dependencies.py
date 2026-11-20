@@ -349,6 +349,39 @@ ROW_FUNCTIONS = frozenset(
 )
 
 
+def _display(name: str, expressions: list[str]) -> str:
+    """Restore the Jinja expressions that placeholders stand for in ``name``."""
+    return _PLACEHOLDER.sub(
+        lambda match: f"{{{{ {expressions[int(match.group(1))]} }}}}", name
+    )
+
+
+def _call_finding(name: str, inner: str) -> str | None:
+    function = name.rpartition(".")[2].strip('"').lower()
+    if function in ROW_FUNCTIONS or (
+        function == "table" and inner.lower() in ROW_FUNCTIONS
+    ):
+        return None
+    return f"{function}(...)"
+
+
+def _finding(target: re.Match[str], expressions: list[str]) -> str | None:
+    """Describe one FROM or JOIN target that bypasses ``ref()`` and ``source()``."""
+    name, call, inner = target.group(1, 2, 3)
+    if name == "@":
+        return "a stage"
+    if name == "''":
+        return "a string literal"
+    if call:
+        return _call_finding(name, inner)
+    placeholder = _PLACEHOLDER.fullmatch(name)
+    if placeholder and _DECLARED.match(expressions[int(placeholder.group(1))]):
+        return None
+    if placeholder or "." in name:
+        return _display(name, expressions)
+    return None
+
+
 def find_hard_coded_relations(sql: str) -> list[str]:
     """Return FROM and JOIN targets that bypass ``ref()`` and ``source()``.
 
@@ -365,34 +398,14 @@ def find_hard_coded_relations(sql: str) -> list[str]:
         expressions.append(match.group(1).strip())
         return f"__jinja_{len(expressions) - 1}__"
 
-    def display(name: str) -> str:
-        return _PLACEHOLDER.sub(
-            lambda match: f"{{{{ {expressions[int(match.group(1))]} }}}}", name
-        )
-
     sql = _JINJA.sub(jinja, sql)
     sql = _NOISE.sub(lambda match: " '' " if match.group(1) else " ", sql)
     sql = _VALUE_FUNCTIONS.sub(" ", sql)
-    found: list[str] = []
-    for target in _TARGET.finditer(sql):
-        name, call, inner = target.group(1, 2, 3)
-        placeholder = _PLACEHOLDER.fullmatch(name)
-        if name == "@":
-            found.append("a stage")
-        elif name == "''":
-            found.append("a string literal")
-        elif call:
-            function = name.rpartition(".")[2].strip('"').lower()
-            if function not in ROW_FUNCTIONS and not (
-                function == "table" and inner.lower() in ROW_FUNCTIONS
-            ):
-                found.append(f"{function}(...)")
-        elif placeholder:
-            if not _DECLARED.match(expressions[int(placeholder.group(1))]):
-                found.append(display(name))
-        elif "." in name:
-            found.append(display(name))
-    return found
+    return [
+        finding
+        for target in _TARGET.finditer(sql)
+        if (finding := _finding(target, expressions)) is not None
+    ]
 
 
 def check(

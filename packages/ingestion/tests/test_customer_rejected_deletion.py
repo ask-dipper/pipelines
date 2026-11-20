@@ -9,7 +9,7 @@ from analytics_ingestion.shopify.customer_reconcile import (
     reconcile_customers,
 )
 from analytics_ingestion.shopify.customer_source import REJECTS, build_pipeline
-from analytics_ingestion.shopify.load_cycle import open_rejects
+from analytics_ingestion.shopify.rejects import open_rejects
 from tests.customer_fakes import (
     FakeCustomerShop,
     address,

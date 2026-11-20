@@ -76,8 +76,6 @@ from analytics_ingestion.shopify.load_cycle import (
     MetaValue,
     Page,
     RawTables,
-    Reject,
-    RejectLedger,
     Run,
     Tally,
     Window,
@@ -90,6 +88,7 @@ from analytics_ingestion.shopify.pipeline import (
     Row,
     pipeline,
 )
+from analytics_ingestion.shopify.rejects import Reject, RejectLedger
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.windows import follow
 

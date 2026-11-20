@@ -102,7 +102,7 @@ check_interrupt() {
     done
     # Stop only check services; a local runtime stack may still be in use.
     # shellcheck disable=SC2086
-    [ -z "$check_services" ] || compose --profile checks rm --stop --force $check_services || :
+    [ -z "$check_services" ] || compose --profile checks --profile toolkit rm --stop --force $check_services || :
     exit "$1"
 }
 trap 'check_interrupt 130' INT
@@ -152,7 +152,9 @@ for check_service in $check_lanes; do
         else
             set --
         fi
-        compose --profile checks run --rm --no-deps --pull never -T "$@" "$check_service" \
+        # The toolkit profile is named because Compose 5 validates every service,
+        # and the transformations service builds from the toolkit service.
+        compose --profile checks --profile toolkit run --rm --no-deps --pull never -T "$@" "$check_service" \
             > "$check_work/$check_service.log" 2>&1 &
     fi
     check_pending="$check_pending $!:$check_service"

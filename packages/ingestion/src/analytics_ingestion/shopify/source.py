@@ -34,15 +34,8 @@ from analytics_client_config import Lookback
 from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
-from analytics_ingestion.shopify.client import (
-    ExecutionLimits,
-    ShopifyClient,
-    Transport,
-)
-from analytics_ingestion.shopify.errors import (
-    ConfigurationError,
-    SourceError,
-)
+from analytics_ingestion.shopify.client import ExecutionLimits, ShopifyClient, Transport
+from analytics_ingestion.shopify.errors import ConfigurationError, SourceError
 from analytics_ingestion.shopify.extract import count_orders, next_cursor
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -60,8 +53,6 @@ from analytics_ingestion.shopify.load_cycle import (
     Page,
     RawTables,
     ReadMode,
-    Reject,
-    RejectLedger,
     Run,
     Tally,
     Window,
@@ -69,11 +60,7 @@ from analytics_ingestion.shopify.load_cycle import (
     publish_coverage,
     run_load_cycle,
 )
-from analytics_ingestion.shopify.lookback import (
-    listed_versions,
-    loaded_versions,
-    stale,
-)
+from analytics_ingestion.shopify.lookback import listed_versions, loaded_versions, stale
 from analytics_ingestion.shopify.model import (
     BATCH_EVIDENCE_COLUMNS,
     BATCH_EVIDENCE_TABLE,
@@ -88,11 +75,7 @@ from analytics_ingestion.shopify.model import (
     RefundChildren,
     parse_order,
 )
-from analytics_ingestion.shopify.pipeline import (
-    Row,
-    append_resource,
-    pipeline,
-)
+from analytics_ingestion.shopify.pipeline import Row, append_resource, pipeline
 from analytics_ingestion.shopify.queries import (
     API_VERSION,
     ORDER_CHILD_FIELDS,
@@ -109,9 +92,8 @@ from analytics_ingestion.shopify.queries import (
     refund_children_query,
     search_window,
 )
-from analytics_ingestion.shopify.settings import (
-    Settings,
-)
+from analytics_ingestion.shopify.rejects import Reject, RejectLedger
+from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.windows import MAX_WINDOW_NODES
 
 EXTRACTION_REVISION = 4
@@ -166,6 +148,8 @@ class OrdersRun:
 
 # Complete orders from one source page, each with the time its page was read.
 OrderPage = list[tuple[ParsedOrder, datetime]]
+# What an orders reader hands the consumer: a page, its evidence or its failure.
+type _Handed = SimpleQueue[OrderPage | Observed | Exception]
 
 
 @dataclass
@@ -514,7 +498,7 @@ class OrdersReader:
         # Readers hand over pages as they read them, then their evidence when
         # no piece remains; the first failure stops every reader at its next
         # page.
-        handed: SimpleQueue[OrderPage | Observed | Exception] = SimpleQueue()
+        handed: _Handed = SimpleQueue()
         stop = Event()
 
         def work(reader: PageReader) -> None:
@@ -536,18 +520,20 @@ class OrdersReader:
             for reader in readers:
                 pool.submit(work, reader)
             try:
-                running = len(readers)
-                while running:
-                    item = handed.get()
-                    if isinstance(item, Exception):
-                        raise item
-                    if isinstance(item, Observed):
-                        self.observed.absorb(item)
-                        running -= 1
-                    else:
-                        yield _rows(item)
+                yield from self._take(handed, len(readers))
             finally:
                 stop.set()
+
+    def _take(self, handed: _Handed, running: int) -> Iterator[Page]:
+        while running:
+            item = handed.get()
+            if isinstance(item, Exception):
+                raise item
+            if isinstance(item, Observed):
+                self.observed.absorb(item)
+                running -= 1
+            else:
+                yield _rows(item)
 
     def read_ids(self, ids: Sequence[str]) -> Iterator[Page]:
         reader = self._page_reader()

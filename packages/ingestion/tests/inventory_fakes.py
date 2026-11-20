@@ -227,34 +227,10 @@ class FakeInventoryShop:
         start = int(str(variables.get("after") or 0))
         if "inventoryLevels(" in query:
             self.calls.append("levels")
-            scope = str(variables["id"])
-            if scope in self.vanished:
-                return {"node": None}
-            mine = [
-                n for n in self.levels if as_object(n["location"], "l")["id"] == scope
-            ]
-            return {
-                "node": {
-                    "id": scope,
-                    "inventoryLevels": nodes_page(mine, start, self.page_size),
-                }
-            }
+            return self._levels(str(variables["id"]), start)
         if "node(id" in query:
             self.calls.append("follow")
-            match = re.search(r"\{ (\w+)\(first: \d+, after: \$after", query)
-            assert match is not None
-            for store in (self.items, self.transfers, self.shipments):
-                for node in store:
-                    if node["id"] == variables["id"]:
-                        nodes = node[match[1]]
-                        assert isinstance(nodes, list)
-                        return {
-                            "node": {
-                                "id": node["id"],
-                                match[1]: nodes_page(nodes, start, self.child_size),  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
-                            }
-                        }
-            return {"node": None}
+            return self._follow(query, variables["id"], start)
         for name, store in (
             ("locations", self.locations),
             ("inventoryItems", self.items),
@@ -271,6 +247,35 @@ class FakeInventoryShop:
                     )
                 }
         raise AssertionError(f"unrouted query: {query[:60]}")
+
+    def _levels(self, scope: str, start: int) -> JsonObject:
+        """One page of the levels stocked at location ``scope``."""
+        if scope in self.vanished:
+            return {"node": None}
+        mine = [n for n in self.levels if as_object(n["location"], "l")["id"] == scope]
+        return {
+            "node": {
+                "id": scope,
+                "inventoryLevels": nodes_page(mine, start, self.page_size),
+            }
+        }
+
+    def _follow(self, query: str, identity: object, start: int) -> JsonObject:
+        """One page of the nested connection ``query`` follows on a node."""
+        match = re.search(r"\{ (\w+)\(first: \d+, after: \$after", query)
+        assert match is not None
+        for store in (self.items, self.transfers, self.shipments):
+            for node in store:
+                if node["id"] == identity:
+                    nodes = node[match[1]]
+                    assert isinstance(nodes, list)
+                    return {
+                        "node": {
+                            "id": node["id"],
+                            match[1]: nodes_page(nodes, start, self.child_size),  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
+                        }
+                    }
+        return {"node": None}
 
     def _shape(self, data: JsonObject) -> JsonObject:
         """``data`` with each list of nested nodes served as a connection."""

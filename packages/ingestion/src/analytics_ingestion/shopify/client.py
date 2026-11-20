@@ -9,7 +9,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol, cast
+from typing import NoReturn, Protocol, cast
 
 from analytics_ingestion.shopify.errors import (
     AccessDenied,
@@ -268,6 +268,16 @@ class ShopifyClient:
         return result
 
     def _parse(self, response: HttpResponse) -> JsonObject:
+        self._check_status(response)
+        result = load_object(response.body, "GraphQL response")
+        self.stats.record_cost(result)
+        errors = result.get("errors")
+        if errors:
+            self._raise_graphql_errors(result, errors)
+        return as_object(result.get("data"), "data")
+
+    def _check_status(self, response: HttpResponse) -> None:
+        """Raise for any HTTP status or API version other than a served 200."""
         if response.status in RETRYABLE_HTTP:
             wait = 1.0
             if response.retry_after and response.retry_after.isdigit():
@@ -281,29 +291,26 @@ class ShopifyClient:
             raise SourceError(f"Shopify HTTP {response.status}")
         if response.served_version != API_VERSION:
             raise SourceError("Shopify served an unexpected API version")
-        result = load_object(response.body, "GraphQL response")
-        self.stats.record_cost(result)
-        errors = result.get("errors")
-        if errors:
-            parsed = objects(errors, "errors")
-            codes = {
-                as_object(error.get("extensions", {}), "extensions").get("code")
-                for error in parsed
-            }
-            if codes == {"THROTTLED"}:
-                self.stats.throttled += 1
-                raise RetryableSourceError(
-                    "Shopify throttled the request", self._throttle_wait(result)
-                )
-            if "ACCESS_DENIED" in codes:
-                raise AccessDenied("Shopify denied access to a selected field")
-            if codes & INVALID_FIELD_CODES:
-                raise QueryRejected("Shopify rejected a selected field")
-            raise SourceError(
-                f"GraphQL rejected the request (codes: {_code_names(codes)});"
-                " inspect query and scopes"
+
+    def _raise_graphql_errors(self, result: JsonObject, errors: object) -> NoReturn:
+        """Raise the error that the response's GraphQL error codes call for."""
+        codes = {
+            as_object(error.get("extensions", {}), "extensions").get("code")
+            for error in objects(errors, "errors")
+        }
+        if codes == {"THROTTLED"}:
+            self.stats.throttled += 1
+            raise RetryableSourceError(
+                "Shopify throttled the request", self._throttle_wait(result)
             )
-        return as_object(result.get("data"), "data")
+        if "ACCESS_DENIED" in codes:
+            raise AccessDenied("Shopify denied access to a selected field")
+        if codes & INVALID_FIELD_CODES:
+            raise QueryRejected("Shopify rejected a selected field")
+        raise SourceError(
+            f"GraphQL rejected the request (codes: {_code_names(codes)});"
+            " inspect query and scopes"
+        )
 
     @staticmethod
     def _throttle_wait(result: JsonObject) -> float:

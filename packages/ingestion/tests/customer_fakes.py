@@ -192,109 +192,123 @@ class FakeCustomerShop:
     def _error(self, code: str) -> JsonObject:
         return {"errors": [{"message": "no", "extensions": {"code": code}}]}
 
-    def _route(self, query: str, variables: JsonObject) -> JsonObject:  # noqa: C901  # existing complexity; split when next changed
+    def _route(self, query: str, variables: JsonObject) -> JsonObject:
         if "currentAppInstallation" in query:
             return {"data": scopes_reply(self.scopes)}
         if "customers(first: 1)" in query:
-            self.calls.append("probe")
-            for group, (keyword, _) in GROUP_KEYWORDS.items():
-                if keyword in query:
-                    return self._probe(group)
-            if "smsMarketingConsent" in query:
-                return self._probe("phone")
-            if "whatsAppMarketingConsent" in query:
-                return self._probe("whatsapp_consent")
-            raise AssertionError("unknown probe")
+            return self._probe_query(query)
         if self.deny_reads:
             return self._error("ACCESS_DENIED")
         if "... on Customer { id updatedAt }" in query:
-            self.calls.append("presence")
-            ids = [str(i) for i in _list(variables["ids"])]
-            return {
-                "data": {
-                    "nodes": [
-                        {"id": i, "updatedAt": self.customers[i]["updatedAt"]}
-                        if i in self.customers
-                        else None
-                        for i in ids
-                    ]
-                }
-            }
+            return self._presence(variables)
         if "nodes(ids" in query:
-            self.calls.append("by_id")
-            ids = [str(i) for i in _list(variables["ids"])]
-            return {
-                "data": {
-                    "nodes": [
-                        self._shape(self.customers[i], query)
-                        if i in self.customers
-                        else None
-                        for i in ids
-                    ]
-                }
-            }
+            return self._by_id(query, variables)
         if "... on CompanyContact" in query:
-            self.calls.append("roles")
-            for data in self.customers.values():
-                for item in objs(data["companyContactProfiles"]):
-                    if item["id"] == variables["id"]:
-                        return {
-                            "data": {
-                                "node": {
-                                    "id": item["id"],
-                                    "roleAssignments": _connection(
-                                        objs(item["roleAssignments"]),
-                                        query,
-                                        "roleAssignments",
-                                        _after(variables),
-                                    ),
-                                }
+            return self._roles(query, variables)
+        if "node(id" in query:
+            return self._follow(query, variables)
+        if "customers(" in query:
+            return self._page(query, variables)
+        raise AssertionError(f"unrouted query: {query[:60]}")
+
+    def _probe_query(self, query: str) -> JsonObject:
+        self.calls.append("probe")
+        for group, (keyword, _) in GROUP_KEYWORDS.items():
+            if keyword in query:
+                return self._probe(group)
+        if "smsMarketingConsent" in query:
+            return self._probe("phone")
+        if "whatsAppMarketingConsent" in query:
+            return self._probe("whatsapp_consent")
+        raise AssertionError("unknown probe")
+
+    def _presence(self, variables: JsonObject) -> JsonObject:
+        self.calls.append("presence")
+        ids = [str(i) for i in _list(variables["ids"])]
+        return {
+            "data": {
+                "nodes": [
+                    {"id": i, "updatedAt": self.customers[i]["updatedAt"]}
+                    if i in self.customers
+                    else None
+                    for i in ids
+                ]
+            }
+        }
+
+    def _by_id(self, query: str, variables: JsonObject) -> JsonObject:
+        self.calls.append("by_id")
+        ids = [str(i) for i in _list(variables["ids"])]
+        return {
+            "data": {
+                "nodes": [
+                    self._shape(self.customers[i], query)
+                    if i in self.customers
+                    else None
+                    for i in ids
+                ]
+            }
+        }
+
+    def _roles(self, query: str, variables: JsonObject) -> JsonObject:
+        self.calls.append("roles")
+        for data in self.customers.values():
+            for item in objs(data["companyContactProfiles"]):
+                if item["id"] == variables["id"]:
+                    return {
+                        "data": {
+                            "node": {
+                                "id": item["id"],
+                                "roleAssignments": _connection(
+                                    objs(item["roleAssignments"]),
+                                    query,
+                                    "roleAssignments",
+                                    _after(variables),
+                                ),
                             }
                         }
+                    }
+        return {"data": {"node": None}}
+
+    def _follow(self, query: str, variables: JsonObject) -> JsonObject:
+        self.calls.append("follow")
+        key = "addressesV2" if "addressesV2" in query else "metafields"
+        found = self.customers.get(str(variables["id"]))
+        if found is None:
             return {"data": {"node": None}}
-        if "node(id" in query:
-            self.calls.append("follow")
-            key = "addressesV2" if "addressesV2" in query else "metafields"
-            found = self.customers.get(str(variables["id"]))
-            if found is None:
-                return {"data": {"node": None}}
-            return {
-                "data": {
-                    "node": {
-                        "id": found["id"],
-                        key: _connection(
-                            objs(found[key]), query, key, _after(variables)
-                        ),
-                    }
+        return {
+            "data": {
+                "node": {
+                    "id": found["id"],
+                    key: _connection(objs(found[key]), query, key, _after(variables)),
                 }
             }
-        if "customers(" in query:
-            self.calls.append("page")
-            if self.on_page is not None:
-                self.on_page(self)
-            search = str(variables.get("search") or "")
-            ordered = sorted(
-                (c for i, c in self.customers.items() if i not in self.hidden),
-                key=lambda c: (str(c["updatedAt"]), str(c["id"])),
-            )
-            matching = [
-                c for c in ordered if matches_window(str(c["updatedAt"]), search)
-            ]
-            start = int(_after(variables) or 0)
-            page = matching[start : start + self.page_size]
-            more = start + self.page_size < len(matching)
-            return {
-                "data": {
-                    "customers": {
-                        "nodes": [self._shape(c, query) for c in page],
-                        "pageInfo": {
-                            "hasNextPage": more,
-                            "endCursor": str(start + self.page_size) if more else None,
-                        },
-                    }
+        }
+
+    def _page(self, query: str, variables: JsonObject) -> JsonObject:
+        self.calls.append("page")
+        if self.on_page is not None:
+            self.on_page(self)
+        search = str(variables.get("search") or "")
+        ordered = sorted(
+            (c for i, c in self.customers.items() if i not in self.hidden),
+            key=lambda c: (str(c["updatedAt"]), str(c["id"])),
+        )
+        matching = [c for c in ordered if matches_window(str(c["updatedAt"]), search)]
+        start = int(_after(variables) or 0)
+        page = matching[start : start + self.page_size]
+        more = start + self.page_size < len(matching)
+        return {
+            "data": {
+                "customers": {
+                    "nodes": [self._shape(c, query) for c in page],
+                    "pageInfo": {
+                        "hasNextPage": more,
+                        "endCursor": str(start + self.page_size) if more else None,
+                    },
                 }
             }
-        raise AssertionError(f"unrouted query: {query[:60]}")
+        }
 
     def _probe(self, group: str) -> JsonObject:
         if group in self.denied:
@@ -309,20 +323,7 @@ class FakeCustomerShop:
             if keyword not in query:
                 for key in keys:
                     shaped.pop(key, None)
-        phone = shaped.get("defaultPhoneNumber")
-        if phone is not None:
-            kept = dict(as_object(phone, "phone"))
-            if "smsMarketingConsent" not in query:
-                kept.pop("smsMarketingConsent", None)
-                kept.pop("phoneNumber", None)
-            if "whatsAppMarketingConsent" not in query:
-                kept.pop("whatsAppMarketingConsent", None)
-            shaped["defaultPhoneNumber"] = kept
-        elif (
-            "smsMarketingConsent" not in query
-            and "whatsAppMarketingConsent" not in query
-        ):
-            shaped.pop("defaultPhoneNumber", None)
+        _shape_phone(shaped, query)
         if "addressesV2" in shaped:
             shaped["addressesV2"] = _connection(
                 objs(data["addressesV2"]), query, "addressesV2", None
@@ -342,6 +343,21 @@ class FakeCustomerShop:
                 for item in objs(data["companyContactProfiles"])
             ]
         return shaped
+
+
+def _shape_phone(shaped: JsonObject, query: str) -> None:
+    """Keep the default phone fields that the SMS and WhatsApp groups select."""
+    phone = shaped.get("defaultPhoneNumber")
+    if phone is not None:
+        kept = dict(as_object(phone, "phone"))
+        if "smsMarketingConsent" not in query:
+            kept.pop("smsMarketingConsent", None)
+            kept.pop("phoneNumber", None)
+        if "whatsAppMarketingConsent" not in query:
+            kept.pop("whatsAppMarketingConsent", None)
+        shaped["defaultPhoneNumber"] = kept
+    elif "smsMarketingConsent" not in query and "whatsAppMarketingConsent" not in query:
+        shaped.pop("defaultPhoneNumber", None)
 
 
 def _list(value: object) -> list[object]:

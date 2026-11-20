@@ -161,28 +161,112 @@ def parse_contact(
     ]
 
 
-def parse_customer(  # noqa: C901, PLR0915  # existing complexity; split when next changed
-    shop_id: str,
-    node: JsonObject,
-    groups: frozenset[str],
-    addresses: Sequence[JsonObject],
-    metafields: Sequence[JsonObject],
-    contacts: Sequence[tuple[JsonObject, list[JsonObject]]],
-    approved_metafields: ApprovedMetafields = frozenset(),
-) -> ParsedCustomer:
-    """Content for one customer. ``groups`` are the groups the query selected.
+def _names(node: JsonObject) -> Row:
+    return {
+        "first_name": optional_str(node, "firstName"),
+        "last_name": optional_str(node, "lastName"),
+        "display_name": optional_str(node, "displayName"),
+        "customer_note": optional_str(node, "note"),
+    }
 
-    Only metafields whose (namespace, key) is in ``approved_metafields`` keep
-    their values.
-    """
-    customer_id = gid(node.get("id"), "Customer", "customer.id")
-    updated_at = required_instant(node, "updatedAt")
-    keys: Row = {"shop_id": shop_id, "customer_id": customer_id}
-    default_address = _default_address_id(node)
+
+def _email(node: JsonObject) -> Row:
+    email = optional_object(node, "defaultEmailAddress")
+    if email is None:
+        return {}
+    return {
+        "email_address": optional_str(email, "emailAddress"),
+        "is_email_format_valid": optional_bool(email, "validFormat"),
+        "email_marketing_state": optional_str(email, "marketingState"),
+        "email_marketing_opt_in_level": optional_str(email, "marketingOptInLevel"),
+        "email_marketing_updated_at": optional_instant(email, "marketingUpdatedAt"),
+        "email_marketing_source_location_id": optional_ref(
+            email, "sourceLocation", "Location"
+        ),
+        "email_open_tracking_level": optional_str(email, "openTrackingLevel"),
+    }
+
+
+def _phone(node: JsonObject, groups: frozenset[str]) -> Row:
+    phone = optional_object(node, "defaultPhoneNumber")
+    if phone is None:
+        return {}
+    fields: Row = {}
+    if "phone" in groups:
+        fields["phone_number"] = optional_str(phone, "phoneNumber")
+        fields.update(
+            _consent("sms_marketing", optional_object(phone, "smsMarketingConsent"))
+        )
+    if "whatsapp_consent" in groups:
+        fields.update(
+            _consent(
+                "whatsapp_marketing",
+                optional_object(phone, "whatsAppMarketingConsent"),
+            )
+        )
+    return fields
+
+
+def _summaries(node: JsonObject) -> Row:
+    count = optional_str(node, "numberOfOrders")
+    if count is not None and not count.isdigit():
+        raise ContractError("Expected unsigned integer: numberOfOrders")
+    fields: Row = {"shopify_order_count": None if count is None else int(count)}
+    spent = optional_object(node, "amountSpent")
+    if spent is not None:
+        fields["shopify_lifetime_spent_amount"] = parse_decimal(
+            spent.get("amount"), "amountSpent.amount"
+        )
+        fields["shopify_lifetime_spent_currency_code"] = required_str(
+            spent, "currencyCode"
+        )
+    fields["shopify_last_order_id"] = optional_ref(node, "lastOrder", "Order")
+    return fields
+
+
+def _statistics(node: JsonObject) -> Row:
+    stats = optional_object(node, "statistics")
+    if stats is None:
+        return {}
+    return {
+        "shopify_predicted_spend_tier": optional_str(stats, "predictedSpendTier"),
+        "shopify_rfm_group": optional_str(stats, "rfmGroup"),
+    }
+
+
+def _tax_id(node: JsonObject) -> Row:
+    settings = optional_object(node, "taxSettings")
+    if settings is None:
+        return {}
+    return {"tax_id": optional_str(settings, "taxId")}
+
+
+def _selected_fields(node: JsonObject, groups: frozenset[str]) -> Row:
+    """Customer fields of the selected groups, parsed in group order."""
+    fields: Row = {}
+    if "names" in groups:
+        fields.update(_names(node))
+    if "email" in groups:
+        fields.update(_email(node))
+    if groups & {"phone", "whatsapp_consent"}:
+        fields.update(_phone(node, groups))
+    if "summaries" in groups:
+        fields.update(_summaries(node))
+    if "statistics" in groups:
+        fields.update(_statistics(node))
+    if "tax_id" in groups:
+        fields.update(_tax_id(node))
+    return fields
+
+
+def _base_row(
+    keys: Row, node: JsonObject, updated_at: datetime, default_address: str | None
+) -> Row:
+    """Fields every query selects, with each group's fields NULL or empty."""
     exemptions = [
         {
-            "shop_id": shop_id,
-            "customer_id": customer_id,
+            "shop_id": keys["shop_id"],
+            "customer_id": keys["customer_id"],
             "position": index,
             "code": str(code),
         }
@@ -190,9 +274,8 @@ def parse_customer(  # noqa: C901, PLR0915  # existing complexity; split when ne
             as_list(node.get("taxExemptions"), "taxExemptions")
         )
     ]
-    row: Row = {
-        "shop_id": shop_id,
-        "customer_id": customer_id,
+    return {
+        **keys,
         "legacy_id": required_str(node, "legacyResourceId"),
         "created_at": required_instant(node, "createdAt"),
         "updated_at": updated_at,
@@ -230,80 +313,46 @@ def parse_customer(  # noqa: C901, PLR0915  # existing complexity; split when ne
         "metafields": [],
         "company_contacts": [],
     }
-    if "names" in groups:
-        row["first_name"] = optional_str(node, "firstName")
-        row["last_name"] = optional_str(node, "lastName")
-        row["display_name"] = optional_str(node, "displayName")
-        row["customer_note"] = optional_str(node, "note")
-    if "email" in groups:
-        email = optional_object(node, "defaultEmailAddress")
-        if email is not None:
-            row["email_address"] = optional_str(email, "emailAddress")
-            row["is_email_format_valid"] = optional_bool(email, "validFormat")
-            row["email_marketing_state"] = optional_str(email, "marketingState")
-            row["email_marketing_opt_in_level"] = optional_str(
-                email, "marketingOptInLevel"
-            )
-            row["email_marketing_updated_at"] = optional_instant(
-                email, "marketingUpdatedAt"
-            )
-            row["email_marketing_source_location_id"] = optional_ref(
-                email, "sourceLocation", "Location"
-            )
-            row["email_open_tracking_level"] = optional_str(email, "openTrackingLevel")
-    if groups & {"phone", "whatsapp_consent"}:
-        phone = optional_object(node, "defaultPhoneNumber")
-        if phone is not None:
-            if "phone" in groups:
-                row["phone_number"] = optional_str(phone, "phoneNumber")
-                row.update(
-                    _consent(
-                        "sms_marketing", optional_object(phone, "smsMarketingConsent")
-                    )
-                )
-            if "whatsapp_consent" in groups:
-                row.update(
-                    _consent(
-                        "whatsapp_marketing",
-                        optional_object(phone, "whatsAppMarketingConsent"),
-                    )
-                )
-    if "summaries" in groups:
-        count = optional_str(node, "numberOfOrders")
-        if count is not None and not count.isdigit():
-            raise ContractError("Expected unsigned integer: numberOfOrders")
-        row["shopify_order_count"] = None if count is None else int(count)
-        spent = optional_object(node, "amountSpent")
-        if spent is not None:
-            row["shopify_lifetime_spent_amount"] = parse_decimal(
-                spent.get("amount"), "amountSpent.amount"
-            )
-            row["shopify_lifetime_spent_currency_code"] = required_str(
-                spent, "currencyCode"
-            )
-        row["shopify_last_order_id"] = optional_ref(node, "lastOrder", "Order")
-    if "statistics" in groups:
-        stats = optional_object(node, "statistics")
-        if stats is not None:
-            row["shopify_predicted_spend_tier"] = optional_str(
-                stats, "predictedSpendTier"
-            )
-            row["shopify_rfm_group"] = optional_str(stats, "rfmGroup")
-    if "tax_id" in groups:
-        settings = optional_object(node, "taxSettings")
-        if settings is not None:
-            row["tax_id"] = optional_str(settings, "taxId")
+
+
+def _addresses(
+    shop_id: str,
+    customer_id: str,
+    addresses: Sequence[JsonObject],
+    default_address: str | None,
+) -> list[Row]:
+    parsed = [
+        parse_address(shop_id, customer_id, a, default_address) for a in addresses
+    ]
+    if default_address is not None and not any(a["is_default_address"] for a in parsed):
+        raise ContractError("Default address is missing from addresses")
+    return parsed
+
+
+def parse_customer(
+    shop_id: str,
+    node: JsonObject,
+    groups: frozenset[str],
+    addresses: Sequence[JsonObject],
+    metafields: Sequence[JsonObject],
+    contacts: Sequence[tuple[JsonObject, list[JsonObject]]],
+    approved_metafields: ApprovedMetafields = frozenset(),
+) -> ParsedCustomer:
+    """Content for one customer. ``groups`` are the groups the query selected.
+
+    Only metafields whose (namespace, key) is in ``approved_metafields`` keep
+    their values.
+    """
+    customer_id = gid(node.get("id"), "Customer", "customer.id")
+    updated_at = required_instant(node, "updatedAt")
+    keys: Row = {"shop_id": shop_id, "customer_id": customer_id}
+    default_address = _default_address_id(node)
+    row = _base_row(keys, node, updated_at, default_address)
+    row.update(_selected_fields(node, groups))
     if "tags" in groups:
         row["tags"] = tag_rows(keys, node)
     if "addresses" in groups:
-        parsed = [
-            parse_address(shop_id, customer_id, a, default_address) for a in addresses
-        ]
-        if default_address is not None and not any(
-            a["is_default_address"] for a in parsed
-        ):
-            raise ContractError("Default address is missing from addresses")
-        row["addresses"] = parsed
+        row["addresses"] = _addresses(shop_id, customer_id, addresses, default_address)
     if "metafields" in groups:
         row["metafields"] = [
             metafield_row(keys, m)

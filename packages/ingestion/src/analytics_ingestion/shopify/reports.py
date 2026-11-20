@@ -28,6 +28,8 @@ This is extraction only: no loading, checkpoint or business models.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -76,6 +78,25 @@ LANDING_COUNTS = (
     "sessions_that_completed_checkout",
 )
 BOT = "human_or_bot_session"
+
+
+@dataclass(frozen=True)
+class _Shape:
+    """The groups, counts and time bucket of one sessions report."""
+
+    dimensions: Mapping[str, str]
+    counts: tuple[str, ...]
+    period: Literal["hour", "day"]
+
+    def key(self, row: Row) -> tuple[object, ...]:
+        """The row's report group: its time bucket, dimensions and bot class."""
+        return tuple(row[name] for name in (self.period, *self.dimensions, "is_bot"))
+
+
+_SHAPES: dict[ReportKind, _Shape] = {
+    "sessions": _Shape(SESSION_DIMENSIONS, SESSION_COUNTS, "hour"),
+    "landing_pages": _Shape(LANDING_DIMENSIONS, LANDING_COUNTS, "day"),
+}
 _REPORT = """
 query($query: String!) {
   shopifyqlQuery(query: $query) { parseErrors tableData { rows } }
@@ -164,20 +185,17 @@ def report_rows(
     """
     if kind == "costs":
         return _cost_rows(client, day)
-    if kind == "sessions":
-        dimensions, counts, period = SESSION_DIMENSIONS, SESSION_COUNTS, "hour"
-    else:
-        dimensions, counts, period = LANDING_DIMENSIONS, LANDING_COUNTS, "day"
-    groups = (*dimensions.values(), BOT)
-    order = ", ".join(f"{name} ASC" for name in (period, *groups))
+    shape = _SHAPES[kind]
+    groups = (*shape.dimensions.values(), BOT)
+    order = ", ".join(f"{name} ASC" for name in (shape.period, *groups))
     when = day.isoformat()
     found: dict[tuple[object, ...], Row] = {}
     seen: set[tuple[object, ...]] = set()
     offset = 0
     while True:
         query = (
-            f"FROM sessions SHOW {', '.join(counts)} "
-            f"GROUP BY {', '.join(groups)} TIMESERIES {period} "
+            f"FROM sessions SHOW {', '.join(shape.counts)} "
+            f"GROUP BY {', '.join(groups)} TIMESERIES {shape.period} "
             f"SINCE {when} UNTIL {when} ORDER BY {order} "
             f"LIMIT {PAGE_SIZE} OFFSET {offset}"
         )
@@ -185,25 +203,8 @@ def report_rows(
         if len(page) > PAGE_SIZE:
             raise SourceError("ShopifyQL exceeded the requested page size")
         for item in page:
-            row: Row = {
-                "day": day,
-                **{
-                    column: optional_str(item, name)
-                    for column, name in dimensions.items()
-                },
-                "is_bot": _is_bot(item),
-                **{name: _count(item, name) for name in counts},
-            }
-            if period == "hour":
-                hour = required_instant(item, "hour")
-                if hour.astimezone(zone).date() != day:
-                    raise ContractError(
-                        "ShopifyQL hour is outside the selected local day"
-                    )
-                row["hour"] = hour
-            if period == "day" or "day" in item:
-                _check_day(item, day, zone)
-            key = tuple(row[name] for name in (period, *dimensions, "is_bot"))
+            row = _group_row(item, shape, day, zone)
+            key = shape.key(row)
             if key in seen:
                 raise SourceError("ShopifyQL returned a report group twice")
             seen.add(key)
@@ -211,15 +212,36 @@ def report_rows(
                 row["landing_page_path"] = _public_path(
                     optional_str(item, "landing_page_path")
                 )
-                key = tuple(row[name] for name in (period, *dimensions, "is_bot"))
+                key = shape.key(row)
                 if key in found:
                     earlier = found[key]
-                    for name in counts:
+                    for name in shape.counts:
                         row[name] = _count(earlier, name) + _count(row, name)
             found[key] = row
         if len(page) < PAGE_SIZE:
             return list(found.values())
         offset += PAGE_SIZE
+
+
+def _group_row(item: JsonObject, shape: _Shape, day: date, zone: ZoneInfo) -> Row:
+    """One report group as a typed row, checked to fall on the local ``day``."""
+    row: Row = {
+        "day": day,
+        **{
+            column: optional_str(item, name)
+            for column, name in shape.dimensions.items()
+        },
+        "is_bot": _is_bot(item),
+        **{name: _count(item, name) for name in shape.counts},
+    }
+    if shape.period == "hour":
+        hour = required_instant(item, "hour")
+        if hour.astimezone(zone).date() != day:
+            raise ContractError("ShopifyQL hour is outside the selected local day")
+        row["hour"] = hour
+    if shape.period == "day" or "day" in item:
+        _check_day(item, day, zone)
+    return row
 
 
 def _page(client: ShopifyClient, query: str, kind: ReportKind) -> list[JsonObject]:

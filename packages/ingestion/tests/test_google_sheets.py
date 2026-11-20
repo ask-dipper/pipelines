@@ -181,6 +181,25 @@ def test_http_query_escapes_title_and_repeats_only_selected_ranges(
     assert all("!C1:" not in span for span in ranges)
 
 
+def text_row(text: str) -> dict[str, object]:
+    """A one-cell GridData row whose display and source text agree."""
+    return {
+        "values": [{"formattedValue": text, "effectiveValue": {"stringValue": text}}]
+    }
+
+
+def range_column(span: str, quoted: str) -> int:
+    """Decode one requested single-column A1 span to its zero-based column."""
+    assert span.startswith(quoted + "!")
+    match = re.fullmatch(r"([A-Z]+)1:([A-Z]+)100", span[len(quoted) + 1 :])
+    assert match is not None
+    assert match[1] == match[2]
+    col = 0
+    for letter in match[1]:
+        col = col * 26 + ord(letter) - ord("A") + 1
+    return col - 1
+
+
 class Sheet:
     """Google GridData fixtures retain physical offsets, not compacted range rows."""
 
@@ -193,17 +212,11 @@ class Sheet:
         self.problem = ""
         self.title = "Products"
 
-    def __call__(self, body: dict[str, object]) -> object:  # noqa: C901, PLR0915  # existing complexity; split when next changed
+    def __call__(self, body: dict[str, object]) -> object:
         self.calls.append(body)
         if self.fail:
             raise ValueError("fixture interrupted read")
-        headers = [header for header, _ in FIELDS]
-        # A restricted column between approved columns must never be requested.
-        headers.insert(2, "Vendor Contact Preferred")
-        if self.problem == "duplicate_header":
-            headers[2] = "SKU"
-        elif self.problem == "missing_header":
-            headers[0] = "Changed SKU"
+        headers = self.headers()
         properties: dict[str, object] = {
             "sheetId": SHEET_ID,
             "title": self.title,
@@ -214,33 +227,8 @@ class Sheet:
             assert body == {
                 "fields": "sheets(properties(sheetId,title,gridProperties))"
             }
-            selected: dict[str, object] = {"properties": properties}
-            if self.problem == "metadata_cells":
-                selected["data"] = []
-            elif self.problem == "missing_identity":
-                properties["sheetId"] = 1
-            elif self.problem == "empty_title":
-                properties["title"] = ""
-            elif self.problem == "oversized_grid":
-                properties["gridProperties"] = {
-                    "rowCount": 20_001,
-                    "columnCount": len(headers),
-                }
-            tabs = [{"properties": {"sheetId": 99, "title": "Unselected"}}, selected]
-            if self.problem == "duplicate_identity":
-                tabs.append(selected)
-            return {"sheets": tabs}
-        if self.problem == "identity_drift":
-            properties["sheetId"] = 1
-        if (self.problem == "rename_header" and len(self.calls) == 2) or (
-            self.problem == "rename_data" and len(self.calls) == 3
-        ):
-            properties["title"] = "Renamed"
-        if self.problem == "grid_drift":
-            properties["gridProperties"] = {
-                "rowCount": 101,
-                "columnCount": len(headers),
-            }
+            return self.metadata(properties, len(headers))
+        self.drift(properties, len(headers))
         if len(self.calls) % 3 == 2:
             assert body["ranges"] == [
                 f"{quoted}!A1:{client.column_name(len(headers) - 1)}1"
@@ -263,147 +251,9 @@ class Sheet:
                 }
             ]
         else:
-            if self.problem == "interrupted":
-                raise ValueError("fixture interrupted batch")
-            ranges = body["ranges"]
-            assert isinstance(ranges, list)
-            data = []
-            for span in ranges:  # pyright: ignore[reportUnknownVariableType] fixture request boundary
-                assert isinstance(span, str)
-                assert span.startswith(quoted + "!")
-                match = re.fullmatch(r"([A-Z]+)1:([A-Z]+)100", span[len(quoted) + 1 :])
-                assert match is not None
-                assert match[1] == match[2]
-                col = 0
-                for letter in match[1]:
-                    col = col * 26 + ord(letter) - ord("A") + 1
-                col -= 1
-                assert col != 2, "restricted column requested"
-                h = headers[col]
-                rows: list[dict[str, object]] = [
-                    {
-                        "values": [
-                            {"formattedValue": h, "effectiveValue": {"stringValue": h}}
-                        ]
-                    }
-                ]
-                for index, sku in enumerate(self.skus):
-                    value = (
-                        sku
-                        if h == "SKU"
-                        else ("blue" if index == 2 and h == "Color Name" else None)
-                    )
-                    if self.problem == "data_error" and value == "blue":
-                        rows.append(
-                            {
-                                "values": [
-                                    {
-                                        "formattedValue": "#N/A",
-                                        "effectiveValue": {
-                                            "errorValue": {
-                                                "type": "N_A",
-                                                "message": "private payload",
-                                            }
-                                        },
-                                    }
-                                ]
-                            }
-                        )
-                        continue
-                    rows.append(
-                        {}
-                        if value is None
-                        else {
-                            "values": [
-                                {
-                                    "formattedValue": f"display {value}"
-                                    if self.problem == "formatted_text"
-                                    else value,
-                                    "effectiveValue": {"stringValue": value},
-                                }
-                            ]
-                        }
-                    )
-                # Real API omits trailing empty rows independently in each range.
-                while len(rows) > 1 and not rows[-1]:
-                    rows.pop()
-                data.append({"startRow": 0, "startColumn": col, "rowData": rows})
-            if self.partial:
-                data.pop()
-            if self.bad_header:
-                data[0]["rowData"] = [
-                    {
-                        "values": [
-                            {
-                                "formattedValue": "Wrong",
-                                "effectiveValue": {"stringValue": "Wrong"},
-                            }
-                        ]
-                    }
-                ]
+            data = self.batch(body, headers, quoted)
         if self.problem and len(self.calls) == 3:
-            if self.problem == "duplicate_range":
-                data[-1] = data[0]
-            elif self.problem == "shifted_range":
-                data[0]["startRow"] = 1
-            elif self.problem == "missing_header":
-                data[0]["rowData"] = []
-            elif self.problem == "numeric_sku":
-                data[0]["rowData"] = [
-                    {
-                        "values": [
-                            {
-                                "formattedValue": "SKU",
-                                "effectiveValue": {"stringValue": "SKU"},
-                            }
-                        ]
-                    },
-                    {
-                        "values": [
-                            {
-                                "formattedValue": "001",
-                                "effectiveValue": {"numberValue": 1},
-                            }
-                        ]
-                    },
-                ]
-            elif self.problem == "merged_ranges":
-                data[0]["rowData"] = [
-                    {
-                        "values": [
-                            {
-                                "formattedValue": "SKU",
-                                "effectiveValue": {"stringValue": "SKU"},
-                            },
-                            {"formattedValue": "Style Number"},
-                        ]
-                    }
-                ]
-            elif self.problem == "empty_formula":
-                data[0]["rowData"] = [
-                    {
-                        "values": [
-                            {
-                                "formattedValue": "SKU",
-                                "effectiveValue": {"stringValue": "SKU"},
-                            }
-                        ]
-                    },
-                    {"values": [{"effectiveValue": {"stringValue": ""}}]},
-                ]
-            elif self.problem == "source_error":
-                data[0]["rowData"] = [
-                    {
-                        "values": [
-                            {
-                                "formattedValue": "private payload",
-                                "effectiveValue": {
-                                    "errorValue": {"message": "private payload"}
-                                },
-                            }
-                        ]
-                    }
-                ]
+            self.corrupt(data)
         return {
             "sheets": [
                 {
@@ -412,6 +262,149 @@ class Sheet:
                 }
             ]
         }
+
+    def headers(self) -> list[str]:
+        headers = [header for header, _ in FIELDS]
+        # A restricted column between approved columns must never be requested.
+        headers.insert(2, "Vendor Contact Preferred")
+        if self.problem == "duplicate_header":
+            headers[2] = "SKU"
+        elif self.problem == "missing_header":
+            headers[0] = "Changed SKU"
+        return headers
+
+    def metadata(self, properties: dict[str, object], columns: int) -> object:
+        selected: dict[str, object] = {"properties": properties}
+        if self.problem == "metadata_cells":
+            selected["data"] = []
+        elif self.problem == "missing_identity":
+            properties["sheetId"] = 1
+        elif self.problem == "empty_title":
+            properties["title"] = ""
+        elif self.problem == "oversized_grid":
+            properties["gridProperties"] = {"rowCount": 20_001, "columnCount": columns}
+        tabs = [{"properties": {"sheetId": 99, "title": "Unselected"}}, selected]
+        if self.problem == "duplicate_identity":
+            tabs.append(selected)
+        return {"sheets": tabs}
+
+    def drift(self, properties: dict[str, object], columns: int) -> None:
+        """Change the tab between reads, as a concurrent editor could."""
+        if self.problem == "identity_drift":
+            properties["sheetId"] = 1
+        if (self.problem == "rename_header" and len(self.calls) == 2) or (
+            self.problem == "rename_data" and len(self.calls) == 3
+        ):
+            properties["title"] = "Renamed"
+        if self.problem == "grid_drift":
+            properties["gridProperties"] = {"rowCount": 101, "columnCount": columns}
+
+    def batch(
+        self, body: dict[str, object], headers: list[str], quoted: str
+    ) -> list[dict[str, object]]:
+        if self.problem == "interrupted":
+            raise ValueError("fixture interrupted batch")
+        ranges = body["ranges"]
+        assert isinstance(ranges, list)
+        data: list[dict[str, object]] = []
+        for span in ranges:  # pyright: ignore[reportUnknownVariableType] fixture request boundary
+            assert isinstance(span, str)
+            col = range_column(span, quoted)
+            assert col != 2, "restricted column requested"
+            rows = self.column_rows(headers[col])
+            data.append({"startRow": 0, "startColumn": col, "rowData": rows})
+        if self.partial:
+            data.pop()
+        if self.bad_header:
+            data[0]["rowData"] = [text_row("Wrong")]
+        return data
+
+    def column_rows(self, header: str) -> list[dict[str, object]]:
+        rows: list[dict[str, object]] = [text_row(header)]
+        for index, sku in enumerate(self.skus):
+            value = (
+                sku
+                if header == "SKU"
+                else ("blue" if index == 2 and header == "Color Name" else None)
+            )
+            rows.append(self.data_row(value))
+        # Real API omits trailing empty rows independently in each range.
+        while len(rows) > 1 and not rows[-1]:
+            rows.pop()
+        return rows
+
+    def data_row(self, value: str | None) -> dict[str, object]:
+        if self.problem == "data_error" and value == "blue":
+            return {
+                "values": [
+                    {
+                        "formattedValue": "#N/A",
+                        "effectiveValue": {
+                            "errorValue": {"type": "N_A", "message": "private payload"}
+                        },
+                    }
+                ]
+            }
+        if value is None:
+            return {}
+        return {
+            "values": [
+                {
+                    "formattedValue": f"display {value}"
+                    if self.problem == "formatted_text"
+                    else value,
+                    "effectiveValue": {"stringValue": value},
+                }
+            ]
+        }
+
+    def corrupt(self, data: list[dict[str, object]]) -> None:
+        """Damage the batch response in the one way the problem names."""
+        if self.problem == "duplicate_range":
+            data[-1] = data[0]
+        elif self.problem == "shifted_range":
+            data[0]["startRow"] = 1
+        elif self.problem == "missing_header":
+            data[0]["rowData"] = []
+        elif self.problem == "numeric_sku":
+            data[0]["rowData"] = [
+                text_row("SKU"),
+                {
+                    "values": [
+                        {"formattedValue": "001", "effectiveValue": {"numberValue": 1}}
+                    ]
+                },
+            ]
+        elif self.problem == "merged_ranges":
+            data[0]["rowData"] = [
+                {
+                    "values": [
+                        {
+                            "formattedValue": "SKU",
+                            "effectiveValue": {"stringValue": "SKU"},
+                        },
+                        {"formattedValue": "Style Number"},
+                    ]
+                }
+            ]
+        elif self.problem == "empty_formula":
+            data[0]["rowData"] = [
+                text_row("SKU"),
+                {"values": [{"effectiveValue": {"stringValue": ""}}]},
+            ]
+        elif self.problem == "source_error":
+            data[0]["rowData"] = [
+                {
+                    "values": [
+                        {
+                            "formattedValue": "private payload",
+                            "effectiveValue": {
+                                "errorValue": {"message": "private payload"}
+                            },
+                        }
+                    ]
+                }
+            ]
 
 
 def pipeline(root: Path) -> Pipeline:
