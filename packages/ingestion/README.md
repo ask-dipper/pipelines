@@ -1407,7 +1407,12 @@ days with `kit.window.reread_window`, one rule for all of them:
   `reporting_time_zone`. `kit.window.local_day` reads both today and
   `schedule.start` in that zone.
 - The last covered day is dlt state under `covered_through`, saved with the
-  load package, so a failed run repeats its window.
+  load package, so a failed run repeats its window. Every source reads it
+  back through `kit.window.covered_through`, which stops the run on a value
+  that is not a day rather than rereading from the first day.
+- Run metadata names the days read `window_start` and `window_end`
+  (`kit.window.window_metadata`); Google Ads prefixes them with each report's
+  name, such as `campaign_daily_start`. A run that read no days omits them.
 
 All four can also load a chosen stretch. Their jobs take
 optional `start` and `end` run settings, days as `YYYY-MM-DD` in the source's
