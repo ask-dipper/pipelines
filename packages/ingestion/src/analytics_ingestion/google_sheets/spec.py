@@ -33,6 +33,31 @@ def _fail(index: int, message: str) -> ValueError:
     return ValueError(f"{SOURCE}.json sheets[{index}]: {message}")
 
 
+def _fields(columns: object, index: int) -> tuple[tuple[str, str], ...]:
+    if not isinstance(columns, dict) or not columns:
+        raise _fail(index, "columns must map source headers to column names")
+    fields: list[tuple[str, str]] = []
+    for header, name in cast(dict[object, object], columns).items():
+        if not isinstance(header, str) or not header:
+            raise _fail(index, "every source header must be nonempty text")
+        if not isinstance(name, str) or not NAME.fullmatch(name):
+            raise _fail(index, f"column for {header!r} must be a lowercase name")
+        fields.append((header, name))
+    names = [name for _, name in fields]
+    if len(set(names)) != len(names):
+        raise _fail(index, "column names must be unique")
+    return tuple(fields)
+
+
+def _text_columns(value: object, names: list[str], index: int) -> frozenset[str]:
+    if not isinstance(value, list):
+        raise _fail(index, "text_columns must be a list of column names")
+    text_columns = cast(list[object], value)
+    if not all(isinstance(name, str) and name in names for name in text_columns):
+        raise _fail(index, "text_columns must name configured columns")
+    return frozenset(cast(list[str], text_columns))
+
+
 def parse_sheet(value: object, index: int) -> SheetSpec:
     if not isinstance(value, dict):
         raise _fail(index, "must be a JSON object")
@@ -46,32 +71,10 @@ def parse_sheet(value: object, index: int) -> SheetSpec:
     sheet_id = entry.get("sheet_id")
     if type(sheet_id) is not int or sheet_id < 0:
         raise _fail(index, "sheet_id must be the tab's non-negative numeric ID")
-    columns = entry.get("columns")
-    if not isinstance(columns, dict) or not columns:
-        raise _fail(index, "columns must map source headers to column names")
-    fields: list[tuple[str, str]] = []
-    for header, name in cast(dict[object, object], columns).items():
-        if not isinstance(header, str) or not header:
-            raise _fail(index, "every source header must be nonempty text")
-        if not isinstance(name, str) or not NAME.fullmatch(name):
-            raise _fail(index, f"column for {header!r} must be a lowercase name")
-        fields.append((header, name))
+    fields = _fields(entry.get("columns"), index)
     names = [name for _, name in fields]
-    if len(set(names)) != len(names):
-        raise _fail(index, "column names must be unique")
-    raw_text = entry.get("text_columns", [])
-    if not isinstance(raw_text, list):
-        raise _fail(index, "text_columns must be a list of column names")
-    text_columns = cast(list[object], raw_text)
-    if not all(isinstance(name, str) and name in names for name in text_columns):
-        raise _fail(index, "text_columns must name configured columns")
-    return SheetSpec(
-        table,
-        spreadsheet_id,
-        sheet_id,
-        tuple(fields),
-        frozenset(cast(list[str], text_columns)),
-    )
+    text_columns = _text_columns(entry.get("text_columns", []), names, index)
+    return SheetSpec(table, spreadsheet_id, sheet_id, fields, text_columns)
 
 
 def parse_sheets(settings: Mapping[str, object]) -> tuple[SheetSpec, ...]:

@@ -14,4 +14,4 @@ if [ "$#" -eq 0 ]; then
 fi
 
 # Check images contain the installed package, so rebuild to pick up source edits.
-compose --profile checks run --rm --no-deps --build --entrypoint dg "$dg_package-check" "$@"
+compose --profile checks --profile toolkit run --rm --no-deps --build --entrypoint dg "$dg_package-check" "$@"

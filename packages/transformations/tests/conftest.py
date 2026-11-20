@@ -250,6 +250,27 @@ def _refused(
     return subprocess.CompletedProcess(command, 2, stdout, stderr)
 
 
+def _remember_manifest(key: Key) -> None:
+    """Keep the manifest a command parsed for ``key``, newest last, within the limit."""
+    if _reused is None and len(_parsed) == 1:
+        _manifests[key] = _parsed[0]
+    if key in _manifests:
+        _manifests.move_to_end(key)
+    while len(_manifests) > _MANIFEST_LIMIT:
+        _ = _manifests.popitem(last=False)
+
+
+def _record_executed(outcome: object) -> None:
+    """Add the nodes a run executed to those the session has executed."""
+    if not isinstance(outcome, RunExecutionResult):
+        return
+    for executed in outcome.results:
+        _executed.add(executed.node.unique_id)
+        # Inline queries execute the nodes they reference.
+        if isinstance(executed.node, SqlNode):
+            _executed.update(executed.node.depends_on.nodes)
+
+
 def _invoke(command: list[str], options: Mapping[str, object]) -> Completed:
     global _reused
     env = cast(Mapping[str, str] | None, options.get("env"))
@@ -273,12 +294,7 @@ def _invoke(command: list[str], options: Mapping[str, object]) -> Completed:
             result = dbtRunner().invoke(command[1:])  # pyright: ignore[reportUnknownMemberType]  # dbtRunner.invoke has an untyped kwargs parameter.
     finally:
         if key is not None:
-            if _reused is None and len(_parsed) == 1:
-                _manifests[key] = _parsed[0]
-            if key in _manifests:
-                _manifests.move_to_end(key)
-            while len(_manifests) > _MANIFEST_LIMIT:
-                _ = _manifests.popitem(last=False)
+            _remember_manifest(key)
         _reused = None
         _parsed.clear()
         # dbt-duckdb keeps the database open between invocations; a later
@@ -287,12 +303,7 @@ def _invoke(command: list[str], options: Mapping[str, object]) -> Completed:
         dbt_selection.close_dbt_log()
         os.environ.clear()
         os.environ.update(saved)
-    if isinstance(result.result, RunExecutionResult):
-        for executed in result.result.results:
-            _executed.add(executed.node.unique_id)
-            # Inline queries execute the nodes they reference.
-            if isinstance(executed.node, SqlNode):
-                _executed.update(executed.node.depends_on.nodes)
+    _record_executed(result.result)
     code = 0 if result.success else 2 if result.exception is not None else 1
     stdout, stderr = _outputs(output.getvalue(), options)
     if options.get("check") and code:

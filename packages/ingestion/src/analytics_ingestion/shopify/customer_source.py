@@ -89,8 +89,6 @@ from analytics_ingestion.shopify.load_cycle import (
     Page,
     RawTables,
     ReadMode,
-    Reject,
-    RejectLedger,
     Run,
     Window,
     connect,
@@ -103,6 +101,7 @@ from analytics_ingestion.shopify.pipeline import (
     pipeline,
 )
 from analytics_ingestion.shopify.queries import API_VERSION
+from analytics_ingestion.shopify.rejects import Reject, RejectLedger
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.windows import (
     MAX_WINDOW_NODES,

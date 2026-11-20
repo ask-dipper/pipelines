@@ -451,7 +451,32 @@ def numeric(settings: Mapping[str, object], key: str) -> str:
     return found
 
 
-def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next changed
+def _row(name: str, table: Table, row: Mapping[str, object]) -> dict[str, str | None]:
+    """The row's fields as text; a row without one of the table's keys fails."""
+    kept = {column: value(row, field) for column, (field, _) in table.fields.items()}
+    # A missing key would fail only at normalize, after the state
+    # was saved, leaving a package no later run could load.
+    for column in table.key:
+        if kept[column] is None:
+            raise ValueError(
+                f"Google Ads {name} row has no {column} ({table.fields[column][0]})"
+            )
+    return kept
+
+
+def _resource(name: str, table: Table, rows: Rows) -> DltResource:
+    made = dlt.resource(
+        with_table(rows),
+        name=name,
+        primary_key=table.key,
+        write_disposition="merge",
+        columns={**CUSTOMER_COLUMN, **columns(table)},
+    )
+    made.apply_hints(additional_table_hints={"description": table.description})
+    return made
+
+
+def load_google_ads(
     env: Mapping[str, str],
     request: DayRequest | None = None,
     *,
@@ -462,13 +487,10 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
     ``request``. Tests supply ``session``."""
     destination = target(env, SOURCE)
     settings = read_settings(env, SOURCE)
-    developer_token = text(settings, SOURCE, "developer_token")
+    headers = {"developer-token": text(settings, SOURCE, "developer_token")}
     customer = numeric(settings, "customer_id")
-    login = (
-        numeric(settings, "login_customer_id")
-        if "login_customer_id" in settings
-        else None
-    )
+    if "login_customer_id" in settings:
+        headers["login-customer-id"] = numeric(settings, "login_customer_id")
     info = mapping(settings, SOURCE, "service_account")
     credentials = service_account_credentials(
         info, SCOPE, f"{SOURCE}.json service_account"
@@ -483,9 +505,6 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
     first = (
         None if options.schedule is None else local_day(options.schedule.start, zone)
     )
-    headers = {"developer-token": developer_token}
-    if login is not None:
-        headers["login-customer-id"] = login
     client = RESTClient(
         base_url=BASE_URL,
         headers=headers,
@@ -505,37 +524,12 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
     ) -> Iterator[list[dict[str, object]]]:
         body = {"query": query(table, where)}
         for page in client.paginate(path, method="POST", json=body, hooks=hooks):
-            found: list[dict[str, object]] = []
-            for row in cast(list[Mapping[str, object]], page):
-                kept = {
-                    column: value(row, field)
-                    for column, (field, _) in table.fields.items()
-                }
-                # A missing key would fail only at normalize, after the state
-                # was saved, leaving a package no later run could load.
-                for column in table.key:
-                    if kept[column] is None:
-                        raise ValueError(
-                            f"Google Ads {name} row has no {column} "
-                            f"({table.fields[column][0]})"
-                        )
-                found.append({"customer_id": customer, **kept})
-            yield found
-
-    def resource(name: str, table: Table, rows: Rows) -> DltResource:
-        made = dlt.resource(
-            with_table(rows),
-            name=name,
-            primary_key=table.key,
-            write_disposition="merge",
-            columns={**CUSTOMER_COLUMN, **columns(table)},
-        )
-        made.apply_hints(additional_table_hints={"description": table.description})
-        return made
+            rows = cast(list[Mapping[str, object]], page)
+            yield [{"customer_id": customer, **_row(name, table, row)} for row in rows]
 
     def entity(name: str) -> DltResource:
         table = ENTITIES[name]
-        return resource(name, table, lambda: pages(name, table))
+        return _resource(name, table, lambda: pages(name, table))
 
     read: dict[str, Days] = {}
 
@@ -556,7 +550,7 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
             # package, which the next run loads before it reads again.
             days.save(state)
 
-        return resource(name, table, rows)
+        return _resource(name, table, rows)
 
     resources = [
         *(entity(name) for name in ENTITIES),
@@ -566,13 +560,19 @@ def load_google_ads(  # noqa: PLR0915  # existing complexity; split when next ch
     writes = open_writes(pipeline)
     info_ = writes.run(resources)
     _publish_coverage(pipeline, read, started, zone)
-    counts = row_counts(pipeline)
+    return _metadata(row_counts(pipeline), read, list(info_.loads_ids))
+
+
+def _metadata(
+    counts: Mapping[str, int], read: Mapping[str, Days], load_ids: list[str]
+) -> Metadata:
+    """Rows per table, each report's days, and the load IDs."""
     metadata: Metadata = {
         f"{name}_rows": counts.get(name, 0) for name in (*ENTITIES, *REPORTS)
     }
     for name, days in read.items():
         metadata.update(window_metadata(days, prefix=name))
-    metadata["load_ids"] = list(info_.loads_ids)
+    metadata["load_ids"] = load_ids
     return metadata
 
 

@@ -25,9 +25,10 @@ from analytics_ingestion.shopify.jsonvalue import (
     parse_instant,
     required_str,
 )
-from analytics_ingestion.shopify.load_cycle import Page, Reject, Tally, Window
+from analytics_ingestion.shopify.load_cycle import Page, Tally, Window
 from analytics_ingestion.shopify.pipeline import Row
 from analytics_ingestion.shopify.queries import format_instant
+from analytics_ingestion.shopify.rejects import Reject
 
 # Shopify cannot page past about 25,000 nodes of one connection.
 MAX_WINDOW_NODES = 25_000
