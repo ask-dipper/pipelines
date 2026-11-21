@@ -1,31 +1,67 @@
-"""Run ``dbt build`` for a Dagster job, through ``analytics-dbt``.
+"""Run dbt for a Dagster job, through ``analytics-dbt``.
 
 dbt reads the client's settings from client.yaml, writes its artifacts to a
 folder the caller chooses, and runs with usage tracking off. A failed or
-too-long build raises with a message that holds no output of the build's own;
+too-long command raises with a message that holds no output of dbt's own;
 dbt's output goes to the run's logs."""
 
 import subprocess
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from analytics_transformations.client_dbt import executable
+from analytics_transformations.manifest_values import mapping, read_json, sequence
 
 TIMEOUT_SECONDS = 3 * 60 * 60
 
 
-def build_command(env: Mapping[str, str], project: Path, target: Path) -> list[str]:
+@dataclass(frozen=True)
+class Where:
+    """The project a dbt command reads, the namespace it builds in, and the
+    folder that receives its artifacts."""
+
+    project: Path
+    namespace: str
+    target: Path
+
+
+def command(env: Mapping[str, str], verb: str, where: Where) -> list[str]:
     return [
         executable("analytics-dbt"),
-        "build",
+        verb,
         "--project-dir",
-        str(project),
+        str(where.project),
         "--profiles-dir",
-        env.get("DBT_PROFILES_DIR", str(project)),
+        env.get("DBT_PROFILES_DIR", str(where.project)),
         "--target-path",
-        str(target),
+        str(where.target),
         "--no-partial-parse",
     ]
+
+
+def run_dbt(env: Mapping[str, str], verb: str, where: Where) -> None:
+    """Run ``dbt <verb>``; raise RuntimeError when it fails or runs too long.
+    The artifacts, such as ``run_results.json``, stay even when it fails."""
+    run_env = {
+        **env,
+        "DBT_NAMESPACE": where.namespace,
+        "DBT_LOG_PATH": str(where.target / "logs"),
+        "DO_NOT_TRACK": "1",
+    }
+    try:
+        _ = subprocess.run(
+            command(env, verb, where),
+            env=run_env,
+            timeout=TIMEOUT_SECONDS,
+            check=True,
+        )
+    except subprocess.CalledProcessError as error:
+        message = f"dbt {verb} failed with exit code {error.returncode}"
+        raise RuntimeError(message) from None
+    except subprocess.TimeoutExpired:
+        message = f"dbt {verb} ran longer than {TIMEOUT_SECONDS} seconds"
+        raise RuntimeError(message) from None
 
 
 def dbt_build(
@@ -33,22 +69,45 @@ def dbt_build(
 ) -> None:
     """Build ``project`` into ``namespace``; ``target`` receives dbt's
     artifacts, ``run_results.json`` among them, even when the build fails."""
-    run_env = {
-        **env,
-        "DBT_NAMESPACE": namespace,
-        "DBT_LOG_PATH": str(target / "logs"),
-        "DO_NOT_TRACK": "1",
-    }
-    try:
-        _ = subprocess.run(
-            build_command(env, project, target),
-            env=run_env,
-            timeout=TIMEOUT_SECONDS,
-            check=True,
+    run_dbt(env, "build", Where(project, namespace, target))
+
+
+@dataclass(frozen=True)
+class NodeResult:
+    """How one model, test, seed or snapshot fared, with no data of its own."""
+
+    node: str
+    status: str
+    # Rows the warehouse reported for the statement, where it reports them.
+    rows: int | None
+    # Rows a test found that break it; 0 for a passing test.
+    failures: int | None
+
+
+def _count(value: object) -> int | None:
+    return (
+        value
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0
+        else None
+    )
+
+
+def results(target: Path) -> list[NodeResult]:
+    """Each node's outcome from ``run_results.json``; empty when dbt wrote
+    none, as when it failed before running anything."""
+    path = target / "run_results.json"
+    if not path.is_file():
+        return []
+    found: list[NodeResult] = []
+    for item in sequence(mapping(read_json(path))["results"]):
+        result = mapping(item)
+        response = mapping(result.get("adapter_response") or {})
+        found.append(
+            NodeResult(
+                node=str(result["unique_id"]),
+                status=str(result["status"]),
+                rows=_count(response.get("rows_affected")),
+                failures=_count(result.get("failures")),
+            )
         )
-    except subprocess.CalledProcessError as error:
-        message = f"dbt build failed with exit code {error.returncode}"
-        raise RuntimeError(message) from None
-    except subprocess.TimeoutExpired:
-        message = f"dbt build ran longer than {TIMEOUT_SECONDS} seconds"
-        raise RuntimeError(message) from None
+    return found

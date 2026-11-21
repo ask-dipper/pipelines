@@ -4599,7 +4599,19 @@
       "analytics/startable": "true"
     },
     "jobs": {
-      "dbt_build": {}
+      "dbt_build": {},
+      "dbt_check": {
+        "check_dbt_draft": {
+          "ref": {
+            "type": "String",
+            "required": true
+          },
+          "name": {
+            "type": "String",
+            "required": true
+          }
+        }
+      }
     }
   },
   "client_yaml": {

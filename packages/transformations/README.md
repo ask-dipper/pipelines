@@ -509,6 +509,30 @@ for the local mount.
 as Dipper may start it through Dagster's API. It takes no run settings.
 `contract.json` lists it under `dbt_jobs`.
 
+## Checking a draft
+
+`dbt_check` checks a draft of the client's dbt project before it is published,
+for a tool that writes the client's models for a person, such as Dipper. It
+needs the client repository mounted ([where a run reads the
+project](#where-a-run-reads-the-project)). It takes two run settings: `ref`,
+the branch, tag or commit ID that holds the draft, and `name`, lowercase letters,
+digits and underscores that name the scratch build.
+
+The run reads the project from that commit, runs `dbt parse` and the
+[model checks](#model-checks), then `dbt build` with every test into the
+namespace `<environment>_check_<name>`, so its schemas, such as
+`development_check_orders_marts`, sit apart from the ones people read. The
+step's output metadata, which Dagster's API returns, names the commit, the
+namespace, how many nodes failed, and each model's and test's outcome: its
+status, the rows the warehouse says it wrote where the warehouse says, and how
+many rows broke a failed test. It holds no row of data. A failed check fails
+the run with the same metadata, as far as dbt got. The job never retries and
+carries the startable tag, and `contract.json` lists it with its settings.
+
+A later check with the same name replaces that build. Nothing removes a
+scratch namespace, which holds a copy of the client's models, so its schemas
+need the same access care as the real ones.
+
 ## dbt documentation site
 
 The `dbt_docs` job runs `dbt docs generate --static` and writes the single
