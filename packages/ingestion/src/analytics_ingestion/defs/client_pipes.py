@@ -29,8 +29,8 @@ from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
     CADENCES_ALLOWED,
     DEFAULT_MAX_RUNTIME,
-    STARTABLE,
     job_tags,
+    load_job,
     refresh_schedule,
 )
 
@@ -69,16 +69,8 @@ def _pipe_definitions(config: ClientConfig, pipe: str) -> dg.Definitions:
         return dg.MaterializeResult(value=None, metadata=metadata)
 
     job = job_name(pipe)
-    # The pinned Dagster factory's return type is partially untyped.
-    load = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
-        name=job,
-        selection=[materialize],
-        description=description,
-        tags={
-            **job_tags(f"pipe-{pipe.replace('_', '-')}", DEFAULT_MAX_RUNTIME),
-            **STARTABLE,
-        },
-    )
+    resource = f"pipe-{pipe.replace('_', '-')}"
+    load = load_job(job, materialize, job_tags(resource, DEFAULT_MAX_RUNTIME))
     refresh = config.pipes[pipe].refresh
     if refresh is None:
         return dg.Definitions(assets=[materialize], jobs=[load])
