@@ -4594,6 +4594,14 @@
       }
     }
   },
+  "dbt_jobs": {
+    "tag": {
+      "analytics/startable": "true"
+    },
+    "jobs": {
+      "dbt_build": {}
+    }
+  },
   "client_yaml": {
     "version": 1,
     "path": {

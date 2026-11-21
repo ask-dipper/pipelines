@@ -1,0 +1,8 @@
+{
+  "tag": {
+    "analytics/startable": "true"
+  },
+  "jobs": {
+    "dbt_build": {}
+  }
+}

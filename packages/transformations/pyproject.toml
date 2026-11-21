@@ -17,6 +17,9 @@ dependencies = [
     # analytics-check-client lints client model SQL in the runtime image.
     "sqlfluff==4.4.0",
     "sqlfluff-templater-dbt==4.4.0",
+    # Reads the client's dbt project from its repository's commits, with no
+    # git program in the image.
+    "dulwich==1.2.21",
 ]
 
 [project.scripts]

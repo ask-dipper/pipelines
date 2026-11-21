@@ -493,6 +493,22 @@ hand or when the sensor is turned on in Dagster. A load that read nothing new
 still counts as a load, so a client with frequent loads builds as often as they
 succeed.
 
+### Where a run reads the project
+
+`dbt_build` reads the client's project from the image, at `DBT_PROJECT_DIR`,
+unless `ANALYTICS_CLIENT_REPO` names a git repository the container can read.
+Then it writes the project folder (`ANALYTICS_CLIENT_DBT_FOLDER`, default
+`dbt`) as of the commit `HEAD` names when the run starts to a scratch folder,
+runs `dbt deps` there, and builds that. Uncommitted changes are never read, a
+symbolic link or submodule in the folder is refused, and the run's log names
+the commit it built. The commit is read with Dulwich, so the image needs no git
+program ([ADR 0045](../../docs/adrs/0045-let-dbt-jobs-read-the-client-project-from-its-repository.md)). See [the client repository](../../deploy/compose/README.md#the-client-repository-for-dbt-runs)
+for the local mount.
+
+`dbt_build` carries the `analytics/startable` tag, so a person or a tool such
+as Dipper may start it through Dagster's API. It takes no run settings.
+`contract.json` lists it under `dbt_jobs`.
+
 ## dbt documentation site
 
 The `dbt_docs` job runs `dbt docs generate --static` and writes the single

@@ -1,9 +1,11 @@
+import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import dagster as dg
 import duckdb
 import pytest
+from dulwich import porcelain
 
 from analytics_transformations.defs import dbt_build as module
 from tests.client_files import CHECK_CLIENT
@@ -133,3 +135,39 @@ def test_a_failed_build_raises(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError, match="dbt build failed"):
         module.build(env)
+
+
+def test_build_reads_the_latest_commit_of_a_mounted_repository(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "client"
+    _ = porcelain.init(str(repo))
+    _ = shutil.copytree(
+        DBT, repo / "transform", ignore=shutil.ignore_patterns("target", "logs")
+    )
+    porcelain.add(str(repo), paths=[str(repo / "transform")])
+    commit = porcelain.commit(
+        str(repo), message=b"project", author=b"Test <t@example.com>", sign=False
+    )
+    write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
+    env = {
+        **_env(tmp_path),
+        "DBT_PROJECT_DIR": str(tmp_path / "missing"),
+        "ANALYTICS_CLIENT_REPO": str(repo),
+        "ANALYTICS_CLIENT_DBT_FOLDER": "transform",
+    }
+
+    assert module.build(env) == commit.decode()
+    with duckdb.connect(str(tmp_path / "warehouse.duckdb"), read_only=True) as con:
+        found = con.execute(
+            "select count(*) from local_staging.stg_shopify_orders__orders"
+        ).fetchone()
+    assert found is not None
+    assert found[0] == len(GOOD_ORDERS)
+
+
+def test_dbt_build_may_be_started_by_hand() -> None:
+    job = module.build_definitions(False).resolve_job_def(module.JOB_NAME)
+
+    assert job.tags.get("analytics/startable") == "true"
+    assert job.description
