@@ -286,7 +286,7 @@ def refresh_schedule(
     name = f"{job.removesuffix('_load')}_refresh_schedule"
     timing = cron(schedule.refresh, name)
     tags = cadence_tags(listing)
-    return _stopped(name, job, timing, time_zone, tags=tags)(evaluate)
+    return _stopped(name, job, timing, time_zone)(evaluate, tags)
 
 
 def background_schedule(
@@ -308,18 +308,15 @@ def background_schedule(
 
 
 def _stopped(
-    name: str,
-    job: str,
-    cron_schedule: str,
-    time_zone: str,
-    *,
-    tags: dict[str, str] | None = None,
-) -> Callable[[Evaluate], dg.ScheduleDefinition]:
-    """Every schedule here: in the client's time zone and stopped at first,
-    with ``tags`` such as ``cadence_tags``. Call the result with what a tick
-    does."""
+    name: str, job: str, cron_schedule: str, time_zone: str
+) -> Callable[..., dg.ScheduleDefinition]:
+    """Every schedule here: in the client's time zone and stopped at first.
+    Call the result with what a tick does, and any ``tags`` such as
+    ``cadence_tags``."""
 
-    def build(evaluate: Evaluate) -> dg.ScheduleDefinition:
+    def build(
+        evaluate: Evaluate, tags: dict[str, str] | None = None
+    ) -> dg.ScheduleDefinition:
         return dg.ScheduleDefinition(
             name=name,
             job_name=job,
@@ -442,7 +439,7 @@ def build_schedules(
     name = f"{prefix}_{spec.refresh_kind}_schedule"
     timing = cron(schedule.refresh, name)
     tags = cadence_tags(spec.source)
-    schedules = [_stopped(name, spec.job, timing, time_zone, tags=tags)(refresh)]
+    schedules = [_stopped(name, spec.job, timing, time_zone)(refresh, tags)]
     if spec.nightly:
         name = f"{prefix}_{spec.nightly_kind}_schedule"
         timing = cron("daily", name, NIGHTLY_HOUR)
