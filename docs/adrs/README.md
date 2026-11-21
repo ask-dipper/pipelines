@@ -56,6 +56,7 @@ rules for implementing those choices.
 | 0045 | [Let dbt jobs read the client project from its repository](0045-let-dbt-jobs-read-the-client-project-from-its-repository.md) | Accepted |
 | 0046 | [Tag the schedules client.yaml times](0046-tag-the-schedules-client-yaml-times.md) | Accepted |
 | 0047 | [Describe each settings file a person fills in](0047-describe-each-settings-file-a-person-fills-in.md) | Accepted |
+| 0048 | [Publish the shape of each source's block in client.yaml](0048-publish-the-shape-of-each-source-block.md) | Accepted |
 
 ## Convention
 

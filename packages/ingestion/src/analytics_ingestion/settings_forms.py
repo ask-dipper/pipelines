@@ -1,8 +1,8 @@
 """The settings files a person may fill in from a form (ADR 0047).
 
-One declaration per file, which its loader reads through. BigQuery's and
-Google Sheets' files also hold which tables and tabs to read, so an operator
-writes them by hand and they have no form.
+One declaration per file, which its loader reads through. Which BigQuery
+tables and which sheet tabs to read are in client.yaml, so their files hold
+only the service account key (ADR 0048).
 """
 
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
@@ -19,6 +19,13 @@ def _service_account(what: str) -> Field:
         kind="json",
     )
 
+
+# One file per connection: bigquery_<connection>.json.
+BIGQUERY = SettingsFile(
+    "bigquery_<connection>",
+    ("bigquery.googleapis.com", _GOOGLE_TOKEN_HOST),
+    (_service_account("the connection's dataset and run query jobs"),),
+)
 
 GA4 = SettingsFile(
     "ga4",
@@ -69,6 +76,12 @@ GOOGLE_ADS = SettingsFile(
         ),
         _service_account("the Ads account"),
     ),
+)
+
+GOOGLE_SHEETS = SettingsFile(
+    "google_sheets",
+    ("sheets.googleapis.com", _GOOGLE_TOKEN_HOST),
+    (_service_account("the spreadsheets, shared with its email address"),),
 )
 
 IMPACT_RADIUS = SettingsFile(
@@ -191,8 +204,10 @@ TIKTOK_ADS = SettingsFile(
 FORMS: dict[str, SettingsFile] = {
     form.name: form
     for form in (
+        BIGQUERY,
         GA4,
         GOOGLE_ADS,
+        GOOGLE_SHEETS,
         IMPACT_RADIUS,
         KLAVIYO,
         LOOP_RETURNS,

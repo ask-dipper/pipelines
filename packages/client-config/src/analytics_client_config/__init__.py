@@ -40,6 +40,7 @@ _NAME = re.compile(r"[a-z][a-z0-9_]*")
 _COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 _LOCATION = re.compile(r"[A-Za-z0-9-]+")
+_SPREADSHEET = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class _ConfigLoader(yaml.SafeLoader):
@@ -158,7 +159,26 @@ class BigQueryConnection:
 
 
 @dataclass(frozen=True)
+class SheetTab:
+    """One spreadsheet tab to capture, named by its stable numeric
+    ``sheet_id`` (not its title). ``columns`` pairs each exact source header,
+    spelling and trailing spaces included, with the column it loads as, in
+    the order client.yaml lists them. ``text_columns`` must hold source text,
+    never a number coerced to text."""
+
+    table: str
+    spreadsheet_id: str
+    sheet_id: int
+    columns: tuple[tuple[str, str], ...]
+    text_columns: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
 class GoogleSheets:
+    """The tabs to capture, each into ``<table>_rows`` and
+    ``<table>_captures``."""
+
+    sheets: tuple[SheetTab, ...]
     schedule: Refresh | None
 
 
@@ -350,6 +370,57 @@ def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
     return connections
 
 
+def _sheet_columns(tab: Reader) -> tuple[tuple[str, str], ...]:
+    columns = tab.child("columns")
+    if not columns.values:
+        raise tab.error("must map source headers to column names", "columns")
+    pairs: list[tuple[str, str]] = []
+    for key, name in columns.values.items():
+        header = cast(str, key)
+        if not header:
+            raise columns.error("source headers must be nonempty text")
+        if not isinstance(name, str) or not _NAME.fullmatch(name):
+            raise columns.error(f"must match {_NAME.pattern}", header)
+        pairs.append((header, name))
+    names = [name for _, name in pairs]
+    if len(set(names)) != len(names):
+        raise tab.error("must load each source header as a different column", "columns")
+    return tuple(pairs)
+
+
+def _sheet_tab(tab: Reader) -> SheetTab:
+    tab.only("table", "spreadsheet_id", "sheet_id", "columns", "text_columns")
+    columns = _sheet_columns(tab)
+    names = [name for _, name in columns]
+    text: object = tab.raw("text_columns") or []
+    if not isinstance(text, list) or not all(
+        isinstance(name, str) and name in names for name in cast(list[object], text)
+    ):
+        raise tab.error("must list columns the tab loads", "text_columns")
+    return SheetTab(
+        table=tab.text("table", _NAME),
+        spreadsheet_id=tab.text("spreadsheet_id", _SPREADSHEET),
+        sheet_id=tab.integer("sheet_id", -1, minimum=0),
+        columns=columns,
+        text_columns=frozenset(cast(list[str], text)),
+    )
+
+
+def _google_sheets(source: Reader) -> GoogleSheets:
+    source.only("sheets", "schedule")
+    value = source.raw("sheets")
+    if not isinstance(value, list) or not value:
+        raise source.error("must be a nonempty list of tabs", "sheets")
+    tabs: list[SheetTab] = []
+    for index, item in enumerate(cast(list[object], value)):
+        path = f"{source.path}.sheets[{index}]"
+        tabs.append(_sheet_tab(Reader(source.origin, path, item, source.accepted)))
+    tables = [tab.table for tab in tabs]
+    if len(set(tables)) != len(tables):
+        raise source.error("must name a different table for each tab", "sheets")
+    return GoogleSheets(tuple(tabs), _refresh(source, LANES["google_sheets"]))
+
+
 def _shopify_orders(source: Reader) -> ShopifyOrders:
     source.only("schedule", "refresh_workers", "history_start", "lookback")
     return ShopifyOrders(
@@ -419,6 +490,7 @@ def _sources(reader: Reader) -> Sources:
     customers = parsed("shopify_customers", _shopify_customers)
     loop = parsed("loop_returns", _loop_returns)
     ga4 = parsed("ga4", _ga4)
+    sheets = parsed("google_sheets", _google_sheets)
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
@@ -435,7 +507,7 @@ def _sources(reader: Reader) -> Sources:
         google_ads=scheduled("google_ads"),
         meta_ads=scheduled("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
-        google_sheets=_refreshed(reader, "google_sheets", GoogleSheets),
+        google_sheets=sheets,
         impact_radius=listed("impact_radius"),
         roster=_refreshed(reader, "roster", Roster),
     )
@@ -555,6 +627,7 @@ __all__ = [
     "ShopifyCustomers",
     "ShopifyOrders",
     "ShopifyReport",
+    "SheetTab",
     "SlackAlerts",
     "Sources",
     "Warehouse",

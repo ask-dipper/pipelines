@@ -33,7 +33,9 @@ sources:
 def environment(root: Path, client: str = CLIENT) -> dict[str, str]:
     secrets = root / "secrets"
     secrets.mkdir(exist_ok=True)
-    (secrets / "bigquery_goodday.json").write_text(json.dumps(ACCOUNT))
+    (secrets / "bigquery_goodday.json").write_text(
+        json.dumps({"service_account": ACCOUNT})
+    )
     (root / "client.yaml").write_text(client)
     return {
         "ANALYTICS_CLIENT_CONFIG": str(root / "client.yaml"),
@@ -79,6 +81,16 @@ def test_missing_key_file_is_named(tmp_path: Path) -> None:
     env = environment(tmp_path)
     (tmp_path / "secrets" / "bigquery_goodday.json").unlink()
     with pytest.raises(ValueError, match="bigquery_goodday.json"):
+        _ = settings_from_env(env, "goodday")
+
+
+def test_the_key_is_the_service_account_field(tmp_path: Path) -> None:
+    """The file is the form's: the key alone at the top level is refused."""
+    env = environment(tmp_path)
+    (tmp_path / "secrets" / "bigquery_goodday.json").write_text(json.dumps(ACCOUNT))
+    with pytest.raises(
+        ValueError, match="bigquery_goodday.json must set service_account"
+    ):
         _ = settings_from_env(env, "goodday")
 
 

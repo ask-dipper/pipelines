@@ -232,7 +232,7 @@ def _approved_positions(
     if len(headers) > columns:
         raise ValueError("Google Sheets header exceeds grid width")
     positions: dict[int, tuple[str, str]] = {}
-    for header, name in spec.fields:
+    for header, name in spec.columns:
         if headers.count(header) != 1:
             raise ValueError(f"Google Sheets requires one approved header: {name}")
         positions[headers.index(header)] = (header, name)

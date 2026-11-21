@@ -1,1 +1,1 @@
-"""Google Sheets tab captures configured in ``google_sheets.json``."""
+"""Google Sheets tab captures of the tabs client.yaml lists."""

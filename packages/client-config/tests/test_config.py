@@ -13,6 +13,7 @@ from analytics_client_config import (
     Refresh,
     Schedule,
     Scheduled,
+    SheetTab,
     ShopifyCustomers,
     ShopifyOrders,
     SlackAlerts,
@@ -82,6 +83,12 @@ sources:
   impact_radius:
   google_sheets:
     schedule: {refresh: every_15_minutes}
+    sheets:
+      - table: products
+        spreadsheet_id: fixture-spreadsheet
+        sheet_id: 7
+        columns: {"SKU ": sku, Category: category}
+        text_columns: [sku]
   klaviyo:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
   meta_ads:
@@ -129,7 +136,18 @@ def test_full_file_parses_every_setting() -> None:
         "tiktok_ads",
     )
     assert config.enabled("bigquery.goodday")
-    assert config.sources.google_sheets == GoogleSheets(Refresh("every_15_minutes"))
+    assert config.sources.google_sheets == GoogleSheets(
+        (
+            SheetTab(
+                "products",
+                "fixture-spreadsheet",
+                7,
+                (("SKU ", "sku"), ("Category", "category")),
+                frozenset({"sku"}),
+            ),
+        ),
+        Refresh("every_15_minutes"),
+    )
     assert config.sources.bigquery == {
         "goodday": BigQueryConnection(
             project="vendor-project",
@@ -193,8 +211,13 @@ def test_source_without_schedule_registers_none() -> None:
     assert config.sources.google_ads == Scheduled(None)
     config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
     assert config.sources.ga4 == Ga4(date(2024, 1, 1), None)
-    config = parse(MINIMAL + "sources:\n  google_sheets:\n")
-    assert config.sources.google_sheets == GoogleSheets(None)
+    sheets = (
+        "    sheets: [{table: t, spreadsheet_id: s, sheet_id: 0, columns: {A: a}}]\n"
+    )
+    config = parse(MINIMAL + "sources:\n  google_sheets:\n" + sheets)
+    assert config.sources.google_sheets == GoogleSheets(
+        (SheetTab("t", "s", 0, (("A", "a"),)),), None
+    )
 
 
 @pytest.mark.parametrize(
@@ -417,3 +440,10 @@ def test_cli_reports_success_and_errors(
     assert main(["check", str(bad)]) == 1
     assert "colour is not a setting" in capsys.readouterr().err
     assert main([]) == 2
+
+
+def test_sheet_tabs_load_into_different_tables() -> None:
+    tab = "{table: t, spreadsheet_id: s, sheet_id: 0, columns: {A: a}}"
+    body = f"sources:\n  google_sheets:\n    sheets: [{tab}, {tab}]\n"
+    with pytest.raises(ConfigError, match="different table for each tab"):
+        _ = parse(MINIMAL + body)

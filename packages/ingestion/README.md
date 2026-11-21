@@ -1957,7 +1957,7 @@ source's name. It names everything the connection owns:
 
 | Item | Value |
 | --- | --- |
-| Settings file | `bigquery_<name>.json`: the read-only service-account key, exactly as Google issues it. No generic Google credential is used. |
+| Settings file | `bigquery_<name>.json`: `{"service_account": <the read-only service-account key, exactly as Google issues it>}`, which a person can enter in Dipper's form. No generic Google credential is used. |
 | Raw schema | `raw_<name>`; each table loads under its source name |
 | Local raw file | `<state root>/<name>/local/<name>.duckdb`, which local dbt attaches ([ADR 0029](../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
 | Dagster | asset `raw/bigquery/<name>`, job `bigquery_<name>_load`, schedule `bigquery_<name>_refresh_schedule` |
@@ -2075,23 +2075,23 @@ adds `google_sheets_capture_refresh_schedule`, stopped at first, at any
 [cadence](#schedules-and-lanes) from `every_5_minutes`. Every scheduled run
 appends another observation of each tab.
 
-`google_sheets.json` holds a service-account credential, used only with the
-`spreadsheets.readonly` scope, and the tabs to capture:
+`client.yaml` lists the tabs to capture under `sources.google_sheets.sheets`:
 
-```json
-{
-  "service_account": {"type": "service_account", "...": "..."},
-  "sheets": [
-    {
-      "table": "product_catalog",
-      "spreadsheet_id": "<spreadsheet ID from the sheet URL>",
-      "sheet_id": 0,
-      "columns": {"SKU": "sku", "Product Name": "product_name"},
-      "text_columns": ["sku"]
-    }
-  ]
-}
+```yaml
+sources:
+  google_sheets:
+    schedule: {refresh: hourly}
+    sheets:
+      - table: product_catalog
+        spreadsheet_id: <spreadsheet ID from the sheet URL>
+        sheet_id: 0
+        columns: {SKU: sku, Product Name: product_name}
+        text_columns: [sku]
 ```
+
+`google_sheets.json` holds only `service_account`, the credential used with
+the `spreadsheets.readonly` scope. A person can enter it in Dipper's form
+([ADR 0047](../../docs/adrs/0047-describe-each-settings-file-a-person-fills-in.md)).
 
 - `table` names the raw tables, `<table>_rows` and `<table>_captures`.
 - `sheet_id` is the tab's numeric ID (the `gid` in its URL), so renaming the
