@@ -58,3 +58,9 @@ LANES: Mapping[str, Lane] = {
     # A refresh rereads yesterday and today, a page or two of sales a day.
     "shopify_costs": "hourly",
 }
+
+
+def allowed(source: str) -> tuple[Cadence, ...]:
+    """The cadences a client may name for ``source``, fastest first: its
+    lane's fastest cadence and every slower one."""
+    return CADENCES[CADENCES.index(FASTEST[LANES[source]]) :]

@@ -104,7 +104,7 @@ services:
     build:
       <<: *python-build
       args: {PROJECT_DIR: packages/ingestion}
-    command: ["dagster", "api", "grpc", "-h", "0.0.0.0", "-p", "4000", "-m", "analytics_ingestion.definitions"]
+    command: ["dagster", "code-server", "start", "-h", "0.0.0.0", "-p", "4000", "-m", "analytics_ingestion.definitions"]
     environment:
       <<: *python-environment
       DAGSTER_CURRENT_IMAGE: ${INGESTION_IMAGE:-analytics-ingestion:local}
@@ -133,7 +133,7 @@ services:
       args: {TOOLKIT_VERSION: local}
       additional_contexts:
         "analytics-transformations:local": "service:transformations-toolkit"
-    command: ["dagster", "api", "grpc", "-h", "0.0.0.0", "-p", "4000", "-m", "analytics_transformations.definitions"]
+    command: ["dagster", "code-server", "start", "-h", "0.0.0.0", "-p", "4000", "-m", "analytics_transformations.definitions"]
     environment:
       <<: *python-environment
       DAGSTER_CURRENT_IMAGE: ${TRANSFORMATIONS_IMAGE:-analytics-client-transformations:local}

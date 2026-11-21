@@ -110,6 +110,8 @@ sources:
 alerts:
   slack:
     dagster_url: https://dagster.example.com
+dbt:
+  build_after_loads: true
 ```
 
 - **Sources.** A source registers its assets, jobs and schedules only when
@@ -127,6 +129,10 @@ alerts:
   ID and the first line of the error, and links `<dagster_url>/runs/<run ID>`
   when `dagster_url` is set. A post that fails or gets a non-2xx response fails
   the sensor tick, so Dagster shows it.
+- **dbt builds.** `dbt.build_after_loads: true` starts the transformations
+  code location's `dbt_build_after_loads` sensor, which builds the client's
+  dbt project once loads have changed raw data. See
+  [building after loads](../transformations/README.md#building-after-loads).
 
 `dg check defs` and `tests/test_definitions.py` load `tests/client.yaml`,
 which lists the sources whose definitions load without credential files.
@@ -180,6 +186,14 @@ times.
 The minute of every schedule is a stable offset derived from the schedule's
 name, so schedules at one cadence do not all start together. Dagster shows
 each schedule's cron expression.
+
+The schedule whose cadence `client.yaml` sets carries two tags, so a tool such
+as Dipper can change the cadence without knowing the sources
+([ADR 0046](../../docs/adrs/0046-tag-the-schedules-client-yaml-times.md)):
+`analytics/cadence-setting` names the setting, such as
+`sources.shopify_orders.schedule.refresh`, and `analytics/cadences` lists the
+cadences its lane allows, fastest first, separated by spaces. Nightly and
+reconciliation schedules carry neither.
 
 Ingestion still reads these environment values and mounted files, because they
 differ by environment or hold secrets:

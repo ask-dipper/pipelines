@@ -168,6 +168,14 @@ package checks. Pushes to `main` and manual runs still run every check through
 volumes. `.github/workflows/secret-scan.yml` runs separately on a
 GitHub-hosted runner.
 
+`.github/workflows/automerge.yml` squash-merges a pull request labelled
+`automerge` once `check` has passed on a head that contains `main`. When a
+labelled pull request is behind, it merges `main` into the branch, one pull
+request at a time, and starts `check.yml` as a manual run, which runs every
+check. A manual run of `check.yml` starts `automerge.yml` once `check` passes,
+because a check automerge started does not wake it when it ends. Drafts and
+unlabelled pull requests are left alone.
+
 Running the same checks locally is optional, for faster feedback while
 iterating. For package changes, start with
 `./scripts/platform ci check --base origin/main`, which runs the checks the
@@ -301,6 +309,7 @@ dbt's target follows from `ANALYTICS_ENVIRONMENT` and the `client.yaml`
 | `DOCS_PASSWORD_HASH` | With `docs` | `docs` | Base64 bcrypt hash of the docs password; see [below](#dbt-documentation-site) |
 | `SOURCE_SETTINGS_HOST_DIR` | To load sources; always on `development` | `ingestion` (local, development) | Host folder of source settings files, one per system; see [live local loads](#live-local-loads-adr-0029) |
 | `SLACK_WEBHOOK_HOST_PATH` | With `alerts.slack` | `ingestion` (local, development) | Host file holding one Slack incoming-webhook URL |
+| `CLIENT_REPO_HOST_DIR`, `CLIENT_REPO_DBT_FOLDER` | No | `transformations` (local, development) | The client's git repository, and its dbt project's folder in it (default `dbt`); see [the client repository](#the-client-repository-for-dbt-runs) |
 | `DUCKLAKE_CATALOG_PASSWORD_HOST_PATH` | DuckLake on `development` | `postgres`, `ingestion`, `transformations` | Host file holding the DuckLake catalog role's password, one line |
 | `DAGSTER_PORT`, `DOCS_PORT` | No | Local and development targets | Host ports (defaults 3000 and 8080) |
 
@@ -314,7 +323,7 @@ service's environment and mounts ([one configuration path](#one-configuration-pa
 | `permissions` | None | Every named volume, to give UID 10001 ownership once |
 | `postgres` | `POSTGRES_PASSWORD` from `DAGSTER_POSTGRES_PASSWORD` | `postgres` volume. DuckLake adds the catalog password file and `ducklake-catalog.sql` |
 | `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local and development add the settings folder at `/run/secrets/sources` and the webhook file at `/run/secrets/slack_webhook`. DuckLake adds the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
-| `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only. DuckLake adds the same lake settings and mounts as `ingestion` |
+| `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT`; local and development add `ANALYTICS_CLIENT_REPO` and `ANALYTICS_CLIENT_DBT_FOLDER` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only. Local and development add the client repository at `/opt/client/repo`, read-only. DuckLake adds the same lake settings and mounts as `ingestion` |
 | `webserver`, `daemon` | The shared Dagster values, and `ANALYTICS_NETWORK` | Docker socket; `artifacts` volume |
 | `docs` | `DOCS_SITE_ADDRESS`, `DOCS_PASSWORD_HASH` | `Caddyfile`; `docs` volume, read-only; `docs-state` volume |
 
@@ -489,6 +498,19 @@ as `raw_shopify_orders`, so staging views resolve. Raw files
 hold private customer data. Keep them in the volume, and remove them when you
 no longer need them: `./scripts/platform local down --volumes` deletes every
 local volume, including these files and Dagster's run history.
+
+## The client repository for dbt runs
+
+By default a dbt job reads the client's dbt project that the client's
+transformations image holds, so a change reaches Dagster only with a new image.
+Set `CLIENT_REPO_HOST_DIR` to the client's git repository on the host, and
+`CLIENT_REPO_DBT_FOLDER` to its dbt project's folder when that is not `dbt`.
+The transformations service and its runs then mount the repository read-only
+at `/opt/client/repo`, and each `dbt_build` reads the project from the commit
+`HEAD` names when the run starts. Uncommitted changes are never read
+([transformations guide](../../packages/transformations/README.md#where-a-run-reads-the-project)).
+The repository must be readable by the run containers' user (UID 10001).
+Unset, the folder `no-client-repo` is mounted and nothing changes.
 
 ## dbt documentation site
 

@@ -6,6 +6,9 @@ version: 1
 client: sample-client
 reporting_time_zone: America/New_York
 warehouse: ducklake
+# Build the dbt project in dbt/ after loads change raw data.
+dbt:
+  build_after_loads: true
 sources:
   shopify_orders:
     history_start: "2026-01-01T00:00:00-05:00"

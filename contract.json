@@ -4594,6 +4594,30 @@
       }
     }
   },
+  "schedule_tags": {
+    "setting": "analytics/cadence-setting",
+    "cadences": "analytics/cadences"
+  },
+  "dbt_jobs": {
+    "tag": {
+      "analytics/startable": "true"
+    },
+    "jobs": {
+      "dbt_build": {},
+      "dbt_check": {
+        "check_dbt_draft": {
+          "ref": {
+            "type": "String",
+            "required": true
+          },
+          "name": {
+            "type": "String",
+            "required": true
+          }
+        }
+      }
+    }
+  },
   "client_yaml": {
     "version": 1,
     "path": {
@@ -4636,13 +4660,17 @@
         "reporting_time_zone",
         "warehouse",
         "sources",
-        "alerts"
+        "alerts",
+        "dbt"
       ],
       "alerts": [
         "slack"
       ],
       "alerts.slack": [
         "dagster_url"
+      ],
+      "dbt": [
+        "build_after_loads"
       ],
       "sources": [
         "bigquery",

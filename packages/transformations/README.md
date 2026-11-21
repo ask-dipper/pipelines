@@ -466,6 +466,73 @@ distinguish a real null from `access_denied`, `unsupported`, `excluded` or
    customer models and checks exist.
 5. Start the refresh, sweep and reconciliation schedules in Dagster.
 
+## Building after loads
+
+The `dbt_build` job runs `dbt build` through `analytics-dbt` on the client's
+project at `DBT_PROJECT_DIR`. One run builds the toolkit staging models the
+client's sources enable, the client's own models, and every test, in the
+namespace `ANALYTICS_ENVIRONMENT` names, the one the docs site documents. A
+failing test stops the models downstream of it, which keep their previous
+version ([ADR 0037](../../docs/adrs/0037-build-marts-in-place-in-the-serving-warehouse.md)).
+The run fails when dbt does, so the Slack run failure alert, when on, reports
+it.
+
+The `dbt_build_after_loads` sensor starts that job when loads change raw data
+([ADR 0044](../../docs/adrs/0044-build-a-clients-dbt-project-after-its-loads.md)).
+Every minute it looks for runs that succeeded since its last look in the
+`ingestion` code location, the only one that writes raw data, leaving out its
+`scaffold_check`. If it finds any, it asks for one build, which waits in the
+run queue behind the loads. While a build it asked for is still waiting to
+start, newer loads ask for no other: that build reads them. On its first tick
+the sensor only notes the time, so loads from before it started ask for no
+build. Each build's `analytics/after-loads` tag names the jobs that led to it.
+
+`dbt.build_after_loads: true` in `client.yaml` starts the sensor running;
+without it the sensor ships stopped, and `dbt_build` runs only when started by
+hand or when the sensor is turned on in Dagster. A load that read nothing new
+still counts as a load, so a client with frequent loads builds as often as they
+succeed.
+
+### Where a run reads the project
+
+`dbt_build` reads the client's project from the image, at `DBT_PROJECT_DIR`,
+unless `ANALYTICS_CLIENT_REPO` names a git repository the container can read.
+Then it writes the project folder (`ANALYTICS_CLIENT_DBT_FOLDER`, default
+`dbt`) as of the commit `HEAD` names when the run starts to a scratch folder,
+runs `dbt deps` there, and builds that. Uncommitted changes are never read, a
+symbolic link or submodule in the folder is refused, and the run's log names
+the commit it built. The commit is read with Dulwich, so the image needs no git
+program ([ADR 0045](../../docs/adrs/0045-let-dbt-jobs-read-the-client-project-from-its-repository.md)). See [the client repository](../../deploy/compose/README.md#the-client-repository-for-dbt-runs)
+for the local mount.
+
+`dbt_build` carries the `analytics/startable` tag, so a person or a tool such
+as Dipper may start it through Dagster's API. It takes no run settings.
+`contract.json` lists it under `dbt_jobs`.
+
+## Checking a draft
+
+`dbt_check` checks a draft of the client's dbt project before it is published,
+for a tool that writes the client's models for a person, such as Dipper. It
+needs the client repository mounted ([where a run reads the
+project](#where-a-run-reads-the-project)). It takes two run settings: `ref`,
+the branch, tag or commit ID that holds the draft, and `name`, lowercase letters,
+digits and underscores that name the scratch build.
+
+The run reads the project from that commit, runs `dbt parse` and the
+[model checks](#model-checks), then `dbt build` with every test into the
+namespace `<environment>_check_<name>`, so its schemas, such as
+`development_check_orders_marts`, sit apart from the ones people read. The
+step's output metadata, which Dagster's API returns, names the commit, the
+namespace, how many nodes failed, and each model's and test's outcome: its
+status, the rows the warehouse says it wrote where the warehouse says, and how
+many rows broke a failed test. It holds no row of data. A failed check fails
+the run with the same metadata, as far as dbt got. The job never retries and
+carries the startable tag, and `contract.json` lists it with its settings.
+
+A later check with the same name replaces that build. Nothing removes a
+scratch namespace, which holds a copy of the client's models, so its schemas
+need the same access care as the real ones.
+
 ## dbt documentation site
 
 The `dbt_docs` job runs `dbt docs generate --static` and writes the single

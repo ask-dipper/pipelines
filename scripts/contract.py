@@ -6,10 +6,12 @@ keeps the record equal to the code:
 * ``packages/transformations/tests/fixtures/contract/staging.json``: every
   staging model with its columns and types.
 * ``packages/ingestion/tests/fixtures/contract.json``: the coverage relation,
-  the jobs that are safe to start by hand, and the settings file of each
-  source.
+  the jobs that are safe to start by hand, the tags on schedules whose
+  cadence client.yaml sets, and the settings file of each source.
 * ``packages/client-config/tests/fixtures/contract.json``: every setting
   ``client.yaml`` accepts.
+* ``packages/transformations/tests/fixtures/contract/jobs.json``: the dbt jobs
+  that are safe to start by hand, with their run settings.
 
 ``contract.json`` at the repository root joins them, so a release ships one
 file. Raw tables are not in it: staging is what users read. Joining committed
@@ -31,6 +33,7 @@ RECORDS = {
     "client_config": Path("packages/client-config/tests/fixtures/contract.json"),
     "ingestion": Path("packages/ingestion/tests/fixtures/contract.json"),
     "staging": Path("packages/transformations/tests/fixtures/contract/staging.json"),
+    "dbt_jobs": Path("packages/transformations/tests/fixtures/contract/jobs.json"),
 }
 # Bump when the layout of contract.json itself changes.
 FORMAT = 1
@@ -54,6 +57,8 @@ def build(root: Path) -> str:
         "staging": _read(root / RECORDS["staging"]),
         "coverage": ingestion["coverage"],
         "startable_jobs": ingestion["startable_jobs"],
+        "schedule_tags": ingestion["schedule_tags"],
+        "dbt_jobs": _read(root / RECORDS["dbt_jobs"]),
         "client_yaml": _read(root / RECORDS["client_config"]),
         "secrets_folder": ingestion["secrets_folder"],
     }
