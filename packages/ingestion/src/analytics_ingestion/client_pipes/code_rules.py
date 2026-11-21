@@ -193,7 +193,7 @@ def _imports(node: ast.AST) -> Sequence[str]:
     return []
 
 
-def _problem(node: ast.AST) -> str | None:
+def _import_problem(node: ast.AST) -> str | None:
     for module in _imports(node):
         if module not in ALLOWED_IMPORTS:
             return f"may not import {module or 'a relative module'}"
@@ -201,17 +201,26 @@ def _problem(node: ast.AST) -> str | None:
         for alias in node.names:
             if alias.name == "*" or alias.name.startswith("_"):
                 return f"may not import {alias.name}"
-    if isinstance(node, ast.MatchClass):
-        for name in node.kwd_attrs:
-            if INTERNAL_ATTRIBUTE.match(name):
-                return f"may not read .{name}"
+    return None
+
+
+def _reach_problem(node: ast.AST) -> str | None:
+    """Where the code names or reads something of the interpreter's own."""
     if isinstance(node, ast.Name) and (
         node.id in FORBIDDEN_NAMES or node.id.startswith("__")
     ):
         return f"may not use {node.id}"
-    if isinstance(node, ast.Attribute) and INTERNAL_ATTRIBUTE.match(node.attr):
-        return f"may not read .{node.attr}"
+    read = [node.attr] if isinstance(node, ast.Attribute) else []
+    if isinstance(node, ast.MatchClass):
+        read = node.kwd_attrs
+    for name in read:
+        if INTERNAL_ATTRIBUTE.match(name):
+            return f"may not read .{name}"
     return None
+
+
+def _problem(node: ast.AST) -> str | None:
+    return _import_problem(node) or _reach_problem(node)
 
 
 def check_code(file: str, text: str, functions: Sequence[str]) -> None:
