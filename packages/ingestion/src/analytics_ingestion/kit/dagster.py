@@ -42,7 +42,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 import dagster as dg
-from analytics_client_config import Cadence, Refresh, Schedule, allowed
+from analytics_client_config import Cadence, Refresh, Schedule
+from analytics_client_config.lanes import allowed
 from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig
@@ -244,11 +245,7 @@ def manual_capture(
     if schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[capture])
     timer = refresh_schedule(
-        job,
-        listing=listing,
-        cadence=schedule.refresh,
-        time_zone=config.reporting_time_zone,
-        start=schedule.start if isinstance(schedule, Schedule) else None,
+        job, listing=listing, schedule=schedule, time_zone=config.reporting_time_zone
     )
     return dg.Definitions(assets=[materialize], jobs=[capture], schedules=[timer])
 
@@ -257,14 +254,15 @@ def refresh_schedule(
     job: str,
     *,
     listing: str,
-    cadence: Cadence,
+    schedule: Schedule | Refresh,
     time_zone: str,
-    start: datetime | None = None,
 ) -> dg.ScheduleDefinition:
-    """``<job without _load>_refresh_schedule`` at ``cadence``, stopped at
-    first and tagged with the client.yaml setting for ``listing``. A tick
-    skips before ``start`` and while a run of ``job`` is queued, running or
-    canceling; the next run resumes from saved progress anyway."""
+    """``<job without _load>_refresh_schedule`` at ``schedule.refresh``,
+    stopped at first and tagged with the client.yaml setting for ``listing``.
+    A tick skips before a ``Schedule``'s start and while a run of ``job`` is
+    queued, running or canceling; the next run resumes from saved progress
+    anyway."""
+    start = schedule.start if isinstance(schedule, Schedule) else None
 
     def evaluate(
         context: dg.ScheduleEvaluationContext,
@@ -284,7 +282,7 @@ def refresh_schedule(
     return dg.ScheduleDefinition(
         name=name,
         job_name=job,
-        cron_schedule=cron(cadence, name),
+        cron_schedule=cron(schedule.refresh, name),
         execution_timezone=time_zone,
         execution_fn=evaluate,
         tags=cadence_tags(listing),

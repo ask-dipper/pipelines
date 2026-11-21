@@ -20,14 +20,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
-from analytics_client_config.lanes import (
-    CADENCES,
-    FASTEST,
-    LANES,
-    Cadence,
-    Lane,
-    allowed,
-)
+from analytics_client_config.lanes import CADENCES, FASTEST, LANES, Cadence, Lane
 from analytics_client_config.reader import ConfigError, Reader
 
 CONFIG_VARIABLE = "ANALYTICS_CLIENT_CONFIG"
@@ -570,5 +563,4 @@ __all__ = [
     "config_path",
     "load",
     "parse",
-    "allowed",
 ]

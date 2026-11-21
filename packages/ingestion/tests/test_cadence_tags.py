@@ -6,7 +6,8 @@ from pathlib import Path
 
 import dagster as dg
 import pytest
-from analytics_client_config import LANES, allowed
+from analytics_client_config import LANES
+from analytics_client_config.lanes import allowed
 
 from analytics_ingestion.kit.dagster import CADENCE_SETTING, CADENCES_ALLOWED
 from tests.test_contract import CONNECTION

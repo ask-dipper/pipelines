@@ -427,9 +427,7 @@ def test_a_windowed_job_passes_the_days_asked_for(
     with dg.instance_for_test() as instance:
         assert job.execute_in_process(
             instance=instance,
-            run_config={
-                "ops": {"raw__klaviyo__fixture_raw": {"config": settings}}
-            },
+            run_config={"ops": {"raw__klaviyo__fixture_raw": {"config": settings}}},
         ).success
 
     assert seen == [DayRequest(date(2026, 9, 1), date(2026, 9, 30))]
@@ -445,9 +443,7 @@ def test_a_windowed_job_loads_a_long_stretch_piece_by_piece(
     with dg.instance_for_test() as instance:
         result = job.execute_in_process(
             instance=instance,
-            run_config={
-                "ops": {"raw__klaviyo__fixture_raw": {"config": settings}}
-            },
+            run_config={"ops": {"raw__klaviyo__fixture_raw": {"config": settings}}},
         )
 
     assert seen == [
