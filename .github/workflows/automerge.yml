@@ -13,8 +13,10 @@
 #
 # A push or merge made with the workflow's token starts no `pull_request` or
 # `push` run, so this workflow starts `check` itself on a branch it updates.
-# That run is a manual one, so it runs every check. A merge it makes starts no
-# `check` on main: the same files already passed on the pull request.
+# That run is a manual one, so it runs every check. It sets off no
+# `workflow_run` run here when it ends, so `check.yml` starts this workflow
+# again once it passes. A merge this workflow makes starts no `check` on main:
+# the same files already passed on the pull request.
 name: automerge
 
 on:
@@ -25,11 +27,6 @@ on:
     types: [completed]
   push:
     branches: [main]
-  # A `check` this workflow started ends without a `workflow_run` run here, as
-  # nothing the workflow's token starts sets off another workflow. This picks
-  # up the pull request it was for.
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 # One run at a time, so two runs never merge or update the same pull request.
@@ -56,7 +53,8 @@ jobs:
             const LABEL = "automerge";
             const CHECK = "check";
             const CHECK_WORKFLOW = "check.yml";
-            const OWN_JOB = "automerge";
+            // This workflow's job, and the job in check.yml that starts it.
+            const OWN_JOBS = new Set(["automerge", "start-automerge"]);
             const HARMLESS = new Set(["success", "skipped", "neutral"]);
             const { owner, repo } = context.repo;
             const base = context.payload.repository.default_branch;
@@ -76,7 +74,7 @@ jobs:
             // How the checks on a head stand: `check` must have passed, and no
             // other check may be failing or still running.
             function checkState(runs) {
-              const others = runs.filter((run) => run.name !== OWN_JOB);
+              const others = runs.filter((run) => !OWN_JOBS.has(run.name));
               const done = others.filter((run) => run.status === "completed");
               if (done.some((run) => !HARMLESS.has(run.conclusion))) return "failed";
               const required = others.find((run) => run.name === CHECK);

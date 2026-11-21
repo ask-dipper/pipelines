@@ -172,8 +172,9 @@ GitHub-hosted runner.
 `automerge` once `check` has passed on a head that contains `main`. When a
 labelled pull request is behind, it merges `main` into the branch, one pull
 request at a time, and starts `check.yml` as a manual run, which runs every
-check. It also runs every five minutes, because a check it started does not
-wake it when it ends. Drafts and unlabelled pull requests are left alone.
+check. A manual run of `check.yml` starts `automerge.yml` once `check` passes,
+because a check automerge started does not wake it when it ends. Drafts and
+unlabelled pull requests are left alone.
 
 Running the same checks locally is optional, for faster feedback while
 iterating. For package changes, start with
