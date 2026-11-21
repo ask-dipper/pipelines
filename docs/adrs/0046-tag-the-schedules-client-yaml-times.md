@@ -41,6 +41,8 @@ The schedule whose cadence `client.yaml` sets carries two schedule tags:
   a new source or lane reaches it with no change to the tool.
 - A cadence the tags allow still fails when `client.yaml` is parsed if the
   lanes changed in between; the toolkit's own check stays the authority.
-- Dagster reloads a code location's definitions on request, so a committed
-  `client.yaml` takes effect without restarting the container, as long as the
-  file the container mounts is the one the commit changed.
+- Code locations run `dagster code-server start`, not `dagster api grpc`. Only
+  a code server loads its definitions again when asked to reload, so a
+  committed `client.yaml` takes effect without restarting the container, as
+  long as the file the container mounts is the one the commit changed. A
+  reload keeps each schedule switched on or off as it was.
