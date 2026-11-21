@@ -47,7 +47,8 @@ from dlt.sources.rest_api.typing import (
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import read_settings, target, text
+from analytics_ingestion.kit.runtime import read_settings, target
+from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.window import DayRequest
 from analytics_ingestion.kit.writes import Writes, open_writes, row_counts
 from analytics_ingestion.roster.tables import (
@@ -59,6 +60,7 @@ from analytics_ingestion.roster.tables import (
     TABLES,
     Table,
 )
+from analytics_ingestion.settings_forms import ROSTER
 
 SOURCE = "roster"
 DATASET = "raw_roster"
@@ -95,7 +97,7 @@ def iso(value: datetime) -> str:
 
 
 def api_token(settings: Mapping[str, object]) -> str:
-    return text(settings, SOURCE, "api_token")
+    return text_value(ROSTER.parse(settings), "api_token")
 
 
 def session() -> requests.Session:

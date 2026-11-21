@@ -111,5 +111,10 @@ First toolkit version: the toolkit and its clients are separate.
   commit: the model checks, then a build with every test into a scratch
   namespace, `<environment>_check_<name>`. It reports each model's and test's
   outcome, never a row, and may be started by hand.
+- `contract.json` lists, under `secrets_folder.forms`, each settings file a
+  person may fill in from a form: its fields, which are secret, how each must
+  look and the hosts the loader sends them to
+  ([ADR 0047](docs/adrs/0047-describe-each-settings-file-a-person-fills-in.md)).
+  Loaders read their files through the same declarations.
 
 **Upgrade steps:** none. This is the first version.

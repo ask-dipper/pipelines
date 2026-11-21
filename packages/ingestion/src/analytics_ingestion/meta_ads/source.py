@@ -22,7 +22,6 @@ fails with Meta's message, and the next run resumes from the last loaded day.
 """
 
 import json
-import re
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import cast
@@ -41,8 +40,9 @@ from analytics_ingestion.client import not_listed
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import read_settings, target, text
+from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import columns, with_table
+from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.window import (
     DayRequest,
     Days,
@@ -67,6 +67,7 @@ from analytics_ingestion.meta_ads.fields import (
     OBJECTS,
     Fields,
 )
+from analytics_ingestion.settings_forms import META_ADS
 
 SOURCE = "meta_ads"
 DATASET = "raw_meta_ads"
@@ -302,11 +303,9 @@ def load_meta_ads(
         raise ValueError(not_listed(SOURCE, env))
     schedule = options.schedule
     destination = target(env, SOURCE)
-    settings = read_settings(env, SOURCE)
-    token = text(settings, SOURCE, "access_token")
-    account_id = text(settings, SOURCE, "ad_account_id")
-    if not re.fullmatch(r"act_\d+", account_id):
-        raise ValueError(f"{SOURCE}.json ad_account_id must look like act_1234")
+    settings = META_ADS.read(env)
+    token = text_value(settings, "access_token")
+    account_id = text_value(settings, "ad_account_id")
     pipeline = destination.source_pipeline(DATASET, scope=account_id)
     writes = open_writes(pipeline)
     # The window reads saved progress before dlt's run would restore it, so a
