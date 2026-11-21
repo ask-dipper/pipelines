@@ -466,6 +466,33 @@ distinguish a real null from `access_denied`, `unsupported`, `excluded` or
    customer models and checks exist.
 5. Start the refresh, sweep and reconciliation schedules in Dagster.
 
+## Building after loads
+
+The `dbt_build` job runs `dbt build` through `analytics-dbt` on the client's
+project at `DBT_PROJECT_DIR`. One run builds the toolkit staging models the
+client's sources enable, the client's own models, and every test, in the
+namespace `ANALYTICS_ENVIRONMENT` names, the one the docs site documents. A
+failing test stops the models downstream of it, which keep their previous
+version ([ADR 0037](../../docs/adrs/0037-build-marts-in-place-in-the-serving-warehouse.md)).
+The run fails when dbt does, so the Slack run failure alert, when on, reports
+it.
+
+The `dbt_build_after_loads` sensor starts that job when loads change raw data
+([ADR 0044](../../docs/adrs/0044-build-a-clients-dbt-project-after-its-loads.md)).
+Every minute it looks for runs that succeeded since its last look in the
+`ingestion` code location, the only one that writes raw data, leaving out its
+`scaffold_check`. If it finds any, it asks for one build, which waits in the
+run queue behind the loads. While a build it asked for is still waiting to
+start, newer loads ask for no other: that build reads them. On its first tick
+the sensor only notes the time, so loads from before it started ask for no
+build. Each build's `analytics/after-loads` tag names the jobs that led to it.
+
+`dbt.build_after_loads: true` in `client.yaml` starts the sensor running;
+without it the sensor ships stopped, and `dbt_build` runs only when started by
+hand or when the sensor is turned on in Dagster. A load that read nothing new
+still counts as a load, so a client with frequent loads builds as often as they
+succeed.
+
 ## dbt documentation site
 
 The `dbt_docs` job runs `dbt docs generate --static` and writes the single
