@@ -7,7 +7,8 @@ keeps the record equal to the code:
   staging model with its columns and types.
 * ``packages/ingestion/tests/fixtures/contract.json``: the coverage relation,
   the jobs that are safe to start by hand, the tags on schedules whose
-  cadence client.yaml sets, and the settings file of each source.
+  cadence client.yaml sets, the settings file of each source, and where a
+  client's own pipes live with the job that checks a draft.
 * ``packages/client-config/tests/fixtures/contract.json``: every setting
   ``client.yaml`` accepts.
 * ``packages/transformations/tests/fixtures/contract/jobs.json``: the dbt jobs
@@ -61,6 +62,7 @@ def build(root: Path) -> str:
         "dbt_jobs": _read(root / RECORDS["dbt_jobs"]),
         "client_yaml": _read(root / RECORDS["client_config"]),
         "secrets_folder": ingestion["secrets_folder"],
+        "client_pipes": ingestion["client_pipes"],
     }
     return json.dumps(contract, indent=2) + "\n"
 

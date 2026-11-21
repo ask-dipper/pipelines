@@ -217,6 +217,41 @@ unreadable or empty file, or one without an `https://hooks.slack.com/` URL,
 stops the code location from loading. Errors name `SLACK_WEBHOOK_PATH` and
 the file, never the URL.
 
+## A client's own pipes
+
+A client may keep pipes of its own for tools the toolkit doesn't cover
+([ADR 0048](../../docs/adrs/0048-run-a-clients-own-pipes-from-its-repository.md)).
+Each is dlt's REST API settings in `pipes/<name>.yaml` in the client
+repository, with the hosts it may reach; its key is in `<name>.json` in the
+settings folder. The client owns the pipe: this repository never holds it.
+
+```yaml
+hosts: [api.example.com]
+client:
+  base_url: https://api.example.com/v1/
+  auth: {type: bearer, token: {setting: api_token}}
+  paginator: {type: json_link, next_url_path: next}
+resource_defaults: {primary_key: id}
+resources:
+  - name: tickets
+    endpoint: {path: tickets, data_selector: data}
+```
+
+- **Secrets by name only.** The sign-in (`bearer`, `api_key` or `http_basic`)
+  names each secret as `{setting: <name>}` from the settings file; a written
+  secret, a sign-in header, or a setting anywhere else is refused.
+- **Hosts.** `base_url` uses HTTPS and one of `hosts`, no other value may hold
+  an address, and every request, redirect or next page to another host or
+  over plain HTTP is refused before it is sent.
+- **Checking a draft.** With `ANALYTICS_CLIENT_REPO` set, the startable job
+  `source_check` takes a commit or branch (`ref`) and the pipe's `name`, and
+  loads at most 1,000 rows per resource within 10 minutes into
+  `check_<name>`, replacing an earlier check. Its run metadata holds the
+  commit, hosts and each table's rows, columns and types and up to 5 sample
+  rows; errors never quote a secret. Sample rows are raw and may hold personal
+  data.
+- Not yet: Python resources, and scheduled loads of a published pipe.
+
 ## Shopify orders
 
 `analytics_ingestion.shopify` loads raw Shopify orders, lines, refunds, payment
