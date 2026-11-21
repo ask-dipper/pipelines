@@ -2,7 +2,8 @@
 
 ``ANALYTICS_CLIENT_REPO`` names the repository, as for dbt jobs (ADR 0045), and
 ``ANALYTICS_CLIENT_PIPES_FOLDER`` the folder that holds its pipes, ``pipes``
-by default. A pipe named ``gorgias`` is the file ``pipes/gorgias.yaml``. The
+by default. A pipe named ``gorgias`` is the file ``pipes/gorgias.yaml``, with
+``pipes/gorgias.py`` beside it where a resource names a Python function. The
 commit is read with Dulwich, so the image needs no git program; nothing
 uncommitted is read, and links and submodules are refused.
 """
@@ -33,10 +34,12 @@ class PipeFileError(Exception):
 
 @dataclass(frozen=True)
 class PipeFile:
-    """A pipe file's text and the commit it came from."""
+    """A pipe file's text, its Python file's where the commit has one, and
+    the commit they came from."""
 
     text: str
     commit: str
+    python: str | None = None
 
 
 def _folder(text: str) -> PurePosixPath:
@@ -47,20 +50,28 @@ def _folder(text: str) -> PurePosixPath:
 
 
 def _entry(repo: Repo, tree: Tree, path: PurePosixPath) -> Blob:
+    found = _find(repo, tree, path)
+    if found is None:
+        raise PipeFileError(f"The commit has no {path}")
+    return found
+
+
+def _find(repo: Repo, tree: Tree, path: PurePosixPath) -> Blob | None:
+    """The plain file at ``path``, or None where the commit has no such name."""
     current = tree
     for part in path.parent.parts:
         try:
             _, sha = current[part.encode()]
         except KeyError:
-            raise PipeFileError(f"The commit has no {path}") from None
+            return None
         item = repo[sha]
         if not isinstance(item, Tree):
-            raise PipeFileError(f"The commit has no {path}")
+            return None
         current = item
     try:
         mode, sha = current[path.name.encode()]
     except KeyError:
-        raise PipeFileError(f"The commit has no {path}") from None
+        return None
     item = repo[sha]
     if not (isinstance(item, Blob) and stat.S_ISREG(mode)):
         raise PipeFileError(f"{path} must be a plain file, not a link or folder")
@@ -88,12 +99,20 @@ def read_pipe_file(env: Mapping[str, str], ref: str, name: str) -> PipeFile:
             raise PipeFileError(
                 f"The client repository has no commit {ref!r}"
             ) from None
-        blob = _entry(repo, parse_tree(repo, commit.id), path)
-        raw = blob.as_raw_string()
-        if len(raw) > MAX_BYTES:
-            raise PipeFileError(f"{path} is larger than {MAX_BYTES} bytes")
-        try:
-            text = raw.decode()
-        except UnicodeDecodeError:
-            raise PipeFileError(f"{path} must be UTF-8 text") from None
-        return PipeFile(text, commit.id.decode())
+        tree = parse_tree(repo, commit.id)
+        code = _find(repo, tree, path.with_suffix(".py"))
+        return PipeFile(
+            _text(_entry(repo, tree, path), path),
+            commit.id.decode(),
+            None if code is None else _text(code, path.with_suffix(".py")),
+        )
+
+
+def _text(blob: Blob, path: PurePosixPath) -> str:
+    raw = blob.as_raw_string()
+    if len(raw) > MAX_BYTES:
+        raise PipeFileError(f"{path} is larger than {MAX_BYTES} bytes")
+    try:
+        return raw.decode()
+    except UnicodeDecodeError:
+        raise PipeFileError(f"{path} must be UTF-8 text") from None

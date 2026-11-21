@@ -123,6 +123,12 @@ First toolkit version: the toolkit and its clients are separate.
   sending requests only to the hosts the pipe lists, and reports each table's
   rows, columns and sample rows. `contract.json` lists it under
   `client_pipes`.
+- A client's pipe may name a Python function in `pipes/<name>.py` for a
+  resource dlt's REST API settings can't describe
+  ([ADR 0051](docs/adrs/0051-run-a-pipes-python-in-a-process-of-its-own.md)).
+  The function runs in a process of its own, holds no key, and reaches the
+  pipe's hosts only through the toolkit. `contract.json` lists its rules under
+  `client_pipes.python`.
 
 **Upgrade steps:** none. This is the first version.
 - `contract.json` publishes, under `client_yaml.blocks`, the JSON Schema of

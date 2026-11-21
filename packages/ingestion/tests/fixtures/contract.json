@@ -302,6 +302,35 @@
     "folder_default": "pipes",
     "file": "<folder>/<pipe>.yaml",
     "settings_file": "<pipe>.json",
+    "python": {
+      "file": "<folder>/<pipe>.py",
+      "resource": {
+        "python": "<function>"
+      },
+      "function": "def <function>(http, since=None)",
+      "settings": "python.settings",
+      "imports": [
+        "base64",
+        "collections",
+        "csv",
+        "datetime",
+        "decimal",
+        "gzip",
+        "hashlib",
+        "hmac",
+        "io",
+        "itertools",
+        "json",
+        "math",
+        "re",
+        "time",
+        "urllib.parse",
+        "uuid",
+        "zlib"
+      ],
+      "max_seconds": 600,
+      "max_requests": 5000
+    },
     "check_job": {
       "name": "source_check",
       "tag": {
