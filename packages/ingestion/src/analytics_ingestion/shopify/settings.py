@@ -10,18 +10,18 @@ same variables with the same defaults.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from analytics_ingestion.kit.runtime import IDENTIFIER, Target, settings_path, target
+from analytics_ingestion.kit.settings_file import text_value
+from analytics_ingestion.settings_forms import SHOPIFY
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.jsonvalue import load_object
 
 # The settings file's name; the file serves every Shopify source.
 SETTINGS_NAME = "shopify"
-_DOMAIN = re.compile(r"[a-z0-9][a-z0-9-]*\.myshopify\.com")
 
 
 @dataclass(frozen=True)
@@ -54,13 +54,13 @@ def read_credentials(path: Path) -> ShopifyCredentials:
     if not raw.strip():
         raise ConfigurationError(f"{path} is empty")
     data = load_object(raw, str(path))
-    domain = data.get("shop_domain")
-    token = data.get("access_token")
-    if not isinstance(domain, str) or not _DOMAIN.fullmatch(domain):
-        raise ConfigurationError("Credential shop_domain must be <shop>.myshopify.com")
-    if not isinstance(token, str) or len(token) < 20:
-        raise ConfigurationError("Credential access_token is missing")
-    return ShopifyCredentials(domain, token)
+    try:
+        values = SHOPIFY.parse(data)
+    except ValueError as error:
+        raise ConfigurationError(str(error)) from None
+    return ShopifyCredentials(
+        text_value(values, "shop_domain"), text_value(values, "access_token")
+    )
 
 
 def settings_from_env(env: Mapping[str, str], source: str) -> Settings:

@@ -1310,13 +1310,24 @@ does not list registers no job. `tests/test_contract.py` holds the list.
 
 `tests/fixtures/contract.json` is ingestion's part of the repository's
 `contract.json`: the coverage relation, the tagged jobs with their run
-settings, and each source's settings file. `tests/test_contract.py` keeps it
+settings, each source's settings file and, under `secrets_folder.forms`, the
+form for each file a person may fill in. `tests/test_contract.py` keeps it
 equal to the code. After a deliberate change, review the diff and regenerate:
 
 ```sh
 UPDATE_CONTRACT=1 uv run pytest tests/test_contract.py
 python3 ../../scripts/contract.py --write
 ```
+
+## Settings forms
+
+`analytics_ingestion.settings_forms` declares each settings file a person may
+fill in from a form, such as Dipper's key form
+([ADR 0047](../../docs/adrs/0047-describe-each-settings-file-a-person-fills-in.md)):
+its fields, which are secret, the pattern a value must match and the hosts
+the loader sends the values to. The loader reads its file through the
+declaration. BigQuery's and Google Sheets' files also list tables and tabs, so
+they have no form.
 
 ## Raw schema snapshots
 

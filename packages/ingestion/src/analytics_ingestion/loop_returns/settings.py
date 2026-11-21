@@ -16,11 +16,11 @@ from analytics_client_config import LoopReturns
 from analytics_ingestion.kit.runtime import (
     IDENTIFIER,
     Target,
-    read_settings,
     target,
-    text,
 )
+from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.loop_returns.errors import ConfigurationError
+from analytics_ingestion.settings_forms import LOOP_RETURNS
 
 SOURCE = "loop_returns"
 DEFAULT_DATASET = "LOOP_RETURN_HEADERS_RAW"
@@ -49,7 +49,7 @@ def settings_from_env(env: Mapping[str, str], source: LoopReturns) -> LoopSettin
     """
     try:
         selected = target(env, SOURCE)
-        api_key = text(read_settings(env, SOURCE), SOURCE, "api_key")
+        api_key = text_value(LOOP_RETURNS.read(env), "api_key")
     except ValueError as error:
         raise ConfigurationError(str(error)) from None
     dataset = env.get("LOOP_RETURNS_DATASET", DEFAULT_DATASET)

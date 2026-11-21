@@ -39,8 +39,10 @@ from dlt.sources.rest_api.typing import RESTAPIConfig
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import read_settings, target, text
+from analytics_ingestion.kit.runtime import read_settings, target
+from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.settings_forms import KLAVIYO
 
 SOURCE = "klaviyo"
 DATASET = "raw_klaviyo"
@@ -277,10 +279,7 @@ class KlaviyoRun:
 
 
 def api_key(settings: Mapping[str, object]) -> str:
-    key = text(settings, SOURCE, "api_key")
-    if not key.startswith("pk_"):
-        raise ValueError(f"{SOURCE}.json api_key must be a private API key (pk_...)")
-    return key
+    return text_value(KLAVIYO.parse(settings), "api_key")
 
 
 def _endpoints(key: str, run: KlaviyoRun) -> list[DltResource]:

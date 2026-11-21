@@ -22,9 +22,11 @@ from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import RESTAPIConfig
 
 from analytics_ingestion.kit.dagster import Metadata
-from analytics_ingestion.kit.runtime import read_settings, target, text
+from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns
+from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.writes import open_writes, row_counts
+from analytics_ingestion.settings_forms import IMPACT_RADIUS
 
 SOURCE = "impact_radius"
 DATASET = "raw_impact_radius"
@@ -76,12 +78,10 @@ def load_actions(
 ) -> Metadata:
     """Manual run over ``[now - WINDOW, now]``; tests supply ``session``."""
     destination = target(env, SOURCE, local_only=True)
-    settings = read_settings(env, SOURCE)
-    sid = text(settings, SOURCE, "account_sid")
-    token = text(settings, SOURCE, "auth_token")
-    campaign = text(settings, SOURCE, "campaign_id")
-    if not campaign.isdigit():
-        raise ValueError(f"{SOURCE}.json campaign_id must be a numeric string")
+    settings = IMPACT_RADIUS.read(env)
+    sid = text_value(settings, "account_sid")
+    token = text_value(settings, "auth_token")
+    campaign = text_value(settings, "campaign_id")
     # Impact rejects fractional seconds.
     end = (now or datetime.now(UTC)).astimezone(UTC).replace(microsecond=0)
     start = (end - WINDOW).isoformat()
