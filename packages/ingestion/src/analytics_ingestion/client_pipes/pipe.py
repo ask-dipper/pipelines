@@ -205,7 +205,7 @@ def parse_pipe(name: str, text: str) -> Pipe:
     if name in SOURCE_NAMES:
         raise PipeError(f"{name} is a toolkit source; name the pipe something else")
     try:
-        loaded: object = yaml.safe_load(text)  # pyright: ignore[reportAny]  # YAML is outside data; _mapping narrows it below.
+        loaded = cast(object, yaml.safe_load(text))
     except yaml.YAMLError:
         raise PipeError(f"{name}.yaml is not valid YAML") from None
     settings = _mapping(loaded, f"{name}.yaml")

@@ -1,5 +1,6 @@
 """A client repository holding pipe files, and an offline API for them."""
 
+import io
 import json
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -81,12 +82,15 @@ class FakeApi:
         response.request = request
         response.url = request.url or ""
         response.status_code = 200
-        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
-            {
-                "data": [
-                    {"id": i, "subject": f"Ticket {i}", "open": i % 2 == 0} for i in ids
-                ],
-                "next": following,
-            }
-        ).encode()
+        response.raw = io.BytesIO(
+            json.dumps(
+                {
+                    "data": [
+                        {"id": i, "subject": f"Ticket {i}", "open": i % 2 == 0}
+                        for i in ids
+                    ],
+                    "next": following,
+                }
+            ).encode()
+        )
         return response
