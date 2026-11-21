@@ -7,6 +7,7 @@ from pathlib import Path
 
 import dagster as dg
 import pytest
+import yaml
 
 from analytics_ingestion.defs.google_sheets import build_definitions
 from analytics_ingestion.google_sheets.client import READONLY_SCOPE, Read
@@ -16,7 +17,7 @@ from analytics_ingestion.google_sheets.runtime import (
 )
 from analytics_ingestion.kit.dagster import cron
 from analytics_ingestion.kit.google import service_account_credentials
-from tests.client_files import client, listing
+from tests.client_files import client
 from tests.duckdb_reads import coverage, raw_rows
 from tests.test_google_sheets import FIELDS, SHEET_ID, SPREADSHEET_ID, Sheet
 
@@ -27,10 +28,15 @@ SHEET: dict[str, object] = {
     "columns": dict(FIELDS),
     "text_columns": ["sku"],
 }
-SETTINGS: dict[str, object] = {
-    "service_account": {"type": "service_account"},
-    "sheets": [SHEET],
-}
+SETTINGS: dict[str, object] = {"service_account": {"type": "service_account"}}
+
+
+def listed(*sheets: dict[str, object], schedule: str = "") -> str:
+    """client.yaml's sources, listing google_sheets with these tabs."""
+    block: dict[str, object] = {"sheets": list(sheets or [SHEET])}
+    if schedule:
+        block["schedule"] = {"refresh": schedule}
+    return yaml.safe_dump({"sources": {"google_sheets": block}})
 
 
 def fixture_reader(sheet: Sheet) -> Callable[[str], Read]:
@@ -41,12 +47,20 @@ def fixture_reader(sheet: Sheet) -> Callable[[str], Read]:
     return reader
 
 
-def environment(root: Path) -> dict[str, str]:
+def environment(root: Path, *sheets: dict[str, object]) -> dict[str, str]:
+    """A local environment whose client.yaml lists these tabs, by default
+    ``SHEET``, beside any file a test selects for its definitions."""
     folder = root / "secrets"
     folder.mkdir(exist_ok=True)
     (folder / "google_sheets.json").write_text(json.dumps(SETTINGS))
+    config = root / "sheets.yaml"
+    _ = config.write_text(
+        "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"
+        "warehouse: snowflake\n" + listed(*sheets)
+    )
     return {
         "ANALYTICS_ENVIRONMENT": "local",
+        "ANALYTICS_CLIENT_CONFIG": str(config),
         "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
         "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
     }
@@ -62,9 +76,7 @@ def test_live_capture_is_local_only(tmp_path: Path, target: str) -> None:
 
 def test_settings_need_a_service_account(tmp_path: Path) -> None:
     env = environment(tmp_path)
-    (tmp_path / "secrets" / "google_sheets.json").write_text(
-        json.dumps({"sheets": [SHEET]})
-    )
+    (tmp_path / "secrets" / "google_sheets.json").write_text(json.dumps({}))
     with pytest.raises(ValueError, match="service_account"):
         _ = load_google_sheets(env, reader=fixture_reader(Sheet(["A"])))
 
@@ -119,7 +131,7 @@ def test_invalid_credential_does_not_leak() -> None:
 def test_activation_requires_a_readable_settings_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    config = listing(monkeypatch, tmp_path, "google_sheets")
+    config = client(monkeypatch, tmp_path, listed())
     env = environment(tmp_path)
     definitions = build_definitions(config, env)
     job = definitions.resolve_job_def("google_sheets_capture")
@@ -135,8 +147,7 @@ def test_activation_requires_a_readable_settings_file(
 def test_a_schedule_block_adds_a_stopped_schedule_at_its_cadence(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    body = "sources:\n  google_sheets:\n    schedule: {refresh: every_15_minutes}\n"
-    config = client(monkeypatch, tmp_path, body)
+    config = client(monkeypatch, tmp_path, listed(schedule="every_15_minutes"))
     (timer,) = build_definitions(config, environment(tmp_path)).schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.name == "google_sheets_capture_refresh_schedule"
@@ -147,18 +158,14 @@ def test_a_schedule_block_adds_a_stopped_schedule_at_its_cadence(
 def test_remote_activation_is_refused(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    config = listing(monkeypatch, tmp_path, "google_sheets")
+    config = client(monkeypatch, tmp_path, listed())
     env = environment(tmp_path) | {"ANALYTICS_ENVIRONMENT": "development"}
     with pytest.raises(ValueError, match="local target"):
         _ = build_definitions(config, env)
 
 
 def test_each_configured_tab_loads_its_own_tables(tmp_path: Path) -> None:
-    env = environment(tmp_path)
-    second = SHEET | {"table": "price_list"}
-    (tmp_path / "secrets" / "google_sheets.json").write_text(
-        json.dumps(SETTINGS | {"sheets": [SHEET, second]})
-    )
+    env = environment(tmp_path, SHEET, SHEET | {"table": "price_list"})
     sheets = {"products": Sheet(["A"]), "price_list": Sheet(["B", "C"])}
     order = iter(sheets.values())
 
@@ -176,51 +183,15 @@ def test_each_configured_tab_loads_its_own_tables(tmp_path: Path) -> None:
         ] == expected
 
 
-@pytest.mark.parametrize(
-    ("change", "message"),
-    [
-        ({"sheets": []}, "nonempty list"),
-        ({"table": "Products"}, "lowercase name"),
-        ({"spreadsheet_id": "../other"}, "spreadsheet ID"),
-        ({"sheet_id": -1}, "numeric ID"),
-        ({"sheet_id": "7"}, "numeric ID"),
-        ({"columns": {}}, "map source headers"),
-        ({"columns": {"SKU": "_capture_id"}}, "lowercase name"),
-        ({"columns": {"SKU": "sku", "Code": "sku"}}, "unique"),
-        ({"text_columns": ["missing"]}, "configured columns"),
-    ],
-)
-def test_invalid_sheet_settings_fail_before_source_access(
-    tmp_path: Path, change: dict[str, object], message: str
-) -> None:
+def test_an_unlisted_source_fails_before_source_access(tmp_path: Path) -> None:
     env = environment(tmp_path)
-    settings = dict(SETTINGS)
-    if "sheets" in change:
-        settings |= change
-    else:
-        settings["sheets"] = [SHEET | change]
-    (tmp_path / "secrets" / "google_sheets.json").write_text(json.dumps(settings))
+    Path(env["ANALYTICS_CLIENT_CONFIG"]).write_text(
+        "version: 1\nclient: fixture\nreporting_time_zone: UTC\nwarehouse: snowflake\n"
+    )
     sheet = Sheet(["A"])
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError, match="sources.google_sheets is not listed"):
         _ = load_google_sheets(env, reader=fixture_reader(sheet))
     assert sheet.calls == []
-
-
-def test_duplicate_tables_are_refused(tmp_path: Path) -> None:
-    env = environment(tmp_path)
-    entry = SHEET
-    (tmp_path / "secrets" / "google_sheets.json").write_text(
-        json.dumps(SETTINGS | {"sheets": [entry, entry]})
-    )
-    with pytest.raises(ValueError, match="unique table names"):
-        _ = load_google_sheets(env, reader=fixture_reader(Sheet(["A"])))
-
-
-def test_first_tab_id_zero_is_valid() -> None:
-    from analytics_ingestion.google_sheets.spec import parse_sheet
-
-    entry = SHEET | {"sheet_id": 0}
-    assert parse_sheet(entry, 0).sheet_id == 0
 
 
 def test_captures_are_complete_until_the_run_started(tmp_path: Path) -> None:

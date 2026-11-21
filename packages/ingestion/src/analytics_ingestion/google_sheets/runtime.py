@@ -1,4 +1,7 @@
-"""Live local Google Sheets captures from the kit settings file ``google_sheets.json``.
+"""Live local Google Sheets captures of the tabs client.yaml lists.
+
+The service account key is ``service_account`` in the settings file
+``google_sheets.json`` (``settings_forms.GOOGLE_SHEETS``).
 
 Only the local target reads live sheets (ADR 0029); remote loads and schedules
 need their own approval, and CI uses fixtures. Each configured tab loads
@@ -13,10 +16,12 @@ from time import monotonic
 
 from analytics_ingestion.google_sheets.client import READONLY_SCOPE, Read, google_reader
 from analytics_ingestion.google_sheets.source import capture_sheet
-from analytics_ingestion.google_sheets.spec import SOURCE, parse_sheets
+from analytics_ingestion.google_sheets.spec import SOURCE, configured_sheets
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.google import service_account_credentials
-from analytics_ingestion.kit.runtime import mapping, read_settings, target
+from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.settings_file import json_value
+from analytics_ingestion.settings_forms import GOOGLE_SHEETS
 
 DATASET = "raw_google_sheets"
 WALL_SECONDS = 120
@@ -59,9 +64,8 @@ def load_google_sheets(
     Returns each table's capture ID. Tests supply ``reader`` in place of live sheets.
     """
     destination = target(env, SOURCE, local_only=True)
-    settings = read_settings(env, SOURCE)
-    specs = parse_sheets(settings)
-    info = mapping(settings, SOURCE, "service_account")
+    specs = configured_sheets(env)
+    info = json_value(GOOGLE_SHEETS.read(env), "service_account")
     if reader is None:
         reader = partial(
             google_reader,

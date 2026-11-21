@@ -118,3 +118,12 @@ First toolkit version: the toolkit and its clients are separate.
   Loaders read their files through the same declarations.
 
 **Upgrade steps:** none. This is the first version.
+- `contract.json` publishes, under `client_yaml.blocks`, the JSON Schema of
+  each source's block in `client.yaml`, so a tool can check a block before it
+  writes it ([ADR 0048](docs/adrs/0048-publish-the-shape-of-each-source-block.md)).
+- Breaking: Google Sheets' tabs move from `google_sheets.json` to
+  `sources.google_sheets.sheets` in `client.yaml`, and `google_sheets.json`
+  holds only `service_account`. Each `bigquery_<connection>.json` holds its key
+  under `service_account`. Both files have a form in
+  `secrets_folder.forms`. To upgrade, move the `sheets` list into
+  `client.yaml` and wrap each BigQuery key in `{"service_account": ...}`.
