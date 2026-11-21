@@ -292,6 +292,10 @@
       }
     }
   },
+  "schedule_tags": {
+    "setting": "analytics/cadence-setting",
+    "cadences": "analytics/cadences"
+  },
   "secrets_folder": {
     "variable": "ANALYTICS_SOURCE_SECRETS_ROOT",
     "default": "/run/secrets/sources",

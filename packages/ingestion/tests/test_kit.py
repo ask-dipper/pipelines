@@ -224,7 +224,7 @@ def test_remote_target_needs_the_client_configuration(tmp_path: Path) -> None:
 
 
 # client.yaml lists only toolkit sources, so a real name stands in for a fixture.
-SOURCE = "impact_radius"
+SOURCE = "klaviyo"
 
 
 def build(
@@ -260,7 +260,7 @@ def test_listed_source_registers_a_manual_serialized_job(
 ) -> None:
     definitions = build(monkeypatch, tmp_path, SOURCE)
     job = definitions.resolve_job_def("fixture_capture")
-    assert job.tags["analytics/exclusive-resource"] == "impact-radius"
+    assert job.tags["analytics/exclusive-resource"] == "klaviyo"
     assert job.tags["dagster/retry_on_asset_or_op_failure"] == "false"
     assert job.tags["dagster/max_runtime"] == "3600"
     assert definitions.schedules is None
@@ -302,6 +302,10 @@ def test_a_schedule_runs_the_job_at_the_client_cadence(
     assert timer.cron_schedule == "20 6 * * *"
     assert timer.execution_timezone == "UTC"
     assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
+    assert timer.tags == {
+        "analytics/cadence-setting": "sources.klaviyo.schedule.refresh",
+        "analytics/cadences": "daily weekly",
+    }
 
     weekly = build(monkeypatch, tmp_path, SOURCE, schedule=Schedule(START, "weekly"))
     (timer,) = weekly.schedules or []
@@ -423,9 +427,7 @@ def test_a_windowed_job_passes_the_days_asked_for(
     with dg.instance_for_test() as instance:
         assert job.execute_in_process(
             instance=instance,
-            run_config={
-                "ops": {"raw__impact_radius__fixture_raw": {"config": settings}}
-            },
+            run_config={"ops": {"raw__klaviyo__fixture_raw": {"config": settings}}},
         ).success
 
     assert seen == [DayRequest(date(2026, 9, 1), date(2026, 9, 30))]
@@ -441,9 +443,7 @@ def test_a_windowed_job_loads_a_long_stretch_piece_by_piece(
     with dg.instance_for_test() as instance:
         result = job.execute_in_process(
             instance=instance,
-            run_config={
-                "ops": {"raw__impact_radius__fixture_raw": {"config": settings}}
-            },
+            run_config={"ops": {"raw__klaviyo__fixture_raw": {"config": settings}}},
         )
 
     assert seen == [

@@ -1,5 +1,6 @@
 """What users of the toolkit may rely on from ingestion: the jobs that are
-safe to start by hand, the coverage relation and the settings files.
+safe to start by hand, the tags on schedules whose cadence client.yaml sets,
+the coverage relation and the settings files.
 
 ``tests/fixtures/contract.json`` is the reviewed record. The repository's
 ``contract.json`` is built from it and from the other packages' records
@@ -20,7 +21,7 @@ from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
 from analytics_ingestion.kit import coverage
-from analytics_ingestion.kit.dagster import STARTABLE
+from analytics_ingestion.kit.dagster import CADENCE_SETTING, CADENCES_ALLOWED, STARTABLE
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
 from analytics_ingestion.loop_returns.settings import SOURCE as LOOP_SETTINGS
 from analytics_ingestion.shopify.settings import SETTINGS_NAME as SHOPIFY_SETTINGS
@@ -170,6 +171,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
             ],
         },
         "startable_jobs": {"tag": STARTABLE, "by_source": jobs},
+        "schedule_tags": {"setting": CADENCE_SETTING, "cadences": CADENCES_ALLOWED},
         "secrets_folder": {
             "variable": SECRETS_ROOT_VARIABLE,
             "default": SECRETS_ROOT,
