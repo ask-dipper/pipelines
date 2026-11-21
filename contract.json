@@ -4594,6 +4594,10 @@
       }
     }
   },
+  "schedule_tags": {
+    "setting": "analytics/cadence-setting",
+    "cadences": "analytics/cadences"
+  },
   "dbt_jobs": {
     "tag": {
       "analytics/startable": "true"
