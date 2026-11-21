@@ -24,6 +24,7 @@ from analytics_client_config import (
     WAREHOUSES,
     accepted_settings,
 )
+from analytics_client_config.blocks import BLOCKS
 from tests.test_config import FULL
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
@@ -83,6 +84,7 @@ def test_the_contract_record_matches_the_code() -> None:
         "cadences": list(CADENCES),
         "lanes": dict(sorted(LANES.items())),
         "settings": settings(),
+        "blocks": BLOCKS,
     }
     found = json.dumps(record, indent=2) + "\n"
     if os.environ.get("UPDATE_CONTRACT"):

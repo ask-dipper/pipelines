@@ -33,7 +33,9 @@ that into the tool would go stale as soon as a loader changes.
 - `contract.json` publishes the declarations under `secrets_folder.forms`, by
   file name.
 - BigQuery's and Google Sheets' files also hold which tables and tabs to read.
-  They have no form and stay written by hand.
+  They have no form and stay written by hand. (Amended by
+  [0048](0048-publish-the-shape-of-each-source-block.md): the tabs move to
+  `client.yaml`, and both files get a form.)
 
 ## Consequences
 

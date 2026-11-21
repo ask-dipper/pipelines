@@ -23,7 +23,7 @@ def columns(spec: SheetSpec) -> TTableSchemaColumns:
             "nullable": True,
             "description": f"Observed {header!r} source/display text; not normalized.",
         }
-        for header, name in spec.fields
+        for header, name in spec.columns
     }
     result.update(ROW_IDENTITY)
     return result
