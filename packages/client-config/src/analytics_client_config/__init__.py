@@ -10,7 +10,6 @@ naming the file and the field. Unknown keys are errors, so a misspelled setting
 never falls back to a default silently.
 """
 
-import contextlib
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
@@ -22,6 +21,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 
 from analytics_client_config.lanes import CADENCES, FASTEST, LANES, Cadence, Lane
+from analytics_client_config.reader import ConfigError, Reader
 
 CONFIG_VARIABLE = "ANALYTICS_CLIENT_CONFIG"
 DEFAULT_PATH = Path("/etc/analytics/client.yaml")
@@ -49,10 +49,6 @@ class _ConfigLoader(yaml.SafeLoader):
 _ConfigLoader.add_constructor(
     "tag:yaml.org,2002:timestamp", _ConfigLoader.construct_scalar
 )
-
-
-class ConfigError(ValueError):
-    """The client configuration is missing or invalid."""
 
 
 @dataclass(frozen=True)
@@ -222,12 +218,21 @@ class Alerts:
 
 
 @dataclass(frozen=True)
+class Dbt:
+    """``build_after_loads`` starts a build of the client's dbt project once
+    loads have changed raw data; False leaves builds to be started by hand."""
+
+    build_after_loads: bool
+
+
+@dataclass(frozen=True)
 class ClientConfig:
     client: str
     reporting_time_zone: str
     warehouse: Warehouse
     sources: Sources
     alerts: Alerts
+    dbt: Dbt
 
     def enabled(self, source: str) -> bool:
         return source in self.sources.enabled
@@ -237,126 +242,7 @@ class ClientConfig:
 SOURCE_NAMES = tuple(sorted(field.name for field in fields(Sources)))
 
 
-class _Reader:
-    """Reads one mapping and remembers its path for error messages. With
-    ``accepted``, it also records the settings each mapping allows."""
-
-    def __init__(
-        self,
-        origin: str,
-        path: str,
-        value: object,
-        accepted: dict[str, tuple[str, ...]] | None = None,
-    ) -> None:
-        self.origin = origin
-        self.path = path
-        self.accepted = accepted
-        if value is None:
-            value = {}
-        if not isinstance(value, dict):
-            raise self.error("must be a mapping")
-        self.values = cast(dict[object, object], value)
-        for key in self.values:
-            if not isinstance(key, str):
-                raise self.error("keys must be text")
-
-    def error(self, message: str, key: str | None = None) -> ConfigError:
-        where = ".".join(part for part in (self.path, key) if part) or "file"
-        return ConfigError(f"{self.origin}: {where} {message}")
-
-    def only(self, *allowed: str) -> None:
-        if self.accepted is not None:
-            known = self.accepted.get(self.path, ())
-            new = tuple(key for key in allowed if key not in known)
-            self.accepted[self.path] = known + new
-        for key in self.values:
-            if key not in allowed:
-                raise self.error(
-                    f"is not a setting; expected one of {', '.join(allowed)}",
-                    cast(str, key),
-                )
-
-    def has(self, key: str) -> bool:
-        return key in self.values
-
-    def raw(self, key: str) -> object:
-        return self.values.get(key)
-
-    def child(self, key: str) -> "_Reader":
-        return _Reader(
-            self.origin,
-            ".".join(filter(None, (self.path, key))),
-            self.raw(key),
-            self.accepted,
-        )
-
-    def text(self, key: str, pattern: re.Pattern[str] | None = None) -> str:
-        value = self.raw(key)
-        if not isinstance(value, str) or not value.strip():
-            raise self.error("must be nonempty text", key)
-        if pattern is not None and not pattern.fullmatch(value):
-            raise self.error(f"must match {pattern.pattern}", key)
-        return value
-
-    def optional_text(self, key: str, pattern: re.Pattern[str]) -> str | None:
-        return self.text(key, pattern) if self.has(key) else None
-
-    def integer(self, key: str, default: int, minimum: int) -> int:
-        value = self.raw(key) if self.has(key) else default
-        if type(value) is not int or value < minimum:
-            raise self.error(f"must be a whole number of at least {minimum}", key)
-        return value
-
-    def boolean(self, key: str, default: bool) -> bool:
-        value = self.raw(key) if self.has(key) else default
-        if not isinstance(value, bool):
-            raise self.error("must be true or false", key)
-        return value
-
-    def instant(self, key: str) -> datetime:
-        value = self.raw(key)
-        if isinstance(value, str):
-            try:
-                value = datetime.fromisoformat(value)
-            except ValueError:
-                raise self.error("must be an ISO 8601 instant", key) from None
-        if not isinstance(value, datetime) or value.tzinfo is None or value.microsecond:
-            raise self.error(
-                "must be an instant with a UTC offset and whole seconds, "
-                "such as 2024-01-01T00:00:00Z",
-                key,
-            )
-        return value
-
-    def day(self, key: str) -> date:
-        value = self.raw(key)
-        if isinstance(value, str):
-            with contextlib.suppress(ValueError):
-                value = date.fromisoformat(value)
-        # A datetime is also a date; a day must not carry a time.
-        if type(value) is not date:
-            raise self.error("must be a date, such as 2024-01-01", key)
-        return value
-
-    def shop_day(self, key: str) -> date:
-        value = self.raw(key)
-        if isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-            try:
-                return date.fromisoformat(value)
-            except ValueError:
-                pass
-        raise self.error("must be a shop-local date in YYYY-MM-DD form", key)
-
-    def cadence(self, key: str, lane: Lane) -> Cadence:
-        allowed = CADENCES[CADENCES.index(FASTEST[lane]) :]
-        value = self.raw(key)
-        for cadence in allowed:
-            if value == cadence:
-                return cadence
-        raise self.error(f"must be one of {', '.join(allowed)}", key)
-
-
-def _schedule(source: _Reader, lane: Lane) -> Schedule | None:
+def _schedule(source: Reader, lane: Lane) -> Schedule | None:
     if not source.has("schedule"):
         return None
     reader = source.child("schedule")
@@ -364,7 +250,7 @@ def _schedule(source: _Reader, lane: Lane) -> Schedule | None:
     return Schedule(reader.instant("start"), reader.cadence("refresh", lane))
 
 
-def _refresh(source: _Reader, lane: Lane) -> Refresh | None:
+def _refresh(source: Reader, lane: Lane) -> Refresh | None:
     if not source.has("schedule"):
         return None
     reader = source.child("schedule")
@@ -373,7 +259,7 @@ def _refresh(source: _Reader, lane: Lane) -> Refresh | None:
 
 
 def _refreshed[T](
-    sources: _Reader, name: str, kind: Callable[[Refresh | None], T]
+    sources: Reader, name: str, kind: Callable[[Refresh | None], T]
 ) -> T | None:
     """A listed source whose only setting is a ``schedule`` without a start."""
     if not sources.has(name):
@@ -383,7 +269,7 @@ def _refreshed[T](
     return kind(_refresh(source, LANES[name]))
 
 
-def _lookback(reader: _Reader) -> Lookback:
+def _lookback(reader: Reader) -> Lookback:
     value = reader.raw("lookback") if reader.has("lookback") else "reread"
     for lookback in LOOKBACKS:
         if value == lookback:
@@ -391,14 +277,14 @@ def _lookback(reader: _Reader) -> Lookback:
     raise reader.error(f"must be one of {', '.join(LOOKBACKS)}", "lookback")
 
 
-def _metafields(reader: _Reader) -> frozenset[tuple[str, str]]:
+def _metafields(reader: Reader) -> frozenset[tuple[str, str]]:
     value: object = reader.raw("approved_metafields") or []
     if not isinstance(value, list):
         raise reader.error("must be a list", "approved_metafields")
     pairs: set[tuple[str, str]] = set()
     for index, item in enumerate(cast(list[object], value)):
         path = ".".join(filter(None, (reader.path, "approved_metafields")))
-        entry = _Reader(reader.origin, f"{path}[{index}]", item, reader.accepted)
+        entry = Reader(reader.origin, f"{path}[{index}]", item, reader.accepted)
         entry.only("namespace", "key")
         namespace, key = entry.text("namespace"), entry.text("key")
         if "*" in namespace or "*" in key:
@@ -407,7 +293,7 @@ def _metafields(reader: _Reader) -> frozenset[tuple[str, str]]:
     return frozenset(pairs)
 
 
-def _bigquery_table(reader: _Reader) -> BigQueryTable:
+def _bigquery_table(reader: Reader) -> BigQueryTable:
     mode = reader.text("mode")
     if mode not in BIGQUERY_MODES:
         raise reader.error(f"must be one of {', '.join(BIGQUERY_MODES)}", "mode")
@@ -426,7 +312,7 @@ def _bigquery_table(reader: _Reader) -> BigQueryTable:
     )
 
 
-def _bigquery(reader: _Reader) -> dict[str, BigQueryConnection]:
+def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
     connections: dict[str, BigQueryConnection] = {}
     for key in reader.values:
         name = cast(str, key)
@@ -464,7 +350,7 @@ def _bigquery(reader: _Reader) -> dict[str, BigQueryConnection]:
     return connections
 
 
-def _shopify_orders(source: _Reader) -> ShopifyOrders:
+def _shopify_orders(source: Reader) -> ShopifyOrders:
     source.only("schedule", "refresh_workers", "history_start", "lookback")
     return ShopifyOrders(
         _schedule(source, LANES["shopify_orders"]),
@@ -474,7 +360,7 @@ def _shopify_orders(source: _Reader) -> ShopifyOrders:
     )
 
 
-def _shopify_customers(source: _Reader) -> ShopifyCustomers:
+def _shopify_customers(source: Reader) -> ShopifyCustomers:
     source.only("schedule", "collect_tax_id", "approved_metafields")
     return ShopifyCustomers(
         _schedule(source, LANES["shopify_customers"]),
@@ -483,7 +369,7 @@ def _shopify_customers(source: _Reader) -> ShopifyCustomers:
     )
 
 
-def _loop_returns(source: _Reader) -> LoopReturns:
+def _loop_returns(source: Reader) -> LoopReturns:
     source.only("shop_id", "history_start", "max_removed_rows")
     return LoopReturns(
         source.text("shop_id", _SHOP_ID),
@@ -492,17 +378,17 @@ def _loop_returns(source: _Reader) -> LoopReturns:
     )
 
 
-def _ga4(source: _Reader) -> Ga4:
+def _ga4(source: Reader) -> Ga4:
     source.only("history_start", "schedule")
     return Ga4(source.day("history_start"), _refresh(source, LANES["ga4"]))
 
 
-def _scheduled(source: _Reader, lane: Lane) -> Scheduled:
+def _scheduled(source: Reader, lane: Lane) -> Scheduled:
     source.only("schedule")
     return Scheduled(_schedule(source, lane))
 
 
-def _report(source: _Reader, lane: Lane) -> ShopifyReport:
+def _report(source: Reader, lane: Lane) -> ShopifyReport:
     source.only("schedule", "history_start")
     return ShopifyReport(
         _schedule(source, lane),
@@ -510,10 +396,10 @@ def _report(source: _Reader, lane: Lane) -> ShopifyReport:
     )
 
 
-def _sources(reader: _Reader) -> Sources:
+def _sources(reader: Reader) -> Sources:
     reader.only(*SOURCE_NAMES)
 
-    def parsed[T](name: str, parse: Callable[[_Reader], T]) -> T | None:
+    def parsed[T](name: str, parse: Callable[[Reader], T]) -> T | None:
         return parse(reader.child(name)) if reader.has(name) else None
 
     def scheduled(name: str) -> Scheduled | None:
@@ -555,13 +441,18 @@ def _sources(reader: _Reader) -> Sources:
     )
 
 
-def _alerts(reader: _Reader) -> Alerts:
+def _alerts(reader: Reader) -> Alerts:
     reader.only("slack")
     if not reader.has("slack"):
         return Alerts(None)
     slack = reader.child("slack")
     slack.only("dagster_url")
     return Alerts(SlackAlerts(slack.optional_text("dagster_url", _URL)))
+
+
+def _dbt(reader: Reader) -> Dbt:
+    reader.only("build_after_loads")
+    return Dbt(reader.boolean("build_after_loads", default=False))
 
 
 def parse(text: str, origin: str = "client.yaml") -> ClientConfig:
@@ -585,9 +476,15 @@ def _parse(
         document = cast(object, yaml.load(text, Loader=_ConfigLoader))
     except yaml.YAMLError:
         raise ConfigError(f"{origin}: file is not valid YAML") from None
-    root = _Reader(origin, "", document, accepted)
+    root = Reader(origin, "", document, accepted)
     root.only(
-        "version", "client", "reporting_time_zone", "warehouse", "sources", "alerts"
+        "version",
+        "client",
+        "reporting_time_zone",
+        "warehouse",
+        "sources",
+        "alerts",
+        "dbt",
     )
     if root.raw("version") != VERSION:
         raise root.error(f"must be {VERSION}", "version")
@@ -605,6 +502,7 @@ def _parse(
         warehouse=warehouse,
         sources=_sources(root.child("sources")),
         alerts=_alerts(root.child("alerts")),
+        dbt=_dbt(root.child("dbt")),
     )
 
 
@@ -644,6 +542,7 @@ __all__ = [
     "Cadence",
     "ClientConfig",
     "ConfigError",
+    "Dbt",
     "Ga4",
     "GoogleSheets",
     "Lane",

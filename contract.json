@@ -4636,13 +4636,17 @@
         "reporting_time_zone",
         "warehouse",
         "sources",
-        "alerts"
+        "alerts",
+        "dbt"
       ],
       "alerts": [
         "slack"
       ],
       "alerts.slack": [
         "dagster_url"
+      ],
+      "dbt": [
+        "build_after_loads"
       ],
       "sources": [
         "bigquery",

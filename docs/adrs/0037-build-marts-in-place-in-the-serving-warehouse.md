@@ -41,3 +41,9 @@ Schedule dbt runs outside the hours when the client's team reads dashboards.
   decision.
 - The glossary term "publication group" and related engineering standards must
   be removed with the code.
+
+## Addendum, 2026-11-21
+
+[0044](0044-build-a-clients-dbt-project-after-its-loads.md) starts a build
+after loads instead of on a schedule of its own. A client that wants builds
+outside reading hours chooses load cadences that run outside them.

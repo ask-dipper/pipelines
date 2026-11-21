@@ -98,5 +98,9 @@ First toolkit version: the toolkit and its clients are separate.
   `lookback: compare` in `client.yaml`, it lists each order's ID and change
   time and reads in full only the orders raw lacks or holds at an older one.
   The default, `reread`, is unchanged.
+- The `dbt_build` job builds the client's dbt project: the staging its
+  sources enable, its own models and every test. With
+  `dbt.build_after_loads: true` in `client.yaml`, a sensor starts it once
+  loads have changed raw data; otherwise it runs when started by hand.
 
 **Upgrade steps:** none. This is the first version.

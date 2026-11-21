@@ -42,11 +42,13 @@ own models read the toolkit's staging tables, never raw tables, so staging for
 a loaded source can no longer wait. The toolkit still builds no marts, metrics
 or dashboards (ADR 0039).
 
-- **Active now:** raw loading for Phase 6, and what is still open in the
-  [tracking issue](https://github.com/ask-dipper/pipelines/issues/57):
-  running a client's own dbt models in Dagster. Dropping street addresses
-  and phone numbers at load was skipped.
-- **Done from that issue:** published coverage, jobs marked as safe to start
+- **Active now:** raw loading for Phase 6. Dropping street addresses and
+  phone numbers at load was skipped.
+- **Done from the
+  [tracking issue](https://github.com/ask-dipper/pipelines/issues/57):**
+  building a client's own dbt project after its loads
+  ([ADR 0044](docs/adrs/0044-build-a-clients-dbt-project-after-its-loads.md)),
+  published coverage, jobs marked as safe to start
   by hand, a contract file with each release, staging for what Shopify marts
   read, for Klaviyo's account and metric definitions, for TikTok Ads, Google Ads
   and Meta Ads, and the Shopify loading options (sale costs and a lookback that
@@ -103,7 +105,9 @@ The reporting layer stays out of the toolkit under ADR 0039.
   ([ADR 0043](docs/adrs/0043-let-an-orders-lookback-compare-before-it-reads.md));
   no live read yet.
 - dbt holds only raw sources and staging models. Cube was removed under
-  ADR 0039; there is no metrics or dashboard layer.
+  ADR 0039; there is no metrics or dashboard layer. A `dbt_build` job builds
+  a client's dbt project, its own models included, and with
+  `dbt.build_after_loads` a sensor starts it after loads.
 - Every source except Impact Radius publishes how far its raw data is
   complete, one row per source in `pipelines.coverage`
   ([ADR 0041](docs/adrs/0041-publish-source-coverage-from-ingestion.md)).
