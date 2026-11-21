@@ -110,6 +110,8 @@ sources:
 alerts:
   slack:
     dagster_url: https://dagster.example.com
+dbt:
+  build_after_loads: true
 ```
 
 - **Sources.** A source registers its assets, jobs and schedules only when
@@ -127,6 +129,10 @@ alerts:
   ID and the first line of the error, and links `<dagster_url>/runs/<run ID>`
   when `dagster_url` is set. A post that fails or gets a non-2xx response fails
   the sensor tick, so Dagster shows it.
+- **dbt builds.** `dbt.build_after_loads: true` starts the transformations
+  code location's `dbt_build_after_loads` sensor, which builds the client's
+  dbt project once loads have changed raw data. See
+  [building after loads](../transformations/README.md#building-after-loads).
 
 `dg check defs` and `tests/test_definitions.py` load `tests/client.yaml`,
 which lists the sources whose definitions load without credential files.
