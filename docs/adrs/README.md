@@ -53,6 +53,7 @@ rules for implementing those choices.
 | 0042 | [Ship a contract with each release](0042-ship-a-contract-with-each-release.md) | Accepted |
 | 0043 | [Let an orders lookback compare before it reads](0043-let-an-orders-lookback-compare-before-it-reads.md) | Accepted |
 | 0044 | [Build a client's dbt project after its loads](0044-build-a-clients-dbt-project-after-its-loads.md) | Accepted |
+| 0045 | [Let dbt jobs read the client project from its repository](0045-let-dbt-jobs-read-the-client-project-from-its-repository.md) | Accepted |
 
 ## Convention
 

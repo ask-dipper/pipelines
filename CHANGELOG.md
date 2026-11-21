@@ -102,5 +102,14 @@ First toolkit version: the toolkit and its clients are separate.
   sources enable, its own models and every test. With
   `dbt.build_after_loads: true` in `client.yaml`, a sensor starts it once
   loads have changed raw data; otherwise it runs when started by hand.
+- `dbt_build` may be started by hand through Dagster's API: it carries the
+  `analytics/startable` tag, and `contract.json` lists it under `dbt_jobs`.
+- With `ANALYTICS_CLIENT_REPO` naming the client's git repository, dbt jobs
+  read the client's dbt project from its latest commit when a run starts,
+  instead of the copy in the client's image.
+- `dbt_check` checks a draft of the client's dbt project from a branch or
+  commit: the model checks, then a build with every test into a scratch
+  namespace, `<environment>_check_<name>`. It reports each model's and test's
+  outcome, never a row, and may be started by hand.
 
 **Upgrade steps:** none. This is the first version.
