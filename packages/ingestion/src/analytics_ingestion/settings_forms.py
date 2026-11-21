@@ -2,7 +2,7 @@
 
 One declaration per file, which its loader reads through. Which BigQuery
 tables and which sheet tabs to read are in client.yaml, so their files hold
-only the service account key (ADR 0048).
+only the service account key (ADR 0049).
 """
 
 from analytics_ingestion.kit.settings_file import Field, SettingsFile

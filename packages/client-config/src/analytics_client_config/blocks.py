@@ -1,4 +1,4 @@
-"""The shape of each source's block in client.yaml, as JSON Schema (ADR 0048).
+"""The shape of each source's block in client.yaml, as JSON Schema (ADR 0049).
 
 A tool that turns a source on, such as Dipper, checks the block it writes
 against ``BLOCKS`` before it commits client.yaml, so a bad value is refused

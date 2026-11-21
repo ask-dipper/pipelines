@@ -116,11 +116,18 @@ First toolkit version: the toolkit and its clients are separate.
   look and the hosts the loader sends them to
   ([ADR 0047](docs/adrs/0047-describe-each-settings-file-a-person-fills-in.md)).
   Loaders read their files through the same declarations.
+- A client may keep its own pipes, as dlt REST API settings in
+  `pipes/<name>.yaml` in its repository
+  ([ADR 0049](docs/adrs/0049-run-a-clients-own-pipes-from-its-repository.md)).
+  `source_check` loads a sample of a draft from a commit into `check_<name>`,
+  sending requests only to the hosts the pipe lists, and reports each table's
+  rows, columns and sample rows. `contract.json` lists it under
+  `client_pipes`.
 
 **Upgrade steps:** none. This is the first version.
 - `contract.json` publishes, under `client_yaml.blocks`, the JSON Schema of
   each source's block in `client.yaml`, so a tool can check a block before it
-  writes it ([ADR 0048](docs/adrs/0048-publish-the-shape-of-each-source-block.md)).
+  writes it ([ADR 0049](docs/adrs/0048-publish-the-shape-of-each-source-block.md)).
 - Breaking: Google Sheets' tabs move from `google_sheets.json` to
   `sources.google_sheets.sheets` in `client.yaml`, and `google_sheets.json`
   holds only `service_account`. Each `bigquery_<connection>.json` holds its key
