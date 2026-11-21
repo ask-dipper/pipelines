@@ -436,17 +436,17 @@ so dlt loads one DuckDB insert job at a time; its parallel default runs out of
 memory on a 12-hour window. A failed run leaves its load package, and the next
 run loads it before reading its own window.
 
-A BigQuery connection's `bigquery_<name>.json` is its read-only
-service-account key; `client.yaml` holds the project, dataset and tables, as the
+A BigQuery connection's `bigquery_<name>.json` holds its read-only
+service-account key under `service_account`; `client.yaml` holds the project, dataset and tables, as the
 [BigQuery guide](../../packages/ingestion/README.md#bigquery-tables) describes.
 Each table read is one billed BigQuery query with no per-query cost cap. dbt
 builds the GoodDay inventory models when `client.yaml` lists the `goodday`
 connection.
 
-`google_sheets.json` holds a service-account credential and the tabs to
-capture, as listed in the
-[Google Sheets configuration](../../packages/ingestion/README.md#google-sheets-captures).
-The job asks Google only for the read-only Sheets scope. Each run appends one
+`google_sheets.json` holds a service-account credential under
+`service_account`; `client.yaml` lists the tabs to capture, as the
+[Google Sheets configuration](../../packages/ingestion/README.md#google-sheets-captures)
+describes. The job asks Google only for the read-only Sheets scope. Each run appends one
 capture per tab. No dbt models read these tables yet.
 
 Impact Radius reads the last three days of actions for the program in
@@ -513,7 +513,7 @@ The repository must be readable by the run containers' user (UID 10001).
 Unset, the folder `no-client-repo` is mounted and nothing changes.
 
 The ingestion service mounts the same repository for the client's own pipes
-([ADR 0048](../../docs/adrs/0048-run-a-clients-own-pipes-from-its-repository.md)):
+([ADR 0049](../../docs/adrs/0049-run-a-clients-own-pipes-from-its-repository.md)):
 with it set, `source_check` registers and reads `pipes/<name>.yaml` from the
 commit or branch a run names (`CLIENT_REPO_PIPES_FOLDER` names another
 folder). See the [ingestion guide](../../packages/ingestion/README.md#a-clients-own-pipes).

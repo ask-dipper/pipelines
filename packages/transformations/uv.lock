@@ -48,9 +48,11 @@ requires-dist = [{ name = "pyyaml", specifier = "==6.0.3" }]
 [package.metadata.requires-dev]
 dev = [
     { name = "basedpyright", specifier = "==1.40.2" },
+    { name = "jsonschema", specifier = "==4.26.0" },
     { name = "pytest", specifier = "==9.1.1" },
     { name = "pytest-socket", specifier = "==0.8.1" },
     { name = "ruff", specifier = "==0.16.10" },
+    { name = "types-jsonschema", specifier = "==4.26.0.20261006" },
     { name = "types-pyyaml", specifier = "==6.0.12.20250915" },
 ]
 

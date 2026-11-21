@@ -9,7 +9,7 @@ the code cannot drift, and ``contract.json`` publishes it under
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal, cast
 
 from analytics_ingestion.kit.runtime import read_settings
@@ -66,7 +66,9 @@ class SettingsFile:
     """``<name>.json`` in the settings folder, and where its values go.
 
     A host may name a field in braces, such as ``{shop_domain}``: the loader
-    sends the values to the host that field holds.
+    sends the values to the host that field holds. A source with named
+    connections, such as BigQuery, names its file ``<source>_<connection>``
+    and reads it through ``connection``.
     """
 
     name: str
@@ -84,6 +86,12 @@ class SettingsFile:
 
     def read(self, env: Mapping[str, str]) -> dict[str, Value]:
         return self.parse(read_settings(env, self.name))
+
+    def connection(self, name: str) -> "SettingsFile":
+        """The file of one named connection, such as ``bigquery_goodday``."""
+        if "<connection>" not in self.name:
+            raise ValueError(f"{self.name}.json has no connections")
+        return replace(self, name=self.name.replace("<connection>", name))
 
     def record(self) -> dict[str, object]:
         return {

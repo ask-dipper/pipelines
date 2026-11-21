@@ -1,4 +1,4 @@
-"""Check a draft of a client's own pipe (ADR 0048).
+"""Check a draft of a client's own pipe (ADR 0049).
 
 A tool that writes a client's pipe for a person, such as Dipper, commits the
 draft to a branch of the client repository and starts ``source_check`` with

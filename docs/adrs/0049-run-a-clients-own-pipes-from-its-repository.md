@@ -1,4 +1,4 @@
-# 0048: Run a client's own pipes from its repository
+# 0049: Run a client's own pipes from its repository
 
 Date: 2026-11-21
 

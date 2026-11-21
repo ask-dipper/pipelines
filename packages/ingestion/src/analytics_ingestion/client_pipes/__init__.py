@@ -1,1 +1,1 @@
-"""A client's own pipes, read from its repository (ADR 0048)."""
+"""A client's own pipes, read from its repository (ADR 0049)."""

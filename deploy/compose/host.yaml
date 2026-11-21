@@ -25,7 +25,7 @@ services:
       # sources then fail before they read anything.
       - ${SOURCE_SETTINGS_HOST_DIR:-./no-source-settings}:/run/secrets/sources:ro
       # The client repository, read-only, for the client's own pipes
-      # (ADR 0048). Unset mounts an empty folder and source_check stays off.
+      # (ADR 0049). Unset mounts an empty folder and source_check stays off.
       - ${CLIENT_REPO_HOST_DIR:-./no-client-repo}:/opt/client/repo:ro
 
   transformations:

@@ -355,6 +355,22 @@
       "tiktok_ads": "tiktok_ads.json"
     },
     "forms": {
+      "bigquery_<connection>.json": {
+        "hosts": [
+          "bigquery.googleapis.com",
+          "oauth2.googleapis.com"
+        ],
+        "fields": [
+          {
+            "name": "service_account",
+            "label": "Service account key",
+            "description": "The JSON key of a Google service account that may read the connection's dataset and run query jobs.",
+            "secret": true,
+            "kind": "json",
+            "required": true
+          }
+        ]
+      },
       "ga4.json": {
         "hosts": [
           "analyticsdata.googleapis.com",
@@ -419,6 +435,22 @@
             "name": "service_account",
             "label": "Service account key",
             "description": "The JSON key of a Google service account that may read the Ads account.",
+            "secret": true,
+            "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "google_sheets.json": {
+        "hosts": [
+          "sheets.googleapis.com",
+          "oauth2.googleapis.com"
+        ],
+        "fields": [
+          {
+            "name": "service_account",
+            "label": "Service account key",
+            "description": "The JSON key of a Google service account that may read the spreadsheets, shared with its email address.",
             "secret": true,
             "kind": "json",
             "required": true
