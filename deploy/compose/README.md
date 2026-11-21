@@ -168,6 +168,12 @@ package checks. Pushes to `main` and manual runs still run every check through
 volumes. `.github/workflows/secret-scan.yml` runs separately on a
 GitHub-hosted runner.
 
+`.github/workflows/automerge.yml` squash-merges a pull request labelled
+`automerge` once `check` has passed on a head that contains `main`. When a
+labelled pull request is behind, it merges `main` into the branch, one pull
+request at a time, and starts `check.yml` as a manual run, which runs every
+check. Drafts and unlabelled pull requests are left alone.
+
 Running the same checks locally is optional, for faster feedback while
 iterating. For package changes, start with
 `./scripts/platform ci check --base origin/main`, which runs the checks the

@@ -1,0 +1,140 @@
+# Squash-merges a pull request labelled `automerge` once `check` has passed on
+# a head that contains main and no other check on that head is failing or still
+# running. GitHub's own auto-merge needs a paid plan on a private repository, so
+# this stands in for it.
+#
+# Every run looks at all labelled pull requests, oldest first. Drafts, forks,
+# and pull requests without the label are left alone. A pull request merges
+# only when its head already contains main, so `check` passed on the same files
+# main will hold. When nothing can merge and no check is still running on an
+# up-to-date pull request, the oldest one that is behind gets main merged in:
+# one at a time, so a merge doesn't restart `check` on every waiting pull
+# request.
+#
+# A push or merge made with the workflow's token starts no `pull_request` or
+# `push` run, so this workflow starts `check` itself on a branch it updates.
+# That run is a manual one, so it runs every check. A merge it makes starts no
+# `check` on main: the same files already passed on the pull request.
+name: automerge
+
+on:
+  pull_request_target:
+    types: [labeled, ready_for_review]
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One run at a time, so two runs never merge or update the same pull request.
+concurrency:
+  group: automerge
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  checks: read
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    runs-on: [self-hosted, linux, dipper]
+    timeout-minutes: 5
+    steps:
+      # No checkout: the script below is all that runs, and it comes from main,
+      # never from the pull request.
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const LABEL = "automerge";
+            const CHECK = "check";
+            const CHECK_WORKFLOW = "check.yml";
+            const OWN_JOB = "automerge";
+            const HARMLESS = new Set(["success", "skipped", "neutral"]);
+            const { owner, repo } = context.repo;
+            const base = context.payload.repository.default_branch;
+
+            async function labelled() {
+              const open = await github.paginate(github.rest.pulls.list, {
+                owner, repo, state: "open", base, sort: "created", direction: "asc", per_page: 100,
+              });
+              return open.filter(
+                (pr) =>
+                  !pr.draft &&
+                  pr.head.repo?.full_name === `${owner}/${repo}` &&
+                  pr.labels.some((label) => label.name === LABEL),
+              );
+            }
+
+            // How the checks on a head stand: `check` must have passed, and no
+            // other check may be failing or still running.
+            function checkState(runs) {
+              const others = runs.filter((run) => run.name !== OWN_JOB);
+              const done = others.filter((run) => run.status === "completed");
+              if (done.some((run) => !HARMLESS.has(run.conclusion))) return "failed";
+              const required = others.find((run) => run.name === CHECK);
+              if (done.length < others.length || required === undefined) return "pending";
+              return "passed";
+            }
+
+            // Whether the head lacks commits from main, and how its checks stand.
+            async function stateOf(pr) {
+              const { data: compared } = await github.rest.repos.compareCommitsWithBasehead({
+                owner, repo, basehead: `${base}...${pr.head.sha}`, per_page: 1,
+              });
+              const runs = await github.paginate(github.rest.checks.listForRef, {
+                owner, repo, ref: pr.head.sha, filter: "latest", per_page: 100,
+              });
+              return { behind: compared.behind_by > 0, check: checkState(runs) };
+            }
+
+            async function merge(pr) {
+              try {
+                await github.rest.pulls.merge({
+                  owner, repo, pull_number: pr.number, sha: pr.head.sha, merge_method: "squash",
+                });
+                core.notice(`Merged #${pr.number}.`);
+                return true;
+              } catch (error) {
+                core.warning(`Could not merge #${pr.number}: ${error.message}`);
+                return false;
+              }
+            }
+
+            // Merges main into the branch and starts `check` on the result.
+            async function update(pr) {
+              try {
+                await github.rest.repos.merge({ owner, repo, base: pr.head.ref, head: base });
+              } catch (error) {
+                core.warning(`Could not merge ${base} into #${pr.number}: ${error.message}`);
+                return false;
+              }
+              await github.rest.actions.createWorkflowDispatch({
+                owner, repo, workflow_id: CHECK_WORKFLOW, ref: pr.head.ref,
+              });
+              core.notice(`Merged ${base} into #${pr.number} and started ${CHECK}.`);
+              return true;
+            }
+
+            const waiting = [];
+            for (const pr of await labelled()) {
+              const state = await stateOf(pr);
+              const merged = !state.behind && state.check === "passed" && (await merge(pr));
+              if (!merged) waiting.push(pr);
+            }
+
+            // A merge above put the rest behind, so their states are read again.
+            const behind = [];
+            for (const pr of waiting) {
+              const state = await stateOf(pr);
+              if (!state.behind && state.check === "pending") {
+                core.info(`#${pr.number} is up to date and ${CHECK} is running, so nothing is updated.`);
+                return;
+              }
+              if (state.behind && state.check !== "failed") behind.push(pr);
+            }
+            for (const pr of behind) {
+              if (await update(pr)) return;
+            }
