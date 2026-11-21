@@ -31,7 +31,7 @@ Accepted ADRs and engineering standards define the current direction.
 
 ```text
 packages/
-  client-config/     # Client configuration library
+  client-config/     # Shared library: client.yaml and reading the client repository
   ingestion/         # dlt + ingestion Dagster code location
   transformations/   # dbt project + transformation code location
 deploy/

@@ -4,6 +4,9 @@ requires-python = ">=3.12,<3.13"
 version = "0.1.0"
 dependencies = [
     "pyyaml==6.0.3",
+    # analytics_client_config.repository reads commits of the client
+    # repository, with no git program in the image.
+    "dulwich==1.2.21",
 ]
 
 [project.scripts]

@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import cast
 
 import dagster as dg
 import pytest
@@ -100,10 +101,30 @@ def test_the_job_reports_tables_and_is_startable(
 
     assert job.name == JOB_NAME
     assert job.tags["analytics/startable"] == "true"
-    (materialized,) = [
+    (output,) = [
         event for event in result.all_events if event.event_type_value == "STEP_OUTPUT"
     ]
-    assert materialized.step_key == "check_source_draft"
+    # What a tool reads back from Dagster's API to show a preview.
+    metadata = output.step_output_data.metadata
+    assert metadata["commit"] == dg.MetadataValue.text(ref)
+    assert metadata["dataset"] == dg.MetadataValue.text("check_helpdesk")
+    assert metadata["hosts"] == dg.MetadataValue.json(["api.example.com"])
+    tables = metadata["tables"]
+    assert isinstance(tables, dg.JsonMetadataValue)
+    (table,) = cast(list[dict[str, object]], tables.data)
+    assert (table["name"], table["rows"]) == ("tickets", 3)
+    columns = cast(dict[str, str], table["columns"])
+    assert (columns["id"], columns["subject"], columns["open"]) == (
+        "bigint",
+        "text",
+        "bool",
+    )
+    sample = cast(list[dict[str, object]], table["sample"])
+    assert {(row["id"], row["subject"], row["open"]) for row in sample} == {
+        (0, "Ticket 0", True),
+        (1, "Ticket 1", False),
+        (2, "Ticket 2", True),
+    }
 
 
 def test_the_job_fails_with_the_reason_for_a_broken_pipe(

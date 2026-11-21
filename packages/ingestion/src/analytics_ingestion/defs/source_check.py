@@ -14,16 +14,18 @@ from collections.abc import Mapping
 from dataclasses import asdict
 
 import dagster as dg
+from analytics_client_config.repository import RepositoryError, client_repository
 from pydantic import Field
 
 from analytics_ingestion.client_pipes.check import (
+    MAX_ROWS,
     MAX_SECONDS,
+    SAMPLE_ROWS,
     CheckFailed,
     Report,
     check_pipe,
 )
 from analytics_ingestion.client_pipes.pipe import PipeError
-from analytics_ingestion.client_pipes.repository import REPO_VARIABLE, PipeFileError
 from analytics_ingestion.kit.dagster import STARTABLE
 
 JOB_NAME = "source_check"
@@ -64,7 +66,7 @@ def check_source_draft(
 ) -> dg.Output[None]:
     try:
         report = check_pipe(os.environ, config.ref, config.name)
-    except (PipeError, PipeFileError, CheckFailed) as error:
+    except (PipeError, RepositoryError, CheckFailed) as error:
         raise dg.Failure(str(error)) from None
     context.log.info("Pipe %s loaded into %s", config.name, report.dataset)
     return dg.Output(None, metadata=metadata(report))
@@ -74,11 +76,11 @@ job = dg.JobDefinition(
     graph_def=dg.GraphDefinition(name=JOB_NAME, node_defs=[check_source_draft]),
     description=(
         "Check a draft of a client's own pipe from a branch or commit of its "
-        "repository: load at most 1,000 rows from each resource, within 10 "
-        "minutes, into the scratch dataset check_<name>, sending requests "
-        "only to the hosts the pipe lists. Reports each table's rows, columns "
-        "and up to 5 sample rows. Needs the client repository mounted and the "
-        "pipe's settings file."
+        f"repository: load at most {MAX_ROWS:,} rows from each resource, within "
+        f"{MAX_SECONDS // 60} minutes, into the scratch dataset check_<name>, "
+        "sending requests only to the hosts the pipe lists. Reports each "
+        f"table's rows, columns and up to {SAMPLE_ROWS} sample rows. Needs the "
+        "client repository mounted and the pipe's settings file."
     ),
     executor_def=dg.in_process_executor,
     tags={
@@ -91,7 +93,7 @@ job = dg.JobDefinition(
 
 def build_definitions(env: Mapping[str, str]) -> dg.Definitions:
     """The job registers only where the client repository is mounted."""
-    if not env.get(REPO_VARIABLE, "").strip():
+    if client_repository(env) is None:
         return dg.Definitions()
     return dg.Definitions(jobs=[job])
 

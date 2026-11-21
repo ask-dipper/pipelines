@@ -1,10 +1,11 @@
 from pathlib import Path
 
 import pytest
+from analytics_client_config.repository import RepositoryError
 from dulwich import porcelain
 
 from analytics_ingestion.client_pipes.pipe import PipeError, parse_pipe, redact
-from analytics_ingestion.client_pipes.repository import PipeFileError, read_pipe_file
+from analytics_ingestion.client_pipes.repository import read_pipe_file
 from tests.pipe_fakes import PIPE, client_repo, commit
 
 
@@ -81,7 +82,7 @@ def test_a_branch_names_the_draft(tmp_path: Path) -> None:
     porcelain.branch_create(str(repo), "dipper/source-check/helpdesk")
     env = {"ANALYTICS_CLIENT_REPO": str(repo)}
 
-    with pytest.raises(PipeFileError, match="has no pipes/helpdesk.yaml"):
+    with pytest.raises(RepositoryError, match="has no pipes/helpdesk.yaml"):
         _ = read_pipe_file(env, "dipper/source-check/helpdesk", "helpdesk")
 
 
@@ -104,7 +105,7 @@ def test_reading_refuses_unsafe_settings(
     repo = client_repo(tmp_path)
     _ = commit(repo, {"pipes/helpdesk.yaml": PIPE})
     found = {key: str(repo) if value == "repo" else value for key, value in env.items()}
-    with pytest.raises(PipeFileError, match=message):
+    with pytest.raises(RepositoryError, match=message):
         _ = read_pipe_file(found, ref, "helpdesk")
 
 
@@ -116,5 +117,5 @@ def test_a_linked_pipe_file_is_refused(tmp_path: Path) -> None:
     _ = porcelain.commit(
         str(repo), message=b"link", author=b"Test <t@example.com>", sign=False
     )
-    with pytest.raises(PipeFileError, match="plain file"):
+    with pytest.raises(RepositoryError, match="plain file"):
         _ = read_pipe_file({"ANALYTICS_CLIENT_REPO": str(repo)}, "HEAD", "helpdesk")

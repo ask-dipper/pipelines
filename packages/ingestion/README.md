@@ -250,6 +250,8 @@ resources:
   commit, hosts and each table's rows, columns and types and up to 5 sample
   rows; errors never quote a secret. Sample rows are raw and may hold personal
   data.
+  The commit is read by `analytics_client_config.repository`, as dbt jobs read
+  it: nothing uncommitted, and no link or submodule.
 - Not yet: Python resources, and scheduled loads of a published pipe.
 
 ## Shopify orders

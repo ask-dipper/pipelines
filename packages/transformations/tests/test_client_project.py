@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 import pytest
+from analytics_client_config.repository import RepositoryError
 from dulwich import porcelain
 
 from analytics_transformations.client_project import (
@@ -71,7 +72,7 @@ def test_a_branch_names_a_commit(repo: Path, tmp_path: Path) -> None:
         ("missing", "dbt", "has no commit"),
         ("HEAD", "../outside", "must be a folder inside the repository"),
         ("HEAD", "absent", "has no folder"),
-        ("HEAD", "dbt/dbt_project.yml", "is not a folder"),
+        ("HEAD", "dbt/dbt_project.yml", "has no folder"),
     ],
 )
 def test_bad_requests_are_refused(
@@ -80,7 +81,7 @@ def test_bad_requests_are_refused(
     ref, folder, message = case
     _ = _commit(repo, {"dbt/dbt_project.yml": "name: one\n"}, "first")
 
-    with pytest.raises(ProjectError, match=message):
+    with pytest.raises(RepositoryError, match=message):
         _ = write_commit(repo, ref, folder, tmp_path / "out")
 
 
@@ -92,12 +93,12 @@ def test_a_link_is_refused(repo: Path, tmp_path: Path) -> None:
         str(repo), message=b"link", author=b"Test <t@example.com>", sign=False
     )
 
-    with pytest.raises(ProjectError, match="link or submodule"):
+    with pytest.raises(RepositoryError, match="link or submodule"):
         _ = write_commit(repo, "HEAD", "dbt", tmp_path / "out")
 
 
 def test_a_folder_that_is_no_repository_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(ProjectError, match="is not a git repository"):
+    with pytest.raises(RepositoryError, match="is not a git repository"):
         _ = write_commit(tmp_path, "HEAD", "dbt", tmp_path / "out")
 
 

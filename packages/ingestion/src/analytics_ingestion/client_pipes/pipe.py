@@ -20,7 +20,7 @@ The rules keep a pipe's key with its hosts. A secret is never written in the
 file: it names a value in the pipe's settings file as ``{setting: <name>}``,
 and only the sign-in may name one. ``base_url`` uses HTTPS and one of the
 hosts, and no other value may hold an address, so every request starts at a
-listed host; ``HostBoundSession`` refuses any other, redirects included.
+listed host; ``hosts.bound_session`` refuses any other, redirects included.
 Python resources are not read yet.
 """
 

@@ -21,11 +21,15 @@ name = "analytics-client-config"
 version = "0.1.0"
 source = { directory = "../client-config" }
 dependencies = [
+    { name = "dulwich" },
     { name = "pyyaml" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pyyaml", specifier = "==6.0.3" }]
+requires-dist = [
+    { name = "dulwich", specifier = "==1.2.21" },
+    { name = "pyyaml", specifier = "==6.0.3" },
+]
 
 [package.metadata.requires-dev]
 dev = [

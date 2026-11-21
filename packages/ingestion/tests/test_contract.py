@@ -17,15 +17,12 @@ from typing import TypedDict, cast
 
 import dagster as dg
 import pytest
+from analytics_client_config.repository import REPO_VARIABLE
 from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
 from analytics_ingestion.client_pipes import check as pipe_check
-from analytics_ingestion.client_pipes.repository import (
-    DEFAULT_FOLDER,
-    FOLDER_VARIABLE,
-    REPO_VARIABLE,
-)
+from analytics_ingestion.client_pipes.repository import DEFAULT_FOLDER, FOLDER_VARIABLE
 from analytics_ingestion.defs import source_check
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import CADENCE_SETTING, CADENCES_ALLOWED, STARTABLE

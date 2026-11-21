@@ -502,7 +502,8 @@ Then it writes the project folder (`ANALYTICS_CLIENT_DBT_FOLDER`, default
 runs `dbt deps` there, and builds that. Uncommitted changes are never read, a
 symbolic link or submodule in the folder is refused, and the run's log names
 the commit it built. The commit is read with Dulwich, so the image needs no git
-program ([ADR 0045](../../docs/adrs/0045-let-dbt-jobs-read-the-client-project-from-its-repository.md)). See [the client repository](../../deploy/compose/README.md#the-client-repository-for-dbt-runs)
+program; `analytics_client_config.repository` holds these rules for dbt jobs and
+ingestion's `source_check` alike ([ADR 0045](../../docs/adrs/0045-let-dbt-jobs-read-the-client-project-from-its-repository.md)). See [the client repository](../../deploy/compose/README.md#the-client-repository-for-dbt-runs)
 for the local mount.
 
 `dbt_build` carries the `analytics/startable` tag, so a person or a tool such
