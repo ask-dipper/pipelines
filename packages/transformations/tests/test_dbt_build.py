@@ -1,3 +1,4 @@
+import os
 import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -106,6 +107,9 @@ def test_client_yaml_decides_whether_the_sensor_runs(
 
 def _env(tmp_path: Path) -> dict[str, str]:
     return {
+        # A dbt build resets the process's time zone from the environment it
+        # was given, and tests run in the zone conftest.py sets.
+        "TZ": os.environ["TZ"],
         "ANALYTICS_ENVIRONMENT": "local",
         "ANALYTICS_CLIENT_CONFIG": str(CHECK_CLIENT),
         "DUCKDB_PATH": str(tmp_path / "warehouse.duckdb"),

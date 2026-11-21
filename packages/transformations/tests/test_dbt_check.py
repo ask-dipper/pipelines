@@ -1,3 +1,4 @@
+import os
 import shutil
 from pathlib import Path
 
@@ -32,6 +33,9 @@ def _repository(tmp_path: Path) -> Path:
 
 def _env(tmp_path: Path, repo: Path) -> dict[str, str]:
     return {
+        # A dbt build resets the process's time zone from the environment it
+        # was given, and tests run in the zone conftest.py sets.
+        "TZ": os.environ["TZ"],
         "ANALYTICS_ENVIRONMENT": "local",
         "ANALYTICS_CLIENT_CONFIG": str(CHECK_CLIENT),
         "DUCKDB_PATH": str(tmp_path / "warehouse.duckdb"),
