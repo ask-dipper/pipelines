@@ -46,6 +46,7 @@ class ContractTests(unittest.TestCase):
             [
                 "client_yaml",
                 "coverage",
+                "dbt_jobs",
                 "format",
                 "secrets_folder",
                 "staging",

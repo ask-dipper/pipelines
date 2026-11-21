@@ -20,3 +20,13 @@ services:
       # folder, such as shopify.json. Unset mounts an empty folder; those
       # sources then fail before they read anything.
       - ${SOURCE_SETTINGS_HOST_DIR:-./no-source-settings}:/run/secrets/sources:ro
+
+  transformations:
+    environment:
+      # Set only with CLIENT_REPO_HOST_DIR: dbt jobs then read the client's
+      # dbt project from that repository's commits, not the image's copy.
+      ANALYTICS_CLIENT_REPO: ${CLIENT_REPO_HOST_DIR:+/opt/client/repo}
+      ANALYTICS_CLIENT_DBT_FOLDER: ${CLIENT_REPO_DBT_FOLDER:-dbt}
+    volumes:
+      # The client repository, read-only. Unset mounts an empty folder.
+      - ${CLIENT_REPO_HOST_DIR:-./no-client-repo}:/opt/client/repo:ro

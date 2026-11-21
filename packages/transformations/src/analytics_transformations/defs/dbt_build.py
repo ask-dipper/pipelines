@@ -7,23 +7,27 @@ workspace names it), the only place that writes raw data. When one or more
 runs there have succeeded since its last look, it asks for one build, which
 waits its turn in the run queue behind the loads. While a build is still
 waiting to start, newer loads ask for none: that build reads them too. Each
-build is ``dbt build`` on the client's project at ``DBT_PROJECT_DIR``, through
-``analytics-dbt``, so it builds the toolkit's staging the client enables, the
-client's own marts and every test in one run (ADR 0037, ADR 0044). The
-models build in the environment's namespace, as the docs site documents them.
+build is ``dbt build`` on the client's project, through ``analytics-dbt``, so
+it builds the toolkit's staging the client enables, the client's own marts and
+every test in one run (ADR 0037, ADR 0044). The project is the image's copy, or
+the client repository's latest commit when one is mounted
+(``client_project``). The models build in the environment's namespace, as the
+docs site documents them. ``dbt_build`` is safe to start by hand, so it carries
+the startable tag that Dagster's API reports to tools such as Dipper.
 """
 
 import os
-import subprocess
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 
 import dagster as dg
 from analytics_client_config import load
 
-from analytics_transformations.client_dbt import executable
+from analytics_transformations.client_project import client_project
+from analytics_transformations.dbt_runs import dbt_build
 from analytics_transformations.defs.dbt_docs import docs_namespace
 
 JOB_NAME = "dbt_build"
@@ -32,7 +36,9 @@ SENSOR_NAME = "dbt_build_after_loads"
 INGESTION_LOCATION = "ingestion"
 # Its health check proves the code location runs; it writes no data.
 NOT_LOADS = frozenset({"scaffold_check"})
-TIMEOUT_SECONDS = 3 * 60 * 60
+# Marks a job a person or an outside tool may start by hand; Dagster's API
+# reports it, and contract.json lists the jobs that carry it.
+STARTABLE = {"analytics/startable": "true"}
 # A build that has been asked for and has not started yet.
 WAITING = [
     dg.DagsterRunStatus.QUEUED,
@@ -91,50 +97,22 @@ def decide(
     return Decision(request, latest)
 
 
-def build_command(env: Mapping[str, str], target: str) -> list[str]:
-    project = env["DBT_PROJECT_DIR"]
-    return [
-        executable("analytics-dbt"),
-        "build",
-        "--project-dir",
-        project,
-        "--profiles-dir",
-        env.get("DBT_PROFILES_DIR", project),
-        "--target-path",
-        target,
-        "--no-partial-parse",
-    ]
-
-
-def build(env: Mapping[str, str]) -> None:
-    """Run ``dbt build`` on the client's project; raise when it fails."""
-    namespace = docs_namespace(env)
-    with tempfile.TemporaryDirectory() as directory:
-        run_env = {
-            **env,
-            "DBT_NAMESPACE": namespace,
-            "DBT_LOG_PATH": directory,
-            "DO_NOT_TRACK": "1",
-        }
-        try:
-            _ = subprocess.run(
-                build_command(env, directory),
-                env=run_env,
-                timeout=TIMEOUT_SECONDS,
-                check=True,
-            )
-        except subprocess.CalledProcessError as error:
-            message = f"dbt build failed with exit code {error.returncode}"
-            raise RuntimeError(message) from None
-        except subprocess.TimeoutExpired:
-            message = f"dbt build ran longer than {TIMEOUT_SECONDS} seconds"
-            raise RuntimeError(message) from None
+def build(env: Mapping[str, str]) -> str | None:
+    """Build the client's project in the environment's namespace; raise when
+    the build fails. Returns the commit it built, when it read one."""
+    with (
+        client_project(env) as project,
+        tempfile.TemporaryDirectory(prefix="dbt-build-") as target,
+    ):
+        dbt_build(env, project.path, docs_namespace(env), Path(target))
+    return project.commit
 
 
 @dg.op(description="Run dbt build on the client's project.")
 def build_dbt_project(context: dg.OpExecutionContext) -> None:
-    build(os.environ)
-    context.log.info("dbt build passed")
+    commit = build(os.environ)
+    built = f"commit {commit}" if commit else "the image's project"
+    context.log.info("dbt build passed on %s", built)
 
 
 def _finished(record: dg.RunRecord) -> FinishedRun:
@@ -173,10 +151,13 @@ def build_definitions(build_after_loads: bool) -> dg.Definitions:
     job = dg.JobDefinition(
         graph_def=dg.GraphDefinition(name=JOB_NAME, node_defs=[build_dbt_project]),
         description=(
-            "Build the client's dbt project: the toolkit staging it enables, "
-            "its own models and every test."
+            "Build the client's dbt project: the toolkit staging its sources "
+            "enable, its own models and every test. Safe to start at any time; "
+            "a run waits its turn behind loads and reads the latest committed "
+            "project when the client repository is mounted."
         ),
         executor_def=dg.in_process_executor,
+        tags=STARTABLE,
     )
     sensor = dg.SensorDefinition(
         name=SENSOR_NAME,
