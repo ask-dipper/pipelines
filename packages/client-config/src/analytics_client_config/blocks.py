@@ -7,13 +7,14 @@ schemas describe a subset of what the parser accepts: instants are written
 ``2024-01-01T00:00:00Z`` or with an offset, days ``2024-01-01``. The parser
 stays the final word on what a value means, such as whether a day exists.
 
-``sources.bigquery.<connection>`` is one connection's block; the others are
-keyed ``sources.<source>``. A test keeps every schema's settings equal to the
+``sources.bigquery.<connection>`` is one connection's block and
+``pipes.<pipe>`` the listing of one of the client's own pipes (ADR 0050); the
+others are keyed ``sources.<source>``. A test keeps every schema's settings equal to the
 ones the parser accepts, and runs the parser and the schemas over the same
 good and bad blocks.
 """
 
-from analytics_client_config.lanes import CADENCES, FASTEST, LANES
+from analytics_client_config.lanes import CADENCES, FASTEST, LANES, PIPE_LANE, in_lane
 
 type Schema = dict[str, object]
 
@@ -196,8 +197,25 @@ _METAFIELD: Schema = {
     },
 }
 
-# Each source's block, keyed by its path in client.yaml.
+_PIPE = _object(
+    {
+        "schedule": _object(
+            {
+                "refresh": {
+                    "enum": list(in_lane(PIPE_LANE)),
+                    "description": "How often the pipe loads, hourly at the fastest.",
+                }
+            },
+            ("refresh",),
+            empty=False,
+        )
+    },
+    empty=True,
+)
+
+# Each source's block, and a pipe's, keyed by its path in client.yaml.
 BLOCKS: dict[str, Schema] = {
+    "pipes.<pipe>": _PIPE,
     "sources.bigquery.<connection>": _BIGQUERY,
     "sources.ga4": _object(
         {

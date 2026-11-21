@@ -17,22 +17,14 @@ import shutil
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import cast
 
 from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
-from dlt.sources.rest_api import rest_api_source
-from dlt.sources.rest_api.typing import RESTAPIConfig
 
-from analytics_ingestion.client_pipes.hosts import bound_session
-from analytics_ingestion.client_pipes.pipe import (
-    Pipe,
-    parse_pipe,
-    redact,
-    secret_values,
-)
+from analytics_ingestion.client_pipes.pipe import parse_pipe, redact
 from analytics_ingestion.client_pipes.repository import read_pipe_file
-from analytics_ingestion.kit.runtime import read_settings, target
+from analytics_ingestion.client_pipes.source import pipe_source, read_secrets
+from analytics_ingestion.kit.runtime import target
 
 MAX_ROWS = 1000
 MAX_SECONDS = 600
@@ -63,23 +55,6 @@ class CheckFailed(Exception):
 
 def dataset_name(pipe: str) -> str:
     return f"check_{pipe}"
-
-
-def _config(pipe: Pipe, values: Mapping[str, str]) -> RESTAPIConfig:
-    settings = pipe.rest_api_config(values)
-    client = settings["client"]
-    if not isinstance(client, dict):
-        raise TypeError("client must be a mapping")
-    body: dict[str, object] = {
-        **settings,
-        "client": {
-            **cast(dict[str, object], client),
-            "session": bound_session(pipe.hosts),
-        },
-    }
-    # parse_pipe admits only keys RESTAPIConfig names; dlt checks their values
-    # when it builds the source.
-    return cast(RESTAPIConfig, body)
 
 
 def _value(value: object) -> object:
@@ -115,8 +90,8 @@ def check_pipe(env: Mapping[str, str], ref: str, name: str) -> Report:
     """Check pipe ``name`` as of ``ref``; raise ``CheckFailed`` when it can't load."""
     found = read_pipe_file(env, ref, name)
     pipe = parse_pipe(name, found.text)
-    secrets = secret_values(pipe, read_settings(env, name))
-    source = rest_api_source(_config(pipe, secrets), name=name)
+    secrets = read_secrets(env, pipe)
+    source = pipe_source(pipe, secrets)
     for resource in source.resources.values():
         _ = resource.add_limit(
             max_items=MAX_ROWS, max_time=MAX_SECONDS, count_rows=True

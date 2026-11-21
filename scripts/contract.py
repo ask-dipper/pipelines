@@ -8,7 +8,8 @@ keeps the record equal to the code:
 * ``packages/ingestion/tests/fixtures/contract.json``: the coverage relation,
   the jobs that are safe to start by hand, the tags on schedules whose
   cadence client.yaml sets, the settings file of each source, and where a
-  client's own pipes live with the job that checks a draft.
+  client's own pipes live with the jobs that check a draft and load a
+  published pipe.
 * ``packages/client-config/tests/fixtures/contract.json``: every setting
   ``client.yaml`` accepts.
 * ``packages/transformations/tests/fixtures/contract/jobs.json``: the dbt jobs

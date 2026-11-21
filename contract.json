@@ -4661,7 +4661,8 @@
         "warehouse",
         "sources",
         "alerts",
-        "dbt"
+        "dbt",
+        "pipes"
       ],
       "alerts": [
         "slack"
@@ -4671,6 +4672,12 @@
       ],
       "dbt": [
         "build_after_loads"
+      ],
+      "pipes.<pipe>": [
+        "schedule"
+      ],
+      "pipes.<pipe>.schedule": [
+        "refresh"
       ],
       "sources": [
         "bigquery",
@@ -4840,6 +4847,32 @@
       ]
     },
     "blocks": {
+      "pipes.<pipe>": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "hourly",
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the pipe loads, hourly at the fastest."
+              }
+            },
+            "required": [
+              "refresh"
+            ]
+          }
+        }
+      },
       "sources.bigquery.<connection>": {
         "type": "object",
         "additionalProperties": false,
@@ -5881,6 +5914,29 @@
         "dataset",
         "hosts",
         "tables"
+      ]
+    },
+    "load_job": {
+      "listing": "pipes.<pipe>",
+      "name": "pipe_<pipe>_load",
+      "tag": {
+        "analytics/startable": "true"
+      },
+      "schedule": "pipe_<pipe>_refresh_schedule",
+      "cadence_setting": "pipes.<pipe>.schedule.refresh",
+      "cadences": [
+        "hourly",
+        "daily",
+        "weekly"
+      ],
+      "ref": "HEAD",
+      "dataset": "raw_<pipe>",
+      "metadata": [
+        "commit",
+        "dataset",
+        "hosts",
+        "tables",
+        "rows"
       ]
     }
   }

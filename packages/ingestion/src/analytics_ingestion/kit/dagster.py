@@ -245,7 +245,10 @@ def manual_capture(
     if schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[capture])
     timer = refresh_schedule(
-        job, listing=listing, schedule=schedule, time_zone=config.reporting_time_zone
+        job,
+        tags=cadence_tags(listing),
+        schedule=schedule,
+        time_zone=config.reporting_time_zone,
     )
     return dg.Definitions(assets=[materialize], jobs=[capture], schedules=[timer])
 
@@ -253,12 +256,12 @@ def manual_capture(
 def refresh_schedule(
     job: str,
     *,
-    listing: str,
+    tags: Mapping[str, str],
     schedule: Schedule | Refresh,
     time_zone: str,
 ) -> dg.ScheduleDefinition:
     """``<job without _load>_refresh_schedule`` at ``schedule.refresh``,
-    stopped at first and tagged with the client.yaml setting for ``listing``.
+    stopped at first and carrying ``tags``, which name its client.yaml setting.
     A tick skips before a ``Schedule``'s start and while a run of ``job`` is
     queued, running or canceling; the next run resumes from saved progress
     anyway."""
@@ -285,7 +288,7 @@ def refresh_schedule(
         cron_schedule=cron(schedule.refresh, name),
         execution_timezone=time_zone,
         execution_fn=evaluate,
-        tags=cadence_tags(listing),
+        tags=dict(tags),
         default_status=dg.DefaultScheduleStatus.STOPPED,
     )
 

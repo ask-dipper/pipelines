@@ -123,6 +123,14 @@ First toolkit version: the toolkit and its clients are separate.
   sending requests only to the hosts the pipe lists, and reports each table's
   rows, columns and sample rows. `contract.json` lists it under
   `client_pipes`.
+- A client's published pipes load on their own
+  ([ADR 0050](docs/adrs/0050-load-a-clients-published-pipes-on-a-schedule.md)).
+  Each pipe listed under `pipes` in `client.yaml` gets the startable job
+  `pipe_<name>_load`, which loads `pipes/<name>.yaml` from the client
+  repository's latest commit into `raw_<name>`, and with
+  `pipes.<name>.schedule.refresh` (hourly, daily or weekly) the schedule
+  `pipe_<name>_refresh_schedule`, stopped at first and tagged so its cadence
+  can change. Listing a pipe needs `ANALYTICS_CLIENT_REPO`.
 
 **Upgrade steps:** none. This is the first version.
 - `contract.json` publishes, under `client_yaml.blocks`, the JSON Schema of
