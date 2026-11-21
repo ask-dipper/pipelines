@@ -5848,5 +5848,40 @@
         ]
       }
     }
+  },
+  "client_pipes": {
+    "repository_variable": "ANALYTICS_CLIENT_REPO",
+    "folder_variable": "ANALYTICS_CLIENT_PIPES_FOLDER",
+    "folder_default": "pipes",
+    "file": "<folder>/<pipe>.yaml",
+    "settings_file": "<pipe>.json",
+    "check_job": {
+      "name": "source_check",
+      "tag": {
+        "analytics/startable": "true"
+      },
+      "settings": {
+        "check_source_draft": {
+          "ref": {
+            "type": "String",
+            "required": true
+          },
+          "name": {
+            "type": "String",
+            "required": true
+          }
+        }
+      },
+      "dataset": "check_<pipe>",
+      "max_rows_per_resource": 1000,
+      "max_seconds": 600,
+      "sample_rows": 5,
+      "metadata": [
+        "commit",
+        "dataset",
+        "hosts",
+        "tables"
+      ]
+    }
   }
 }

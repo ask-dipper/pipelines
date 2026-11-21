@@ -13,6 +13,10 @@ services:
     environment:
       # Read only when client.yaml turns on Slack alerts (alerts.slack).
       SLACK_WEBHOOK_PATH: /run/secrets/slack_webhook
+      # Set only with CLIENT_REPO_HOST_DIR: source_check then reads a client's
+      # own pipes from that repository's commits.
+      ANALYTICS_CLIENT_REPO: ${CLIENT_REPO_HOST_DIR:+/opt/client/repo}
+      ANALYTICS_CLIENT_PIPES_FOLDER: ${CLIENT_REPO_PIPES_FOLDER:-pipes}
     volumes:
       # Unset mounts an empty file; Slack alerts then stop definitions loading.
       - ${SLACK_WEBHOOK_HOST_PATH:-/dev/null}:/run/secrets/slack_webhook:ro
@@ -20,6 +24,9 @@ services:
       # folder, such as shopify.json. Unset mounts an empty folder; those
       # sources then fail before they read anything.
       - ${SOURCE_SETTINGS_HOST_DIR:-./no-source-settings}:/run/secrets/sources:ro
+      # The client repository, read-only, for the client's own pipes
+      # (ADR 0049). Unset mounts an empty folder and source_check stays off.
+      - ${CLIENT_REPO_HOST_DIR:-./no-client-repo}:/opt/client/repo:ro
 
   transformations:
     environment:

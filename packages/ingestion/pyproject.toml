@@ -18,6 +18,8 @@ dependencies = [
     "google-auth==2.49.1",
     "requests==2.34.2",
     "urllib3==2.8.0",
+    "dulwich==1.2.21",
+    "pyyaml==6.0.3",
 ]
 
 [tool.uv.sources]
@@ -31,6 +33,7 @@ dev = [
     "pytest-socket==0.8.1",
     "pytest-xdist==3.8.0",
     "ruff==0.16.10",
+    "types-pyyaml==6.0.12.20250915",
 
 ]
 
