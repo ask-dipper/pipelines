@@ -10,6 +10,9 @@ names, in the client's reporting time zone and stopped at first. A tick skips
 before ``schedule.start`` and while a run of the job is queued, running or
 canceling. Without a schedule, the job runs only by hand.
 
+Each schedule whose cadence client.yaml sets carries ``cadence_tags`` (ADR
+0046): the setting's path and the cadences its lane allows.
+
 ``build_schedules`` gives a source with a load job its schedules (ADR 0024). A
 ``schedule`` block for the source in client.yaml adds them, all stopped at
 first:
@@ -39,7 +42,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 import dagster as dg
-from analytics_client_config import Cadence, Refresh, Schedule
+from analytics_client_config import Cadence, Refresh, Schedule, allowed
 from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig
@@ -105,6 +108,11 @@ EXCLUSIVE_RESOURCE = "analytics/exclusive-resource"
 # is safe to repeat, with a description and described run settings that
 # Dagster's API reports. Reconciliation, history and trial jobs carry no mark.
 STARTABLE = {"analytics/startable": "true"}
+# Tags on a schedule whose cadence client.yaml sets, so a tool such as Dipper
+# can change it: the setting's path, and the cadences the source's lane allows,
+# fastest first and separated by spaces.
+CADENCE_SETTING = "analytics/cadence-setting"
+CADENCES_ALLOWED = "analytics/cadences"
 # The hour, in the reporting time zone, of each kind of daily or weekly run.
 # One toolkit-wide choice per kind: nightly loads come first, reconciliation
 # follows them, and refreshes run once the sources have settled the day before.
@@ -127,6 +135,15 @@ def cron(cadence: Cadence, name: str, hour: int = REFRESH_HOUR) -> str:
     if cadence == "hourly":
         return f"{minute} * * * *"
     return f"{minute} {hour} * * {'0' if cadence == 'weekly' else '*'}"
+
+
+def cadence_tags(listing: str) -> dict[str, str]:
+    """The tags of the schedule that ``sources.<listing>.schedule.refresh``
+    times, where ``listing`` is a source or ``bigquery.<connection>``."""
+    return {
+        CADENCE_SETTING: f"sources.{listing}.schedule.refresh",
+        CADENCES_ALLOWED: " ".join(allowed(listing.split(".")[0])),
+    }
 
 
 def job_tags(resource: str, max_runtime: timedelta | None) -> dict[str, str]:
@@ -228,6 +245,7 @@ def manual_capture(
         return dg.Definitions(assets=[materialize], jobs=[capture])
     timer = refresh_schedule(
         job,
+        listing=listing,
         cadence=schedule.refresh,
         time_zone=config.reporting_time_zone,
         start=schedule.start if isinstance(schedule, Schedule) else None,
@@ -238,13 +256,15 @@ def manual_capture(
 def refresh_schedule(
     job: str,
     *,
+    listing: str,
     cadence: Cadence,
     time_zone: str,
     start: datetime | None = None,
 ) -> dg.ScheduleDefinition:
     """``<job without _load>_refresh_schedule`` at ``cadence``, stopped at
-    first. A tick skips before ``start`` and while a run of ``job`` is queued,
-    running or canceling; the next run resumes from saved progress anyway."""
+    first and tagged with the client.yaml setting for ``listing``. A tick
+    skips before ``start`` and while a run of ``job`` is queued, running or
+    canceling; the next run resumes from saved progress anyway."""
 
     def evaluate(
         context: dg.ScheduleEvaluationContext,
@@ -267,6 +287,7 @@ def refresh_schedule(
         cron_schedule=cron(cadence, name),
         execution_timezone=time_zone,
         execution_fn=evaluate,
+        tags=cadence_tags(listing),
         default_status=dg.DefaultScheduleStatus.STOPPED,
     )
 
@@ -385,6 +406,7 @@ def build_schedules(
             cron_schedule=cron(schedule.refresh, name),
             execution_timezone=time_zone,
             execution_fn=refresh,
+            tags=cadence_tags(spec.source),
             default_status=dg.DefaultScheduleStatus.STOPPED,
         )
     ]

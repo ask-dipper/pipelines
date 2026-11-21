@@ -187,6 +187,14 @@ The minute of every schedule is a stable offset derived from the schedule's
 name, so schedules at one cadence do not all start together. Dagster shows
 each schedule's cron expression.
 
+The schedule whose cadence `client.yaml` sets carries two tags, so a tool such
+as Dipper can change the cadence without knowing the sources
+([ADR 0046](../../docs/adrs/0046-tag-the-schedules-client-yaml-times.md)):
+`analytics/cadence-setting` names the setting, such as
+`sources.shopify_orders.schedule.refresh`, and `analytics/cadences` lists the
+cadences its lane allows, fastest first, separated by spaces. Nightly and
+reconciliation schedules carry neither.
+
 Ingestion still reads these environment values and mounted files, because they
 differ by environment or hold secrets:
 
