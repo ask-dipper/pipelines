@@ -24,6 +24,7 @@ from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import CADENCE_SETTING, CADENCES_ALLOWED, STARTABLE
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
 from analytics_ingestion.loop_returns.settings import SOURCE as LOOP_SETTINGS
+from analytics_ingestion.settings_forms import FORMS
 from analytics_ingestion.shopify.settings import SETTINGS_NAME as SHOPIFY_SETTINGS
 from tests.source_environment import SOURCES
 from tests.test_source_contract import load
@@ -176,6 +177,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
             "variable": SECRETS_ROOT_VARIABLE,
             "default": SECRETS_ROOT,
             "files": files,
+            "forms": {f"{name}.json": form.record() for name, form in FORMS.items()},
         },
     }
 

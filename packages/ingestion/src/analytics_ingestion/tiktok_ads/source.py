@@ -45,8 +45,9 @@ from dlt.sources.helpers.rest_client.typing import Hooks
 from analytics_ingestion.client import not_listed
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
-from analytics_ingestion.kit.runtime import read_settings, target, text
+from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns, with_table
+from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.window import (
     DayRequest,
     Days,
@@ -58,6 +59,7 @@ from analytics_ingestion.kit.window import (
     window_metadata,
 )
 from analytics_ingestion.kit.writes import open_writes, row_counts
+from analytics_ingestion.settings_forms import TIKTOK_ADS
 
 SOURCE = "tiktok_ads"
 DATASET = "raw_tiktok_ads"
@@ -192,11 +194,9 @@ def load_tiktok_ads(
     """One run: every entity plus the report days, recent or the ``request``;
     tests supply ``session``."""
     destination = target(env, SOURCE)
-    settings = read_settings(env, SOURCE)
-    token = text(settings, SOURCE, "access_token")
-    advertiser = text(settings, SOURCE, "advertiser_id")
-    if not advertiser.isdigit():
-        raise ValueError(f"{SOURCE}.json advertiser_id must be a numeric string")
+    settings = TIKTOK_ADS.read(env)
+    token = text_value(settings, "access_token")
+    advertiser = text_value(settings, "advertiser_id")
     config = load(env)
     options = config.sources.tiktok_ads
     if options is None:
