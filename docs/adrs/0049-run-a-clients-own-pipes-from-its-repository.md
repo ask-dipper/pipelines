@@ -8,6 +8,8 @@ Accepted on 2026-11-21 by the owner, as part of the design for custom API pipes
 in Dipper (ask-dipper/dipper#531 and the spec change that follows it). Narrows
 [0039](0039-focus-the-toolkit-on-source-pipelines.md): the toolkit still owns
 its own pipes, and now also runs pipes a client owns.
+Extended by [0050](0050-load-a-clients-published-pipes-on-a-schedule.md),
+which loads a published pipe on a schedule.
 
 ## Context
 

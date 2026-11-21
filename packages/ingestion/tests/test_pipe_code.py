@@ -12,6 +12,7 @@ from requests.adapters import HTTPAdapter
 
 from analytics_ingestion.client_pipes.check import CheckFailed, check_pipe
 from analytics_ingestion.client_pipes.code_run import CodeFailed, Limits, rows_of
+from analytics_ingestion.client_pipes.load import load_pipe
 from analytics_ingestion.client_pipes.pipe import PipeError, parse_pipe, secret_values
 from analytics_ingestion.client_pipes.repository import read_pipe_file
 from analytics_ingestion.client_pipes.source import sender_for
@@ -276,6 +277,22 @@ def test_an_error_in_the_code_fails_the_check_with_its_line(
 
     assert "pipe.py" in str(failed.value)
     assert "code_child" not in str(failed.value)
+
+
+def test_a_load_hands_the_code_its_cursor_from_the_last_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = Api(rows=120).install(monkeypatch)
+    env, _ref = _environment(tmp_path)
+
+    first = load_pipe(env, "helpdesk")
+    second = load_pipe(env, "helpdesk")
+
+    assert (first["tables"], first["rows"]) == (["tickets"], 115)
+    assert second["rows"] in (0, 1)
+    asked = [parse_qs(urlsplit(r.url or "").query) for r in api.requests]
+    since = [query["since"][0] for query in asked if "since" in query]
+    assert (since[0], since[-1]) == ("5", "119")
 
 
 def _run(code: str, limits: Limits | None = None) -> list[dict[str, object]]:

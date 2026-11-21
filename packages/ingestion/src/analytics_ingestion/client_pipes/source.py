@@ -19,9 +19,18 @@ from dlt.sources.rest_api.typing import AuthConfig, RESTAPIConfig
 from analytics_ingestion.client_pipes.code_rules import CodeResource
 from analytics_ingestion.client_pipes.code_run import Limits, Sender, rows_of
 from analytics_ingestion.client_pipes.hosts import bound_session
-from analytics_ingestion.client_pipes.pipe import Pipe
+from analytics_ingestion.client_pipes.pipe import Pipe, secret_values
+from analytics_ingestion.kit.runtime import read_settings
 
 Rows = Iterator[list[dict[str, object]]]
+
+
+def read_secrets(env: Mapping[str, str], pipe: Pipe) -> dict[str, str]:
+    """The pipe's secrets from its settings file, ``<pipe>.json``. A pipe
+    that names none needs no file."""
+    if not pipe.secret_names:
+        return {}
+    return secret_values(pipe, read_settings(env, pipe.name))
 
 
 def _described(pipe: Pipe, values: Mapping[str, str]) -> list[DltResource]:

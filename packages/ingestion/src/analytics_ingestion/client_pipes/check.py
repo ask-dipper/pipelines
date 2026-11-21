@@ -22,10 +22,10 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.client_pipes.code_run import Limits
-from analytics_ingestion.client_pipes.pipe import parse_pipe, redact, secret_values
+from analytics_ingestion.client_pipes.pipe import parse_pipe, redact
 from analytics_ingestion.client_pipes.repository import read_pipe_file
-from analytics_ingestion.client_pipes.source import pipe_source
-from analytics_ingestion.kit.runtime import read_settings, target
+from analytics_ingestion.client_pipes.source import pipe_source, read_secrets
+from analytics_ingestion.kit.runtime import target
 
 MAX_ROWS = 1000
 MAX_SECONDS = 600
@@ -91,7 +91,7 @@ def check_pipe(env: Mapping[str, str], ref: str, name: str) -> Report:
     """Check pipe ``name`` as of ``ref``; raise ``CheckFailed`` when it can't load."""
     found = read_pipe_file(env, ref, name)
     pipe = parse_pipe(name, found.text, found.python)
-    secrets = secret_values(pipe, read_settings(env, name))
+    secrets = read_secrets(env, pipe)
     source = pipe_source(pipe, secrets, Limits(seconds=MAX_SECONDS))
     for resource in source.resources.values():
         _ = resource.add_limit(

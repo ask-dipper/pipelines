@@ -358,6 +358,29 @@
         "hosts",
         "tables"
       ]
+    },
+    "load_job": {
+      "listing": "pipes.<pipe>",
+      "name": "pipe_<pipe>_load",
+      "tag": {
+        "analytics/startable": "true"
+      },
+      "schedule": "pipe_<pipe>_refresh_schedule",
+      "cadence_setting": "pipes.<pipe>.schedule.refresh",
+      "cadences": [
+        "hourly",
+        "daily",
+        "weekly"
+      ],
+      "ref": "HEAD",
+      "dataset": "raw_<pipe>",
+      "metadata": [
+        "commit",
+        "dataset",
+        "hosts",
+        "tables",
+        "rows"
+      ]
     }
   },
   "secrets_folder": {

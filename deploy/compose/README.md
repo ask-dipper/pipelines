@@ -516,7 +516,9 @@ The ingestion service mounts the same repository for the client's own pipes
 ([ADR 0049](../../docs/adrs/0049-run-a-clients-own-pipes-from-its-repository.md)):
 with it set, `source_check` registers and reads `pipes/<name>.yaml` from the
 commit or branch a run names (`CLIENT_REPO_PIPES_FOLDER` names another
-folder). See the [ingestion guide](../../packages/ingestion/README.md#a-clients-own-pipes).
+folder), and each pipe that `client.yaml` lists under `pipes` loads from the
+repository's latest commit. Listing a pipe without the repository stops the
+ingestion definitions loading. See the [ingestion guide](../../packages/ingestion/README.md#a-clients-own-pipes).
 
 ## dbt documentation site
 

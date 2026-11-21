@@ -17,10 +17,12 @@ from typing import TypedDict, cast
 
 import dagster as dg
 import pytest
+from analytics_client_config.lanes import PIPE_LANE, in_lane
 from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
 from analytics_ingestion.client_pipes import check as pipe_check
+from analytics_ingestion.client_pipes import load as pipe_load
 from analytics_ingestion.client_pipes.code_rules import ALLOWED_IMPORTS
 from analytics_ingestion.client_pipes.code_run import Limits
 from analytics_ingestion.client_pipes.repository import (
@@ -28,6 +30,7 @@ from analytics_ingestion.client_pipes.repository import (
     FOLDER_VARIABLE,
     REPO_VARIABLE,
 )
+from analytics_ingestion.defs import client_pipes as pipe_defs
 from analytics_ingestion.defs import source_check
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import CADENCE_SETTING, CADENCES_ALLOWED, STARTABLE
@@ -145,8 +148,26 @@ def test_a_startable_job_says_what_it_does_and_what_each_setting_means(
     assert undescribed == []
 
 
+def pipe_load_job() -> dict[str, object]:
+    """The load of a pipe client.yaml lists, with ``<pipe>`` for its name."""
+    job = pipe_defs.job_name("<pipe>")
+    tags = pipe_defs.cadence_tags("<pipe>")
+    return {
+        "listing": "pipes.<pipe>",
+        "name": job,
+        "tag": STARTABLE,
+        "schedule": f"{job.removesuffix('_load')}_refresh_schedule",
+        "cadence_setting": tags[CADENCE_SETTING],
+        "cadences": list(in_lane(PIPE_LANE)),
+        "ref": pipe_load.PUBLISHED,
+        "dataset": pipe_load.dataset_name("<pipe>"),
+        "metadata": ["commit", "dataset", "hosts", "tables", "rows"],
+    }
+
+
 def client_pipes() -> dict[str, object]:
-    """Where a client's own pipes live and the job that checks a draft."""
+    """Where a client's own pipes live, the job that checks a draft and the
+    job that loads a published pipe."""
     loaded = source_check.build_definitions({REPO_VARIABLE: "/srv/client"})
     settings = describe(loaded, source_check.JOB_NAME)["settings"]
     return {
@@ -180,6 +201,7 @@ def client_pipes() -> dict[str, object]:
             "sample_rows": pipe_check.SAMPLE_ROWS,
             "metadata": ["commit", "dataset", "hosts", "tables"],
         },
+        "load_job": pipe_load_job(),
     }
 
 
