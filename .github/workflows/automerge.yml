@@ -25,6 +25,11 @@ on:
     types: [completed]
   push:
     branches: [main]
+  # A `check` this workflow started ends without a `workflow_run` run here, as
+  # nothing the workflow's token starts sets off another workflow. This picks
+  # up the pull request it was for.
+  schedule:
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 # One run at a time, so two runs never merge or update the same pull request.
