@@ -471,11 +471,8 @@ def build_schedules(
 
 
 def _tick(context: dg.ScheduleEvaluationContext) -> datetime:
-    """The tick's time, or now when the tick is asked about ahead of its time.
-
-    Dagster's dry run evaluates a schedule's next tick, and Dipper starts that
-    run at once. A window ending at the future tick would save a cursor past
-    rows that don't exist yet, and the next refresh would skip them."""
+    """The tick's time, or now for a tick still to come, as in Dagster's dry
+    run: a run started from one must not save a cursor past rows yet to exist."""
     now = datetime.now(UTC)
     tick = min(context.scheduled_execution_time or now, now)
     return tick.astimezone(UTC).replace(microsecond=0)
