@@ -21,6 +21,7 @@
     "tag": {
       "analytics/startable": "true"
     },
+    "dataset_tag": "analytics/dataset",
     "by_source": {
       "bigquery": {
         "bigquery_<connection>_load": {}

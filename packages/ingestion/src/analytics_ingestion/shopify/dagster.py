@@ -18,6 +18,7 @@ names, plus the nightly and reconcile runs ``LoadSpec.runs`` adds (ADR 0040).
 Bad run configuration fails without retries.
 """
 
+import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -32,10 +33,12 @@ from analytics_ingestion.kit.dagster import (
     ScheduleSpec,
     bound,
     build_schedules,
+    dataset_tag,
     job_tags,
 )
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.load_cycle import CycleReport, MetaValue
+from analytics_ingestion.shopify.settings import dataset_name
 
 REJECT_CHECK = "open_rejects"
 REJECT_GRACE = timedelta(hours=24)
@@ -304,7 +307,11 @@ def build_load_definitions[KindT: str, RunT, ReportT: Reported](
     job = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=spec.job_name,
         selection=[load],
-        tags={**spec.tags, **STARTABLE},
+        tags={
+            **spec.tags,
+            **STARTABLE,
+            **dataset_tag(dataset_name(os.environ, spec.source)),
+        },
         executor_def=dg.in_process_executor,
         description=spec.job_description,
     )

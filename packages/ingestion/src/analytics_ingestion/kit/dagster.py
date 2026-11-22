@@ -112,6 +112,10 @@ EXCLUSIVE_RESOURCE = "analytics/exclusive-resource"
 # is safe to repeat, with a description and described run settings that
 # Dagster's API reports. Reconciliation, history and trial jobs carry no mark.
 STARTABLE = {"analytics/startable": "true"}
+# Names the dataset a startable load's rows land in, so a tool such as Dipper
+# can say where a source's data goes. A name only, never where the warehouse is
+# or how to sign in to it.
+DATASET = "analytics/dataset"
 # Tags on a schedule whose cadence client.yaml sets, so a tool such as Dipper
 # can change it: the setting's path, and the cadences the source's lane allows,
 # fastest first and separated by spaces.
@@ -150,6 +154,11 @@ def cadence_tags(listing: str) -> dict[str, str]:
     }
 
 
+def dataset_tag(dataset: str) -> dict[str, str]:
+    """The tag that names ``dataset`` as where a load's rows land."""
+    return {DATASET: dataset}
+
+
 def job_tags(resource: str, max_runtime: timedelta | None) -> dict[str, str]:
     """Tags of a load job: serialized on ``resource``, never retried in place
     (the next run resumes from saved progress) and stopped after
@@ -180,13 +189,21 @@ class DaysConfig(dg.Config):
     )
 
 
+@dataclass(frozen=True)
+class Load:
+    """A load job's name and the dataset its rows land in."""
+
+    name: str
+    dataset: str
+
+
 def manual_capture(
     config: ClientConfig,
     env: Mapping[str, str],
     *,
     source: str,
     asset: str,
-    job: str,
+    job: Load,
     kinds: set[str],
     description: str,
     run: Run | Windowed,
@@ -197,7 +214,8 @@ def manual_capture(
 ) -> dg.Definitions:
     """``run`` receives the process environment and returns run metadata.
     A source of daily reports wraps its loader in ``Windowed``: its job takes
-    optional ``start`` and ``end`` settings (``DaysConfig``).
+    optional ``start`` and ``end`` settings (``DaysConfig``). ``job`` names the
+    job and the dataset its rows land in.
 
     A ``connection`` is one of several a source lists, such as BigQuery's: it
     is listed as ``<source>.<connection>``, keeps its settings in
@@ -236,11 +254,12 @@ def manual_capture(
             return dg.MaterializeResult(value=None, metadata=whole(os.environ))
 
     resource = listing.replace(".", "-").replace("_", "-")
-    capture = load_job(job, materialize, job_tags(resource, max_runtime))
+    tags = {**job_tags(resource, max_runtime), **dataset_tag(job.dataset)}
+    capture = load_job(job.name, materialize, tags)
     if schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[capture])
     timer = refresh_schedule(
-        job,
+        job.name,
         tags=cadence_tags(listing),
         schedule=schedule,
         time_zone=config.reporting_time_zone,

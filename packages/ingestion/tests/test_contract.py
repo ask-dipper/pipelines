@@ -33,7 +33,12 @@ from analytics_ingestion.client_pipes.repository import (
 from analytics_ingestion.defs import client_pipes as pipe_defs
 from analytics_ingestion.defs import source_check
 from analytics_ingestion.kit import coverage
-from analytics_ingestion.kit.dagster import CADENCE_SETTING, CADENCES_ALLOWED, STARTABLE
+from analytics_ingestion.kit.dagster import (
+    CADENCE_SETTING,
+    CADENCES_ALLOWED,
+    DATASET,
+    STARTABLE,
+)
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
 from analytics_ingestion.loop_returns.settings import SOURCE as LOOP_SETTINGS
 from analytics_ingestion.settings_forms import FORMS
@@ -248,7 +253,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
                 for name, (kind, _) in coverage.COLUMNS.items()
             ],
         },
-        "startable_jobs": {"tag": STARTABLE, "by_source": jobs},
+        "startable_jobs": {"tag": STARTABLE, "dataset_tag": DATASET, "by_source": jobs},
         "schedule_tags": {"setting": CADENCE_SETTING, "cadences": CADENCES_ALLOWED},
         "client_pipes": client_pipes(),
         "secrets_folder": {

@@ -38,6 +38,11 @@ SCD2: TWriteDispositionConfig = {"disposition": "merge", "strategy": "scd2"}
 MERGE: TWriteDispositionConfig = {"disposition": "merge", "strategy": "delete-insert"}
 
 
+def dataset_name(connection: str) -> str:
+    """The dataset connection ``connection`` loads."""
+    return f"raw_{connection}"
+
+
 @dataclass(frozen=True)
 class TableReport:
     table: str
@@ -55,7 +60,7 @@ class Settings:
 
     @property
     def dataset(self) -> str:
-        return f"raw_{self.name}"
+        return dataset_name(self.name)
 
     @property
     def schema(self) -> str:
