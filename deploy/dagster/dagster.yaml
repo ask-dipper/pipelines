@@ -24,18 +24,25 @@ run_coordinator:
   module: dagster._core.run_coordinator
   class: QueuedRunCoordinator
   config:
-    # One run at a time where runs share DuckDB files, and two where the
-    # warehouse takes concurrent writers, so a check runs beside a load
-    # (ADR 0004, ADR 0054). Compose sets it for the target's warehouse.
+    # One run at a time where runs share DuckDB files, and four where the
+    # warehouse takes concurrent writers, so loads of different sources, a
+    # build and a check run together (ADR 0004, ADR 0057). Compose sets it
+    # for the target's warehouse.
     max_concurrent_runs:
       env: ANALYTICS_MAX_CONCURRENT_RUNS
     tag_concurrency_limits:
-      # One run per lane: loads and builds share "work", checks of drafts
-      # share "check". More room never lets two loads or two checks overlap.
+      # Loads, history and builds share the "work" lane and take at most
+      # three places, so one is always left for a check of a draft. Checks
+      # share "check" and take turns. On a target with one place, neither
+      # limit is ever reached.
       - key: analytics/run-lane
-        value:
-          applyLimitPerUniqueValue: true
+        value: work
+        limit: 3
+      - key: analytics/run-lane
+        value: check
         limit: 1
+      # Runs that write the same thing never overlap: one dataset's loads,
+      # or the dbt project's build and docs.
       - key: analytics/exclusive-resource
         value:
           applyLimitPerUniqueValue: true

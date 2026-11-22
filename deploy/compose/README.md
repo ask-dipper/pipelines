@@ -53,12 +53,13 @@ Rendering uses an owner-only temporary file and removes it after the command.
 ## Run concurrency
 
 Dagster runs one run at a time on DuckDB and DuckLake targets, which protects
-shared DuckDB files, and two on a Snowflake target, where a check of a draft
-runs beside a load or a build. `ANALYTICS_MAX_CONCURRENT_RUNS` sets the number:
-`compose.yaml` gives 1 and `snowflake.yaml` gives 2. Increasing it requires a
-measured, reviewed change. Each run also queues in a lane, `work` or `check`,
-and one run per lane runs at a time
-([ADR 0054](../../docs/adrs/0054-run-a-check-beside-a-load-where-the-warehouse-allows.md)).
+shared DuckDB files, and four on a Snowflake target, where loads of different
+sources, a build and a check of a draft run together.
+`ANALYTICS_MAX_CONCURRENT_RUNS` sets the number: `compose.yaml` gives 1 and
+`snowflake.yaml` gives 4. Increasing it requires a measured, reviewed change.
+Each run also queues in a lane: `work` takes at most three places and `check`
+one, so a check never waits behind loads alone
+([ADR 0057](../../docs/adrs/0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md)).
 
 The shared Dagster configuration also serializes jobs with the same
 `analytics/exclusive-resource` run tag, so the limit holds per resource if
