@@ -201,6 +201,12 @@ as Dipper can change the cadence without knowing the sources
 cadences its lane allows, fastest first, separated by spaces. Nightly and
 reconciliation schedules carry neither.
 
+Each job a person may start by hand carries `analytics/dataset`, the name of
+the dataset its rows land in, such as `raw_klaviyo` or `SHOPIFY_ORDERS_RAW`,
+so a tool such as Dipper can say where a source's data goes
+([ADR 0053](../../docs/adrs/0053-name-each-loads-dataset-on-its-job.md)). The
+tag holds a name only, never where the warehouse is or how to sign in to it.
+
 Ingestion still reads these environment values and mounted files, because they
 differ by environment or hold secrets:
 

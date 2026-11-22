@@ -11,8 +11,13 @@ from datetime import timedelta
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.google_ads.source import MAX_DAYS, SOURCE, load_google_ads
-from analytics_ingestion.kit.dagster import Windowed, manual_capture
+from analytics_ingestion.google_ads.source import (
+    DATASET,
+    MAX_DAYS,
+    SOURCE,
+    load_google_ads,
+)
+from analytics_ingestion.kit.dagster import Load, Windowed, manual_capture
 
 # Run monitoring stops a run that outlives its bounded reads and load.
 MAX_RUNTIME = timedelta(minutes=30)
@@ -25,7 +30,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         env,
         source=SOURCE,
         asset="google_ads_raw",
-        job="google_ads_load",
+        job=Load("google_ads_load", DATASET),
         kinds={"dlt"},
         description=(
             "Google Ads account, campaigns, ad groups and ads, plus daily reports "

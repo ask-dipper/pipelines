@@ -11,9 +11,9 @@ from collections.abc import Mapping
 
 import dagster as dg
 
-from analytics_ingestion.bigquery.runtime import load_connection
+from analytics_ingestion.bigquery.runtime import dataset_name, load_connection
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.kit.dagster import Metadata, manual_capture
+from analytics_ingestion.kit.dagster import Load, Metadata, manual_capture
 
 SOURCE = "bigquery"
 
@@ -37,7 +37,7 @@ def _connection(
         source=SOURCE,
         connection=name,
         asset=name,
-        job=f"bigquery_{name}_load",
+        job=Load(f"bigquery_{name}_load", dataset_name(name)),
         kinds={"dlt", "bigquery"},
         description=(
             f"BigQuery {connection.project}.{connection.dataset} tables loaded "

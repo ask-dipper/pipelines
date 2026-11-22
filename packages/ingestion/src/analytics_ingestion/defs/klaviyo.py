@@ -12,8 +12,13 @@ from collections.abc import Mapping
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.kit.dagster import manual_capture
-from analytics_ingestion.klaviyo.source import DATASET_DESCRIPTION, SOURCE, load
+from analytics_ingestion.kit.dagster import Load, manual_capture
+from analytics_ingestion.klaviyo.source import (
+    DATASET,
+    DATASET_DESCRIPTION,
+    SOURCE,
+    load,
+)
 
 JOB_NAME = "klaviyo_load"
 
@@ -25,7 +30,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         env,
         source=SOURCE,
         asset="klaviyo_raw",
-        job=JOB_NAME,
+        job=Load(JOB_NAME, DATASET),
         kinds={"dlt", "klaviyo"},
         description=DATASET_DESCRIPTION,
         run=load,
