@@ -32,6 +32,7 @@ from analytics_transformations.defs.dbt_build import STARTABLE
 from analytics_transformations.defs.dbt_docs import docs_namespace
 from analytics_transformations.manifest_checks import check_manifest
 from analytics_transformations.manifest_values import read_json
+from analytics_transformations.run_lanes import CHECK_LANE
 
 JOB_NAME = "dbt_check"
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -127,7 +128,7 @@ job = dg.JobDefinition(
         "client repository mounted."
     ),
     executor_def=dg.in_process_executor,
-    tags={**STARTABLE, "dagster/max_retries": "0"},
+    tags={**STARTABLE, **CHECK_LANE, "dagster/max_retries": "0"},
 )
 
 defs = dg.Definitions(jobs=[job])

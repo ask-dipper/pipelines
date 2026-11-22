@@ -50,6 +50,7 @@ from dagster._core.definitions.unresolved_asset_job_definition import (
 from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig
+from analytics_ingestion.kit.run_lanes import WORK_LANE
 from analytics_ingestion.kit.runtime import (
     SECRETS_ROOT_VARIABLE,
     readable,
@@ -160,11 +161,12 @@ def dataset_tag(dataset: str) -> dict[str, str]:
 
 
 def job_tags(resource: str, max_runtime: timedelta | None) -> dict[str, str]:
-    """Tags of a load job: serialized on ``resource``, never retried in place
-    (the next run resumes from saved progress) and stopped after
-    ``max_runtime``, unless that is None."""
+    """Tags of a load job: in the work lane, serialized on ``resource``, never
+    retried in place (the next run resumes from saved progress) and stopped
+    after ``max_runtime``, unless that is None."""
     tags = {
         EXCLUSIVE_RESOURCE: resource,
+        **WORK_LANE,
         "dagster/retry_on_asset_or_op_failure": "false",
     }
     if max_runtime is not None:

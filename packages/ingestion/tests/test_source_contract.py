@@ -56,6 +56,8 @@ def test_schedules_are_stopped_in_the_reporting_zone_and_loads_are_exclusive(
         for job in loads
         if "analytics/exclusive-resource" not in (job.tags or {})
     } == set()
+    # Every load queues in the work lane, so more room never overlaps two.
+    assert {(job.tags or {}).get("analytics/run-lane") for job in loads} == {"work"}
 
 
 def test_only_sources_with_a_lane_register_a_schedule(
