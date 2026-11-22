@@ -24,3 +24,11 @@ services:
   transformations:
     environment: *snowflake-settings
     volumes: [*private-key]
+
+  # Snowflake takes concurrent writers, so a check of a draft runs beside a
+  # load or a build: two runs at once, one per lane (ADR 0052).
+  webserver:
+    environment: &two-runs {ANALYTICS_MAX_CONCURRENT_RUNS: "2"}
+
+  daemon:
+    environment: *two-runs

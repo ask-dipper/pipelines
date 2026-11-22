@@ -60,6 +60,7 @@ rules for implementing those choices.
 | 0049 | [Run a client's own pipes from its repository](0049-run-a-clients-own-pipes-from-its-repository.md) | Accepted; extended by 0050 and 0051 |
 | 0050 | [Load a client's published pipes on a schedule](0050-load-a-clients-published-pipes-on-a-schedule.md) | Accepted |
 | 0051 | [Run a pipe's Python in a process of its own](0051-run-a-pipes-python-in-a-process-of-its-own.md) | Accepted |
+| 0052 | [Run a check beside a load where the warehouse allows](0052-run-a-check-beside-a-load-where-the-warehouse-allows.md) | Accepted |
 
 ## Convention
 

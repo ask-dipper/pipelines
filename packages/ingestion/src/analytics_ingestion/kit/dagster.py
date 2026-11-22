@@ -108,6 +108,12 @@ DEFAULT_MAX_RUNTIME = timedelta(hours=1)
 # Runs that share this tag's value never overlap; Dagster's run coordinator
 # limits each value to one run.
 EXCLUSIVE_RESOURCE = "analytics/exclusive-resource"
+# The lane a run queues in. Dagster's run coordinator runs one run of each
+# lane at a time, so a short check of a draft never waits behind a long load
+# where the instance has room for both (ADR 0052).
+RUN_LANE = "analytics/run-lane"
+WORK_LANE = {RUN_LANE: "work"}
+CHECK_LANE = {RUN_LANE: "check"}
 # Marks a job that a person or an outside tool may start by hand: a load that
 # is safe to repeat, with a description and described run settings that
 # Dagster's API reports. Reconciliation, history and trial jobs carry no mark.
@@ -151,11 +157,12 @@ def cadence_tags(listing: str) -> dict[str, str]:
 
 
 def job_tags(resource: str, max_runtime: timedelta | None) -> dict[str, str]:
-    """Tags of a load job: serialized on ``resource``, never retried in place
-    (the next run resumes from saved progress) and stopped after
-    ``max_runtime``, unless that is None."""
+    """Tags of a load job: in the work lane, serialized on ``resource``, never
+    retried in place (the next run resumes from saved progress) and stopped
+    after ``max_runtime``, unless that is None."""
     tags = {
         EXCLUSIVE_RESOURCE: resource,
+        **WORK_LANE,
         "dagster/retry_on_asset_or_op_failure": "false",
     }
     if max_runtime is not None:

@@ -57,6 +57,9 @@ x-control: &control
   environment:
     <<: *python-environment
     ANALYTICS_NETWORK: ${ANALYTICS_PROJECT:?Set project name}_network
+    # Runs at once. One, since DuckDB targets share working files; a warehouse
+    # that takes concurrent writers raises it in its own overlay (ADR 0052).
+    ANALYTICS_MAX_CONCURRENT_RUNS: "1"
   group_add: ["${DOCKER_SOCKET_GID:-0}"]
   volumes:
     - /var/run/docker.sock:/var/run/docker.sock

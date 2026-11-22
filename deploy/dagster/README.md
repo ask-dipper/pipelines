@@ -9,9 +9,18 @@ bounded memory/CPU, and a fresh temporary directory. Only the webserver and
 daemon receive the Docker socket. Code-location container contexts declare the
 volumes and additional environment values their runs receive.
 
-The instance runs one run at a time (`max_concurrent_runs: 1`) on every
-target, because local runs share working DuckDB files. Raising it requires a
-measured, reviewed change.
+The instance runs one run at a time on DuckDB and DuckLake targets, because
+their runs share working files, and two on a Snowflake target, so a check of a
+draft runs beside a load
+([ADR 0052](../../docs/adrs/0052-run-a-check-beside-a-load-where-the-warehouse-allows.md)).
+`max_concurrent_runs` reads `ANALYTICS_MAX_CONCURRENT_RUNS`, which Compose sets
+for the target's warehouse. Raising it requires a measured, reviewed change.
+
+Every job but the diagnostic declares a lane, the `analytics/run-lane` run
+tag: `work` for loads, history, reconciliation, builds and docs, and `check`
+for `source_check` and `dbt_check`. The queued coordinator admits one run per
+lane, so more room never lets two loads, a load and a build, or two checks
+overlap.
 
 Jobs that share writable state declare the `analytics/exclusive-resource` run
 tag with the same value. The queued coordinator admits only one run per unique

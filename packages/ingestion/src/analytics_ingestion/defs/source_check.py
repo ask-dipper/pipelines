@@ -24,7 +24,7 @@ from analytics_ingestion.client_pipes.check import (
 )
 from analytics_ingestion.client_pipes.pipe import PipeError
 from analytics_ingestion.client_pipes.repository import REPO_VARIABLE, PipeFileError
-from analytics_ingestion.kit.dagster import STARTABLE
+from analytics_ingestion.kit.dagster import CHECK_LANE, STARTABLE
 
 JOB_NAME = "source_check"
 
@@ -87,6 +87,7 @@ job = dg.JobDefinition(
     executor_def=dg.in_process_executor,
     tags={
         **STARTABLE,
+        **CHECK_LANE,
         "dagster/max_retries": "0",
         "dagster/max_runtime": str(MAX_SECONDS + 300),
     },
