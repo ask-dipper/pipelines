@@ -320,6 +320,12 @@ resources:
   needs `ANALYTICS_CLIENT_REPO`; without it definitions stop loading. A
   pipe's name may not be a toolkit source's, `shopify`, or a BigQuery
   connection's. Pipes publish no coverage.
+- **Why a pipe's run failed.** A failed check or load says the step and
+  resource, and for a refused request its method, address, HTTP status and
+  the start of the response, in the failure's message and as its metadata
+  (`step`, `resource`, `status`, `url`, `response`, `error`), with every
+  secret replaced
+  ([ADR 0056](../../docs/adrs/0056-say-why-a-pipes-run-failed.md)).
 
 ## Shopify orders
 

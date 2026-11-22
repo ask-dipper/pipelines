@@ -22,6 +22,7 @@ from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
 from analytics_ingestion.client_pipes import check as pipe_check
+from analytics_ingestion.client_pipes import failure as pipe_failure
 from analytics_ingestion.client_pipes import load as pipe_load
 from analytics_ingestion.client_pipes.code_rules import ALLOWED_IMPORTS
 from analytics_ingestion.client_pipes.code_run import Limits
@@ -170,6 +171,7 @@ def pipe_load_job() -> dict[str, object]:
         "ref": pipe_load.PUBLISHED,
         "dataset": pipe_load.dataset_name("<pipe>"),
         "metadata": ["commit", "dataset", "hosts", "tables", "rows"],
+        "failure_metadata": list(pipe_failure.METADATA),
     }
 
 
@@ -208,6 +210,7 @@ def client_pipes() -> dict[str, object]:
             "max_seconds": pipe_check.MAX_SECONDS,
             "sample_rows": pipe_check.SAMPLE_ROWS,
             "metadata": ["commit", "dataset", "hosts", "tables"],
+            "failure_metadata": list(pipe_failure.METADATA),
         },
         "load_job": pipe_load_job(),
     }

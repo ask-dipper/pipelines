@@ -16,7 +16,8 @@ from collections.abc import Mapping
 
 from dlt.pipeline.exceptions import PipelineStepFailed
 
-from analytics_ingestion.client_pipes.pipe import parse_pipe, redact
+from analytics_ingestion.client_pipes.failure import RunFailed, explain
+from analytics_ingestion.client_pipes.pipe import parse_pipe
 from analytics_ingestion.client_pipes.repository import read_pipe_file
 from analytics_ingestion.client_pipes.source import pipe_source, read_secrets
 from analytics_ingestion.kit.runtime import target
@@ -27,8 +28,8 @@ PUBLISHED = "HEAD"
 Metadata = dict[str, str | int | list[str]]
 
 
-class LoadFailed(Exception):
-    """The load failed; the message has every secret replaced."""
+class LoadFailed(RunFailed):
+    """The load failed; the reason has every secret replaced."""
 
 
 def dataset_name(pipe: str) -> str:
@@ -52,7 +53,7 @@ def load_pipe(env: Mapping[str, str], name: str) -> Metadata:
     try:
         _ = pipeline.run(pipe_source(pipe, secrets))
     except PipelineStepFailed as error:
-        raise LoadFailed(redact(str(error), list(secrets.values()))) from None
+        raise LoadFailed(explain(error, list(secrets.values()))) from None
     info = pipeline.last_trace.last_normalize_info if pipeline.last_trace else None
     counts = info.row_counts if info else {}
     tables = {
