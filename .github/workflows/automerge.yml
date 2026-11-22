@@ -11,8 +11,8 @@
 # one at a time, so a merge doesn't restart `check` on every waiting pull
 # request.
 #
-# A push or merge made with the workflow's token starts no `pull_request` or
-# `push` run, so this workflow starts `check` itself on a branch it updates.
+# A push or merge made with the workflow's token starts no `push` run, so this
+# workflow starts `check` itself on a branch it updates.
 # That run is a manual one, so it runs every check. It sets off no
 # `workflow_run` run here when it ends, so `check.yml` starts this workflow
 # again once it passes. A merge this workflow makes starts no `check` on main:
