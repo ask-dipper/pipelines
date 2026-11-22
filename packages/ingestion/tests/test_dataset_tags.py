@@ -7,8 +7,9 @@ from pathlib import Path
 
 import dagster as dg
 import pytest
+from analytics_client_config.run_tags import STARTABLE
 
-from analytics_ingestion.kit.dagster import DATASET, STARTABLE
+from analytics_ingestion.kit.dagster import DATASET
 from tests.test_contract import CONNECTION
 from tests.test_source_contract import load
 

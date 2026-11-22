@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from dataclasses import asdict
 
 import dagster as dg
+from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
 from pydantic import Field
 
 from analytics_ingestion.client_pipes.check import (
@@ -24,8 +25,6 @@ from analytics_ingestion.client_pipes.check import (
 )
 from analytics_ingestion.client_pipes.pipe import PipeError
 from analytics_ingestion.client_pipes.repository import REPO_VARIABLE, PipeFileError
-from analytics_ingestion.kit.dagster import STARTABLE
-from analytics_ingestion.kit.run_lanes import CHECK_LANE
 
 JOB_NAME = "source_check"
 

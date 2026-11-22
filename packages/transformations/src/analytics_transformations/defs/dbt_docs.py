@@ -19,10 +19,10 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import dagster as dg
+from analytics_client_config.run_tags import WORK_LANE
 
 from analytics_transformations.client_dbt import ENVIRONMENTS, executable
 from analytics_transformations.manifest_values import mapping, read_json, text
-from analytics_transformations.run_lanes import WORK_LANE
 
 JOB_NAME = "dbt_docs"
 SENSOR_NAME = "dbt_docs_release_sensor"
