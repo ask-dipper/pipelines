@@ -108,9 +108,8 @@ DEFAULT_MAX_RUNTIME = timedelta(hours=1)
 # Runs that share this tag's value never overlap; Dagster's run coordinator
 # limits each value to one run.
 EXCLUSIVE_RESOURCE = "analytics/exclusive-resource"
-# The lane a run queues in. Dagster's run coordinator runs one run of each
-# lane at a time, so a short check of a draft never waits behind a long load
-# where the instance has room for both (ADR 0054).
+# The lane a run queues in: one run of each at a time, so a short check of a
+# draft doesn't wait behind a long load where there is room (ADR 0054).
 RUN_LANE = "analytics/run-lane"
 WORK_LANE = {RUN_LANE: "work"}
 CHECK_LANE = {RUN_LANE: "check"}
