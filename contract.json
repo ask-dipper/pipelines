@@ -5944,6 +5944,14 @@
         "dataset",
         "hosts",
         "tables"
+      ],
+      "failure_metadata": [
+        "step",
+        "resource",
+        "status",
+        "url",
+        "response",
+        "error"
       ]
     },
     "load_job": {
@@ -5967,6 +5975,14 @@
         "hosts",
         "tables",
         "rows"
+      ],
+      "failure_metadata": [
+        "step",
+        "resource",
+        "status",
+        "url",
+        "response",
+        "error"
       ]
     }
   },

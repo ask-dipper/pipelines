@@ -44,7 +44,7 @@ from typing import Literal
 import dagster as dg
 from analytics_client_config import Cadence, Refresh, Schedule
 from analytics_client_config.lanes import allowed
-from analytics_client_config.run_tags import STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 from dagster._core.definitions.unresolved_asset_job_definition import (
     UnresolvedAssetJobDefinition,
 )
@@ -106,9 +106,6 @@ def _sum(
 
 # Run monitoring stops a run that outlives its bounded reads and load.
 DEFAULT_MAX_RUNTIME = timedelta(hours=1)
-# Runs that share this tag's value never overlap; Dagster's run coordinator
-# limits each value to one run.
-EXCLUSIVE_RESOURCE = "analytics/exclusive-resource"
 # Names the dataset a startable load's rows land in, so a tool such as Dipper
 # can say where a source's data goes. A name only, never where the warehouse is
 # or how to sign in to it.

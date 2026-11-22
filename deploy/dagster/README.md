@@ -10,9 +10,9 @@ daemon receive the Docker socket. Code-location container contexts declare the
 volumes and additional environment values their runs receive.
 
 The instance runs one run at a time on DuckDB and DuckLake targets, because
-their runs share working files, and two on a Snowflake target, so a check of a
-draft runs beside a load
-([ADR 0054](../../docs/adrs/0054-run-a-check-beside-a-load-where-the-warehouse-allows.md)).
+their runs share working files, and four on a Snowflake target, so loads of
+different sources, a build and a check of a draft run together
+([ADR 0057](../../docs/adrs/0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md)).
 `max_concurrent_runs` reads `ANALYTICS_MAX_CONCURRENT_RUNS`, which Compose sets
 for the target's warehouse. Every process that opens the instance reads it, so
 the code locations have it and the run launcher passes it to each run. Raising
@@ -20,14 +20,15 @@ it requires a measured, reviewed change.
 
 Every job but the diagnostic declares a lane, the `analytics/run-lane` run
 tag: `work` for loads, history, reconciliation, builds and docs, and `check`
-for `source_check` and `dbt_check`. The queued coordinator admits one run per
-lane, so more room never lets two loads, a load and a build, or two checks
-overlap.
+for `source_check` and `dbt_check`. The queued coordinator admits three work
+runs and one check, so long loads never hold every place against a check, and
+two checks take turns.
 
 Jobs that share writable state declare the `analytics/exclusive-resource` run
 tag with the same value. The queued coordinator admits only one run per unique
 resource value, including named jobs launched manually, so the rule still holds
-if capacity grows. Declare
+where the instance has room for several. The dbt build and the docs job share
+the value `dbt_project`. Declare
 these tags in the owning package; instance configuration stays source-agnostic.
 Use the existing queue priorities to choose the next waiting run; running work
 is not preempted. Long snapshots can still delay other runs.

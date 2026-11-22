@@ -4,6 +4,8 @@ Date: 2026-11-22
 
 ## Status
 
+Superseded by
+[0057](0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md).
 Accepted on 2026-11-22 by the owner, who chose it after a 20-second check of
 a draft pipe waited behind an 18-minute week of history on a Snowflake client.
 Clarifies the bounded run concurrency of

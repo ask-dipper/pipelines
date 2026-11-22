@@ -19,12 +19,15 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import dagster as dg
-from analytics_client_config.run_tags import WORK_LANE
+from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, WORK_LANE
 
 from analytics_transformations.client_dbt import ENVIRONMENTS, executable
 from analytics_transformations.manifest_values import mapping, read_json, text
 
 JOB_NAME = "dbt_docs"
+# Two runs that write the dbt project's models or pages never overlap, so the
+# build and the docs job share one exclusive resource (ADR 0057).
+DBT_PROJECT = {EXCLUSIVE_RESOURCE: "dbt_project"}
 SENSOR_NAME = "dbt_docs_release_sensor"
 DOCS_DIR = Path("/var/lib/analytics/docs")
 TIMEOUT_SECONDS = 600
@@ -177,7 +180,7 @@ def generate_dbt_docs(context: dg.OpExecutionContext) -> None:
 @dg.job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
     name=JOB_NAME,
     executor_def=dg.in_process_executor,
-    tags={**WORK_LANE, "dagster/max_retries": "0"},
+    tags={**WORK_LANE, **DBT_PROJECT, "dagster/max_retries": "0"},
 )
 def docs_job() -> None:
     """Rebuild the dbt docs and column lineage pages from warehouse metadata."""

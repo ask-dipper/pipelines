@@ -10,10 +10,14 @@ jobs import it.
 # API reports, and that contract.json lists (ADR 0042). Reconciliation, history
 # and trial jobs carry no mark.
 STARTABLE = {"analytics/startable": "true"}
-# The lane a run queues in (ADR 0054). The run coordinator runs one run of each
-# lane at a time. Loads, history, reconciliation, dbt builds and the docs job
-# share the work lane, so none overlaps another; a check of a draft has a lane
-# of its own, and runs beside a load where the instance has room for both.
+# The lane a run queues in (ADR 0057). The run coordinator leaves a place for
+# a check of a draft: loads, history, reconciliation, dbt builds and the docs
+# job queue in the work lane, and a check has a lane of its own. Where the
+# instance has room, work runs that write different things run together.
 RUN_LANE = "analytics/run-lane"
 WORK_LANE = {RUN_LANE: "work"}
 CHECK_LANE = {RUN_LANE: "check"}
+# Runs that share this tag's value never overlap; the run coordinator limits
+# each value to one run. It keeps one dataset's runs, or the dbt project's,
+# apart.
+EXCLUSIVE_RESOURCE = "analytics/exclusive-resource"
