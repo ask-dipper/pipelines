@@ -10,8 +10,8 @@ from datetime import timedelta
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.impact_radius.source import SOURCE, load_actions
-from analytics_ingestion.kit.dagster import manual_capture
+from analytics_ingestion.impact_radius.source import DATASET, SOURCE, load_actions
+from analytics_ingestion.kit.dagster import Load, manual_capture
 
 # Run monitoring stops a run that outlives its bounded reads and load.
 MAX_RUNTIME = timedelta(minutes=15)
@@ -23,7 +23,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         env,
         source=SOURCE,
         asset="impact_radius_actions_raw",
-        job="impact_radius_actions_load",
+        job=Load("impact_radius_actions_load", DATASET),
         kinds={"dlt"},
         description="Impact Radius actions from a recent window, merged on Id.",
         run=load_actions,

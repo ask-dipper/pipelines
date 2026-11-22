@@ -29,6 +29,7 @@ from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
     CADENCES_ALLOWED,
     DEFAULT_MAX_RUNTIME,
+    dataset_tag,
     job_tags,
     load_job,
     refresh_schedule,
@@ -70,7 +71,11 @@ def _pipe_definitions(config: ClientConfig, pipe: str) -> dg.Definitions:
 
     job = job_name(pipe)
     resource = f"pipe-{pipe.replace('_', '-')}"
-    load = load_job(job, materialize, job_tags(resource, DEFAULT_MAX_RUNTIME))
+    tags = {
+        **job_tags(resource, DEFAULT_MAX_RUNTIME),
+        **dataset_tag(dataset_name(pipe)),
+    }
+    load = load_job(job, materialize, tags)
     refresh = config.pipes[pipe].refresh
     if refresh is None:
         return dg.Definitions(assets=[materialize], jobs=[load])

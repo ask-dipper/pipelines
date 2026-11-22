@@ -75,8 +75,14 @@ def settings_from_env(env: Mapping[str, str], source: str) -> Settings:
     except ValueError as error:
         raise ConfigurationError(str(error)) from None
     credentials = read_credentials(path)
+    return Settings(credentials, dataset_name(env, source), selected)
+
+
+def dataset_name(env: Mapping[str, str], source: str) -> str:
+    """The dataset ``source`` loads: ``<SOURCE>_RAW``, or what its
+    ``<SOURCE>_DATASET`` variable names."""
     variable = f"{source.upper()}_DATASET"
     dataset = env.get(variable, f"{source.upper()}_RAW")
     if not IDENTIFIER.fullmatch(dataset):
         raise ConfigurationError(f"{variable} must be an identifier")
-    return Settings(credentials, dataset, selected)
+    return dataset

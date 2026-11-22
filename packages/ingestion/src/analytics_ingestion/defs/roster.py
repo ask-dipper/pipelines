@@ -22,6 +22,7 @@ from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import (
     BACKGROUND_PRIORITY,
     RECONCILE_HOUR,
+    Load,
     Windowed,
     cron,
     job_tags,
@@ -29,6 +30,7 @@ from analytics_ingestion.kit.dagster import (
 )
 from analytics_ingestion.roster.reread import DEFAULT_DAYS, reread
 from analytics_ingestion.roster.source import (
+    DATASET,
     DATASET_DESCRIPTION,
     SOURCE,
     WINDOW_DAYS,
@@ -108,7 +110,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         env,
         source=SOURCE,
         asset="roster_raw",
-        job=JOB_NAME,
+        job=Load(JOB_NAME, DATASET),
         kinds={"dlt"},
         description=DATASET_DESCRIPTION,
         run=Windowed(load, largest=WINDOW_DAYS),
