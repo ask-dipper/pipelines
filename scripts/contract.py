@@ -9,14 +9,15 @@ keeps the record equal to the code:
   the jobs that are safe to start by hand, the tags on schedules whose
   cadence client.yaml sets, the settings file of each source, and where a
   client's own pipes live with the jobs that check a draft and load a
-  published pipe.
+  published pipe, and the job that looks at a raw dataset.
 * ``packages/client-config/tests/fixtures/contract.json``: every setting
   ``client.yaml`` accepts.
 * ``packages/transformations/tests/fixtures/contract/jobs.json``: the dbt jobs
   that are safe to start by hand, with their run settings.
 
 ``contract.json`` at the repository root joins them, so a release ships one
-file. Raw tables are not in it: staging is what users read. Joining committed
+file. Raw tables are not in it: staging is what users read, and ``raw_look``
+reads a raw dataset's tables from the warehouse. Joining committed
 JSON files needs no package installed.
 
 ``python3 scripts/contract.py [repository root]`` fails when ``contract.json``
@@ -64,6 +65,7 @@ def build(root: Path) -> str:
         "client_yaml": _read(root / RECORDS["client_config"]),
         "secrets_folder": ingestion["secrets_folder"],
         "client_pipes": ingestion["client_pipes"],
+        "raw_look": ingestion["raw_look"],
     }
     return json.dumps(contract, indent=2) + "\n"
 

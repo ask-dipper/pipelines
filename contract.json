@@ -5969,5 +5969,30 @@
         "rows"
       ]
     }
+  },
+  "raw_look": {
+    "name": "raw_look",
+    "tag": {
+      "analytics/startable": "true"
+    },
+    "settings": {
+      "look_at_raw_dataset": {
+        "dataset": {
+          "type": "String",
+          "required": true
+        },
+        "table": {
+          "type": "String",
+          "required": false
+        }
+      }
+    },
+    "max_tables": 300,
+    "sample_rows": 5,
+    "max_seconds": 300,
+    "metadata": [
+      "dataset",
+      "tables"
+    ]
   }
 }
