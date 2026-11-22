@@ -14,4 +14,7 @@
 **/dbt/target
 **/dbt/logs
 **/dbt/.user.yml
+**/transform/target
+**/transform/logs
+**/transform/.user.yml
 **/*.duckdb*

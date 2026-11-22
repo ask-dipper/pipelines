@@ -1,7 +1,7 @@
 # Development: Dagster on this machine loads and builds the client's real
 # warehouse with real source credentials. host.yaml adds the ports and the
-# credential mounts; the warehouse's overlay (ducklake.yaml) adds its catalog,
-# storage and credentials.
+# credential mounts; the warehouse's overlay (ducklake.yaml or snowflake.yaml)
+# adds its catalog, storage and credentials.
 services:
   ingestion:
     volumes:

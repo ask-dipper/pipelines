@@ -21,13 +21,14 @@ from analytics_ingestion.kit.dagster import (
     ScheduleSpec,
     bound,
     build_schedules,
+    dataset_tag,
     job_tags,
 )
 from analytics_ingestion.shopify.dagster import fail_closed
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.report_source import ReportRun, load_report
 from analytics_ingestion.shopify.reports import ReportKind
-from analytics_ingestion.shopify.settings import settings_from_env
+from analytics_ingestion.shopify.settings import dataset_name, settings_from_env
 
 # Run monitoring stops a report run that outlives its bounded reads and load.
 MAX_RUNTIME = timedelta(minutes=20)
@@ -181,7 +182,7 @@ def build_report_definitions(config: ClientConfig, kind: ReportKind) -> dg.Defin
     manual = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=f"{source}_dlt_load",
         selection=[report_asset],
-        tags={**tags, **STARTABLE},
+        tags={**tags, **STARTABLE, **dataset_tag(dataset_name(os.environ, source))},
         executor_def=dg.in_process_executor,
         description="Refresh yesterday, today and the oldest missing day, or reload "
         "one shop-local day.",

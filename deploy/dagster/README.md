@@ -12,7 +12,7 @@ volumes and additional environment values their runs receive.
 The instance runs one run at a time on DuckDB and DuckLake targets, because
 their runs share working files, and two on a Snowflake target, so a check of a
 draft runs beside a load
-([ADR 0052](../../docs/adrs/0052-run-a-check-beside-a-load-where-the-warehouse-allows.md)).
+([ADR 0054](../../docs/adrs/0054-run-a-check-beside-a-load-where-the-warehouse-allows.md)).
 `max_concurrent_runs` reads `ANALYTICS_MAX_CONCURRENT_RUNS`, which Compose sets
 for the target's warehouse. Raising it requires a measured, reviewed change.
 

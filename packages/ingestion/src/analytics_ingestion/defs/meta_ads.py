@@ -13,8 +13,13 @@ from collections.abc import Mapping
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.kit.dagster import Windowed, manual_capture
-from analytics_ingestion.meta_ads.source import MAX_DAYS, SOURCE, load_meta_ads
+from analytics_ingestion.kit.dagster import Load, Windowed, manual_capture
+from analytics_ingestion.meta_ads.source import (
+    DATASET,
+    MAX_DAYS,
+    SOURCE,
+    load_meta_ads,
+)
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
@@ -24,7 +29,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         env,
         source=SOURCE,
         asset="meta_ads_raw",
-        job="meta_ads_load",
+        job=Load("meta_ads_load", DATASET),
         kinds={"dlt"},
         description=(
             "Meta Ads account, campaigns, ad sets, ads and creatives, and daily "

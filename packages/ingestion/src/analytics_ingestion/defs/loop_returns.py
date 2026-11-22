@@ -19,12 +19,16 @@ import dagster as dg
 from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig, client_config, not_listed
-from analytics_ingestion.kit.dagster import STARTABLE, job_tags
+from analytics_ingestion.kit.dagster import STARTABLE, dataset_tag, job_tags
 from analytics_ingestion.loop_returns.errors import (
     ConfigurationError,
     LoopIngestionError,
 )
-from analytics_ingestion.loop_returns.settings import LoopSettings, settings_from_env
+from analytics_ingestion.loop_returns.settings import (
+    LoopSettings,
+    dataset_name,
+    settings_from_env,
+)
 from analytics_ingestion.loop_returns.source import LoadReport, Progress, load_snapshot
 
 JOB_NAME = "loop_returns_dlt_snapshot"
@@ -143,7 +147,8 @@ def loop_returns_raw(  # pyright: ignore[reportUnknownParameterType]  # Material
 JOB = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
     JOB_NAME,
     selection=[ASSET_KEY],
-    tags={**TAGS, **STARTABLE},
+    # The load writes the dataset's name in lowercase.
+    tags={**TAGS, **STARTABLE, **dataset_tag(dataset_name(os.environ).lower())},
     description="Manual full snapshot of Loop Returns headers. No schedule.",
 )
 

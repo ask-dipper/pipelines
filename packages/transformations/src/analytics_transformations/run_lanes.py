@@ -1,4 +1,4 @@
-"""The lane a run queues in (ADR 0052).
+"""The lane a run queues in (ADR 0054).
 
 Dagster's run coordinator runs one run of each lane at a time. Builds and the
 docs job share the work lane with loads, so none overlaps a load; a check of a

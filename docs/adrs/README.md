@@ -53,14 +53,16 @@ rules for implementing those choices.
 | 0042 | [Ship a contract with each release](0042-ship-a-contract-with-each-release.md) | Accepted |
 | 0043 | [Let an orders lookback compare before it reads](0043-let-an-orders-lookback-compare-before-it-reads.md) | Accepted |
 | 0044 | [Build a client's dbt project after its loads](0044-build-a-clients-dbt-project-after-its-loads.md) | Accepted |
-| 0045 | [Let dbt jobs read the client project from its repository](0045-let-dbt-jobs-read-the-client-project-from-its-repository.md) | Accepted |
+| 0045 | [Let dbt jobs read the client project from its repository](0045-let-dbt-jobs-read-the-client-project-from-its-repository.md) | Accepted; default folder changed by 0052 |
 | 0046 | [Tag the schedules client.yaml times](0046-tag-the-schedules-client-yaml-times.md) | Accepted |
 | 0047 | [Describe each settings file a person fills in](0047-describe-each-settings-file-a-person-fills-in.md) | Accepted |
 | 0048 | [Publish the shape of each source's block in client.yaml](0048-publish-the-shape-of-each-source-block.md) | Accepted |
 | 0049 | [Run a client's own pipes from its repository](0049-run-a-clients-own-pipes-from-its-repository.md) | Accepted; extended by 0050 and 0051 |
 | 0050 | [Load a client's published pipes on a schedule](0050-load-a-clients-published-pipes-on-a-schedule.md) | Accepted |
 | 0051 | [Run a pipe's Python in a process of its own](0051-run-a-pipes-python-in-a-process-of-its-own.md) | Accepted |
-| 0052 | [Run a check beside a load where the warehouse allows](0052-run-a-check-beside-a-load-where-the-warehouse-allows.md) | Accepted |
+| 0052 | [Keep a client's dbt project in `transform/`](0052-keep-a-clients-dbt-project-in-transform.md) | Accepted |
+| 0053 | [Name each load's dataset on its job](0053-name-each-loads-dataset-on-its-job.md) | Accepted |
+| 0054 | [Run a check beside a load where the warehouse allows](0054-run-a-check-beside-a-load-where-the-warehouse-allows.md) | Accepted |
 
 ## Convention
 

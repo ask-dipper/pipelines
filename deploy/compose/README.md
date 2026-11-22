@@ -58,7 +58,7 @@ runs beside a load or a build. `ANALYTICS_MAX_CONCURRENT_RUNS` sets the number:
 `compose.yaml` gives 1 and `snowflake.yaml` gives 2. Increasing it requires a
 measured, reviewed change. Each run also queues in a lane, `work` or `check`,
 and one run per lane runs at a time
-([ADR 0052](../../docs/adrs/0052-run-a-check-beside-a-load-where-the-warehouse-allows.md)).
+([ADR 0054](../../docs/adrs/0054-run-a-check-beside-a-load-where-the-warehouse-allows.md)).
 
 The shared Dagster configuration also serializes jobs with the same
 `analytics/exclusive-resource` run tag, so the limit holds per resource if
@@ -313,7 +313,7 @@ dbt's target follows from `ANALYTICS_ENVIRONMENT` and the `client.yaml`
 | `DOCS_PASSWORD_HASH` | With `docs` | `docs` | Base64 bcrypt hash of the docs password; see [below](#dbt-documentation-site) |
 | `SOURCE_SETTINGS_HOST_DIR` | To load sources; always on `development` | `ingestion` (local, development) | Host folder of source settings files, one per system; see [live local loads](#live-local-loads-adr-0029) |
 | `SLACK_WEBHOOK_HOST_PATH` | With `alerts.slack` | `ingestion` (local, development) | Host file holding one Slack incoming-webhook URL |
-| `CLIENT_REPO_HOST_DIR`, `CLIENT_REPO_DBT_FOLDER`, `CLIENT_REPO_PIPES_FOLDER` | No | `transformations`, `ingestion` (local, development) | The client's git repository, its dbt project's folder in it (default `dbt`) and its pipes' folder (default `pipes`); see [the client repository](#the-client-repository-for-dbt-runs) |
+| `CLIENT_REPO_HOST_DIR`, `CLIENT_REPO_DBT_FOLDER`, `CLIENT_REPO_PIPES_FOLDER` | No | `transformations`, `ingestion` (local, development) | The client's git repository, its dbt project's folder in it (default `transform`) and its pipes' folder (default `pipes`); see [the client repository](#the-client-repository-for-dbt-runs) |
 | `DUCKLAKE_CATALOG_PASSWORD_HOST_PATH` | DuckLake on `development` | `postgres`, `ingestion`, `transformations` | Host file holding the DuckLake catalog role's password, one line |
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE` | Snowflake on `development` | `ingestion`, `transformations` | The Snowflake identity loads and dbt builds sign in with, and the database they write |
 | `SNOWFLAKE_PRIVATE_KEY_HOST_PATH` | Snowflake on `development` | `ingestion`, `transformations` | Host file holding that user's private key, mounted at `/run/secrets/snowflake_private_key` |
@@ -510,7 +510,7 @@ local volume, including these files and Dagster's run history.
 By default a dbt job reads the client's dbt project that the client's
 transformations image holds, so a change reaches Dagster only with a new image.
 Set `CLIENT_REPO_HOST_DIR` to the client's git repository on the host, and
-`CLIENT_REPO_DBT_FOLDER` to its dbt project's folder when that is not `dbt`.
+`CLIENT_REPO_DBT_FOLDER` to its dbt project's folder when that is not `transform`.
 The transformations service and its runs then mount the repository read-only
 at `/opt/client/repo`, and each `dbt_build` reads the project from the commit
 `HEAD` names when the run starts. Uncommitted changes are never read
@@ -565,8 +565,10 @@ client's Snowflake identity from the env file: `SNOWFLAKE_ACCOUNT`,
 `SNOWFLAKE_PRIVATE_KEY_HOST_PATH` names, read-only. Loads and dbt builds share
 that one identity, so its role must be able to create schemas in the
 database. The database itself, the role and the warehouse are created outside
-the toolkit. No Snowflake run has been accepted yet
-([ADR 0028](../../docs/adrs/0028-develop-locally-before-shared-snowflake-release.md)).
+the toolkit. Shopify orders history, a refresh and the dbt build after them
+have run this way against a real Snowflake database; the acceptance tests of
+[ADR 0028](../../docs/adrs/0028-develop-locally-before-shared-snowflake-release.md)
+have not.
 
 `ducklake.yaml` keeps the whole lake inside the stack:
 

@@ -19,6 +19,8 @@ node_modules/
 .dlt/
 **/dbt/target/
 **/dbt/logs/
+**/transform/target/
+**/transform/logs/
 **/.user.yml
 .DS_Store
 .scratch/

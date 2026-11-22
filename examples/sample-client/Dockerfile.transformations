@@ -1,10 +1,10 @@
 # The client's transformations image: the pinned toolkit image plus this
-# repository's dbt project, the dbt root project. compose.yaml passes the pin
+# repository's dbt project in transform/, the dbt root project. compose.yaml passes the pin
 # from toolkit.env.
 ARG TOOLKIT_VERSION
 FROM analytics-transformations:${TOOLKIT_VERSION}
 
-COPY --chown=analytics:analytics dbt/ /opt/client/dbt/
+COPY --chown=analytics:analytics transform/ /opt/client/dbt/
 # Install the toolkit's dbt package now, so startup installs nothing
 # (ADR 0005). It is a local package inside the toolkit image, so this needs no
 # network. dbt's build-time logs stay out of the image.

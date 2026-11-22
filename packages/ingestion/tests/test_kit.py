@@ -12,7 +12,13 @@ import pytest
 from analytics_client_config import CADENCES, Cadence, Schedule
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 
-from analytics_ingestion.kit.dagster import Metadata, Windowed, cron, manual_capture
+from analytics_ingestion.kit.dagster import (
+    Load,
+    Metadata,
+    Windowed,
+    cron,
+    manual_capture,
+)
 from analytics_ingestion.kit.runtime import DuckLake, read_settings, target
 from analytics_ingestion.kit.window import DayRequest
 from tests.client_files import client, listing
@@ -240,7 +246,7 @@ def build(
         secrets(tmp_path, SOURCE, {}) if env is None else env,
         source=SOURCE,
         asset="fixture_raw",
-        job="fixture_capture",
+        job=Load("fixture_capture", "raw_fixture"),
         kinds={"dlt"},
         description="Fixture capture.",
         run=lambda _env: {"rows": 1},
@@ -372,7 +378,7 @@ def test_a_schedule_follows_the_reporting_time_zone(
         secrets(tmp_path, SOURCE, {}),
         source=SOURCE,
         asset="fixture_raw",
-        job="fixture_capture",
+        job=Load("fixture_capture", "raw_fixture"),
         kinds={"dlt"},
         description="Fixture capture.",
         run=lambda _env: {"rows": 1},
@@ -397,7 +403,7 @@ def windowed(
         secrets(tmp_path, SOURCE, {}),
         source=SOURCE,
         asset="fixture_raw",
-        job="fixture_capture",
+        job=Load("fixture_capture", "raw_fixture"),
         kinds={"dlt"},
         description="Fixture capture.",
         run=Windowed(run, largest=30),

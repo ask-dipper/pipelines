@@ -40,6 +40,15 @@ class LoopSettings:
         return self.target.environment
 
 
+def dataset_name(env: Mapping[str, str]) -> str:
+    """The dataset setting: ``LOOP_RETURN_HEADERS_RAW``, or what
+    ``LOOP_RETURNS_DATASET`` names. The load writes it in lowercase."""
+    dataset = env.get("LOOP_RETURNS_DATASET", DEFAULT_DATASET)
+    if not IDENTIFIER.fullmatch(dataset):
+        raise ConfigurationError("LOOP_RETURNS_DATASET must be an identifier")
+    return dataset
+
+
 def settings_from_env(env: Mapping[str, str], source: LoopReturns) -> LoopSettings:
     """Fail on missing or inconsistent configuration; never fall back to production.
 
@@ -52,9 +61,7 @@ def settings_from_env(env: Mapping[str, str], source: LoopReturns) -> LoopSettin
         api_key = text_value(LOOP_RETURNS.read(env), "api_key")
     except ValueError as error:
         raise ConfigurationError(str(error)) from None
-    dataset = env.get("LOOP_RETURNS_DATASET", DEFAULT_DATASET)
-    if not IDENTIFIER.fullmatch(dataset):
-        raise ConfigurationError("LOOP_RETURNS_DATASET must be an identifier")
+    dataset = dataset_name(env)
     return LoopSettings(
         api_key=api_key,
         shop_id=source.shop_id,

@@ -7,7 +7,7 @@ containers can read, such as a read-only mount of the client repository, a run
 reads the project from one of its commits instead: by default the commit
 ``HEAD`` names when the run starts, or the commit a run setting names.
 ``ANALYTICS_CLIENT_DBT_FOLDER`` is the project's folder in the repository,
-``dbt`` by default. A run writes the commit's project to a scratch folder,
+``transform`` by default. A run writes the commit's project to a scratch folder,
 installs its packages there with ``dbt deps``, and reads nothing uncommitted.
 
 The commit is read with Dulwich, so the image needs no git program.
@@ -31,7 +31,7 @@ from analytics_transformations.client_dbt import executable
 
 REPO_VARIABLE = "ANALYTICS_CLIENT_REPO"
 FOLDER_VARIABLE = "ANALYTICS_CLIENT_DBT_FOLDER"
-DEFAULT_PATH = "dbt"
+DEFAULT_PATH = "transform"
 # A branch, a tag or a commit ID; never an option or a revision expression.
 REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
 
