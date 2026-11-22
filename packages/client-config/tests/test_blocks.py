@@ -1,0 +1,205 @@
+"""Each source's block schema (``blocks.py``) agrees with the parser: it names
+the same settings, and the parser and the schema accept and refuse the same
+blocks."""
+
+from collections.abc import Mapping, Sequence
+from typing import cast
+
+import pytest
+import yaml
+from jsonschema import Draft202012Validator, ValidationError, validate
+
+from analytics_client_config import ConfigError, parse
+from analytics_client_config.blocks import BLOCKS
+from tests.test_config import MINIMAL
+from tests.test_contract import EXAMPLE, settings
+
+type Json = str | int | float | bool | Mapping[str, Json] | Sequence[Json] | None
+type Block = Mapping[str, Json] | None
+
+INSTANT = "2024-01-01T00:00:00Z"
+SHEET = {"table": "t", "spreadsheet_id": "s", "sheet_id": 0, "columns": {"A": "a"}}
+CONNECTION = {
+    "project": "p",
+    "dataset": "d",
+    "billing_project": "b",
+    "location": "US",
+    "tables": {"t": {"mode": "snapshot"}},
+}
+
+
+class _TextDates(yaml.SafeLoader):
+    """Leaves dates as text, as client.yaml's own reader does."""
+
+
+_TextDates.add_constructor("tag:yaml.org,2002:timestamp", _TextDates.construct_scalar)
+
+
+def _file(path: str, block: Block) -> str:
+    """client.yaml holding ``block`` at ``path``."""
+    if path == "pipes.<pipe>":
+        return MINIMAL + yaml.safe_dump({"pipes": {"helpdesk": block}})
+    name = path.removeprefix("sources.")
+    sources: dict[str, object] = (
+        {"bigquery": {"vendor": block}}
+        if name == "bigquery.<connection>"
+        else {name: block}
+    )
+    return MINIMAL + yaml.safe_dump({"sources": sources})
+
+
+def _parses(path: str, block: Block) -> bool:
+    try:
+        _ = parse(_file(path, block))
+    except ConfigError:
+        return False
+    return True
+
+
+def _valid(path: str, block: Block) -> bool:
+    try:
+        validate(block, BLOCKS[path], cls=Draft202012Validator)
+    except ValidationError:
+        return False
+    return True
+
+
+def test_every_source_has_a_block_schema() -> None:
+    names = {
+        path
+        for path in settings()
+        if path.startswith("sources.") and path.count(".") == 1
+    }
+    names |= {"sources.bigquery.<connection>", "pipes.<pipe>"}
+    assert set(BLOCKS) == names - {"sources.bigquery"}
+
+
+def test_each_schema_names_the_settings_the_parser_accepts() -> None:
+    accepted = settings()
+    for path, schema in BLOCKS.items():
+        properties = cast(dict[str, object], schema["properties"])
+        assert set(properties) == set(accepted[path]), path
+
+
+def test_the_example_blocks_are_valid() -> None:
+    document = cast(dict[str, dict[str, Block]], yaml.load(EXAMPLE, Loader=_TextDates))
+    for name, block in document["sources"].items():
+        if name == "bigquery":
+            for connection in cast(dict[str, Block], block).values():
+                assert _valid("sources.bigquery.<connection>", connection)
+        else:
+            assert _valid(f"sources.{name}", block), name
+
+
+GOOD: list[tuple[str, Block]] = [
+    ("sources.klaviyo", None),
+    ("sources.klaviyo", {"schedule": {"start": INSTANT, "refresh": "weekly"}}),
+    ("sources.impact_radius", None),
+    ("sources.roster", {"schedule": {"refresh": "daily"}}),
+    (
+        "sources.loop_returns",
+        {"shop_id": "gid://shopify/Shop/1", "history_start": INSTANT},
+    ),
+    (
+        "sources.loop_returns",
+        {
+            "shop_id": "gid://shopify/Shop/1",
+            "history_start": "2024-01-01T00:00:00-05:00",
+            "max_removed_rows": 3,
+        },
+    ),
+    ("sources.google_sheets", {"sheets": [SHEET]}),
+    (
+        "sources.google_sheets",
+        {
+            "sheets": [SHEET | {"text_columns": ["a"]}],
+            "schedule": {"refresh": "every_5_minutes"},
+        },
+    ),
+    ("sources.bigquery.<connection>", CONNECTION),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION
+        | {
+            "schedule": {"start": INSTANT, "refresh": "daily"},
+            "tables": {
+                "orders": {
+                    "mode": "change_timestamp",
+                    "primary_key": ["id"],
+                    "cursor": "updated_at",
+                }
+            },
+        },
+    ),
+    ("sources.shopify_sessions", {"history_start": "2024-01-01"}),
+    ("pipes.<pipe>", None),
+    ("pipes.<pipe>", {"schedule": {"refresh": "hourly"}}),
+    ("pipes.<pipe>", {"schedule": {"refresh": "weekly"}}),
+]
+
+BAD: list[tuple[str, Block]] = [
+    ("sources.klaviyo", {"schedule": {"start": INSTANT, "refresh": "hourly"}}),
+    ("sources.klaviyo", {"schedule": {"start": "2024-01-01", "refresh": "daily"}}),
+    ("sources.klaviyo", {"schedule": {"refresh": "daily"}}),
+    ("sources.klaviyo", {"api_key": "x"}),
+    ("sources.impact_radius", {"schedule": {"refresh": "daily"}}),
+    ("sources.roster", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
+    ("sources.loop_returns", None),
+    ("sources.loop_returns", {"history_start": INSTANT}),
+    ("sources.loop_returns", {"shop_id": "123", "history_start": INSTANT}),
+    ("sources.loop_returns", {"shop_id": "gid://shopify/Shop/1"}),
+    (
+        "sources.loop_returns",
+        {
+            "shop_id": "gid://shopify/Shop/1",
+            "history_start": INSTANT,
+            "max_removed_rows": -1,
+        },
+    ),
+    ("sources.ga4", {"schedule": {"refresh": "daily"}}),
+    ("sources.google_sheets", None),
+    ("sources.google_sheets", {"sheets": []}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"table": "T"}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"sheet_id": -1}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"sheet_id": "7"}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"spreadsheet_id": "../x"}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"columns": {}}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"columns": {"A": "_a"}}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"title": "Tab"}]}),
+    ("sources.google_sheets", {"sheets": [{"table": "t"}]}),
+    ("sources.bigquery.<connection>", CONNECTION | {"tables": {}}),
+    ("sources.bigquery.<connection>", CONNECTION | {"project": "my project"}),
+    (
+        "sources.bigquery.<connection>",
+        {key: value for key, value in CONNECTION.items() if key != "location"},
+    ),
+    ("sources.bigquery.<connection>", CONNECTION | {"tables": {"t": {"mode": "x"}}}),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION | {"tables": {"t": {"mode": "change_timestamp"}}},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION | {"tables": {"t": {"mode": "scd2", "cursor": "updated_at"}}},
+    ),
+    ("sources.bigquery.<connection>", CONNECTION | {"tables": {"T": {"mode": "scd2"}}}),
+    ("sources.shopify_sessions", {"history_start": INSTANT}),
+    ("sources.shopify_orders", {"lookback": "all"}),
+    ("sources.shopify_orders", {"refresh_workers": 0}),
+    ("pipes.<pipe>", {"schedule": {"refresh": "every_15_minutes"}}),
+    ("pipes.<pipe>", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
+    ("pipes.<pipe>", {"schedule": None}),
+    ("pipes.<pipe>", {"hosts": ["api.example.com"]}),
+]
+
+
+@pytest.mark.parametrize(("path", "block"), GOOD)
+def test_the_parser_and_the_schema_accept_a_good_block(path: str, block: Block) -> None:
+    assert _parses(path, block)
+    assert _valid(path, block)
+
+
+@pytest.mark.parametrize(("path", "block"), BAD)
+def test_the_parser_and_the_schema_refuse_a_bad_block(path: str, block: Block) -> None:
+    assert not _parses(path, block)
+    assert not _valid(path, block)

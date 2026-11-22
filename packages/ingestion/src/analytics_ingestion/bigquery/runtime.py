@@ -1,9 +1,10 @@
 """Load one client.yaml BigQuery connection into ``raw_<name>``.
 
-The connection's service-account key is the settings file
-``bigquery_<name>.json``. Remote targets load the client's warehouse; the local
-target loads ``<state root>/<name>/local/<name>.duckdb``, which local dbt
-attaches (ADR 0029). CI uses fixtures only.
+The connection's service-account key is ``service_account`` in the settings
+file ``bigquery_<name>.json`` (``settings_forms.BIGQUERY``). Remote targets
+load the client's warehouse; the local target loads
+``<state root>/<name>/local/<name>.duckdb``, which local dbt attaches
+(ADR 0029). CI uses fixtures only.
 
 Tables load one after another, each in its own load package, in the order
 client.yaml lists them:
@@ -28,16 +29,13 @@ from analytics_ingestion.bigquery.reader import engine_from_info, read_table
 from analytics_ingestion.bigquery.snapshot import capture_snapshot
 from analytics_ingestion.client import not_listed
 from analytics_ingestion.kit import coverage
-from analytics_ingestion.kit.runtime import Target, read_settings, target
+from analytics_ingestion.kit.runtime import Target, target
+from analytics_ingestion.kit.settings_file import json_value
 from analytics_ingestion.kit.writes import Writes, open_writes
+from analytics_ingestion.settings_forms import BIGQUERY
 
 SCD2: TWriteDispositionConfig = {"disposition": "merge", "strategy": "scd2"}
 MERGE: TWriteDispositionConfig = {"disposition": "merge", "strategy": "delete-insert"}
-
-
-def settings_file(name: str) -> str:
-    """The settings file stem: ``bigquery_<name>.json`` holds the key."""
-    return f"bigquery_{name}"
 
 
 @dataclass(frozen=True)
@@ -74,8 +72,10 @@ def settings_from_env(env: Mapping[str, str], name: str) -> Settings:
     if connection is None:
         raise ValueError(not_listed(f"bigquery.{name}"))
     destination = target(env, name)
-    info = read_settings(env, settings_file(name))
-    return Settings(name, connection, destination, info)
+    values = BIGQUERY.connection(name).read(env)
+    return Settings(
+        name, connection, destination, json_value(values, "service_account")
+    )
 
 
 def load_table(

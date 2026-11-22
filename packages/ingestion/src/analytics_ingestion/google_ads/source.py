@@ -59,8 +59,9 @@ from analytics_ingestion.client import not_listed
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.google import service_account_credentials
-from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
+from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns, with_table
+from analytics_ingestion.kit.settings_file import json_value, text_value
 from analytics_ingestion.kit.window import (
     DayRequest,
     Days,
@@ -71,6 +72,7 @@ from analytics_ingestion.kit.window import (
     window_metadata,
 )
 from analytics_ingestion.kit.writes import open_writes, row_counts
+from analytics_ingestion.settings_forms import GOOGLE_ADS
 
 SOURCE = "google_ads"
 DATASET = "raw_google_ads"
@@ -442,15 +444,6 @@ def value(row: Mapping[str, object], field: str) -> str | None:
     return json.dumps(found)
 
 
-def numeric(settings: Mapping[str, object], key: str) -> str:
-    found = text(settings, SOURCE, key)
-    if not (found.isdigit() and len(found) == 10):
-        raise ValueError(
-            f"{SOURCE}.json {key} must be the 10-digit account ID without dashes"
-        )
-    return found
-
-
 def _row(name: str, table: Table, row: Mapping[str, object]) -> dict[str, str | None]:
     """The row's fields as text; a row without one of the table's keys fails."""
     kept = {column: value(row, field) for column, (field, _) in table.fields.items()}
@@ -486,12 +479,12 @@ def load_google_ads(
     """One run: every entity plus each report's days, recent or the
     ``request``. Tests supply ``session``."""
     destination = target(env, SOURCE)
-    settings = read_settings(env, SOURCE)
-    headers = {"developer-token": text(settings, SOURCE, "developer_token")}
-    customer = numeric(settings, "customer_id")
+    settings = GOOGLE_ADS.read(env)
+    headers = {"developer-token": text_value(settings, "developer_token")}
+    customer = text_value(settings, "customer_id")
     if "login_customer_id" in settings:
-        headers["login-customer-id"] = numeric(settings, "login_customer_id")
-    info = mapping(settings, SOURCE, "service_account")
+        headers["login-customer-id"] = text_value(settings, "login_customer_id")
+    info = json_value(settings, "service_account")
     credentials = service_account_credentials(
         info, SCOPE, f"{SOURCE}.json service_account"
     )

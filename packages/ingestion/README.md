@@ -112,6 +112,9 @@ alerts:
     dagster_url: https://dagster.example.com
 dbt:
   build_after_loads: true
+pipes:
+  helpdesk:  # the client's own pipe, pipes/helpdesk.yaml in its repository
+    schedule: {refresh: daily}
 ```
 
 - **Sources.** A source registers its assets, jobs and schedules only when
@@ -129,6 +132,9 @@ dbt:
   ID and the first line of the error, and links `<dagster_url>/runs/<run ID>`
   when `dagster_url` is set. A post that fails or gets a non-2xx response fails
   the sensor tick, so Dagster shows it.
+- **Pipes.** Each of the client's own pipes that `pipes` lists gets a load
+  job, and a schedule when it names a cadence. See
+  [a client's own pipes](#a-clients-own-pipes).
 - **dbt builds.** `dbt.build_after_loads: true` starts the transformations
   code location's `dbt_build_after_loads` sensor, which builds the client's
   dbt project once loads have changed raw data. See
@@ -216,6 +222,90 @@ The code location reads the file once, when definitions load. A missing,
 unreadable or empty file, or one without an `https://hooks.slack.com/` URL,
 stops the code location from loading. Errors name `SLACK_WEBHOOK_PATH` and
 the file, never the URL.
+
+## A client's own pipes
+
+A client may keep pipes of its own for tools the toolkit doesn't cover
+([ADR 0049](../../docs/adrs/0049-run-a-clients-own-pipes-from-its-repository.md)).
+Each is dlt's REST API settings in `pipes/<name>.yaml` in the client
+repository, with the hosts it may reach; its key is in `<name>.json` in the
+settings folder. The client owns the pipe: this repository never holds it.
+
+```yaml
+hosts: [api.example.com]
+client:
+  base_url: https://api.example.com/v1/
+  auth: {type: bearer, token: {setting: api_token}}
+  paginator: {type: json_link, next_url_path: next}
+resource_defaults: {primary_key: id}
+resources:
+  - name: tickets
+    endpoint: {path: tickets, data_selector: data}
+```
+
+- **Secrets by name only.** The sign-in (`bearer`, `api_key` or `http_basic`)
+  names each secret as `{setting: <name>}` from the settings file; a written
+  secret, a sign-in header, or a setting anywhere else is refused.
+- **Hosts.** `base_url` uses HTTPS and one of `hosts`, no other value may hold
+  an address, and every request, redirect or next page to another host or
+  over plain HTTP is refused before it is sent.
+- **Checking a draft.** With `ANALYTICS_CLIENT_REPO` set, the startable job
+  `source_check` takes a commit or branch (`ref`) and the pipe's `name`, and
+  loads at most 1,000 rows per resource within 10 minutes into
+  `check_<name>`, replacing an earlier check. Its run metadata holds the
+  commit, hosts and each table's rows, columns and types and up to 5 sample
+  rows; errors never quote a secret. Sample rows are raw and may hold personal
+  data.
+- **Python where the settings fall short.** A resource may name a function
+  in `pipes/<name>.py` instead of an endpoint
+  ([ADR 0051](../../docs/adrs/0051-run-a-pipes-python-in-a-process-of-its-own.md)):
+
+  ```yaml
+  python: {settings: [client_secret]}
+  resources:
+    - name: tickets
+      python: tickets
+      primary_key: id
+      write_disposition: merge
+      incremental: {cursor_path: updated_at, initial_value: "2024-01-01"}
+  ```
+
+  ```python
+  def tickets(http, since=None):
+      secret = http.setting("client_secret")
+      token = http.post("token", json={"secret": secret}).json()["token"]
+      page = http.get("tickets", params={"since": since},
+                      headers={"Authorization": "Bearer " + token})
+      yield page.json()["data"]
+  ```
+
+  The function is a plain generator that yields rows as dicts or lists of
+  dicts; `since` is the cursor's last value. It runs in a process of its own
+  with an empty environment and never in Dagster's. It holds no key: `http`
+  asks the toolkit for each request, which sends it through the same
+  host-bound session with the pipe's sign-in, fills in `http.setting(<name>)`
+  for the settings `python.settings` lists, and replaces the pipe's secrets
+  in every response. `http.get` and `http.post` take `params`, `headers`,
+  `json`, `data` and `binary=True`, and return `status`, `ok`, `headers`,
+  `text`, `content` and `json()`. A refused request raises `HttpError`. The
+  code may import only the modules `contract.json` lists under
+  `client_pipes.python.imports` (`code_rules.ALLOWED_IMPORTS`), and code that
+  reads Python's internals is refused before it runs. One function may run
+  for 10 minutes and make 5,000 requests.
+- **Loading a published pipe.** A pipe is published once its file is in the
+  client repository's latest commit. Listing it under `pipes` in
+  `client.yaml` gives it the startable job `pipe_<name>_load`, and with
+  `schedule.refresh` the schedule `pipe_<name>_refresh_schedule`, stopped at
+  first, at `hourly`, `daily` or `weekly`
+  ([ADR 0050](../../docs/adrs/0050-load-a-clients-published-pipes-on-a-schedule.md)).
+  Each run reads the file again from the latest commit, never a draft's
+  branch, and loads every resource into `raw_<name>` under the same rules as a
+  check, keeping its dlt state so incremental cursors resume. Its run
+  metadata holds the commit, dataset, hosts, tables and row count. A pipe
+  that is missing or breaks a rule fails only its own run. Listing a pipe
+  needs `ANALYTICS_CLIENT_REPO`; without it definitions stop loading. A
+  pipe's name may not be a toolkit source's, `shopify`, or a BigQuery
+  connection's. Pipes publish no coverage.
 
 ## Shopify orders
 
@@ -1310,13 +1400,24 @@ does not list registers no job. `tests/test_contract.py` holds the list.
 
 `tests/fixtures/contract.json` is ingestion's part of the repository's
 `contract.json`: the coverage relation, the tagged jobs with their run
-settings, and each source's settings file. `tests/test_contract.py` keeps it
+settings, each source's settings file and, under `secrets_folder.forms`, the
+form for each file a person may fill in. `tests/test_contract.py` keeps it
 equal to the code. After a deliberate change, review the diff and regenerate:
 
 ```sh
 UPDATE_CONTRACT=1 uv run pytest tests/test_contract.py
 python3 ../../scripts/contract.py --write
 ```
+
+## Settings forms
+
+`analytics_ingestion.settings_forms` declares each settings file a person may
+fill in from a form, such as Dipper's key form
+([ADR 0047](../../docs/adrs/0047-describe-each-settings-file-a-person-fills-in.md)):
+its fields, which are secret, the pattern a value must match and the hosts
+the loader sends the values to. The loader reads its file through the
+declaration. BigQuery's and Google Sheets' files also list tables and tabs, so
+they have no form.
 
 ## Raw schema snapshots
 
@@ -1946,7 +2047,7 @@ source's name. It names everything the connection owns:
 
 | Item | Value |
 | --- | --- |
-| Settings file | `bigquery_<name>.json`: the read-only service-account key, exactly as Google issues it. No generic Google credential is used. |
+| Settings file | `bigquery_<name>.json`: `{"service_account": <the read-only service-account key, exactly as Google issues it>}`, which a person can enter in Dipper's form. No generic Google credential is used. |
 | Raw schema | `raw_<name>`; each table loads under its source name |
 | Local raw file | `<state root>/<name>/local/<name>.duckdb`, which local dbt attaches ([ADR 0029](../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
 | Dagster | asset `raw/bigquery/<name>`, job `bigquery_<name>_load`, schedule `bigquery_<name>_refresh_schedule` |
@@ -2064,23 +2165,23 @@ adds `google_sheets_capture_refresh_schedule`, stopped at first, at any
 [cadence](#schedules-and-lanes) from `every_5_minutes`. Every scheduled run
 appends another observation of each tab.
 
-`google_sheets.json` holds a service-account credential, used only with the
-`spreadsheets.readonly` scope, and the tabs to capture:
+`client.yaml` lists the tabs to capture under `sources.google_sheets.sheets`:
 
-```json
-{
-  "service_account": {"type": "service_account", "...": "..."},
-  "sheets": [
-    {
-      "table": "product_catalog",
-      "spreadsheet_id": "<spreadsheet ID from the sheet URL>",
-      "sheet_id": 0,
-      "columns": {"SKU": "sku", "Product Name": "product_name"},
-      "text_columns": ["sku"]
-    }
-  ]
-}
+```yaml
+sources:
+  google_sheets:
+    schedule: {refresh: hourly}
+    sheets:
+      - table: product_catalog
+        spreadsheet_id: <spreadsheet ID from the sheet URL>
+        sheet_id: 0
+        columns: {SKU: sku, Product Name: product_name}
+        text_columns: [sku]
 ```
+
+`google_sheets.json` holds only `service_account`, the credential used with
+the `spreadsheets.readonly` scope. A person can enter it in Dipper's form
+([ADR 0047](../../docs/adrs/0047-describe-each-settings-file-a-person-fills-in.md)).
 
 - `table` names the raw tables, `<table>_rows` and `<table>_captures`.
 - `sheet_id` is the tab's numeric ID (the `gid` in its URL), so renaming the

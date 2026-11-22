@@ -1,0 +1,219 @@
+"""The settings files a person may fill in from a form (ADR 0047).
+
+One declaration per file, which its loader reads through. Which BigQuery
+tables and which sheet tabs to read are in client.yaml, so their files hold
+only the service account key (ADR 0049).
+"""
+
+from analytics_ingestion.kit.settings_file import Field, SettingsFile
+
+_DIGITS = r"[0-9]+"
+_GOOGLE_TOKEN_HOST = "oauth2.googleapis.com"
+
+
+def _service_account(what: str) -> Field:
+    return Field(
+        "service_account",
+        "Service account key",
+        f"The JSON key of a Google service account that may read {what}.",
+        kind="json",
+    )
+
+
+# One file per connection: bigquery_<connection>.json.
+BIGQUERY = SettingsFile(
+    "bigquery_<connection>",
+    ("bigquery.googleapis.com", _GOOGLE_TOKEN_HOST),
+    (_service_account("the connection's dataset and run query jobs"),),
+)
+
+GA4 = SettingsFile(
+    "ga4",
+    ("analyticsdata.googleapis.com", _GOOGLE_TOKEN_HOST),
+    (
+        Field(
+            "property_id",
+            "Property ID",
+            "The GA4 property's numeric ID, from Admin > Property details.",
+            secret=False,
+            pattern=_DIGITS,
+            rule="the numeric property ID, not a measurement ID such as G-XXXX",
+        ),
+        _service_account("the property's reports"),
+    ),
+)
+
+_ADS_ACCOUNT = r"[0-9]{10}"
+_ADS_RULE = "the 10-digit account ID without dashes"
+
+GOOGLE_ADS = SettingsFile(
+    "google_ads",
+    ("googleads.googleapis.com", _GOOGLE_TOKEN_HOST),
+    (
+        Field(
+            "developer_token",
+            "Developer token",
+            "The Google Ads API developer token, from the manager account's "
+            "API Center.",
+        ),
+        Field(
+            "customer_id",
+            "Account ID",
+            "The Ads account to load, 10 digits without dashes.",
+            secret=False,
+            pattern=_ADS_ACCOUNT,
+            rule=_ADS_RULE,
+        ),
+        Field(
+            "login_customer_id",
+            "Manager account ID",
+            "The manager account the service account signs in through, when it "
+            "reaches the account that way. 10 digits without dashes.",
+            secret=False,
+            required=False,
+            pattern=_ADS_ACCOUNT,
+            rule=_ADS_RULE,
+        ),
+        _service_account("the Ads account"),
+    ),
+)
+
+GOOGLE_SHEETS = SettingsFile(
+    "google_sheets",
+    ("sheets.googleapis.com", _GOOGLE_TOKEN_HOST),
+    (_service_account("the spreadsheets, shared with its email address"),),
+)
+
+IMPACT_RADIUS = SettingsFile(
+    "impact_radius",
+    ("api.impact.com",),
+    (
+        Field(
+            "account_sid",
+            "Account SID",
+            "The advertiser account SID, from Settings > API.",
+            secret=False,
+        ),
+        Field("auth_token", "Auth token", "The account's API auth token."),
+        Field(
+            "campaign_id",
+            "Campaign ID",
+            "The numeric ID of the campaign (program) to load actions for.",
+            secret=False,
+            pattern=_DIGITS,
+            rule="a numeric string",
+        ),
+    ),
+)
+
+KLAVIYO = SettingsFile(
+    "klaviyo",
+    ("a.klaviyo.com",),
+    (
+        Field(
+            "api_key",
+            "Private API key",
+            "A private API key with read access, from Settings > API keys.",
+            pattern=r"pk_.+",
+            rule="a private API key (pk_...)",
+        ),
+    ),
+)
+
+LOOP_RETURNS = SettingsFile(
+    "loop_returns",
+    ("api.loopreturns.com",),
+    (
+        Field(
+            "api_key",
+            "API key",
+            "A Loop API key with the Returns scope, from Developers > API keys.",
+        ),
+    ),
+)
+
+META_ADS = SettingsFile(
+    "meta_ads",
+    ("graph.facebook.com",),
+    (
+        Field(
+            "access_token",
+            "Access token",
+            "A system user's access token with ads_read on the ad account.",
+        ),
+        Field(
+            "ad_account_id",
+            "Ad account ID",
+            "The ad account to load, such as act_1234.",
+            secret=False,
+            pattern=r"act_[0-9]+",
+            rule="an ad account ID like act_1234",
+        ),
+    ),
+)
+
+ROSTER = SettingsFile(
+    "roster",
+    ("api.getroster.com",),
+    (Field("api_token", "API token", "A Roster API token."),),
+)
+
+SHOPIFY = SettingsFile(
+    "shopify",
+    ("{shop_domain}",),
+    (
+        Field(
+            "shop_domain",
+            "Store domain",
+            "The store's myshopify.com domain, such as example.myshopify.com.",
+            secret=False,
+            pattern=r"[a-z0-9][a-z0-9-]*\.myshopify\.com",
+            rule="<shop>.myshopify.com",
+        ),
+        Field(
+            "access_token",
+            "Admin API access token",
+            "The Admin API access token of a custom app with read scopes.",
+            pattern=r".{20,}",
+            rule="an Admin API access token",
+        ),
+    ),
+)
+
+TIKTOK_ADS = SettingsFile(
+    "tiktok_ads",
+    ("business-api.tiktok.com",),
+    (
+        Field(
+            "access_token",
+            "Access token",
+            "A TikTok for Business access token that may read the advertiser.",
+        ),
+        Field(
+            "advertiser_id",
+            "Advertiser ID",
+            "The numeric advertiser account ID.",
+            secret=False,
+            pattern=_DIGITS,
+            rule="a numeric string",
+        ),
+    ),
+)
+
+# Every form, by settings file name.
+FORMS: dict[str, SettingsFile] = {
+    form.name: form
+    for form in (
+        BIGQUERY,
+        GA4,
+        GOOGLE_ADS,
+        GOOGLE_SHEETS,
+        IMPACT_RADIUS,
+        KLAVIYO,
+        LOOP_RETURNS,
+        META_ADS,
+        ROSTER,
+        SHOPIFY,
+        TIKTOK_ADS,
+    )
+}

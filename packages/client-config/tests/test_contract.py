@@ -24,6 +24,7 @@ from analytics_client_config import (
     WAREHOUSES,
     accepted_settings,
 )
+from analytics_client_config.blocks import BLOCKS
 from tests.test_config import FULL
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
@@ -39,10 +40,14 @@ EXAMPLE = (
   shopify_costs:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: hourly}
     history_start: "2024-01-01"
+pipes:
+  helpdesk:
+    schedule: {refresh: daily}
 """
 )
 # The example's own names stand for any a client chooses.
 NAMES = (
+    (re.compile(r"^pipes\.[^.]+"), "pipes.<pipe>"),
     (re.compile(r"^sources\.bigquery\.[^.]+"), "sources.bigquery.<connection>"),
     (re.compile(r"\.tables\.[^.]+"), ".tables.<table>"),
     (re.compile(r"\[\d+\]"), "[]"),
@@ -83,6 +88,7 @@ def test_the_contract_record_matches_the_code() -> None:
         "cadences": list(CADENCES),
         "lanes": dict(sorted(LANES.items())),
         "settings": settings(),
+        "blocks": BLOCKS,
     }
     found = json.dumps(record, indent=2) + "\n"
     if os.environ.get("UPDATE_CONTRACT"):

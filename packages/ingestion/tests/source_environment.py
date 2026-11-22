@@ -37,18 +37,7 @@ SETTINGS: dict[str, dict[str, object]] = {
         "customer_id": CUSTOMER,
         "service_account": SERVICE_ACCOUNT,
     },
-    "google_sheets": {
-        "service_account": SERVICE_ACCOUNT,
-        "sheets": [
-            {
-                "table": "products",
-                "spreadsheet_id": "fixture-spreadsheet",
-                "sheet_id": 7,
-                "columns": {"SKU": "sku", "Category": "category"},
-                "text_columns": ["sku"],
-            }
-        ],
-    },
+    "google_sheets": {"service_account": SERVICE_ACCOUNT},
     "impact_radius": {
         "account_sid": SID,
         "auth_token": "token",
@@ -58,7 +47,7 @@ SETTINGS: dict[str, dict[str, object]] = {
     "meta_ads": {"access_token": "secret-token", "ad_account_id": ACCOUNT},
     "roster": {"api_token": ROSTER_TOKEN},
     "tiktok_ads": {"access_token": TIKTOK_TOKEN, "advertiser_id": ADVERTISER},
-    "bigquery_goodday": SERVICE_ACCOUNT,
+    "bigquery_goodday": {"service_account": SERVICE_ACCOUNT},
 }
 
 
@@ -112,7 +101,18 @@ SOURCES: dict[str, object] = {
         "schedule": {"refresh": FASTEST[LANES["ga4"]]},
     },
     "google_ads": {"schedule": scheduled("google_ads")},
-    "google_sheets": {"schedule": {"refresh": FASTEST[LANES["google_sheets"]]}},
+    "google_sheets": {
+        "schedule": {"refresh": FASTEST[LANES["google_sheets"]]},
+        "sheets": [
+            {
+                "table": "products",
+                "spreadsheet_id": "fixture-spreadsheet",
+                "sheet_id": 7,
+                "columns": {"SKU": "sku", "Category": "category"},
+                "text_columns": ["sku"],
+            }
+        ],
+    },
     "impact_radius": None,
     "klaviyo": {"schedule": scheduled("klaviyo")},
     "meta_ads": {

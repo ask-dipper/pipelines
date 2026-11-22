@@ -309,8 +309,10 @@ dbt's target follows from `ANALYTICS_ENVIRONMENT` and the `client.yaml`
 | `DOCS_PASSWORD_HASH` | With `docs` | `docs` | Base64 bcrypt hash of the docs password; see [below](#dbt-documentation-site) |
 | `SOURCE_SETTINGS_HOST_DIR` | To load sources; always on `development` | `ingestion` (local, development) | Host folder of source settings files, one per system; see [live local loads](#live-local-loads-adr-0029) |
 | `SLACK_WEBHOOK_HOST_PATH` | With `alerts.slack` | `ingestion` (local, development) | Host file holding one Slack incoming-webhook URL |
-| `CLIENT_REPO_HOST_DIR`, `CLIENT_REPO_DBT_FOLDER` | No | `transformations` (local, development) | The client's git repository, and its dbt project's folder in it (default `dbt`); see [the client repository](#the-client-repository-for-dbt-runs) |
+| `CLIENT_REPO_HOST_DIR`, `CLIENT_REPO_DBT_FOLDER`, `CLIENT_REPO_PIPES_FOLDER` | No | `transformations`, `ingestion` (local, development) | The client's git repository, its dbt project's folder in it (default `dbt`) and its pipes' folder (default `pipes`); see [the client repository](#the-client-repository-for-dbt-runs) |
 | `DUCKLAKE_CATALOG_PASSWORD_HOST_PATH` | DuckLake on `development` | `postgres`, `ingestion`, `transformations` | Host file holding the DuckLake catalog role's password, one line |
+| `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE` | Snowflake on `development` | `ingestion`, `transformations` | The Snowflake identity loads and dbt builds sign in with, and the database they write |
+| `SNOWFLAKE_PRIVATE_KEY_HOST_PATH` | Snowflake on `development` | `ingestion`, `transformations` | Host file holding that user's private key, mounted at `/run/secrets/snowflake_private_key` |
 | `DAGSTER_PORT`, `DOCS_PORT` | No | Local and development targets | Host ports (defaults 3000 and 8080) |
 
 ### Inside each container
@@ -322,7 +324,7 @@ service's environment and mounts ([one configuration path](#one-configuration-pa
 | --- | --- | --- |
 | `permissions` | None | Every named volume, to give UID 10001 ownership once |
 | `postgres` | `POSTGRES_PASSWORD` from `DAGSTER_POSTGRES_PASSWORD` | `postgres` volume. DuckLake adds the catalog password file and `ducklake-catalog.sql` |
-| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local and development add the settings folder at `/run/secrets/sources` and the webhook file at `/run/secrets/slack_webhook`. DuckLake adds the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
+| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1`; local and development add `ANALYTICS_CLIENT_REPO` and `ANALYTICS_CLIENT_PIPES_FOLDER` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local and development add the settings folder at `/run/secrets/sources`, the webhook file at `/run/secrets/slack_webhook` and the client repository at `/opt/client/repo`, read-only. DuckLake adds the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
 | `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT`; local and development add `ANALYTICS_CLIENT_REPO` and `ANALYTICS_CLIENT_DBT_FOLDER` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only. Local and development add the client repository at `/opt/client/repo`, read-only. DuckLake adds the same lake settings and mounts as `ingestion` |
 | `webserver`, `daemon` | The shared Dagster values, and `ANALYTICS_NETWORK` | Docker socket; `artifacts` volume |
 | `docs` | `DOCS_SITE_ADDRESS`, `DOCS_PASSWORD_HASH` | `Caddyfile`; `docs` volume, read-only; `docs-state` volume |
@@ -338,7 +340,7 @@ defaults; a shared Snowflake deployment sets them in its own Compose override.
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | `ingestion` | `/run/secrets/sources` | Folder of source settings files |
 | `ANALYTICS_INGESTION_STATE_ROOT` | `ingestion` | `/var/lib/analytics/ingestion` | Durable state of every source |
 | `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `SHOPIFY_DISCOUNTS_DATASET`, `LOOP_RETURNS_DATASET` | `ingestion` | `*_RAW` names | Raw Snowflake schema of each source |
-| `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_PRIVATE_KEY_PATH` | `ingestion`, `transformations` | None | Snowflake identity; the key is a mounted file |
+| `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_PRIVATE_KEY_PATH` | `ingestion`, `transformations` | Set by `snowflake.yaml` | Snowflake identity; the key is a mounted file |
 | `SNOWFLAKE_SCHEMA`, `DBT_STATEMENT_TIMEOUT_SECONDS` | `transformations` | See the [transformations guide](../../packages/transformations/README.md) | dbt's Snowflake target |
 | `DUCKDB_PATH` | `transformations` | `/var/lib/analytics/working/warehouse.duckdb` | dbt's local warehouse file |
 | `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | `ingestion`, `transformations` | Set by `ducklake.yaml` | DuckLake catalog connection and data folder; the password is a mounted file |
@@ -436,17 +438,17 @@ so dlt loads one DuckDB insert job at a time; its parallel default runs out of
 memory on a 12-hour window. A failed run leaves its load package, and the next
 run loads it before reading its own window.
 
-A BigQuery connection's `bigquery_<name>.json` is its read-only
-service-account key; `client.yaml` holds the project, dataset and tables, as the
+A BigQuery connection's `bigquery_<name>.json` holds its read-only
+service-account key under `service_account`; `client.yaml` holds the project, dataset and tables, as the
 [BigQuery guide](../../packages/ingestion/README.md#bigquery-tables) describes.
 Each table read is one billed BigQuery query with no per-query cost cap. dbt
 builds the GoodDay inventory models when `client.yaml` lists the `goodday`
 connection.
 
-`google_sheets.json` holds a service-account credential and the tabs to
-capture, as listed in the
-[Google Sheets configuration](../../packages/ingestion/README.md#google-sheets-captures).
-The job asks Google only for the read-only Sheets scope. Each run appends one
+`google_sheets.json` holds a service-account credential under
+`service_account`; `client.yaml` lists the tabs to capture, as the
+[Google Sheets configuration](../../packages/ingestion/README.md#google-sheets-captures)
+describes. The job asks Google only for the read-only Sheets scope. Each run appends one
 capture per tab. No dbt models read these tables yet.
 
 Impact Radius reads the last three days of actions for the program in
@@ -512,6 +514,14 @@ at `/opt/client/repo`, and each `dbt_build` reads the project from the commit
 The repository must be readable by the run containers' user (UID 10001).
 Unset, the folder `no-client-repo` is mounted and nothing changes.
 
+The ingestion service mounts the same repository for the client's own pipes
+([ADR 0049](../../docs/adrs/0049-run-a-clients-own-pipes-from-its-repository.md)):
+with it set, `source_check` registers and reads `pipes/<name>.yaml` from the
+commit or branch a run names (`CLIENT_REPO_PIPES_FOLDER` names another
+folder), and each pipe that `client.yaml` lists under `pipes` loads from the
+repository's latest commit. Listing a pipe without the repository stops the
+ingestion definitions loading. See the [ingestion guide](../../packages/ingestion/README.md#a-clients-own-pipes).
+
 ## dbt documentation site
 
 The `docs` Compose service runs Caddy, a web server, from `Caddyfile`. It starts
@@ -541,8 +551,18 @@ Generate one with the `docs` service's own Caddy image:
 `development` runs the whole stack on this machine against the client's real
 warehouse and real source credentials. Its stack is separate from the
 checkout's local one. The dispatcher reads `warehouse` from the client's
-`client.yaml` and adds that warehouse's overlay; only `ducklake.yaml` exists
-so far, so a Snowflake client stops with an error.
+`client.yaml` and adds that warehouse's overlay, `ducklake.yaml` or
+`snowflake.yaml`.
+
+`snowflake.yaml` gives `ingestion`, `transformations` and their runs the
+client's Snowflake identity from the env file: `SNOWFLAKE_ACCOUNT`,
+`SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE` and
+`SNOWFLAKE_WAREHOUSE`. It mounts the private key file that
+`SNOWFLAKE_PRIVATE_KEY_HOST_PATH` names, read-only. Loads and dbt builds share
+that one identity, so its role must be able to create schemas in the
+database. The database itself, the role and the warehouse are created outside
+the toolkit. No Snowflake run has been accepted yet
+([ADR 0028](../../docs/adrs/0028-develop-locally-before-shared-snowflake-release.md)).
 
 `ducklake.yaml` keeps the whole lake inside the stack:
 

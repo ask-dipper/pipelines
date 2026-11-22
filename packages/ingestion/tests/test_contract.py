@@ -17,13 +17,26 @@ from typing import TypedDict, cast
 
 import dagster as dg
 import pytest
+from analytics_client_config.lanes import PIPE_LANE, in_lane
 from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
+from analytics_ingestion.client_pipes import check as pipe_check
+from analytics_ingestion.client_pipes import load as pipe_load
+from analytics_ingestion.client_pipes.code_rules import ALLOWED_IMPORTS
+from analytics_ingestion.client_pipes.code_run import Limits
+from analytics_ingestion.client_pipes.repository import (
+    DEFAULT_FOLDER,
+    FOLDER_VARIABLE,
+    REPO_VARIABLE,
+)
+from analytics_ingestion.defs import client_pipes as pipe_defs
+from analytics_ingestion.defs import source_check
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import CADENCE_SETTING, CADENCES_ALLOWED, STARTABLE
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
 from analytics_ingestion.loop_returns.settings import SOURCE as LOOP_SETTINGS
+from analytics_ingestion.settings_forms import FORMS
 from analytics_ingestion.shopify.settings import SETTINGS_NAME as SHOPIFY_SETTINGS
 from tests.source_environment import SOURCES
 from tests.test_source_contract import load
@@ -135,6 +148,71 @@ def test_a_startable_job_says_what_it_does_and_what_each_setting_means(
     assert undescribed == []
 
 
+def pipe_load_job() -> dict[str, object]:
+    """The load of a pipe client.yaml lists, with ``<pipe>`` for its name."""
+    job = pipe_defs.job_name("<pipe>")
+    tags = pipe_defs.cadence_tags("<pipe>")
+    return {
+        "listing": "pipes.<pipe>",
+        "name": job,
+        "tag": STARTABLE,
+        "schedule": f"{job.removesuffix('_load')}_refresh_schedule",
+        "cadence_setting": tags[CADENCE_SETTING],
+        "cadences": list(in_lane(PIPE_LANE)),
+        "ref": pipe_load.PUBLISHED,
+        "dataset": pipe_load.dataset_name("<pipe>"),
+        "metadata": ["commit", "dataset", "hosts", "tables", "rows"],
+    }
+
+
+def client_pipes() -> dict[str, object]:
+    """Where a client's own pipes live, the job that checks a draft and the
+    job that loads a published pipe."""
+    loaded = source_check.build_definitions({REPO_VARIABLE: "/srv/client"})
+    settings = describe(loaded, source_check.JOB_NAME)["settings"]
+    return {
+        "repository_variable": REPO_VARIABLE,
+        "folder_variable": FOLDER_VARIABLE,
+        "folder_default": DEFAULT_FOLDER,
+        "file": "<folder>/<pipe>.yaml",
+        "settings_file": "<pipe>.json",
+        "python": {
+            "file": "<folder>/<pipe>.py",
+            "resource": {"python": "<function>"},
+            "function": "def <function>(http, since=None)",
+            "settings": "python.settings",
+            "imports": sorted(ALLOWED_IMPORTS),
+            "max_seconds": Limits().seconds,
+            "max_requests": Limits().requests,
+        },
+        "check_job": {
+            "name": source_check.JOB_NAME,
+            "tag": STARTABLE,
+            "settings": {
+                op: {
+                    field: {"type": found["type"], "required": found["required"]}
+                    for field, found in fields.items()
+                }
+                for op, fields in settings.items()
+            },
+            "dataset": pipe_check.dataset_name("<pipe>"),
+            "max_rows_per_resource": pipe_check.MAX_ROWS,
+            "max_seconds": pipe_check.MAX_SECONDS,
+            "sample_rows": pipe_check.SAMPLE_ROWS,
+            "metadata": ["commit", "dataset", "hosts", "tables"],
+        },
+        "load_job": pipe_load_job(),
+    }
+
+
+def test_the_check_job_says_what_it_does_and_what_each_setting_means() -> None:
+    loaded = source_check.build_definitions({REPO_VARIABLE: "/srv/client"})
+    described = describe(loaded, source_check.JOB_NAME)
+    assert str(described["description"] or "").strip()
+    for fields in described["settings"].values():
+        assert all(str(found["description"] or "").strip() for found in fields.values())
+
+
 def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
     """Ingestion's part of the contract. A job belongs to the source whose
     removal from client.yaml removes it."""
@@ -172,10 +250,12 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
         },
         "startable_jobs": {"tag": STARTABLE, "by_source": jobs},
         "schedule_tags": {"setting": CADENCE_SETTING, "cadences": CADENCES_ALLOWED},
+        "client_pipes": client_pipes(),
         "secrets_folder": {
             "variable": SECRETS_ROOT_VARIABLE,
             "default": SECRETS_ROOT,
             "files": files,
+            "forms": {f"{name}.json": form.record() for name, form in FORMS.items()},
         },
     }
 

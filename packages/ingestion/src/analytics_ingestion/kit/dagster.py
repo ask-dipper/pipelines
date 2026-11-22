@@ -45,6 +45,9 @@ from typing import Literal
 import dagster as dg
 from analytics_client_config import Cadence, Refresh, Schedule
 from analytics_client_config.lanes import allowed
+from dagster._core.definitions.unresolved_asset_job_definition import (
+    UnresolvedAssetJobDefinition,
+)
 from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig
@@ -237,33 +240,42 @@ def manual_capture(
         def materialize() -> dg.MaterializeResult[None]:
             return dg.MaterializeResult(value=None, metadata=whole(os.environ))
 
-    # The pinned Dagster factory's return type is partially untyped.
-    capture = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
-        name=job,
-        selection=[materialize],
-        description=description,
-        tags={
-            **job_tags(listing.replace(".", "-").replace("_", "-"), max_runtime),
-            **STARTABLE,
-        },
-    )
+    resource = listing.replace(".", "-").replace("_", "-")
+    capture = load_job(job, materialize, job_tags(resource, max_runtime))
     if schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[capture])
     timer = refresh_schedule(
-        job, listing=listing, schedule=schedule, time_zone=config.reporting_time_zone
+        job,
+        tags=cadence_tags(listing),
+        schedule=schedule,
+        time_zone=config.reporting_time_zone,
     )
     return dg.Definitions(assets=[materialize], jobs=[capture], schedules=[timer])
+
+
+def load_job(
+    name: str, asset: dg.AssetsDefinition, tags: Mapping[str, str]
+) -> UnresolvedAssetJobDefinition:
+    """A startable job that materializes ``asset``, described as it is, with
+    ``tags`` from ``job_tags``."""
+    # The pinned Dagster factory's return type is partially untyped.
+    return dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
+        name=name,
+        selection=[asset],
+        description=asset.descriptions_by_key[asset.key],
+        tags={**tags, **STARTABLE},
+    )
 
 
 def refresh_schedule(
     job: str,
     *,
-    listing: str,
+    tags: Mapping[str, str],
     schedule: Schedule | Refresh,
     time_zone: str,
 ) -> dg.ScheduleDefinition:
     """``<job without _load>_refresh_schedule`` at ``schedule.refresh``,
-    stopped at first and tagged with the client.yaml setting for ``listing``.
+    stopped at first and carrying ``tags``, which name its client.yaml setting.
     A tick skips before a ``Schedule``'s start and while a run of ``job`` is
     queued, running or canceling; the next run resumes from saved progress
     anyway."""
@@ -285,8 +297,7 @@ def refresh_schedule(
 
     name = f"{job.removesuffix('_load')}_refresh_schedule"
     timing = cron(schedule.refresh, name)
-    tags = cadence_tags(listing)
-    return _stopped(name, job, timing, time_zone)(evaluate, tags)
+    return _stopped(name, job, timing, time_zone)(evaluate, dict(tags))
 
 
 def background_schedule(

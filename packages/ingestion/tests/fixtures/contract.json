@@ -296,6 +296,93 @@
     "setting": "analytics/cadence-setting",
     "cadences": "analytics/cadences"
   },
+  "client_pipes": {
+    "repository_variable": "ANALYTICS_CLIENT_REPO",
+    "folder_variable": "ANALYTICS_CLIENT_PIPES_FOLDER",
+    "folder_default": "pipes",
+    "file": "<folder>/<pipe>.yaml",
+    "settings_file": "<pipe>.json",
+    "python": {
+      "file": "<folder>/<pipe>.py",
+      "resource": {
+        "python": "<function>"
+      },
+      "function": "def <function>(http, since=None)",
+      "settings": "python.settings",
+      "imports": [
+        "base64",
+        "collections",
+        "csv",
+        "datetime",
+        "decimal",
+        "gzip",
+        "hashlib",
+        "hmac",
+        "io",
+        "itertools",
+        "json",
+        "math",
+        "re",
+        "time",
+        "urllib.parse",
+        "uuid",
+        "zlib"
+      ],
+      "max_seconds": 600,
+      "max_requests": 5000
+    },
+    "check_job": {
+      "name": "source_check",
+      "tag": {
+        "analytics/startable": "true"
+      },
+      "settings": {
+        "check_source_draft": {
+          "ref": {
+            "type": "String",
+            "required": true
+          },
+          "name": {
+            "type": "String",
+            "required": true
+          }
+        }
+      },
+      "dataset": "check_<pipe>",
+      "max_rows_per_resource": 1000,
+      "max_seconds": 600,
+      "sample_rows": 5,
+      "metadata": [
+        "commit",
+        "dataset",
+        "hosts",
+        "tables"
+      ]
+    },
+    "load_job": {
+      "listing": "pipes.<pipe>",
+      "name": "pipe_<pipe>_load",
+      "tag": {
+        "analytics/startable": "true"
+      },
+      "schedule": "pipe_<pipe>_refresh_schedule",
+      "cadence_setting": "pipes.<pipe>.schedule.refresh",
+      "cadences": [
+        "hourly",
+        "daily",
+        "weekly"
+      ],
+      "ref": "HEAD",
+      "dataset": "raw_<pipe>",
+      "metadata": [
+        "commit",
+        "dataset",
+        "hosts",
+        "tables",
+        "rows"
+      ]
+    }
+  },
   "secrets_folder": {
     "variable": "ANALYTICS_SOURCE_SECRETS_ROOT",
     "default": "/run/secrets/sources",
@@ -318,6 +405,267 @@
       "shopify_products": "shopify.json",
       "shopify_sessions": "shopify.json",
       "tiktok_ads": "tiktok_ads.json"
+    },
+    "forms": {
+      "bigquery_<connection>.json": {
+        "hosts": [
+          "bigquery.googleapis.com",
+          "oauth2.googleapis.com"
+        ],
+        "fields": [
+          {
+            "name": "service_account",
+            "label": "Service account key",
+            "description": "The JSON key of a Google service account that may read the connection's dataset and run query jobs.",
+            "secret": true,
+            "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "ga4.json": {
+        "hosts": [
+          "analyticsdata.googleapis.com",
+          "oauth2.googleapis.com"
+        ],
+        "fields": [
+          {
+            "name": "property_id",
+            "label": "Property ID",
+            "description": "The GA4 property's numeric ID, from Admin > Property details.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[0-9]+",
+            "rule": "the numeric property ID, not a measurement ID such as G-XXXX"
+          },
+          {
+            "name": "service_account",
+            "label": "Service account key",
+            "description": "The JSON key of a Google service account that may read the property's reports.",
+            "secret": true,
+            "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "google_ads.json": {
+        "hosts": [
+          "googleads.googleapis.com",
+          "oauth2.googleapis.com"
+        ],
+        "fields": [
+          {
+            "name": "developer_token",
+            "label": "Developer token",
+            "description": "The Google Ads API developer token, from the manager account's API Center.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "customer_id",
+            "label": "Account ID",
+            "description": "The Ads account to load, 10 digits without dashes.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[0-9]{10}",
+            "rule": "the 10-digit account ID without dashes"
+          },
+          {
+            "name": "login_customer_id",
+            "label": "Manager account ID",
+            "description": "The manager account the service account signs in through, when it reaches the account that way. 10 digits without dashes.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[0-9]{10}",
+            "rule": "the 10-digit account ID without dashes"
+          },
+          {
+            "name": "service_account",
+            "label": "Service account key",
+            "description": "The JSON key of a Google service account that may read the Ads account.",
+            "secret": true,
+            "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "google_sheets.json": {
+        "hosts": [
+          "sheets.googleapis.com",
+          "oauth2.googleapis.com"
+        ],
+        "fields": [
+          {
+            "name": "service_account",
+            "label": "Service account key",
+            "description": "The JSON key of a Google service account that may read the spreadsheets, shared with its email address.",
+            "secret": true,
+            "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "impact_radius.json": {
+        "hosts": [
+          "api.impact.com"
+        ],
+        "fields": [
+          {
+            "name": "account_sid",
+            "label": "Account SID",
+            "description": "The advertiser account SID, from Settings > API.",
+            "secret": false,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "auth_token",
+            "label": "Auth token",
+            "description": "The account's API auth token.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "campaign_id",
+            "label": "Campaign ID",
+            "description": "The numeric ID of the campaign (program) to load actions for.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[0-9]+",
+            "rule": "a numeric string"
+          }
+        ]
+      },
+      "klaviyo.json": {
+        "hosts": [
+          "a.klaviyo.com"
+        ],
+        "fields": [
+          {
+            "name": "api_key",
+            "label": "Private API key",
+            "description": "A private API key with read access, from Settings > API keys.",
+            "secret": true,
+            "kind": "text",
+            "required": true,
+            "pattern": "pk_.+",
+            "rule": "a private API key (pk_...)"
+          }
+        ]
+      },
+      "loop_returns.json": {
+        "hosts": [
+          "api.loopreturns.com"
+        ],
+        "fields": [
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "A Loop API key with the Returns scope, from Developers > API keys.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          }
+        ]
+      },
+      "meta_ads.json": {
+        "hosts": [
+          "graph.facebook.com"
+        ],
+        "fields": [
+          {
+            "name": "access_token",
+            "label": "Access token",
+            "description": "A system user's access token with ads_read on the ad account.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "ad_account_id",
+            "label": "Ad account ID",
+            "description": "The ad account to load, such as act_1234.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "act_[0-9]+",
+            "rule": "an ad account ID like act_1234"
+          }
+        ]
+      },
+      "roster.json": {
+        "hosts": [
+          "api.getroster.com"
+        ],
+        "fields": [
+          {
+            "name": "api_token",
+            "label": "API token",
+            "description": "A Roster API token.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          }
+        ]
+      },
+      "shopify.json": {
+        "hosts": [
+          "{shop_domain}"
+        ],
+        "fields": [
+          {
+            "name": "shop_domain",
+            "label": "Store domain",
+            "description": "The store's myshopify.com domain, such as example.myshopify.com.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[a-z0-9][a-z0-9-]*\\.myshopify\\.com",
+            "rule": "<shop>.myshopify.com"
+          },
+          {
+            "name": "access_token",
+            "label": "Admin API access token",
+            "description": "The Admin API access token of a custom app with read scopes.",
+            "secret": true,
+            "kind": "text",
+            "required": true,
+            "pattern": ".{20,}",
+            "rule": "an Admin API access token"
+          }
+        ]
+      },
+      "tiktok_ads.json": {
+        "hosts": [
+          "business-api.tiktok.com"
+        ],
+        "fields": [
+          {
+            "name": "access_token",
+            "label": "Access token",
+            "description": "A TikTok for Business access token that may read the advertiser.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "advertiser_id",
+            "label": "Advertiser ID",
+            "description": "The numeric advertiser account ID.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[0-9]+",
+            "rule": "a numeric string"
+          }
+        ]
+      }
     }
   }
 }

@@ -21,7 +21,18 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 
 from analytics_client_config.lanes import CADENCES, FASTEST, LANES, Cadence, Lane
+from analytics_client_config.pipes import Pipe, parse_pipes
+from analytics_client_config.platform import Alerts, Dbt, SlackAlerts, alerts, dbt
 from analytics_client_config.reader import ConfigError, Reader
+from analytics_client_config.tables import (
+    BIGQUERY_MODES,
+    BigQueryMode,
+    BigQueryTable,
+    SheetTab,
+    bigquery_table,
+    captures_table,
+    sheet_tabs,
+)
 
 CONFIG_VARIABLE = "ANALYTICS_CLIENT_CONFIG"
 DEFAULT_PATH = Path("/etc/analytics/client.yaml")
@@ -35,7 +46,6 @@ Lookback = Literal["reread", "compare"]
 LOOKBACKS: tuple[Lookback, ...] = ("reread", "compare")
 _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _SHOP_ID = re.compile(r"gid://shopify/Shop/[0-9]+")
-_URL = re.compile(r"https?://[^\s]+")
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
 _COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
@@ -122,28 +132,6 @@ class LoopReturns:
     max_removed_rows: int
 
 
-def captures_table(table: str) -> str:
-    """The evidence table a ``snapshot`` capture of ``table`` appends to."""
-    return f"{table}_captures"
-
-
-BigQueryMode = Literal["snapshot", "scd2", "change_timestamp"]
-BIGQUERY_MODES: tuple[BigQueryMode, ...] = ("snapshot", "scd2", "change_timestamp")
-
-
-@dataclass(frozen=True)
-class BigQueryTable:
-    """How one BigQuery table or view loads.
-
-    ``snapshot`` keeps every complete read; ``scd2`` keeps row history from
-    complete reads; ``change_timestamp`` reads rows past ``cursor`` and merges
-    them on ``primary_key``."""
-
-    mode: BigQueryMode
-    primary_key: tuple[str, ...] = ()
-    cursor: str | None = None
-
-
 @dataclass(frozen=True)
 class BigQueryConnection:
     """One BigQuery dataset, read with its own service account and loaded into
@@ -159,6 +147,10 @@ class BigQueryConnection:
 
 @dataclass(frozen=True)
 class GoogleSheets:
+    """The tabs to capture, each into ``<table>_rows`` and
+    ``<table>_captures``."""
+
+    sheets: tuple[SheetTab, ...]
     schedule: Refresh | None
 
 
@@ -204,28 +196,6 @@ class Sources:
 
 
 @dataclass(frozen=True)
-class SlackAlerts:
-    """Failed runs post to the Slack webhook whose URL is in the file named by
-    ``SLACK_WEBHOOK_PATH``."""
-
-    # Links each message to the run when set.
-    dagster_url: str | None
-
-
-@dataclass(frozen=True)
-class Alerts:
-    slack: SlackAlerts | None
-
-
-@dataclass(frozen=True)
-class Dbt:
-    """``build_after_loads`` starts a build of the client's dbt project once
-    loads have changed raw data; False leaves builds to be started by hand."""
-
-    build_after_loads: bool
-
-
-@dataclass(frozen=True)
 class ClientConfig:
     client: str
     reporting_time_zone: str
@@ -233,6 +203,8 @@ class ClientConfig:
     sources: Sources
     alerts: Alerts
     dbt: Dbt
+    # The client's own pipes that load on their own, by name (ADR 0050).
+    pipes: Mapping[str, Pipe]
 
     def enabled(self, source: str) -> bool:
         return source in self.sources.enabled
@@ -293,25 +265,6 @@ def _metafields(reader: Reader) -> frozenset[tuple[str, str]]:
     return frozenset(pairs)
 
 
-def _bigquery_table(reader: Reader) -> BigQueryTable:
-    mode = reader.text("mode")
-    if mode not in BIGQUERY_MODES:
-        raise reader.error(f"must be one of {', '.join(BIGQUERY_MODES)}", "mode")
-    if mode != "change_timestamp":
-        reader.only("mode")
-        return BigQueryTable(mode)
-    reader.only("mode", "primary_key", "cursor")
-    value = reader.raw("primary_key")
-    if not isinstance(value, list) or not value:
-        raise reader.error("must be a nonempty list of column names", "primary_key")
-    columns = cast(list[object], value)
-    if not all(isinstance(c, str) and _COLUMN.fullmatch(c) for c in columns):
-        raise reader.error(f"columns must match {_COLUMN.pattern}", "primary_key")
-    return BigQueryTable(
-        mode, tuple(cast(list[str], columns)), reader.text("cursor", _COLUMN)
-    )
-
-
 def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
     connections: dict[str, BigQueryConnection] = {}
     for key in reader.values:
@@ -332,7 +285,7 @@ def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
             table = cast(str, table_key)
             if not _NAME.fullmatch(table):
                 raise tables.error(f"must match {_NAME.pattern}", table)
-            parsed[table] = _bigquery_table(tables.child(table))
+            parsed[table] = bigquery_table(tables.child(table))
         for table, spec in parsed.items():
             if spec.mode == "snapshot" and captures_table(table) in parsed:
                 raise tables.error(
@@ -348,6 +301,11 @@ def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
             tables=parsed,
         )
     return connections
+
+
+def _google_sheets(source: Reader) -> GoogleSheets:
+    source.only("sheets", "schedule")
+    return GoogleSheets(sheet_tabs(source), _refresh(source, LANES["google_sheets"]))
 
 
 def _shopify_orders(source: Reader) -> ShopifyOrders:
@@ -419,6 +377,7 @@ def _sources(reader: Reader) -> Sources:
     customers = parsed("shopify_customers", _shopify_customers)
     loop = parsed("loop_returns", _loop_returns)
     ga4 = parsed("ga4", _ga4)
+    sheets = parsed("google_sheets", _google_sheets)
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
@@ -435,24 +394,10 @@ def _sources(reader: Reader) -> Sources:
         google_ads=scheduled("google_ads"),
         meta_ads=scheduled("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
-        google_sheets=_refreshed(reader, "google_sheets", GoogleSheets),
+        google_sheets=sheets,
         impact_radius=listed("impact_radius"),
         roster=_refreshed(reader, "roster", Roster),
     )
-
-
-def _alerts(reader: Reader) -> Alerts:
-    reader.only("slack")
-    if not reader.has("slack"):
-        return Alerts(None)
-    slack = reader.child("slack")
-    slack.only("dagster_url")
-    return Alerts(SlackAlerts(slack.optional_text("dagster_url", _URL)))
-
-
-def _dbt(reader: Reader) -> Dbt:
-    reader.only("build_after_loads")
-    return Dbt(reader.boolean("build_after_loads", default=False))
 
 
 def parse(text: str, origin: str = "client.yaml") -> ClientConfig:
@@ -485,6 +430,7 @@ def _parse(
         "sources",
         "alerts",
         "dbt",
+        "pipes",
     )
     if root.raw("version") != VERSION:
         raise root.error(f"must be {VERSION}", "version")
@@ -496,13 +442,17 @@ def _parse(
     warehouse = root.text("warehouse")
     if warehouse not in WAREHOUSES:
         raise root.error(f"must be one of {', '.join(WAREHOUSES)}", "warehouse")
+    sources = _sources(root.child("sources"))
+    # "shopify" names the settings file every Shopify source shares.
+    taken = {*SOURCE_NAMES, *sources.bigquery, "shopify"}
     return ClientConfig(
         client=root.text("client", _SLUG),
         reporting_time_zone=zone,
         warehouse=warehouse,
-        sources=_sources(root.child("sources")),
-        alerts=_alerts(root.child("alerts")),
-        dbt=_dbt(root.child("dbt")),
+        sources=sources,
+        alerts=alerts(root.child("alerts")),
+        dbt=dbt(root.child("dbt")),
+        pipes=parse_pipes(root.child("pipes"), taken),
     )
 
 
@@ -548,6 +498,7 @@ __all__ = [
     "Lane",
     "Lookback",
     "LoopReturns",
+    "Pipe",
     "Refresh",
     "Roster",
     "Schedule",
@@ -555,6 +506,7 @@ __all__ = [
     "ShopifyCustomers",
     "ShopifyOrders",
     "ShopifyReport",
+    "SheetTab",
     "SlackAlerts",
     "Sources",
     "Warehouse",

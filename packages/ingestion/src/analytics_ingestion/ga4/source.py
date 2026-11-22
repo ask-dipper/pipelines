@@ -53,8 +53,9 @@ from analytics_ingestion.ga4.model import (
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import mapping, read_settings, target, text
+from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import DECIMAL_SCALE
+from analytics_ingestion.kit.settings_file import json_value, text_value
 from analytics_ingestion.kit.window import (
     COVERED,
     DayRequest,
@@ -66,6 +67,7 @@ from analytics_ingestion.kit.window import (
     window_metadata,
 )
 from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.settings_forms import GA4
 
 SOURCE = "ga4"
 REREAD_DAYS = 14
@@ -115,14 +117,9 @@ def load_ga4(
     if ga4 is None:
         raise ValueError(not_listed(SOURCE, env))
     destination = target(env, SOURCE)
-    settings = read_settings(env, SOURCE)
-    property_id = text(settings, SOURCE, "property_id")
-    if not property_id.isdigit():
-        raise ValueError(
-            f"{SOURCE}.json property_id must be the numeric property ID, "
-            "not a measurement ID such as G-XXXX"
-        )
-    info = mapping(settings, SOURCE, "service_account")
+    settings = GA4.read(env)
+    property_id = text_value(settings, "property_id")
+    info = json_value(settings, "service_account")
     pipeline = destination.source_pipeline(DATASET, scope=property_id)
     writes = open_writes(pipeline)
     if api is None:

@@ -111,5 +111,40 @@ First toolkit version: the toolkit and its clients are separate.
   commit: the model checks, then a build with every test into a scratch
   namespace, `<environment>_check_<name>`. It reports each model's and test's
   outcome, never a row, and may be started by hand.
+- `contract.json` lists, under `secrets_folder.forms`, each settings file a
+  person may fill in from a form: its fields, which are secret, how each must
+  look and the hosts the loader sends them to
+  ([ADR 0047](docs/adrs/0047-describe-each-settings-file-a-person-fills-in.md)).
+  Loaders read their files through the same declarations.
+- A client may keep its own pipes, as dlt REST API settings in
+  `pipes/<name>.yaml` in its repository
+  ([ADR 0049](docs/adrs/0049-run-a-clients-own-pipes-from-its-repository.md)).
+  `source_check` loads a sample of a draft from a commit into `check_<name>`,
+  sending requests only to the hosts the pipe lists, and reports each table's
+  rows, columns and sample rows. `contract.json` lists it under
+  `client_pipes`.
+- A client's published pipes load on their own
+  ([ADR 0050](docs/adrs/0050-load-a-clients-published-pipes-on-a-schedule.md)).
+  Each pipe listed under `pipes` in `client.yaml` gets the startable job
+  `pipe_<name>_load`, which loads `pipes/<name>.yaml` from the client
+  repository's latest commit into `raw_<name>`, and with
+  `pipes.<name>.schedule.refresh` (hourly, daily or weekly) the schedule
+  `pipe_<name>_refresh_schedule`, stopped at first and tagged so its cadence
+  can change. Listing a pipe needs `ANALYTICS_CLIENT_REPO`.
+- A client's pipe may name a Python function in `pipes/<name>.py` for a
+  resource dlt's REST API settings can't describe
+  ([ADR 0051](docs/adrs/0051-run-a-pipes-python-in-a-process-of-its-own.md)).
+  The function runs in a process of its own, holds no key, and reaches the
+  pipe's hosts only through the toolkit. `contract.json` lists its rules under
+  `client_pipes.python`.
 
 **Upgrade steps:** none. This is the first version.
+- `contract.json` publishes, under `client_yaml.blocks`, the JSON Schema of
+  each source's block in `client.yaml`, so a tool can check a block before it
+  writes it ([ADR 0049](docs/adrs/0048-publish-the-shape-of-each-source-block.md)).
+- Breaking: Google Sheets' tabs move from `google_sheets.json` to
+  `sources.google_sheets.sheets` in `client.yaml`, and `google_sheets.json`
+  holds only `service_account`. Each `bigquery_<connection>.json` holds its key
+  under `service_account`. Both files have a form in
+  `secrets_folder.forms`. To upgrade, move the `sheets` list into
+  `client.yaml` and wrap each BigQuery key in `{"service_account": ...}`.

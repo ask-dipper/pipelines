@@ -44,6 +44,7 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(
             sorted(contract),
             [
+                "client_pipes",
                 "client_yaml",
                 "coverage",
                 "dbt_jobs",
