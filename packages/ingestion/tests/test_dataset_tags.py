@@ -9,6 +9,7 @@ import dagster as dg
 import pytest
 from analytics_client_config.run_tags import STARTABLE
 
+from analytics_ingestion.defs.raw_look import JOB_NAME as RAW_LOOK
 from analytics_ingestion.kit.dagster import DATASET
 from tests.test_contract import CONNECTION
 from tests.test_source_contract import load
@@ -17,11 +18,13 @@ NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 def datasets(loaded: dg.Definitions) -> dict[str, str | None]:
-    """The dataset tag of each startable job, by job name."""
+    """The dataset tag of each startable load, by job name. ``raw_look`` is
+    startable and reads a dataset it is given, so it names none."""
     found: dict[str, str | None] = {}
     for job in loaded.jobs or []:
         tags = dict(job.tags or {})
-        if all(tags.get(key) == value for key, value in STARTABLE.items()):
+        startable = all(tags.get(key) == value for key, value in STARTABLE.items())
+        if startable and job.name != RAW_LOOK:
             found[job.name] = tags.get(DATASET)
     return found
 

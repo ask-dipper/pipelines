@@ -32,8 +32,9 @@ from analytics_ingestion.client_pipes.repository import (
     REPO_VARIABLE,
 )
 from analytics_ingestion.defs import client_pipes as pipe_defs
+from analytics_ingestion.defs import raw_look as raw_look_defs
 from analytics_ingestion.defs import source_check
-from analytics_ingestion.kit import coverage
+from analytics_ingestion.kit import coverage, raw_look
 from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
     CADENCES_ALLOWED,
@@ -58,6 +59,7 @@ STARTABLE_JOBS = {
     "klaviyo_load",
     "loop_returns_dlt_snapshot",
     "meta_ads_load",
+    "raw_look",
     "roster_load",
     "shopify_costs_dlt_load",
     "shopify_customers_dlt_load",
@@ -126,11 +128,12 @@ def describe(loaded: dg.Definitions, name: str) -> Described:
     }
 
 
-def test_only_loads_are_marked_safe_to_start_by_hand(
+def test_only_loads_and_the_raw_look_are_marked_safe_to_start_by_hand(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Reconciliation marks and purges records, history loads need a
-    partition and the recovery trial is a development tool; none is marked."""
+    partition and the recovery trial is a development tool; none is marked.
+    ``raw_look`` only reads."""
     assert startable(load(monkeypatch, tmp_path)) == STARTABLE_JOBS
 
 
@@ -210,6 +213,27 @@ def client_pipes() -> dict[str, object]:
     }
 
 
+def raw_look_job() -> dict[str, object]:
+    """The job that looks at a raw dataset a load writes."""
+    loaded = dg.Definitions(jobs=[raw_look_defs.job])
+    settings = describe(loaded, raw_look_defs.JOB_NAME)["settings"]
+    return {
+        "name": raw_look_defs.JOB_NAME,
+        "tag": STARTABLE,
+        "settings": {
+            op: {
+                field: {"type": found["type"], "required": found["required"]}
+                for field, found in fields.items()
+            }
+            for op, fields in settings.items()
+        },
+        "max_tables": raw_look.MAX_TABLES,
+        "sample_rows": raw_look.SAMPLE_ROWS,
+        "max_seconds": raw_look_defs.MAX_SECONDS,
+        "metadata": ["dataset", "tables"],
+    }
+
+
 def test_the_check_job_says_what_it_does_and_what_each_setting_means() -> None:
     loaded = source_check.build_definitions({REPO_VARIABLE: "/srv/client"})
     described = describe(loaded, source_check.JOB_NAME)
@@ -256,6 +280,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
         "startable_jobs": {"tag": STARTABLE, "dataset_tag": DATASET, "by_source": jobs},
         "schedule_tags": {"setting": CADENCE_SETTING, "cadences": CADENCES_ALLOWED},
         "client_pipes": client_pipes(),
+        "raw_look": raw_look_job(),
         "secrets_folder": {
             "variable": SECRETS_ROOT_VARIABLE,
             "default": SECRETS_ROOT,
