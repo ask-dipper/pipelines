@@ -14,11 +14,11 @@ import os
 from pathlib import Path
 from typing import cast
 
+from analytics_client_config.run_tags import STARTABLE
 from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
 from analytics_transformations.definitions import defs
-from analytics_transformations.defs.dbt_build import STARTABLE
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract" / "jobs.json"
 

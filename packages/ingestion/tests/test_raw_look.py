@@ -3,12 +3,12 @@ from pathlib import Path
 import dagster as dg
 import dlt
 import pytest
+from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
 from dlt.destinations.impl.duckdb.factory import duckdb
 
 from analytics_ingestion.defs.raw_look import job, loaded_datasets, refusal
-from analytics_ingestion.kit.dagster import STARTABLE, dataset_tag
+from analytics_ingestion.kit.dagster import dataset_tag
 from analytics_ingestion.kit.raw_look import MAX_TEXT, LookFailed, look, look_at
-from analytics_ingestion.kit.run_lanes import CHECK_LANE
 
 DATASET = "raw_helpdesk"
 TICKETS: list[dict[str, object]] = [

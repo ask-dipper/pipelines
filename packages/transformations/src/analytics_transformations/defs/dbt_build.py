@@ -26,11 +26,11 @@ from pathlib import Path
 
 import dagster as dg
 from analytics_client_config import load
+from analytics_client_config.run_tags import STARTABLE, WORK_LANE
 
 from analytics_transformations.client_project import client_project
 from analytics_transformations.dbt_runs import dbt_build
-from analytics_transformations.defs.dbt_docs import docs_namespace
-from analytics_transformations.run_lanes import DBT_PROJECT, WORK_LANE
+from analytics_transformations.defs.dbt_docs import DBT_PROJECT, docs_namespace
 
 JOB_NAME = "dbt_build"
 SENSOR_NAME = "dbt_build_after_loads"
@@ -38,9 +38,6 @@ SENSOR_NAME = "dbt_build_after_loads"
 INGESTION_LOCATION = "ingestion"
 # Its health check proves the code location runs; it writes no data.
 NOT_LOADS = frozenset({"scaffold_check"})
-# Marks a job a person or an outside tool may start by hand; Dagster's API
-# reports it, and contract.json lists the jobs that carry it.
-STARTABLE = {"analytics/startable": "true"}
 # A build that has been asked for and has not started yet.
 WAITING = [
     dg.DagsterRunStatus.QUEUED,

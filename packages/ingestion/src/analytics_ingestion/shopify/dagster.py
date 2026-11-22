@@ -26,10 +26,10 @@ from typing import Literal, Protocol, TypeGuard
 
 import dagster as dg
 from analytics_client_config import ClientConfig, Schedule, Sources
+from analytics_client_config.run_tags import STARTABLE
 from pydantic import Field
 
 from analytics_ingestion.kit.dagster import (
-    STARTABLE,
     ScheduleSpec,
     bound,
     build_schedules,

@@ -18,6 +18,7 @@ from typing import TypedDict, cast
 import dagster as dg
 import pytest
 from analytics_client_config.lanes import PIPE_LANE, in_lane
+from analytics_client_config.run_tags import STARTABLE
 from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
@@ -39,7 +40,6 @@ from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
     CADENCES_ALLOWED,
     DATASET,
-    STARTABLE,
 )
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
 from analytics_ingestion.loop_returns.settings import SOURCE as LOOP_SETTINGS

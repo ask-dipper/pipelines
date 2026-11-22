@@ -12,12 +12,12 @@ from datetime import UTC, date, datetime, timedelta
 
 import dagster as dg
 from analytics_client_config import ClientConfig, ShopifyReport, Sources
+from analytics_client_config.run_tags import STARTABLE
 from pydantic import Field
 
 from analytics_ingestion.client import client_config, not_listed
 from analytics_ingestion.kit.dagster import (
     BACKGROUND_PRIORITY,
-    STARTABLE,
     ScheduleSpec,
     bound,
     build_schedules,
