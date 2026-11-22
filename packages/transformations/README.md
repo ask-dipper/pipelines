@@ -521,7 +521,9 @@ digits and underscores that name the scratch build.
 The run reads the project from that commit, runs `dbt parse` and the
 [model checks](#model-checks), then `dbt build` with every test into the
 namespace `<environment>_check_<name>`, so its schemas, such as
-`development_check_orders_marts`, sit apart from the ones people read. The
+`development_check_orders_marts`, sit apart from the ones people read. A run of
+underscores in the name becomes one there, so a staging model's name, such as
+`stg_helpdesk__tickets`, makes a namespace dbt accepts. The
 step's output metadata, which Dagster's API returns, names the commit, the
 namespace, how many nodes failed, and each model's and test's outcome: its
 status, the rows the warehouse says it wrote where the warehouse says, and how
