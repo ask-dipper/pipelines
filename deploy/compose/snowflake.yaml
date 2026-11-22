@@ -1,0 +1,26 @@
+# Snowflake (ADR 0038): the client's own Snowflake database, reached with
+# key-pair sign-in. Loads and dbt builds use one identity, whose role can
+# create schemas in that database. The private key is a file on the host,
+# mounted read-only; its contents never enter an environment value.
+x-snowflake-settings: &snowflake-settings
+  SNOWFLAKE_ACCOUNT: ${SNOWFLAKE_ACCOUNT:?Set the Snowflake account identifier}
+  SNOWFLAKE_USER: ${SNOWFLAKE_USER:?Set the Snowflake user}
+  SNOWFLAKE_ROLE: ${SNOWFLAKE_ROLE:?Set the Snowflake role}
+  SNOWFLAKE_DATABASE: ${SNOWFLAKE_DATABASE:?Set the Snowflake database}
+  SNOWFLAKE_WAREHOUSE: ${SNOWFLAKE_WAREHOUSE:?Set the Snowflake warehouse}
+  SNOWFLAKE_PRIVATE_KEY_PATH: /run/secrets/snowflake_private_key
+
+x-private-key: &private-key
+  type: bind
+  source: ${SNOWFLAKE_PRIVATE_KEY_HOST_PATH:?Set the Snowflake private key file}
+  target: /run/secrets/snowflake_private_key
+  read_only: true
+
+services:
+  ingestion:
+    environment: *snowflake-settings
+    volumes: [*private-key]
+
+  transformations:
+    environment: *snowflake-settings
+    volumes: [*private-key]
