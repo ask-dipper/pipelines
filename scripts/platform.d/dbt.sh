@@ -10,7 +10,8 @@ if [ "$target" = local ]; then
     DBT_NAMESPACE=${DBT_NAMESPACE:-local}
 fi
 
-# The client's project (CLIENT_DIR/dbt) is the root project, as in the client's
+# The client's project (CLIENT_DIR/transform, or the folder CLIENT_REPO_DBT_FOLDER
+# names) is the root project, as in the client's
 # image, and installs the checkout's toolkit package. Both are mounted
 # read-only, so edits to either take effect without rebuilding the image; the
 # image still supplies dbt and its adapters. Each run copies the client project
@@ -19,7 +20,7 @@ fi
 # from the client.yaml that the service mounts.
 # shellcheck disable=SC2016 # The inner shell expands "$@".
 compose run --rm \
-    --volume "$CLIENT_DIR/dbt:/workspace/client-dbt:ro" \
+    --volume "$CLIENT_DIR/${CLIENT_REPO_DBT_FOLDER:-transform}:/workspace/client-dbt:ro" \
     --volume "$PWD/packages/transformations/dbt:/workspace/toolkit-dbt:ro" \
     --env ANALYTICS_TOOLKIT_DBT=/workspace/toolkit-dbt \
     --env DBT_PROFILES_DIR=/workspace/toolkit-dbt \

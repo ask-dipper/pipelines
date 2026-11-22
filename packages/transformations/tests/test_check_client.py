@@ -93,7 +93,7 @@ def _client(tmp_path: Path) -> tuple[Path, dict[str, str]]:
         **os.environ,
         "ANALYTICS_CLIENT_CONFIG": str(client / "client.yaml"),
         "ANALYTICS_TOOLKIT_DBT": str(ROOT / "dbt"),
-        "DBT_PROJECT_DIR": str(client / "dbt"),
+        "DBT_PROJECT_DIR": str(client / "transform"),
         "DBT_PROFILES_DIR": str(ROOT / "dbt"),
     }
     return client, env
@@ -186,7 +186,7 @@ def test_invalid_client_yaml_fails(tmp_path: Path) -> None:
 @CLIENT_BUILD
 def test_layer_violation_fails_the_manifest_checks(tmp_path: Path) -> None:
     client, env = _client(tmp_path)
-    marts = client / "dbt/models/marts"
+    marts = client / "transform/models/marts"
     _ = (marts / "orders.sql").write_text(
         "select 1 as order_count\nfrom {{ ref('fct_orders__daily') }}\n"
     )
@@ -235,7 +235,9 @@ def test_subprocess_failure_stops_client_checks(
         assert env["DBT_TARGET_PATH"] == str(work / "target")
         assert env["DBT_LOG_PATH"] == str(work / "logs")
         assert env["DBT_PROFILES_DIR"] == original_env["DBT_PROFILES_DIR"]
-        assert (project / model).read_text() == (client / "dbt" / model).read_text()
+        assert (project / model).read_text() == (
+            client / "transform" / model
+        ).read_text()
         if step == "lint":
             assert env["DBT_TARGET"] == "local"
             assert command[2:] == [
@@ -273,4 +275,4 @@ def test_subprocess_failure_stops_client_checks(
     assert original_env == before
     assert not (client / "target").exists()
     assert not (client / "warehouse.duckdb").exists()
-    assert not (client / "dbt/dbt_packages").exists()
+    assert not (client / "transform/dbt_packages").exists()
