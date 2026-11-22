@@ -27,6 +27,8 @@ from dlt.common.schema.typing import TLoaderReplaceStrategy
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.progress import ProgressLog
+
 STATE_ROOT = "/var/lib/analytics/ingestion"
 SECRETS_ROOT = "/run/secrets/sources"
 SECRETS_ROOT_VARIABLE = "ANALYTICS_SOURCE_SECRETS_ROOT"
@@ -238,6 +240,7 @@ class Target:
             pipelines_dir=str(self.root),
             destination=destination,
             dataset_name=dataset,
+            progress=ProgressLog(),
         )
 
 
