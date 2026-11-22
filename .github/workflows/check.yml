@@ -1,11 +1,18 @@
-# Runs the platform checks on the ask-dipper self-hosted runners. Pull requests
-# run what the change router selects; pushes to main run everything.
+# Runs the platform checks on the ask-dipper self-hosted runners. A pushed
+# branch runs what the change router selects; a push to main, or a run started
+# by hand or by automerge, runs everything.
+#
+# It runs on every pushed branch, not on `pull_request`. Automerge merges main
+# into a pull request's branch with the workflow's token, and GitHub holds a
+# `pull_request` run set off that way until someone presses "Approve workflows
+# to run". A push made with that token starts no run at all, and automerge
+# starts this workflow itself on the branch. A pull request shows the run on
+# its head.
 name: Check
 
 on:
-  pull_request:
   push:
-    branches: [main]
+    branches: ["**"]
   workflow_dispatch:
 
 concurrency:
@@ -30,9 +37,9 @@ jobs:
           # The change router compares with the base commit.
           fetch-depth: 0
       - name: Check the change
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
         env:
-          BASE: origin/${{ github.base_ref }}
+          BASE: origin/main
         run: |
           # Keep package selection when integration is also required.
           if python3 scripts/ci_docs.py "$BASE" | grep -qx 'integration=true'; then
@@ -41,7 +48,7 @@ jobs:
             ./scripts/platform ci check --base "$BASE"
           fi
       - name: Check everything
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'push' || github.ref == 'refs/heads/main'
         run: ./scripts/platform ci verify
 
   # Automerge starts this workflow on a branch it has merged main into, and a
