@@ -123,6 +123,16 @@ def test_a_bad_name_is_refused(name: str) -> None:
         _ = module.scratch_namespace({"ANALYTICS_ENVIRONMENT": "local"}, name)
 
 
+def test_a_staging_name_gets_a_namespace_dbt_accepts() -> None:
+    # generate_schema_name refuses a namespace with two underscores in a row,
+    # which every stg_<source>__<entity> name has.
+    namespace = module.scratch_namespace(
+        {"ANALYTICS_ENVIRONMENT": "local"}, "stg_petstore__pets"
+    )
+
+    assert namespace == "local_check_stg_petstore_pets"
+
+
 def test_dbt_check_may_be_started_by_hand_and_never_retries() -> None:
     assert module.job.tags.get("analytics/startable") == "true"
     assert module.job.tags.get("dagster/max_retries") == "0"
