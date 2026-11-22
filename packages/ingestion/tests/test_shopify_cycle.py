@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import dlt
 import pytest
 from dlt.extract.resource import DltResource
 
-from analytics_ingestion.shopify.errors import SourceError
+from analytics_ingestion.shopify.errors import ConfigurationError, SourceError
 from analytics_ingestion.shopify.load_cycle import (
     EPOCH,
     Connection,
@@ -467,3 +467,13 @@ def test_a_bounded_run_can_read_only_chosen_records_of_its_window(
 def test_only_a_bounded_run_may_choose_its_records(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="bounded"):
         _ = cycle(tmp_path, Shop(), "refresh", select=lambda _: [])
+
+
+def test_a_refresh_whose_cursor_is_ahead_of_the_clock_fails(tmp_path: Path) -> None:
+    shop = Shop()
+    ahead = datetime.now(UTC) + timedelta(hours=5)
+
+    with pytest.raises(ConfigurationError, match="can read nothing"):
+        _ = cycle(tmp_path, shop, "refresh", start=ahead, end=datetime.now(UTC))
+
+    assert shop.windows == []

@@ -50,7 +50,7 @@
     "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 127,
     "packages/ingestion/src/analytics_ingestion/shopify/customer_source.py": 4,
     "packages/ingestion/src/analytics_ingestion/shopify/discount_source.py": 27,
-    "packages/ingestion/src/analytics_ingestion/shopify/load_cycle.py": 178,
+    "packages/ingestion/src/analytics_ingestion/shopify/load_cycle.py": 166,
     "packages/ingestion/src/analytics_ingestion/shopify/model.py": 973,
     "packages/ingestion/src/analytics_ingestion/shopify/source.py": 163,
     "packages/ingestion/tests/shopify_fakes.py": 72,
