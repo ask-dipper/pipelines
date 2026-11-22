@@ -6,7 +6,7 @@ sensor watches runs in the ingestion code location (``deploy/dagster``'s
 workspace names it), the only place that writes raw data. When one or more
 runs there have succeeded since its last look, it asks for one build, which
 waits in the run queue for a place and for any build still running, and
-where the instance has room runs beside a load (ADR 0056). While a build is still
+where the instance has room runs beside a load (ADR 0057). While a build is still
 waiting to start, newer loads ask for none: that build reads them too. Each
 build is ``dbt build`` on the client's project, through ``analytics-dbt``, so
 it builds the toolkit's staging the client enables, the client's own marts and

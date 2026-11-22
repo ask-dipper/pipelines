@@ -12,4 +12,4 @@ results. Keep freshness thresholds with their data contracts.
 
 Use `scripts/platform local up` and `smoke` to verify both code locations and
 fresh run containers. Preserve matching runtime pins, serialized DuckDB
-writes, and the limit on each run lane (ADR 0056).
+writes, and the limit on each run lane (ADR 0057).

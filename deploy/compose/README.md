@@ -59,7 +59,7 @@ sources, a build and a check of a draft run together.
 `snowflake.yaml` gives 4. Increasing it requires a measured, reviewed change.
 Each run also queues in a lane: `work` takes at most three places and `check`
 one, so a check never waits behind loads alone
-([ADR 0056](../../docs/adrs/0056-run-loads-of-different-sources-together-where-the-warehouse-allows.md)).
+([ADR 0057](../../docs/adrs/0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md)).
 
 The shared Dagster configuration also serializes jobs with the same
 `analytics/exclusive-resource` run tag, so the limit holds per resource if
