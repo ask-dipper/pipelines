@@ -22,6 +22,7 @@ import dagster as dg
 
 from analytics_transformations.client_dbt import ENVIRONMENTS, executable
 from analytics_transformations.manifest_values import mapping, read_json, text
+from analytics_transformations.run_lanes import WORK_LANE
 
 JOB_NAME = "dbt_docs"
 SENSOR_NAME = "dbt_docs_release_sensor"
@@ -176,7 +177,7 @@ def generate_dbt_docs(context: dg.OpExecutionContext) -> None:
 @dg.job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
     name=JOB_NAME,
     executor_def=dg.in_process_executor,
-    tags={"dagster/max_retries": "0"},
+    tags={**WORK_LANE, "dagster/max_retries": "0"},
 )
 def docs_job() -> None:
     """Rebuild the dbt docs and column lineage pages from warehouse metadata."""

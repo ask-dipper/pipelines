@@ -2,7 +2,13 @@
 # key-pair sign-in. Loads and dbt builds use one identity, whose role can
 # create schemas in that database. The private key is a file on the host,
 # mounted read-only; its contents never enter an environment value.
+# Snowflake takes concurrent writers, so a check of a draft runs beside a
+# load or a build: two runs at once, one per lane (ADR 0054).
+x-two-runs: &two-runs
+  ANALYTICS_MAX_CONCURRENT_RUNS: "2"
+
 x-snowflake-settings: &snowflake-settings
+  <<: *two-runs
   SNOWFLAKE_ACCOUNT: ${SNOWFLAKE_ACCOUNT:?Set the Snowflake account identifier}
   SNOWFLAKE_USER: ${SNOWFLAKE_USER:?Set the Snowflake user}
   SNOWFLAKE_ROLE: ${SNOWFLAKE_ROLE:?Set the Snowflake role}
@@ -24,3 +30,9 @@ services:
   transformations:
     environment: *snowflake-settings
     volumes: [*private-key]
+
+  webserver:
+    environment: *two-runs
+
+  daemon:
+    environment: *two-runs
