@@ -4,7 +4,8 @@ A tool that writes the client's models for a person, such as Dipper, commits
 the draft to a branch of the client repository and starts ``dbt_check`` with
 that ``ref`` and a ``name``. The run reads the project from that commit
 (``client_project``), parses it and runs the toolkit's manifest checks, then
-builds it, tests included, into ``<environment>_check_<name>``: schemas such as
+builds it, tests included, into ``<environment>_check_<name>``, the name's
+runs of underscores each brought to one: schemas such as
 ``development_check_orders_staging`` and ``development_check_orders_marts``,
 apart from the ones people read. It reports each model's and test's outcome
 as run metadata, which Dagster's API returns, and never any row: a status, the
@@ -82,7 +83,9 @@ def scratch_namespace(env: Mapping[str, str], name: str) -> str:
             f"{name!r} must be lowercase letters, digits and underscores, "
             "starting with a letter, at most 40 characters"
         )
-    return f"{docs_namespace(env)}_check_{name}"
+    # A staging model's name, stg_<source>__<entity>, has two underscores in a
+    # row, which generate_schema_name refuses in a namespace.
+    return f"{docs_namespace(env)}_check_{re.sub('_+', '_', name).rstrip('_')}"
 
 
 def check(env: Mapping[str, str], ref: str, name: str) -> Report:
