@@ -1,6 +1,6 @@
 """Report schedules pass instants; history passes unconverted shop-date labels."""
 
-from datetime import UTC, date, datetime, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from pathlib import Path
 
 import dagster as dg
@@ -19,7 +19,7 @@ from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.report_dagster import ShopifyReportResource
 from analytics_ingestion.shopify.report_source import ReportRun
 from analytics_ingestion.shopify.reports import ReportKind
-from tests.dagster_runs import tick
+from tests.dagster_runs import tick, tick_config
 
 BASE = """version: 1
 client: example
@@ -119,6 +119,22 @@ def test_schedule_cadence_and_seed(kind: ReportKind, cadence: str, cron: str) ->
     }
     assert request.tags["dagster/priority"] == "10"
     assert request.run_key is not None
+
+
+def test_a_tick_asked_about_ahead_of_its_time_ends_now() -> None:
+    # Dagster's dry run evaluates a schedule's next tick, which Dipper then
+    # starts at once. A window that ended at that tick would move the cursor
+    # past rows that don't exist yet.
+    options = f"    schedule: {{start: '{SEED}', refresh: daily}}\n"
+    defs = definitions("sessions", options)
+    [schedule] = list(defs.schedules or [])
+    assert isinstance(schedule, dg.ScheduleDefinition)
+    before = datetime.now(UTC).replace(microsecond=0)
+    config = tick_config(
+        schedule, before + timedelta(hours=15), "raw__shopify__shopify_sessions_raw"
+    )
+    end = datetime.fromisoformat(str(config["end"]))
+    assert before <= end <= datetime.now(UTC)
 
 
 @pytest.mark.parametrize("kind", ["sessions", "landing_pages"])
