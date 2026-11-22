@@ -131,6 +131,12 @@ First toolkit version: the toolkit and its clients are separate.
   `pipes.<name>.schedule.refresh` (hourly, daily or weekly) the schedule
   `pipe_<name>_refresh_schedule`, stopped at first and tagged so its cadence
   can change. Listing a pipe needs `ANALYTICS_CLIENT_REPO`.
+- A client's pipe may name a Python function in `pipes/<name>.py` for a
+  resource dlt's REST API settings can't describe
+  ([ADR 0051](docs/adrs/0051-run-a-pipes-python-in-a-process-of-its-own.md)).
+  The function runs in a process of its own, holds no key, and reaches the
+  pipe's hosts only through the toolkit. `contract.json` lists its rules under
+  `client_pipes.python`.
 
 **Upgrade steps:** none. This is the first version.
 - `contract.json` publishes, under `client_yaml.blocks`, the JSON Schema of

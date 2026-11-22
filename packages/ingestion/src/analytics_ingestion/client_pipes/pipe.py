@@ -21,7 +21,10 @@ file: it names a value in the pipe's settings file as ``{setting: <name>}``,
 and only the sign-in may name one. ``base_url`` uses HTTPS and one of the
 hosts, and no other value may hold an address, so every request starts at a
 listed host; ``HostBoundSession`` refuses any other, redirects included.
-Python resources are not read yet.
+
+A resource may name a function in ``pipes/<pipe>.py`` instead of an endpoint
+(``code_rules``); the code may name only the settings ``python.settings``
+lists, and never holds their values.
 """
 
 import re
@@ -33,13 +36,22 @@ from urllib.parse import urlsplit
 import yaml
 from analytics_client_config import SOURCE_NAMES
 
+from analytics_ingestion.client_pipes.code_rules import (
+    CodeResource,
+    check_code,
+    code_resource,
+    code_settings,
+    is_code_resource,
+)
+from analytics_ingestion.client_pipes.errors import PipeError as PipeError
+
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 HOST = re.compile(r"(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 MAX_HOSTS = 10
 MAX_RESOURCES = 50
 # Headers that carry a sign-in, which belongs in client.auth with a setting.
 SIGN_IN_HEADERS = frozenset({"authorization", "cookie", "proxy-authorization"})
-TOP_KEYS = frozenset({"hosts", "client", "resource_defaults", "resources"})
+TOP_KEYS = frozenset({"hosts", "client", "resource_defaults", "resources", "python"})
 CLIENT_KEYS = frozenset({"base_url", "auth", "headers", "paginator"})
 # Each sign-in dlt offers that a pipe may use, its secret fields, and its
 # plain ones.
@@ -50,27 +62,26 @@ AUTH: Mapping[str, tuple[frozenset[str], frozenset[str]]] = {
 }
 
 
-class PipeError(ValueError):
-    """The pipe file breaks a rule; the message names the rule and the place,
-    never a value from the settings file."""
-
-
 @dataclass(frozen=True)
 class Pipe:
     """A parsed pipe: its name, hosts and REST API settings with each secret
-    still a ``{setting: ...}`` reference."""
+    still a ``{setting: ...}`` reference, and the resources its Python file
+    yields. ``settings`` lists only the resources the settings describe."""
 
     name: str
     hosts: frozenset[str]
     settings: Mapping[str, object] = field(repr=False)
+    code: tuple[CodeResource, ...] = ()
+    code_settings: frozenset[str] = frozenset()
+    python: str | None = field(default=None, repr=False)
 
     @property
     def secret_names(self) -> frozenset[str]:
         client = _mapping(self.settings["client"], "client")
         if "auth" not in client:
-            return frozenset()
+            return self.code_settings
         auth = _mapping(client["auth"], "auth")
-        return frozenset(
+        return self.code_settings | frozenset(
             _setting(value, f"client.auth.{key}")
             for key, value in auth.items()
             if key in AUTH[str(auth["type"])][0] or _is_setting(value)
@@ -185,21 +196,46 @@ def _no_addresses(value: object, where: str) -> None:
             _no_addresses(item, f"{where}[{index}]")
 
 
-def _resources(value: object) -> None:
+def _resources(value: object) -> tuple[list[object], tuple[CodeResource, ...]]:
+    """The resources the settings describe, and those a function yields."""
     resources = cast(list[object], value) if isinstance(value, list) else []
     if not 1 <= len(resources) <= MAX_RESOURCES:
         raise PipeError(f"resources must list 1 to {MAX_RESOURCES} resources")
+    described: list[object] = []
+    coded: list[CodeResource] = []
+    names: list[str] = []
     for index, item in enumerate(resources):
+        if is_code_resource(item):
+            coded.append(code_resource(item, f"resources[{index}]"))
+            names.append(coded[-1].name)
+            continue
         name = item if isinstance(item, str) else _mapping(item, "resource").get("name")
         if not isinstance(name, str) or not NAME.fullmatch(name):
             raise PipeError(
                 f"resources[{index}] needs a name of lowercase letters, digits "
                 "and underscores"
             )
+        described.append(item)
+        names.append(name)
+    if len(set(names)) != len(names):
+        raise PipeError("Two resources share a name")
+    return described, tuple(coded)
 
 
-def parse_pipe(name: str, text: str) -> Pipe:
-    """Parse and check pipe ``name`` from its file's text."""
+def _code(name: str, text: str | None, coded: Sequence[CodeResource]) -> None:
+    """The Python file is there exactly when a resource names a function."""
+    if not coded:
+        if text is not None:
+            raise PipeError(f"{name}.py is there, but no resource names a function")
+        return
+    if text is None:
+        raise PipeError(f"A resource names a Python function, so add {name}.py")
+    check_code(f"{name}.py", text, [resource.function for resource in coded])
+
+
+def parse_pipe(name: str, text: str, python: str | None = None) -> Pipe:
+    """Parse and check pipe ``name`` from its file's text, and its Python
+    file's where it has one."""
     if not NAME.fullmatch(name):
         raise PipeError("A pipe's name is lowercase letters, digits and underscores")
     if name in SOURCE_NAMES:
@@ -224,9 +260,24 @@ def parse_pipe(name: str, text: str) -> Pipe:
         _no_addresses(client.get(key), f"client.{key}")
     _no_addresses(settings.get("resource_defaults"), "resource_defaults")
     _no_addresses(settings.get("resources"), "resources")
-    _resources(settings.get("resources"))
-    body = {key: value for key, value in settings.items() if key != "hosts"}
-    return Pipe(name, hosts, body)
+    described, coded = _resources(settings.get("resources"))
+    _code(name, python, coded)
+    named = code_settings(settings.get("python"))
+    if named and not coded:
+        raise PipeError("python.settings needs a resource that names a function")
+    body = {
+        key: value
+        for key, value in settings.items()
+        if key not in ("hosts", "python", "resources")
+    }
+    return Pipe(
+        name,
+        hosts,
+        {**body, "resources": described},
+        code=coded,
+        code_settings=named,
+        python=python,
+    )
 
 
 def secret_values(pipe: Pipe, values: Mapping[str, object]) -> dict[str, str]:

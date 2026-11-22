@@ -23,6 +23,8 @@ from dagster._config import Field as DagsterField
 
 from analytics_ingestion.client_pipes import check as pipe_check
 from analytics_ingestion.client_pipes import load as pipe_load
+from analytics_ingestion.client_pipes.code_rules import ALLOWED_IMPORTS
+from analytics_ingestion.client_pipes.code_run import Limits
 from analytics_ingestion.client_pipes.repository import (
     DEFAULT_FOLDER,
     FOLDER_VARIABLE,
@@ -174,6 +176,15 @@ def client_pipes() -> dict[str, object]:
         "folder_default": DEFAULT_FOLDER,
         "file": "<folder>/<pipe>.yaml",
         "settings_file": "<pipe>.json",
+        "python": {
+            "file": "<folder>/<pipe>.py",
+            "resource": {"python": "<function>"},
+            "function": "def <function>(http, since=None)",
+            "settings": "python.settings",
+            "imports": sorted(ALLOWED_IMPORTS),
+            "max_seconds": Limits().seconds,
+            "max_requests": Limits().requests,
+        },
         "check_job": {
             "name": source_check.JOB_NAME,
             "tag": STARTABLE,

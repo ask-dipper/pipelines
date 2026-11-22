@@ -35,7 +35,7 @@ def test_a_pipe_keeps_its_secret_as_a_reference_until_filled() -> None:
         (("primary_key: id", "primary_key: {setting: api_token}"), "only client.auth"),
         (("hosts: [api.example.com]", "hosts: [127.0.0.1]"), "lowercase DNS name"),
         (("type: bearer", "type: oauth2_client_credentials"), "must be one of"),
-        (("resources:", "python: loader.py\nresources:"), "may not set python"),
+        (("resources:", "python: loader.py\nresources:"), "python must be a mapping"),
         (("- name: tickets", "- name: Tickets!"), "needs a name"),
     ],
 )
