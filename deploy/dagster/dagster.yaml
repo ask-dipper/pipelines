@@ -50,6 +50,8 @@ run_launcher:
     env_vars:
       - DAGSTER_POSTGRES_PASSWORD
       - ANALYTICS_ENVIRONMENT
+      # A run opens this instance too, so it needs what this file reads.
+      - ANALYTICS_MAX_CONCURRENT_RUNS
     container_kwargs:
       user: "10001:10001"
       mem_limit: "2g"
