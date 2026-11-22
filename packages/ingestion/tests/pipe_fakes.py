@@ -94,3 +94,22 @@ class FakeApi:
             ).encode()
         )
         return response
+
+
+class BrokenApi(FakeApi):
+    """Answers every request with an error and a body that says why."""
+
+    def __init__(self, status: int, body: str) -> None:
+        super().__init__(rows=0)
+        self.status = status
+        self.body = body
+
+    def answer(self, request: requests.PreparedRequest) -> requests.Response:
+        self.requests.append(request)
+        response = requests.Response()
+        response.request = request
+        response.url = request.url or ""
+        response.status_code = self.status
+        response.reason = "Internal Server Error"
+        response.raw = io.BytesIO(self.body.encode())
+        return response

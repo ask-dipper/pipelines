@@ -67,7 +67,9 @@ def check_source_draft(
 ) -> dg.Output[None]:
     try:
         report = check_pipe(os.environ, config.ref, config.name)
-    except (PipeError, PipeFileError, CheckFailed) as error:
+    except CheckFailed as error:
+        raise dg.Failure(str(error), metadata=error.reason.metadata()) from None
+    except (PipeError, PipeFileError) as error:
         raise dg.Failure(str(error)) from None
     context.log.info("Pipe %s loaded into %s", config.name, report.dataset)
     return dg.Output(None, metadata=metadata(report))

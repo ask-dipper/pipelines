@@ -22,7 +22,8 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.client_pipes.code_run import Limits
-from analytics_ingestion.client_pipes.pipe import parse_pipe, redact
+from analytics_ingestion.client_pipes.failure import RunFailed, explain
+from analytics_ingestion.client_pipes.pipe import parse_pipe
 from analytics_ingestion.client_pipes.repository import read_pipe_file
 from analytics_ingestion.client_pipes.source import pipe_source, read_secrets
 from analytics_ingestion.kit.runtime import target
@@ -50,8 +51,8 @@ class Report:
     tables: Sequence[Table]
 
 
-class CheckFailed(Exception):
-    """The load failed; the message has every secret replaced."""
+class CheckFailed(RunFailed):
+    """The check's load failed; the reason has every secret replaced."""
 
 
 def dataset_name(pipe: str) -> str:
@@ -108,7 +109,6 @@ def check_pipe(env: Mapping[str, str], ref: str, name: str) -> Report:
             found.commit, dataset_name(name), sorted(pipe.hosts), _tables(pipeline)
         )
     except PipelineStepFailed as error:
-        message = redact(str(error), list(secrets.values()))
-        raise CheckFailed(message) from None
+        raise CheckFailed(explain(error, list(secrets.values()))) from None
     finally:
         shutil.rmtree(pipeline.working_dir, ignore_errors=True)

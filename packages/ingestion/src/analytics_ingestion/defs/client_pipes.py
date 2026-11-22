@@ -65,7 +65,9 @@ def _pipe_definitions(config: ClientConfig, pipe: str) -> dg.Definitions:
     def materialize() -> dg.MaterializeResult[None]:
         try:
             metadata = load_pipe(os.environ, pipe)
-        except (PipeError, PipeFileError, LoadFailed) as error:
+        except LoadFailed as error:
+            raise dg.Failure(str(error), metadata=error.reason.metadata()) from None
+        except (PipeError, PipeFileError) as error:
             raise dg.Failure(str(error)) from None
         return dg.MaterializeResult(value=None, metadata=metadata)
 
