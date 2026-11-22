@@ -1402,7 +1402,7 @@ load on a new kind of warehouse. Nothing prunes `coverage_records` yet.
 ## Jobs that may be started by hand
 
 A job that a person or an outside tool may start carries the tag
-`analytics/startable: "true"` (`kit.dagster.STARTABLE`,
+`analytics/startable: "true"` (`analytics_client_config.run_tags.STARTABLE`,
 [ADR 0042](../../docs/adrs/0042-ship-a-contract-with-each-release.md)).
 Dagster's API reports each job's tags, description and run settings, so a
 tool can list the tagged jobs and build a run without knowing the toolkit.

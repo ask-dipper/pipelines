@@ -14,7 +14,7 @@ ones the parser accepts, and runs the parser and the schemas over the same
 good and bad blocks.
 """
 
-from analytics_client_config.lanes import CADENCES, FASTEST, LANES, PIPE_LANE, in_lane
+from analytics_client_config.lanes import LANES, PIPE_LANE, in_lane
 
 type Schema = dict[str, object]
 
@@ -54,7 +54,7 @@ def _object(
 def _schedule(source: str, *, start: bool) -> Schema:
     lane = LANES[source]
     refresh: Schema = {
-        "enum": list(CADENCES[CADENCES.index(FASTEST[lane]) :]),
+        "enum": list(in_lane(lane)),
         "description": "How often the load runs, no faster than the source's lane.",
     }
     if not start:

@@ -6,7 +6,7 @@ import re
 from datetime import date, datetime
 from typing import cast
 
-from analytics_client_config.lanes import CADENCES, FASTEST, Cadence, Lane
+from analytics_client_config.lanes import Cadence, Lane, in_lane
 
 
 class ConfigError(ValueError):
@@ -124,7 +124,7 @@ class Reader:
         raise self.error("must be a shop-local date in YYYY-MM-DD form", key)
 
     def cadence(self, key: str, lane: Lane) -> Cadence:
-        allowed = CADENCES[CADENCES.index(FASTEST[lane]) :]
+        allowed = in_lane(lane)
         value = self.raw(key)
         for cadence in allowed:
             if value == cadence:

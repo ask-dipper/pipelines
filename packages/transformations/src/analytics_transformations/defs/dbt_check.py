@@ -25,15 +25,14 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import dagster as dg
+from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
 from pydantic import Field
 
 from analytics_transformations.client_project import client_project
 from analytics_transformations.dbt_runs import NodeResult, Where, results, run_dbt
-from analytics_transformations.defs.dbt_build import STARTABLE
 from analytics_transformations.defs.dbt_docs import docs_namespace
 from analytics_transformations.manifest_checks import check_manifest
 from analytics_transformations.manifest_values import read_json
-from analytics_transformations.run_lanes import CHECK_LANE
 
 JOB_NAME = "dbt_check"
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")

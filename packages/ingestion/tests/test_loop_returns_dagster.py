@@ -8,6 +8,7 @@ from pathlib import Path
 
 import dagster as dg
 import pytest
+from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE
 
 import analytics_ingestion.defs.loop_returns as loop_defs
 from analytics_ingestion.defs.loop_returns import (
@@ -18,7 +19,6 @@ from analytics_ingestion.defs.loop_returns import (
     build_definitions,
     loop_returns_raw,
 )
-from analytics_ingestion.kit.dagster import EXCLUSIVE_RESOURCE
 from analytics_ingestion.loop_returns.errors import ConfigurationError, SourceError
 from analytics_ingestion.loop_returns.settings import LoopSettings
 from analytics_ingestion.loop_returns.source import LoadReport, Progress

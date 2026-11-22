@@ -16,10 +16,11 @@ from datetime import UTC, date, datetime, time, timedelta
 from threading import Timer
 
 import dagster as dg
+from analytics_client_config.run_tags import STARTABLE
 from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig, client_config, not_listed
-from analytics_ingestion.kit.dagster import STARTABLE, dataset_tag, job_tags
+from analytics_ingestion.kit.dagster import dataset_tag, job_tags
 from analytics_ingestion.loop_returns.errors import (
     ConfigurationError,
     LoopIngestionError,
