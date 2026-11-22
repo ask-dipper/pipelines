@@ -49,6 +49,7 @@ class ContractTests(unittest.TestCase):
                 "coverage",
                 "dbt_jobs",
                 "format",
+                "raw_look",
                 "schedule_tags",
                 "secrets_folder",
                 "staging",

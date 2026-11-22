@@ -148,3 +148,8 @@ First toolkit version: the toolkit and its clients are separate.
   under `service_account`. Both files have a form in
   `secrets_folder.forms`. To upgrade, move the `sheets` list into
   `client.yaml` and wrap each BigQuery key in `{"service_account": ...}`.
+- The startable job `raw_look` reads a raw dataset a load writes: its tables
+  with each column and type as the warehouse stores them, or one table with
+  up to 5 of its rows, as run metadata. It loads nothing and refuses any
+  dataset no load names. `contract.json` describes it under `raw_look`
+  ([ADR 0055](docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)).
