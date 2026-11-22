@@ -498,7 +498,7 @@ succeed.
 `dbt_build` reads the client's project from the image, at `DBT_PROJECT_DIR`,
 unless `ANALYTICS_CLIENT_REPO` names a git repository the container can read.
 Then it writes the project folder (`ANALYTICS_CLIENT_DBT_FOLDER`, default
-`dbt`) as of the commit `HEAD` names when the run starts to a scratch folder,
+`transform`) as of the commit `HEAD` names when the run starts to a scratch folder,
 runs `dbt deps` there, and builds that. Uncommitted changes are never read, a
 symbolic link or submodule in the folder is refused, and the run's log names
 the commit it built. The commit is read with Dulwich, so the image needs no git

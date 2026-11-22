@@ -16,8 +16,8 @@ toolkit repository, so they break in a copy.
 | --- | --- |
 | `client.yaml` | The client's settings: enabled sources, schedules, reporting time zone, warehouse and alert channels. Not secret; checked in |
 | `toolkit.env` | `TOOLKIT_VERSION`, the one toolkit version the client runs |
-| `Dockerfile.transformations` | The client's transformations image: the toolkit image plus `dbt/`, with its dbt packages installed at build time |
-| `dbt/` | The client's dbt root project, which installs the toolkit's dbt package; see [`dbt/README.md`](dbt/README.md) |
+| `Dockerfile.transformations` | The client's transformations image: the toolkit image plus `transform/`, with its dbt packages installed at build time |
+| `transform/` | The client's dbt root project, which installs the toolkit's dbt package; see [`transform/README.md`](transform/README.md). Dipper reads the same folder ([one client repository](#one-repository-for-the-toolkit-and-dipper)) |
 | `compose.yaml` | Builds the client image and defines the offline check service |
 | `check` | Builds the image and runs the offline check |
 | `.env.example` | Every secret and host-specific setting a deployment reads. Copy it to `.env`, which Git ignores |
@@ -64,7 +64,7 @@ When a release notes that it changes stored data, fix forward instead.
 
 ## Add dbt models
 
-Add models under `dbt/models/` in the client's own project, `sample_client`.
+Add models under `transform/models/` in the client's own project, `sample_client`.
 The toolkit's sources, staging models and macros come from the
 `analytics_toolkit` package:
 
@@ -75,12 +75,27 @@ The toolkit's sources, staging models and macros come from the
 - Follow the toolkit's rules for client models: layer names (ADR 0022), model
   and column declarations, and a PII decision for every column. The
   transformations check enforces them.
-- Change a toolkit model's settings from `dbt/dbt_project.yml` under
+- Change a toolkit model's settings from `transform/dbt_project.yml` under
   `models: analytics_toolkit:`. The root project's settings win over the
   package's own.
 
 Run dbt through `analytics-dbt`, not `dbt`. It passes the sources and reporting
 time zone from `client.yaml` to dbt.
+
+## One repository for the toolkit and Dipper
+
+A client that also runs [Dipper](https://github.com/ask-dipper/dipper) keeps
+one repository for both
+([ADR 0052](../../docs/adrs/0052-keep-a-clients-dbt-project-in-transform.md)).
+The toolkit reads `client.yaml`, `toolkit.env` and the dbt project in
+`transform/`. Dipper reads the same `client.yaml` and `transform/`, and adds
+its own files beside them: `dipper.config.yaml`, `access.yaml`, `cube.js` and
+the Cube model in `model/`. Dipper's `pnpm client:new` writes a starting
+repository with both sets of files.
+
+A client that keeps its dbt project in another folder names it in
+`CLIENT_REPO_DBT_FOLDER` and copies that folder in its
+`Dockerfile.transformations`.
 
 ## Run the client on the toolkit's local stack
 

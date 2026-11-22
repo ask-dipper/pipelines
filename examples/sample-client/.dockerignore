@@ -2,7 +2,7 @@
 .env
 .env.*
 **/*.duckdb*
-dbt/target
-dbt/logs
-dbt/dbt_packages
-dbt/package-lock.yml
+transform/target
+transform/logs
+transform/dbt_packages
+transform/package-lock.yml

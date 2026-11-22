@@ -41,7 +41,7 @@ class RoutingTests(unittest.TestCase):
             ),
             # The transformations tests also check the sample client's project.
             (
-                ["examples/sample-client/dbt/models/marts/fct_orders__daily.sql"],
+                ["examples/sample-client/transform/models/marts/fct_orders__daily.sql"],
                 (["transformations", "sample-client"], True),
             ),
             (["examples/sample-client/README.md"], ([], False)),
@@ -107,7 +107,7 @@ class RoutingTests(unittest.TestCase):
             (["packages/client-config/pyproject.toml"], "all"),
             (["packages/client-config/uv.lock"], "all"),
             (["examples/sample-client/client.yaml"], "all"),
-            (["examples/sample-client/dbt/models/marts/fct_orders__daily.sql"], "all"),
+            (["examples/sample-client/transform/dbt_project.yml"], "all"),
             (["packages/transformations/pyproject.toml"], "all"),
             (["packages/transformations/uv.lock"], "all"),
             (["packages/transformations/lineage/uv.lock"], "all"),
@@ -132,7 +132,7 @@ class RoutingTests(unittest.TestCase):
             "docs/adrs/example.md",
             "packages/ingestion/README.md",
             "examples/sample-client/README.md",
-            "examples/sample-client/dbt/README.md",
+            "examples/sample-client/transform/README.md",
             ".agents/AGENTS.md",
             ".agents/instructions/scripts/AGENTS.md",
         ]:
