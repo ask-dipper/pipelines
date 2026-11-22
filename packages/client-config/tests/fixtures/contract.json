@@ -41,7 +41,8 @@
       "warehouse",
       "sources",
       "alerts",
-      "dbt"
+      "dbt",
+      "pipes"
     ],
     "alerts": [
       "slack"
@@ -51,6 +52,12 @@
     ],
     "dbt": [
       "build_after_loads"
+    ],
+    "pipes.<pipe>": [
+      "schedule"
+    ],
+    "pipes.<pipe>.schedule": [
+      "refresh"
     ],
     "sources": [
       "bigquery",
@@ -220,6 +227,32 @@
     ]
   },
   "blocks": {
+    "pipes.<pipe>": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "hourly",
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the pipe loads, hourly at the fastest."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      }
+    },
     "sources.bigquery.<connection>": {
       "type": "object",
       "additionalProperties": false,
