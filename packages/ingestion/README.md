@@ -207,6 +207,14 @@ so a tool such as Dipper can say where a source's data goes
 ([ADR 0053](../../docs/adrs/0053-name-each-loads-dataset-on-its-job.md)). The
 tag holds a name only, never where the warehouse is or how to sign in to it.
 
+The startable job `raw_look` takes one of those dataset names and reports, as
+run metadata, each of its tables with the columns and types the warehouse
+stores, or one named `table` with up to 5 of its rows
+([ADR 0055](../../docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)). It
+loads nothing, refuses a dataset no load names, and runs only against a
+warehouse, not the local target's DuckDB files. Sample rows are raw and may
+hold personal data.
+
 Ingestion still reads these environment values and mounted files, because they
 differ by environment or hold secrets:
 
