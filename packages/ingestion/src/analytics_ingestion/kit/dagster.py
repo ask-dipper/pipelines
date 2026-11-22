@@ -471,5 +471,8 @@ def build_schedules(
 
 
 def _tick(context: dg.ScheduleEvaluationContext) -> datetime:
-    tick = context.scheduled_execution_time or datetime.now(UTC)
+    """The tick's time, or now for a tick still to come, as in Dagster's dry
+    run: a run started from one must not save a cursor past rows yet to exist."""
+    now = datetime.now(UTC)
+    tick = min(context.scheduled_execution_time or now, now)
     return tick.astimezone(UTC).replace(microsecond=0)
