@@ -41,6 +41,21 @@ ANALYTICS_ENV_FILE=deploy/compose/.env.development.example \
     SOURCE_SETTINGS_HOST_DIR=/nonexistent/sources \
     DUCKLAKE_CATALOG_PASSWORD_HOST_PATH=/nonexistent/ducklake-catalog-password \
     ./scripts/platform development config --quiet || exit $?
+# The same for a Snowflake client, which the sample client is not.
+verify_snowflake=$(mktemp -d)
+printf 'version: 1\nclient: config-check\nwarehouse: snowflake\n' > "$verify_snowflake/client.yaml"
+CLIENT_DIR=$verify_snowflake \
+    ANALYTICS_ENV_FILE=deploy/compose/.env.development.example \
+    DAGSTER_POSTGRES_PASSWORD=config-check \
+    SOURCE_SETTINGS_HOST_DIR=/nonexistent/sources \
+    SNOWFLAKE_ACCOUNT=config-check SNOWFLAKE_USER=config-check \
+    SNOWFLAKE_ROLE=config-check SNOWFLAKE_DATABASE=config_check \
+    SNOWFLAKE_WAREHOUSE=config-check \
+    SNOWFLAKE_PRIVATE_KEY_HOST_PATH=/nonexistent/snowflake-private-key \
+    ./scripts/platform development config --quiet
+verify_snowflake_rc=$?
+rm -r "$verify_snowflake"
+[ "$verify_snowflake_rc" -eq 0 ] || exit "$verify_snowflake_rc"
 # Integration does not make unrelated packages relevant. With no base this
 # still runs every package and every dbt test, as required before merging.
 ./scripts/platform ci check "$@" || exit $?

@@ -77,10 +77,17 @@ class Commit:
 
     def read_file(self, path: PurePosixPath, max_bytes: int) -> bytes:
         """The bytes of the plain file at ``path``, refused over ``max_bytes``."""
+        raw = self.find_file(path, max_bytes)
+        if raw is None:
+            raise RepositoryError(f"The commit has no {path}")
+        return raw
+
+    def find_file(self, path: PurePosixPath, max_bytes: int) -> bytes | None:
+        """As ``read_file``, or None where the commit has no such name."""
         folder = self._folder(path.parent)
         entry = self._entry(folder, path.name) if folder is not None else None
         if entry is None:
-            raise RepositoryError(f"The commit has no {path}")
+            return None
         mode, found = entry
         if not (isinstance(found, Blob) and stat.S_ISREG(mode)):
             raise RepositoryError(f"{path} must be a plain file, not a link or folder")

@@ -42,8 +42,10 @@ class SourceCheckConfig(dg.Config):
     )
     name: str = Field(
         description=(
-            "The pipe's name: its file is pipes/<name>.yaml and its settings "
-            "file <name>.json. Lowercase letters, digits and underscores."
+            "The pipe's name: its file is pipes/<name>.yaml, with "
+            "pipes/<name>.py where a resource names a Python function, and "
+            "its settings file <name>.json. Lowercase letters, digits and "
+            "underscores."
         )
     )
 
@@ -78,9 +80,11 @@ job = dg.JobDefinition(
         "Check a draft of a client's own pipe from a branch or commit of its "
         f"repository: load at most {MAX_ROWS:,} rows from each resource, within "
         f"{MAX_SECONDS // 60} minutes, into the scratch dataset check_<name>, "
-        "sending requests only to the hosts the pipe lists. Reports each "
-        f"table's rows, columns and up to {SAMPLE_ROWS} sample rows. Needs the "
-        "client repository mounted and the pipe's settings file."
+        "sending requests only to the hosts the pipe lists. A resource's "
+        "Python function runs in a process of its own that holds no key, and "
+        "its requests go through the same hosts. Reports each table's rows, "
+        f"columns and up to {SAMPLE_ROWS} sample rows. Needs the client "
+        "repository mounted and the pipe's settings file."
     ),
     executor_def=dg.in_process_executor,
     tags={

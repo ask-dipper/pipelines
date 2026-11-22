@@ -13,8 +13,9 @@ services:
     environment:
       # Read only when client.yaml turns on Slack alerts (alerts.slack).
       SLACK_WEBHOOK_PATH: /run/secrets/slack_webhook
-      # Set only with CLIENT_REPO_HOST_DIR: source_check then reads a client's
-      # own pipes from that repository's commits.
+      # Set only with CLIENT_REPO_HOST_DIR: source_check and the loads of the
+      # pipes client.yaml lists then read a client's own pipes from that
+      # repository's commits.
       ANALYTICS_CLIENT_REPO: ${CLIENT_REPO_HOST_DIR:+/opt/client/repo}
       ANALYTICS_CLIENT_PIPES_FOLDER: ${CLIENT_REPO_PIPES_FOLDER:-pipes}
     volumes:
@@ -25,7 +26,8 @@ services:
       # sources then fail before they read anything.
       - ${SOURCE_SETTINGS_HOST_DIR:-./no-source-settings}:/run/secrets/sources:ro
       # The client repository, read-only, for the client's own pipes
-      # (ADR 0049). Unset mounts an empty folder and source_check stays off.
+      # (ADR 0049). Unset mounts an empty folder: source_check stays off, and
+      # a client.yaml that lists pipes stops definitions loading (ADR 0050).
       - ${CLIENT_REPO_HOST_DIR:-./no-client-repo}:/opt/client/repo:ro
 
   transformations:

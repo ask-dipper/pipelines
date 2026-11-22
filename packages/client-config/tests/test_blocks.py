@@ -37,6 +37,8 @@ _TextDates.add_constructor("tag:yaml.org,2002:timestamp", _TextDates.construct_s
 
 def _file(path: str, block: Block) -> str:
     """client.yaml holding ``block`` at ``path``."""
+    if path == "pipes.<pipe>":
+        return MINIMAL + yaml.safe_dump({"pipes": {"helpdesk": block}})
     name = path.removeprefix("sources.")
     sources: dict[str, object] = (
         {"bigquery": {"vendor": block}}
@@ -68,7 +70,7 @@ def test_every_source_has_a_block_schema() -> None:
         for path in settings()
         if path.startswith("sources.") and path.count(".") == 1
     }
-    names |= {"sources.bigquery.<connection>"}
+    names |= {"sources.bigquery.<connection>", "pipes.<pipe>"}
     assert set(BLOCKS) == names - {"sources.bigquery"}
 
 
@@ -130,6 +132,9 @@ GOOD: list[tuple[str, Block]] = [
         },
     ),
     ("sources.shopify_sessions", {"history_start": "2024-01-01"}),
+    ("pipes.<pipe>", None),
+    ("pipes.<pipe>", {"schedule": {"refresh": "hourly"}}),
+    ("pipes.<pipe>", {"schedule": {"refresh": "weekly"}}),
 ]
 
 BAD: list[tuple[str, Block]] = [
@@ -181,6 +186,10 @@ BAD: list[tuple[str, Block]] = [
     ("sources.shopify_sessions", {"history_start": INSTANT}),
     ("sources.shopify_orders", {"lookback": "all"}),
     ("sources.shopify_orders", {"refresh_workers": 0}),
+    ("pipes.<pipe>", {"schedule": {"refresh": "every_15_minutes"}}),
+    ("pipes.<pipe>", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
+    ("pipes.<pipe>", {"schedule": None}),
+    ("pipes.<pipe>", {"hosts": ["api.example.com"]}),
 ]
 
 

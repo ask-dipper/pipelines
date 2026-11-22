@@ -4661,7 +4661,8 @@
         "warehouse",
         "sources",
         "alerts",
-        "dbt"
+        "dbt",
+        "pipes"
       ],
       "alerts": [
         "slack"
@@ -4671,6 +4672,12 @@
       ],
       "dbt": [
         "build_after_loads"
+      ],
+      "pipes.<pipe>": [
+        "schedule"
+      ],
+      "pipes.<pipe>.schedule": [
+        "refresh"
       ],
       "sources": [
         "bigquery",
@@ -4840,6 +4847,32 @@
       ]
     },
     "blocks": {
+      "pipes.<pipe>": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "hourly",
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the pipe loads, hourly at the fastest."
+              }
+            },
+            "required": [
+              "refresh"
+            ]
+          }
+        }
+      },
       "sources.bigquery.<connection>": {
         "type": "object",
         "additionalProperties": false,
@@ -5855,6 +5888,35 @@
     "folder_default": "pipes",
     "file": "<folder>/<pipe>.yaml",
     "settings_file": "<pipe>.json",
+    "python": {
+      "file": "<folder>/<pipe>.py",
+      "resource": {
+        "python": "<function>"
+      },
+      "function": "def <function>(http, since=None)",
+      "settings": "python.settings",
+      "imports": [
+        "base64",
+        "collections",
+        "csv",
+        "datetime",
+        "decimal",
+        "gzip",
+        "hashlib",
+        "hmac",
+        "io",
+        "itertools",
+        "json",
+        "math",
+        "re",
+        "time",
+        "urllib.parse",
+        "uuid",
+        "zlib"
+      ],
+      "max_seconds": 600,
+      "max_requests": 5000
+    },
     "check_job": {
       "name": "source_check",
       "tag": {
@@ -5881,6 +5943,29 @@
         "dataset",
         "hosts",
         "tables"
+      ]
+    },
+    "load_job": {
+      "listing": "pipes.<pipe>",
+      "name": "pipe_<pipe>_load",
+      "tag": {
+        "analytics/startable": "true"
+      },
+      "schedule": "pipe_<pipe>_refresh_schedule",
+      "cadence_setting": "pipes.<pipe>.schedule.refresh",
+      "cadences": [
+        "hourly",
+        "daily",
+        "weekly"
+      ],
+      "ref": "HEAD",
+      "dataset": "raw_<pipe>",
+      "metadata": [
+        "commit",
+        "dataset",
+        "hosts",
+        "tables",
+        "rows"
       ]
     }
   }

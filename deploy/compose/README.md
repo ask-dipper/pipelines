@@ -311,6 +311,8 @@ dbt's target follows from `ANALYTICS_ENVIRONMENT` and the `client.yaml`
 | `SLACK_WEBHOOK_HOST_PATH` | With `alerts.slack` | `ingestion` (local, development) | Host file holding one Slack incoming-webhook URL |
 | `CLIENT_REPO_HOST_DIR`, `CLIENT_REPO_DBT_FOLDER`, `CLIENT_REPO_PIPES_FOLDER` | No | `transformations`, `ingestion` (local, development) | The client's git repository, its dbt project's folder in it (default `dbt`) and its pipes' folder (default `pipes`); see [the client repository](#the-client-repository-for-dbt-runs) |
 | `DUCKLAKE_CATALOG_PASSWORD_HOST_PATH` | DuckLake on `development` | `postgres`, `ingestion`, `transformations` | Host file holding the DuckLake catalog role's password, one line |
+| `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE` | Snowflake on `development` | `ingestion`, `transformations` | The Snowflake identity loads and dbt builds sign in with, and the database they write |
+| `SNOWFLAKE_PRIVATE_KEY_HOST_PATH` | Snowflake on `development` | `ingestion`, `transformations` | Host file holding that user's private key, mounted at `/run/secrets/snowflake_private_key` |
 | `DAGSTER_PORT`, `DOCS_PORT` | No | Local and development targets | Host ports (defaults 3000 and 8080) |
 
 ### Inside each container
@@ -338,7 +340,7 @@ defaults; a shared Snowflake deployment sets them in its own Compose override.
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | `ingestion` | `/run/secrets/sources` | Folder of source settings files |
 | `ANALYTICS_INGESTION_STATE_ROOT` | `ingestion` | `/var/lib/analytics/ingestion` | Durable state of every source |
 | `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `SHOPIFY_DISCOUNTS_DATASET`, `LOOP_RETURNS_DATASET` | `ingestion` | `*_RAW` names | Raw Snowflake schema of each source |
-| `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_PRIVATE_KEY_PATH` | `ingestion`, `transformations` | None | Snowflake identity; the key is a mounted file |
+| `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_PRIVATE_KEY_PATH` | `ingestion`, `transformations` | Set by `snowflake.yaml` | Snowflake identity; the key is a mounted file |
 | `SNOWFLAKE_SCHEMA`, `DBT_STATEMENT_TIMEOUT_SECONDS` | `transformations` | See the [transformations guide](../../packages/transformations/README.md) | dbt's Snowflake target |
 | `DUCKDB_PATH` | `transformations` | `/var/lib/analytics/working/warehouse.duckdb` | dbt's local warehouse file |
 | `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | `ingestion`, `transformations` | Set by `ducklake.yaml` | DuckLake catalog connection and data folder; the password is a mounted file |
@@ -516,7 +518,9 @@ The ingestion service mounts the same repository for the client's own pipes
 ([ADR 0049](../../docs/adrs/0049-run-a-clients-own-pipes-from-its-repository.md)):
 with it set, `source_check` registers and reads `pipes/<name>.yaml` from the
 commit or branch a run names (`CLIENT_REPO_PIPES_FOLDER` names another
-folder). See the [ingestion guide](../../packages/ingestion/README.md#a-clients-own-pipes).
+folder), and each pipe that `client.yaml` lists under `pipes` loads from the
+repository's latest commit. Listing a pipe without the repository stops the
+ingestion definitions loading. See the [ingestion guide](../../packages/ingestion/README.md#a-clients-own-pipes).
 
 ## dbt documentation site
 
@@ -547,8 +551,18 @@ Generate one with the `docs` service's own Caddy image:
 `development` runs the whole stack on this machine against the client's real
 warehouse and real source credentials. Its stack is separate from the
 checkout's local one. The dispatcher reads `warehouse` from the client's
-`client.yaml` and adds that warehouse's overlay; only `ducklake.yaml` exists
-so far, so a Snowflake client stops with an error.
+`client.yaml` and adds that warehouse's overlay, `ducklake.yaml` or
+`snowflake.yaml`.
+
+`snowflake.yaml` gives `ingestion`, `transformations` and their runs the
+client's Snowflake identity from the env file: `SNOWFLAKE_ACCOUNT`,
+`SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE` and
+`SNOWFLAKE_WAREHOUSE`. It mounts the private key file that
+`SNOWFLAKE_PRIVATE_KEY_HOST_PATH` names, read-only. Loads and dbt builds share
+that one identity, so its role must be able to create schemas in the
+database. The database itself, the role and the warehouse are created outside
+the toolkit. No Snowflake run has been accepted yet
+([ADR 0028](../../docs/adrs/0028-develop-locally-before-shared-snowflake-release.md)).
 
 `ducklake.yaml` keeps the whole lake inside the stack:
 
