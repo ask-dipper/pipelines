@@ -63,6 +63,7 @@ from analytics_ingestion.shopify.client import (
     ShopifyClient,
     Transport,
 )
+from analytics_ingestion.shopify.cursor import cursor_of, nothing_to_read
 from analytics_ingestion.shopify.extract import REQUIRED_SCOPES, shop_identity
 from analytics_ingestion.shopify.pipeline import (
     LAG_SECONDS,
@@ -468,22 +469,6 @@ def _versions(known: Mapping[str, tuple[datetime, datetime]]) -> Recorded:
     return {key: version for key, (version, _) in known.items()}
 
 
-def _cursor(run: Run) -> dlt.sources.incremental[datetime] | None:
-    if run.mode == "refresh":
-        return dlt.sources.incremental[datetime](
-            "updated_at", initial_value=run.start, lag=LAG_SECONDS
-        )
-    if run.mode == "bounded":
-        # An explicit end makes the run stateless: the refresh cursor is untouched.
-        return dlt.sources.incremental[datetime](
-            run.field,
-            initial_value=run.start,
-            end_value=run.end,
-            on_cursor_value_missing="include",
-        )
-    return None
-
-
 def _resource(
     run: Run,
     tables: RawTables,
@@ -514,7 +499,7 @@ def _resource(
     read by ID may be at a version past the window's end, which a bounded
     cursor would drop."""
     ledger = tables.rejects
-    cursor = None if ids or select is not None else _cursor(run)
+    cursor = None if ids or select is not None else cursor_of(run)
 
     def rows(
         window: dlt.sources.incremental[datetime] | None = cursor,
@@ -527,7 +512,7 @@ def _resource(
                 EPOCH if run.mode == "sweep" else run.start
             )
             report.window_start, report.window_end = start, run.end
-            if start >= run.end:
+            if nothing_to_read(run.mode, start, run.end):
                 return
             report.observed_started_at = datetime.now(UTC)
             sweep = run.mode == "sweep"
