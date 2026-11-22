@@ -29,7 +29,7 @@ from analytics_client_config import load
 from analytics_transformations.client_project import client_project
 from analytics_transformations.dbt_runs import dbt_build
 from analytics_transformations.defs.dbt_docs import docs_namespace
-from analytics_transformations.run_lanes import WORK_LANE
+from analytics_transformations.run_lanes import DBT_PROJECT, WORK_LANE
 
 JOB_NAME = "dbt_build"
 SENSOR_NAME = "dbt_build_after_loads"
@@ -154,11 +154,11 @@ def build_definitions(build_after_loads: bool) -> dg.Definitions:
         description=(
             "Build the client's dbt project: the toolkit staging its sources "
             "enable, its own models and every test. Safe to start at any time; "
-            "a run waits its turn behind loads and reads the latest committed "
+            "a run waits for a build already running and reads the latest committed "
             "project when the client repository is mounted."
         ),
         executor_def=dg.in_process_executor,
-        tags={**STARTABLE, **WORK_LANE},
+        tags={**STARTABLE, **WORK_LANE, **DBT_PROJECT},
     )
     sensor = dg.SensorDefinition(
         name=SENSOR_NAME,

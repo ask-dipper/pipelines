@@ -23,16 +23,20 @@ def coordinator() -> QueuedRunCoordinator:
 class ConcurrencyChecks(unittest.TestCase):
     def test_runs_at_once_follow_the_target(self) -> None:
         expected = int(os.environ["ANALYTICS_MAX_CONCURRENT_RUNS"])
-        self.assertIn(expected, (1, 2))
+        self.assertIn(expected, (1, 4))
         self.assertEqual(
             coordinator().get_run_queue_config().max_concurrent_runs, expected
         )
 
-    def test_each_lane_runs_one_run_and_a_check_runs_beside_a_load(self) -> None:
+    def test_work_leaves_a_place_for_a_check_and_checks_take_turns(self) -> None:
         limits = coordinator().get_run_queue_config().tag_concurrency_limits or []
         load = DagsterRun(job_name="load", tags={"analytics/run-lane": "work"})
         check = DagsterRun(job_name="check", tags={"analytics/run-lane": "check"})
         counter = TagConcurrencyLimitsCounter(limits, [load])
+        self.assertFalse(counter.is_blocked(load))
+        counter.update_counters_with_launched_item(load)
+        self.assertFalse(counter.is_blocked(load))
+        counter.update_counters_with_launched_item(load)
         self.assertTrue(counter.is_blocked(load))
         self.assertFalse(counter.is_blocked(check))
         counter.update_counters_with_launched_item(check)

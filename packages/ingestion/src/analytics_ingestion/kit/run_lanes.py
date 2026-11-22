@@ -1,9 +1,9 @@
-"""The lane a run queues in (ADR 0054).
+"""The lane a run queues in (ADR 0056).
 
-Dagster's run coordinator runs one run of each lane at a time. Loads, history
-and reconciliation share the work lane, so none overlaps another; a check of a
-draft has a lane of its own, and runs beside a load where the instance has
-room for both.
+Dagster's run coordinator leaves a place for a check of a draft: loads,
+history and reconciliation queue in the work lane, and a check has a lane of
+its own. Where the instance has room, loads of different datasets run
+together; each job's exclusive-resource tag keeps one dataset's runs apart.
 """
 
 RUN_LANE = "analytics/run-lane"
