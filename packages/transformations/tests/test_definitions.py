@@ -18,3 +18,14 @@ def test_every_job_but_the_diagnostic_queues_in_a_lane() -> None:
     assert lanes.pop("dbt_check") == "check"
     assert lanes
     assert set(lanes.values()) == {"work"}
+
+
+def test_the_build_and_the_docs_job_never_overlap() -> None:
+    jobs = {job.name: job.tags or {} for job in defs().jobs or []}
+    writers = {
+        name: tags.get("analytics/exclusive-resource")
+        for name, tags in jobs.items()
+        if tags.get("analytics/run-lane") == "work"
+    }
+    assert writers
+    assert set(writers.values()) == {"dbt_project"}
