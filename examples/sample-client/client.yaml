@@ -6,7 +6,7 @@ version: 1
 client: sample-client
 reporting_time_zone: America/New_York
 warehouse: ducklake
-# Build the dbt project in dbt/ after loads change raw data.
+# Build the dbt project in transform/ after loads change raw data.
 dbt:
   build_after_loads: true
 sources:
