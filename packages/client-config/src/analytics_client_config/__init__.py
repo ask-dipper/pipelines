@@ -21,6 +21,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 
 from analytics_client_config.lanes import CADENCES, FASTEST, LANES, Cadence, Lane
+from analytics_client_config.pipes import Pipe, parse_pipes
+from analytics_client_config.platform import Alerts, Dbt, SlackAlerts, alerts, dbt
 from analytics_client_config.reader import ConfigError, Reader
 from analytics_client_config.tables import (
     BIGQUERY_MODES,
@@ -44,7 +46,6 @@ Lookback = Literal["reread", "compare"]
 LOOKBACKS: tuple[Lookback, ...] = ("reread", "compare")
 _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _SHOP_ID = re.compile(r"gid://shopify/Shop/[0-9]+")
-_URL = re.compile(r"https?://[^\s]+")
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
 _COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
@@ -195,28 +196,6 @@ class Sources:
 
 
 @dataclass(frozen=True)
-class SlackAlerts:
-    """Failed runs post to the Slack webhook whose URL is in the file named by
-    ``SLACK_WEBHOOK_PATH``."""
-
-    # Links each message to the run when set.
-    dagster_url: str | None
-
-
-@dataclass(frozen=True)
-class Alerts:
-    slack: SlackAlerts | None
-
-
-@dataclass(frozen=True)
-class Dbt:
-    """``build_after_loads`` starts a build of the client's dbt project once
-    loads have changed raw data; False leaves builds to be started by hand."""
-
-    build_after_loads: bool
-
-
-@dataclass(frozen=True)
 class ClientConfig:
     client: str
     reporting_time_zone: str
@@ -224,6 +203,8 @@ class ClientConfig:
     sources: Sources
     alerts: Alerts
     dbt: Dbt
+    # The client's own pipes that load on their own, by name (ADR 0050).
+    pipes: Mapping[str, Pipe]
 
     def enabled(self, source: str) -> bool:
         return source in self.sources.enabled
@@ -419,20 +400,6 @@ def _sources(reader: Reader) -> Sources:
     )
 
 
-def _alerts(reader: Reader) -> Alerts:
-    reader.only("slack")
-    if not reader.has("slack"):
-        return Alerts(None)
-    slack = reader.child("slack")
-    slack.only("dagster_url")
-    return Alerts(SlackAlerts(slack.optional_text("dagster_url", _URL)))
-
-
-def _dbt(reader: Reader) -> Dbt:
-    reader.only("build_after_loads")
-    return Dbt(reader.boolean("build_after_loads", default=False))
-
-
 def parse(text: str, origin: str = "client.yaml") -> ClientConfig:
     """Parse configuration text; ``origin`` names it in errors."""
     return _parse(text, origin, None)
@@ -463,6 +430,7 @@ def _parse(
         "sources",
         "alerts",
         "dbt",
+        "pipes",
     )
     if root.raw("version") != VERSION:
         raise root.error(f"must be {VERSION}", "version")
@@ -474,13 +442,17 @@ def _parse(
     warehouse = root.text("warehouse")
     if warehouse not in WAREHOUSES:
         raise root.error(f"must be one of {', '.join(WAREHOUSES)}", "warehouse")
+    sources = _sources(root.child("sources"))
+    # "shopify" names the settings file every Shopify source shares.
+    taken = {*SOURCE_NAMES, *sources.bigquery, "shopify"}
     return ClientConfig(
         client=root.text("client", _SLUG),
         reporting_time_zone=zone,
         warehouse=warehouse,
-        sources=_sources(root.child("sources")),
-        alerts=_alerts(root.child("alerts")),
-        dbt=_dbt(root.child("dbt")),
+        sources=sources,
+        alerts=alerts(root.child("alerts")),
+        dbt=dbt(root.child("dbt")),
+        pipes=parse_pipes(root.child("pipes"), taken),
     )
 
 
@@ -526,6 +498,7 @@ __all__ = [
     "Lane",
     "Lookback",
     "LoopReturns",
+    "Pipe",
     "Refresh",
     "Roster",
     "Schedule",

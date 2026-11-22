@@ -1,0 +1,53 @@
+"""``pipes`` in client.yaml lists the client's own pipes that load on their
+own (ADR 0050)."""
+
+import pytest
+
+from analytics_client_config import ConfigError, Pipe, parse
+from tests.test_config import MINIMAL
+
+
+def test_a_client_lists_no_pipes_by_default() -> None:
+    assert parse(MINIMAL).pipes == {}
+
+
+def test_a_listed_pipe_takes_a_cadence_or_runs_by_hand() -> None:
+    config = parse(
+        MINIMAL + "pipes:\n  helpdesk:\n    schedule: {refresh: daily}\n  wiki:\n"
+    )
+
+    assert config.pipes == {"helpdesk": Pipe("daily"), "wiki": Pipe(None)}
+
+
+@pytest.mark.parametrize(
+    ("pipes", "message"),
+    [
+        ("  Helpdesk:\n", "pipes.Helpdesk must match"),
+        ("  klaviyo:\n", "pipes.klaviyo must not reuse the name of a source"),
+        ("  shopify:\n", "pipes.shopify must not reuse the name of a source"),
+        (
+            "  helpdesk:\n    schedule: {refresh: every_5_minutes}\n",
+            "pipes.helpdesk.schedule.refresh must be one of hourly, daily, weekly",
+        ),
+        ("  helpdesk:\n    hosts: [a.example.com]\n", "pipes.helpdesk.hosts is not"),
+    ],
+)
+def test_invalid_pipes_name_the_field(pipes: str, message: str) -> None:
+    with pytest.raises(ConfigError, match=message):
+        _ = parse(MINIMAL + "pipes:\n" + pipes)
+
+
+def test_a_pipe_may_not_share_a_bigquery_connections_name() -> None:
+    connection = """sources:
+  bigquery:
+    vendor:
+      project: p
+      dataset: d
+      billing_project: b
+      location: US
+      tables: {t: {mode: snapshot}}
+pipes:
+  vendor:
+"""
+    with pytest.raises(ConfigError, match="pipes.vendor must not reuse"):
+        _ = parse(MINIMAL + connection)

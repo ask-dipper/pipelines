@@ -112,6 +112,9 @@ alerts:
     dagster_url: https://dagster.example.com
 dbt:
   build_after_loads: true
+pipes:
+  helpdesk:  # the client's own pipe, pipes/helpdesk.yaml in its repository
+    schedule: {refresh: daily}
 ```
 
 - **Sources.** A source registers its assets, jobs and schedules only when
@@ -129,6 +132,9 @@ dbt:
   ID and the first line of the error, and links `<dagster_url>/runs/<run ID>`
   when `dagster_url` is set. A post that fails or gets a non-2xx response fails
   the sensor tick, so Dagster shows it.
+- **Pipes.** Each of the client's own pipes that `pipes` lists gets a load
+  job, and a schedule when it names a cadence. See
+  [a client's own pipes](#a-clients-own-pipes).
 - **dbt builds.** `dbt.build_after_loads: true` starts the transformations
   code location's `dbt_build_after_loads` sensor, which builds the client's
   dbt project once loads have changed raw data. See
@@ -250,7 +256,21 @@ resources:
   commit, hosts and each table's rows, columns and types and up to 5 sample
   rows; errors never quote a secret. Sample rows are raw and may hold personal
   data.
-- Not yet: Python resources, and scheduled loads of a published pipe.
+- **Loading a published pipe.** A pipe is published once its file is in the
+  client repository's latest commit. Listing it under `pipes` in
+  `client.yaml` gives it the startable job `pipe_<name>_load`, and with
+  `schedule.refresh` the schedule `pipe_<name>_refresh_schedule`, stopped at
+  first, at `hourly`, `daily` or `weekly`
+  ([ADR 0050](../../docs/adrs/0050-load-a-clients-published-pipes-on-a-schedule.md)).
+  Each run reads the file again from the latest commit, never a draft's
+  branch, and loads every resource into `raw_<name>` under the same rules as a
+  check, keeping its dlt state so incremental cursors resume. Its run
+  metadata holds the commit, dataset, hosts, tables and row count. A pipe
+  that is missing or breaks a rule fails only its own run. Listing a pipe
+  needs `ANALYTICS_CLIENT_REPO`; without it definitions stop loading. A
+  pipe's name may not be a toolkit source's, `shopify`, or a BigQuery
+  connection's. Pipes publish no coverage.
+- Not yet: Python resources.
 
 ## Shopify orders
 

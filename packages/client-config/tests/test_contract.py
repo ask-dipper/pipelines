@@ -40,10 +40,14 @@ EXAMPLE = (
   shopify_costs:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: hourly}
     history_start: "2024-01-01"
+pipes:
+  helpdesk:
+    schedule: {refresh: daily}
 """
 )
 # The example's own names stand for any a client chooses.
 NAMES = (
+    (re.compile(r"^pipes\.[^.]+"), "pipes.<pipe>"),
     (re.compile(r"^sources\.bigquery\.[^.]+"), "sources.bigquery.<connection>"),
     (re.compile(r"\.tables\.[^.]+"), ".tables.<table>"),
     (re.compile(r"\[\d+\]"), "[]"),

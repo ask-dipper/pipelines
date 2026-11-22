@@ -58,9 +58,18 @@ LANES: Mapping[str, Lane] = {
     # A refresh rereads yesterday and today, a page or two of sales a day.
     "shopify_costs": "hourly",
 }
+# The lane of every pipe a client owns (ADR 0050). The toolkit knows neither
+# what a run of one costs nor its tool's limits, so no pipe runs more often
+# than hourly.
+PIPE_LANE: Lane = "hourly"
+
+
+def in_lane(lane: Lane) -> tuple[Cadence, ...]:
+    """The cadences ``lane`` allows, fastest first."""
+    return CADENCES[CADENCES.index(FASTEST[lane]) :]
 
 
 def allowed(source: str) -> tuple[Cadence, ...]:
     """The cadences a client may name for ``source``, fastest first: its
     lane's fastest cadence and every slower one."""
-    return CADENCES[CADENCES.index(FASTEST[LANES[source]]) :]
+    return in_lane(LANES[source])
