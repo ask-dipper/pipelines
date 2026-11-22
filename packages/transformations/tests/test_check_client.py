@@ -235,7 +235,9 @@ def test_subprocess_failure_stops_client_checks(
         assert env["DBT_TARGET_PATH"] == str(work / "target")
         assert env["DBT_LOG_PATH"] == str(work / "logs")
         assert env["DBT_PROFILES_DIR"] == original_env["DBT_PROFILES_DIR"]
-        assert (project / model).read_text() == (client / "transform" / model).read_text()
+        assert (project / model).read_text() == (
+            client / "transform" / model
+        ).read_text()
         if step == "lint":
             assert env["DBT_TARGET"] == "local"
             assert command[2:] == [
