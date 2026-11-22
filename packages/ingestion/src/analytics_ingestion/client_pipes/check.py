@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.client_pipes.code_run import Limits
 from analytics_ingestion.client_pipes.pipe import parse_pipe, redact
 from analytics_ingestion.client_pipes.repository import read_pipe_file
 from analytics_ingestion.client_pipes.source import pipe_source, read_secrets
@@ -89,9 +90,9 @@ def _tables(pipeline: Pipeline) -> list[Table]:
 def check_pipe(env: Mapping[str, str], ref: str, name: str) -> Report:
     """Check pipe ``name`` as of ``ref``; raise ``CheckFailed`` when it can't load."""
     found = read_pipe_file(env, ref, name)
-    pipe = parse_pipe(name, found.text)
+    pipe = parse_pipe(name, found.text, found.python)
     secrets = read_secrets(env, pipe)
-    source = pipe_source(pipe, secrets)
+    source = pipe_source(pipe, secrets, Limits(seconds=MAX_SECONDS))
     for resource in source.resources.values():
         _ = resource.add_limit(
             max_items=MAX_ROWS, max_time=MAX_SECONDS, count_rows=True

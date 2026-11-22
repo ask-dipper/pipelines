@@ -41,7 +41,7 @@ def load_pipe(env: Mapping[str, str], name: str) -> Metadata:
     Returns the commit it read, the dataset, the hosts and how many rows came,
     as run metadata."""
     found = read_pipe_file(env, PUBLISHED, name)
-    pipe = parse_pipe(name, found.text)
+    pipe = parse_pipe(name, found.text, found.python)
     secrets = read_secrets(env, pipe)
     dataset = dataset_name(name)
     # The hosts scope the state: a pipe pointed at other hosts starts over

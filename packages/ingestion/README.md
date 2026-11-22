@@ -256,6 +256,42 @@ resources:
   commit, hosts and each table's rows, columns and types and up to 5 sample
   rows; errors never quote a secret. Sample rows are raw and may hold personal
   data.
+- **Python where the settings fall short.** A resource may name a function
+  in `pipes/<name>.py` instead of an endpoint
+  ([ADR 0051](../../docs/adrs/0051-run-a-pipes-python-in-a-process-of-its-own.md)):
+
+  ```yaml
+  python: {settings: [client_secret]}
+  resources:
+    - name: tickets
+      python: tickets
+      primary_key: id
+      write_disposition: merge
+      incremental: {cursor_path: updated_at, initial_value: "2024-01-01"}
+  ```
+
+  ```python
+  def tickets(http, since=None):
+      secret = http.setting("client_secret")
+      token = http.post("token", json={"secret": secret}).json()["token"]
+      page = http.get("tickets", params={"since": since},
+                      headers={"Authorization": "Bearer " + token})
+      yield page.json()["data"]
+  ```
+
+  The function is a plain generator that yields rows as dicts or lists of
+  dicts; `since` is the cursor's last value. It runs in a process of its own
+  with an empty environment and never in Dagster's. It holds no key: `http`
+  asks the toolkit for each request, which sends it through the same
+  host-bound session with the pipe's sign-in, fills in `http.setting(<name>)`
+  for the settings `python.settings` lists, and replaces the pipe's secrets
+  in every response. `http.get` and `http.post` take `params`, `headers`,
+  `json`, `data` and `binary=True`, and return `status`, `ok`, `headers`,
+  `text`, `content` and `json()`. A refused request raises `HttpError`. The
+  code may import only the modules `contract.json` lists under
+  `client_pipes.python.imports` (`code_rules.ALLOWED_IMPORTS`), and code that
+  reads Python's internals is refused before it runs. One function may run
+  for 10 minutes and make 5,000 requests.
 - **Loading a published pipe.** A pipe is published once its file is in the
   client repository's latest commit. Listing it under `pipes` in
   `client.yaml` gives it the startable job `pipe_<name>_load`, and with
@@ -270,7 +306,6 @@ resources:
   needs `ANALYTICS_CLIENT_REPO`; without it definitions stop loading. A
   pipe's name may not be a toolkit source's, `shopify`, or a BigQuery
   connection's. Pipes publish no coverage.
-- Not yet: Python resources.
 
 ## Shopify orders
 
