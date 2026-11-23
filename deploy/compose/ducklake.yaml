@@ -1,7 +1,8 @@
 # DuckLake (ADR 0038): a Postgres catalog and a folder of Parquet data files.
 # The catalog is a second database, owned by its own role, in the stack's
 # Postgres; the data files live in the `lake` volume. Both services mount the
-# lake at the same path, because the catalog records it.
+# lake at the same path, because the catalog records it. A read-only login,
+# `ducklake_reader`, lets a reader outside the stack, such as Cube, read it.
 x-lake-settings: &lake-settings
   DUCKLAKE_CATALOG_HOST: postgres
   DUCKLAKE_CATALOG_PORT: "5432"
@@ -14,6 +15,13 @@ x-catalog-password: &catalog-password
   type: bind
   source: ${DUCKLAKE_CATALOG_PASSWORD_HOST_PATH:?Set the DuckLake catalog password file}
   target: /run/secrets/ducklake_catalog_password
+  read_only: true
+
+# Only Postgres reads it, to create the reader's login.
+x-reader-password: &reader-password
+  type: bind
+  source: ${DUCKLAKE_READER_PASSWORD_HOST_PATH:?Set the DuckLake reader password file}
+  target: /run/secrets/ducklake_reader_password
   read_only: true
 
 x-lake: &lake
@@ -33,6 +41,7 @@ services:
   postgres:
     volumes:
       - *catalog-password
+      - *reader-password
       - ./ducklake-catalog.sql:/docker-entrypoint-initdb.d/ducklake-catalog.sql:ro
 
   ingestion:
