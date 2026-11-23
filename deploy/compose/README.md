@@ -316,6 +316,7 @@ dbt's target follows from `ANALYTICS_ENVIRONMENT` and the `client.yaml`
 | `SLACK_WEBHOOK_HOST_PATH` | With `alerts.slack` | `ingestion` (local, development) | Host file holding one Slack incoming-webhook URL |
 | `CLIENT_REPO_HOST_DIR`, `CLIENT_REPO_DBT_FOLDER`, `CLIENT_REPO_PIPES_FOLDER` | No | `transformations`, `ingestion` (local, development) | The client's git repository, its dbt project's folder in it (default `transform`) and its pipes' folder (default `pipes`); see [the client repository](#the-client-repository-for-dbt-runs) |
 | `DUCKLAKE_CATALOG_PASSWORD_HOST_PATH` | DuckLake on `development` | `postgres`, `ingestion`, `transformations` | Host file holding the DuckLake catalog role's password, one line |
+| `DUCKLAKE_READER_PASSWORD_HOST_PATH` | DuckLake on `development` | `postgres` | Host file holding the password of `ducklake_reader`, the catalog's read-only login, one line |
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE` | Snowflake on `development` | `ingestion`, `transformations` | The Snowflake identity loads and dbt builds sign in with, and the database they write |
 | `SNOWFLAKE_PRIVATE_KEY_HOST_PATH` | Snowflake on `development` | `ingestion`, `transformations` | Host file holding that user's private key, mounted at `/run/secrets/snowflake_private_key` |
 | `DAGSTER_PORT`, `DOCS_PORT` | No | Local and development targets | Host ports (defaults 3000 and 8080) |
@@ -328,7 +329,7 @@ service's environment and mounts ([one configuration path](#one-configuration-pa
 | Service | Environment | Mounts |
 | --- | --- | --- |
 | `permissions` | None | Every named volume, to give UID 10001 ownership once |
-| `postgres` | `POSTGRES_PASSWORD` from `DAGSTER_POSTGRES_PASSWORD` | `postgres` volume. DuckLake adds the catalog password file and `ducklake-catalog.sql` |
+| `postgres` | `POSTGRES_PASSWORD` from `DAGSTER_POSTGRES_PASSWORD` | `postgres` volume. DuckLake adds the catalog and reader password files and `ducklake-catalog.sql` |
 | `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1`; local and development add `ANALYTICS_CLIENT_REPO` and `ANALYTICS_CLIENT_PIPES_FOLDER` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local and development add the settings folder at `/run/secrets/sources`, the webhook file at `/run/secrets/slack_webhook` and the client repository at `/opt/client/repo`, read-only. DuckLake adds the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
 | `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT`; local and development add `ANALYTICS_CLIENT_REPO` and `ANALYTICS_CLIENT_DBT_FOLDER` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only. Local and development add the client repository at `/opt/client/repo`, read-only. DuckLake adds the same lake settings and mounts as `ingestion` |
 | `webserver`, `daemon` | The shared Dagster values, and `ANALYTICS_NETWORK` | Docker socket; `artifacts` volume |
@@ -577,6 +578,14 @@ have not.
   stack's Postgres. `ducklake-catalog.sql` creates both the first time Postgres
   starts on an empty volume, with the password from
   `DUCKLAKE_CATALOG_PASSWORD_HOST_PATH`.
+- `ducklake_reader` is a login that can only read the catalog, with the
+  password from `DUCKLAKE_READER_PASSWORD_HOST_PATH`. It gets `SELECT` on every
+  table the `ducklake` role creates in the `lake` schema, including the ones
+  DuckLake adds as the lake grows. A reader outside the stack, such as Cube in
+  Dipper's stack, signs in with it: it joins the `<project>_network` network,
+  reaches Postgres at `postgres:5432`, mounts the `<project>_lake` volume
+  read-only, and attaches the lake read-only with metadata schema `lake`.
+  `<project>` is the stack's name, such as `analytics-pipelines-development`.
 - The Parquet data files live in the `lake` volume, at the same path in
   `ingestion`, `transformations` and their runs, because the catalog records it.
 - The images install DuckDB's `ducklake` and `postgres` extensions at build
@@ -594,7 +603,7 @@ DBT_NAMESPACE=dev ./scripts/platform development dbt build
 The lake holds real source data, including personal data such as order contact
 details. It stays in this machine's Docker volumes until `down -v` removes
 them. If `ducklake-catalog.sql` fails, Postgres still starts on the next try,
-without the catalog; remove the volumes and start again. Changing the catalog
+without the catalog; remove the volumes and start again. Changing either
 password works the same way. `smoke` does not run on `development` yet.
 
 ## Shared environments
