@@ -9,6 +9,8 @@ python3 scripts/raw_columns.py || exit $?
 python3 scripts/contract.py || exit $?
 # Every lint or type suppression names its rule and gives a reason.
 python3 scripts/check_suppressions.py || exit $?
+# Each agent guide stays within 80 lines, with a CLAUDE.md link beside it.
+python3 scripts/agents_md.py || exit $?
 # Every tracked test_*.py or *_test.py is collected by a test run.
 python3 scripts/uncollected_tests.py || exit $?
 # Each file's excess over the size limits stays within size-limits.json.

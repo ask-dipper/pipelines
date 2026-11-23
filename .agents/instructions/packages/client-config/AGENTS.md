@@ -8,8 +8,8 @@ depends on it, so a change here runs every CI lane. Start with
 `packages/client-config/README.md`.
 
 - Add a source's settings as a field of `Sources` in `analytics_client_config/__init__.py`,
-  its lane with the reason in `lanes.py`, and its block's schema in `blocks.py`. The ingestion
-  README's checklist for a new source lists the rest.
+  its lane with the reason in `lanes.py`, and its block's schema in `blocks.py`. 
+  `packages/ingestion/docs/adding-a-source.md` lists the rest.
 - Unknown keys are errors and every error names the file and the setting's path
   (`reader.py`). Keep both: people and Dipper act on these messages.
 - `tests/fixtures/contract.json` records every setting users may rely on. After changing a

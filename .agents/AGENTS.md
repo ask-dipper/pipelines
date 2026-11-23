@@ -38,22 +38,10 @@ Dipper) before it merges.
   [roadmap](../ROADMAP.md#current-focus-raw-data-pipelines-and-their-staging).
 - Update this section when the first shared deployment exists.
 
-## Folder guidance
+## Folders
 
-| Folder | Responsibility |
-| --- | --- |
-| `packages/` | Independently buildable components and dependency boundaries |
-| `packages/ingestion/` | Source extraction, loading, state, and recovery |
-| `packages/transformations/` | dbt project, models, tests, and published marts |
-| `packages/client-config/` | `client.yaml` parsing, cadence lanes, and shared run tags |
-| `examples/sample-client/` | The template client repository |
-| `deploy/` | Deployment configuration and runtime topology |
-| `deploy/dagster/` | Control-plane configuration and code-location registration |
-| `deploy/compose/` | Container builds and environment-specific service wiring |
-| `docs/` | Architecture decisions and specifications |
-| `docs/adrs/` | Architectural decisions and their index |
-| `docs/specs/` | Implementation specifications as they are introduced |
-| `scripts/` | Shared validation and container helpers |
+`README.md` maps the repository. Each folder with rules of its own has an
+`AGENTS.md`; read it before you change that folder.
 
 ## Working and validating changes
 
@@ -67,10 +55,9 @@ Dipper) before it merges.
   relevant checks in the owning component's container and update its documentation.
   `scripts/check-python.sh` contains the Python validation gates. Check the
   current deployment files for supported build and execution commands.
-- GitHub runs the platform checks on every pull request and push to `main`
-  (`.github/workflows/check.yml`), so CI is the gate. Running them locally
-  before pushing is optional; use it for faster feedback while iterating. See
-  [CI checks](../deploy/compose/README.md#ci-checks). Report the CI result.
+- CI (`.github/workflows/check.yml`) runs the platform checks on every push and
+  is the gate; local runs are optional, for faster feedback
+  ([CI checks](../deploy/compose/README.md#ci-checks)). Report the CI result.
 - For documentation-only changes, verify paths, links, and instruction symlinks.
   Report checks actually run and distinguish local validation from deployment.
 - Keep secrets out of source and output. Live integration and deployment commands
@@ -78,28 +65,16 @@ Dipper) before it merges.
 
 ## Shared agent configuration
 
-Edit all agentic items, including skills, MCP configuration, and agent instructions,
-in `.agents/`. Treat `.agents/` as the canonical source and symlink the corresponding
-files or directories into `.pi/` and `.claude/` for parity across agents.
-
-Apply the work-tracking policy in `engineering-standards.md` (Documentation and
-work tracking) before making changes.
-
-Add and update skills in `.agents/skills/`; `.pi/skills` and `.claude/skills` link
-to that directory. Keep shared changes in the canonical files and verify that
-the symlinks resolve after changes.
-
-Codex discovers repository skills in `.agents/skills/`. The root `AGENTS.md`
-and `.pi/AGENTS.md` link to this file. Scoped folder guides live in
-`.agents/instructions/`, mirroring their repository folder paths, with an
-`AGENTS.md` symlink in each owning folder. Claude Code reads `CLAUDE.md`, so
-each folder with an `AGENTS.md` also has a `CLAUDE.md` symlink to it; add one
-beside every new `AGENTS.md`. Edit the canonical targets and
-keep placeholders small until component-specific guidance is established.
-
-`REVIEW.md` holds review guidance for any agent or person reviewing a change.
-Keep it a regular file at the repository root, not a symlink: review tools read
-it from the base branch and reject linked guidance.
-
-Use `.agents/` as the only shared agent directory; do not create `.agent/`.
-Keep platform-specific skill paths linked to it.
+- `.agents/` is the one canonical place for skills, MCP configuration and agent
+  instructions; never create `.agent/`. `.pi/` and `.claude/` link into it.
+  Edit the canonical files and check that the links still resolve.
+- Skills live in `.agents/skills/`, where Codex finds them; `.pi/skills` and
+  `.claude/skills` link there.
+- Folder guides live in `.agents/instructions/`, mirroring the folder paths.
+  Each owning folder has an `AGENTS.md` symlink to its guide and a `CLAUDE.md`
+  symlink beside it, since Claude Code reads only `CLAUDE.md`.
+  `scripts/agents_md.py` holds every guide to 80 lines and checks the links.
+- `REVIEW.md` holds review guidance. Keep it a regular file at the root:
+  review tools read it from the base branch and reject linked guidance.
+- Apply the work-tracking policy in `engineering-standards.md` (Documentation
+  and work tracking) before making changes.
