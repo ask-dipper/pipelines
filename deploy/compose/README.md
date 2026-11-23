@@ -446,14 +446,14 @@ run loads it before reading its own window.
 
 A BigQuery connection's `bigquery_<name>.json` holds its read-only
 service-account key under `service_account`; `client.yaml` holds the project, dataset and tables, as the
-[BigQuery guide](../../packages/ingestion/README.md#bigquery-tables) describes.
+[BigQuery guide](../../packages/ingestion/docs/sources/bigquery.md#bigquery-tables) describes.
 Each table read is one billed BigQuery query with no per-query cost cap. dbt
 builds the GoodDay inventory models when `client.yaml` lists the `goodday`
 connection.
 
 `google_sheets.json` holds a service-account credential under
 `service_account`; `client.yaml` lists the tabs to capture, as the
-[Google Sheets configuration](../../packages/ingestion/README.md#google-sheets-captures)
+[Google Sheets configuration](../../packages/ingestion/docs/sources/google-sheets.md#google-sheets-captures)
 describes. The job asks Google only for the read-only Sheets scope. Each run appends one
 capture per tab. No dbt models read these tables yet.
 
@@ -462,34 +462,34 @@ Impact Radius reads the last three days of actions for the program in
 
 TikTok Ads reads campaigns, ad groups, ads and the daily ad report for the
 account in `tiktok_ads.json`, as the
-[TikTok Ads section](../../packages/ingestion/README.md#tiktok-ads) describes.
+[TikTok Ads section](../../packages/ingestion/docs/sources/tiktok-ads.md#tiktok-ads) describes.
 It has no dbt models yet.
 
 Google Ads reads the account, campaigns, ad groups, ads and five daily reports
 for the account in `google_ads.json`, as the
-[Google Ads section](../../packages/ingestion/README.md#google-ads) describes.
+[Google Ads section](../../packages/ingestion/docs/sources/google-ads.md#google-ads) describes.
 It has no dbt models yet.
 
 Meta Ads reads the ad account in `meta_ads.json`, as the
-[Meta Ads section](../../packages/ingestion/README.md#meta-ads) describes.
+[Meta Ads section](../../packages/ingestion/docs/sources/meta-ads.md#meta-ads) describes.
 Its first run starts at `schedule.start` in `client.yaml`, and each run loads up
 to 90 more days of insights until it reaches today. It has no dbt models yet.
 
 Klaviyo sweeps the account and metrics with the read-only private key in
 `klaviyo.json`, as the
-[Klaviyo section](../../packages/ingestion/README.md#klaviyo) describes. No dbt
+[Klaviyo section](../../packages/ingestion/docs/sources/klaviyo.md#klaviyo) describes. No dbt
 models read these tables yet.
 
 Roster loads attributions, referral rewards, clicks and contacts with the API
 token in `roster.json`, as the
-[Roster section](../../packages/ingestion/README.md#roster) describes. Its
+[Roster section](../../packages/ingestion/docs/sources/roster.md#roster) describes. Its
 first run reads the last three days; load earlier history by starting
 `roster_load` with a `start` day.
 
 GA4 rereads the last 14 days of its daily reports for the property in
 `ga4.json`, up to 90 days per run, and has no dbt models yet. List `ga4` with
 its `history_start` in `client.yaml`, as the
-[GA4 section](../../packages/ingestion/README.md#ga4-reports) describes.
+[GA4 section](../../packages/ingestion/docs/sources/ga4.md#ga4-reports) describes.
 
 After the loads, build every enabled model from the checkout with
 `./scripts/platform local dbt build`.
@@ -526,7 +526,7 @@ with it set, `source_check` registers and reads `pipes/<name>.yaml` from the
 commit or branch a run names (`CLIENT_REPO_PIPES_FOLDER` names another
 folder), and each pipe that `client.yaml` lists under `pipes` loads from the
 repository's latest commit. Listing a pipe without the repository stops the
-ingestion definitions loading. See the [ingestion guide](../../packages/ingestion/README.md#a-clients-own-pipes).
+ingestion definitions loading. See the [ingestion guide](../../packages/ingestion/docs/pipes.md#a-clients-own-pipes).
 
 ## dbt documentation site
 

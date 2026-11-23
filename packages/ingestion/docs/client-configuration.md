@@ -1,0 +1,222 @@
+# Client configuration
+
+Each client has one checked-in, non-secret `client.yaml`
+([ADR 0030](../../../docs/adrs/0030-ship-a-toolkit-with-one-deployment-per-client.md)),
+parsed by the `analytics_client_config` package. The code location reads it
+when definitions load. Shopify customer loads and Loop Returns snapshots read
+it again when the run starts. The path is
+`ANALYTICS_CLIENT_CONFIG`, or the mounted `/etc/analytics/client.yaml`. A file
+that does not parse stops the code location from loading; the error names the
+file and the field.
+
+```yaml
+version: 1
+client: example-brand
+reporting_time_zone: America/Los_Angeles
+warehouse: snowflake
+sources:
+  shopify_orders:
+    schedule:
+      start: "2026-10-14T15:00:00Z"  # the first refresh's start
+      refresh: every_5_minutes       # required; no faster than the source's lane
+    refresh_workers: 4
+    lookback: reread  # or compare: list change times, read only what raw lacks
+    history_start: "2023-03-01T00:00:00Z"  # optional; turns on weekly history loads
+  shopify_customers:
+    schedule:
+      start: "2026-10-14T15:00:00Z"
+      refresh: every_15_minutes
+    collect_tax_id: false
+    approved_metafields:
+      - {namespace: custom, key: loyalty_tier}
+  shopify_products:
+    schedule:
+      start: "2026-10-14T15:00:00Z"
+      refresh: hourly
+  shopify_inventory:
+    schedule:
+      start: "2026-10-14T15:00:00Z"
+      refresh: hourly
+  shopify_sessions:
+    schedule:
+      start: "2026-10-14T00:00:00Z"
+      refresh: hourly
+    history_start: "2025-01-01"  # shop-local date; optional daily history job
+  shopify_landing_pages:
+    schedule:
+      start: "2026-10-14T00:00:00Z"
+      refresh: daily
+    history_start: "2025-01-01"
+  shopify_costs:
+    schedule:
+      start: "2026-10-14T00:00:00Z"
+      refresh: hourly
+    history_start: "2025-01-01"
+  shopify_discounts:
+    schedule:
+      start: "2026-10-14T15:00:00Z"
+      refresh: daily
+  loop_returns:
+    shop_id: gid://shopify/Shop/1
+    history_start: "2024-06-01T00:00:00Z"
+    max_removed_rows: 0
+  tiktok_ads:
+    schedule:
+      start: "2026-01-01T00:00:00Z"
+      refresh: daily
+  google_ads:
+    schedule:
+      start: "2026-01-01T00:00:00Z"
+      refresh: daily
+  bigquery:
+    goodday:
+      project: vendor-project
+      dataset: merchant_export
+      billing_project: my-billing
+      location: US
+      tables:
+        inventory_by_item: {mode: snapshot}
+  google_sheets:
+  impact_radius:
+  klaviyo:
+    schedule:
+      start: "2026-11-14T00:00:00Z"
+      refresh: daily
+  roster:
+    schedule: {refresh: daily}  # also adds the weekly reread
+  ga4:
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
+  meta_ads:
+    schedule:
+      start: "2026-01-01T00:00:00-05:00"  # its date is the first insights day
+      refresh: daily
+alerts:
+  slack:
+    dagster_url: https://dagster.example.com
+dbt:
+  build_after_loads: true
+pipes:
+  helpdesk:  # the client's own pipe, pipes/helpdesk.yaml in its repository
+    schedule: {refresh: daily}
+```
+
+- **Sources.** A source registers its assets, jobs and schedules only when
+  `sources` lists it. A customer load, Loop Returns snapshot or BigQuery load
+  whose source is no longer listed fails before it reads anything.
+- **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
+  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Google Sheets or a BigQuery
+  connection, all stopped at first; without one the source has none. Every
+  schedule runs in `reporting_time_zone`, the calendar dbt uses for dates.
+  See [schedules and lanes](#schedules-and-lanes).
+- **Options.** Each source's section below describes its options.
+- **Alerts.** With `alerts.slack` set, the code location registers
+  `slack_run_failure_alert`, a run failure sensor that runs from the start and
+  watches every code location. Each message names the job, code location, run
+  ID and the first line of the error, and links `<dagster_url>/runs/<run ID>`
+  when `dagster_url` is set. A post that fails or gets a non-2xx response fails
+  the sensor tick, so Dagster shows it.
+- **Pipes.** Each of the client's own pipes that `pipes` lists gets a load
+  job, and a schedule when it names a cadence. See
+  [a client's own pipes](pipes.md#a-clients-own-pipes).
+- **dbt builds.** `dbt.build_after_loads: true` starts the transformations
+  code location's `dbt_build_after_loads` sensor, which builds the client's
+  dbt project once loads have changed raw data. See
+  [building after loads](../../transformations/README.md#building-after-loads).
+
+`dg check defs` and `tests/test_definitions.py` load `tests/client.yaml`,
+which lists the sources whose definitions load without credential files.
+Other tests write their own file.
+
+## Schedules and lanes
+
+The toolkit sets no source's schedule
+([ADR 0040](../../../docs/adrs/0040-schedule-sources-by-lane.md)). It gives each
+schedulable source a lane: how often its load can run for most brands. The
+client names how often it wants the load to run in `schedule.refresh`, which a
+`schedule` block requires.
+
+| `schedule.refresh` | Runs |
+| --- | --- |
+| `every_5_minutes`, `every_15_minutes` | At that interval |
+| `hourly` | Once an hour |
+| `daily` | Once a day, between 06:00 and 06:59 |
+| `weekly` | Sunday, between 06:00 and 06:59 |
+
+A lane is a floor. A client may name the lane's fastest cadence or any slower
+one; a faster one fails when `client.yaml` is parsed, and the error lists the
+cadences the source accepts.
+
+| Lane | Fastest cadence | Sources | Why |
+| --- | --- | --- | --- |
+| `sub_hourly` | `every_5_minutes` | `shopify_orders`, `shopify_customers` | Incremental reads from a cursor |
+| | | `google_sheets` | A capture is a few bounded reads of the configured tabs |
+| `hourly` | `hourly` | `shopify_products` | Incremental reads; each change adds a version |
+| | | `shopify_inventory` | Every run sweeps every inventory level |
+| | | `shopify_sessions` | Hourly rows; a refresh rereads yesterday and today |
+| | | `shopify_costs` | A row per sale; a refresh rereads yesterday and today |
+| `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
+| | | `shopify_discounts` | Orders name a discount by its code; a day's lag is enough to join them |
+| | | `klaviyo` | Every run sweeps every entity |
+| | | `roster` | Every run rereads three days and every contact, a quarter of an hour or more |
+| | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
+| | | `ga4` | Reports are per day; each run rereads the last 14 days |
+| | | BigQuery connections | One billed query job per table; snapshots keep every read |
+
+Loop Returns and Impact Radius have no lane and run only by hand. The lanes
+are estimates from each load's cost and its source's limits, not measurements
+across brands; they live in `LANES` in `packages/client-config`.
+
+Some sources also have schedules the client does not set. A nightly load
+(a lookback or a sweep) runs daily between 01:00 and 01:59. Reconciliation runs
+between 04:00 and 04:59, daily for customers and on Sunday for orders, after
+the nightly load it checks. These are three toolkit-wide hours, not per-source
+times.
+
+The minute of every schedule is a stable offset derived from the schedule's
+name, so schedules at one cadence do not all start together. Dagster shows
+each schedule's cron expression.
+
+The schedule whose cadence `client.yaml` sets carries two tags, so a tool such
+as Dipper can change the cadence without knowing the sources
+([ADR 0046](../../../docs/adrs/0046-tag-the-schedules-client-yaml-times.md)):
+`analytics/cadence-setting` names the setting, such as
+`sources.shopify_orders.schedule.refresh`, and `analytics/cadences` lists the
+cadences its lane allows, fastest first, separated by spaces. Nightly and
+reconciliation schedules carry neither.
+
+Each job a person may start by hand carries `analytics/dataset`, the name of
+the dataset its rows land in, such as `raw_klaviyo` or `SHOPIFY_ORDERS_RAW`,
+so a tool such as Dipper can say where a source's data goes
+([ADR 0053](../../../docs/adrs/0053-name-each-loads-dataset-on-its-job.md)). The
+tag holds a name only, never where the warehouse is or how to sign in to it.
+
+The startable job `raw_look` takes one of those dataset names and reports, as
+run metadata, each of its tables with the columns and types the warehouse
+stores, or one named `table` with up to 5 of its rows
+([ADR 0055](../../../docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)). It
+loads nothing, refuses a dataset no load names, and runs only against a
+warehouse, not the local target's DuckDB files. Sample rows are raw and may
+hold personal data.
+
+Ingestion still reads these environment values and mounted files, because they
+differ by environment or hold secrets:
+
+| Setting | Meaning |
+| --- | --- |
+| `ANALYTICS_CLIENT_CONFIG` | Path of `client.yaml` (default `/etc/analytics/client.yaml`) |
+| `ANALYTICS_ENVIRONMENT` | `local` loads DuckDB under the state root; `development`/`production` load the warehouse `client.yaml` names; `ci` is refused |
+| `ANALYTICS_INGESTION_STATE_ROOT` | Durable state root shared by every source (default `/var/lib/analytics/ingestion`) |
+| `ANALYTICS_SOURCE_SECRETS_ROOT` | Folder of settings files, one per system, such as `shopify.json` (default `/run/secrets/sources`) |
+| `SLACK_WEBHOOK_PATH` | File holding the Slack incoming-webhook URL. Required when `alerts.slack` is set; not read otherwise |
+| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `SHOPIFY_DISCOUNTS_DATASET`, `SHOPIFY_COSTS_DATASET`, `SHOPIFY_SESSIONS_DATASET`, `SHOPIFY_LANDING_PAGES_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
+| `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | The DuckLake's Postgres catalog, the file holding the catalog password, and the absolute folder for its Parquet files, when `warehouse: ducklake` |
+| `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path, when `warehouse: snowflake` |
+
+The webhook URL is a secret, so it lives in a mounted file rather than an
+environment value: Dagster stores environment values as location metadata (see
+[one configuration path](../../../deploy/compose/README.md#one-configuration-path-for-code-locations-and-runs)).
+The code location reads the file once, when definitions load. A missing,
+unreadable or empty file, or one without an `https://hooks.slack.com/` URL,
+stops the code location from loading. Errors name `SLACK_WEBHOOK_PATH` and
+the file, never the URL.

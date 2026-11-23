@@ -4,6 +4,9 @@ Scope: `packages/ingestion/`. Inherit the root and parent-folder agent instructi
 
 Owns source extraction and loading, ingestion state and recovery, and its code location.
 Start with `packages/ingestion/README.md` and the local project configuration.
+Each source's behaviour is on its own page in `packages/ingestion/docs/sources/`;
+update that page with the source, and add a page for a new source
+(`docs/adding-a-source.md`).
 
 Enforce `engineering-standards.md#freshness-ownership`: source/loader code owns
 mechanics, progress and timing evidence. Keep business freshness expectations,

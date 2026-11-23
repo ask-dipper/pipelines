@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-11-17.
+Updated 2026-11-23.
 
 ## Goal
 
@@ -123,9 +123,31 @@ The reporting layer stays out of the toolkit under ADR 0039.
   one folder of JSON files, one per system, such as `shopify.json`.
 - `client.yaml` chooses DuckLake or Snowflake, and the loaders and dbt follow
   it. The local development stack runs DuckLake with a Postgres catalog and
-  has loaded a real Shopify day. Snowflake credential wiring and full
-  warehouse acceptance remain unfinished. No live load has run outside a
-  developer machine.
+  has loaded a real Shopify day. It can also run a Snowflake client, and a
+  read-only catalog login lets a reader outside the stack, such as Dipper,
+  read a DuckLake. Full Snowflake warehouse acceptance remains unfinished. No
+  live load has run outside a developer machine.
+- A client's own pipes live in its repository as dlt REST API settings in
+  `pipes/`, with optional Python resources that run in a process of their own.
+  A draft is checked in a scratch dataset; a pipe listed in `client.yaml`
+  gets a load job and a schedule, and a failed run says which step and
+  resource failed and what the API answered (ADRs
+  [0049](docs/adrs/0049-run-a-clients-own-pipes-from-its-repository.md) to
+  [0051](docs/adrs/0051-run-a-pipes-python-in-a-process-of-its-own.md),
+  [0056](docs/adrs/0056-say-why-a-pipes-run-failed.md)).
+- dbt jobs read the client's project from its repository's `transform/`
+  folder, and `dbt_check` builds a draft in a scratch namespace
+  ([0045](docs/adrs/0045-let-dbt-jobs-read-the-client-project-from-its-repository.md),
+  [0052](docs/adrs/0052-keep-a-clients-dbt-project-in-transform.md)).
+- Runs queue in lanes, one run per lane. On Snowflake a check runs beside a
+  load, and loads of different sources run together
+  ([0054](docs/adrs/0054-run-a-check-beside-a-load-where-the-warehouse-allows.md),
+  [0057](docs/adrs/0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md)).
+  A load logs its progress while it runs.
+- `raw_look` reads a raw dataset's tables, columns and a few rows
+  ([0055](docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)).
+- [Dipper](https://github.com/ask-dipper/dipper) drives all of the above for
+  a client: turning sources and pipes on, schedules, loads and dbt checks.
 - There is no server deployment, Elementary or reverse ETL.
 
 ## Phases

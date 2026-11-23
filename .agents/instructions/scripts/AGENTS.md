@@ -40,6 +40,9 @@ local, CI, and deployment operations; `scripts/platform help` lists commands.
   allowances); `platform ci check` runs it and `test_check_size.py` covers it.
   `pinned-tools.sh` holds the pinned-tool helpers it shares with
   `check-scripts.sh`.
+- `agents_md.py` holds every `AGENTS.md` to 80 lines and checks the
+  `CLAUDE.md` link beside each folder's guide; `platform ci check` runs it and
+  `test_agents_md.py` covers it.
 - `uncollected_tests.py` fails a tracked test-named file that no test run
   collects; `platform ci check` runs it. `validate-scripts.sh` discovers every
   `scripts/test_*.py` with unittest, so name script tests that way and keep them
