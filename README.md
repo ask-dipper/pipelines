@@ -6,7 +6,7 @@ Snowflake warehouse. Single-user development and offline checks use local
 DuckDB files.
 
 The repository includes source connectors (the
-[sources list](packages/ingestion/README.md#client-configuration)), dbt staging
+[sources list](packages/ingestion/docs/client-configuration.md#client-configuration)), dbt staging
 models, a local Docker Compose stack and independent package checks. It ships
 local, CI and DuckLake development targets; running it on a shared host needs
 your own deployment.
@@ -17,6 +17,27 @@ describes the phases. The current focus is raw data pipelines and their
 staging models: dlt loading with Dagster assets and schedules, proven on
 local DuckDB. Server deployment is paused, and the toolkit has no reporting
 layer.
+
+## Pipelines and Dipper
+
+This repository works on its own: a client can load, stage and build its dbt
+project with nothing else. [Dipper](https://github.com/ask-dipper/dipper) is
+the reporting layer built on top. It reads the staging tables, and drives a
+client's loads, schedules, custom pipes and dbt checks through this toolkit's
+Dagster. What Dipper relies on is written down:
+
+- `contract.json` lists the staging models, the jobs that are safe to start by
+  hand, the shape of each `client.yaml` block and settings file, and where a
+  client's own pipes live ([ADR 0042](docs/adrs/0042-ship-a-contract-with-each-release.md)).
+  `python3 scripts/contract.py` keeps it equal to the code.
+- Job, schedule and run tags name what Dipper may start, the dataset a load
+  writes, a schedule's cadence setting and a run's lane
+  ([ADR 0046](docs/adrs/0046-tag-the-schedules-client-yaml-times.md),
+  [ADR 0053](docs/adrs/0053-name-each-loads-dataset-on-its-job.md),
+  [ADR 0054](docs/adrs/0054-run-a-check-beside-a-load-where-the-warehouse-allows.md)).
+
+Dipper's own docs cover what a person does in Dipper; running this toolkit by
+hand is described here.
 
 - [Roadmap](ROADMAP.md)
 - [Architecture decisions](docs/adrs/README.md)
@@ -31,7 +52,7 @@ Accepted ADRs and engineering standards define the current direction.
 
 ```text
 packages/
-  client-config/     # Client configuration library
+  client-config/     # client.yaml parsing, cadence lanes and shared run tags
   ingestion/         # dlt + ingestion Dagster code location
   transformations/   # dbt project + transformation code location
 deploy/
@@ -44,7 +65,11 @@ docs/
   adrs/              # Accepted architecture decisions
   specs/             # Implementation specifications
 .agents/             # Canonical shared agent configuration
+contract.json        # What users of the toolkit may rely on
 ```
+
+Each folder with its own rules has an `AGENTS.md` (and a `CLAUDE.md` link to
+it) for coding agents.
 
 Python packages use `src/` and `tests/`, with independent dependency declarations,
 uv lockfiles, and build environments. Shared packages are added when a concrete
@@ -100,62 +125,10 @@ reporting time zone. Its `.env` holds passwords and the host folder of source
 settings files, one JSON file per system, such as `shopify.json`. See
 [settings each service reads](deploy/compose/README.md#settings-each-service-reads).
 
-## Worktrunk worktrees
+## Development setup
 
-Install [Worktrunk](https://worktrunk.dev/) and `uv` for automatic host
-development setup. Container checks remain the validation path
-described above. Enable directory switching with `wt config shell install`.
-
-```sh
-wt switch --create my-change
-```
-
-The shared [Worktrunk config](.config/wt.toml) runs
-[`scripts/worktree-setup.sh`](scripts/worktree-setup.sh) synchronously when a
-worktree is created. Worktrunk asks you to approve the hook on first use.
-Your personal Worktrunk `worktree-path` setting controls its location;
-`.worktrees/` is ignored for nested worktrees.
-
-Setup copies `deploy/compose/.env.local` from the primary checkout if it exists.
-Keep it local-only. An existing destination file is preserved, the copy
-receives owner-only permissions, and a symlinked source is rejected.
-
-It runs `uv sync --frozen` independently in each Python package
-(`packages/client-config`, `packages/ingestion` and `packages/transformations`),
-the isolated `packages/transformations/lineage` CLI environment, and
-`deploy/dagster`, including
-declared development dependencies. Each Python project gets its own `.venv`; lockfiles stay fixed.
-To retry setup or prepare an existing checkout, run from its root:
-
-```sh
-sh scripts/worktree-setup.sh /absolute/path/to/primary-checkout
-```
-
-Each checkout's local stack is named after its folder (`analytics-<folder>`),
-so worktrees keep separate volumes. To run two stacks at once, select distinct
-ports:
-
-```sh
-DAGSTER_PORT=3100 DOCS_PORT=8180 ./scripts/platform local up
-```
-
-The `local` target reads `deploy/compose/.env.local` when it exists and the
-fixture example otherwise. Use the same ports for subsequent commands. See
-[deployment configuration](deploy/compose/README.md) for details.
-
-## Agent MCP configuration
-
-`.agents/mcp.json` is the canonical project MCP configuration. `.pi/mcp.json`
-and Claude Code's root `.mcp.json` symlink to it, matching the shared skills setup.
-
-The Dagster MCP server runs through `uv` in an isolated tool environment, using
-a pinned upstream commit and MCP SDK version. Install `uv` and restart the agent
-to load the configuration; Pi requires project trust and Claude Code may prompt
-for project MCP approval.
-
-The server starts and exposes its tools before a Dagster project exists. Tool
-calls require a running Dagster instance at `http://localhost:3000/graphql`.
-Once the project is ready, start its local Dagster webserver on port 3000.
+[Development setup](docs/development.md) covers Worktrunk worktrees, running
+two local stacks side by side, and the agents' MCP configuration.
 
 ## License
 

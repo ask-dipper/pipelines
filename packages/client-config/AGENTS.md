@@ -1,0 +1,1 @@
+../../.agents/instructions/packages/client-config/AGENTS.md
