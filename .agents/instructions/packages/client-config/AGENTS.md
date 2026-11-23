@@ -1,0 +1,24 @@
+# Client configuration agent instructions
+
+Scope: `packages/client-config/`. Inherit the root and parent-folder agent instructions.
+
+Owns `client.yaml`: parsing it into a typed `ClientConfig`, the cadence lanes, the run tags every
+code location shares, and the JSON Schema of each source block. Every other package and image
+depends on it, so a change here runs every CI lane. Start with
+`packages/client-config/README.md`.
+
+- Add a source's settings as a field of `Sources` in `analytics_client_config/__init__.py`,
+  its lane with the reason in `lanes.py`, and its block's schema in `blocks.py`. The ingestion
+  README's checklist for a new source lists the rest.
+- Unknown keys are errors and every error names the file and the setting's path
+  (`reader.py`). Keep both: people and Dipper act on these messages.
+- `tests/fixtures/contract.json` records every setting users may rely on. After changing a
+  setting, update it and run `python3 scripts/contract.py --write` from the repository root;
+  removing or changing a setting is a breaking change that needs a CHANGELOG entry.
+- Spell a run or job tag once, in `run_tags.py`; Dipper reads these tags.
+
+## Commands
+
+- `scripts/platform local check client-config` runs this package's checks.
+- `uv run --directory packages/client-config analytics-client-config check PATH` checks one
+  `client.yaml`.

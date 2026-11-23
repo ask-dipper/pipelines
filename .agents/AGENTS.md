@@ -13,10 +13,15 @@ standards define the direction.
 Verify implementation in source and configuration rather than assuming an
 accepted decision or a scaffolding README describes completed functionality.
 
-## Current stage: no users or deployments
+## Current stage: no deployments, one consumer
 
-Nothing is deployed, and no person or system depends on this repository.
-The platform runs only locally, including in Docker on a developer machine.
+Nothing is deployed to a server. The platform runs locally, in Docker on a
+developer machine. One system depends on it there:
+[Dipper](https://github.com/ask-dipper/dipper) drives a client's loads,
+schedules, pipes and dbt checks through Dagster. It reads `contract.json`, the
+tags on jobs, schedules and runs, and the job names. A change to any of those
+needs the matching Dipper change, and Dipper's end-to-end check (`pnpm e2e` in
+Dipper) before it merges.
 
 - Make breaking changes freely when they produce a simpler design. Do not keep
   shims, fallbacks, deprecated paths or migration windows for existing users.
@@ -27,10 +32,11 @@ The platform runs only locally, including in Docker on a developer machine.
   to protect current behavior or data.
 - Current focus is raw data pipelines and their staging models: dlt loading
   with Dagster assets and schedules, staging, and the records readers rely
-  on, proven on local DuckDB. Server deployment and the reporting layer are
-  paused; keep `client.yaml` and the warehouse choice working. See the
+  on, proven on local DuckDB. Server deployment is paused, and the reporting
+  layer lives in Dipper (ADR 0039); keep `client.yaml` and the warehouse
+  choice working. See the
   [roadmap](../ROADMAP.md#current-focus-raw-data-pipelines-and-their-staging).
-- Update this section when the first shared deployment or consumer exists.
+- Update this section when the first shared deployment exists.
 
 ## Folder guidance
 
@@ -39,6 +45,8 @@ The platform runs only locally, including in Docker on a developer machine.
 | `packages/` | Independently buildable components and dependency boundaries |
 | `packages/ingestion/` | Source extraction, loading, state, and recovery |
 | `packages/transformations/` | dbt project, models, tests, and published marts |
+| `packages/client-config/` | `client.yaml` parsing, cadence lanes, and shared run tags |
+| `examples/sample-client/` | The template client repository |
 | `deploy/` | Deployment configuration and runtime topology |
 | `deploy/dagster/` | Control-plane configuration and code-location registration |
 | `deploy/compose/` | Container builds and environment-specific service wiring |
@@ -81,10 +89,12 @@ Add and update skills in `.agents/skills/`; `.pi/skills` and `.claude/skills` li
 to that directory. Keep shared changes in the canonical files and verify that
 the symlinks resolve after changes.
 
-Codex discovers repository skills in `.agents/skills/`. The root `AGENTS.md`,
-`.pi/AGENTS.md`, and `.claude/AGENTS.md` link to this file. Scoped folder guides
-live in `.agents/instructions/`, mirroring their repository folder paths, with
-an `AGENTS.md` symlink in each owning folder. Edit the canonical targets and
+Codex discovers repository skills in `.agents/skills/`. The root `AGENTS.md`
+and `.pi/AGENTS.md` link to this file. Scoped folder guides live in
+`.agents/instructions/`, mirroring their repository folder paths, with an
+`AGENTS.md` symlink in each owning folder. Claude Code reads `CLAUDE.md`, so
+each folder with an `AGENTS.md` also has a `CLAUDE.md` symlink to it; add one
+beside every new `AGENTS.md`. Edit the canonical targets and
 keep placeholders small until component-specific guidance is established.
 
 `REVIEW.md` holds review guidance for any agent or person reviewing a change.

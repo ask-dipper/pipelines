@@ -1,0 +1,26 @@
+# Client configuration
+
+The `analytics_client_config` package reads a client's `client.yaml`: which sources load, their
+schedules, the warehouse, the reporting time zone, alerts, when the client's dbt project builds,
+and the client's own pipes. Every toolkit service reads the file through it and stops at startup
+if it does not parse ([ADR 0030](../../docs/adrs/0030-ship-a-toolkit-with-one-deployment-per-client.md)).
+The [sample client](../../examples/sample-client/README.md) has a complete `client.yaml`.
+
+| Module | What it holds |
+| --- | --- |
+| `__init__.py` | `ClientConfig`, `Sources`, and `parse` and `load`, which return the typed config or raise `ConfigError` naming the file and the setting |
+| `reader.py` | The reader that walks a mapping and names each setting's path in its errors |
+| `lanes.py` | Each source's lane: the fastest cadence its load may run at ([ADR 0040](../../docs/adrs/0040-schedule-sources-by-lane.md)) |
+| `blocks.py` | Each source block's shape as JSON Schema, published in `contract.json` ([ADR 0048](../../docs/adrs/0048-publish-the-shape-of-each-source-block.md)) |
+| `pipes.py` | The client's own pipes that load on a schedule ([ADR 0050](../../docs/adrs/0050-load-a-clients-published-pipes-on-a-schedule.md)) |
+| `platform.py` | Settings around the sources: failed-run alerts and dbt builds |
+| `tables.py` | BigQuery tables and Google Sheets tabs a source reads |
+| `run_tags.py` | The run and job tags every code location spells the same way |
+
+Check one file:
+
+```sh
+uv run --directory packages/client-config analytics-client-config check /path/to/client.yaml
+```
+
+Run the package's checks with `./scripts/platform local check client-config`.

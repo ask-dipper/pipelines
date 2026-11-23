@@ -18,6 +18,27 @@ staging models: dlt loading with Dagster assets and schedules, proven on
 local DuckDB. Server deployment is paused, and the toolkit has no reporting
 layer.
 
+## Pipelines and Dipper
+
+This repository works on its own: a client can load, stage and build its dbt
+project with nothing else. [Dipper](https://github.com/ask-dipper/dipper) is
+the reporting layer built on top. It reads the staging tables, and drives a
+client's loads, schedules, custom pipes and dbt checks through this toolkit's
+Dagster. What Dipper relies on is written down:
+
+- `contract.json` lists the staging models, the jobs that are safe to start by
+  hand, the shape of each `client.yaml` block and settings file, and where a
+  client's own pipes live ([ADR 0042](docs/adrs/0042-ship-a-contract-with-each-release.md)).
+  `python3 scripts/contract.py` keeps it equal to the code.
+- Job, schedule and run tags name what Dipper may start, the dataset a load
+  writes, a schedule's cadence setting and a run's lane
+  ([ADR 0046](docs/adrs/0046-tag-the-schedules-client-yaml-times.md),
+  [ADR 0053](docs/adrs/0053-name-each-loads-dataset-on-its-job.md),
+  [ADR 0054](docs/adrs/0054-run-a-check-beside-a-load-where-the-warehouse-allows.md)).
+
+Dipper's own docs cover what a person does in Dipper; running this toolkit by
+hand is described here.
+
 - [Roadmap](ROADMAP.md)
 - [Architecture decisions](docs/adrs/README.md)
 - [Engineering standards](engineering-standards.md)
@@ -31,7 +52,7 @@ Accepted ADRs and engineering standards define the current direction.
 
 ```text
 packages/
-  client-config/     # Client configuration library
+  client-config/     # client.yaml parsing, cadence lanes and shared run tags
   ingestion/         # dlt + ingestion Dagster code location
   transformations/   # dbt project + transformation code location
 deploy/
@@ -44,7 +65,11 @@ docs/
   adrs/              # Accepted architecture decisions
   specs/             # Implementation specifications
 .agents/             # Canonical shared agent configuration
+contract.json        # What users of the toolkit may rely on
 ```
+
+Each folder with its own rules has an `AGENTS.md` (and a `CLAUDE.md` link to
+it) for coding agents.
 
 Python packages use `src/` and `tests/`, with independent dependency declarations,
 uv lockfiles, and build environments. Shared packages are added when a concrete
