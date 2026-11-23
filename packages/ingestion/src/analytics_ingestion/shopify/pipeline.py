@@ -7,8 +7,7 @@ so state and load packages stay separate.
 
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -21,12 +20,10 @@ from dlt.common.schema.typing import (
     TWriteDispositionConfig,
 )
 from dlt.extract.resource import DltResource
-from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.schema import DECIMAL_PRECISION, DECIMAL_SCALE
 from analytics_ingestion.kit.tables import ensure_nested_tables
-from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.settings import Settings
 
 ColumnType = Literal["text", "timestamp", "date", "bool", "bigint", "decimal"]
@@ -124,18 +121,3 @@ def append_resource(
         columns=column_hints(columns),
         schema_contract=SCHEMA_CONTRACT,
     )
-
-
-@contextmanager
-def source_failures() -> Generator[None]:
-    """Raise the source error behind a failed dlt step in its place, so callers
-    see the ShopifyIngestionError rather than dlt's wrapper."""
-    try:
-        yield
-    except PipelineStepFailed as error:
-        cause: BaseException | None = error
-        while cause is not None and not isinstance(cause, ShopifyIngestionError):
-            cause = cause.__cause__ or cause.__context__
-        if cause is None:
-            raise
-        raise cause from error

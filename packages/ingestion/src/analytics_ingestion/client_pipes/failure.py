@@ -12,7 +12,7 @@ Every text has each secret value replaced. The response is what the API sent
 to explain an error, cut short; it is never a row of data.
 """
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
 from dlt.extract.exceptions import ResourceExtractionError
@@ -20,6 +20,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 from requests import HTTPError, RequestException
 
 from analytics_ingestion.client_pipes.pipe import redact
+from analytics_ingestion.kit.errors import causes
 
 MAX_RESPONSE = 500
 MAX_URL = 300
@@ -56,15 +57,6 @@ class RunFailed(Exception):
     def __init__(self, reason: Reason) -> None:
         super().__init__(reason.message)
         self.reason: Reason = reason
-
-
-def _chain(error: BaseException) -> Iterator[BaseException]:
-    seen: set[int] = set()
-    found: BaseException | None = error
-    while found is not None and id(found) not in seen:
-        seen.add(id(found))
-        yield found
-        found = found.__cause__ or found.__context__
 
 
 def _one_line(text: str, most: int) -> str:
@@ -120,7 +112,7 @@ def _cause(chain: Sequence[BaseException]) -> Reason:
 
 def explain(error: PipelineStepFailed, secrets: Sequence[str]) -> Reason:
     """Why the run failed, from dlt's exception, with ``secrets`` replaced."""
-    chain = list(_chain(error))
+    chain = list(causes(error))
     cause = _cause(chain)
     resource = next(
         (

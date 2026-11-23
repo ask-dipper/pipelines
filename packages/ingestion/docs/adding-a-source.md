@@ -11,7 +11,10 @@ new source named `<source>` needs:
   picks its destination with `kit.runtime.target`, and runs a dlt pipeline from
   `Target.pipeline`, and writes only through `kit.writes.open_writes` (see
   [Write policy](#write-policy)). Snapshot sources can use `kit.capture.capture`,
-  which appends rows plus one evidence row per capture.
+  which appends rows plus one evidence row per capture. A source that raises
+  its own error type runs its load inside `kit.errors.raising_cause`, so
+  callers see that error rather than dlt's `PipelineStepFailed`, and finds an
+  error behind a failed step with `kit.errors.cause_of`.
 - A `defs/<source>.py` that calls `kit.dagster.manual_capture` with the client
   configuration. It builds one asset under `raw/<source>/`, one job with the
   `analytics/exclusive-resource` tag, no automatic retry, and a run time limit.

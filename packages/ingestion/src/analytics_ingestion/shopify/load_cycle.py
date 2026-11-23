@@ -55,6 +55,7 @@ from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit import coverage
+from analytics_ingestion.kit.errors import raising_cause
 from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.shopify.client import (
     Budget,
@@ -64,6 +65,7 @@ from analytics_ingestion.shopify.client import (
     Transport,
 )
 from analytics_ingestion.shopify.cursor import cursor_of, nothing_to_read
+from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.extract import REQUIRED_SCOPES, shop_identity
 from analytics_ingestion.shopify.pipeline import (
     LAG_SECONDS,
@@ -74,7 +76,6 @@ from analytics_ingestion.shopify.pipeline import (
     append_resource,
     column_hints,
     ensure_child_tables,
-    source_failures,
 )
 from analytics_ingestion.shopify.queries import API_VERSION, WindowField
 from analytics_ingestion.shopify.rejects import Reject, RejectLedger, open_rejects
@@ -299,14 +300,13 @@ def run_load_cycle(
     window and records it as one. Evidence that proves coverage is the entity row of
     ``tables.evidence`` (``evidence_row``), if declared, and what ``evidence``
     builds; ``evidence_start`` replaces the row's ``window_start`` when the
-    source chose what to read itself. Source failures surface as
-    ShopifyIngestionError."""
+    source chose what to read itself."""
     if select is not None and run.mode != "bounded":
         raise ValueError("Only a bounded run can select the records it reads")
     report.stats = connection.stats
     ledger, shop_id = tables.rejects, connection.shop_id
     with ExitStack() as destination:
-        with source_failures():
+        with raising_cause(ShopifyIngestionError):
             writes = open_writes(pipeline)
             if isinstance(pipeline.destination, dlt.destinations.duckdb):
                 # Keep the local engine alive between dlt clients, but only

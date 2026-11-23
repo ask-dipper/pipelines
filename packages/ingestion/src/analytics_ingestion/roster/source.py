@@ -46,6 +46,7 @@ from dlt.sources.rest_api.typing import (
 
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
+from analytics_ingestion.kit.errors import cause_of
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings, target
 from analytics_ingestion.kit.settings_file import text_value
@@ -217,14 +218,11 @@ def every_table() -> Iterator[object]:
     )
 
 
-def _timed_out(error: BaseException | None) -> bool:
+def _timed_out(error: BaseException) -> bool:
     """Whether Roster's gateway timeout is what failed the read."""
-    while error is not None:
-        if isinstance(error, requests.HTTPError):
-            response = error.response
-            return response is not None and response.status_code == GATEWAY_TIMEOUT
-        error = error.__cause__ or error.__context__
-    return False
+    refused = cause_of(error, requests.HTTPError)
+    response = refused.response if refused is not None else None
+    return response is not None and response.status_code == GATEWAY_TIMEOUT
 
 
 @dataclass(frozen=True)

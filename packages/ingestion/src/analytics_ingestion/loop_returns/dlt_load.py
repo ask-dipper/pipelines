@@ -18,9 +18,9 @@ import dlt
 from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.destinations.exceptions import DatabaseUndefinedRelation
 from dlt.extract.resource import DltResource
-from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.errors import raising_cause
 from analytics_ingestion.kit.schema import column
 from analytics_ingestion.kit.writes import Writes
 from analytics_ingestion.loop_returns.checkpoint import SOURCE, Checkpoint
@@ -101,15 +101,8 @@ def run_snapshot(
     evidence: dict[str, object],
 ) -> None:
     """Load one snapshot, raising the package error behind a failed dlt step."""
-    try:
+    with raising_cause(LoopIngestionError):
         _ = writes.run(loop_source(rows, evidence))
-    except PipelineStepFailed as error:
-        cause: BaseException | None = error
-        while cause is not None and not isinstance(cause, LoopIngestionError):
-            cause = cause.__cause__ or cause.__context__
-        if cause is None:
-            raise
-        raise cause from error
 
 
 @dlt.source(name=SOURCE, max_table_nesting=0)

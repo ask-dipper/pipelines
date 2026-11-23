@@ -21,11 +21,13 @@ from dlt.extract.resource import DltResource
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit import coverage
+from analytics_ingestion.kit.errors import raising_cause
 from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.shopify.client import (
     ExecutionLimits,
     Transport,
 )
+from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.jsonvalue import gid
 from analytics_ingestion.shopify.load_cycle import new_client
 from analytics_ingestion.shopify.pipeline import (
@@ -34,7 +36,6 @@ from analytics_ingestion.shopify.pipeline import (
     Row,
     column_hints,
     pipeline,
-    source_failures,
 )
 from analytics_ingestion.shopify.queries import API_VERSION
 from analytics_ingestion.shopify.report_model import EVIDENCE_COLUMNS, TABLES
@@ -209,7 +210,7 @@ def load_report(
     sleeper: Callable[[float], None] = time.sleep,
 ) -> ReportSummary:
     """Load at most three days on refresh, or one explicit day, under a writer lock."""
-    with source_failures():
+    with raising_cause(ShopifyIngestionError):
         pipe = pipeline(settings, kind)
         writes = open_writes(pipe)
         # A fresh working directory must discover destination-synchronized schema
