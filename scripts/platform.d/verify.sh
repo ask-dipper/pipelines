@@ -40,6 +40,7 @@ ANALYTICS_ENV_FILE=deploy/compose/.env.development.example \
     DAGSTER_POSTGRES_PASSWORD=config-check \
     SOURCE_SETTINGS_HOST_DIR=/nonexistent/sources \
     DUCKLAKE_CATALOG_PASSWORD_HOST_PATH=/nonexistent/ducklake-catalog-password \
+    DUCKLAKE_READER_PASSWORD_HOST_PATH=/nonexistent/ducklake-reader-password \
     ./scripts/platform development config --quiet || exit $?
 # The same for a Snowflake client, which the sample client is not.
 verify_snowflake=$(mktemp -d)
