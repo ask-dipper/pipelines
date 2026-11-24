@@ -29,7 +29,14 @@ from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
 from pydantic import Field
 
 from analytics_transformations.client_project import client_project
-from analytics_transformations.dbt_runs import NodeResult, Where, results, run_dbt
+from analytics_transformations.dbt_runs import (
+    BuiltRelation,
+    NodeResult,
+    Where,
+    built_relations,
+    results,
+    run_dbt,
+)
 from analytics_transformations.defs.dbt_docs import docs_namespace
 from analytics_transformations.manifest_checks import check_manifest
 from analytics_transformations.manifest_values import read_json
@@ -54,6 +61,10 @@ class CheckConfig(dg.Config):
             "replaces it."
         )
     )
+    config_from_ref: bool = Field(
+        default=False,
+        description="Read client.yaml from the same commit as the models.",
+    )
 
 
 @dataclass(frozen=True)
@@ -63,6 +74,8 @@ class Report:
     commit: str | None
     namespace: str
     nodes: Sequence[NodeResult]
+    config_from_ref: bool
+    relations: Sequence[BuiltRelation] = ()
 
     def metadata(
         self,
@@ -73,6 +86,12 @@ class Report:
             "namespace": dg.MetadataValue.text(self.namespace),
             "failed": dg.MetadataValue.int(len(failed)),
             "nodes": dg.MetadataValue.json([asdict(node) for node in self.nodes]),
+            "config_source": dg.MetadataValue.text(
+                "commit" if self.config_from_ref else "mounted"
+            ),
+            "relations": dg.MetadataValue.json(
+                [asdict(each) for each in self.relations]
+            ),
         }
 
 
@@ -87,25 +106,32 @@ def scratch_namespace(env: Mapping[str, str], name: str) -> str:
     return f"{docs_namespace(env)}_check_{re.sub('_+', '_', name).rstrip('_')}"
 
 
-def check(env: Mapping[str, str], ref: str, name: str) -> Report:
+def check(
+    env: Mapping[str, str], ref: str, name: str, *, config_from_ref: bool = False
+) -> Report:
     """Parse, check and build the draft at ``ref``; raise ``dg.Failure`` with
     the report when any step fails."""
     namespace = scratch_namespace(env, name)
     with (
-        client_project(env, ref) as project,
+        client_project(env, ref, config_from_ref=config_from_ref) as project,
         tempfile.TemporaryDirectory(prefix="dbt-check-") as folder,
     ):
         where = Where(project.path, namespace, Path(folder))
+        dbt_env = project.environment(env)
         try:
-            run_dbt(env, "parse", where)
+            run_dbt(dbt_env, "parse", where)
             check_manifest(
                 read_json(where.target / "manifest.json"), namespace=namespace
             )
-            run_dbt(env, "build", where)
+            run_dbt(dbt_env, "build", where)
         except (RuntimeError, ValueError) as error:
-            report = Report(project.commit, namespace, results(where.target))
+            report = Report(
+                project.commit, namespace, results(where.target), config_from_ref
+            )
             raise dg.Failure(str(error), metadata=report.metadata()) from None
-        return Report(project.commit, namespace, results(where.target))
+        nodes = results(where.target)
+        relations = built_relations(where.target, nodes) if config_from_ref else ()
+        return Report(project.commit, namespace, nodes, config_from_ref, relations)
 
 
 @dg.op(
@@ -115,7 +141,9 @@ def check(env: Mapping[str, str], ref: str, name: str) -> Report:
 def check_dbt_draft(
     context: dg.OpExecutionContext, config: CheckConfig
 ) -> dg.Output[None]:
-    report = check(os.environ, config.ref, config.name)
+    report = check(
+        os.environ, config.ref, config.name, config_from_ref=config.config_from_ref
+    )
     context.log.info("dbt check passed in %s", report.namespace)
     return dg.Output(None, metadata=report.metadata())
 

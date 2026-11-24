@@ -3,7 +3,14 @@
     "analytics/startable": "true"
   },
   "jobs": {
-    "dbt_build": {},
+    "dbt_build": {
+      "build_dbt_project": {
+        "ref": {
+          "type": "String",
+          "required": false
+        }
+      }
+    },
     "dbt_check": {
       "check_dbt_draft": {
         "ref": {
@@ -13,6 +20,10 @@
         "name": {
           "type": "String",
           "required": true
+        },
+        "config_from_ref": {
+          "type": "Bool",
+          "required": false
         }
       }
     }
