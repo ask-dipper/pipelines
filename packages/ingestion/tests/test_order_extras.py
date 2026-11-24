@@ -1,0 +1,131 @@
+"""Offline tests for an order's fulfillment and attribution data (revision 5)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from analytics_ingestion.shopify.errors import SourceError
+from analytics_ingestion.shopify.jsonvalue import objects
+from analytics_ingestion.shopify.queries import (
+    EXTRA_FIRST_PAGE,
+    EXTRA_LINE_PAGE,
+    EXTRA_METAFIELD_PAGE,
+    EXTRAS_PER_REQUEST,
+    FULFILLMENT_LIMIT,
+)
+from tests.extras_fakes import fulfillment, rich_extras
+from tests.shopify_fakes import FakeShop, order
+from tests.test_shopify_source import minute, rows, run
+
+ORDER = "gid://shopify/Order/1"
+
+
+def rich_shop() -> FakeShop:
+    shop = FakeShop()
+    shop.add(order(1, updated=minute(1)))
+    shop.extras[ORDER] = rich_extras()
+    return shop
+
+
+def test_every_list_is_followed_to_its_end(tmp_path: Path) -> None:
+    shop = rich_shop()
+    report = run(tmp_path, shop)
+    assert report.records == 1
+    counts = {
+        table: rows(tmp_path, f"select count(*) from {{s}}.orders__{table}")[0][0]
+        for table in (
+            "custom_attributes",
+            "metafields",
+            "fulfillment_orders",
+            "fulfillment_orders__lines",
+            "fulfillment_orders__holds",
+            "fulfillments",
+            "fulfillments__lines",
+            "fulfillments__tracking",
+        )
+    }
+    # Every list is longer than its first page; the secret metafield is dropped.
+    assert counts == {
+        "custom_attributes": 1,
+        "metafields": EXTRA_METAFIELD_PAGE + 3,
+        "fulfillment_orders": 4,
+        "fulfillment_orders__lines": EXTRA_LINE_PAGE + 2 + 3,
+        "fulfillment_orders__holds": 1,
+        "fulfillments": 4,
+        "fulfillments__lines": EXTRA_LINE_PAGE + 1 + 3,
+        "fulfillments__tracking": 4,
+    }
+    fulfillments = objects(shop.extras[ORDER]["fulfillments"], "fulfillments")
+    assert len(fulfillments) > EXTRA_FIRST_PAGE
+
+
+def test_attribution_lands_on_the_order(tmp_path: Path) -> None:
+    run(tmp_path, rich_shop())
+    assert rows(
+        tmp_path,
+        "select note, app_name, channel_app_title, journey_ready,"
+        " journey_days_to_conversion, first_visit_source, first_visit_utm_campaign,"
+        " first_visit_utm_medium, last_visit_source, last_visit_utm_source"
+        " from {s}.orders",
+    ) == [
+        (
+            "Gift wrap, please",
+            "Online Store",
+            "Online Store",
+            True,
+            2,
+            "google",
+            "fall_sale",
+            "cpc",
+            "email",
+            None,
+        )
+    ]
+
+
+def test_lines_link_back_to_their_order_line(tmp_path: Path) -> None:
+    run(tmp_path, rich_shop())
+    assert rows(
+        tmp_path,
+        "select fulfillment_id, line_item_id, quantity"
+        " from {s}.orders__fulfillments__lines"
+        " where fulfillment_id = 'gid://shopify/Fulfillment/2'",
+    ) == [("gid://shopify/Fulfillment/2", "gid://shopify/LineItem/1", 1)]
+
+
+def test_an_order_without_extras_loads_empty_lists(tmp_path: Path) -> None:
+    shop = FakeShop()
+    for number in range(1, EXTRAS_PER_REQUEST + 3):
+        shop.add(order(number, updated=minute(number)))
+    assert run(tmp_path, shop).records == EXTRAS_PER_REQUEST + 2
+    assert shop.calls.count("extras") == 2
+    assert rows(tmp_path, "select count(note) from {s}.orders") == [(0,)]
+
+
+def test_an_order_that_changes_before_its_extras_waits(tmp_path: Path) -> None:
+    shop = rich_shop()
+    shop.add(order(2, updated=minute(2)))
+    shop.extras[ORDER]["updatedAt"] = minute(59)
+    report = run(tmp_path, shop)
+    assert (report.records, report.moved) == (1, 1)
+    assert rows(tmp_path, "select order_id from {s}.orders") == [
+        ("gid://shopify/Order/2",)
+    ]
+
+
+def test_too_many_fulfillments_fail_the_run(tmp_path: Path) -> None:
+    shop = rich_shop()
+    shop.extras[ORDER]["fulfillments"] = [
+        fulfillment(n) for n in range(1, FULFILLMENT_LIMIT + 1)
+    ]
+    with pytest.raises(SourceError, match="fulfillments"):
+        run(tmp_path, shop)
+
+
+def test_a_missing_fulfillment_order_scope_fails_the_run(tmp_path: Path) -> None:
+    shop = rich_shop()
+    shop.scopes = ["read_orders", "read_all_orders"]
+    with pytest.raises(SourceError, match="fulfillment_orders"):
+        run(tmp_path, shop)

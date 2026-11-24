@@ -570,6 +570,196 @@ sources:
         meta: {pii: true}
       description: Phone number of the order's shipping address; null without an address.
       data_type: text
+    - name: note
+      config:
+        meta: {pii: true}
+      description: "Order note entered by the customer or staff."
+      data_type: text
+    - name: source_identifier
+      config:
+        meta: {pii: false}
+      description: "ID of the order in the channel or app that created it, such as a marketplace order number."
+      data_type: text
+    - name: app_id
+      config:
+        meta: {pii: false}
+      description: "ID of the app that created the order."
+      data_type: text
+    - name: app_name
+      config:
+        meta: {pii: false}
+      description: "Name of the app that created the order, such as Online Store."
+      data_type: text
+    - name: channel_id
+      config:
+        meta: {pii: false}
+      description: "ID of the sales channel the order came from."
+      data_type: text
+    - name: channel_app_id
+      config:
+        meta: {pii: false}
+      description: "ID of the app that manages the sales channel."
+      data_type: text
+    - name: channel_app_title
+      config:
+        meta: {pii: false}
+      description: "Title of the app that manages the sales channel."
+      data_type: text
+    - name: journey_ready
+      config:
+        meta: {pii: false}
+      description: "Whether Shopify had attributed the order's visits when it was read; visit columns are null while it had not. Null without a journey."
+      data_type: bool
+    - name: journey_customer_order_index
+      config:
+        meta: {pii: false}
+      description: "Position of the order in the customer's order history."
+      data_type: bigint
+    - name: journey_days_to_conversion
+      config:
+        meta: {pii: false}
+      description: "Days from the first visit to the order."
+      data_type: bigint
+    - name: journey_moments_count
+      config:
+        meta: {pii: false}
+      description: "Visits and events before the order."
+      data_type: bigint
+    - name: journey_moments_count_precision
+      config:
+        meta: {pii: false}
+      description: "Precision of journey_moments_count: EXACT or AT_LEAST."
+      data_type: text
+    - name: first_visit_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the first visit."
+      data_type: text
+    - name: first_visit_occurred_at
+      config:
+        meta: {pii: false}
+      description: "UTC instant the first visit started."
+      data_type: timestamp
+    - name: first_visit_source
+      config:
+        meta: {pii: false}
+      description: "Where the first visit came from, such as google or email."
+      data_type: text
+    - name: first_visit_source_type
+      config:
+        meta: {pii: false}
+      description: "Marketing tactic of the first visit, such as AD."
+      data_type: text
+    - name: first_visit_source_description
+      config:
+        meta: {pii: false}
+      description: "Shopify's description of the first visit source."
+      data_type: text
+    - name: first_visit_landing_page
+      config:
+        meta: {pii: true}
+      description: "URL the first visit landed on."
+      data_type: text
+    - name: first_visit_referrer_url
+      config:
+        meta: {pii: true}
+      description: "Page that linked to the store on the first visit."
+      data_type: text
+    - name: first_visit_referral_code
+      config:
+        meta: {pii: false}
+      description: "ref, source or r URL parameter of the first visit."
+      data_type: text
+    - name: first_visit_utm_source
+      config:
+        meta: {pii: false}
+      description: "utm_source URL parameter of the first visit."
+      data_type: text
+    - name: first_visit_utm_medium
+      config:
+        meta: {pii: false}
+      description: "utm_medium URL parameter of the first visit."
+      data_type: text
+    - name: first_visit_utm_campaign
+      config:
+        meta: {pii: false}
+      description: "utm_campaign URL parameter of the first visit."
+      data_type: text
+    - name: first_visit_utm_content
+      config:
+        meta: {pii: false}
+      description: "utm_content URL parameter of the first visit."
+      data_type: text
+    - name: first_visit_utm_term
+      config:
+        meta: {pii: false}
+      description: "utm_term URL parameter of the first visit."
+      data_type: text
+    - name: last_visit_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the last visit."
+      data_type: text
+    - name: last_visit_occurred_at
+      config:
+        meta: {pii: false}
+      description: "UTC instant the last visit started."
+      data_type: timestamp
+    - name: last_visit_source
+      config:
+        meta: {pii: false}
+      description: "Where the last visit came from, such as google or email."
+      data_type: text
+    - name: last_visit_source_type
+      config:
+        meta: {pii: false}
+      description: "Marketing tactic of the last visit, such as AD."
+      data_type: text
+    - name: last_visit_source_description
+      config:
+        meta: {pii: false}
+      description: "Shopify's description of the last visit source."
+      data_type: text
+    - name: last_visit_landing_page
+      config:
+        meta: {pii: true}
+      description: "URL the last visit landed on."
+      data_type: text
+    - name: last_visit_referrer_url
+      config:
+        meta: {pii: true}
+      description: "Page that linked to the store on the last visit."
+      data_type: text
+    - name: last_visit_referral_code
+      config:
+        meta: {pii: false}
+      description: "ref, source or r URL parameter of the last visit."
+      data_type: text
+    - name: last_visit_utm_source
+      config:
+        meta: {pii: false}
+      description: "utm_source URL parameter of the last visit."
+      data_type: text
+    - name: last_visit_utm_medium
+      config:
+        meta: {pii: false}
+      description: "utm_medium URL parameter of the last visit."
+      data_type: text
+    - name: last_visit_utm_campaign
+      config:
+        meta: {pii: false}
+      description: "utm_campaign URL parameter of the last visit."
+      data_type: text
+    - name: last_visit_utm_content
+      config:
+        meta: {pii: false}
+      description: "utm_content URL parameter of the last visit."
+      data_type: text
+    - name: last_visit_utm_term
+      config:
+        meta: {pii: false}
+      description: "utm_term URL parameter of the last visit."
+      data_type: text
   - name: orders__lines
     description: 'One row per Shopify order line, replaced with its parent order on each merge.
 
@@ -1892,4 +2082,373 @@ sources:
       config:
         meta: {pii: false}
       description: Presentment currency code of current_discounted_price_presentment_amount.
+      data_type: text
+  - name: orders__custom_attributes
+    description: "One row per custom (note) attribute of an order, by position; revision 5 and later."
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the shop the row was read from."
+      data_type: text
+    - name: order_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the order."
+      data_type: text
+    - name: position
+      config:
+        meta: {pii: false}
+      description: "Zero-based position in the source list; not a durable ID."
+      data_type: bigint
+    - name: key
+      config:
+        meta: {pii: false}
+      description: "Custom attribute key, such as a cart attribute name."
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: true}
+      description: "Custom attribute value."
+      data_type: text
+  - name: orders__metafields
+    description: "One row per order metafield; revision 5 and later."
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the shop the row was read from."
+      data_type: text
+    - name: order_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the order."
+      data_type: text
+    - name: metafield_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the metafield."
+      data_type: text
+    - name: namespace
+      config:
+        meta: {pii: false}
+      description: "Metafield namespace."
+      data_type: text
+    - name: key
+      config:
+        meta: {pii: false}
+      description: "Metafield key within its namespace."
+      data_type: text
+    - name: type
+      config:
+        meta: {pii: false}
+      description: "Metafield value type, such as single_line_text_field."
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: true}
+      description: "Value of the order metafield as Shopify serializes it."
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: "UTC instant the metafield was created."
+      data_type: timestamp
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: "UTC instant the metafield last changed."
+      data_type: timestamp
+  - name: orders__fulfillment_orders
+    description: "One row per fulfillment order: a group of lines to fulfill from one location. Revision 5 and later."
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the shop the row was read from."
+      data_type: text
+    - name: order_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the order."
+      data_type: text
+    - name: fulfillment_order_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the fulfillment order."
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: "Fulfillment order status, such as OPEN, ON_HOLD or CLOSED."
+      data_type: text
+    - name: request_status
+      config:
+        meta: {pii: false}
+      description: "Status of the request to a fulfillment service, such as ACCEPTED."
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: "UTC instant the fulfillment order was created."
+      data_type: timestamp
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: "UTC instant the fulfillment order last changed."
+      data_type: timestamp
+    - name: fulfill_at
+      config:
+        meta: {pii: false}
+      description: "UTC instant the fulfillment order is ready to fulfill."
+      data_type: timestamp
+    - name: fulfill_by
+      config:
+        meta: {pii: false}
+      description: "UTC instant by which it must be fulfilled."
+      data_type: timestamp
+    - name: assigned_location_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the assigned location."
+      data_type: text
+    - name: assigned_location_name
+      config:
+        meta: {pii: false}
+      description: "Name of the assigned location."
+      data_type: text
+    - name: delivery_method_type
+      config:
+        meta: {pii: false}
+      description: "Delivery method, such as SHIPPING, LOCAL or PICK_UP."
+      data_type: text
+    - name: delivery_service_code
+      config:
+        meta: {pii: false}
+      description: "Code of the chosen shipping rate."
+      data_type: text
+    - name: delivery_presented_name
+      config:
+        meta: {pii: false}
+      description: "Delivery method name shown to the customer."
+      data_type: text
+  - name: orders__fulfillment_orders__lines
+    description: "One row per line of a fulfillment order."
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the shop the row was read from."
+      data_type: text
+    - name: order_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the order."
+      data_type: text
+    - name: fulfillment_order_id
+      config:
+        meta: {pii: false}
+      description: "Owning fulfillment order."
+      data_type: text
+    - name: fulfillment_order_line_item_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the fulfillment order line."
+      data_type: text
+    - name: line_item_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the order line."
+      data_type: text
+    - name: total_quantity
+      config:
+        meta: {pii: false}
+      description: "Units of the order line in the fulfillment order."
+      data_type: bigint
+    - name: remaining_quantity
+      config:
+        meta: {pii: false}
+      description: "Units still to fulfill."
+      data_type: bigint
+  - name: orders__fulfillment_orders__holds
+    description: "One row per hold on a fulfillment order, by position."
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the shop the row was read from."
+      data_type: text
+    - name: order_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the order."
+      data_type: text
+    - name: fulfillment_order_id
+      config:
+        meta: {pii: false}
+      description: "Owning fulfillment order."
+      data_type: text
+    - name: position
+      config:
+        meta: {pii: false}
+      description: "Zero-based position in the source list; not a durable ID."
+      data_type: bigint
+    - name: reason
+      config:
+        meta: {pii: false}
+      description: "Why the fulfillment order is held, such as AWAITING_PAYMENT."
+      data_type: text
+    - name: reason_notes
+      config:
+        meta: {pii: false}
+      description: "Staff notes on the hold."
+      data_type: text
+  - name: orders__fulfillments
+    description: "One row per fulfillment (shipment), including cancelled ones; revision 5 and later."
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the shop the row was read from."
+      data_type: text
+    - name: order_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the order."
+      data_type: text
+    - name: fulfillment_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the fulfillment."
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: "Fulfillment name, such as #1001-F1."
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: "Fulfillment status, such as SUCCESS or CANCELLED."
+      data_type: text
+    - name: display_status
+      config:
+        meta: {pii: false}
+      description: "Shipment status, such as IN_TRANSIT or DELIVERED."
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: "UTC instant the fulfillment was created."
+      data_type: timestamp
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: "UTC instant the fulfillment last changed."
+      data_type: timestamp
+    - name: delivered_at
+      config:
+        meta: {pii: false}
+      description: "UTC instant of delivery."
+      data_type: timestamp
+    - name: estimated_delivery_at
+      config:
+        meta: {pii: false}
+      description: "UTC instant of expected delivery."
+      data_type: timestamp
+    - name: in_transit_at
+      config:
+        meta: {pii: false}
+      description: "UTC instant the shipment left."
+      data_type: timestamp
+    - name: total_quantity
+      config:
+        meta: {pii: false}
+      description: "Units in the fulfillment."
+      data_type: bigint
+    - name: location_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the location it shipped from."
+      data_type: text
+    - name: service_handle
+      config:
+        meta: {pii: false}
+      description: "Handle of the fulfillment service, such as manual."
+      data_type: text
+    - name: service_name
+      config:
+        meta: {pii: false}
+      description: "Name of the fulfillment service."
+      data_type: text
+  - name: orders__fulfillments__lines
+    description: "One row per order line in a fulfillment."
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the shop the row was read from."
+      data_type: text
+    - name: order_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the order."
+      data_type: text
+    - name: fulfillment_id
+      config:
+        meta: {pii: false}
+      description: "Owning fulfillment."
+      data_type: text
+    - name: fulfillment_line_item_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the fulfillment line."
+      data_type: text
+    - name: line_item_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the order line."
+      data_type: text
+    - name: quantity
+      config:
+        meta: {pii: false}
+      description: "Units of the order line shipped."
+      data_type: bigint
+  - name: orders__fulfillments__tracking
+    description: "One row per tracking number of a fulfillment, by position."
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the shop the row was read from."
+      data_type: text
+    - name: order_id
+      config:
+        meta: {pii: false}
+      description: "Shopify global ID of the order."
+      data_type: text
+    - name: fulfillment_id
+      config:
+        meta: {pii: false}
+      description: "Owning fulfillment."
+      data_type: text
+    - name: position
+      config:
+        meta: {pii: false}
+      description: "Zero-based position in the source list; not a durable ID."
+      data_type: bigint
+    - name: company
+      config:
+        meta: {pii: false}
+      description: "Carrier name, such as UPS."
+      data_type: text
+    - name: number
+      config:
+        meta: {pii: true}
+      description: "Tracking number."
+      data_type: text
+    - name: url
+      config:
+        meta: {pii: true}
+      description: "Tracking URL."
       data_type: text

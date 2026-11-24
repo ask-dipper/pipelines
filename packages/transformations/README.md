@@ -53,7 +53,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 
 | Source (`client.yaml` name) | Models |
 | --- | --- |
-| Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, ingestion batches |
+| Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, order attribution, custom attributes and metafields, fulfillment orders with their lines and holds, fulfillments with their lines and tracking, ingestion batches |
 | Shopify customers (`shopify_customers`) | `stg_shopify_customers__*`: customers, addresses, tags, metafields, tax exemptions, company contacts, field and profile access evidence |
 | Shopify products (`shopify_products`) | `stg_shopify_products__*`: products with their tags, option values, media, metafields and publications; variants with their options and metafields; collections with their rules, metafields, products and publications, each at the record's current version; and the shop's publications and their sales channels as the latest sweep read them |
 | Shopify inventory (`shopify_inventory`) | `stg_shopify_inventory__inventory_items`, at each item's current version |
