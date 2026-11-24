@@ -6,6 +6,51 @@ Status: In force. Extraction, state and recovery follow the
 [ADR 0024](../adrs/0024-load-shopify-orders-with-dlt-incremental-merge.md).
 This document keeps the raw field contract those use.
 
+## Fulfillment and attribution (revision 5)
+
+Revision 5 reads, for every order a page holds, its fulfillment orders,
+fulfillments, metafields and attribution. These do not fit on the order page
+within the 1,000-point query limit, so `order_extras` reads them in batched
+`nodes(ids:)` reads of ten orders (`order_extras_query`), with small first
+pages that are followed to their end:
+
+| Source | Raw table or columns | Followed by |
+| --- | --- | --- |
+| `note`, `sourceIdentifier`, `app`, `channelInformation` | `orders.note`, `source_identifier`, `app_id`, `app_name`, `channel_id`, `channel_app_id`, `channel_app_title` | |
+| `customerJourneySummary` and its first and last `CustomerVisit` | `orders.journey_*`, `first_visit_*`, `last_visit_*`, including `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term` | |
+| `customAttributes` | `orders__custom_attributes`, by position | |
+| `metafields` | `orders__metafields`, without the excluded credential namespaces | `order_extra_page_query` |
+| `fulfillmentOrders` | `orders__fulfillment_orders` | `order_extra_page_query` |
+| `FulfillmentOrder.lineItems` | `orders__fulfillment_orders__lines` | `extra_lines_query` |
+| `FulfillmentOrder.fulfillmentHolds` | `orders__fulfillment_orders__holds`, by position | |
+| `fulfillments` (truncating array) | `orders__fulfillments`, cancelled ones included | `order_fulfillments_query`, up to 40 |
+| `Fulfillment.fulfillmentLineItems` | `orders__fulfillments__lines` | `extra_lines_query` |
+| `Fulfillment.trackingInfo` | `orders__fulfillments__tracking`, by position | |
+
+Every read returns the order's `updatedAt`. An order whose version differs
+from its page, or that vanished, is counted as moved and left for a later
+read, so one observation never mixes two versions of an order. An order with
+40 or more fulfillments fails the run, like refunds at their limit. A missing
+selected field rejects the order. The new order columns are stored nullable,
+since earlier observations have no evidence for them; the new child tables
+start empty for those orders. Fulfillment order destinations (addresses) are
+not selected.
+
+Shopify filters fulfillment orders by the app's fulfillment order scopes
+rather than refusing the read, so the source requires
+`read_merchant_managed_fulfillment_orders` and
+`read_third_party_fulfillment_orders` beside `read_orders` and
+`read_all_orders`, and fails before reading without them.
+
+Fulfillment and journey changes are read when the order's `updated_at`
+changes, by the next lookback, or by a history load. `journey_ready` records
+whether Shopify had attributed the order's visits when it was read; an order
+read before attribution finished keeps null visits until it is read again.
+The page sizes are not yet measured against a live store. The query
+fingerprint is `b0e2b8eb87603f13` and `_extraction_revision` is 5. Revision 5
+does not re-extract history by itself: run the history job over the weeks
+that need the new data.
+
 ## Line fulfillment evidence (revision 4)
 
 The maintained paged query adds `LineItem.unfulfilledQuantity`,
@@ -13,8 +58,8 @@ The maintained paged query adds `LineItem.unfulfilledQuantity`,
 `orders__lines.unfulfilled_quantity`, `non_fulfillable_quantity`, and
 `requires_shipping`. New observations require all three fields; a missing field
 rejects the observation rather than recording zero. Older stored rows remain
-nullable under ADR 0020. The current query fingerprint is `d921d92881f5b6e3` and
-`_extraction_revision` is 4. Revision 3 identifies the dlt-native rebuild; the
+nullable under ADR 0020. The current query fingerprint was `d921d92881f5b6e3` and
+`_extraction_revision` was 4. Revision 3 identifies the dlt-native rebuild; the
 revision-2 sections below describe the earlier field expansion, not the current
 query fingerprint.
 
