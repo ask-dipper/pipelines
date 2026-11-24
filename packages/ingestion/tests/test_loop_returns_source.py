@@ -107,3 +107,14 @@ def test_an_empty_window_loads_nothing(
 
     assert report["dagster/row_count"] == 0
     assert len(api.asked) == 1
+
+
+def test_each_request_waits_for_a_slow_page(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    api = FakeLoop().install(throttled_adapter)
+
+    _ = load(windowed(), write_settings(tmp_path), START, END)
+
+    # Loop's list endpoint can take over a minute for a full page.
+    assert api.timeouts == [loop.REQUEST_TIMEOUT_SECONDS] == [180]

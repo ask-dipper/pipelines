@@ -18,7 +18,7 @@ returns table.
 `source.read(env, shop_id, start, end)` is a dlt `rest_api` config for
 `GET /warehouse/return/list` with `filter=updated_at`, `from`/`to` set to the
 window (padded by a second, as the API's bounds may be exclusive),
-`paginate=true` and 750 rows a page. dlt follows `nextPageUrl`, retries
+`paginate=true` and 750 rows a page, waiting up to 180 seconds for each page. dlt follows `nextPageUrl`, retries
 failed requests, and merges rows on `(shop_id, return_id)`. A return changed
 again later is read again in its new window and lands once, at its latest
 state. The API's bare `[]` for an empty first page loads nothing.

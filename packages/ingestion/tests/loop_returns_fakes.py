@@ -62,9 +62,10 @@ class FakeLoop:
     page: int = 2
     asked: list[dict[str, str]] = field(default_factory=list)
     keys: list[str] = field(default_factory=list)
+    timeouts: list[object] = field(default_factory=list)
 
     def install(self, adapter: ThrottledAdapter) -> FakeLoop:
-        _ = adapter(HOST, self.answer)
+        self.timeouts = adapter(HOST, self.answer)
         return self
 
     def answer(self, request: requests.PreparedRequest) -> str:

@@ -21,6 +21,7 @@ from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
+from dlt.sources.helpers.requests import Client
 from dlt.sources.helpers.rest_client.auth import APIKeyAuth
 from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 from dlt.sources.rest_api import rest_api_resources
@@ -40,6 +41,9 @@ LIST_PATH = "warehouse/return/list"
 RETURNS_TABLE = "returns"
 FILTER = "updated_at"
 PAGE_SIZE = 750
+# A full page of the list endpoint can take over a minute; dlt's default of
+# 60 seconds timed out live and only a retry succeeded.
+REQUEST_TIMEOUT_SECONDS = 180
 PAD = timedelta(seconds=1)
 PRIMARY_KEY = ("shop_id", "return_id")
 
@@ -72,6 +76,7 @@ def read(
                 name="X-Authorization", api_key=api_key(env), location="header"
             ),
             "paginator": JSONLinkPaginator(next_url_path="nextPageUrl"),
+            "session": Client(request_timeout=REQUEST_TIMEOUT_SECONDS).session,
         },
         "resources": [
             {
