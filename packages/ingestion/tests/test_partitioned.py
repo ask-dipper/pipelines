@@ -167,11 +167,14 @@ def test_a_refresh_reads_today_and_the_days_before_it_again(
         schedule.tags["analytics/cadence-setting"] == "sources.roster.schedule.refresh"
     )
 
-    with dg.instance_for_test() as instance:
-        context = dg.build_schedule_context(
+    # Closing the context releases the instance Dagster binds to it.
+    with (
+        dg.instance_for_test() as instance,
+        dg.build_schedule_context(
             instance=instance,
             scheduled_execution_time=datetime(2026, 7, 10, 15, tzinfo=UTC),
-        )
+        ) as context,
+    ):
         data = schedule.evaluate_tick(context)
 
     [request] = data.run_requests or []
