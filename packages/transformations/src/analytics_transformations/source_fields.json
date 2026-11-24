@@ -441,7 +441,7 @@
   ],
   "source.analytics_toolkit.roster.deletions": [
     "confirmed_at",
-    "row_id",
+    "row_key",
     "table_name"
   ],
   "source.analytics_toolkit.roster.referral_rewards": [

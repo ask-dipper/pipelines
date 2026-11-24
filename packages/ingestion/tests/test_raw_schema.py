@@ -138,6 +138,22 @@ def test_raw_schema_matches_the_snapshot(source: str) -> None:
     )
 
 
+# DuckLake gives every table a virtual row_id column, so a load that writes one
+# fails there.
+DUCKLAKE_RESERVED = {"row_id"}
+
+
+@pytest.mark.parametrize("source", sorted(DECLARED))
+def test_raw_columns_avoid_ducklake_reserved_names(source: str) -> None:
+    clashes = {
+        f"{table}.{column}"
+        for table, columns in DECLARED[source].items()
+        for column in columns
+        if column in DUCKLAKE_RESERVED
+    }
+    assert not clashes
+
+
 def test_every_snapshot_belongs_to_a_source() -> None:
     assert {path.stem for path in SNAPSHOTS.glob("*.json")} == set(DECLARED)
 
