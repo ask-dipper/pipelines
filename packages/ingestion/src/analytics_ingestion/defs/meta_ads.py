@@ -32,8 +32,9 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         job=Load("meta_ads_load", DATASET),
         kinds={"dlt"},
         description=(
-            "Meta Ads account, campaigns, ad sets, ads and creatives, and daily "
-            "ad insights, merged on their identities."
+            "Meta Ads account, campaigns, ad sets, ads, creatives and the image "
+            "and video library, and daily ad insights with their breakdowns, "
+            "merged on their identities."
         ),
         run=Windowed(load_meta_ads, largest=MAX_DAYS),
         schedule=None if options is None else options.schedule,

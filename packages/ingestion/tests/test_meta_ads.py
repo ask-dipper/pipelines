@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import urlsplit
 
 import dagster as dg
 import pytest
@@ -16,7 +16,6 @@ from analytics_client_config import Cadence
 from dlt.common.destination.exceptions import DestinationTerminalException
 from dlt.destinations.insert_job_client import InsertValuesLoadJob
 from dlt.pipeline.exceptions import PipelineStepFailed
-from requests.hooks import dispatch_hook
 
 from analytics_ingestion.defs import meta_ads as meta_ads_defs
 from analytics_ingestion.defs.meta_ads import build_definitions
@@ -30,100 +29,13 @@ from analytics_ingestion.meta_ads.source import (
 from tests.client_files import attach_only, client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import coverage, raw_rows
+from tests.meta_fakes import Meta, Row, decoded
 from tests.source_environment import ACCOUNT, write_settings
 
 # 05:00 UTC is still 1 November in the account's Los Angeles time zone.
 NOW = datetime(2026, 11, 2, 5, 0, tzinfo=UTC)
 TODAY = date(2026, 11, 1)
 HISTORY = date(2026, 10, 1)
-Row = dict[str, object]
-
-
-def decoded(text: str) -> object:
-    value: object = json.loads(text)  # pyright: ignore[reportAny] Test JSON; asserts check its shape.
-    return value
-
-
-class Meta(requests.Session):
-    """Answers Graph API v27.0 reads for one ad account from memory.
-
-    Each edge returns ``page_size`` rows per page and links the next page with
-    an ``after`` cursor, as Meta does. Insights rows are filtered to the
-    requested ``time_range``. ``errors`` maps an edge to a response that
-    replaces it."""
-
-    def __init__(
-        self,
-        edges: dict[str, list[Row]] | None = None,
-        *,
-        page_size: int = 2,
-        errors: dict[str, tuple[int, str]] | None = None,
-    ) -> None:
-        super().__init__()
-        self.edges = edges or {}
-        self.page_size = page_size
-        self.errors = errors or {}
-        self.requests: list[requests.PreparedRequest] = []
-
-    def query(self, edge: str) -> list[dict[str, list[str]]]:
-        return [
-            parse_qs(urlsplit(r.url or "").query)
-            for r in self.requests
-            if urlsplit(r.url or "").path == f"/v27.0/{ACCOUNT}/{edge}"
-        ]
-
-    def send(self, request: requests.PreparedRequest, **_: object) -> requests.Response:
-        self.requests.append(request)
-        url = urlsplit(request.url or "")
-        query = {k: v[0] for k, v in parse_qs(url.query).items()}
-        edge = url.path.removeprefix(f"/v27.0/{ACCOUNT}").strip("/")
-        if edge in self.errors:
-            status, error = self.errors[edge]
-            return reply(request, error, status)
-        if not edge:
-            return reply(
-                request,
-                json.dumps(
-                    {
-                        "id": ACCOUNT,
-                        "account_id": "1234",
-                        "name": "Fixture account",
-                        "currency": "USD",
-                        "timezone_name": "America/Los_Angeles",
-                        "account_status": 1,
-                        "owner": "not requested",
-                    }
-                ),
-            )
-        rows = self.edges.get(edge, [])
-        if edge == "insights":
-            window = cast(dict[str, str], decoded(query["time_range"]))
-            rows = [
-                r
-                for r in rows
-                if window["since"] <= str(r["date_start"]) <= window["until"]
-            ]
-        start = int(query.get("after", "0"))
-        paging: dict[str, str] = {}
-        if start + self.page_size < len(rows):
-            following = {**query, "after": str(start + self.page_size)}
-            paging["next"] = (
-                f"https://graph.facebook.com{url.path}?{urlencode(following)}"
-            )
-        page = {"data": rows[start : start + self.page_size], "paging": paging}
-        return reply(request, json.dumps(page))
-
-
-def reply(
-    request: requests.PreparedRequest, body: str, status: int = 200
-) -> requests.Response:
-    response = requests.Response()
-    response.status_code = status
-    response.request = request
-    response.url = request.url or ""
-    response._content = body.encode()  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
-    # A real session runs the request's response hooks inside send.
-    return dispatch_hook("response", request.hooks, response)
 
 
 def meta_error(raised: BaseException) -> MetaApiError:
@@ -186,6 +98,13 @@ def insight(ad_id: str, day: str, spend: str = "12.34", purchases: str = "2") ->
         "action_values": [
             {"action_type": "purchase", "value": "150.5", "7d_click": "150.5"}
         ],
+        "video_p25_watched_actions": [{"action_type": "video_view", "value": "40"}],
+        "video_thruplay_watched_actions": [
+            {"action_type": "video_view", "value": "12"}
+        ],
+        "video_avg_time_watched_actions": [
+            {"action_type": "video_view", "value": "4.5"}
+        ],
     }
 
 
@@ -205,7 +124,18 @@ def fixture() -> Meta:
                 }
             ],
             "ads": [ad("101"), ad("102", "DELETED")],
-            "adcreatives": [{"id": "c1", "object_story_spec": {"page_id": "9"}}],
+            "adcreatives": [
+                {
+                    "id": "c1",
+                    "object_story_spec": {"page_id": "9"},
+                    "image_hash": "abc",
+                    "video_id": "v1",
+                }
+            ],
+            "adimages": [
+                {"id": "1234:abc", "hash": "abc", "name": "blanket.jpg", "width": 1080}
+            ],
+            "advideos": [{"id": "v1", "title": "Blanket reel", "length": 15.2}],
             "insights": [
                 insight("101", "2026-10-30"),
                 insight("102", "2026-10-30", "0.50"),
@@ -541,6 +471,14 @@ def test_every_raw_table_and_column_is_described(tmp_path: Path) -> None:
         "ad_insights__actions",
         "ad_insights__action_values",
         "ad_insights__cost_per_action_type",
+        "ad_images",
+        "ad_videos",
+        "ad_insights_hourly",
+        *(
+            f"ad_insights_{split}{nested}"
+            for split in ("age_gender", "placement", "device")
+            for nested in ("", "__actions", "__action_values")
+        ),
     }
 
 

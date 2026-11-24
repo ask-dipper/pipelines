@@ -117,10 +117,9 @@ def test_meta_ads_reads_the_days_asked_for_and_keeps_its_place(tmp_path: Path) -
     asked = meta.Meta()
     report = load_meta_ads(env, SEPTEMBER, session=asked, now=meta.NOW)
 
-    [insights] = asked.query("insights")
-    assert meta.decoded(insights["time_range"][0]) == {
-        "since": "2026-09-01",
-        "until": "2026-09-30",
+    # Every insights request, each breakdown included, reads the same days.
+    assert {insights["time_range"][0] for insights in asked.query("insights")} == {
+        '{"since": "2026-09-01", "until": "2026-09-30"}'
     }
     assert (report["window_start"], report["window_end"]) == (
         "2026-09-01",

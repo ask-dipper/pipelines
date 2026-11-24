@@ -1,10 +1,14 @@
 """Meta Ads through the Marketing API (Graph API v27.0), read with dlt's REST client.
 
 Contract: one ad account from ``meta_ads.json``. Each run reads the account,
-and every campaign, ad set, ad and ad creative, including archived and deleted
-ones; each table merges on ``id``. Daily ad-level insights merge on
-(``ad_id``, ``date_start``); conversions, their values and their costs land in
-child tables, one row per action type, with one column per attribution window.
+and every campaign, ad set, ad, ad creative, library image and library video,
+including archived and deleted ones; each table merges on ``id``. Daily
+ad-level insights merge on (``ad_id``, ``date_start``); conversions, their
+values and their costs land in child tables, one row per action type, with one
+column per attribution window. The same days are read again split by each
+``BREAKDOWNS`` entry, one table per breakdown merged on its values too; the
+hourly breakdown skips days older than Meta's ``HOURLY_RETENTION``. Video
+metrics keep the ``video_view`` figure of each of Meta's video lists.
 
 Insights window (``kit.window``): days are in the ad account's time zone,
 which Meta reports, so "today" and the day of client.yaml's ``schedule.start``
@@ -22,14 +26,15 @@ fails with Meta's message, and the next run resumes from the last loaded day.
 """
 
 import json
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import cast
 
 import dlt
 import requests
 from analytics_client_config import load
-from dlt.extract.hints import make_hints
+from dlt.common.typing import TTableNames
+from dlt.extract.hints import TResourceNestedHints, make_hints
 from dlt.extract.resource import DltResource
 from dlt.sources.helpers.requests import Client
 from dlt.sources.helpers.rest_client.auth import BearerTokenAuth
@@ -62,10 +67,14 @@ from analytics_ingestion.meta_ads.actions import (
 from analytics_ingestion.meta_ads.fields import (
     ACCOUNT,
     AD_STATUSES,
+    BREAKDOWN_ACTIONS,
+    BREAKDOWNS,
     DESCRIPTIONS,
     INSIGHT,
     OBJECTS,
+    VIDEO,
     Fields,
+    breakdown_fields,
 )
 from analytics_ingestion.settings_forms import META_ADS
 
@@ -78,6 +87,8 @@ MAX_DAYS = 90
 REREAD = Reread(lookback=REREAD_DAYS, max_days=MAX_DAYS)
 # Meta keeps about 37 months of insights and rejects older start dates.
 RETENTION = timedelta(days=1080)
+# Meta keeps 13 months of hourly insights and returns nothing older.
+HOURLY_RETENTION = timedelta(days=390)
 # Meta's throttling error codes; the request may succeed later.
 THROTTLED = {4, 17, 32, 613, *range(80000, 80015)}
 
@@ -175,11 +186,89 @@ def action_rows(entries: object) -> list[Row]:
     return rows
 
 
-def insight_row(value: object) -> Row:
+def video_views(entries: object) -> object:
+    """The ``video_view`` figure from one of Meta's video metric lists."""
+    if not isinstance(entries, list):
+        return None
+    for value in cast(list[object], entries):
+        entry = record(value, "a video metric")
+        if entry.get("action_type") == "video_view":
+            return entry.get("value")
+    return None
+
+
+def insight_row(value: object, fields: Fields, lists: Collection[str]) -> Row:
     row = record(value, "an insights row")
-    return keep(row, INSIGHT) | {
-        name: action_rows(row.get(name)) for name in ACTION_LISTS
+    kept = keep(row, fields)
+    kept |= {name: video_views(row.get(name)) for name in VIDEO if name in fields}
+    return kept | {name: action_rows(row.get(name)) for name in lists}
+
+
+def insight_params(
+    fields: Fields, lists: Collection[str], since: date, until: date
+) -> Row:
+    """Daily ad-level insights for ``fields``, including archived and deleted ads."""
+    params: Row = {
+        "level": "ad",
+        "time_increment": 1,
+        "time_range": json.dumps(
+            {"since": since.isoformat(), "until": until.isoformat()}
+        ),
+        "fields": ",".join(
+            [name for name in fields if name not in ("date_start", "date_stop")]
+            + sorted(lists)
+        ),
+        # Insights leave out archived and deleted ads unless asked.
+        "filtering": json.dumps(
+            [{"field": "ad.effective_status", "operator": "IN", "value": AD_STATUSES}]
+        ),
     }
+    if lists:
+        params["action_attribution_windows"] = json.dumps(list(WINDOWS))
+    return params
+
+
+def action_hints(
+    lists: Collection[str],
+) -> dict[TTableNames, TResourceNestedHints]:
+    return {
+        name: make_hints(
+            columns=columns(ACTION, ("action_type",)),
+            additional_table_hints={"description": ACTION_LISTS[name]},
+        )
+        for name in lists
+    }
+
+
+def _breakdown(
+    table: str, pages: Pages, window: Days | None, today: date
+) -> DltResource:
+    """The window's insights split by one ``BREAKDOWNS`` entry."""
+    names, rich, _ = BREAKDOWNS[table]
+    fields = breakdown_fields(table)
+    lists = BREAKDOWN_ACTIONS if rich else set[str]()
+
+    def insights() -> Iterator[list[Row]]:
+        if window is None:
+            return
+        since = window.start
+        if not rich:
+            since = max(since, today - HOURLY_RETENTION)
+        if since > window.end:
+            return
+        params = insight_params(fields, lists, since, window.end)
+        params["breakdowns"] = ",".join(names)
+        for page in pages("insights", params):
+            yield [insight_row(row, fields, lists) for row in page]
+
+    return dlt.resource(
+        with_table(insights),
+        name=table,
+        primary_key=["ad_id", "date_start", *names],
+        write_disposition="merge",
+        columns=columns(fields, ("ad_id", "date_start", *names)),
+        nested_hints=action_hints(lists),
+    )
 
 
 def _objects(table: str, pages: Pages) -> DltResource:
@@ -207,7 +296,10 @@ def _objects(table: str, pages: Pages) -> DltResource:
 
 @dlt.source(name=SOURCE, max_table_nesting=1)
 def meta_ads(
-    client: RESTClient, account: Row, choose: Callable[[date | None], Days | None]
+    client: RESTClient,
+    account: Row,
+    choose: Callable[[date | None], Days | None],
+    today: date,
 ) -> list[DltResource]:
     """``choose`` turns the last covered day into the days this run reads."""
     account_path = str(account["id"])
@@ -238,31 +330,9 @@ def meta_ads(
     def insights() -> Iterator[list[Row]]:
         if window is None:
             return  # The schedule starts in the future.
-        since, until = window.start, window.end
-        params: Row = {
-            "level": "ad",
-            "time_increment": 1,
-            "time_range": json.dumps(
-                {"since": since.isoformat(), "until": until.isoformat()}
-            ),
-            "fields": ",".join(
-                [name for name in INSIGHT if name not in ("date_start", "date_stop")]
-                + list(ACTION_LISTS)
-            ),
-            "action_attribution_windows": json.dumps(list(WINDOWS)),
-            # Insights leave out archived and deleted ads unless asked.
-            "filtering": json.dumps(
-                [
-                    {
-                        "field": "ad.effective_status",
-                        "operator": "IN",
-                        "value": AD_STATUSES,
-                    }
-                ]
-            ),
-        }
+        params = insight_params(INSIGHT, ACTION_LISTS, window.start, window.end)
         for page in pages("insights", params):
-            yield [insight_row(row) for row in page]
+            yield [insight_row(row, INSIGHT, ACTION_LISTS) for row in page]
         # Committed with this run's load package, never before it.
         window.save(dlt.current.source_state())
 
@@ -273,15 +343,10 @@ def meta_ads(
             primary_key=["ad_id", "date_start"],
             write_disposition="merge",
             columns=columns(INSIGHT, ("ad_id", "date_start")),
-            nested_hints={
-                name: make_hints(
-                    columns=columns(ACTION, ("action_type",)),
-                    additional_table_hints={"description": about},
-                )
-                for name, about in ACTION_LISTS.items()
-            },
+            nested_hints=action_hints(ACTION_LISTS),
         )
     )
+    resources += [_breakdown(table, pages, window, today) for table in BREAKDOWNS]
     for resource in resources:
         resource.apply_hints(
             additional_table_hints={"description": DESCRIPTIONS[resource.name]}
@@ -338,8 +403,8 @@ def load_meta_ads(
         read.extend(() if days is None else (days,))
         return days
 
-    info = writes.run(meta_ads(client, account, choose))
-    ensure_action_tables(pipeline)
+    info = writes.run(meta_ads(client, account, choose, today))
+    ensure_action_tables(pipeline, [t for t in DESCRIPTIONS if "__" in t])
     days = next(iter(read), None)
     coverage.publish_days(pipeline, SOURCE, covered_day(days), zone, started=started)
     counts = row_counts(pipeline)

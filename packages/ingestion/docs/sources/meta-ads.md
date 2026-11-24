@@ -6,15 +6,33 @@ tables as the `meta_ads` dbt source. With `meta_ads` listed in `client.yaml`, th
 `meta_ads_load` job. A `schedule` block adds `meta_ads_refresh_schedule` at
 the `schedule.refresh` [cadence](../client-configuration.md#schedules-and-lanes): `daily` or `weekly`.
 
-- **Objects.** Each run reads the ad account and every campaign, ad set, ad
-  and ad creative, including archived and deleted ones. Each table merges on
-  `id`, so a rerun updates rows in place. Nothing is deleted.
+- **Objects.** Each run reads the ad account and every campaign, ad set, ad,
+  ad creative, library image (`ad_images`) and library video (`ad_videos`),
+  including archived and deleted ones. Each table merges on `id`, so a rerun
+  updates rows in place. Nothing is deleted. A creative's `image_hash` and
+  `video_id` name the library image and video it shows.
 - **Insights.** Daily ad-level delivery and spend merge on `ad_id` and
   `date_start`. Conversions, their values and their cost per action land in
   `ad_insights__actions`, `ad_insights__action_values` and
   `ad_insights__cost_per_action_type`, one row per action type, with columns
   for the 1-day click, 7-day click and 1-day view windows. Meta stopped
-  returning the 7-day and 28-day view windows on 2026-01-12.
+  returning the 7-day and 28-day view windows on 2026-01-12. Video metrics
+  (plays, ThruPlays, 25 to 100% watched, 30-second views and average watch
+  time) are columns of `ad_insights`; Meta reports each as a list, and the
+  loader keeps its `video_view` figure. Three-second video views are the
+  `video_view` action in `ad_insights__actions`.
+- **Breakdowns.** The same days are read again split by age and gender
+  (`ad_insights_age_gender`), by platform and placement
+  (`ad_insights_placement`) and by device platform (`ad_insights_device`),
+  one request and one table each, because Meta allows these breakdowns only
+  on their own. Each holds spend, impressions, clicks, link clicks and video
+  metrics, with actions and action values in nested tables; reach is left
+  out, since it does not add up across rows and Meta drops it with
+  breakdowns after 13 months. `ad_insights_hourly` holds spend, impressions
+  and clicks by hour in the ad account's time zone; Meta reports no
+  conversions or video metrics by hour and keeps 13 months of hourly data,
+  so older days are not asked for. Each merges on `ad_id`, `date_start` and
+  its breakdown values.
 - **Window.** Days are in the ad account's time zone, which Meta reports, so
   today and the day of `schedule.start` are read there
   ([report windows](../adding-a-source.md#report-windows)). The first run starts on that day, or 28
@@ -35,11 +53,12 @@ the `schedule.refresh` [cadence](../client-configuration.md#schedules-and-lanes)
   exact decimals in its currency, as `ad_accounts` records. Budgets are in the
   currency's minor units, such as cents. Nested settings, such as targeting,
   are JSON columns.
-- **Empty tables.** A run creates every table, the three action tables
+- **Empty tables.** A run creates every table, the nested action tables
   included, even with nothing to read, so staging finds it empty rather than
   missing.
 
 `meta_ads.json` holds `access_token` and `ad_account_id`, the `act_` ID of the
 ad account. Use a system user token from Meta Business Settings with the
-`ads_read` permission on that ad account. Locally, the run loads `raw_meta_ads`
+`ads_read` permission on that ad account; it covers insights, breakdowns and
+the image and video library. Locally, the run loads `raw_meta_ads`
 in `<state root>/meta_ads/local/meta_ads.duckdb`.

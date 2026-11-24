@@ -125,8 +125,40 @@ CREATIVE: Fields = {
     "effective_object_story_id": ("text", "Page post that the creative publishes."),
     "object_story_spec": ("json", "Page post specification: link, media and text."),
     "asset_feed_spec": ("json", "Dynamic creative assets: texts, images and links."),
+    "image_hash": ("text", "Library image the creative shows; matches ad_images.hash."),
+    "image_url": ("text", "Link to the creative's image; Meta may expire it."),
+    "video_id": ("text", "Library video the creative shows; matches ad_videos.id."),
+    "thumbnail_url": (
+        "text",
+        "Link to a thumbnail of the creative; Meta may expire it.",
+    ),
 }
-INSIGHT: Fields = {
+IMAGE: Fields = {
+    "id": ("text", "Image identity, the account number and hash; merge key."),
+    "hash": ("text", "Image hash that creatives use to name the image."),
+    "account_id": ("text", "Ad account number without the act_ prefix."),
+    "name": ("text", "Image file name at upload."),
+    "status": ("text", "Image status, such as ACTIVE or DELETED."),
+    "width": ("bigint", "Width in pixels as Meta serves it."),
+    "height": ("bigint", "Height in pixels as Meta serves it."),
+    "original_width": ("bigint", "Width in pixels as uploaded."),
+    "original_height": ("bigint", "Height in pixels as uploaded."),
+    "permalink_url": ("text", "Lasting link to the image."),
+    "url": ("text", "Link to the image file; Meta may expire it."),
+    "created_time": ("timestamp", "When the image was uploaded."),
+    "updated_time": ("timestamp", "When the image last changed."),
+}
+VIDEO_ASSET: Fields = {
+    "id": ("text", "Video identity; merge key."),
+    "title": ("text", "Video title."),
+    "description": ("text", "Video description."),
+    "length": ("decimal", "Video length in seconds."),
+    "permalink_url": ("text", "Path of the video on Facebook, after facebook.com."),
+    "picture": ("text", "Link to a thumbnail of the video; Meta may expire it."),
+    "created_time": ("timestamp", "When the video was uploaded."),
+    "updated_time": ("timestamp", "When the video last changed."),
+}
+INSIGHT_KEYS: Fields = {
     "ad_id": ("text", "Ad the row measures; merge key with date_start."),
     "date_start": ("date", "Day measured, in the ad account's time zone; merge key."),
     "date_stop": ("date", "Last day measured; equals date_start for daily rows."),
@@ -134,18 +166,115 @@ INSIGHT: Fields = {
     "campaign_id": ("text", "Campaign that holds the ad."),
     "adset_id": ("text", "Ad set that holds the ad."),
     "account_currency": ("text", "ISO currency code of the money values."),
+}
+DELIVERY: Fields = {
     "spend": ("decimal", "Amount spent, in the account currency."),
     "impressions": ("bigint", "Times the ad was on screen."),
+    "clicks": ("bigint", "All clicks on the ad."),
+    "inline_link_clicks": ("bigint", "Clicks on links that lead to destinations."),
+}
+# Meta reports each as a list of action stats; the loader keeps the
+# video_view entry. Meta does not report them with an hourly breakdown.
+VIDEO: Fields = {
+    "video_play_actions": (
+        "bigint",
+        "Times the video started playing, replays included.",
+    ),
+    "video_thruplay_watched_actions": (
+        "bigint",
+        "ThruPlays: plays to the end, or of at least 15 seconds.",
+    ),
+    "video_p25_watched_actions": ("bigint", "Plays that reached 25% of the video."),
+    "video_p50_watched_actions": ("bigint", "Plays that reached 50% of the video."),
+    "video_p75_watched_actions": ("bigint", "Plays that reached 75% of the video."),
+    "video_p95_watched_actions": ("bigint", "Plays that reached 95% of the video."),
+    "video_p100_watched_actions": ("bigint", "Plays that reached the video's end."),
+    "video_30_sec_watched_actions": (
+        "bigint",
+        "Plays of at least 30 seconds, or to the end of a shorter video.",
+    ),
+    "video_avg_time_watched_actions": (
+        "decimal",
+        "Average seconds watched per play.",
+    ),
+}
+INSIGHT: Fields = {
+    **INSIGHT_KEYS,
+    "spend": DELIVERY["spend"],
+    "impressions": DELIVERY["impressions"],
     "reach": ("bigint", "People who saw the ad at least once that day."),
     "frequency": ("decimal", "Average impressions per person reached."),
-    "clicks": ("bigint", "All clicks on the ad."),
+    "clicks": DELIVERY["clicks"],
     "unique_clicks": ("bigint", "People who clicked the ad."),
-    "inline_link_clicks": ("bigint", "Clicks on links that lead to destinations."),
+    "inline_link_clicks": DELIVERY["inline_link_clicks"],
     "ctr": ("decimal", "Clicks divided by impressions, as a percentage."),
     "cpc": ("decimal", "Spend per click, in the account currency."),
     "cpm": ("decimal", "Spend per 1,000 impressions, in the account currency."),
     "cpp": ("decimal", "Spend per 1,000 people reached, in the account currency."),
+    **VIDEO,
 }
+BREAKDOWN_FIELDS: Fields = {
+    "age": ("text", "Age range of the people reached, such as 25-34; merge key."),
+    "gender": (
+        "text",
+        "Gender of the people reached: female, male or unknown; merge key.",
+    ),
+    "publisher_platform": (
+        "text",
+        "Where the ad ran, such as facebook or instagram; merge key.",
+    ),
+    "platform_position": (
+        "text",
+        "Placement on that platform, such as feed or instagram_reels; merge key.",
+    ),
+    "device_platform": (
+        "text",
+        "Device the ad was seen on: mobile_app, mobile_web or desktop; merge key.",
+    ),
+    "hourly_stats_aggregated_by_advertiser_time_zone": (
+        "text",
+        "Hour measured in account time, as 13:00:00 - 13:59:59; merge key.",
+    ),
+}
+# Each breakdown table maps to (breakdowns, carries actions and video,
+# description). Meta allows these breakdowns only on their own.
+BREAKDOWNS: dict[str, tuple[tuple[str, ...], bool, str]] = {
+    "ad_insights_age_gender": (
+        ("age", "gender"),
+        True,
+        "Daily ad delivery by age and gender, merged on the keys and both.",
+    ),
+    "ad_insights_placement": (
+        ("publisher_platform", "platform_position"),
+        True,
+        "Daily ad delivery by platform and placement, merged on the keys and both.",
+    ),
+    "ad_insights_device": (
+        ("device_platform",),
+        True,
+        "Daily ad delivery by device platform, merged on the keys and device.",
+    ),
+    # Meta returns neither conversions nor video metrics by hour.
+    "ad_insights_hourly": (
+        ("hourly_stats_aggregated_by_advertiser_time_zone",),
+        False,
+        "Hourly ad delivery, merged on ad_id, date_start and the hour.",
+    ),
+}
+BREAKDOWN_ACTIONS = {"actions", "action_values"}
+
+
+def breakdown_fields(table: str) -> Fields:
+    """Columns of one ``BREAKDOWNS`` table, keys first."""
+    names, rich, _ = BREAKDOWNS[table]
+    return {
+        **INSIGHT_KEYS,
+        **{name: BREAKDOWN_FIELDS[name] for name in names},
+        **DELIVERY,
+        **(VIDEO if rich else {}),
+    }
+
+
 OBJECTS = {
     # Each table maps to (edge, fields, statuses, description).
     "campaigns": (
@@ -157,10 +286,29 @@ OBJECTS = {
     "ad_sets": ("adsets", AD_SET, AD_SET_STATUSES, "Every ad set, merged on id."),
     "ads": ("ads", AD, AD_STATUSES, "Every ad, merged on id."),
     "ad_creatives": ("adcreatives", CREATIVE, None, "Every ad creative, merged on id."),
+    "ad_images": (
+        "adimages",
+        IMAGE,
+        None,
+        "Every image in the ad account's library, merged on id.",
+    ),
+    "ad_videos": (
+        "advideos",
+        VIDEO_ASSET,
+        None,
+        "Every video in the ad account's library, merged on id.",
+    ),
 }
 DESCRIPTIONS = {
     "ad_accounts": "The ad account, merged on id.",
     **{table: spec[3] for table, spec in OBJECTS.items()},
     "ad_insights": "Daily ad-level delivery and spend, merged on ad_id and date_start.",
     **{f"ad_insights__{name}": text_ for name, text_ in ACTION_LISTS.items()},
+    **{table: spec[2] for table, spec in BREAKDOWNS.items()},
+    **{
+        f"{table}__{name}": ACTION_LISTS[name]
+        for table, (_, rich, _) in BREAKDOWNS.items()
+        if rich
+        for name in sorted(BREAKDOWN_ACTIONS)
+    },
 }
