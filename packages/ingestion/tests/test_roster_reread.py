@@ -46,7 +46,7 @@ def test_a_reread_records_the_rows_roster_confirms_are_gone(
     )
     assert rows(
         tmp_path,
-        "select table_name, row_id, confirmed_at = $$2026-01-11 13:00:00+00$$ "
+        "select table_name, row_key, confirmed_at = $$2026-01-11 13:00:00+00$$ "
         "from raw_roster.deletions",
     ) == [("referral_rewards", 5, True)]
     # The row stays in raw; a reader leaves it out.
@@ -96,7 +96,7 @@ def test_a_row_the_reread_skipped_is_looked_up_before_it_counts_as_deleted(
         1,
         1,
     )
-    assert rows(tmp_path, "select row_id from raw_roster.deletions") == [(5,)]
+    assert rows(tmp_path, "select row_key from raw_roster.deletions") == [(5,)]
     assert rows(
         tmp_path,
         "select status, order_details__order_subtotal "
@@ -114,7 +114,7 @@ def test_a_reread_only_judges_the_days_it_covers(
 
     _ = reread(environment(tmp_path), 5, LATER)
 
-    assert rows(tmp_path, "select row_id from raw_roster.deletions") == [(9,)]
+    assert rows(tmp_path, "select row_key from raw_roster.deletions") == [(9,)]
 
 
 def test_a_deletion_stays_after_it_ages_out_of_later_rereads(

@@ -88,7 +88,7 @@ select cast(7 as bigint) as contact_id, 'Ada' as first_name, 'Fixture' as last_n
 -- Attribution 2 was confirmed deleted after it was last read. Attribution 3
 -- was too, but a later run read it again.
 create table raw_roster.deletions as
-select 'attributions' as table_name, key as row_id,
+select 'attributions' as table_name, key as row_key,
     timestamptz '2026-01-12 00:00:00+00' as confirmed_at
 from (values (cast(2 as bigint)), (3)) as keys(key);
 update raw_roster.attributions

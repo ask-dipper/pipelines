@@ -231,7 +231,8 @@ Dagster partition per finished week, from the week that holds
 history, open the job in Dagster, choose **Materialize** or **Launch
 backfill**, and pick a first and last week. Each week runs on its own, one at
 a time, with eight readers, and the partition grid shows which weeks have
-loaded. Rerun failed weeks from the backfill page. A range that starts or ends
+loaded. A run takes its week from its partition, so a launch needs only the
+partition. Rerun failed weeks from the backfill page. A range that starts or ends
 mid-week loads those whole weeks: a week's orders load together or not at
 all, so the grid never marks a week loaded that is not.
 
