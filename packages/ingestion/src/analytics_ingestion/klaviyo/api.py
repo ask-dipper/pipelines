@@ -41,19 +41,22 @@ CONTRACT: TSchemaContract = {
 @dataclass(frozen=True)
 class Settings:
     """``klaviyo.json``: the private API key and, optionally, the metric
-    reports count as a conversion."""
+    reports count as a conversion and more metrics whose events load."""
 
     api_key: str
     conversion_metric_id: str | None
+    event_metric_ids: tuple[str, ...] = ()
 
     @classmethod
     def read(cls, env: Mapping[str, str]) -> "Settings":
         """Fails before any request."""
         values = KLAVIYO.parse(read_settings(env, SOURCE))
         metric = values.get("conversion_metric_id")
+        more = values.get("event_metric_ids")
         return cls(
             text_value(values, "api_key"),
             metric if isinstance(metric, str) else None,
+            tuple(more.split(",")) if isinstance(more, str) else (),
         )
 
 

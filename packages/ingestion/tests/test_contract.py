@@ -58,6 +58,7 @@ STARTABLE_JOBS = {
     "google_sheets_capture",
     "impact_radius_actions_load",
     "klaviyo_activity_load",
+    "klaviyo_membership_load",
     "klaviyo_load",
     "loop_returns_dlt_snapshot",
     "meta_ads_load",

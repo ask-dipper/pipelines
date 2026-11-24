@@ -11,6 +11,7 @@ from analytics_ingestion.kit.window import DayRequest
 from analytics_ingestion.klaviyo.activity import load
 from tests.duckdb_reads import coverage
 from tests.klaviyo_fakes import FakeKlaviyo, record, rows
+from tests.source_environment import KLAVIYO_KEY as KEY
 from tests.source_environment import write_environment
 
 NOW = datetime(2026, 11, 14, 15, 0, tzinfo=UTC)
@@ -130,7 +131,8 @@ def test_a_requested_window_loads_events_attributions_profiles_and_flows(
     events = query(klaviyo, "/api/events")
     assert events["filter"] == [
         (
-            "and(greater-or-equal(datetime,2026-11-09T00:00:00+00:00),"
+            'and(equals(metric_id,"PO1"),'
+            "greater-or-equal(datetime,2026-11-09T00:00:00+00:00),"
             "less-than(datetime,2026-11-11T00:00:00+00:00))"
         )
     ]
@@ -205,3 +207,29 @@ def test_recent_runs_start_at_the_schedule_and_reread_the_lookback(
     )
     raw = tmp_path / "state/klaviyo/local/klaviyo.duckdb"
     assert coverage(raw)["klaviyo.activity"] == datetime(2026, 11, 12, tzinfo=UTC)
+
+
+def test_only_the_conversion_and_listed_metrics_events_are_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    klaviyo = fake(monkeypatch)
+    settings = {
+        "api_key": KEY,
+        "conversion_metric_id": "PO1",
+        "event_metric_ids": "SC1,PO1",
+    }
+    env = write_environment(monkeypatch, tmp_path, CLIENT, {"klaviyo": settings})
+
+    _ = load(env, DayRequest(date(2026, 11, 9), date(2026, 11, 9)), now=NOW)
+
+    # Each metric's first page carries the filter; later pages follow links.
+    filters = [
+        query["filter"][0]
+        for r in klaviyo.requests
+        if urlsplit(r.url or "").path == "/api/events"
+        and "filter" in (query := parse_qs(urlsplit(r.url or "").query))
+    ]
+    assert [f.split("),", 1)[0] for f in filters] == [
+        'and(equals(metric_id,"PO1"',
+        'and(equals(metric_id,"SC1"',
+    ]

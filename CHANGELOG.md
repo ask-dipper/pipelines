@@ -34,11 +34,13 @@ First toolkit version: the toolkit and its clients are separate.
   connections. Each table loads as a retained snapshot, as SCD2 row history,
   or by change timestamp. GoodDay inventory is the connection `goodday`.
 - Klaviyo sweeps definitions (metrics, campaigns and their messages, flows,
-  lists, segments), list and segment membership and campaign performance
-  (`klaviyo_load`), and loads events with their attributions, updated
-  profiles and daily flow performance, named by flow and message, for a
-  window of days (`klaviyo_activity_load`). A `schedule` block in `client.yaml` runs both
-  daily; `klaviyo.json` may name the `conversion_metric_id` reports count.
+  lists, segments) and campaign performance (`klaviyo_load`), sweeps list
+  and segment membership (`klaviyo_membership_load`), and loads conversion
+  events with their attributions, updated profiles and daily flow
+  performance, named by flow and message, for a window of days
+  (`klaviyo_activity_load`). A `schedule` block in `client.yaml` runs all
+  three; `klaviyo.json` may name the `conversion_metric_id` reports count and
+  more `event_metric_ids` to load.
 - Roster loads attributions, referral rewards, clicks and contacts. Each
   run rereads the last three days; a weekly reread of 120 days records the
   rows Roster deleted. A `schedule` block in `client.yaml` runs both. Staging

@@ -73,7 +73,8 @@
             }
           }
         },
-        "klaviyo_load": {}
+        "klaviyo_load": {},
+        "klaviyo_membership_load": {}
       },
       "loop_returns": {
         "loop_returns_dlt_snapshot": {
@@ -643,6 +644,16 @@
             "required": false,
             "pattern": "[A-Za-z0-9]+",
             "rule": "a Klaviyo metric id"
+          },
+          {
+            "name": "event_metric_ids",
+            "label": "More event metric IDs",
+            "description": "Comma-separated metric ids whose events load alongside the conversion metric's, such as Started Checkout. Leave it out to load only conversions.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            "rule": "Klaviyo metric ids separated by commas"
           }
         ]
       },

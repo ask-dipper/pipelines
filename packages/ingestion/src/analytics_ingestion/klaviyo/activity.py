@@ -8,10 +8,13 @@ the last day recent runs covered, through today, at most ``MAX_DAYS`` a run.
 A requested window longer than ``MAX_DAYS`` is cut into pieces, each loaded
 before the next is read.
 
-* ``events``: every event whose ``datetime`` falls in the window, with its
-  metric and profile ids and its free-form ``event_properties`` as JSON.
-  Merged on Klaviyo id, so a reread window updates rows and never
-  duplicates them.
+* ``events``: every event of the conversion metric, and of any
+  ``event_metric_ids`` in ``klaviyo.json``, whose ``datetime`` falls in the
+  window, with its metric and profile ids and its free-form
+  ``event_properties`` as JSON. Opens, clicks and the like are left out: a
+  large account records hundreds of thousands a day, and the campaign and
+  flow reports already count them. Merged on Klaviyo id, so a reread window
+  updates rows and never duplicates them.
 * ``event_attributions``: the campaign or flow message Klaviyo credits with
   an event, such as a Placed Order, read with the events.
 * ``profiles``: every profile whose ``updated`` falls in the window, with its
@@ -176,25 +179,31 @@ def window(days: Days, zone: str) -> tuple[datetime, datetime]:
     return start.astimezone(UTC), end.astimezone(UTC)
 
 
-def _params(span: tuple[datetime, datetime]) -> tuple[dict[str, str], dict[str, str]]:
-    """The events request, with its included attributions at the largest
-    page, and the profiles request."""
+def _events(span: tuple[datetime, datetime], metric: str) -> dict[str, str]:
+    """One metric's events in the window, with their included attributions,
+    at the largest page."""
     start, end = iso(span[0]), iso(span[1])
-    events = {
+    return {
         **EVENTS.params(),
         "include": "metric,profile,attributions",
-        "filter": f"and(greater-or-equal(datetime,{start}),less-than(datetime,{end}))",
+        "filter": (
+            f'and(equals(metric_id,"{metric}"),'
+            f"greater-or-equal(datetime,{start}),less-than(datetime,{end}))"
+        ),
         "sort": "datetime",
         "page[size]": "1000",
     }
+
+
+def _profiles(span: tuple[datetime, datetime]) -> dict[str, str]:
+    """Profiles updated in the window."""
     # Klaviyo filters profiles by updated with greater-than only; a second
     # back keeps a profile updated on the window's first instant.
-    after = iso(span[0] - timedelta(seconds=1))
-    profiles = {
+    after, end = iso(span[0] - timedelta(seconds=1)), iso(span[1])
+    return {
         **PROFILES.params(),
         "filter": f"and(greater-than(updated,{after}),less-than(updated,{end}))",
     }
-    return events, profiles
 
 
 def event_rows(document: Mapping[str, object]) -> Iterator[object]:
@@ -250,10 +259,11 @@ def load(
         if days is None:
             return  # schedule.start is in the future; nothing to read yet.
         read.append(days)
-        events, profiles = _params(window(days, zone))
-        for document in documents(client, EVENTS.path, events):
-            yield from event_rows(document)
-        for document in documents(client, PROFILES.path, profiles):
+        span = window(days, zone)
+        for metric_id in dict.fromkeys((metric, *settings.event_metric_ids)):
+            for document in documents(client, EVENTS.path, _events(span, metric_id)):
+                yield from event_rows(document)
+        for document in documents(client, PROFILES.path, _profiles(span)):
             for item in records(document):
                 yield PROFILES_TABLE.mark(PROFILES.row(item))
         for row in flow_daily(client, metric, (days.start, days.end)):

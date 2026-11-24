@@ -1,9 +1,11 @@
 """Klaviyo assets, jobs and schedules (ADR 0024).
 
-Two jobs load ``raw_klaviyo``, one Klaviyo run at a time:
+Three jobs load ``raw_klaviyo``, one Klaviyo run at a time:
 
-* ``klaviyo_load`` sweeps every definition, list and segment membership and
-  the campaign values report (``klaviyo.source``).
+* ``klaviyo_load`` sweeps every definition and the campaign values report
+  (``klaviyo.source``).
+* ``klaviyo_membership_load`` sweeps every list's and segment's profiles. It
+  takes one request per 100 members, so a large account's run is long.
 * ``klaviyo_activity_load`` reads events, profiles and daily flow figures for
   a window of days (``klaviyo.activity``). It takes optional ``start`` and
   ``end`` days, so Dagster can backfill or rerun any window; without them it
@@ -27,10 +29,12 @@ from analytics_ingestion.klaviyo.source import (
     DATASET_DESCRIPTION,
     SOURCE,
     load,
+    load_membership,
 )
 
 JOB_NAME = "klaviyo_load"
 ACTIVITY_JOB_NAME = "klaviyo_activity_load"
+MEMBERSHIP_JOB_NAME = "klaviyo_membership_load"
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
@@ -47,6 +51,17 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         run=load,
         schedule=schedule,
     )
+    membership = manual_capture(
+        config,
+        env,
+        source=SOURCE,
+        asset="klaviyo_membership_raw",
+        job=Load(MEMBERSHIP_JOB_NAME, DATASET),
+        kinds={"dlt", "klaviyo"},
+        description="Every Klaviyo list's and segment's profiles, read in full.",
+        run=load_membership,
+        schedule=schedule,
+    )
     windowed = manual_capture(
         config,
         env,
@@ -61,7 +76,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         run=Windowed(activity.load, largest=activity.MAX_DAYS),
         schedule=schedule,
     )
-    return dg.Definitions.merge(sweep, windowed)
+    return dg.Definitions.merge(sweep, membership, windowed)
 
 
 @dg.definitions

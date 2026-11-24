@@ -67,7 +67,7 @@ def test_the_job_needs_the_listing_and_a_readable_settings_file(
         _ = build_definitions(listing(monkeypatch, tmp_path, "klaviyo"), env)
 
 
-def test_both_jobs_get_a_schedule_at_the_settable_cadence(
+def test_every_job_gets_a_schedule_at_the_settable_cadence(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     env = environment(tmp_path)
@@ -80,6 +80,7 @@ def test_both_jobs_get_a_schedule_at_the_settable_cadence(
     assert set(schedules) == {
         "klaviyo_refresh_schedule",
         "klaviyo_activity_refresh_schedule",
+        "klaviyo_membership_refresh_schedule",
     }
     sweep = schedules["klaviyo_refresh_schedule"]
     assert sweep.cron_schedule == "12 6 * * *"

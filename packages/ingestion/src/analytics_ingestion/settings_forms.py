@@ -127,6 +127,17 @@ KLAVIYO = SettingsFile(
             pattern=r"[A-Za-z0-9]+",
             rule="a Klaviyo metric id",
         ),
+        Field(
+            "event_metric_ids",
+            "More event metric IDs",
+            "Comma-separated metric ids whose events load alongside the "
+            "conversion metric's, such as Started Checkout. Leave it out to "
+            "load only conversions.",
+            secret=False,
+            required=False,
+            pattern=r"[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            rule="Klaviyo metric ids separated by commas",
+        ),
     ),
 )
 
