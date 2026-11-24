@@ -39,6 +39,26 @@ sources:
       start: "2026-01-01T00:00:00Z"
       refresh: hourly
     history_start: "2025-01-01"
+  shopify_gift_cards:
+    schedule:
+      start: "2026-01-01T00:00:00Z"
+      refresh: daily
+    history_start: "2025-01-01"
+  shopify_store_credit_summaries:
+    schedule:
+      start: "2026-01-01T00:00:00Z"
+      refresh: daily
+    history_start: "2025-01-01"
+  shopify_store_credit_transactions:
+    schedule:
+      start: "2026-01-01T00:00:00Z"
+      refresh: hourly
+    history_start: "2025-01-01"
+  shopify_subscriptions:
+    schedule:
+      start: "2026-01-01T00:00:00Z"
+      refresh: daily
+    history_start: "2025-01-01"
   shopify_discounts:
     schedule:
       start: "2026-01-01T00:00:00Z"

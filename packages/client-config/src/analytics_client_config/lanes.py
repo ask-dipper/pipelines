@@ -57,6 +57,12 @@ LANES: Mapping[str, Lane] = {
     "shopify_landing_pages": "daily",
     # A refresh rereads yesterday and today, a page or two of sales a day.
     "shopify_costs": "hourly",
+    # A refresh rereads yesterday and today: a few total rows a day, or a
+    # page of store credit transactions.
+    "shopify_gift_cards": "daily",
+    "shopify_store_credit_summaries": "daily",
+    "shopify_store_credit_transactions": "hourly",
+    "shopify_subscriptions": "daily",
 }
 # The lane of every pipe a client owns (ADR 0050). The toolkit knows neither
 # what a run of one costs nor its tool's limits, so no pipe runs more often

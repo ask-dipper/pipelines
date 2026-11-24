@@ -295,6 +295,30 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "shopify_costs/local/shopify_costs.duckdb",
         ),
         (
+            "shopify_gift_cards",
+            "raw_shopify_gift_cards",
+            "shopify_gift_cards_raw",
+            "shopify_gift_cards/local/shopify_gift_cards.duckdb",
+        ),
+        (
+            "shopify_store_credit_summaries",
+            "raw_shopify_store_credit_summaries",
+            "shopify_store_credit_summaries_raw",
+            "shopify_store_credit_summaries/local/shopify_store_credit_summaries.duckdb",
+        ),
+        (
+            "shopify_store_credit_transactions",
+            "raw_shopify_store_credit_transactions",
+            "shopify_store_credit_transactions_raw",
+            "shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb",
+        ),
+        (
+            "shopify_subscriptions",
+            "raw_shopify_subscriptions",
+            "shopify_subscriptions_raw",
+            "shopify_subscriptions/local/shopify_subscriptions.duckdb",
+        ),
+        (
             "shopify_products",
             "raw_shopify_products",
             "products_raw",

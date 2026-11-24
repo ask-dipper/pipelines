@@ -170,11 +170,15 @@ def test_selection_enables_every_source() -> None:
         "loop_returns",
         "shopify_costs",
         "shopify_customers",
+        "shopify_gift_cards",
         "shopify_inventory",
         "shopify_landing_pages",
         "shopify_orders",
         "shopify_products",
         "shopify_sessions",
+        "shopify_store_credit_summaries",
+        "shopify_store_credit_transactions",
+        "shopify_subscriptions",
     }
     enabled = dbt_selection.ENV["ANALYTICS_ENABLED_SOURCES"].split(",")
     assert enabled == sorted(

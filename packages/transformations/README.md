@@ -60,6 +60,10 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Shopify sessions (`shopify_sessions`) | `stg_shopify_sessions__sessions` |
 | Shopify landing pages (`shopify_landing_pages`) | `stg_shopify_landing_pages__landing_pages` |
 | Shopify sale costs (`shopify_costs`) | `stg_shopify_costs__sale_costs` |
+| Shopify gift cards (`shopify_gift_cards`) | `stg_shopify_gift_cards__daily_totals` |
+| Shopify store credit summaries (`shopify_store_credit_summaries`) | `stg_shopify_store_credit_summaries__daily_balances` |
+| Shopify store credit transactions (`shopify_store_credit_transactions`) | `stg_shopify_store_credit_transactions__transactions` |
+| Shopify subscriptions (`shopify_subscriptions`) | `stg_shopify_subscriptions__daily_counts` |
 | Klaviyo (`klaviyo`) | `stg_klaviyo__accounts`, `stg_klaviyo__metrics`, `stg_klaviyo__custom_metrics`, `stg_klaviyo__mapped_metrics`: account and metric definitions only, since that is all the loader reads |
 | TikTok Ads (`tiktok_ads`) | `stg_tiktok_ads__campaigns`, `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads`, `stg_tiktok_ads__ad_daily_report`: TikTok's text values given their real types |
 | Google Ads (`google_ads`) | `stg_google_ads__*`: customers, campaigns, ad groups, ads, and daily reports by campaign, ad, shopping product, keyword and country; Google's text values given their real types and micros turned into currency amounts |
@@ -162,6 +166,10 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `shopify_sessions` | `raw_shopify_sessions` | `shopify_sessions/local/shopify_sessions.duckdb` |
 | `shopify_landing_pages` | `raw_shopify_landing_pages` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
 | `shopify_costs` | `raw_shopify_costs` | `shopify_costs/local/shopify_costs.duckdb` |
+| `shopify_gift_cards` | `raw_shopify_gift_cards` | `shopify_gift_cards/local/shopify_gift_cards.duckdb` |
+| `shopify_store_credit_summaries` | `raw_shopify_store_credit_summaries` | `shopify_store_credit_summaries/local/shopify_store_credit_summaries.duckdb` |
+| `shopify_store_credit_transactions` | `raw_shopify_store_credit_transactions` | `shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb` |
+| `shopify_subscriptions` | `raw_shopify_subscriptions` | `shopify_subscriptions/local/shopify_subscriptions.duckdb` |
 | `google_ads` | `raw_google_ads` | `google_ads/local/google_ads.duckdb` |
 | `klaviyo` | `raw_klaviyo` | `klaviyo/local/klaviyo.duckdb` |
 | `tiktok_ads` | `raw_tiktok_ads` | `tiktok_ads/local/tiktok_ads.duckdb` |

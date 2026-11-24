@@ -1,5 +1,5 @@
 """Extract ShopifyQL sessions, landing pages and sale costs for one shop-local
-calendar day.
+calendar day. Finance reports are in ``finance_reports``.
 
 Adapted from Dipper's session_report, landing_report and sales_report readers.
 The shared client pins the Admin API version and rejects partial GraphQL data.
@@ -30,14 +30,14 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from typing import TYPE_CHECKING, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from analytics_ingestion.shopify.errors import ContractError, SourceError
+from analytics_ingestion.shopify.finance_reports import FinanceKind, finance_rows
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_list,
     as_object,
     gid,
     objects,
@@ -47,13 +47,13 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
     selected_value,
 )
+from analytics_ingestion.shopify.shopifyql import check_day, count, every_row
 
 if TYPE_CHECKING:
     from analytics_ingestion.shopify.client import ShopifyClient
     from analytics_ingestion.shopify.pipeline import Row
 
-ReportKind = Literal["sessions", "landing_pages", "costs"]
-PAGE_SIZE = 5000
+ReportKind = Literal["sessions", "landing_pages", "costs"] | FinanceKind
 SESSION_DIMENSIONS = {
     "device_type": "session_device_type",
     "country_code": "session_country_code",
@@ -97,11 +97,7 @@ _SHAPES: dict[ReportKind, _Shape] = {
     "sessions": _Shape(SESSION_DIMENSIONS, SESSION_COUNTS, "hour"),
     "landing_pages": _Shape(LANDING_DIMENSIONS, LANDING_COUNTS, "day"),
 }
-_REPORT = """
-query($query: String!) {
-  shopifyqlQuery(query: $query) { parseErrors tableData { rows } }
-}
-"""
+
 _SHOP_FACTS = """
 query {
   shop { id ianaTimezone }
@@ -109,7 +105,7 @@ query {
 }
 """
 _SHOP_CURRENCY = "query { shop { currencyCode } }"
-_SALE_NUMBER = re.compile(r"[0-9]+")
+_NUMBER = re.compile(r"[0-9]+")
 _PUBLIC_PATH = re.compile(
     r"/|/(?:products|collections|pages|blogs)(?:/[A-Za-z0-9_-]+)+/?"
 )
@@ -144,34 +140,26 @@ def shop_currency(client: ShopifyClient) -> str:
 def _cost_rows(client: ShopifyClient, day: date) -> list[Row]:
     """Every product sale on ``day`` with a recorded cost, paged by sale ID."""
     when = day.isoformat()
+    query = (
+        "FROM sales SHOW cost_of_goods_sold WHERE line_type = 'product' "
+        f"GROUP BY sale_id SINCE {when} UNTIL {when} ORDER BY sale_id ASC "
+    )
     found: dict[str, Row] = {}
-    offset = 0
-    while True:
-        query = (
-            "FROM sales SHOW cost_of_goods_sold WHERE line_type = 'product' "
-            f"GROUP BY sale_id SINCE {when} UNTIL {when} "
-            f"ORDER BY sale_id ASC LIMIT {PAGE_SIZE} OFFSET {offset}"
-        )
-        page = _page(client, query, "costs")
-        if len(page) > PAGE_SIZE:
-            raise SourceError("ShopifyQL exceeded the requested page size")
-        for item in page:
-            number = selected_value(item, "sale_id")
-            if not isinstance(number, str) or not _SALE_NUMBER.fullmatch(number):
-                raise ContractError("Expected a sale number: sale_id")
-            sale_id = f"gid://shopify/Sale/{number}"
-            if sale_id in found:
-                raise SourceError("ShopifyQL returned a sale twice")
-            amount = selected_value(item, "cost_of_goods_sold")
-            if amount is not None:
-                found[sale_id] = {
-                    "day": day,
-                    "sale_id": sale_id,
-                    "cost": parse_decimal(amount, "cost_of_goods_sold"),
-                }
-        if len(page) < PAGE_SIZE:
-            return list(found.values())
-        offset += PAGE_SIZE
+    for item in every_row(client, lambda page: query + page, "costs"):
+        number = selected_value(item, "sale_id")
+        if not isinstance(number, str) or not _NUMBER.fullmatch(number):
+            raise ContractError("Expected a sale number: sale_id")
+        sale_id = f"gid://shopify/Sale/{number}"
+        if sale_id in found:
+            raise SourceError("ShopifyQL returned a sale twice")
+        amount = selected_value(item, "cost_of_goods_sold")
+        if amount is not None:
+            found[sale_id] = {
+                "day": day,
+                "sale_id": sale_id,
+                "cost": parse_decimal(amount, "cost_of_goods_sold"),
+            }
+    return list(found.values())
 
 
 def report_rows(
@@ -185,42 +173,36 @@ def report_rows(
     """
     if kind == "costs":
         return _cost_rows(client, day)
+    if kind not in ("sessions", "landing_pages", "costs"):
+        return finance_rows(client, kind, day, zone)
     shape = _SHAPES[kind]
     groups = (*shape.dimensions.values(), BOT)
     order = ", ".join(f"{name} ASC" for name in (shape.period, *groups))
     when = day.isoformat()
+    query = (
+        f"FROM sessions SHOW {', '.join(shape.counts)} "
+        f"GROUP BY {', '.join(groups)} TIMESERIES {shape.period} "
+        f"SINCE {when} UNTIL {when} ORDER BY {order} "
+    )
     found: dict[tuple[object, ...], Row] = {}
     seen: set[tuple[object, ...]] = set()
-    offset = 0
-    while True:
-        query = (
-            f"FROM sessions SHOW {', '.join(shape.counts)} "
-            f"GROUP BY {', '.join(groups)} TIMESERIES {shape.period} "
-            f"SINCE {when} UNTIL {when} ORDER BY {order} "
-            f"LIMIT {PAGE_SIZE} OFFSET {offset}"
-        )
-        page = _page(client, query, kind)
-        if len(page) > PAGE_SIZE:
-            raise SourceError("ShopifyQL exceeded the requested page size")
-        for item in page:
-            row = _group_row(item, shape, day, zone)
+    for item in every_row(client, lambda page: query + page, kind):
+        row = _group_row(item, shape, day, zone)
+        key = shape.key(row)
+        if key in seen:
+            raise SourceError("ShopifyQL returned a report group twice")
+        seen.add(key)
+        if kind == "landing_pages":
+            row["landing_page_path"] = _public_path(
+                optional_str(item, "landing_page_path")
+            )
             key = shape.key(row)
-            if key in seen:
-                raise SourceError("ShopifyQL returned a report group twice")
-            seen.add(key)
-            if kind == "landing_pages":
-                row["landing_page_path"] = _public_path(
-                    optional_str(item, "landing_page_path")
-                )
-                key = shape.key(row)
-                if key in found:
-                    earlier = found[key]
-                    for name in shape.counts:
-                        row[name] = _count(earlier, name) + _count(row, name)
-            found[key] = row
-        if len(page) < PAGE_SIZE:
-            return list(found.values())
-        offset += PAGE_SIZE
+            if key in found:
+                earlier = found[key]
+                for name in shape.counts:
+                    row[name] = count(earlier, name) + count(row, name)
+        found[key] = row
+    return list(found.values())
 
 
 def _group_row(item: JsonObject, shape: _Shape, day: date, zone: ZoneInfo) -> Row:
@@ -232,7 +214,7 @@ def _group_row(item: JsonObject, shape: _Shape, day: date, zone: ZoneInfo) -> Ro
             for column, name in shape.dimensions.items()
         },
         "is_bot": _is_bot(item),
-        **{name: _count(item, name) for name in shape.counts},
+        **{name: count(item, name) for name in shape.counts},
     }
     if shape.period == "hour":
         hour = required_instant(item, "hour")
@@ -240,31 +222,8 @@ def _group_row(item: JsonObject, shape: _Shape, day: date, zone: ZoneInfo) -> Ro
             raise ContractError("ShopifyQL hour is outside the selected local day")
         row["hour"] = hour
     if shape.period == "day" or "day" in item:
-        _check_day(item, day, zone)
+        check_day(item, day, zone)
     return row
-
-
-def _page(client: ShopifyClient, query: str, kind: ReportKind) -> list[JsonObject]:
-    data = client.query(_REPORT, {"query": query}, path=kind)
-    result = as_object(data.get("shopifyqlQuery"), "shopifyqlQuery")
-    errors = as_list(selected_value(result, "parseErrors"), "parseErrors")
-    if errors:
-        # Shopify parse errors can echo private inputs. Never interpolate them.
-        raise SourceError("ShopifyQL rejected the report query")
-    table = as_object(result.get("tableData"), "tableData")
-    return objects(table.get("rows"), "rows")
-
-
-def _count(row: JsonObject, field: str) -> int:
-    value = selected_value(row, field)
-    if isinstance(value, str) and re.fullmatch(r"[0-9]+", value):
-        try:
-            return int(value)
-        except ValueError:
-            pass
-    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
-        return value
-    raise ContractError(f"Expected nonnegative integer count: {field}")
 
 
 def _is_bot(item: JsonObject) -> bool | None:
@@ -274,17 +233,6 @@ def _is_bot(item: JsonObject) -> bool | None:
     if value in {"human", "bot"}:
         return value == "bot"
     raise ContractError("Expected human, bot or null: human_or_bot_session")
-
-
-def _check_day(item: JsonObject, day: date, zone: ZoneInfo) -> None:
-    value = required_str(item, "day")
-    try:
-        stamp = datetime.fromisoformat(value)
-    except ValueError:
-        raise ContractError("Invalid ShopifyQL day") from None
-    local = stamp if stamp.tzinfo is None else stamp.astimezone(zone)
-    if local.date() != day:
-        raise ContractError("ShopifyQL day is outside the selected local day")
 
 
 def _public_path(path: str | None) -> str | None:

@@ -2139,6 +2139,78 @@
         }
       ]
     },
+    "shopify_gift_cards": {
+      "stg_shopify_gift_cards__daily_totals": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "starting_balance_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "issued_balance_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "sold_balance_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "adjusted_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "disabled_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "ending_balance_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "net_change_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "gift_cards_issued",
+          "type": "bigint"
+        },
+        {
+          "name": "gift_cards_adjusted",
+          "type": "bigint"
+        },
+        {
+          "name": "gift_cards_disabled",
+          "type": "bigint"
+        },
+        {
+          "name": "source_run_id",
+          "type": "varchar"
+        },
+        {
+          "name": "source_observed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_api_version",
+          "type": "varchar"
+        },
+        {
+          "name": "source_extraction_revision",
+          "type": "bigint"
+        }
+      ]
+    },
     "shopify_inventory": {
       "stg_shopify_inventory__inventory_items": [
         {
@@ -4039,6 +4111,170 @@
         },
         {
           "name": "sessions_that_completed_checkout",
+          "type": "bigint"
+        },
+        {
+          "name": "source_run_id",
+          "type": "varchar"
+        },
+        {
+          "name": "source_observed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_api_version",
+          "type": "varchar"
+        },
+        {
+          "name": "source_extraction_revision",
+          "type": "bigint"
+        }
+      ]
+    },
+    "shopify_store_credit_summaries": {
+      "stg_shopify_store_credit_summaries__daily_balances": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "starting_balance_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "ending_balance_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "net_change_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "source_run_id",
+          "type": "varchar"
+        },
+        {
+          "name": "source_observed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_api_version",
+          "type": "varchar"
+        },
+        {
+          "name": "source_extraction_revision",
+          "type": "bigint"
+        }
+      ]
+    },
+    "shopify_store_credit_transactions": {
+      "stg_shopify_store_credit_transactions__transactions": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "transaction_id",
+          "type": "varchar"
+        },
+        {
+          "name": "occurred_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "event_type",
+          "type": "varchar"
+        },
+        {
+          "name": "made_by",
+          "type": "varchar"
+        },
+        {
+          "name": "currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "customer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "company_id",
+          "type": "varchar"
+        },
+        {
+          "name": "company_location_id",
+          "type": "varchar"
+        },
+        {
+          "name": "credited_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "debited_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "expired_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "source_run_id",
+          "type": "varchar"
+        },
+        {
+          "name": "source_observed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_api_version",
+          "type": "varchar"
+        },
+        {
+          "name": "source_extraction_revision",
+          "type": "bigint"
+        }
+      ]
+    },
+    "shopify_subscriptions": {
+      "stg_shopify_subscriptions__daily_counts": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "active_subscriptions",
+          "type": "bigint"
+        },
+        {
+          "name": "subscriptions_added",
+          "type": "bigint"
+        },
+        {
+          "name": "subscriptions_canceled",
           "type": "bigint"
         },
         {

@@ -65,6 +65,15 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_shopify_sessions__sessions`,
   `stg_shopify_landing_pages__landing_pages` and
   `stg_shopify_costs__sale_costs`.
+- Shopify gift cards, store credit and subscriptions load as four ShopifyQL
+  sources on the same report machinery: `shopify_gift_cards`,
+  `shopify_store_credit_summaries` and `shopify_subscriptions` hold
+  Shopify's own daily totals, and `shopify_store_credit_transactions` holds
+  each store credit credit, debit and expiry with its customer and order.
+  Each has a staging model: `stg_shopify_gift_cards__daily_totals`,
+  `stg_shopify_store_credit_summaries__daily_balances`,
+  `stg_shopify_store_credit_transactions__transactions` and
+  `stg_shopify_subscriptions__daily_counts`.
 - Shopify products, variants, variant options and inventory items have
   staging models at each record's current version. Records Shopify no
   longer has are left out of staging and stay in raw.
