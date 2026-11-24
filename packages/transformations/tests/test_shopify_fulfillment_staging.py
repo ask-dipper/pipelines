@@ -2,7 +2,6 @@
 
 import os
 import subprocess
-from datetime import datetime
 from pathlib import Path
 
 import duckdb
@@ -127,15 +126,13 @@ def test_staging_renames_and_types_fulfillment_and_attribution(
     with duckdb.connect(str(raw), read_only=True) as db:
         assert db.execute(
             "select note, journey_ready, journey_days_to_conversion,"
-            " first_visit_occurred_at, first_visit_utm_campaign"
+            " cast(first_visit_occurred_at as varchar), first_visit_utm_campaign"
             f" from {schema}.stg_shopify_orders__order_attribution"
-        ).fetchall() == [
-            ("Gift wrap", True, 2, datetime(2026, 7, 1, 7, 30), "fall_sale")  # noqa: DTZ001  # DuckDB returns naive TIMESTAMP values
-        ]
+        ).fetchall() == [("Gift wrap", True, 2, "2026-07-01 07:30:00", "fall_sale")]
         assert db.execute(
-            "select fulfillment_id, fulfillment_status, delivered_at"
+            "select fulfillment_id, fulfillment_status, cast(delivered_at as varchar)"
             f" from {schema}.stg_shopify_orders__fulfillments"
-        ).fetchall() == [("f-1", "SUCCESS", datetime(2026, 7, 3, 12))]  # noqa: DTZ001  # DuckDB returns naive TIMESTAMP values
+        ).fetchall() == [("f-1", "SUCCESS", "2026-07-03 12:00:00")]
         assert db.execute(
             "select line_item_id, remaining_quantity"
             f" from {schema}.stg_shopify_orders__fulfillment_order_lines"
