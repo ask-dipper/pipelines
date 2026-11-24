@@ -5,10 +5,11 @@ and every campaign, ad set, ad, ad creative, library image and library video,
 including archived ones; Meta does not list deleted ones. Each table merges
 on ``id``. Daily ad-level insights merge on (``ad_id``, ``date_start``);
 conversions, their values and their costs land in child tables, one row per
-action type, with one column per attribution window. The same days are read again split by each
-``BREAKDOWNS`` entry, one table per breakdown merged on its values too; the
-hourly breakdown skips days older than Meta's ``HOURLY_RETENTION``. Video
-metrics keep the ``video_view`` figure of each of Meta's video lists.
+action type, with one column per attribution window. The same days are read
+again split by each ``BREAKDOWNS`` entry, one table per breakdown merged on
+its values too; the hourly breakdown skips days older than Meta's
+``HOURLY_RETENTION``. Video metrics keep the ``video_view`` figure of each of
+Meta's video lists.
 
 Insights window (``kit.window``): days are in the ad account's time zone,
 which Meta reports, so "today" and the day of client.yaml's ``schedule.start``
