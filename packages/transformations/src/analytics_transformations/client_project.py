@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+from analytics_client_config import CONFIG_VARIABLE
 from dulwich.errors import NotGitRepository
 from dulwich.objects import Blob, Tree
 from dulwich.objectspec import parse_commit, parse_tree
@@ -46,6 +47,13 @@ class Project:
 
     path: Path
     commit: str | None
+    config: Path | None = None
+
+    def environment(self, env: Mapping[str, str]) -> Mapping[str, str]:
+        """Keep every dbt command in this run on the same client settings."""
+        return (
+            env if self.config is None else {**env, CONFIG_VARIABLE: str(self.config)}
+        )
 
 
 def _relative(text: str) -> PurePosixPath:
@@ -107,6 +115,19 @@ def write_commit(repository: Path, ref: str, folder: str, destination: Path) -> 
         return commit.id.decode()
 
 
+def _write_config(repository: Path, commit: str, destination: Path) -> None:
+    with Repo(str(repository)) as repo:
+        tree = parse_tree(repo, commit)
+        try:
+            mode, sha = tree[b"client.yaml"]
+        except KeyError:
+            raise ProjectError("The commit has no client.yaml") from None
+        found = repo[sha]
+        if not isinstance(found, Blob) or not stat.S_ISREG(mode):
+            raise ProjectError("client.yaml in the commit must be a regular file")
+        _ = destination.write_bytes(found.as_raw_string())
+
+
 def _deps(project: Path, env: Mapping[str, str], logs: Path) -> None:
     command = [executable("analytics-dbt"), "deps", "--project-dir", str(project)]
     try:
@@ -119,25 +140,31 @@ def _deps(project: Path, env: Mapping[str, str], logs: Path) -> None:
 
 @contextmanager
 def client_project(
-    env: Mapping[str, str], ref: str | None = None
+    env: Mapping[str, str], ref: str | None = None, *, config_from_ref: bool = False
 ) -> Generator[Project]:
     """The client's dbt project for one run, from ``ref`` or ``HEAD``.
 
     Without ``ANALYTICS_CLIENT_REPO`` it is the image's copy, and a run that
-    names a ref is refused."""
+    names a ref is refused. With ``config_from_ref``, pin the root client.yaml
+    to the same commit before running dbt deps or any other dbt command."""
     repository = env.get(REPO_VARIABLE, "").strip()
     if not repository:
-        if ref is not None:
+        if ref is not None or config_from_ref:
             raise ProjectError(f"Reading a commit needs {REPO_VARIABLE}")
         yield Project(Path(env["DBT_PROJECT_DIR"]), None)
         return
     with tempfile.TemporaryDirectory(prefix="client-project-") as work:
-        project = Path(work) / "project"
+        path = Path(work) / "project"
+        root = Path(repository)
         commit = write_commit(
-            Path(repository),
-            ref or "HEAD",
+            root,
+            "HEAD" if ref is None else ref,
             env.get(FOLDER_VARIABLE, DEFAULT_PATH),
-            project,
+            path,
         )
-        _deps(project, env, Path(work) / "logs")
-        yield Project(project, commit)
+        config = Path(work) / "client.yaml" if config_from_ref else None
+        if config is not None:
+            _write_config(root, commit, config)
+        project = Project(path, commit, config)
+        _deps(path, project.environment(env), Path(work) / "logs")
+        yield project

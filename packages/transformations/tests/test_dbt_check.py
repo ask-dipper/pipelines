@@ -7,6 +7,7 @@ import duckdb
 import pytest
 from dulwich import porcelain
 
+from analytics_transformations.client_project import ProjectError
 from analytics_transformations.defs import dbt_check as module
 from analytics_transformations.manifest_values import mapping, sequence, text
 from tests.client_files import CHECK_CLIENT
@@ -96,6 +97,51 @@ def test_a_draft_builds_into_its_scratch_namespace(
     assert found == (len(GOOD_ORDERS),)
     # The schemas people read are untouched.
     assert people == (0,)
+
+
+def test_a_pinned_check_uses_committed_settings_and_reports_the_built_alias(
+    tmp_path: Path,
+) -> None:
+    repo = _repository(tmp_path)
+    config = repo / "client.yaml"
+    _ = shutil.copyfile(CHECK_CLIENT, config)
+    model = (
+        repo / "transform/models/staging/shopify_orders/stg_shopify_orders__orders.sql"
+    )
+    _ = model.write_text(
+        "{{ config(alias='orders_for_preview') }}\n" + model.read_text()
+    )
+    porcelain.add(str(repo), paths=[str(config), str(model)])
+    commit = porcelain.commit(repo, message=b"enable orders", author=AUTHOR, sign=False)
+    _ = config.write_text(config.read_text().replace("  shopify_orders:", "  {}"))
+    write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
+    env = {**_env(tmp_path, repo), "ANALYTICS_CLIENT_CONFIG": str(config)}
+
+    report = module.check(env, commit.decode(), "upgrade", config_from_ref=True)
+
+    meta = report.metadata()
+    assert meta["commit"] == dg.MetadataValue.text(commit.decode())
+    assert meta["config_source"] == dg.MetadataValue.text("commit")
+    relations = meta["relations"]
+    assert isinstance(relations, dg.JsonMetadataValue)
+    assert {
+        "node": "model.analytics_toolkit.stg_shopify_orders__orders",
+        "catalog": "warehouse",
+        "schema": "local_check_upgrade_staging",
+        "identifier": "orders_for_preview",
+    } in sequence(relations.data)
+    with duckdb.connect(str(tmp_path / "warehouse.duckdb"), read_only=True) as con:
+        assert con.execute(
+            "select count(*) from local_check_upgrade_staging.orders_for_preview"
+        ).fetchone() == (len(GOOD_ORDERS),)
+
+
+def test_a_pinned_check_does_not_fall_back_when_the_commit_lacks_client_yaml(
+    tmp_path: Path,
+) -> None:
+    repo = _repository(tmp_path)
+    with pytest.raises(ProjectError, match="client.yaml"):
+        _ = module.check(_env(tmp_path, repo), "HEAD", "upgrade", config_from_ref=True)
 
 
 def test_a_draft_that_breaks_the_model_checks_fails_with_a_report(

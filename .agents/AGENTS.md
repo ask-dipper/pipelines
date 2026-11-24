@@ -19,9 +19,9 @@ Nothing is deployed to a server. The platform runs locally, in Docker on a
 developer machine. One system depends on it there:
 [Dipper](https://github.com/ask-dipper/dipper) drives a client's loads,
 schedules, pipes and dbt checks through Dagster. It reads `contract.json`, the
-tags on jobs, schedules and runs, and the job names. A change to any of those
-needs the matching Dipper change, and Dipper's end-to-end check (`pnpm e2e` in
-Dipper) before it merges.
+job names, and job, schedule and run tags. Pipelines verifies its contract
+with its own tests and CI. Coordinate consumer changes with Dipper as needed.
+Dipper's `pnpm e2e` verifies compatibility and does not gate Pipelines merges.
 
 - Make breaking changes freely when they produce a simpler design. Do not keep
   shims, fallbacks, deprecated paths or migration windows for existing users.

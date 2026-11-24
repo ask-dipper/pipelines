@@ -514,8 +514,9 @@ transformations image holds, so a change reaches Dagster only with a new image.
 Set `CLIENT_REPO_HOST_DIR` to the client's git repository on the host, and
 `CLIENT_REPO_DBT_FOLDER` to its dbt project's folder when that is not `transform`.
 The transformations service and its runs then mount the repository read-only
-at `/opt/client/repo`, and each `dbt_build` reads the project from the commit
-`HEAD` names when the run starts. Uncommitted changes are never read
+at `/opt/client/repo`. By default, `dbt_build` reads the project from the
+commit `HEAD` names when the run starts. With an explicit `ref`, it reads both
+the project and `client.yaml` from that commit. Uncommitted changes are never read
 ([transformations guide](../../packages/transformations/README.md#where-a-run-reads-the-project)).
 The repository must be readable by the run containers' user (UID 10001).
 Unset, the folder `no-client-repo` is mounted and nothing changes.

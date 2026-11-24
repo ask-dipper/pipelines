@@ -11,8 +11,9 @@ waiting to start, newer loads ask for none: that build reads them too. Each
 build is ``dbt build`` on the client's project, through ``analytics-dbt``, so
 it builds the toolkit's staging the client enables, the client's own marts and
 every test in one run (ADR 0037, ADR 0044). The project is the image's copy, or
-the client repository's latest commit when one is mounted
-(``client_project``). The models build in the environment's namespace, as the
+the client repository's latest commit when one is mounted. A run with a
+``ref`` reads the project and client.yaml from that commit (``client_project``).
+The models build in the environment's namespace, as the
 docs site documents them. ``dbt_build`` is safe to start by hand, so it carries
 the startable tag that Dagster's API reports to tools such as Dipper.
 """
@@ -27,6 +28,7 @@ from pathlib import Path
 import dagster as dg
 from analytics_client_config import load
 from analytics_client_config.run_tags import STARTABLE, WORK_LANE
+from pydantic import Field
 
 from analytics_transformations.client_project import client_project
 from analytics_transformations.dbt_runs import dbt_build
@@ -44,6 +46,18 @@ WAITING = [
     dg.DagsterRunStatus.NOT_STARTED,
     dg.DagsterRunStatus.STARTING,
 ]
+
+
+class BuildConfig(dg.Config):
+    """Which revision of the client project to build."""
+
+    ref: str | None = Field(
+        default=None,
+        description=(
+            "Build the project and client.yaml from this branch, tag or commit "
+            "ID in the mounted client repository. Omit to use the default project."
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -96,22 +110,26 @@ def decide(
     return Decision(request, latest)
 
 
-def build(env: Mapping[str, str]) -> str | None:
-    """Build the client's project in the environment's namespace; raise when
-    the build fails. Returns the commit it built, when it read one."""
+def build(env: Mapping[str, str], ref: str | None = None) -> str | None:
+    """Build in the environment's namespace and return the commit it built.
+    An explicit ref pins the project and client.yaml to the same commit."""
     with (
-        client_project(env) as project,
+        client_project(env, ref, config_from_ref=ref is not None) as project,
         tempfile.TemporaryDirectory(prefix="dbt-build-") as target,
     ):
-        dbt_build(env, project.path, docs_namespace(env), Path(target))
+        dbt_build(
+            project.environment(env), project.path, docs_namespace(env), Path(target)
+        )
     return project.commit
 
 
 @dg.op(description="Run dbt build on the client's project.")
-def build_dbt_project(context: dg.OpExecutionContext) -> None:
-    commit = build(os.environ)
+def build_dbt_project(context: dg.OpExecutionContext, config: BuildConfig) -> None:
+    commit = build(os.environ, config.ref)
     built = f"commit {commit}" if commit else "the image's project"
     context.log.info("dbt build passed on %s", built)
+    if config.ref is not None and commit is not None:
+        context.add_output_metadata({"commit": dg.MetadataValue.text(commit)})
 
 
 def _finished(record: dg.RunRecord) -> FinishedRun:
@@ -152,8 +170,8 @@ def build_definitions(build_after_loads: bool) -> dg.Definitions:
         description=(
             "Build the client's dbt project: the toolkit staging its sources "
             "enable, its own models and every test. Safe to start at any time; "
-            "a run waits for a build already running and reads the latest committed "
-            "project when the client repository is mounted."
+            "a run waits for a build already running. With a mounted client "
+            "repository it reads the latest committed project unless a ref is set."
         ),
         executor_def=dg.in_process_executor,
         tags={**STARTABLE, **WORK_LANE, **DBT_PROJECT},
