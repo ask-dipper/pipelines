@@ -283,12 +283,12 @@ TABLES: tuple[Table, ...] = (ATTRIBUTIONS, REFERRAL_REWARDS, CLICKS, CONTACTS)
 
 DELETIONS_DESCRIPTION = (
     "Rows a reread looked up by id and Roster answered were gone, merged on "
-    "table_name and row_id. The rows stay in their tables."
+    "table_name and row_key. The rows stay in their tables."
 )
 DELETION_COLUMNS: TTableSchemaColumns = columns(
     {
         "table_name": ("text", "Table the deleted row is in, such as attributions."),
-        "row_id": ("bigint", "The deleted row's key in that table."),
+        "row_key": ("bigint", "The deleted row's key in that table."),
         "confirmed_at": (
             "timestamp",
             (
@@ -297,5 +297,5 @@ DELETION_COLUMNS: TTableSchemaColumns = columns(
             ),
         ),
     },
-    ("table_name", "row_id", "confirmed_at"),
+    ("table_name", "row_key", "confirmed_at"),
 )

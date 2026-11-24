@@ -124,6 +124,14 @@
       "data_type": "text",
       "nullable": false
     },
+    "app_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "app_name": {
+      "data_type": "text",
+      "nullable": true
+    },
     "billing_address_address1": {
       "data_type": "text",
       "nullable": true
@@ -178,6 +186,18 @@
     },
     "cancelled_at": {
       "data_type": "timestamp",
+      "nullable": true
+    },
+    "channel_app_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "channel_app_title": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "channel_id": {
+      "data_type": "text",
       "nullable": true
     },
     "closed_at": {
@@ -268,9 +288,137 @@
       "data_type": "text",
       "nullable": true
     },
+    "first_visit_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "first_visit_landing_page": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "first_visit_occurred_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "first_visit_referral_code": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "first_visit_referrer_url": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "first_visit_source": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "first_visit_source_description": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "first_visit_source_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "first_visit_utm_campaign": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "first_visit_utm_content": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "first_visit_utm_medium": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "first_visit_utm_source": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "first_visit_utm_term": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "journey_customer_order_index": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "journey_days_to_conversion": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "journey_moments_count": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "journey_moments_count_precision": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "journey_ready": {
+      "data_type": "bool",
+      "nullable": true
+    },
+    "last_visit_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "last_visit_landing_page": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "last_visit_occurred_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "last_visit_referral_code": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "last_visit_referrer_url": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "last_visit_source": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "last_visit_source_description": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "last_visit_source_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "last_visit_utm_campaign": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "last_visit_utm_content": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "last_visit_utm_medium": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "last_visit_utm_source": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "last_visit_utm_term": {
+      "data_type": "text",
+      "nullable": true
+    },
     "name": {
       "data_type": "text",
       "nullable": false
+    },
+    "note": {
+      "data_type": "text",
+      "nullable": true
     },
     "order_id": {
       "data_type": "text",
@@ -359,6 +507,10 @@
     "shop_id": {
       "data_type": "text",
       "nullable": false
+    },
+    "source_identifier": {
+      "data_type": "text",
+      "nullable": true
     },
     "source_name": {
       "data_type": "text",
@@ -781,6 +933,28 @@
       "nullable": false
     }
   },
+  "orders__custom_attributes": {
+    "key": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "value": {
+      "data_type": "text",
+      "nullable": true
+    }
+  },
   "orders__discount_applications": {
     "allocation_method": {
       "data_type": "text",
@@ -855,6 +1029,238 @@
     "shop_id": {
       "data_type": "text",
       "nullable": false
+    }
+  },
+  "orders__fulfillment_orders": {
+    "assigned_location_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "assigned_location_name": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "delivery_method_type": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "delivery_presented_name": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "delivery_service_code": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "fulfill_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "fulfill_by": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "fulfillment_order_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "request_status": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "status": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    }
+  },
+  "orders__fulfillment_orders__holds": {
+    "fulfillment_order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "reason": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "reason_notes": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "orders__fulfillment_orders__lines": {
+    "fulfillment_order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "fulfillment_order_line_item_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "line_item_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "remaining_quantity": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "total_quantity": {
+      "data_type": "bigint",
+      "nullable": true
+    }
+  },
+  "orders__fulfillments": {
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "delivered_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "display_status": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "estimated_delivery_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "fulfillment_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "in_transit_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "location_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "name": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "service_handle": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "service_name": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "status": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "total_quantity": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    }
+  },
+  "orders__fulfillments__lines": {
+    "fulfillment_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "fulfillment_line_item_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "line_item_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "quantity": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
+  "orders__fulfillments__tracking": {
+    "company": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "fulfillment_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "number": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "position": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "url": {
+      "data_type": "text",
+      "nullable": true
     }
   },
   "orders__lines": {
@@ -1051,6 +1457,44 @@
     "title": {
       "data_type": "text",
       "nullable": false
+    }
+  },
+  "orders__metafields": {
+    "created_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "key": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "metafield_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "namespace": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "order_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "type": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "value": {
+      "data_type": "text",
+      "nullable": true
     }
   },
   "orders__refunds": {

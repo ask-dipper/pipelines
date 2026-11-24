@@ -126,7 +126,7 @@ class Recheck:
 def _record(roster: Loader, deletions: Sequence[Mapping[str, object]]) -> None:
     @dlt.resource(
         name=DELETIONS,
-        primary_key=("table_name", "row_id"),
+        primary_key=("table_name", "row_key"),
         write_disposition="merge",
         columns=DELETION_COLUMNS,
         schema_contract=CONTRACT,
@@ -167,7 +167,7 @@ def reread(
         report[f"{table.name}_restored"] = restored
         report[f"{table.name}_deleted"] = len(deleted)
         deletions += [
-            {"table_name": table.name, "row_id": key, "confirmed_at": started}
+            {"table_name": table.name, "row_key": key, "confirmed_at": started}
             for key in deleted
         ]
     if deletions:

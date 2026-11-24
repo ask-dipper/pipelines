@@ -168,3 +168,16 @@ def test_costs_publish_as_shopify_costs(
     _ = load_report(test_report_source.settings(tmp_path, "costs"), "costs", run)
 
     assert sessions(tmp_path, "costs") == {"shopify.costs": end}
+
+
+def test_inventory_history_publishes_as_shopify_inventory_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kind = "inventory_history"
+    test_report_source.Reports(kind).install(monkeypatch)
+    end = test_report_source.END
+    run = ReportRun("refresh", end, start=end - timedelta(hours=1))
+
+    _ = load_report(test_report_source.settings(tmp_path, kind), kind, run)
+
+    assert sessions(tmp_path, kind) == {"shopify.inventory_history": end}

@@ -64,6 +64,7 @@ STARTABLE_JOBS = {
     "raw_look",
     "roster_load",
     "shopify_costs_dlt_load",
+    "shopify_inventory_history_dlt_load",
     "shopify_customers_dlt_load",
     "shopify_discounts_dlt_load",
     "shopify_inventory_dlt_load",

@@ -22,13 +22,16 @@ without a Docker socket.
 | [A client's own pipes](docs/pipes.md) | Pipes a client keeps in its repository: checks, loads, Python resources |
 | [Adding a source](docs/adding-a-source.md) | Everything a new source needs, in order |
 
+[Getting source credentials](docs/credentials/README.md) says where each
+settings file goes and how to get what goes in it.
+
 Each source has a page of its own in `docs/sources/`:
 
 - [Shopify orders](docs/sources/shopify-orders.md)
 - [Shopify customers](docs/sources/shopify-customers.md)
 - [Shopify products](docs/sources/shopify-products.md)
 - [Shopify inventory](docs/sources/shopify-inventory.md)
-- [Shopify sessions, landing pages and sale costs](docs/sources/shopify-sessions.md)
+- [Shopify sessions, landing pages, sale costs and inventory history](docs/sources/shopify-sessions.md)
 - [Shopify discounts](docs/sources/shopify-discounts.md)
 - [Loop Returns headers](docs/sources/loop-returns.md)
 - [GA4 reports](docs/sources/ga4.md)
@@ -75,7 +78,7 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `shopify.orders`, `shopify.customers` | On `refresh`; customers also on `sweep` | The window's end less the two-minute lag |
 | `shopify.products`, `shopify.discounts` | On `refresh` and `sweep` | The same, for the entity that is least complete |
 | `shopify.inventory` | Every run | The sweep's end less the lag, for the entity that is least complete |
-| `shopify.sessions`, `shopify.landing_pages`, `shopify.costs` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
+| `shopify.sessions`, `shopify.landing_pages`, `shopify.costs`, `shopify.inventory_history` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
 | `klaviyo` | Every `klaviyo_load` sweep | When the sweep started |
 | `klaviyo.activity` | A `klaviyo_activity_load` of recent days, not requested days | The end of the last day read, or when the run started if that day is today |
 | `roster` | A routine `roster_load`, not requested days or a reread | When the run started |
@@ -175,7 +178,8 @@ declares, the names must match exactly, apart from dlt's `_dlt_*` columns, so
 add or remove a raw column on both sides in one change. It covers the
 `shopify_orders`, `shopify_customers`, `shopify_products`,
 `shopify_inventory`, `shopify_sessions`, `shopify_landing_pages`,
-`shopify_costs` and `loop_return_headers` dbt sources.
+`shopify_costs`, `shopify_inventory_history` and `loop_return_headers` dbt
+sources.
 GoodDay is not covered: its BigQuery tables keep the columns read at run time,
 so ingestion declares none. A new dbt source fails the check until it is mapped
 to a snapshot or listed as not covered in the script.

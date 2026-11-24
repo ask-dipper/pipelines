@@ -210,7 +210,7 @@ def live_rewards(root: Path) -> list[object]:
         "select r.referral_reward_id from raw_roster.referral_rewards r "
         "where not exists (select 1 from raw_roster.deletions d "
         "where d.table_name = 'referral_rewards' "
-        "and d.row_id = r.referral_reward_id "
+        "and d.row_key = r.referral_reward_id "
         "and r._synced_at < d.confirmed_at) order by 1",
     )
     return [key for (key,) in found]

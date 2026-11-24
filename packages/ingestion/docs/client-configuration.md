@@ -52,6 +52,11 @@ sources:
       start: "2026-10-14T00:00:00Z"
       refresh: hourly
     history_start: "2025-01-01"
+  shopify_inventory_history:
+    schedule:
+      start: "2026-10-14T00:00:00Z"
+      refresh: daily
+    history_start: "2025-01-01"
   shopify_discounts:
     schedule:
       start: "2026-10-14T15:00:00Z"
