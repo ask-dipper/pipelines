@@ -14,12 +14,15 @@ renamed as (
         channel_app_id,
         channel_app_title,
         journey_ready,
-        cast(journey_customer_order_index as bigint) as journey_customer_order_index,
-        cast(journey_days_to_conversion as bigint) as journey_days_to_conversion,
+        cast(journey_customer_order_index as bigint)
+            as journey_customer_order_index,
+        cast(journey_days_to_conversion as bigint)
+            as journey_days_to_conversion,
         cast(journey_moments_count as bigint) as journey_moments_count,
         journey_moments_count_precision,
         first_visit_id,
-        {{ utc_timestamp('first_visit_occurred_at') }} as first_visit_occurred_at,
+        {{ utc_timestamp('first_visit_occurred_at') }}
+            as first_visit_occurred_at,
         first_visit_source,
         first_visit_source_type,
         first_visit_source_description,

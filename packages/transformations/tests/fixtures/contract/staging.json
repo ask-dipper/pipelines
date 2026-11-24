@@ -2652,7 +2652,7 @@
           "type": "varchar"
         },
         {
-          "name": "position",
+          "name": "hold_position",
           "type": "bigint"
         },
         {
@@ -2766,7 +2766,7 @@
           "type": "varchar"
         },
         {
-          "name": "position",
+          "name": "tracking_position",
           "type": "bigint"
         },
         {
@@ -3166,7 +3166,7 @@
           "type": "varchar"
         },
         {
-          "name": "position",
+          "name": "attribute_position",
           "type": "bigint"
         },
         {

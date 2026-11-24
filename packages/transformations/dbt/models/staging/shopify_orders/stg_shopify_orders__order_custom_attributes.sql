@@ -6,7 +6,7 @@ renamed as (
     select
         shop_id,
         order_id,
-        cast(position as bigint) as position,
+        cast(position as bigint) as attribute_position,
         key as attribute_key,
         value as attribute_value
     from source

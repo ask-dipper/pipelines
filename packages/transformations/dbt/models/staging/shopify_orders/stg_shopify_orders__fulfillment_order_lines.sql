@@ -1,5 +1,6 @@
 with source as (
-    select * from {{ source('shopify_orders', 'orders__fulfillment_orders__lines') }}
+    select *
+    from {{ source('shopify_orders', 'orders__fulfillment_orders__lines') }}
 ),
 
 renamed as (

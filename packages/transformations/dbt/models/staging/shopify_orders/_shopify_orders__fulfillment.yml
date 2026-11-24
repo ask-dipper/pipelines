@@ -266,11 +266,11 @@ models:
   description: "Custom (note) attributes of Shopify orders, such as cart attributes, by position."
   config:
     meta:
-      grain: One row per (shop_id, order_id, position)
+      grain: One row per (shop_id, order_id, attribute_position)
       key:
       - shop_id
       - order_id
-      - position
+      - attribute_position
   data_tests:
   - unique_combination:
       name: shopify_staged_order_custom_attributes_unique_key
@@ -278,7 +278,7 @@ models:
         columns:
         - shop_id
         - order_id
-        - position
+        - attribute_position
   columns:
   - name: shop_id
     data_type: varchar
@@ -296,7 +296,7 @@ models:
     config:
       meta:
         pii: false
-  - name: position
+  - name: attribute_position
     data_type: bigint
     description: "Zero-based position in the source list; not a durable ID."
     data_tests:
@@ -582,12 +582,12 @@ models:
   description: "Holds on Shopify fulfillment orders, by position."
   config:
     meta:
-      grain: One row per (shop_id, order_id, fulfillment_order_id, position)
+      grain: One row per (shop_id, order_id, fulfillment_order_id, hold_position)
       key:
       - shop_id
       - order_id
       - fulfillment_order_id
-      - position
+      - hold_position
   data_tests:
   - unique_combination:
       name: shopify_staged_fulfillment_order_holds_unique_key
@@ -596,7 +596,7 @@ models:
         - shop_id
         - order_id
         - fulfillment_order_id
-        - position
+        - hold_position
   columns:
   - name: shop_id
     data_type: varchar
@@ -622,7 +622,7 @@ models:
     config:
       meta:
         pii: false
-  - name: position
+  - name: hold_position
     data_type: bigint
     description: "Zero-based position in the source list; not a durable ID."
     data_tests:
@@ -829,12 +829,12 @@ models:
   description: "Carrier tracking numbers of Shopify fulfillments, by position."
   config:
     meta:
-      grain: One row per (shop_id, order_id, fulfillment_id, position)
+      grain: One row per (shop_id, order_id, fulfillment_id, tracking_position)
       key:
       - shop_id
       - order_id
       - fulfillment_id
-      - position
+      - tracking_position
   data_tests:
   - unique_combination:
       name: shopify_staged_fulfillment_tracking_unique_key
@@ -843,7 +843,7 @@ models:
         - shop_id
         - order_id
         - fulfillment_id
-        - position
+        - tracking_position
   columns:
   - name: shop_id
     data_type: varchar
@@ -869,7 +869,7 @@ models:
     config:
       meta:
         pii: false
-  - name: position
+  - name: tracking_position
     data_type: bigint
     description: "Zero-based position in the source list; not a durable ID."
     data_tests:
