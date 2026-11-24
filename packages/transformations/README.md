@@ -53,9 +53,9 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 
 | Source (`client.yaml` name) | Models |
 | --- | --- |
-| Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, ingestion batches |
+| Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, order attribution, custom attributes and metafields, fulfillment orders with their lines and holds, fulfillments with their lines and tracking, ingestion batches |
 | Shopify customers (`shopify_customers`) | `stg_shopify_customers__*`: customers, addresses, tags, metafields, tax exemptions, company contacts, field and profile access evidence |
-| Shopify products (`shopify_products`) | `stg_shopify_products__*`: products, variants and variant options, each at the product's current version |
+| Shopify products (`shopify_products`) | `stg_shopify_products__*`: products with their tags, option values, media, metafields and publications; variants with their options and metafields; collections with their rules, metafields, products and publications, each at the record's current version; and the shop's publications and their sales channels as the latest sweep read them |
 | Shopify inventory (`shopify_inventory`) | `stg_shopify_inventory__*`: inventory items and their country customs codes, locations, inventory levels, transfers with their line items, tags and shipments, and shipments with their line items, each at the record's current version |
 | Shopify inventory history (`shopify_inventory_history`) | `stg_shopify_inventory_history__daily_levels`: each item's units at each location at the start and end of each shop-local day |
 | Shopify sessions (`shopify_sessions`) | `stg_shopify_sessions__sessions` |
@@ -79,10 +79,10 @@ The product and inventory sources keep every version of a record and never
 remove a row. Their staging models show each record once, at its latest
 version.
 
-Staging leaves out records the source has deleted; raw keeps them. A product
-or inventory record is deleted when it was last read before the latest complete
-full sweep started, a Klaviyo record when the latest sweep of its entity did
-not read it, and a Roster attribution or reward when a reread confirmed it
+Staging leaves out records the source has deleted; raw keeps them. A product,
+collection or inventory record is deleted when it was last read before the
+latest complete full sweep started, a Klaviyo record when the latest sweep of
+its entity did not read it, and a Roster attribution or reward when a reread confirmed it
 by ID. Until a source's first sweep or reread, nothing is left out.
 
 Staging keeps source identities, exact decimal money with its currency, UTC

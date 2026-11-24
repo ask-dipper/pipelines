@@ -11,6 +11,7 @@ from pathlib import Path
 
 from analytics_ingestion.kit.runtime import Target
 from analytics_ingestion.shopify.client import HttpResponse
+from analytics_ingestion.shopify.extract import REQUIRED_SCOPES
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_list,
@@ -28,10 +29,8 @@ from analytics_ingestion.shopify.queries import (
     REFUND_CHILD_PAGE,
     VERSIONS_PAGE_SIZE,
 )
-from analytics_ingestion.shopify.settings import (
-    Settings,
-    ShopifyCredentials,
-)
+from analytics_ingestion.shopify.settings import Settings, ShopifyCredentials
+from tests.extras_fakes import EMPTY, route_extras
 
 SHOP = "gid://shopify/Shop/1"
 DOMAIN = "fixture.myshopify.com"
@@ -151,6 +150,7 @@ def order(
         "transactionsCount": {"count": len(txs), "precision": "EXACT"},
         "transactions": txs,
         "refunds": refunds or [],
+        **EMPTY,
     }
 
 
@@ -164,9 +164,7 @@ class FakeShop:
         default_factory=dict
     )
     count: int | None = None
-    scopes: list[str] = field(
-        default_factory=lambda: ["read_orders", "read_all_orders"]
-    )
+    scopes: list[str] = field(default_factory=lambda: sorted(REQUIRED_SCOPES))
     served_version: str = API_VERSION
     # Called after hydration requests; lets a test move an order mid-extraction.
     on_refund_hydration: Callable[[FakeShop], None] | None = None
@@ -180,6 +178,8 @@ class FakeShop:
     # and then reports its last page, without an error.
     cap: int | None = None
     calls: list[str] = field(default_factory=list)
+    # Order ID -> fulfillment and attribution data, lists whole (extras_fakes).
+    extras: dict[str, JsonObject] = field(default_factory=dict)
 
     def add(self, data: JsonObject, lines: list[JsonObject] | None = None) -> None:
         identity = str(data["id"])
@@ -197,6 +197,11 @@ class FakeShop:
 
     # -- routing -------------------------------------------------------------------
     def _route(self, query: str, variables: JsonObject) -> JsonObject:
+        if (
+            extra := route_extras(self.orders, self.extras, query, variables)
+        ) is not None:
+            self.calls.append("extras")
+            return extra
         if "ordersCount" in query:
             self.calls.append("count")
             matching = len(self._matching(str(variables["search"])))
@@ -501,18 +506,6 @@ def scopes_reply(scopes: list[str]) -> JsonObject:
     return {
         "shop": {"id": SHOP, "myshopifyDomain": DOMAIN},
         "currentAppInstallation": {"accessScopes": [{"handle": s} for s in scopes]},
-    }
-
-
-def nodes_page(nodes: list[JsonObject], start: int, size: int) -> JsonObject:
-    """One page of ``nodes`` whose cursor is the offset of the next page."""
-    more = start + size < len(nodes)
-    return {
-        "nodes": nodes[start : start + size],
-        "pageInfo": {
-            "hasNextPage": more,
-            "endCursor": str(start + size) if more else None,
-        },
     }
 
 

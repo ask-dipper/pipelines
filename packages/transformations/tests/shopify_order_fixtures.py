@@ -7,6 +7,7 @@ from pathlib import Path
 import duckdb
 
 from tests.shopify_commercial_fixtures import create_empty_commercial_tables
+from tests.shopify_fulfillment_fixtures import EXTRA_ORDER_COLUMNS
 
 ROOT = Path(__file__).parents[1]
 MONEY = (
@@ -76,6 +77,7 @@ ORDER_COLUMNS: dict[str, str] = {
     "transactions_count_precision": "varchar",
     # dlt stores integer load metadata as NUMBER(19,0) on Snowflake.
     "_extraction_revision": "decimal(19, 0)",
+    **EXTRA_ORDER_COLUMNS,
 }
 TAG_COLUMNS: dict[str, str] = {
     "shop_id": "varchar",

@@ -32,7 +32,15 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 
-from analytics_ingestion.shopify.columns import Tables, nested, reject_columns, text
+from analytics_ingestion.shopify import order_extras_fields as extras
+from analytics_ingestion.shopify.columns import (
+    Tables,
+    integer,
+    nested,
+    reject_columns,
+    text,
+    timestamp,
+)
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -1044,7 +1052,7 @@ SALE_TAX_FIELDS = [
     _money("amount", "amount", "Tax amount charged on the sale, signed."),
 ]
 
-ORDER_COLUMNS = [*_ancestors(), *_columns(ORDER_FIELDS)]
+ORDER_COLUMNS = [*_ancestors(), *_columns(ORDER_FIELDS), *extras.ORDER_COLUMNS]
 TAX_COLUMNS = _columns(TAX_FIELDS)
 ALLOCATION_COLUMNS = _columns(ALLOCATION_FIELDS)
 
@@ -1090,6 +1098,7 @@ NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
     ],
     ("refunds", "transactions"): [*_ancestors("refund_id", "transaction_id")],
     ("refunds", "duties"): [*_ancestors("refund_id"), *_columns(REFUND_DUTY_FIELDS)],
+    **extras.NESTED_TABLES,
 }
 ROOT_TABLE = "orders"
 
@@ -1103,17 +1112,12 @@ SOURCE_STATUS_COLUMNS = [
         "unavailable after two direct reads missed the order, or available again.",
         False,
     ),
-    Column(
+    timestamp(
         "created_at",
-        "timestamp",
-        True,
-        description="UTC creation instant of the order; sets its reconciliation month.",
+        "UTC creation instant of the order; sets its reconciliation month.",
     ),
-    Column(
-        "detected_at",
-        "timestamp",
-        False,
-        description="UTC instant the reconciliation run recorded the status.",
+    timestamp(
+        "detected_at", "UTC instant the reconciliation run recorded the status.", False
     ),
     text(
         "evidence_batch_id",
@@ -1134,18 +1138,8 @@ BATCH_EVIDENCE_COLUMNS = [
         "Order timestamp the window filters: updated_at, or created_at for reextract.",
         False,
     ),
-    Column(
-        "window_start",
-        "timestamp",
-        False,
-        description="Inclusive UTC start of the covered window.",
-    ),
-    Column(
-        "window_end",
-        "timestamp",
-        False,
-        description="Exclusive UTC end of the covered window.",
-    ),
+    timestamp("window_start", "Inclusive UTC start of the covered window.", False),
+    timestamp("window_end", "Exclusive UTC end of the covered window.", False),
     text(
         "status", "Run status; complete, since only successful runs write rows.", False
     ),
@@ -1154,45 +1148,21 @@ BATCH_EVIDENCE_COLUMNS = [
         "Window coverage; complete, since only complete windows are recorded.",
         False,
     ),
-    Column(
-        "observed_started_at",
-        "timestamp",
-        True,
-        description="UTC instant extraction started reading the window.",
+    timestamp(
+        "observed_started_at", "UTC instant extraction started reading the window."
     ),
-    Column(
-        "observed_finished_at",
-        "timestamp",
-        True,
-        description="UTC instant extraction finished reading the window.",
+    timestamp(
+        "observed_finished_at", "UTC instant extraction finished reading the window."
     ),
-    Column(
-        "completed_at",
-        "timestamp",
-        True,
-        description="UTC instant the run recorded this evidence after its load.",
+    timestamp(
+        "completed_at", "UTC instant the run recorded this evidence after its load."
     ),
-    Column(
-        "orders_observed",
-        "bigint",
-        True,
-        description="Complete orders the run read and loaded.",
-    ),
-    Column(
-        "exceptions",
-        "bigint",
-        True,
-        description="Orders the run wrote to shopify_order_rejects.",
-    ),
+    integer("orders_observed", "Complete orders the run read and loaded."),
+    integer("exceptions", "Orders the run wrote to shopify_order_rejects."),
     text("load_ids", "Comma-separated dlt load IDs the run committed."),
     text("api_version", "Shopify Admin API version the run used.", False),
     text("query_version", "Fingerprint of the GraphQL query documents used.", False),
-    Column(
-        "extraction_revision",
-        "bigint",
-        True,
-        description="Raw contract revision of the run's parser.",
-    ),
+    integer("extraction_revision", "Raw contract revision of the run's parser."),
 ]
 
 REJECTS_TABLE = "shopify_order_rejects"
@@ -1265,6 +1235,7 @@ TABLE_DESCRIPTIONS = {
         "One row per order version that failed the field contract; open until "
         "a version at least as new loads."
     ),
+    **extras.TABLE_DESCRIPTIONS,
 }
 
 
@@ -1513,6 +1484,7 @@ def parse_order(
             "refunds": _sorted(refund_rows, "refund_id"),
             "transactions": _sorted(transaction_rows, "transaction_id"),
             **_order_children(base, data),
+            **extras.extras_content(base, data),
         }
     except ContractError as error:
         return OrderException(order_id, updated_at, f"contract: {error}")
