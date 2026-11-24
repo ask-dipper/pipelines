@@ -33,6 +33,11 @@ Discounts keep versions like products: the key is the discount ID and
 last read. Status and usage counts are not read, so a sale or an expiry adds
 no version; `starts_at` and `ends_at` say when a version applies.
 
+Shopify sorts `codeDiscountNodes` by an update time that can disagree with
+the `updatedAt` each discount reports, so a read accepts pages out of that
+order. A read that reaches the 25,000-node cap must be sorted to be split,
+and fails if it is not.
+
 Redeem codes are appended rather than versioned. A bulk discount can hold
 hundreds of thousands of codes, so each run adds only codes newer than the
 newest code stored for that discount, and a code is never changed or

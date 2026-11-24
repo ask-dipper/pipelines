@@ -101,8 +101,12 @@ class WindowRoots:
     def _fetch(
         self, start: datetime | None, end: datetime
     ) -> tuple[list[JsonObject], bool]:
-        """Nodes of one read in ascending ``updated_at`` order. The flag is
-        true when the cap was reached, so the window may hold more."""
+        """Nodes of one read, which Shopify sorts by ``updated_at``. The flag
+        is true when the cap was reached, so the window may hold more.
+
+        Shopify's sort can disagree with the ``updatedAt`` a node reports
+        (``codeDiscountNodes`` does), which is harmless when the read is
+        whole. A capped read is split at its last node, so it must be sorted."""
         search = f'updated_at:<"{format_instant(end)}"'
         if start is not None:
             search = f'updated_at:>="{format_instant(start)}" {search}'
@@ -112,6 +116,7 @@ class WindowRoots:
         cursor: str | None = None
         roots: list[JsonObject] = []
         previous: datetime | None = None
+        ordered = True
         label = self.connection
         while True:
             data = self.client.query(
@@ -123,11 +128,12 @@ class WindowRoots:
             self.pages += 1
             for node in objects(page.get("nodes"), label):
                 updated = self.stamp(node)
-                if previous is not None and updated < previous:
-                    raise SourceError(f"{label} page is not sorted by updated_at")
+                ordered = ordered and (previous is None or previous <= updated)
                 previous = updated
                 roots.append(node)
             if len(roots) >= self.cap:
+                if not ordered:
+                    raise SourceError(f"{label} page is not sorted by updated_at")
                 return roots, True
             cursor = next_cursor(page, cursors, label)
             if cursor is None:
