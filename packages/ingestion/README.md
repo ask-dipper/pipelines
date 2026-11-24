@@ -79,8 +79,7 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `shopify.products`, `shopify.discounts` | On `refresh` and `sweep` | The same, for the entity that is least complete |
 | `shopify.inventory` | Every run | The sweep's end less the lag, for the entity that is least complete |
 | `shopify.sessions`, `shopify.landing_pages`, `shopify.costs`, `shopify.inventory_history` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
-| `klaviyo` | Every `klaviyo_load` sweep | When the sweep started |
-| `klaviyo.membership` | Every `klaviyo_membership_load` sweep | When the sweep started |
+| `klaviyo` | Every sweep of every Klaviyo table | When the sweep started |
 | `klaviyo.activity` | A `klaviyo_activity_load` of recent days, not requested days | The end of the last day read, or when the run started if that day is today |
 | `roster` | A routine `roster_load`, not requested days or a reread | When the run started |
 | `tiktok_ads`, `google_ads`, `meta_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
@@ -128,7 +127,7 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 
 | Tagged | Jobs |
 | --- | --- |
-| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_dlt_snapshot`, and each kit source's job, such as `klaviyo_load`, `klaviyo_membership_load`, `klaviyo_activity_load` or `bigquery_<connection>_load` |
+| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_dlt_snapshot`, and each kit source's job, such as `klaviyo_load`, `klaviyo_activity_load` or `bigquery_<connection>_load` |
 | No | `shopify_orders_reconcile_counts`, `shopify_customers_reconcile` and `roster_reread`, which mark or purge records; the `*_history` jobs, which need a partition; `loop_returns_dlt_recovery_trial`; `scaffold_check` |
 
 A tagged job is a load that is safe to repeat. Every tagged job has a

@@ -73,8 +73,7 @@
             }
           }
         },
-        "klaviyo_load": {},
-        "klaviyo_membership_load": {}
+        "klaviyo_load": {}
       },
       "loop_returns": {
         "loop_returns_dlt_snapshot": {

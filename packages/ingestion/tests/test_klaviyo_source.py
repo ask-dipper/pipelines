@@ -11,7 +11,6 @@ from analytics_ingestion.klaviyo.source import (
     ENTITIES,
     KlaviyoRun,
     load,
-    load_membership,
 )
 from tests.client_files import attach_only
 from tests.duckdb_reads import coverage
@@ -27,7 +26,6 @@ from tests.klaviyo_fakes import (
 from tests.source_environment import KLAVIYO_KEY as KEY
 
 SWEEP = KlaviyoRun("run-1", SEEN)
-MEMBERS = {"list_members", "segment_members"}
 
 
 def test_a_sweep_reads_every_page_of_every_entity(
@@ -109,7 +107,7 @@ def test_evidence_appends_per_entity_and_rows_merge_on_id(
     assert rows(
         tmp_path,
         "select count(*) from raw_klaviyo.klaviyo_batch_evidence",
-    ) == [(2 * (len(ENTITIES) - len(MEMBERS)),)]
+    ) == [(2 * len(ENTITIES),)]
     evidence_columns = {
         name
         for (name,) in rows(
@@ -193,7 +191,7 @@ def test_every_table_and_column_is_described(
     pipeline = attach_only(tmp_path / "state/klaviyo/local")
     schema = pipeline.default_schema
     tables = [name for name in schema.tables if not name.startswith("_dlt")]
-    assert set(tables) == {e.table for e in ENTITIES} - MEMBERS | {
+    assert set(tables) == {e.table for e in ENTITIES} | {
         "klaviyo_batch_evidence",
         "campaign_values",
     }
@@ -223,7 +221,7 @@ def test_a_sweep_is_complete_until_it_started(
     assert coverage(raw) == {"klaviyo": SEEN}
 
 
-def test_children_are_keyed_under_their_parent_and_membership_runs_alone(
+def test_children_are_keyed_under_their_parent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     klaviyo = FakeKlaviyo(
@@ -271,15 +269,10 @@ def test_children_are_keyed_under_their_parent_and_membership_runs_alone(
         },
     ).install(monkeypatch)
 
-    env = environment(tmp_path)
-    report = load(env, SWEEP)
-    assert report["conversion_metric_id"] == "PO1"
-    assert not {"/api/lists/L1/profiles", "/api/segments/S1/profiles"} & set(
-        klaviyo.paths()
-    )
-    members = load_membership(env, SWEEP)
+    report = load(environment(tmp_path), SWEEP)
 
-    assert members["list_members_rows"] == 2
+    assert report["list_members_rows"] == 2
+    assert report["conversion_metric_id"] == "PO1"
     assert rows(
         tmp_path,
         "select campaign_id, id, definition::json->>'name' "
@@ -330,13 +323,22 @@ def test_reports_count_the_one_placed_order_metric_without_a_setting(
         _ = load(environment(tmp_path, {"api_key": KEY}), SWEEP)
 
 
-def test_membership_counts_as_a_sweep_of_its_own(
+def test_a_sweep_reads_only_the_tables_asked_for(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     lists = {"lists": [[record("list", "L1", name="Newsletter")]]}
-    _ = FakeKlaviyo(lists).install(monkeypatch)
-    _ = load_membership(environment(tmp_path), SWEEP)
+    klaviyo = FakeKlaviyo(lists).install(monkeypatch)
+    report = load(environment(tmp_path), SWEEP, ("list_members", "segment_members"))
 
+    assert set(report) - {"run_id", "seen_at", "load_ids"} == {
+        "list_members_rows",
+        "segment_members_rows",
+    }
+    assert set(klaviyo.paths()) == {
+        "/api/lists",
+        "/api/segments",
+        "/api/lists/L1/profiles",
+    }
     assert rows(
         tmp_path,
         "select entity, row_count from raw_klaviyo.klaviyo_batch_evidence "
@@ -346,5 +348,8 @@ def test_membership_counts_as_a_sweep_of_its_own(
         tmp_path,
         "select count(*) from information_schema.tables where table_name = 'lists'",
     ) == [(0,)]
+    # A partial sweep does not claim the source complete.
     raw = tmp_path / "state/klaviyo/local/klaviyo.duckdb"
-    assert coverage(raw) == {"klaviyo.membership": SEEN}
+    assert coverage(raw) == {}
+    with pytest.raises(ValueError, match="flow_messages"):
+        _ = load(environment(tmp_path), SWEEP, ("flow_messages",))

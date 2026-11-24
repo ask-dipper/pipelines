@@ -1,14 +1,13 @@
 # Klaviyo
 Klaviyo loads dataset `raw_klaviyo` from Klaviyo's REST API at revision
 `2026-10-15`, through dlt's declarative REST API source, to the client's
-warehouse like the other kit sources. Three jobs share it, one Klaviyo run at
-a time:
+warehouse like the other kit sources. Two jobs share it, one Klaviyo run at a
+time:
 
-- `klaviyo_load` sweeps every definition and the campaign values report
-  (`klaviyo/source.py`). It takes a few minutes.
-- `klaviyo_membership_load` sweeps every list's and segment's profiles
-  (`klaviyo/source.py`). It costs one request per 100 members, so on a large
-  account it runs much longer; run it as often as membership is needed.
+- `klaviyo_load` sweeps every definition, list and segment membership and the
+  campaign values report (`klaviyo/source.py`). The source's `load` takes the
+  tables to sweep, every one by default, so a consumer can read membership
+  less often than the rest: on a large account it takes far longer.
 - `klaviyo_activity_load` reads events, profiles and the flow series report
   for a window of days (`klaviyo/activity.py`). It keeps no backfill or retry
   logic: Dagster asks for a window with `start` and `end`.
@@ -17,16 +16,16 @@ a time:
 | --- | --- |
 | `klaviyo/api.py` | Client, settings, and how a JSON:API record becomes a row |
 | `klaviyo/entities.py` | The swept entities and their declared columns |
-| `klaviyo/source.py` | The definition and membership sweeps, their evidence rows and coverage |
+| `klaviyo/source.py` | The sweep of the tables asked for, its evidence rows and coverage |
 | `klaviyo/reports.py` | Conversion metric, campaign values and flow series reports |
 | `klaviyo/activity.py` | Events, attributions, profiles and flow figures for a window |
-| `defs/klaviyo.py` | Assets `raw/klaviyo/klaviyo_raw`, `raw/klaviyo/klaviyo_membership_raw` and `raw/klaviyo/klaviyo_activity_raw`, their jobs and schedules |
+| `defs/klaviyo.py` | Assets `raw/klaviyo/klaviyo_raw` and `raw/klaviyo/klaviyo_activity_raw`, their jobs and schedules |
 
 | Setting | Meaning |
 | --- | --- |
 | `sources.klaviyo` in `client.yaml` | Lists the source; without it nothing registers |
 | `schedule.start` | Required in a `schedule` block; no tick runs before it, and recent activity windows start no earlier than its day |
-| `schedule.refresh` | [Cadence](../client-configuration.md#schedules-and-lanes) of every Klaviyo job, `daily` or `weekly` |
+| `schedule.refresh` | [Cadence](../client-configuration.md#schedules-and-lanes) of both jobs, `daily` or `weekly` |
 | `klaviyo.json` `api_key` | A private API key (`pk_...`) with the read scopes below |
 | `klaviyo.json` `conversion_metric_id` | Optional. The metric reports count as a conversion; without it, the account's one metric named Placed Order. None or several fails the run |
 | `klaviyo.json` `event_metric_ids` | Optional. Comma-separated metric ids whose events load alongside the conversion metric's, such as Started Checkout |
@@ -45,7 +44,7 @@ segments, profiles and events (`accounts:read`, `metrics:read`,
 | `campaigns`, `campaign_messages` | Sweep | Campaigns of every channel and their messages; `definition` is JSON. Messages: `campaign_id`, `id` |
 | `flows` | Sweep | Flows, with status and trigger. `id` |
 | `lists`, `segments` | Sweep | Lists and segments. `id` |
-| `list_members`, `segment_members` | Membership sweep | Each profile on a list or in a segment, with when it joined. `list_id` or `segment_id`, `profile_id` |
+| `list_members`, `segment_members` | Sweep | Each profile on a list or in a segment, with when it joined. `list_id` or `segment_id`, `profile_id` |
 | `campaign_values` | Sweep | Campaign report over the last 365 days. `campaign_id`, `campaign_message_id`, `send_channel` |
 | `klaviyo_batch_evidence` | Sweep | One row per entity per completed sweep |
 | `events` | Window | Conversion events, and those of `event_metric_ids`, whose `datetime` is in the window; `event_properties` is JSON. `id` |
@@ -73,8 +72,8 @@ that no longer fits its declared type fails the run.
   appends a `klaviyo_batch_evidence` row. A row whose `_seen_at` is older than
   its entity's latest sweep is a record Klaviyo no longer returns; staging
   leaves it out and raw keeps it.
-- **Membership.** Klaviyo has no membership change feed, so every membership
-  sweep reads every list's and segment's profiles, 100 a page. Requests run one
+- **Membership.** Klaviyo has no membership change feed, so a sweep of
+  membership reads every list's and segment's profiles, 100 a page. Requests run one
   after another, so a live account read about 4,600 members a minute, well
   under Klaviyo's 750 requests a minute. A profile that left drops out of
   staging by the rule above, and raw keeps its last membership. Klaviyo keeps
@@ -118,14 +117,13 @@ a year keep their last values.
 2. List `klaviyo` under `sources` in `client.yaml`; add a `schedule` block to
    run it on a cadence.
 3. Start the stack, then launch `klaviyo_load` with no config. Its metadata
-   names the conversion metric it used. Launch `klaviyo_membership_load` when
-   membership is needed.
+   names the conversion metric it used.
 4. Launch `klaviyo_activity_load` with `start` and `end`, such as
    `{"ops": {"raw__klaviyo__klaviyo_activity_raw": {"config": {"start": "2026-11-01", "end": "2026-11-07"}}}}`.
    Without config it reads recent days.
 5. Build staging with `scripts/platform local dbt build --select staging.klaviyo`.
 
 Raw lands in `<state root>/klaviyo/local/klaviyo.duckdb`, and coverage
-publishes as `klaviyo` (definitions), `klaviyo.membership` and
-`klaviyo.activity` (recent windows). Run
+publishes as `klaviyo` (a sweep of every table) and `klaviyo.activity`
+(recent windows). Run
 monitoring stops a run after an hour.
