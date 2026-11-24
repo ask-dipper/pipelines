@@ -44,8 +44,8 @@
     "scripts/check_suppressions.py": 1
   },
   "lines": {
-    "packages/client-config/src/analytics_client_config/__init__.py": 14,
-    "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 127,
+    "packages/client-config/src/analytics_client_config/__init__.py": 4,
+    "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 115,
     "packages/ingestion/src/analytics_ingestion/shopify/customer_source.py": 4,
     "packages/ingestion/src/analytics_ingestion/shopify/discount_source.py": 27,
     "packages/ingestion/src/analytics_ingestion/shopify/load_cycle.py": 166,

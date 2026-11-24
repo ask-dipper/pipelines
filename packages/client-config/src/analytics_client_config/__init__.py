@@ -24,6 +24,10 @@ from analytics_client_config.lanes import CADENCES, FASTEST, LANES, Cadence, Lan
 from analytics_client_config.pipes import Pipe, parse_pipes
 from analytics_client_config.platform import Alerts, Dbt, SlackAlerts, alerts, dbt
 from analytics_client_config.reader import ConfigError, Reader
+from analytics_client_config.schedules import Refresh, Schedule
+from analytics_client_config.schedules import refresh as _refresh
+from analytics_client_config.schedules import refreshed as _refreshed
+from analytics_client_config.schedules import schedule as _schedule
 from analytics_client_config.tables import (
     BIGQUERY_MODES,
     BigQueryMode,
@@ -46,6 +50,8 @@ Lookback = Literal["reread", "compare"]
 LOOKBACKS: tuple[Lookback, ...] = ("reread", "compare")
 _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _SHOP_ID = re.compile(r"gid://shopify/Shop/[0-9]+")
+# A domain property or a URL-prefix property, as Search Console names it.
+_SITE_URL = re.compile(r"sc-domain:[a-z0-9.-]+|https?://\S+/")
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
 _COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
@@ -59,24 +65,6 @@ class _ConfigLoader(yaml.SafeLoader):
 _ConfigLoader.add_constructor(
     "tag:yaml.org,2002:timestamp", _ConfigLoader.construct_scalar
 )
-
-
-@dataclass(frozen=True)
-class Schedule:
-    """Turns on a source's schedules. ``refresh`` is how often the client
-    wants its load to run, no faster than the source's lane."""
-
-    start: datetime
-    refresh: Cadence
-
-
-@dataclass(frozen=True)
-class Refresh:
-    """Turns on the schedule of a source that needs no start instant.
-    ``refresh`` is how often the client wants its load to run, no faster than
-    the source's lane."""
-
-    refresh: Cadence
 
 
 @dataclass(frozen=True)
@@ -134,6 +122,17 @@ class LoopReturns:
 
 
 @dataclass(frozen=True)
+class GoogleSearchConsole:
+    """One Search Console property, ``sc-domain:example.com`` or a URL
+    prefix such as ``https://www.example.com/``."""
+
+    site_url: str
+    # The first day of performance data, in the reporting time zone.
+    history_start: date
+    schedule: Refresh | None
+
+
+@dataclass(frozen=True)
 class BigQueryConnection:
     """One BigQuery dataset, read with its own service account and loaded into
     ``raw_<connection name>``. Tables load by their source names."""
@@ -177,6 +176,7 @@ class Sources:
     tiktok_ads: Scheduled | None
     ga4: Ga4 | None
     google_ads: Scheduled | None
+    google_search_console: GoogleSearchConsole | None
     # ``schedule.start`` is the first insights day, in the ad account's zone.
     meta_ads: Scheduled | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
@@ -213,33 +213,6 @@ class ClientConfig:
 
 # The sources client.yaml may list, sorted.
 SOURCE_NAMES = tuple(sorted(field.name for field in fields(Sources)))
-
-
-def _schedule(source: Reader, lane: Lane) -> Schedule | None:
-    if not source.has("schedule"):
-        return None
-    reader = source.child("schedule")
-    reader.only("start", "refresh")
-    return Schedule(reader.instant("start"), reader.cadence("refresh", lane))
-
-
-def _refresh(source: Reader, lane: Lane) -> Refresh | None:
-    if not source.has("schedule"):
-        return None
-    reader = source.child("schedule")
-    reader.only("refresh")
-    return Refresh(reader.cadence("refresh", lane))
-
-
-def _refreshed[T](
-    sources: Reader, name: str, kind: Callable[[Refresh | None], T]
-) -> T | None:
-    """A listed source whose only setting is a ``schedule`` without a start."""
-    if not sources.has(name):
-        return None
-    source = sources.child(name)
-    source.only("schedule")
-    return kind(_refresh(source, LANES[name]))
 
 
 def _lookback(reader: Reader) -> Lookback:
@@ -337,6 +310,15 @@ def _loop_returns(source: Reader) -> LoopReturns:
     )
 
 
+def _google_search_console(source: Reader) -> GoogleSearchConsole:
+    source.only("site_url", "history_start", "schedule")
+    return GoogleSearchConsole(
+        source.text("site_url", _SITE_URL),
+        source.day("history_start"),
+        _refresh(source, LANES["google_search_console"]),
+    )
+
+
 def _ga4(source: Reader) -> Ga4:
     source.only("history_start", "schedule")
     return Ga4(source.day("history_start"), _refresh(source, LANES["ga4"]))
@@ -378,6 +360,7 @@ def _sources(reader: Reader) -> Sources:
     customers = parsed("shopify_customers", _shopify_customers)
     loop = parsed("loop_returns", _loop_returns)
     ga4 = parsed("ga4", _ga4)
+    search_console = parsed("google_search_console", _google_search_console)
     sheets = parsed("google_sheets", _google_sheets)
     return Sources(
         shopify_orders=orders,
@@ -393,6 +376,7 @@ def _sources(reader: Reader) -> Sources:
         tiktok_ads=scheduled("tiktok_ads"),
         ga4=ga4,
         google_ads=scheduled("google_ads"),
+        google_search_console=search_console,
         meta_ads=scheduled("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
@@ -498,6 +482,7 @@ __all__ = [
     "GoogleSheets",
     "Lane",
     "Lookback",
+    "GoogleSearchConsole",
     "LoopReturns",
     "Pipe",
     "Refresh",

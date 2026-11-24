@@ -28,10 +28,14 @@ from analytics_client_config.blocks import BLOCKS
 from tests.test_config import FULL
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
-# FULL lists every source but the three Shopify reports.
+# FULL lists every source but the three Shopify reports and Search Console.
 EXAMPLE = (
     FULL
-    + """  shopify_sessions:
+    + """  google_search_console:
+    site_url: sc-domain:example.com
+    history_start: "2025-08-01"
+    schedule: {refresh: daily}
+  shopify_sessions:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: hourly}
     history_start: "2024-01-01"
   shopify_landing_pages:

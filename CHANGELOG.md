@@ -19,7 +19,8 @@ First toolkit version: the toolkit and its clients are separate.
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
   `impact_radius.json`, `klaviyo.json`, `roster.json`, `tiktok_ads.json`,
-  `google_ads.json`, `ga4.json` and `meta_ads.json`.
+  `google_ads.json`, `ga4.json`, `google_search_console.json` and
+  `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
@@ -37,6 +38,11 @@ First toolkit version: the toolkit and its clients are separate.
   as daily partitions from a `YYYY-MM-DD` `history_start`; a `schedule`
   block refreshes yesterday and today. New sources follow the same shape
   (ADR 0058).
+- Google Search Console loads one property's daily clicks, impressions, CTR
+  and position by country and device, by page, by query and by search
+  appearance, as daily partitions replacing each Pacific day they read, plus
+  its sitemaps; a `schedule` block rereads the last four days. Its settings
+  file is `google_search_console.json`.
 - Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
   sweeps them daily.
 - Roster loads attributions, referral rewards, clicks and contacts. Each

@@ -1,0 +1,245 @@
+sources:
+- name: google_search_console
+  description: 'Raw Google Search Console performance by Pacific day for one property, and its sitemaps.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_google_search_console'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_google_search_console
+  config:
+    meta: {raw_file: google_search_console/local/google_search_console.duckdb}
+  tables:
+  - name: site_daily
+    description: 'Clicks, impressions, CTR and position by Pacific day, country and device: Google''s accurate totals. Each day read is replaced whole.'
+    columns:
+    - name: site_url
+      config:
+        meta: {pii: false}
+      description: 'The Search Console property, as client.yaml names it.'
+      data_type: text
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'The Pacific-time day Search Console reports.'
+      data_type: date
+    - name: country
+      config:
+        meta: {pii: false}
+      description: 'The searcher''s country, ISO 3166-1 alpha-3, lowercase.'
+      data_type: text
+    - name: device
+      config:
+        meta: {pii: false}
+      description: 'DESKTOP, MOBILE or TABLET.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks from Google Search results.'
+      data_type: bigint
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times a result was shown.'
+      data_type: bigint
+    - name: ctr
+      config:
+        meta: {pii: false}
+      description: 'Clicks over impressions, 0 to 1.'
+      data_type: double
+    - name: position
+      config:
+        meta: {pii: false}
+      description: 'Average topmost position, 1 is first.'
+      data_type: double
+  - name: page_daily
+    description: 'The same by page, country and device, aggregated by page. Each day read is replaced whole.'
+    columns:
+    - name: site_url
+      config:
+        meta: {pii: false}
+      description: 'The Search Console property, as client.yaml names it.'
+      data_type: text
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'The Pacific-time day Search Console reports.'
+      data_type: date
+    - name: page
+      config:
+        meta: {pii: false}
+      description: 'The canonical URL shown in results.'
+      data_type: text
+    - name: country
+      config:
+        meta: {pii: false}
+      description: 'The searcher''s country, ISO 3166-1 alpha-3, lowercase.'
+      data_type: text
+    - name: device
+      config:
+        meta: {pii: false}
+      description: 'DESKTOP, MOBILE or TABLET.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks from Google Search results.'
+      data_type: bigint
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times a result was shown.'
+      data_type: bigint
+    - name: ctr
+      config:
+        meta: {pii: false}
+      description: 'Clicks over impressions, 0 to 1.'
+      data_type: double
+    - name: position
+      config:
+        meta: {pii: false}
+      description: 'Average topmost position, 1 is first.'
+      data_type: double
+  - name: query_daily
+    description: 'The same by query, page, country and device. Anonymized queries are left out and Google keeps at most 50,000 rows a day, so sums fall below site_daily.'
+    columns:
+    - name: site_url
+      config:
+        meta: {pii: false}
+      description: 'The Search Console property, as client.yaml names it.'
+      data_type: text
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'The Pacific-time day Search Console reports.'
+      data_type: date
+    - name: query
+      config:
+        meta: {pii: false}
+      description: 'The search query.'
+      data_type: text
+    - name: page
+      config:
+        meta: {pii: false}
+      description: 'The canonical URL shown in results.'
+      data_type: text
+    - name: country
+      config:
+        meta: {pii: false}
+      description: 'The searcher''s country, ISO 3166-1 alpha-3, lowercase.'
+      data_type: text
+    - name: device
+      config:
+        meta: {pii: false}
+      description: 'DESKTOP, MOBILE or TABLET.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks from Google Search results.'
+      data_type: bigint
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times a result was shown.'
+      data_type: bigint
+    - name: ctr
+      config:
+        meta: {pii: false}
+      description: 'Clicks over impressions, 0 to 1.'
+      data_type: double
+    - name: position
+      config:
+        meta: {pii: false}
+      description: 'Average topmost position, 1 is first.'
+      data_type: double
+  - name: search_appearance_daily
+    description: 'The same by search appearance, such as rich results, read one day at a time.'
+    columns:
+    - name: site_url
+      config:
+        meta: {pii: false}
+      description: 'The Search Console property, as client.yaml names it.'
+      data_type: text
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'The Pacific-time day Search Console reports.'
+      data_type: date
+    - name: search_appearance
+      config:
+        meta: {pii: false}
+      description: 'The result type, such as a rich result.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks from Google Search results.'
+      data_type: bigint
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times a result was shown.'
+      data_type: bigint
+    - name: ctr
+      config:
+        meta: {pii: false}
+      description: 'Clicks over impressions, 0 to 1.'
+      data_type: double
+    - name: position
+      config:
+        meta: {pii: false}
+      description: 'Average topmost position, 1 is first.'
+      data_type: double
+  - name: sitemaps
+    description: 'The property''s submitted sitemaps, replaced each run.'
+    columns:
+    - name: site_url
+      config:
+        meta: {pii: false}
+      description: 'The Search Console property, as client.yaml names it.'
+      data_type: text
+    - name: path
+      config:
+        meta: {pii: false}
+      description: 'The sitemap''s URL.'
+      data_type: text
+    - name: type
+      config:
+        meta: {pii: false}
+      description: 'The sitemap''s format, such as sitemap or rssFeed.'
+      data_type: text
+    - name: is_sitemaps_index
+      config:
+        meta: {pii: false}
+      description: 'Whether it is an index of other sitemaps.'
+      data_type: boolean
+    - name: is_pending
+      config:
+        meta: {pii: false}
+      description: 'Whether Google has yet to process it.'
+      data_type: boolean
+    - name: last_submitted
+      config:
+        meta: {pii: false}
+      description: 'When it was last submitted.'
+      data_type: timestamp with time zone
+    - name: last_downloaded
+      config:
+        meta: {pii: false}
+      description: 'When Google last downloaded it.'
+      data_type: timestamp with time zone
+    - name: warnings
+      config:
+        meta: {pii: false}
+      description: 'Warnings Google found in it.'
+      data_type: bigint
+    - name: errors
+      config:
+        meta: {pii: false}
+      description: 'Errors Google found in it.'
+      data_type: bigint
+    - name: contents
+      config:
+        meta: {pii: false}
+      description: 'URLs submitted and indexed, by content type.'
+      data_type: json

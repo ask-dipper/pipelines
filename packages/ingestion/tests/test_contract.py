@@ -55,6 +55,7 @@ STARTABLE_JOBS = {
     "bigquery_goodday_load",
     "ga4_reports_load",
     "google_ads_load",
+    "google_search_console_load",
     "google_sheets_capture",
     "impact_radius_actions_load",
     "klaviyo_load",

@@ -32,6 +32,7 @@ Each source has a page of its own in `docs/sources/`:
 - [Shopify discounts](docs/sources/shopify-discounts.md)
 - [Loop Returns headers](docs/sources/loop-returns.md)
 - [GA4 reports](docs/sources/ga4.md)
+- [Google Search Console](docs/sources/google-search-console.md)
 - [Impact Radius actions](docs/sources/impact-radius.md)
 - [TikTok Ads](docs/sources/tiktok-ads.md)
 - [Klaviyo](docs/sources/klaviyo.md)
@@ -82,7 +83,7 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
 | `bigquery.<connection>` | Every run | When the run started |
 | `google_sheets` | Every run | When the run started |
-| `loop_returns` | Every run once every earlier day has loaded | The window's end, never after the run started |
+| `loop_returns`, `google_search_console` | Every run once every earlier day has loaded | The window's end, never after the run started |
 
 The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
 load and a re-extraction reread one window, so they publish nothing. A
@@ -123,7 +124,7 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 
 | Tagged | Jobs |
 | --- | --- |
-| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_load`, and each kit source's job, such as `klaviyo_load` or `bigquery_<connection>_load` |
+| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_load`, `google_search_console_load`, and each kit source's job, such as `klaviyo_load` or `bigquery_<connection>_load` |
 | No | `shopify_orders_reconcile_counts`, `shopify_customers_reconcile` and `roster_reread`, which mark or purge records; the `*_history` jobs, which need a partition; `scaffold_check` |
 
 A tagged job is a load that is safe to repeat. Every tagged job has a

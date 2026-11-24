@@ -68,6 +68,10 @@ sources:
     schedule:
       start: "2026-01-01T00:00:00Z"
       refresh: daily
+  google_search_console:
+    site_url: sc-domain:example.com
+    history_start: "2025-08-01"
+    schedule: {refresh: daily}
   bigquery:
     goodday:
       project: vendor-project
@@ -162,6 +166,7 @@ cadences the source accepts.
 | | | `roster` | Every run rereads three days and every contact, a quarter of an hour or more |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
 | | | `ga4` | Reports are per day; each run rereads the last 14 days |
+| | | `google_search_console` | Google publishes days two to three days late; each run rereads the last four |
 | | | BigQuery connections | One billed query job per table; snapshots keep every read |
 
 Impact Radius has no lane and runs only by hand. The lanes

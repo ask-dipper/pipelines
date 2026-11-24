@@ -52,6 +52,7 @@ def test_a_load_names_the_dataset_its_source_writes(
         "shopify_orders_dlt_load": "SHOPIFY_ORDERS_RAW",
         "shopify_sessions_dlt_load": "SHOPIFY_SESSIONS_RAW",
         "loop_returns_load": "loop_return_headers_raw",
+        "google_search_console_load": "raw_google_search_console",
     }
     assert {job: found.get(job) for job in expected} == expected
 

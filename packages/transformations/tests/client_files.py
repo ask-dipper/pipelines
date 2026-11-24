@@ -15,6 +15,9 @@ _OPTIONS = {
         "      billing_project: billing-project\n      location: US\n"
         "      tables: {inventory_by_item: {mode: snapshot}}\n"
     ),
+    "google_search_console": (
+        "    site_url: sc-domain:example.com\n    history_start: 2025-08-01\n"
+    ),
     "loop_returns": (
         "    shop_id: gid://shopify/Shop/1\n    history_start: 2024-01-01\n"
     ),

@@ -38,6 +38,7 @@ SETTINGS: dict[str, dict[str, object]] = {
         "customer_id": CUSTOMER,
         "service_account": SERVICE_ACCOUNT,
     },
+    "google_search_console": {"service_account": SERVICE_ACCOUNT},
     "google_sheets": {"service_account": SERVICE_ACCOUNT},
     "impact_radius": {
         "account_sid": SID,
@@ -104,6 +105,11 @@ SOURCES: dict[str, object] = {
         "schedule": {"refresh": FASTEST[LANES["ga4"]]},
     },
     "google_ads": {"schedule": scheduled("google_ads")},
+    "google_search_console": {
+        "site_url": "sc-domain:example.com",
+        "history_start": "2026-01-01",
+        "schedule": {"refresh": FASTEST[LANES["google_search_console"]]},
+    },
     "google_sheets": {
         "schedule": {"refresh": FASTEST[LANES["google_sheets"]]},
         "sheets": [

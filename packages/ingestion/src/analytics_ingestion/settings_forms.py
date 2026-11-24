@@ -78,6 +78,12 @@ GOOGLE_ADS = SettingsFile(
     ),
 )
 
+GOOGLE_SEARCH_CONSOLE = SettingsFile(
+    "google_search_console",
+    ("www.googleapis.com", _GOOGLE_TOKEN_HOST),
+    (_service_account("the property, added as a user in Search Console"),),
+)
+
 GOOGLE_SHEETS = SettingsFile(
     "google_sheets",
     ("sheets.googleapis.com", _GOOGLE_TOKEN_HOST),
@@ -207,6 +213,7 @@ FORMS: dict[str, SettingsFile] = {
         BIGQUERY,
         GA4,
         GOOGLE_ADS,
+        GOOGLE_SEARCH_CONSOLE,
         GOOGLE_SHEETS,
         IMPACT_RADIUS,
         KLAVIYO,

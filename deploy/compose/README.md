@@ -367,7 +367,7 @@ start a source's schedule there.
 
 Every source reads its credentials and settings from one folder of JSON
 files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `bigquery_<connection>.json` (one per BigQuery connection),
-`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `roster.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`. The
+`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `roster.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json`, `google_search_console.json` and `meta_ads.json`. The
 [ingestion guide](../../packages/ingestion/README.md) lists each file's keys.
 
 Keep the folder outside the checkout, readable only by you. Put each file in
@@ -421,6 +421,7 @@ sharing.
 | Impact Radius actions | `impact_radius.json` | `impact_radius_actions_load` | `impact_radius/local/impact_radius.duckdb` |
 | TikTok Ads | `tiktok_ads.json` | `tiktok_ads_load` | `tiktok_ads/local/tiktok_ads.duckdb` |
 | Google Ads | `google_ads.json` | `google_ads_load` | `google_ads/local/google_ads.duckdb` |
+| Google Search Console | `google_search_console.json` | `google_search_console_load` | `google_search_console/local/google_search_console.duckdb` |
 | Meta Ads | `meta_ads.json` | `meta_ads_load` | `meta_ads/local/meta_ads.duckdb` |
 | Klaviyo | `klaviyo.json` | `klaviyo_load` | `klaviyo/local/klaviyo.duckdb` |
 | Roster | `roster.json` | `roster_load`, `roster_reread` | `roster/local/roster.duckdb` |

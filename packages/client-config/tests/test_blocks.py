@@ -108,6 +108,18 @@ GOOD: list[tuple[str, Block]] = [
             "schedule": {"refresh": "hourly"},
         },
     ),
+    (
+        "sources.google_search_console",
+        {"site_url": "sc-domain:example.com", "history_start": "2025-08-01"},
+    ),
+    (
+        "sources.google_search_console",
+        {
+            "site_url": "https://www.example.com/",
+            "history_start": "2025-08-01",
+            "schedule": {"refresh": "daily"},
+        },
+    ),
     ("sources.google_sheets", {"sheets": [SHEET]}),
     (
         "sources.google_sheets",
@@ -161,6 +173,19 @@ BAD: list[tuple[str, Block]] = [
         },
     ),
     ("sources.ga4", {"schedule": {"refresh": "daily"}}),
+    ("sources.google_search_console", {"history_start": "2025-08-01"}),
+    (
+        "sources.google_search_console",
+        {"site_url": "example.com", "history_start": "2025-08-01"},
+    ),
+    (
+        "sources.google_search_console",
+        {
+            "site_url": "sc-domain:example.com",
+            "history_start": "2025-08-01",
+            "schedule": {"refresh": "hourly"},
+        },
+    ),
     ("sources.google_sheets", None),
     ("sources.google_sheets", {"sheets": []}),
     ("sources.google_sheets", {"sheets": [SHEET | {"table": "T"}]}),

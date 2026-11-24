@@ -325,6 +325,12 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "google_ads/local/google_ads.duckdb",
         ),
         (
+            "google_search_console",
+            "raw_google_search_console",
+            "raw_google_search_console",
+            "google_search_console/local/google_search_console.duckdb",
+        ),
+        (
             "meta_ads",
             "raw_meta_ads",
             "raw_meta_ads",

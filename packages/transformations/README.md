@@ -66,6 +66,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Meta Ads (`meta_ads`) | `stg_meta_ads__*`: ad accounts, campaigns, ad sets, ads, ad creatives, daily ad insights, and the actions, action values and costs per action of each insights row, one row per action type |
 | Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster deleted, which stay in raw |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers` |
+| Google Search Console (`google_search_console`) | `stg_google_search_console__*`: daily clicks, impressions, CTR and position by country and device, by page, by query and by search appearance, and the property's sitemaps |
 | GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_captures`, `stg_goodday__inventory_items` |
 
 `dbt_project.yml` gates each source folder's sources, models and singular tests
@@ -163,6 +164,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `shopify_landing_pages` | `raw_shopify_landing_pages` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
 | `shopify_costs` | `raw_shopify_costs` | `shopify_costs/local/shopify_costs.duckdb` |
 | `google_ads` | `raw_google_ads` | `google_ads/local/google_ads.duckdb` |
+| `google_search_console` | `raw_google_search_console` | `google_search_console/local/google_search_console.duckdb` |
 | `klaviyo` | `raw_klaviyo` | `klaviyo/local/klaviyo.duckdb` |
 | `tiktok_ads` | `raw_tiktok_ads` | `tiktok_ads/local/tiktok_ads.duckdb` |
 | `roster` | `raw_roster` | `roster/local/roster.duckdb` |

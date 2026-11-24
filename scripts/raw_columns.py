@@ -31,6 +31,7 @@ PREFIX = "source.analytics_toolkit."
 COVERED = {
     "meta_ads": "meta_ads",
     "google_ads": "google_ads",
+    "google_search_console": "google_search_console",
     "tiktok_ads": "tiktok_ads",
     "klaviyo": "klaviyo",
     "roster": "roster",

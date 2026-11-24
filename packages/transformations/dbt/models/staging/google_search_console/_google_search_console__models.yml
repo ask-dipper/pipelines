@@ -1,0 +1,376 @@
+models:
+- name: stg_google_search_console__site_daily
+  description: 'Daily Search performance by country and device: Google''s accurate totals for the property. Recent days change as Google finalizes them.'
+  config:
+    meta:
+      grain: One row per property, Pacific day, country and device
+      key:
+      - site_url
+      - report_date
+      - country_code
+      - device_type
+  data_tests:
+  - unique_combination:
+      name: google_search_console_site_daily_unique_key
+      arguments:
+        columns:
+        - site_url
+        - report_date
+        - country_code
+        - device_type
+  columns:
+  - name: site_url
+    data_type: varchar
+    description: 'Search Console property, as client.yaml names it.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: device_type
+    data_type: varchar
+    description: 'DESKTOP, MOBILE or TABLET.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar day in Pacific time, as Search Console reports it.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: clicks
+    data_type: bigint
+    description: 'Clicks from Google Search results.'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times a result was shown.'
+    config:
+      meta: {pii: false}
+  - name: click_through_rate
+    data_type: decimal(38, 9)
+    description: 'Clicks over impressions, 0 to 1.'
+    config:
+      meta: {pii: false}
+  - name: average_position
+    data_type: decimal(38, 9)
+    description: 'Average topmost position in results; 1 is first.'
+    config:
+      meta: {pii: false}
+  - name: country_code
+    data_type: varchar
+    description: 'Searcher''s country, ISO 3166-1 alpha-3 in upper case; ZZZ when unknown.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+- name: stg_google_search_console__page_daily
+  description: 'Daily Search performance by page, country and device, aggregated by page. Recent days change as Google finalizes them.'
+  config:
+    meta:
+      grain: One row per property, Pacific day, page, country and device
+      key:
+      - site_url
+      - report_date
+      - page_url
+      - country_code
+      - device_type
+  data_tests:
+  - unique_combination:
+      name: google_search_console_page_daily_unique_key
+      arguments:
+        columns:
+        - site_url
+        - report_date
+        - page_url
+        - country_code
+        - device_type
+  columns:
+  - name: site_url
+    data_type: varchar
+    description: 'Search Console property, as client.yaml names it.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: page_url
+    data_type: varchar
+    description: 'Canonical URL shown in the results.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: device_type
+    data_type: varchar
+    description: 'DESKTOP, MOBILE or TABLET.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar day in Pacific time, as Search Console reports it.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: clicks
+    data_type: bigint
+    description: 'Clicks from Google Search results.'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times a result was shown.'
+    config:
+      meta: {pii: false}
+  - name: click_through_rate
+    data_type: decimal(38, 9)
+    description: 'Clicks over impressions, 0 to 1.'
+    config:
+      meta: {pii: false}
+  - name: average_position
+    data_type: decimal(38, 9)
+    description: 'Average topmost position in results; 1 is first.'
+    config:
+      meta: {pii: false}
+  - name: country_code
+    data_type: varchar
+    description: 'Searcher''s country, ISO 3166-1 alpha-3 in upper case; ZZZ when unknown.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+- name: stg_google_search_console__query_daily
+  description: 'Daily Search performance by query, page, country and device. Google leaves out anonymized queries and keeps at most 50,000 rows a day, so sums fall below stg_google_search_console__site_daily.'
+  config:
+    meta:
+      grain: One row per property, Pacific day, query, page, country and device
+      key:
+      - site_url
+      - report_date
+      - search_query
+      - page_url
+      - country_code
+      - device_type
+  data_tests:
+  - unique_combination:
+      name: google_search_console_query_daily_unique_key
+      arguments:
+        columns:
+        - site_url
+        - report_date
+        - search_query
+        - page_url
+        - country_code
+        - device_type
+  columns:
+  - name: site_url
+    data_type: varchar
+    description: 'Search Console property, as client.yaml names it.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: search_query
+    data_type: varchar
+    description: 'The search query.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: page_url
+    data_type: varchar
+    description: 'Canonical URL shown in the results.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: device_type
+    data_type: varchar
+    description: 'DESKTOP, MOBILE or TABLET.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar day in Pacific time, as Search Console reports it.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: clicks
+    data_type: bigint
+    description: 'Clicks from Google Search results.'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times a result was shown.'
+    config:
+      meta: {pii: false}
+  - name: click_through_rate
+    data_type: decimal(38, 9)
+    description: 'Clicks over impressions, 0 to 1.'
+    config:
+      meta: {pii: false}
+  - name: average_position
+    data_type: decimal(38, 9)
+    description: 'Average topmost position in results; 1 is first.'
+    config:
+      meta: {pii: false}
+  - name: country_code
+    data_type: varchar
+    description: 'Searcher''s country, ISO 3166-1 alpha-3 in upper case; ZZZ when unknown.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+- name: stg_google_search_console__search_appearance_daily
+  description: 'Daily Search performance by search appearance, such as rich results. Recent days change as Google finalizes them.'
+  config:
+    meta:
+      grain: One row per property, Pacific day and search appearance
+      key:
+      - site_url
+      - report_date
+      - search_appearance
+  data_tests:
+  - unique_combination:
+      name: google_search_console_search_appearance_daily_unique_key
+      arguments:
+        columns:
+        - site_url
+        - report_date
+        - search_appearance
+  columns:
+  - name: site_url
+    data_type: varchar
+    description: 'Search Console property, as client.yaml names it.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: search_appearance
+    data_type: varchar
+    description: 'Result type, such as a rich result or video.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar day in Pacific time, as Search Console reports it.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: clicks
+    data_type: bigint
+    description: 'Clicks from Google Search results.'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times a result was shown.'
+    config:
+      meta: {pii: false}
+  - name: click_through_rate
+    data_type: decimal(38, 9)
+    description: 'Clicks over impressions, 0 to 1.'
+    config:
+      meta: {pii: false}
+  - name: average_position
+    data_type: decimal(38, 9)
+    description: 'Average topmost position in results; 1 is first.'
+    config:
+      meta: {pii: false}
+- name: stg_google_search_console__sitemaps
+  description: 'Sitemaps submitted for the property, as of the latest load. Submitted and indexed counts by content type stay in raw.'
+  config:
+    meta:
+      grain: One row per property and sitemap
+      key:
+      - site_url
+      - sitemap_url
+  data_tests:
+  - unique_combination:
+      name: google_search_console_sitemaps_unique_key
+      arguments:
+        columns:
+        - site_url
+        - sitemap_url
+  columns:
+  - name: site_url
+    data_type: varchar
+    description: 'Search Console property, as client.yaml names it.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: sitemap_url
+    data_type: varchar
+    description: 'The sitemap''s URL.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: sitemap_type
+    data_type: varchar
+    description: 'Format, such as sitemap, rssFeed or atomFeed.'
+    config:
+      meta: {pii: false}
+  - name: is_sitemaps_index
+    data_type: boolean
+    description: 'Whether it is an index of other sitemaps.'
+    config:
+      meta: {pii: false}
+  - name: is_pending
+    data_type: boolean
+    description: 'Whether Google has yet to process it.'
+    config:
+      meta: {pii: false}
+  - name: last_submitted_at
+    data_type: timestamp
+    description: 'UTC instant it was last submitted.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: last_downloaded_at
+    data_type: timestamp
+    description: 'UTC instant Google last downloaded it.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: warning_count
+    data_type: bigint
+    description: 'Warnings Google found in it.'
+    config:
+      meta: {pii: false}
+  - name: error_count
+    data_type: bigint
+    description: 'Errors Google found in it.'
+    config:
+      meta: {pii: false}

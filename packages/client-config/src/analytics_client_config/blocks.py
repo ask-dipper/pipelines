@@ -184,6 +184,23 @@ _LOOP_RETURNS = _object(
     empty=False,
 )
 
+_GOOGLE_SEARCH_CONSOLE = _object(
+    {
+        "site_url": _text(
+            r"^(sc-domain:[a-z0-9.-]+|https?://\S+/)$",
+            "The Search Console property: sc-domain:example.com for a domain "
+            "property, or a URL prefix ending in /, such as https://www.example.com/.",
+        ),
+        "history_start": _day(
+            "The first day of performance data, in the reporting time zone. "
+            "Search Console keeps 16 months."
+        ),
+        "schedule": _schedule("google_search_console", start=False),
+    },
+    ("site_url", "history_start"),
+    empty=False,
+)
+
 _METAFIELD: Schema = {
     "type": "object",
     "additionalProperties": False,
@@ -223,6 +240,7 @@ BLOCKS: dict[str, Schema] = {
         empty=False,
     ),
     "sources.google_ads": _scheduled("google_ads"),
+    "sources.google_search_console": _GOOGLE_SEARCH_CONSOLE,
     "sources.google_sheets": _GOOGLE_SHEETS,
     "sources.impact_radius": _object({}, empty=True),
     "sources.klaviyo": _scheduled("klaviyo"),

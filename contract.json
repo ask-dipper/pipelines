@@ -553,6 +553,190 @@
           }
         ]
       },
+      "google_search_console": {
+        "stg_google_search_console__page_daily": [
+          {
+            "name": "site_url",
+            "type": "varchar"
+          },
+          {
+            "name": "page_url",
+            "type": "varchar"
+          },
+          {
+            "name": "device_type",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "click_through_rate",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "average_position",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "country_code",
+            "type": "varchar"
+          }
+        ],
+        "stg_google_search_console__query_daily": [
+          {
+            "name": "site_url",
+            "type": "varchar"
+          },
+          {
+            "name": "search_query",
+            "type": "varchar"
+          },
+          {
+            "name": "page_url",
+            "type": "varchar"
+          },
+          {
+            "name": "device_type",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "click_through_rate",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "average_position",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "country_code",
+            "type": "varchar"
+          }
+        ],
+        "stg_google_search_console__search_appearance_daily": [
+          {
+            "name": "site_url",
+            "type": "varchar"
+          },
+          {
+            "name": "search_appearance",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "click_through_rate",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "average_position",
+            "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_google_search_console__site_daily": [
+          {
+            "name": "site_url",
+            "type": "varchar"
+          },
+          {
+            "name": "device_type",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "click_through_rate",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "average_position",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "country_code",
+            "type": "varchar"
+          }
+        ],
+        "stg_google_search_console__sitemaps": [
+          {
+            "name": "site_url",
+            "type": "varchar"
+          },
+          {
+            "name": "sitemap_url",
+            "type": "varchar"
+          },
+          {
+            "name": "sitemap_type",
+            "type": "varchar"
+          },
+          {
+            "name": "is_sitemaps_index",
+            "type": "boolean"
+          },
+          {
+            "name": "is_pending",
+            "type": "boolean"
+          },
+          {
+            "name": "last_submitted_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "last_downloaded_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "warning_count",
+            "type": "bigint"
+          },
+          {
+            "name": "error_count",
+            "type": "bigint"
+          }
+        ]
+      },
       "klaviyo": {
         "stg_klaviyo__accounts": [
           {
@@ -4310,6 +4494,9 @@
           }
         }
       },
+      "google_search_console": {
+        "google_search_console_load": {}
+      },
       "google_sheets": {
         "google_sheets_capture": {}
       },
@@ -4598,6 +4785,7 @@
       "bigquery": "daily",
       "ga4": "daily",
       "google_ads": "daily",
+      "google_search_console": "daily",
       "google_sheets": "sub_hourly",
       "klaviyo": "daily",
       "loop_returns": "hourly",
@@ -4643,6 +4831,7 @@
         "bigquery",
         "ga4",
         "google_ads",
+        "google_search_console",
         "google_sheets",
         "impact_radius",
         "klaviyo",
@@ -4688,6 +4877,14 @@
       ],
       "sources.google_ads.schedule": [
         "start",
+        "refresh"
+      ],
+      "sources.google_search_console": [
+        "site_url",
+        "history_start",
+        "schedule"
+      ],
+      "sources.google_search_console.schedule": [
         "refresh"
       ],
       "sources.google_sheets": [
@@ -5008,6 +5205,42 @@
             ]
           }
         }
+      },
+      "sources.google_search_console": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "site_url": {
+            "type": "string",
+            "pattern": "^(sc-domain:[a-z0-9.-]+|https?://\\S+/)$",
+            "description": "The Search Console property: sc-domain:example.com for a domain property, or a URL prefix ending in /, such as https://www.example.com/."
+          },
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of performance data, in the reporting time zone. Search Console keeps 16 months. A date, YYYY-MM-DD."
+          },
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "refresh"
+            ]
+          }
+        },
+        "required": [
+          "site_url",
+          "history_start"
+        ]
       },
       "sources.google_sheets": {
         "type": "object",
@@ -5579,6 +5812,7 @@
       "bigquery": "bigquery_<connection>.json",
       "ga4": "ga4.json",
       "google_ads": "google_ads.json",
+      "google_search_console": "google_search_console.json",
       "google_sheets": "google_sheets.json",
       "impact_radius": "impact_radius.json",
       "klaviyo": "klaviyo.json",
@@ -5676,6 +5910,22 @@
             "name": "service_account",
             "label": "Service account key",
             "description": "The JSON key of a Google service account that may read the Ads account.",
+            "secret": true,
+            "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "google_search_console.json": {
+        "hosts": [
+          "www.googleapis.com",
+          "oauth2.googleapis.com"
+        ],
+        "fields": [
+          {
+            "name": "service_account",
+            "label": "Service account key",
+            "description": "The JSON key of a Google service account that may read the property, added as a user in Search Console.",
             "secret": true,
             "kind": "json",
             "required": true
