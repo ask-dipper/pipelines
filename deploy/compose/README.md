@@ -460,10 +460,10 @@ capture per tab. No dbt models read these tables yet.
 Impact Radius reads the last three days of actions for the program in
 `impact_radius.json` and has no dbt models yet.
 
-TikTok Ads reads campaigns, ad groups, ads and the daily ad report for the
+TikTok Ads reads campaigns, ad groups, ads, the creative library, identities,
+Spark Ads posts, the daily ad report and daily audience reports for the
 account in `tiktok_ads.json`, as the
 [TikTok Ads section](../../packages/ingestion/docs/sources/tiktok-ads.md#tiktok-ads) describes.
-It has no dbt models yet.
 
 Google Ads reads the account, campaigns, ad groups, ads and five daily reports
 for the account in `google_ads.json`, as the

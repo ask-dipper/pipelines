@@ -104,12 +104,18 @@ DECLARED: dict[str, Schema] = {
     tiktok_ads.SOURCE: schema(
         {
             **{
-                table: text_columns(fields, (tiktok_ads.ENTITY_KEYS[table],))
-                for table, fields in tiktok_ads.ENTITY_FIELDS.items()
+                name: text_columns(listing.fields, (listing.key,))
+                for name, listing in tiktok_ads.LISTINGS.items()
             },
-            "ad_daily_report": text_columns(
-                tiktok_ads.REPORT_FIELDS, ("ad_id", "stat_time_day")
-            ),
+            **{
+                f"{name}__{child}": text_columns({"value": about})
+                for name, listing in tiktok_ads.LISTINGS.items()
+                for child, about in listing.lists.items()
+            },
+            **{
+                name: text_columns(report.fields, report.key)
+                for name, report in tiktok_ads.REPORTS.items()
+            },
         }
     ),
     roster.SOURCE: schema(

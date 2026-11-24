@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import cast
 from urllib.parse import parse_qs, urlsplit
 
 import dagster as dg
@@ -13,7 +14,12 @@ from requests.hooks import dispatch_hook
 
 from analytics_ingestion.defs.tiktok_ads import build_definitions
 from analytics_ingestion.kit.dagster import cron
-from analytics_ingestion.tiktok_ads.source import TikTokError, load_tiktok_ads
+from analytics_ingestion.tiktok_ads.source import (
+    LISTINGS,
+    REPORTS,
+    TikTokError,
+    load_tiktok_ads,
+)
 from tests.client_files import attach_only, client, listing, write_client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import coverage, raw_rows
@@ -31,6 +37,11 @@ def query(request: requests.PreparedRequest) -> dict[str, str]:
 
 def endpoint(request: requests.PreparedRequest) -> str:
     return urlsplit(request.url or "").path.removeprefix("/open_api/v1.3/")
+
+
+def names(text: str) -> list[str]:
+    """A JSON list of names, as TikTok's report parameters hold them."""
+    return cast(list[str], json.loads(text))
 
 
 def nothing(_start: date, _end: date) -> list[Row]:
@@ -64,18 +75,27 @@ class TikTok(requests.Session):
                 date.fromisoformat(params["start_date"]),
                 date.fromisoformat(params["end_date"]),
             )
+            rows = [  # Audience reports add their breakdown's dimension.
+                {
+                    **row,
+                    "dimensions": dict.fromkeys(names(params["dimensions"]), "NONE")
+                    | cast(dict[str, object], row["dimensions"]),
+                }
+                for row in rows
+            ]
             pages = [
                 rows[i : i + self.page_size]
                 for i in range(0, len(rows), self.page_size)
             ]
         else:
             pages = self.entities.get(path, [])
+        selector = "identity_list" if path == "identity/get/" else "list"
         body: dict[str, object] = {
             "code": self.code,
             "message": "OK" if self.code == 0 else "Too many requests",
             "request_id": "fixture",
             "data": {
-                "list": pages[page - 1] if page <= len(pages) else [],
+                selector: pages[page - 1] if page <= len(pages) else [],
                 "page_info": {"page": page, "total_page": len(pages)},
             },
         }
@@ -87,12 +107,17 @@ class TikTok(requests.Session):
         # requests.Session.send runs response hooks; so does this fake.
         return dispatch_hook("response", request.hooks, response)
 
-    def report_ranges(self) -> list[tuple[str, str]]:
-        return [
-            (query(r)["start_date"], query(r)["end_date"])
+    def report_ranges(self, dimension: str = "ad_id") -> list[tuple[str, str]]:
+        """Days of each request of the first report with ``dimension``."""
+        found = [
+            query(r)
             for r in self.requests
             if endpoint(r) == "report/integrated/get/" and query(r)["page"] == "1"
         ]
+        empty: dict[str, str] = {}
+        first = next((q for q in found if dimension in q["dimensions"]), empty)
+        same = [q for q in found if q["dimensions"] == first.get("dimensions")]
+        return [(q["start_date"], q["end_date"]) for q in same]
 
 
 def campaign(campaign_id: str, status: str = "ENABLE") -> Row:
@@ -182,6 +207,7 @@ def test_reads_every_entity_page_and_the_recent_report(
     (report_request,) = [
         r for r in tiktok.requests if endpoint(r) == "report/integrated/get/"
     ][:1]
+    assert query(report_request)["report_type"] == "BASIC"
     params = query(report_request)
     assert params["report_type"] == "BASIC"
     assert params["data_level"] == "AUCTION_AD"
@@ -337,7 +363,8 @@ def test_live_requests_retry_rate_limits_with_a_timeout(
     report = load_tiktok_ads(env, now=NOW)
 
     assert report["campaigns_rows"] == 0
-    assert len(timeouts) == 5  # One retry, then three entities and one report chunk.
+    # One retry, then each listing and one chunk of each report.
+    assert len(timeouts) == 1 + len(LISTINGS) + len(REPORTS)
     assert all(timeout is not None for timeout in timeouts)
 
 
@@ -397,10 +424,9 @@ def test_every_raw_table_and_column_is_described(
     pipeline = attach_only(tmp_path / "state/tiktok_ads/local")
     tables = pipeline.default_schema.data_tables()
     assert {t.get("name") for t in tables} == {
-        "campaigns",
-        "ad_groups",
-        "ads",
-        "ad_daily_report",
+        *LISTINGS,
+        *REPORTS,
+        "ads__image_ids",
     }
     for table in tables:
         assert str(table.get("description", "")).strip(), table.get("name")

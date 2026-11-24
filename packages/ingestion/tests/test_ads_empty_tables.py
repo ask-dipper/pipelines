@@ -7,7 +7,7 @@ import pytest
 
 from analytics_ingestion.google_ads.source import ENTITIES, REPORTS, load_google_ads
 from analytics_ingestion.meta_ads.source import DESCRIPTIONS
-from analytics_ingestion.tiktok_ads.source import ENTITY_FIELDS, load_tiktok_ads
+from analytics_ingestion.tiktok_ads import source as tiktok_ads
 from tests import test_google_ads as google
 from tests import test_meta_ads as meta
 from tests import test_tiktok_ads as tiktok
@@ -28,7 +28,7 @@ def tables(database: Path, schema: str) -> dict[str, int]:
 def test_an_empty_tiktok_account_has_every_table(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    report = load_tiktok_ads(
+    report = tiktok_ads.load_tiktok_ads(
         tiktok.environment(monkeypatch, tmp_path),
         session=tiktok.TikTok(),
         now=tiktok.NOW,
@@ -37,7 +37,7 @@ def test_an_empty_tiktok_account_has_every_table(
     assert report["campaigns_rows"] == 0
     assert tables(
         tmp_path / "state/tiktok_ads/local/tiktok_ads.duckdb", "raw_tiktok_ads"
-    ) == dict.fromkeys([*ENTITY_FIELDS, "ad_daily_report"], 0)
+    ) == dict.fromkeys([*tiktok_ads.LISTINGS, *tiktok_ads.REPORTS, "ads__image_ids"], 0)
 
 
 def test_an_empty_google_ads_account_has_every_table(

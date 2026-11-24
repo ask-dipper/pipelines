@@ -3,32 +3,37 @@
 Contract: TikTok API for Business v1.3, authorized by a long-term advertiser
 access token, which does not expire until the advertiser revokes it. It uses
 dlt's REST client rather than the declarative REST API source because the
-report window comes from resource state, splits into chunks, and errors arrive
+report window comes from saved state, splits into chunks, and errors arrive
 in the response body.
 
 TikTok leaves deleted campaigns, ad groups and ads out of both entity lists
 and reports unless asked, so every request asks for all statuses.
 
-* ``campaigns``, ``ad_groups`` and ``ads`` are read in full on every run,
-  deleted ones included, and merge on their TikTok ID. Nothing is deleted.
-* ``ad_daily_report`` is the basic ad-level report by day, merged on ad ID and
-  day, including deleted ads' delivery. Days are in the advertiser account's
-  time zone; "today" is the day in client.yaml's ``reporting_time_zone``.
-  TikTok keeps updating attributed conversions for days afterwards, so every
-  run re-reads the ``LOOKBACK_DAYS`` days before the last day it covered
-  (``kit.window``). The first run starts at the day of ``schedule.start`` in
-  client.yaml, or ``LOOKBACK_DAYS`` days back without a schedule, and no run
-  reads before it. After missed runs the next run catches up from the last
-  covered day, at most ``MAX_DAYS`` per run. Requests span at most ``CHUNK_DAYS``
-  days, TikTok's limit for daily reports. A row TikTok stops returning is not
-  removed.
+* ``LISTINGS`` are read in full on every run and merge on their TikTok ID:
+  campaigns, ad groups and ads (deleted ones included), the creative library's
+  videos and images, the identities ads post as, and the TikTok posts the
+  account may promote as Spark Ads. Nothing is deleted. An ad's image IDs load
+  as the child table ``ads__image_ids``.
+* ``REPORTS`` are ad-level reports by day, merged on their dimensions and
+  including deleted ads' delivery: the basic report, with video engagement,
+  and audience reports by age and gender, device platform, and placement.
+  Every report in a run reads the same days. Days are in the advertiser
+  account's time zone; "today" is the day in client.yaml's
+  ``reporting_time_zone``. A run given ``start`` and ``end`` reads just those
+  days and moves no saved state. Otherwise, since TikTok keeps
+  updating attributed conversions for days afterwards, it re-reads the
+  ``LOOKBACK_DAYS`` days before the last day it covered (``kit.window``). The
+  first run starts at the day of ``schedule.start`` in client.yaml, or
+  ``LOOKBACK_DAYS`` days back without a schedule, and no run reads before it.
+  After missed runs the next run catches up from the last covered day, at most
+  ``MAX_DAYS`` per run. Requests span at most ``CHUNK_DAYS`` days, TikTok's
+  limit for daily reports. A row TikTok stops returning is not removed.
 
 TikTok reports most errors with HTTP 200 and a nonzero ``code`` in the body,
 including rate limits; those fail the run, and the next run repeats the
 window. Only the fields below are kept, all as source text.
 """
 
-import json
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from typing import cast
@@ -37,6 +42,7 @@ from urllib.parse import urlsplit
 import dlt
 import requests
 from analytics_client_config import load
+from dlt.extract.hints import make_hints
 from dlt.extract.resource import DltResource
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
@@ -48,6 +54,7 @@ from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.settings_file import text_value
+from analytics_ingestion.kit.tables import ensure_nested_tables
 from analytics_ingestion.kit.window import (
     DayRequest,
     Days,
@@ -60,112 +67,25 @@ from analytics_ingestion.kit.window import (
 )
 from analytics_ingestion.kit.writes import open_writes, row_counts
 from analytics_ingestion.settings_forms import TIKTOK_ADS
+from analytics_ingestion.tiktok_ads.listings import (
+    LIST,
+    LISTINGS,
+    PAGE_SIZE,
+)
+from analytics_ingestion.tiktok_ads.reports import REPORTS
 
 SOURCE = "tiktok_ads"
 DATASET = "raw_tiktok_ads"
 BASE_URL = "https://business-api.tiktok.com/open_api/v1.3/"
-PAGE_SIZE = 1000
 LOOKBACK_DAYS = 7
 CHUNK_DAYS = 30
 MAX_DAYS = 180
 REREAD = Reread(lookback=LOOKBACK_DAYS, max_days=MAX_DAYS)
-# Entity lists and the ad report include deleted objects only when asked.
-ALL_ENTITIES = json.dumps({"primary_status": "STATUS_ALL"})
-ALL_ADS = json.dumps(
-    [{"field_name": "ad_status", "filter_type": "IN", "filter_value": '["STATUS_ALL"]'}]
-)
-ENTITY_FIELDS: dict[str, dict[str, str]] = {
-    "campaigns": {
-        "campaign_id": "TikTok campaign identity; merge key.",
-        "advertiser_id": "Advertiser account that owns the campaign.",
-        "campaign_name": "Campaign name at extraction.",
-        "objective_type": "Advertising objective, such as WEB_CONVERSIONS.",
-        "budget_mode": "Budget type, such as BUDGET_MODE_DAY or BUDGET_MODE_INFINITE.",
-        "budget": "Campaign budget in the account currency, as source text.",
-        "operation_status": "Status the advertiser set: ENABLE, DISABLE or DELETE.",
-        "secondary_status": "Delivery status TikTok reports for the campaign.",
-        "create_time": "Creation time text, in UTC.",
-        "modify_time": "Last modification time text, in UTC.",
-    },
-    "ad_groups": {
-        "adgroup_id": "TikTok ad group identity; merge key.",
-        "campaign_id": "Campaign that contains the ad group.",
-        "advertiser_id": "Advertiser account that owns the ad group.",
-        "adgroup_name": "Ad group name at extraction.",
-        "placement_type": "Placement selection, automatic or chosen by hand.",
-        "optimization_goal": "Event the ad group optimizes delivery for.",
-        "billing_event": "Event the advertiser is charged for, such as CPM.",
-        "bid_type": "Bidding strategy.",
-        "bid_price": "Bid in the account currency, as source text.",
-        "budget_mode": "Budget type, such as BUDGET_MODE_DAY or BUDGET_MODE_TOTAL.",
-        "budget": "Ad group budget in the account currency, as source text.",
-        "schedule_type": "Whether the ad group runs continuously or between dates.",
-        "schedule_start_time": "Delivery start time text, in UTC.",
-        "schedule_end_time": "Delivery end time text, in UTC.",
-        "operation_status": "Status the advertiser set: ENABLE, DISABLE or DELETE.",
-        "secondary_status": "Delivery status TikTok reports for the ad group.",
-        "create_time": "Creation time text, in UTC.",
-        "modify_time": "Last modification time text, in UTC.",
-    },
-    "ads": {
-        "ad_id": "TikTok ad identity; merge key.",
-        "adgroup_id": "Ad group that contains the ad.",
-        "campaign_id": "Campaign that contains the ad.",
-        "advertiser_id": "Advertiser account that owns the ad.",
-        "ad_name": "Ad name at extraction.",
-        "ad_format": "Creative format, such as SINGLE_VIDEO.",
-        "ad_text": "Caption shown with the ad.",
-        "call_to_action": "Call-to-action button text code.",
-        "landing_page_url": "Destination URL the ad links to.",
-        "video_id": "TikTok video identity used by the ad, if any.",
-        "identity_id": "Identity (account) the ad is posted as.",
-        "operation_status": "Status the advertiser set: ENABLE, DISABLE or DELETE.",
-        "secondary_status": "Delivery status TikTok reports for the ad.",
-        "create_time": "Creation time text, in UTC.",
-        "modify_time": "Last modification time text, in UTC.",
-    },
-}
-ENTITY_PATHS = {
-    "campaigns": "campaign/get/",
-    "ad_groups": "adgroup/get/",
-    "ads": "ad/get/",
-}
-ENTITY_KEYS = {"campaigns": "campaign_id", "ad_groups": "adgroup_id", "ads": "ad_id"}
-ENTITY_DESCRIPTIONS = {
-    "campaigns": "TikTok campaigns, read in full each run and merged on campaign_id.",
-    "ad_groups": "TikTok ad groups, read in full each run and merged on adgroup_id.",
-    "ads": "TikTok ads, read in full each run and merged on ad_id.",
-}
-
-REPORT_DIMENSIONS: dict[str, str] = {
-    "ad_id": "Ad the metrics belong to; part of the merge key.",
-    "stat_time_day": (
-        "Day text in the advertiser account's time zone; part of the merge key."
-    ),
-}
-REPORT_METRICS: dict[str, str] = {
-    "spend": "Amount spent that day in the account currency, as source text.",
-    "impressions": "Times the ad was shown that day, as source text.",
-    "clicks": "Destination clicks that day, as source text.",
-    "reach": (
-        "Unique users who saw the ad that day, as source text; not additive "
-        "across days."
-    ),
-    "conversion": "Conversions for the ad group's optimization event, as source text.",
-    "complete_payment": "Purchase events attributed to the ad, as source text.",
-    "video_play_actions": "Video plays that day, as source text.",
-    "video_views_p100": "Video plays to completion that day, as source text.",
-    "likes": "Likes on the ad that day, as source text.",
-    "comments": "Comments on the ad that day, as source text.",
-    "shares": "Shares of the ad that day, as source text.",
-}
-REPORT_FIELDS = {
-    "advertiser_id": "Advertiser account the report was read for.",
-    **REPORT_DIMENSIONS,
-    **REPORT_METRICS,
-}
-# Reads one endpoint's pages for the advertiser: (path, params) -> pages of rows.
-Pages = Callable[[str, dict[str, object]], Iterator[list[dict[str, object]]]]
+# Reads one endpoint's pages for the advertiser:
+# (path, params, page size, data selector) -> pages of rows.
+Pages = Callable[
+    [str, Mapping[str, object], int, str], Iterator[list[dict[str, object]]]
+]
 
 
 class TikTokError(RuntimeError):
@@ -191,8 +111,8 @@ def load_tiktok_ads(
     session: requests.Session | None = None,
     now: datetime | None = None,
 ) -> Metadata:
-    """One run: every entity plus the report days, recent or the ``request``;
-    tests supply ``session``."""
+    """One run: every listing plus each report over the same days, recent or
+    the ``request``; tests supply ``session``."""
     destination = target(env, SOURCE)
     settings = TIKTOK_ADS.read(env)
     token = text_value(settings, "access_token")
@@ -213,110 +133,114 @@ def load_tiktok_ads(
         paginator=PageNumberPaginator(
             base_page=1, page_param="page", total_path="data.page_info.total_page"
         ),
-        data_selector="data.list",
         # Live runs keep dlt's default session, which retries and times out.
         session=cast(requests.Session, session),
     )
     hooks: Hooks = {"response": [check]}
 
     def pages(
-        path: str, params: dict[str, object]
+        path: str, params: Mapping[str, object], page_size: int, selector: str
     ) -> Iterator[list[dict[str, object]]]:
-        query = {"advertiser_id": advertiser, "page_size": PAGE_SIZE, **params}
-        for page in client.paginate(path, params=query, hooks=hooks):
+        query = {"advertiser_id": advertiser, "page_size": page_size, **params}
+        for page in client.paginate(
+            path, params=query, hooks=hooks, data_selector=selector
+        ):
             yield cast(list[dict[str, object]], page)
 
-    read: list[Days] = []
+    # Every report reads the same days: the first to start decides them from
+    # the saved state, before any report saves the new end.
+    window: dict[str, Days | None] = {}
 
-    def report() -> Iterator[list[dict[str, object]]]:
-        state = dlt.current.resource_state()
-        covered = covered_through(state, SOURCE)
-        days = REREAD.days(request, first, covered, today)
-        if days is None:
-            return  # schedule.start is in the future; nothing is covered yet.
-        read.append(days)
-        for chunk_start, chunk_end in split_days(days.start, days.end, CHUNK_DAYS):
-            params: dict[str, object] = {
-                "report_type": "BASIC",
-                "data_level": "AUCTION_AD",
-                "dimensions": json.dumps(list(REPORT_DIMENSIONS)),
-                "metrics": json.dumps(list(REPORT_METRICS)),
-                "filtering": ALL_ADS,
-                "start_date": chunk_start.isoformat(),
-                "end_date": chunk_end.isoformat(),
-            }
-            for page in pages("report/integrated/get/", params):
-                yield [
-                    {
-                        "advertiser_id": advertiser,
-                        **{d: _part(row, "dimensions", d) for d in REPORT_DIMENSIONS},
-                        **{m: _part(row, "metrics", m) for m in REPORT_METRICS},
-                    }
-                    for row in page
-                ]
-        # State loads with the package, so a failed run repeats the window.
-        days.save(state)
+    def days() -> Days | None:
+        if "days" not in window:
+            covered = covered_through(dlt.current.source_state(), SOURCE)
+            window["days"] = REREAD.days(request, first, covered, today)
+        return window["days"]
 
     resources = [
-        *(_entity(name, pages) for name in ENTITY_FIELDS),
-        described(
-            dlt.resource(
-                with_table(report),
-                name="ad_daily_report",
-                primary_key=("ad_id", "stat_time_day"),
-                write_disposition="merge",
-                columns=text_columns(REPORT_FIELDS, ("ad_id", "stat_time_day")),
-            ),
-            "TikTok basic ad report by advertiser day; recent days are re-read "
-            "each run and merged on ad_id and stat_time_day.",
-        ),
+        *(_listing(name, pages) for name in LISTINGS),
+        *(_report(name, pages, days, advertiser) for name in REPORTS),
     ]
     pipeline = destination.source_pipeline(DATASET, scope=advertiser)
     writes = open_writes(pipeline)
     info = writes.run(resources)
-    days = next(iter(read), None)
-    covered = covered_day(days)
-    coverage.publish_days(pipeline, SOURCE, covered, zone, started=started)
+    # dlt creates a child table only once a row needs it.
+    ensure_nested_tables(
+        pipeline,
+        {
+            f"{name}__{child}": [("value", "text")]
+            for name, listing in LISTINGS.items()
+            for child in listing.lists
+        },
+    )
+    read = window.get("days")
+    coverage.publish_days(pipeline, SOURCE, covered_day(read), zone, started=started)
     counts = row_counts(pipeline)
     return {
-        **{
-            f"{name}_rows": counts.get(name, 0)
-            for name in (*ENTITY_FIELDS, "ad_daily_report")
-        },
-        **window_metadata(days),
+        **{f"{name}_rows": counts.get(name, 0) for name in (*LISTINGS, *REPORTS)},
+        **window_metadata(read),
         "load_ids": list(info.loads_ids),
     }
 
 
-def _entity(name: str, pages: Pages) -> DltResource:
-    """One entity list, read in full with every status."""
-    fields = ENTITY_FIELDS[name]
+def _report(
+    name: str, pages: Pages, days: Callable[[], Days | None], advertiser: str
+) -> DltResource:
+    """One report over the run's days, in chunks TikTok accepts."""
+    spec = REPORTS[name]
 
     def rows() -> Iterator[list[dict[str, object]]]:
-        for page in pages(ENTITY_PATHS[name], {"filtering": ALL_ENTITIES}):
-            yield [{field: row.get(field) for field in fields} for row in page]
+        read = days()
+        if read is None:
+            return  # schedule.start is in the future; nothing is covered.
+        for start, end in split_days(read.start, read.end, CHUNK_DAYS):
+            params = spec.params(start, end)
+            for page in pages("report/integrated/get/", params, PAGE_SIZE, LIST):
+                yield [spec.row(advertiser, found) for found in page]
+        # State loads with the package, so a failed run repeats the window.
+        read.save(dlt.current.source_state())
 
     return described(
         dlt.resource(
             with_table(rows),
             name=name,
-            primary_key=ENTITY_KEYS[name],
+            primary_key=spec.key,
             write_disposition="merge",
-            columns=text_columns(fields, (ENTITY_KEYS[name],)),
+            columns=text_columns(spec.fields, spec.key),
         ),
-        ENTITY_DESCRIPTIONS[name],
+        spec.description,
+    )
+
+
+def _listing(name: str, pages: Pages) -> DltResource:
+    """One list endpoint, read in full."""
+    listing = LISTINGS[name]
+
+    def rows() -> Iterator[list[dict[str, object]]]:
+        for page in pages(
+            listing.path, listing.params, listing.page_size, listing.selector
+        ):
+            yield [listing.row(row) for row in page]
+
+    return described(
+        dlt.resource(
+            with_table(rows),
+            name=name,
+            primary_key=listing.key,
+            write_disposition="merge",
+            columns=text_columns(listing.fields, (listing.key,)),
+            nested_hints={
+                child: make_hints(
+                    columns=text_columns({"value": about}),
+                    additional_table_hints={"description": about},
+                )
+                for child, about in listing.lists.items()
+            },
+        ),
+        listing.description,
     )
 
 
 def described(resource: DltResource, description: str) -> DltResource:
     resource.apply_hints(additional_table_hints={"description": description})
     return resource
-
-
-def _part(row: Mapping[str, object], group: str, name: str) -> object:
-    values = row.get(group)
-    return (
-        cast(Mapping[str, object], values).get(name)
-        if isinstance(values, dict)
-        else None
-    )

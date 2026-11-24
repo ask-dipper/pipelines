@@ -1,4 +1,96 @@
 {
+  "ad_age_gender_daily_report": {
+    "ad_id": {
+      "data_type": "text",
+      "description": "Ad the metrics belong to; part of the merge key.",
+      "nullable": false
+    },
+    "advertiser_id": {
+      "data_type": "text",
+      "description": "Advertiser account the report was read for.",
+      "nullable": true
+    },
+    "age": {
+      "data_type": "text",
+      "description": "Age band, such as AGE_25_34; part of the merge key.",
+      "nullable": false
+    },
+    "average_video_play": {
+      "data_type": "text",
+      "description": "Average seconds watched per play, as source text.",
+      "nullable": true
+    },
+    "clicks": {
+      "data_type": "text",
+      "description": "Destination clicks that day, as source text.",
+      "nullable": true
+    },
+    "conversion": {
+      "data_type": "text",
+      "description": "Conversions for the ad group's optimization event, as source text.",
+      "nullable": true
+    },
+    "gender": {
+      "data_type": "text",
+      "description": "Gender: MALE, FEMALE or NONE; part of the merge key.",
+      "nullable": false
+    },
+    "impressions": {
+      "data_type": "text",
+      "description": "Times the ad was shown that day, as source text.",
+      "nullable": true
+    },
+    "reach": {
+      "data_type": "text",
+      "description": "Unique users who saw the ad that day, as source text; not additive across days or breakdown values.",
+      "nullable": true
+    },
+    "spend": {
+      "data_type": "text",
+      "description": "Amount spent that day in the account currency, as source text.",
+      "nullable": true
+    },
+    "stat_time_day": {
+      "data_type": "text",
+      "description": "Day text in the advertiser account's time zone; part of the merge key.",
+      "nullable": false
+    },
+    "video_play_actions": {
+      "data_type": "text",
+      "description": "Video plays that day, as source text.",
+      "nullable": true
+    },
+    "video_views_p100": {
+      "data_type": "text",
+      "description": "Video plays to completion that day, as source text.",
+      "nullable": true
+    },
+    "video_views_p25": {
+      "data_type": "text",
+      "description": "Plays to at least 25% of the video, as source text.",
+      "nullable": true
+    },
+    "video_views_p50": {
+      "data_type": "text",
+      "description": "Plays to at least 50% of the video, as source text.",
+      "nullable": true
+    },
+    "video_views_p75": {
+      "data_type": "text",
+      "description": "Plays to at least 75% of the video, as source text.",
+      "nullable": true
+    },
+    "video_watched_2s": {
+      "data_type": "text",
+      "description": "Plays of at least 2 seconds that day, as source text.",
+      "nullable": true
+    },
+    "video_watched_6s": {
+      "data_type": "text",
+      "description": "Plays of at least 6 seconds that day, as source text.",
+      "nullable": true
+    }
+  },
   "ad_daily_report": {
     "ad_id": {
       "data_type": "text",
@@ -8,6 +100,16 @@
     "advertiser_id": {
       "data_type": "text",
       "description": "Advertiser account the report was read for.",
+      "nullable": true
+    },
+    "average_video_play": {
+      "data_type": "text",
+      "description": "Average seconds watched per play, as source text.",
+      "nullable": true
+    },
+    "average_video_play_per_user": {
+      "data_type": "text",
+      "description": "Average seconds watched per user, as source text.",
       "nullable": true
     },
     "clicks": {
@@ -30,6 +132,11 @@
       "description": "Conversions for the ad group's optimization event, as source text.",
       "nullable": true
     },
+    "follows": {
+      "data_type": "text",
+      "description": "Follows of the posting account from the ad, as source text.",
+      "nullable": true
+    },
     "impressions": {
       "data_type": "text",
       "description": "Times the ad was shown that day, as source text.",
@@ -40,9 +147,14 @@
       "description": "Likes on the ad that day, as source text.",
       "nullable": true
     },
+    "profile_visits": {
+      "data_type": "text",
+      "description": "Profile visits from the ad, as source text.",
+      "nullable": true
+    },
     "reach": {
       "data_type": "text",
-      "description": "Unique users who saw the ad that day, as source text; not additive across days.",
+      "description": "Unique users who saw the ad that day, as source text; not additive across days or breakdown values.",
       "nullable": true
     },
     "shares": {
@@ -68,6 +180,31 @@
     "video_views_p100": {
       "data_type": "text",
       "description": "Video plays to completion that day, as source text.",
+      "nullable": true
+    },
+    "video_views_p25": {
+      "data_type": "text",
+      "description": "Plays to at least 25% of the video, as source text.",
+      "nullable": true
+    },
+    "video_views_p50": {
+      "data_type": "text",
+      "description": "Plays to at least 50% of the video, as source text.",
+      "nullable": true
+    },
+    "video_views_p75": {
+      "data_type": "text",
+      "description": "Plays to at least 75% of the video, as source text.",
+      "nullable": true
+    },
+    "video_watched_2s": {
+      "data_type": "text",
+      "description": "Plays of at least 2 seconds that day, as source text.",
+      "nullable": true
+    },
+    "video_watched_6s": {
+      "data_type": "text",
+      "description": "Plays of at least 6 seconds that day, as source text.",
       "nullable": true
     }
   },
@@ -163,6 +300,180 @@
       "nullable": true
     }
   },
+  "ad_placement_daily_report": {
+    "ad_id": {
+      "data_type": "text",
+      "description": "Ad the metrics belong to; part of the merge key.",
+      "nullable": false
+    },
+    "advertiser_id": {
+      "data_type": "text",
+      "description": "Advertiser account the report was read for.",
+      "nullable": true
+    },
+    "average_video_play": {
+      "data_type": "text",
+      "description": "Average seconds watched per play, as source text.",
+      "nullable": true
+    },
+    "clicks": {
+      "data_type": "text",
+      "description": "Destination clicks that day, as source text.",
+      "nullable": true
+    },
+    "conversion": {
+      "data_type": "text",
+      "description": "Conversions for the ad group's optimization event, as source text.",
+      "nullable": true
+    },
+    "impressions": {
+      "data_type": "text",
+      "description": "Times the ad was shown that day, as source text.",
+      "nullable": true
+    },
+    "placement": {
+      "data_type": "text",
+      "description": "Placement, such as PLACEMENT_TIKTOK or PLACEMENT_PANGLE; part of the merge key.",
+      "nullable": false
+    },
+    "reach": {
+      "data_type": "text",
+      "description": "Unique users who saw the ad that day, as source text; not additive across days or breakdown values.",
+      "nullable": true
+    },
+    "spend": {
+      "data_type": "text",
+      "description": "Amount spent that day in the account currency, as source text.",
+      "nullable": true
+    },
+    "stat_time_day": {
+      "data_type": "text",
+      "description": "Day text in the advertiser account's time zone; part of the merge key.",
+      "nullable": false
+    },
+    "video_play_actions": {
+      "data_type": "text",
+      "description": "Video plays that day, as source text.",
+      "nullable": true
+    },
+    "video_views_p100": {
+      "data_type": "text",
+      "description": "Video plays to completion that day, as source text.",
+      "nullable": true
+    },
+    "video_views_p25": {
+      "data_type": "text",
+      "description": "Plays to at least 25% of the video, as source text.",
+      "nullable": true
+    },
+    "video_views_p50": {
+      "data_type": "text",
+      "description": "Plays to at least 50% of the video, as source text.",
+      "nullable": true
+    },
+    "video_views_p75": {
+      "data_type": "text",
+      "description": "Plays to at least 75% of the video, as source text.",
+      "nullable": true
+    },
+    "video_watched_2s": {
+      "data_type": "text",
+      "description": "Plays of at least 2 seconds that day, as source text.",
+      "nullable": true
+    },
+    "video_watched_6s": {
+      "data_type": "text",
+      "description": "Plays of at least 6 seconds that day, as source text.",
+      "nullable": true
+    }
+  },
+  "ad_platform_daily_report": {
+    "ad_id": {
+      "data_type": "text",
+      "description": "Ad the metrics belong to; part of the merge key.",
+      "nullable": false
+    },
+    "advertiser_id": {
+      "data_type": "text",
+      "description": "Advertiser account the report was read for.",
+      "nullable": true
+    },
+    "average_video_play": {
+      "data_type": "text",
+      "description": "Average seconds watched per play, as source text.",
+      "nullable": true
+    },
+    "clicks": {
+      "data_type": "text",
+      "description": "Destination clicks that day, as source text.",
+      "nullable": true
+    },
+    "conversion": {
+      "data_type": "text",
+      "description": "Conversions for the ad group's optimization event, as source text.",
+      "nullable": true
+    },
+    "impressions": {
+      "data_type": "text",
+      "description": "Times the ad was shown that day, as source text.",
+      "nullable": true
+    },
+    "platform": {
+      "data_type": "text",
+      "description": "Device platform, such as IOS or ANDROID; part of the merge key.",
+      "nullable": false
+    },
+    "reach": {
+      "data_type": "text",
+      "description": "Unique users who saw the ad that day, as source text; not additive across days or breakdown values.",
+      "nullable": true
+    },
+    "spend": {
+      "data_type": "text",
+      "description": "Amount spent that day in the account currency, as source text.",
+      "nullable": true
+    },
+    "stat_time_day": {
+      "data_type": "text",
+      "description": "Day text in the advertiser account's time zone; part of the merge key.",
+      "nullable": false
+    },
+    "video_play_actions": {
+      "data_type": "text",
+      "description": "Video plays that day, as source text.",
+      "nullable": true
+    },
+    "video_views_p100": {
+      "data_type": "text",
+      "description": "Video plays to completion that day, as source text.",
+      "nullable": true
+    },
+    "video_views_p25": {
+      "data_type": "text",
+      "description": "Plays to at least 25% of the video, as source text.",
+      "nullable": true
+    },
+    "video_views_p50": {
+      "data_type": "text",
+      "description": "Plays to at least 50% of the video, as source text.",
+      "nullable": true
+    },
+    "video_views_p75": {
+      "data_type": "text",
+      "description": "Plays to at least 75% of the video, as source text.",
+      "nullable": true
+    },
+    "video_watched_2s": {
+      "data_type": "text",
+      "description": "Plays of at least 2 seconds that day, as source text.",
+      "nullable": true
+    },
+    "video_watched_6s": {
+      "data_type": "text",
+      "description": "Plays of at least 6 seconds that day, as source text.",
+      "nullable": true
+    }
+  },
   "ads": {
     "ad_format": {
       "data_type": "text",
@@ -209,9 +520,19 @@
       "description": "Creation time text, in UTC.",
       "nullable": true
     },
+    "identity_authorized_bc_id": {
+      "data_type": "text",
+      "description": "Business Center authorized to use a BC_AUTH_TT identity.",
+      "nullable": true
+    },
     "identity_id": {
       "data_type": "text",
       "description": "Identity (account) the ad is posted as.",
+      "nullable": true
+    },
+    "identity_type": {
+      "data_type": "text",
+      "description": "Identity kind: CUSTOMIZED_USER, AUTH_CODE, TT_USER or BC_AUTH_TT; all but CUSTOMIZED_USER post as a real TikTok account.",
       "nullable": true
     },
     "landing_page_url": {
@@ -234,9 +555,21 @@
       "description": "Delivery status TikTok reports for the ad.",
       "nullable": true
     },
+    "tiktok_item_id": {
+      "data_type": "text",
+      "description": "TikTok post a Spark Ad promotes; item_id in spark_ad_posts.",
+      "nullable": true
+    },
     "video_id": {
       "data_type": "text",
-      "description": "TikTok video identity used by the ad, if any.",
+      "description": "Library video the ad uses, if any; video_id in videos.",
+      "nullable": true
+    }
+  },
+  "ads__image_ids": {
+    "value": {
+      "data_type": "text",
+      "description": "Library images the ad uses; image_id in images.",
       "nullable": true
     }
   },
@@ -289,6 +622,249 @@
     "secondary_status": {
       "data_type": "text",
       "description": "Delivery status TikTok reports for the campaign.",
+      "nullable": true
+    }
+  },
+  "identities": {
+    "available_status": {
+      "data_type": "text",
+      "description": "Whether the identity can be used for new ads.",
+      "nullable": true
+    },
+    "display_name": {
+      "data_type": "text",
+      "description": "Name shown on ads posted as the identity.",
+      "nullable": true
+    },
+    "identity_authorized_bc_id": {
+      "data_type": "text",
+      "description": "Business Center authorized to use a BC_AUTH_TT identity.",
+      "nullable": true
+    },
+    "identity_id": {
+      "data_type": "text",
+      "description": "Identity the ad posts as; merge key.",
+      "nullable": false
+    },
+    "identity_type": {
+      "data_type": "text",
+      "description": "Identity kind: CUSTOMIZED_USER, AUTH_CODE, TT_USER or BC_AUTH_TT.",
+      "nullable": true
+    },
+    "profile_image": {
+      "data_type": "text",
+      "description": "Avatar URL of the identity.",
+      "nullable": true
+    }
+  },
+  "images": {
+    "create_time": {
+      "data_type": "text",
+      "description": "Upload time text, in UTC.",
+      "nullable": true
+    },
+    "displayable": {
+      "data_type": "text",
+      "description": "Whether the image shows in the library, as source text.",
+      "nullable": true
+    },
+    "file_name": {
+      "data_type": "text",
+      "description": "File name the image was uploaded with.",
+      "nullable": true
+    },
+    "format": {
+      "data_type": "text",
+      "description": "Image file format, such as jpeg.",
+      "nullable": true
+    },
+    "height": {
+      "data_type": "text",
+      "description": "Height in pixels, as source text.",
+      "nullable": true
+    },
+    "image_id": {
+      "data_type": "text",
+      "description": "TikTok image identity; merge key.",
+      "nullable": false
+    },
+    "image_url": {
+      "data_type": "text",
+      "description": "Image URL; it expires.",
+      "nullable": true
+    },
+    "material_id": {
+      "data_type": "text",
+      "description": "Creative material identity shared across accounts.",
+      "nullable": true
+    },
+    "modify_time": {
+      "data_type": "text",
+      "description": "Last modification time text, in UTC.",
+      "nullable": true
+    },
+    "signature": {
+      "data_type": "text",
+      "description": "MD5 of the file.",
+      "nullable": true
+    },
+    "size": {
+      "data_type": "text",
+      "description": "File size in bytes, as source text.",
+      "nullable": true
+    },
+    "width": {
+      "data_type": "text",
+      "description": "Width in pixels, as source text.",
+      "nullable": true
+    }
+  },
+  "spark_ad_posts": {
+    "ad_auth_status": {
+      "data_type": "text",
+      "description": "Whether the post's ad authorization is in force.",
+      "nullable": true
+    },
+    "auth_end_time": {
+      "data_type": "text",
+      "description": "Time text the authorization ends, in UTC.",
+      "nullable": true
+    },
+    "auth_start_time": {
+      "data_type": "text",
+      "description": "Time text the authorization starts, in UTC.",
+      "nullable": true
+    },
+    "duration": {
+      "data_type": "text",
+      "description": "Video length in seconds, as source text.",
+      "nullable": true
+    },
+    "height": {
+      "data_type": "text",
+      "description": "Video height in pixels, as source text.",
+      "nullable": true
+    },
+    "identity_id": {
+      "data_type": "text",
+      "description": "Identity of the account that posted it.",
+      "nullable": true
+    },
+    "invite_start_time": {
+      "data_type": "text",
+      "description": "Time text the authorization was requested, in UTC.",
+      "nullable": true
+    },
+    "item_id": {
+      "data_type": "text",
+      "description": "TikTok post identity; tiktok_item_id in ads; merge key.",
+      "nullable": false
+    },
+    "post_status": {
+      "data_type": "text",
+      "description": "Post status TikTok reports.",
+      "nullable": true
+    },
+    "post_text": {
+      "data_type": "text",
+      "description": "Caption of the TikTok post.",
+      "nullable": true
+    },
+    "poster_url": {
+      "data_type": "text",
+      "description": "Cover image URL; it expires.",
+      "nullable": true
+    },
+    "preview_url": {
+      "data_type": "text",
+      "description": "Preview URL; it expires.",
+      "nullable": true
+    },
+    "tiktok_name": {
+      "data_type": "text",
+      "description": "TikTok username of the account that posted it.",
+      "nullable": true
+    },
+    "width": {
+      "data_type": "text",
+      "description": "Video width in pixels, as source text.",
+      "nullable": true
+    }
+  },
+  "videos": {
+    "bit_rate": {
+      "data_type": "text",
+      "description": "Bit rate in bits per second, as source text.",
+      "nullable": true
+    },
+    "create_time": {
+      "data_type": "text",
+      "description": "Upload time text, in UTC.",
+      "nullable": true
+    },
+    "displayable": {
+      "data_type": "text",
+      "description": "Whether the video shows in the library, as source text.",
+      "nullable": true
+    },
+    "duration": {
+      "data_type": "text",
+      "description": "Length in seconds, as source text.",
+      "nullable": true
+    },
+    "file_name": {
+      "data_type": "text",
+      "description": "File name the video was uploaded with.",
+      "nullable": true
+    },
+    "format": {
+      "data_type": "text",
+      "description": "Video file format, such as mp4.",
+      "nullable": true
+    },
+    "height": {
+      "data_type": "text",
+      "description": "Height in pixels, as source text.",
+      "nullable": true
+    },
+    "material_id": {
+      "data_type": "text",
+      "description": "Creative material identity shared across accounts.",
+      "nullable": true
+    },
+    "modify_time": {
+      "data_type": "text",
+      "description": "Last modification time text, in UTC.",
+      "nullable": true
+    },
+    "preview_url": {
+      "data_type": "text",
+      "description": "Preview URL; it expires.",
+      "nullable": true
+    },
+    "signature": {
+      "data_type": "text",
+      "description": "MD5 of the file.",
+      "nullable": true
+    },
+    "size": {
+      "data_type": "text",
+      "description": "File size in bytes, as source text.",
+      "nullable": true
+    },
+    "video_cover_url": {
+      "data_type": "text",
+      "description": "Cover image URL; it expires.",
+      "nullable": true
+    },
+    "video_id": {
+      "data_type": "text",
+      "description": "TikTok video identity; merge key.",
+      "nullable": false
+    },
+    "width": {
+      "data_type": "text",
+      "description": "Width in pixels, as source text.",
       "nullable": true
     }
   }

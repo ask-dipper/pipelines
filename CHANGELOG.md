@@ -23,8 +23,11 @@ First toolkit version: the toolkit and its clients are separate.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
-- TikTok Ads loads campaigns, ad groups, ads and a daily ad report for one
-  advertiser account; a `schedule` block in `client.yaml` runs it daily.
+- TikTok Ads loads campaigns, ad groups, ads, the creative library's videos
+  and images, identities, Spark Ads posts, a daily ad report with video
+  engagement, and daily audience reports by age and gender, device platform
+  and placement for one advertiser account; a `schedule` block in
+  `client.yaml` runs it daily.
 - Google Ads loads the account, campaigns, ad groups, ads and daily reports by
   campaign, ad, shopping product, keyword and country for one Ads account; a
   `schedule` block in `client.yaml` runs it daily.

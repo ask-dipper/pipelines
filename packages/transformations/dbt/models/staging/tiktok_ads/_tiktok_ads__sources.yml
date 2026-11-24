@@ -1,6 +1,6 @@
 sources:
 - name: tiktok_ads
-  description: 'Raw TikTok Ads campaigns, ad groups, ads and the daily ad report for one advertiser account, every value as TikTok''s text.'
+  description: 'Raw TikTok Ads campaigns, ad groups, ads, creative library, identities, Spark Ads posts and daily ad reports for one advertiser account, every value as TikTok''s text.'
   # Local only (ADR 0029): read the loader's raw file attached read-only.
   database: '{{ ''raw_tiktok_ads'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
@@ -205,12 +205,27 @@ sources:
     - name: video_id
       config:
         meta: {pii: false}
-      description: 'TikTok video identity used by the ad, if any.'
+      description: 'Library video the ad uses, if any; video_id in videos.'
       data_type: text
     - name: identity_id
       config:
         meta: {pii: false}
       description: 'Identity (account) the ad is posted as.'
+      data_type: text
+    - name: identity_type
+      config:
+        meta: {pii: false}
+      description: 'Identity kind: CUSTOMIZED_USER, AUTH_CODE, TT_USER or BC_AUTH_TT; all but CUSTOMIZED_USER post as a real TikTok account.'
+      data_type: text
+    - name: identity_authorized_bc_id
+      config:
+        meta: {pii: false}
+      description: 'Business Center authorized to use a BC_AUTH_TT identity.'
+      data_type: text
+    - name: tiktok_item_id
+      config:
+        meta: {pii: false}
+      description: 'TikTok post a Spark Ad promotes; item_id in spark_ad_posts.'
       data_type: text
     - name: operation_status
       config:
@@ -231,6 +246,261 @@ sources:
       config:
         meta: {pii: false}
       description: 'Last modification time text, in UTC.'
+      data_type: text
+  - name: ads__image_ids
+    description: 'Library images the ad uses; image_id in images. One row per ID; _dlt_parent_id matches the ad row''s _dlt_id.'
+    columns:
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Library images the ad uses; image_id in images.'
+      data_type: text
+  - name: videos
+    description: 'Videos in the ad account''s creative library, read in full each run and merged on video_id.'
+    columns:
+    - name: video_id
+      config:
+        meta: {pii: false}
+      description: 'TikTok video identity; merge key.'
+      data_type: text
+    - name: material_id
+      config:
+        meta: {pii: false}
+      description: 'Creative material identity shared across accounts.'
+      data_type: text
+    - name: file_name
+      config:
+        meta: {pii: false}
+      description: 'File name the video was uploaded with.'
+      data_type: text
+    - name: format
+      config:
+        meta: {pii: false}
+      description: 'Video file format, such as mp4.'
+      data_type: text
+    - name: duration
+      config:
+        meta: {pii: false}
+      description: 'Length in seconds, as source text.'
+      data_type: text
+    - name: width
+      config:
+        meta: {pii: false}
+      description: 'Width in pixels, as source text.'
+      data_type: text
+    - name: height
+      config:
+        meta: {pii: false}
+      description: 'Height in pixels, as source text.'
+      data_type: text
+    - name: bit_rate
+      config:
+        meta: {pii: false}
+      description: 'Bit rate in bits per second, as source text.'
+      data_type: text
+    - name: size
+      config:
+        meta: {pii: false}
+      description: 'File size in bytes, as source text.'
+      data_type: text
+    - name: signature
+      config:
+        meta: {pii: false}
+      description: 'MD5 of the file.'
+      data_type: text
+    - name: video_cover_url
+      config:
+        meta: {pii: false}
+      description: 'Cover image URL; it expires.'
+      data_type: text
+    - name: preview_url
+      config:
+        meta: {pii: false}
+      description: 'Preview URL; it expires.'
+      data_type: text
+    - name: displayable
+      config:
+        meta: {pii: false}
+      description: 'Whether the video shows in the library, as source text.'
+      data_type: text
+    - name: create_time
+      config:
+        meta: {pii: false}
+      description: 'Upload time text, in UTC.'
+      data_type: text
+    - name: modify_time
+      config:
+        meta: {pii: false}
+      description: 'Last modification time text, in UTC.'
+      data_type: text
+  - name: images
+    description: 'Images in the ad account''s creative library, read in full each run and merged on image_id.'
+    columns:
+    - name: image_id
+      config:
+        meta: {pii: false}
+      description: 'TikTok image identity; merge key.'
+      data_type: text
+    - name: material_id
+      config:
+        meta: {pii: false}
+      description: 'Creative material identity shared across accounts.'
+      data_type: text
+    - name: file_name
+      config:
+        meta: {pii: false}
+      description: 'File name the image was uploaded with.'
+      data_type: text
+    - name: format
+      config:
+        meta: {pii: false}
+      description: 'Image file format, such as jpeg.'
+      data_type: text
+    - name: width
+      config:
+        meta: {pii: false}
+      description: 'Width in pixels, as source text.'
+      data_type: text
+    - name: height
+      config:
+        meta: {pii: false}
+      description: 'Height in pixels, as source text.'
+      data_type: text
+    - name: size
+      config:
+        meta: {pii: false}
+      description: 'File size in bytes, as source text.'
+      data_type: text
+    - name: signature
+      config:
+        meta: {pii: false}
+      description: 'MD5 of the file.'
+      data_type: text
+    - name: image_url
+      config:
+        meta: {pii: false}
+      description: 'Image URL; it expires.'
+      data_type: text
+    - name: displayable
+      config:
+        meta: {pii: false}
+      description: 'Whether the image shows in the library, as source text.'
+      data_type: text
+    - name: create_time
+      config:
+        meta: {pii: false}
+      description: 'Upload time text, in UTC.'
+      data_type: text
+    - name: modify_time
+      config:
+        meta: {pii: false}
+      description: 'Last modification time text, in UTC.'
+      data_type: text
+  - name: identities
+    description: 'Identities ads can post as, read in full each run and merged on identity_id.'
+    columns:
+    - name: identity_id
+      config:
+        meta: {pii: false}
+      description: 'Identity the ad posts as; merge key.'
+      data_type: text
+    - name: identity_type
+      config:
+        meta: {pii: false}
+      description: 'Identity kind: CUSTOMIZED_USER, AUTH_CODE, TT_USER or BC_AUTH_TT.'
+      data_type: text
+    - name: identity_authorized_bc_id
+      config:
+        meta: {pii: false}
+      description: 'Business Center authorized to use a BC_AUTH_TT identity.'
+      data_type: text
+    - name: display_name
+      config:
+        meta: {pii: true}
+      description: 'Name shown on ads posted as the identity.'
+      data_type: text
+    - name: profile_image
+      config:
+        meta: {pii: true}
+      description: 'Avatar URL of the identity.'
+      data_type: text
+    - name: available_status
+      config:
+        meta: {pii: false}
+      description: 'Whether the identity can be used for new ads.'
+      data_type: text
+  - name: spark_ad_posts
+    description: 'TikTok posts the account is authorized to promote as Spark Ads, read in full each run and merged on item_id.'
+    columns:
+    - name: item_id
+      config:
+        meta: {pii: false}
+      description: 'TikTok post identity; tiktok_item_id in ads; merge key.'
+      data_type: text
+    - name: post_text
+      config:
+        meta: {pii: false}
+      description: 'Caption of the TikTok post.'
+      data_type: text
+    - name: post_status
+      config:
+        meta: {pii: false}
+      description: 'Post status TikTok reports.'
+      data_type: text
+    - name: identity_id
+      config:
+        meta: {pii: false}
+      description: 'Identity of the account that posted it.'
+      data_type: text
+    - name: tiktok_name
+      config:
+        meta: {pii: true}
+      description: 'TikTok username of the account that posted it.'
+      data_type: text
+    - name: ad_auth_status
+      config:
+        meta: {pii: false}
+      description: 'Whether the post''s ad authorization is in force.'
+      data_type: text
+    - name: auth_start_time
+      config:
+        meta: {pii: false}
+      description: 'Time text the authorization starts, in UTC.'
+      data_type: text
+    - name: auth_end_time
+      config:
+        meta: {pii: false}
+      description: 'Time text the authorization ends, in UTC.'
+      data_type: text
+    - name: invite_start_time
+      config:
+        meta: {pii: false}
+      description: 'Time text the authorization was requested, in UTC.'
+      data_type: text
+    - name: duration
+      config:
+        meta: {pii: false}
+      description: 'Video length in seconds, as source text.'
+      data_type: text
+    - name: width
+      config:
+        meta: {pii: false}
+      description: 'Video width in pixels, as source text.'
+      data_type: text
+    - name: height
+      config:
+        meta: {pii: false}
+      description: 'Video height in pixels, as source text.'
+      data_type: text
+    - name: poster_url
+      config:
+        meta: {pii: false}
+      description: 'Cover image URL; it expires.'
+      data_type: text
+    - name: preview_url
+      config:
+        meta: {pii: false}
+      description: 'Preview URL; it expires.'
       data_type: text
   - name: ad_daily_report
     description: 'TikTok basic ad report by advertiser day; recent days are re-read each run and merged on ad_id and stat_time_day.'
@@ -268,7 +538,7 @@ sources:
     - name: reach
       config:
         meta: {pii: false}
-      description: 'Unique users who saw the ad that day, as source text; not additive across days.'
+      description: 'Unique users who saw the ad that day, as source text; not additive across days or breakdown values.'
       data_type: text
     - name: conversion
       config:
@@ -285,10 +555,45 @@ sources:
         meta: {pii: false}
       description: 'Video plays that day, as source text.'
       data_type: text
+    - name: video_watched_2s
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 2 seconds that day, as source text.'
+      data_type: text
+    - name: video_watched_6s
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 6 seconds that day, as source text.'
+      data_type: text
+    - name: video_views_p25
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 25% of the video, as source text.'
+      data_type: text
+    - name: video_views_p50
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 50% of the video, as source text.'
+      data_type: text
+    - name: video_views_p75
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 75% of the video, as source text.'
+      data_type: text
     - name: video_views_p100
       config:
         meta: {pii: false}
       description: 'Video plays to completion that day, as source text.'
+      data_type: text
+    - name: average_video_play
+      config:
+        meta: {pii: false}
+      description: 'Average seconds watched per play, as source text.'
+      data_type: text
+    - name: average_video_play_per_user
+      config:
+        meta: {pii: false}
+      description: 'Average seconds watched per user, as source text.'
       data_type: text
     - name: likes
       config:
@@ -304,4 +609,283 @@ sources:
       config:
         meta: {pii: false}
       description: 'Shares of the ad that day, as source text.'
+      data_type: text
+    - name: follows
+      config:
+        meta: {pii: false}
+      description: 'Follows of the posting account from the ad, as source text.'
+      data_type: text
+    - name: profile_visits
+      config:
+        meta: {pii: false}
+      description: 'Profile visits from the ad, as source text.'
+      data_type: text
+  - name: ad_age_gender_daily_report
+    description: 'TikTok audience report by ad, advertiser day and age band and gender; recent days are re-read each run and merged on the dimensions.'
+    columns:
+    - name: advertiser_id
+      config:
+        meta: {pii: false}
+      description: 'Advertiser account the report was read for.'
+      data_type: text
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Ad the metrics belong to; part of the merge key.'
+      data_type: text
+    - name: stat_time_day
+      config:
+        meta: {pii: false}
+      description: 'Day text in the advertiser account''s time zone; part of the merge key.'
+      data_type: text
+    - name: age
+      config:
+        meta: {pii: false}
+      description: 'Age band, such as AGE_25_34; part of the merge key.'
+      data_type: text
+    - name: gender
+      config:
+        meta: {pii: false}
+      description: 'Gender: MALE, FEMALE or NONE; part of the merge key.'
+      data_type: text
+    - name: spend
+      config:
+        meta: {pii: false}
+      description: 'Amount spent that day in the account currency, as source text.'
+      data_type: text
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times the ad was shown that day, as source text.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Destination clicks that day, as source text.'
+      data_type: text
+    - name: reach
+      config:
+        meta: {pii: false}
+      description: 'Unique users who saw the ad that day, as source text; not additive across days or breakdown values.'
+      data_type: text
+    - name: conversion
+      config:
+        meta: {pii: false}
+      description: 'Conversions for the ad group''s optimization event, as source text.'
+      data_type: text
+    - name: video_play_actions
+      config:
+        meta: {pii: false}
+      description: 'Video plays that day, as source text.'
+      data_type: text
+    - name: video_watched_2s
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 2 seconds that day, as source text.'
+      data_type: text
+    - name: video_watched_6s
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 6 seconds that day, as source text.'
+      data_type: text
+    - name: video_views_p25
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 25% of the video, as source text.'
+      data_type: text
+    - name: video_views_p50
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 50% of the video, as source text.'
+      data_type: text
+    - name: video_views_p75
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 75% of the video, as source text.'
+      data_type: text
+    - name: video_views_p100
+      config:
+        meta: {pii: false}
+      description: 'Video plays to completion that day, as source text.'
+      data_type: text
+    - name: average_video_play
+      config:
+        meta: {pii: false}
+      description: 'Average seconds watched per play, as source text.'
+      data_type: text
+  - name: ad_platform_daily_report
+    description: 'TikTok audience report by ad, advertiser day and device platform; recent days are re-read each run and merged on the dimensions.'
+    columns:
+    - name: advertiser_id
+      config:
+        meta: {pii: false}
+      description: 'Advertiser account the report was read for.'
+      data_type: text
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Ad the metrics belong to; part of the merge key.'
+      data_type: text
+    - name: stat_time_day
+      config:
+        meta: {pii: false}
+      description: 'Day text in the advertiser account''s time zone; part of the merge key.'
+      data_type: text
+    - name: platform
+      config:
+        meta: {pii: false}
+      description: 'Device platform, such as IOS or ANDROID; part of the merge key.'
+      data_type: text
+    - name: spend
+      config:
+        meta: {pii: false}
+      description: 'Amount spent that day in the account currency, as source text.'
+      data_type: text
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times the ad was shown that day, as source text.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Destination clicks that day, as source text.'
+      data_type: text
+    - name: reach
+      config:
+        meta: {pii: false}
+      description: 'Unique users who saw the ad that day, as source text; not additive across days or breakdown values.'
+      data_type: text
+    - name: conversion
+      config:
+        meta: {pii: false}
+      description: 'Conversions for the ad group''s optimization event, as source text.'
+      data_type: text
+    - name: video_play_actions
+      config:
+        meta: {pii: false}
+      description: 'Video plays that day, as source text.'
+      data_type: text
+    - name: video_watched_2s
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 2 seconds that day, as source text.'
+      data_type: text
+    - name: video_watched_6s
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 6 seconds that day, as source text.'
+      data_type: text
+    - name: video_views_p25
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 25% of the video, as source text.'
+      data_type: text
+    - name: video_views_p50
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 50% of the video, as source text.'
+      data_type: text
+    - name: video_views_p75
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 75% of the video, as source text.'
+      data_type: text
+    - name: video_views_p100
+      config:
+        meta: {pii: false}
+      description: 'Video plays to completion that day, as source text.'
+      data_type: text
+    - name: average_video_play
+      config:
+        meta: {pii: false}
+      description: 'Average seconds watched per play, as source text.'
+      data_type: text
+  - name: ad_placement_daily_report
+    description: 'TikTok audience report by ad, advertiser day and placement; recent days are re-read each run and merged on the dimensions.'
+    columns:
+    - name: advertiser_id
+      config:
+        meta: {pii: false}
+      description: 'Advertiser account the report was read for.'
+      data_type: text
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Ad the metrics belong to; part of the merge key.'
+      data_type: text
+    - name: stat_time_day
+      config:
+        meta: {pii: false}
+      description: 'Day text in the advertiser account''s time zone; part of the merge key.'
+      data_type: text
+    - name: placement
+      config:
+        meta: {pii: false}
+      description: 'Placement, such as PLACEMENT_TIKTOK or PLACEMENT_PANGLE; part of the merge key.'
+      data_type: text
+    - name: spend
+      config:
+        meta: {pii: false}
+      description: 'Amount spent that day in the account currency, as source text.'
+      data_type: text
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times the ad was shown that day, as source text.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Destination clicks that day, as source text.'
+      data_type: text
+    - name: reach
+      config:
+        meta: {pii: false}
+      description: 'Unique users who saw the ad that day, as source text; not additive across days or breakdown values.'
+      data_type: text
+    - name: conversion
+      config:
+        meta: {pii: false}
+      description: 'Conversions for the ad group''s optimization event, as source text.'
+      data_type: text
+    - name: video_play_actions
+      config:
+        meta: {pii: false}
+      description: 'Video plays that day, as source text.'
+      data_type: text
+    - name: video_watched_2s
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 2 seconds that day, as source text.'
+      data_type: text
+    - name: video_watched_6s
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 6 seconds that day, as source text.'
+      data_type: text
+    - name: video_views_p25
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 25% of the video, as source text.'
+      data_type: text
+    - name: video_views_p50
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 50% of the video, as source text.'
+      data_type: text
+    - name: video_views_p75
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 75% of the video, as source text.'
+      data_type: text
+    - name: video_views_p100
+      config:
+        meta: {pii: false}
+      description: 'Video plays to completion that day, as source text.'
+      data_type: text
+    - name: average_video_play
+      config:
+        meta: {pii: false}
+      description: 'Average seconds watched per play, as source text.'
       data_type: text
