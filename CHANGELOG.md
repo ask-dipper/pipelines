@@ -161,3 +161,11 @@ First toolkit version: the toolkit and its clients are separate.
   up to 5 of its rows, as run metadata. It loads nothing and refuses any
   dataset no load names. `contract.json` describes it under `raw_look`
   ([ADR 0055](docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)).
+- Shopify inventory history loads as its own source,
+  `shopify_inventory_history`: each tracked item's units at each location at
+  the start and end of each shop-local day, read through ShopifyQL's
+  `inventory_by_location`, with coverage published as
+  `shopify.inventory_history`.
+- Staging covers every Shopify inventory table: locations, inventory levels,
+  item customs codes, transfers and shipments with their children, and
+  `stg_shopify_inventory_history__daily_levels`.

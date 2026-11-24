@@ -171,6 +171,7 @@ def test_selection_enables_every_source() -> None:
         "shopify_costs",
         "shopify_customers",
         "shopify_inventory",
+        "shopify_inventory_history",
         "shopify_landing_pages",
         "shopify_orders",
         "shopify_products",

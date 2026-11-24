@@ -8,12 +8,8 @@ from pathlib import Path
 import pytest
 
 from tests.model_build import build_sources, rows
-from tests.shopify_catalog_fixtures import (
-    INVENTORY_TABLES,
-    PRODUCT_TABLES,
-    Rows,
-    write_tables,
-)
+from tests.shopify_catalog_fixtures import PRODUCT_TABLES, Rows, write_tables
+from tests.shopify_inventory_fixtures import INVENTORY_TABLES
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -33,7 +29,8 @@ pytestmark = pytest.mark.dbt(
     "+stg_shopify_products__collection_publications",
     "+stg_shopify_products__publications",
     "+stg_shopify_products__publication_channels",
-    "+stg_shopify_inventory__inventory_items",
+    # Every inventory model builds with the inventory source.
+    "+path:models/staging/shopify_inventory",
 )
 SHOP = "gid://shopify/Shop/1"
 CASE, STRAP, GONE = (f"gid://shopify/Product/{n}" for n in (1, 2, 3))

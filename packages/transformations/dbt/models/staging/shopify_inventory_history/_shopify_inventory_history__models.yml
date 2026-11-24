@@ -1,0 +1,91 @@
+models:
+- name: stg_shopify_inventory_history__daily_levels
+  description: 'Units of each tracked inventory item at each location at the start and end of each shop-local day, from Shopify''s own daily snapshots. Units can be negative; nothing is filled in for a day Shopify has no snapshot of.'
+  config:
+    meta:
+      grain: One row per shop, shop-local day, inventory item and location
+      key:
+      - shop_id
+      - day
+      - inventory_item_id
+      - location_id
+  data_tests:
+  - unique_combination:
+      name: shopify_inventory_history_daily_levels_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - day
+        - inventory_item_id
+        - location_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: day
+    data_type: date
+    description: 'Calendar date in the shop''s Shopify time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: inventory_item_id
+    data_type: varchar
+    description: 'Shopify global ID of the inventory item: inventory_item_id in the inventory source''s inventory_items.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: location_id
+    data_type: varchar
+    description: 'Shopify global ID of the location: location_id in the inventory source''s locations.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: starting_units
+    data_type: bigint
+    description: 'Units of the item at the location at the start of the day; can be negative. Null when Shopify returned none.'
+    config:
+      meta: {pii: false}
+  - name: ending_units
+    data_type: bigint
+    description: 'Units of the item at the location at the end of the day, or when the day was read if it had not ended; can be negative. Null when Shopify returned none.'
+    config:
+      meta: {pii: false}
+  - name: source_run_id
+    data_type: varchar
+    description: 'Dagster run that last replaced this day.'
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: 'UTC instant the complete day finished extraction; not an event time.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_api_version
+    data_type: varchar
+    description: 'Pinned Shopify Admin API version used for this observation.'
+    config:
+      meta: {pii: false}
+  - name: source_extraction_revision
+    data_type: bigint
+    description: 'Version of the query and parsing contract; currently 1.'
+    config:
+      meta: {pii: false}
+  - name: is_day_closed
+    data_type: boolean
+    description: 'Whether the day had ended when it was last read, so its ending units are the end of the day; null when the day''s load record has not loaded yet. Shopify can still revise a closed day.'
+    config:
+      meta: {pii: false}

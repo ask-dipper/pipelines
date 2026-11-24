@@ -170,6 +170,7 @@ class Sources:
     shopify_sessions: ShopifyReport | None
     shopify_landing_pages: ShopifyReport | None
     shopify_costs: ShopifyReport | None
+    shopify_inventory_history: ShopifyReport | None
     shopify_discounts: Scheduled | None
     klaviyo: Scheduled | None
     loop_returns: LoopReturns | None
@@ -386,6 +387,7 @@ def _sources(reader: Reader) -> Sources:
         shopify_sessions=report("shopify_sessions"),
         shopify_landing_pages=report("shopify_landing_pages"),
         shopify_costs=report("shopify_costs"),
+        shopify_inventory_history=report("shopify_inventory_history"),
         shopify_discounts=scheduled("shopify_discounts"),
         klaviyo=scheduled("klaviyo"),
         loop_returns=loop,
