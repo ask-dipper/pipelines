@@ -6,6 +6,8 @@ select
     source.flow_id,
     source.flow_message_id,
     source.send_channel,
+    source.flow_name,
+    source.flow_message_name,
     source.day as report_date,
     cast(source.recipients as bigint) as recipients,
     cast(source.delivered as bigint) as delivered,

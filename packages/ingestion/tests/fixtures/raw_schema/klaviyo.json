@@ -272,37 +272,6 @@
       "description": "Klaviyo's unique identifier for the event."
     }
   },
-  "flow_actions": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
-    "created": {
-      "data_type": "timestamp",
-      "description": "When the record was created in Klaviyo."
-    },
-    "definition": {
-      "data_type": "json",
-      "description": "Action type, settings and links to the next actions, as Klaviyo returns them."
-    },
-    "flow_id": {
-      "data_type": "text",
-      "description": "Flow the action belongs to.",
-      "nullable": false,
-      "primary_key": true
-    },
-    "id": {
-      "data_type": "text",
-      "description": "Klaviyo flow-action id; merge key.",
-      "nullable": false,
-      "primary_key": true
-    },
-    "updated": {
-      "data_type": "timestamp",
-      "description": "When Klaviyo last updated the record."
-    }
-  },
   "flow_daily": {
     "bounced": {
       "data_type": "double",
@@ -354,6 +323,14 @@
       "nullable": false,
       "primary_key": true
     },
+    "flow_message_name": {
+      "data_type": "text",
+      "description": "Flow message name."
+    },
+    "flow_name": {
+      "data_type": "text",
+      "description": "Flow name."
+    },
     "opens": {
       "data_type": "double",
       "description": "Opens, counting repeats."
@@ -383,41 +360,6 @@
     "unsubscribes": {
       "data_type": "double",
       "description": "Unsubscribes, counting repeats."
-    }
-  },
-  "flow_messages": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
-    "channel": {
-      "data_type": "text",
-      "description": "Channel, such as email, sms or push."
-    },
-    "created": {
-      "data_type": "timestamp",
-      "description": "When the record was created in Klaviyo."
-    },
-    "definition": {
-      "data_type": "json",
-      "description": "Name, content settings and sender, as Klaviyo returns them."
-    },
-    "flow_action_id": {
-      "data_type": "text",
-      "description": "Flow action that sends the message.",
-      "nullable": false,
-      "primary_key": true
-    },
-    "id": {
-      "data_type": "text",
-      "description": "Klaviyo flow-message id; merge key.",
-      "nullable": false,
-      "primary_key": true
-    },
-    "updated": {
-      "data_type": "timestamp",
-      "description": "When Klaviyo last updated the record."
     }
   },
   "flows": {

@@ -277,77 +277,6 @@ sources:
         meta: {pii: false}
       description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
       data_type: timestamp with time zone
-  - name: flow_actions
-    description: 'The steps of each flow: sends, delays, splits and updates.'
-    columns:
-    - name: flow_id
-      config:
-        meta: {pii: false}
-      description: 'Flow the action belongs to.'
-      data_type: text
-    - name: id
-      config:
-        meta: {pii: false}
-      description: 'Klaviyo flow-action id; merge key.'
-      data_type: text
-    - name: created
-      config:
-        meta: {pii: false}
-      description: 'When the record was created in Klaviyo.'
-      data_type: timestamp with time zone
-    - name: updated
-      config:
-        meta: {pii: false}
-      description: 'When Klaviyo last updated the record.'
-      data_type: timestamp with time zone
-    - name: definition
-      config:
-        meta: {pii: false}
-      description: 'Action type, settings and links to the next actions, as Klaviyo returns them.'
-      data_type: json
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
-  - name: flow_messages
-    description: 'The messages a flow''s send actions send.'
-    columns:
-    - name: flow_action_id
-      config:
-        meta: {pii: false}
-      description: 'Flow action that sends the message.'
-      data_type: text
-    - name: id
-      config:
-        meta: {pii: false}
-      description: 'Klaviyo flow-message id; merge key.'
-      data_type: text
-    - name: channel
-      config:
-        meta: {pii: false}
-      description: 'Channel, such as email, sms or push.'
-      data_type: text
-    - name: created
-      config:
-        meta: {pii: false}
-      description: 'When the record was created in Klaviyo.'
-      data_type: timestamp with time zone
-    - name: updated
-      config:
-        meta: {pii: false}
-      description: 'When Klaviyo last updated the record.'
-      data_type: timestamp with time zone
-    - name: definition
-      config:
-        meta: {pii: false}
-      description: 'Name, content settings and sender, as Klaviyo returns them.'
-      data_type: json
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: lists
     description: 'Lists: profiles added by sign-up, import or API.'
     columns:
@@ -744,6 +673,16 @@ sources:
       config:
         meta: {pii: false}
       description: 'Channel: email, sms, push-notification or whatsapp.'
+      data_type: text
+    - name: flow_name
+      config:
+        meta: {pii: false}
+      description: 'Flow name.'
+      data_type: text
+    - name: flow_message_name
+      config:
+        meta: {pii: false}
+      description: 'Flow message name.'
       data_type: text
     - name: day
       config:

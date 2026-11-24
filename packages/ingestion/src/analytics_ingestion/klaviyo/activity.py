@@ -26,15 +26,11 @@ missed unless its window is read again.
 
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, time, timedelta
-from typing import cast
 from zoneinfo import ZoneInfo
 
 import dlt
 from analytics_client_config import load as load_client
 from dlt.common.schema.typing import TColumnSchema
-from dlt.extract.resource import DltResource
-from dlt.sources.rest_api import rest_api_resources
-from dlt.sources.rest_api.typing import RESTAPIConfig
 
 from analytics_ingestion.client import not_listed
 from analytics_ingestion.kit import coverage
@@ -58,11 +54,12 @@ from analytics_ingestion.klaviyo.api import (
     Relationship,
     Settings,
     Table,
-    client,
+    documents,
     iso,
-    items,
+    records,
     related_id,
     resource_object,
+    rest_client,
     several,
 )
 from analytics_ingestion.klaviyo.reports import (
@@ -179,14 +176,16 @@ def window(days: Days, zone: str) -> tuple[datetime, datetime]:
     return start.astimezone(UTC), end.astimezone(UTC)
 
 
-def _endpoints(key: str, span: tuple[datetime, datetime]) -> list[DltResource]:
-    """Events (whole pages, with their included attributions) and profiles."""
+def _params(span: tuple[datetime, datetime]) -> tuple[dict[str, str], dict[str, str]]:
+    """The events request, with its included attributions at the largest
+    page, and the profiles request."""
     start, end = iso(span[0]), iso(span[1])
     events = {
         **EVENTS.params(),
         "include": "metric,profile,attributions",
         "filter": f"and(greater-or-equal(datetime,{start}),less-than(datetime,{end}))",
         "sort": "datetime",
+        "page[size]": "1000",
     }
     # Klaviyo filters profiles by updated with greater-than only; a second
     # back keeps a profile updated on the window's first instant.
@@ -195,38 +194,15 @@ def _endpoints(key: str, span: tuple[datetime, datetime]) -> list[DltResource]:
         **PROFILES.params(),
         "filter": f"and(greater-than(updated,{after}),less-than(updated,{end}))",
     }
-    config: RESTAPIConfig = {
-        "client": client(key),
-        "resources": [
-            {
-                "name": EVENTS.table,
-                "endpoint": {
-                    "path": EVENTS.path,
-                    "params": events,
-                    "data_selector": "$",
-                },
-            },
-            {
-                "name": PROFILES.table,
-                "endpoint": {
-                    "path": PROFILES.path,
-                    "params": profiles,
-                    "data_selector": "data",
-                },
-            },
-        ],
-    }
-    return rest_api_resources(config)
+    return events, profiles
 
 
-def event_rows(page: object) -> Iterator[object]:
+def event_rows(document: Mapping[str, object]) -> Iterator[object]:
     """One page of events: its events, then the attributions it includes,
-    each marked for its table. dlt drops marks yielded inside a resource that
-    another iterates, so this runs on the pages it yields."""
-    document = resource_object(page)
-    for item in cast(list[object], document.get("data") or []):
+    each marked for its table."""
+    for item in records(document):
         yield EVENTS_TABLE.mark(EVENTS.row(item))
-    for item in cast(list[object], document.get("included") or []):
+    for item in records(document, "included"):
         found = resource_object(item)
         if found.get("type") != "attribution":
             continue
@@ -262,7 +238,8 @@ def load(
     first = (
         None if options.schedule is None else local_day(options.schedule.start, zone)
     )
-    metric = conversion_metric(settings)
+    client = rest_client(settings.api_key)
+    metric = conversion_metric(client, settings)
     read: list[Days] = []
 
     def rows() -> Iterator[object]:
@@ -273,12 +250,14 @@ def load(
         if days is None:
             return  # schedule.start is in the future; nothing to read yet.
         read.append(days)
-        events, profiles = _endpoints(settings.api_key, window(days, zone))
-        for page in items(events):
-            yield from event_rows(page)
-        yield from (PROFILES_TABLE.mark(PROFILES.row(item)) for item in items(profiles))
-        reports = flow_daily(settings.api_key, metric, (days.start, days.end))
-        yield from (FLOW_DAILY.mark(row) for row in items(reports))
+        events, profiles = _params(window(days, zone))
+        for document in documents(client, EVENTS.path, events):
+            yield from event_rows(document)
+        for document in documents(client, PROFILES.path, profiles):
+            for item in records(document):
+                yield PROFILES_TABLE.mark(PROFILES.row(item))
+        for row in flow_daily(client, metric, (days.start, days.end)):
+            yield FLOW_DAILY.mark(row)
         # State loads with the package, so a failed run repeats the window.
         days.save(state)
 

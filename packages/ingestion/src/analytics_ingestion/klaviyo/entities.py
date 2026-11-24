@@ -1,5 +1,10 @@
 """The Klaviyo entities a sweep reads in full, and the columns each keeps.
 
+Campaign messages come in the campaigns' own pages. Membership is read once
+per list or segment, the one fan-out left: Klaviyo has no endpoint for it
+across lists. Flow messages are not swept, since Klaviyo reads them one flow
+action at a time (60 requests a minute); ``flow_daily`` names each message.
+
 Nested objects, such as a campaign's ``definition``, are single JSON columns:
 Klaviyo shapes them by channel and builder, and staging reads what it needs.
 """
@@ -122,10 +127,15 @@ ENTITIES: tuple[Entity, ...] = (
     ),
     Entity(
         table="campaign_messages",
-        path="campaigns/{parent}/campaign-messages",
+        path="campaigns",
         type="campaign-message",
         description="The messages of each campaign, one per channel and variation.",
-        parent=Parent("campaigns", "campaign_id", "Campaign the message belongs to."),
+        parent=Parent(
+            "campaigns",
+            "campaign_id",
+            "Campaign the message belongs to.",
+            include="campaign-messages",
+        ),
         fields=(
             CREATED,
             UPDATED,
@@ -152,42 +162,6 @@ ENTITIES: tuple[Entity, ...] = (
                 "trigger_type",
                 "text",
                 "What starts the flow, such as Metric or Added to List.",
-            ),
-        ),
-    ),
-    Entity(
-        table="flow_actions",
-        path="flows/{parent}/flow-actions",
-        type="flow-action",
-        description="The steps of each flow: sends, delays, splits and updates.",
-        parent=Parent("flows", "flow_id", "Flow the action belongs to."),
-        fields=(
-            CREATED,
-            UPDATED,
-            Field(
-                "definition",
-                "json",
-                "Action type, settings and links to the next actions, as Klaviyo "
-                "returns them.",
-            ),
-        ),
-    ),
-    Entity(
-        table="flow_messages",
-        path="flow-actions/{parent}/flow-messages",
-        type="flow-message",
-        description="The messages a flow's send actions send.",
-        parent=Parent(
-            "flow_actions", "flow_action_id", "Flow action that sends the message."
-        ),
-        fields=(
-            Field("channel", "text", "Channel, such as email, sms or push."),
-            CREATED,
-            UPDATED,
-            Field(
-                "definition",
-                "json",
-                "Name, content settings and sender, as Klaviyo returns them.",
             ),
         ),
     ),

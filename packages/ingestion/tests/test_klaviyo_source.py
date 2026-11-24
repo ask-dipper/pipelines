@@ -217,19 +217,27 @@ def test_a_sweep_is_complete_until_it_started(
     assert coverage(raw) == {"klaviyo": SEEN}
 
 
-def test_children_are_read_per_parent_and_keyed_under_it(
+def test_children_are_keyed_under_their_parent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     klaviyo = FakeKlaviyo(
         {
-            "campaigns": [[record("campaign", "C1", definition={"name": "Launch"})]],
-            "campaigns/C1/campaign-messages": [
-                [record("campaign-message", "CM1", definition={"name": "Email"})]
-            ],
-            "flows": [[record("flow", "F1", name="Welcome", status="live")]],
-            "flows/F1/flow-actions": [[record("flow-action", "A1")]],
-            "flow-actions/A1/flow-messages": [
-                [record("flow-message", "FM1", channel="email")]
+            "campaigns": [
+                {
+                    "data": [
+                        {
+                            **record("campaign", "C1", definition={"name": "Launch"}),
+                            "relationships": {
+                                "campaign-messages": {
+                                    "data": [{"type": "campaign-message", "id": "CM1"}]
+                                }
+                            },
+                        }
+                    ],
+                    "included": [
+                        record("campaign-message", "CM1", definition={"name": "Email"})
+                    ],
+                }
             ],
             "lists": [[record("list", "L1", name="Newsletter")]],
             "lists/L1/profiles": [
@@ -267,9 +275,6 @@ def test_children_are_read_per_parent_and_keyed_under_it(
         "from raw_klaviyo.campaign_messages",
     ) == [("C1", "CM1", "Email")]
     assert rows(
-        tmp_path, "select flow_action_id, id, channel from raw_klaviyo.flow_messages"
-    ) == [("A1", "FM1", "email")]
-    assert rows(
         tmp_path,
         "select list_id, profile_id, joined_group_at is not null "
         "from raw_klaviyo.list_members order by profile_id",
@@ -282,6 +287,13 @@ def test_children_are_read_per_parent_and_keyed_under_it(
         "select campaign_message_id, recipients, conversion_value, opens "
         "from raw_klaviyo.campaign_values",
     ) == [("CM1", 100.0, 42.5, None)]
+    assert "/api/campaigns/C1/campaign-messages" not in klaviyo.paths()
+    campaign_query = next(
+        parse_qs(urlsplit(r.url or "").query)
+        for r in klaviyo.requests
+        if urlsplit(r.url or "").path == "/api/campaigns"
+    )
+    assert campaign_query["include"] == ["campaign-messages"]
     [values] = klaviyo.posted()
     assert values["conversion_metric_id"] == "PO1"
     assert values["timeframe"] == {"key": "last_365_days"}

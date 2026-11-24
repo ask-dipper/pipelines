@@ -11,7 +11,7 @@ server errors and honours ``Retry-After``.
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import cast
+from typing import Literal, cast
 
 import dlt
 from dlt.common.data_types.typing import TDataType
@@ -19,8 +19,8 @@ from dlt.common.schema.typing import TColumnSchema, TSchemaContract
 from dlt.extract.hints import TResourceHints
 from dlt.extract.resource import DltResource
 from dlt.sources.helpers.rest_client.auth import APIKeyAuth
+from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
-from dlt.sources.rest_api.typing import ClientConfig
 
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings
@@ -66,14 +66,44 @@ def auth(key: str) -> APIKeyAuth:
     )
 
 
-def client(key: str) -> ClientConfig:
-    """dlt REST client settings for every Klaviyo request."""
-    return {
-        "base_url": BASE_URL,
-        "headers": dict(HEADERS),
-        "auth": auth(key),
-        "paginator": JSONLinkPaginator(next_url_path="links.next"),
-    }
+def rest_client(key: str) -> RESTClient:
+    """dlt's REST client for every Klaviyo request: it follows ``links.next``
+    and its session retries rate limits, honouring ``Retry-After``."""
+    return RESTClient(
+        base_url=BASE_URL,
+        headers=dict(HEADERS),
+        auth=auth(key),
+        paginator=JSONLinkPaginator(next_url_path="links.next"),
+    )
+
+
+def documents(
+    client: RESTClient,
+    path: str,
+    params: Mapping[str, str] | None = None,
+    body: Mapping[str, object] | None = None,
+) -> Iterator[dict[str, object]]:
+    """Every page of ``path`` as Klaviyo's whole JSON:API document, ``data``
+    and ``included`` alike. A ``body`` makes the requests POSTs."""
+    pages = client.paginate(
+        path,
+        method="GET" if body is None else "POST",
+        params=dict(params or {}),
+        json=None if body is None else dict(body),
+        data_selector="$",
+    )
+    for page in pages:
+        yield resource_object(cast(object, page.response.json()))
+
+
+def records(document: Mapping[str, object], key: str = "data") -> list[object]:
+    """The resource objects under ``key``: ``data`` or ``included``."""
+    found = document.get(key)
+    if found is None:
+        return []
+    if not isinstance(found, list):
+        raise ValueError(f"Klaviyo returned a malformed {key} list")
+    return cast(list[object], found)
 
 
 @dataclass(frozen=True)
@@ -97,12 +127,15 @@ class Relationship:
 
 @dataclass(frozen=True)
 class Parent:
-    """The list endpoint an entity is read under, once per parent record:
-    ``path`` names it as ``{parent}``, and ``column`` keeps the parent's id."""
+    """The entity's parent; ``column`` keeps the parent's id. With an
+    ``include`` relationship the entity comes in the parent's pages
+    (``include=<relationship>``); without one it is read once per parent
+    record, its ``path`` naming the parent's id as ``{parent}``."""
 
     table: str
     column: str
     description: str
+    include: str | None = None
 
 
 @dataclass(frozen=True)
@@ -128,10 +161,9 @@ class Entity:
             return (self.id_column,)
         return (self.parent.column, self.id_column)
 
-    def endpoint_path(self) -> str:
-        if self.parent is None:
-            return self.path
-        return self.path.replace("{parent}", f"{{resources.{self.parent.table}.id}}")
+    def under(self, parent_id: str) -> str:
+        """The path of this entity's records under one parent record."""
+        return self.path.replace("{parent}", parent_id)
 
     def params(self) -> dict[str, str]:
         params = {f"fields[{self.type}]": ",".join(f.name for f in self.fields)}
@@ -174,13 +206,7 @@ class Entity:
             *([] if seen is None else [seen]),
         ]
 
-    def shape(
-        self, extra: Mapping[str, object]
-    ) -> Callable[[object], dict[str, object]]:
-        """A dlt map step: one argument, since dlt passes ``meta`` to two."""
-        return lambda item: {**self.row(item), **extra}
-
-    def row(self, item: object) -> dict[str, object]:
+    def row(self, item: object, parent_id: str | None = None) -> dict[str, object]:
         """The declared fields of one JSON:API resource object."""
         record = resource_object(item)
         identity = record.get("id")
@@ -190,7 +216,7 @@ class Entity:
         relationships = resource_object(record.get("relationships"))
         row: dict[str, object] = {}
         if self.parent is not None:
-            row[self.parent.column] = record.get(f"_{self.parent.table}_id")
+            row[self.parent.column] = parent_id
         row[self.id_column] = identity
         for field in self.fields:
             row[field.name] = attributes.get(field.name)
@@ -218,11 +244,6 @@ def related_id(relationships: Mapping[str, object], name: str) -> str | None:
     return identity if isinstance(identity, str) else None
 
 
-def items(resource: DltResource) -> Iterator[object]:
-    """The items a resource yields, read outside a pipeline run."""
-    return cast(Iterator[object], iter(resource))
-
-
 def iso(instant: datetime) -> str:
     """An instant as Klaviyo's filters take it."""
     return instant.isoformat(timespec="seconds")
@@ -236,12 +257,13 @@ class Table:
     columns: tuple[TColumnSchema, ...]
     key: tuple[str, ...]
     description: str
+    disposition: Literal["merge", "append"] = "merge"
 
     def hints(self) -> TResourceHints:
         return dlt.mark.make_hints(
             table_name=self.name,
-            primary_key=list(self.key),
-            write_disposition="merge",
+            primary_key=list(self.key) if self.key else None,
+            write_disposition=self.disposition,
             columns=list(self.columns),
             additional_table_hints={"description": self.description},
         )

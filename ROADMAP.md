@@ -87,11 +87,12 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Shopify sale costs, the cost of goods recorded for each sale when it sold,
   load by shop-local day like sessions and have a staging model; no live
   read yet.
-- Klaviyo sweeps its definitions (metrics, campaigns, flows and their
-  messages, lists and segments), list and segment membership and campaign
+- Klaviyo sweeps its definitions (metrics, campaigns and their messages,
+  flows, lists and segments), list and segment membership and campaign
   performance, and loads events with their attributions, updated profiles
   and daily flow performance for a window of days, each with a staging
-  model. Only offline fixtures so far; no live read yet.
+  model. The first live run was too slow; the faster reads that replaced it
+  have not run live yet.
 - Roster loads attributions, referral rewards, clicks and contacts, each
   with a staging model. A weekly reread records what Roster deleted. Ported
   from a standalone proof that ran against the live API; the port itself has

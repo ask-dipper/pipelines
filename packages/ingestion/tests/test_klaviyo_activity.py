@@ -2,6 +2,7 @@
 
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import cast
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -94,6 +95,8 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> FakeKlaviyo:
                             "flow_id": "F1",
                             "flow_message_id": "FM1",
                             "send_channel": "email",
+                            "flow_name": "Welcome",
+                            "flow_message_name": "Welcome email",
                         },
                         "statistics": {"recipients": [10, 20], "conversions": [1, 0]},
                     }
@@ -132,6 +135,7 @@ def test_a_requested_window_loads_events_attributions_profiles_and_flows(
         )
     ]
     assert events["include"] == ["metric,profile,attributions"]
+    assert events["page[size]"] == ["1000"]
     profiles = query(klaviyo, "/api/profiles")
     assert profiles["filter"] == [
         (
@@ -156,15 +160,19 @@ def test_a_requested_window_loads_events_attributions_profiles_and_flows(
     ) == [("P1", "a@example.com", "Gold")]
     assert rows(
         tmp_path,
-        "select flow_message_id, day::varchar, recipients, conversions "
+        "select flow_message_name, day::varchar, recipients, conversions "
         "from raw_klaviyo.flow_daily order by day",
-    ) == [("FM1", "2026-11-09", 10.0, 1.0), ("FM1", "2026-11-10", 20.0, 0.0)]
+    ) == [
+        ("Welcome email", "2026-11-09", 10.0, 1.0),
+        ("Welcome email", "2026-11-10", 20.0, 0.0),
+    ]
     [attributes] = klaviyo.posted()
     assert attributes["timeframe"] == {
         "start": "2026-11-09T00:00:00",
         "end": "2026-11-10T23:59:59",
     }
     assert attributes["interval"] == "daily"
+    assert "flow_message_name" in cast(list[str], attributes["group_by"])
 
 
 def test_a_reread_merges_and_a_requested_window_publishes_no_coverage(

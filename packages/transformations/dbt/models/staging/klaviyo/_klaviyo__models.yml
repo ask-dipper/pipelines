@@ -393,117 +393,6 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-- name: stg_klaviyo__flow_actions
-  description: 'The steps of each Klaviyo flow: sends, delays, splits and updates. A record the latest sweep of its entity did not read is left out; it stays in raw.'
-  config:
-    meta:
-      grain: One row per Klaviyo flow action
-      key:
-      - flow_action_id
-  columns:
-  - name: flow_action_id
-    data_type: varchar
-    description: 'Klaviyo flow action id.'
-    config:
-      meta: {pii: false}
-    data_tests:
-    - not_null
-    - unique
-  - name: flow_id
-    data_type: varchar
-    description: 'Flow the action belongs to; matches stg_klaviyo__flows.'
-    config:
-      meta: {pii: false}
-  - name: action_type
-    data_type: varchar
-    description: 'Action type, such as send-email, time-delay or conditional-split.'
-    config:
-      meta: {pii: false}
-  - name: created_at
-    data_type: timestamp
-    description: 'UTC instant the action was created.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: updated_at
-    data_type: timestamp
-    description: 'UTC instant the action was last updated.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the record started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-- name: stg_klaviyo__flow_messages
-  description: 'The messages Klaviyo flows send. A record the latest sweep of its entity did not read is left out; it stays in raw.'
-  config:
-    meta:
-      grain: One row per Klaviyo flow message
-      key:
-      - flow_message_id
-  columns:
-  - name: flow_message_id
-    data_type: varchar
-    description: 'Klaviyo flow message id.'
-    config:
-      meta: {pii: false}
-    data_tests:
-    - not_null
-    - unique
-  - name: flow_action_id
-    data_type: varchar
-    description: 'Flow action that sends the message; matches stg_klaviyo__flow_actions.'
-    config:
-      meta: {pii: false}
-  - name: message_name
-    data_type: varchar
-    description: 'Message name.'
-    config:
-      meta: {pii: false}
-  - name: channel
-    data_type: varchar
-    description: 'Channel, such as email, sms or push.'
-    config:
-      meta: {pii: false}
-  - name: created_at
-    data_type: timestamp
-    description: 'UTC instant the message was created.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: updated_at
-    data_type: timestamp
-    description: 'UTC instant the message was last updated.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the record started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_klaviyo__lists
   description: 'Klaviyo lists: profiles added by sign-up, import or API. A record the latest sweep of its entity did not read is left out; it stays in raw.'
   config:
@@ -862,6 +751,16 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
+  - name: flow_name
+    data_type: varchar
+    description: 'Flow name, as the report names it.'
+    config:
+      meta: {pii: false}
+  - name: flow_message_name
+    data_type: varchar
+    description: 'Flow message name, as the report names it.'
+    config:
+      meta: {pii: false}
   - name: report_date
     data_type: date
     description: 'Calendar day in the Klaviyo account''s time zone.'

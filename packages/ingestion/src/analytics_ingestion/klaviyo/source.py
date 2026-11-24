@@ -3,9 +3,8 @@
 A sweep reads every record of every entity in ``klaviyo.entities.ENTITIES``,
 including list and segment membership, and the campaign values report.
 Each entity is one table merged on its Klaviyo id, under its parent's id for
-an entity read once per parent record (campaign messages, flow actions, flow
-messages and membership). A value that no longer fits its declared type
-fails the run.
+campaign messages and membership. A value that no longer fits its declared
+type fails the run.
 
 After an entity's last page, the same load package gets one
 ``klaviyo_batch_evidence`` row with the run's ``seen_at`` and row count. A
@@ -16,10 +15,11 @@ the last run that read it, so a row whose ``_seen_at`` is older than its
 entity's latest counted sweep is a record Klaviyo no longer returns, such as
 a deleted flow or a profile that left a list. Rows are never deleted.
 
-``rest_api_resources`` reads each endpoint, and a child entity's endpoint
-reads its parent's again. A thin resource per entity re-yields its rows with
-the table's hints and then writes the evidence row, which the declarative
-source cannot do.
+dlt's REST client reads each endpoint. One resource per top-level entity
+reads its pages, the children they include (campaign messages) and the
+children read once per record (membership), then writes one evidence row per
+table. Requests run one after another, so a sweep costs one request per page
+plus one per list and segment.
 """
 
 from collections.abc import Iterator, Mapping
@@ -27,24 +27,25 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import uuid4
 
-import dlt
 from dlt.common.schema.typing import TColumnSchema
 from dlt.extract.resource import DltResource
-from dlt.sources.rest_api import rest_api_resources
-from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
+from dlt.sources.helpers.rest_client.client import RESTClient
 
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.writes import open_writes, row_counts
 from analytics_ingestion.klaviyo.api import (
-    CONTRACT,
     DATASET,
     SOURCE,
     Entity,
     Settings,
-    client,
-    items,
+    Table,
+    documents,
+    records,
+    resource_object,
+    rest_client,
+    several,
 )
 from analytics_ingestion.klaviyo.entities import ENTITIES
 from analytics_ingestion.klaviyo.reports import (
@@ -107,67 +108,99 @@ class KlaviyoRun:
         return cls(uuid4().hex, datetime.now(UTC).replace(microsecond=0))
 
 
-def _resource(entity: Entity, run: KlaviyoRun) -> EndpointResource:
-    resource: EndpointResource = {
-        "name": entity.table,
-        "endpoint": {"path": entity.endpoint_path(), "params": entity.params()},
-        "processing_steps": [{"map": entity.shape({"_seen_at": run.seen_at})}],
-    }
-    if entity.parent is not None:
-        resource["include_from_parent"] = ["id"]
-    return resource
-
-
-def _endpoints(key: str, run: KlaviyoRun) -> list[DltResource]:
-    """One declarative resource per entity, in ``ENTITIES`` order; each yields
-    the entity's rows, already shaped."""
-    config: RESTAPIConfig = {
-        "client": client(key),
-        "resource_defaults": {"endpoint": {"data_selector": "data"}},
-        "resources": [_resource(entity, run) for entity in ENTITIES],
-    }
-    found = {resource.name: resource for resource in rest_api_resources(config)}
-    return [found[entity.table] for entity in ENTITIES]
-
-
-def _read(entity: Entity, endpoint: DltResource, run: KlaviyoRun) -> DltResource:
-    hints = dlt.mark.make_hints(
-        table_name=entity.table,
-        primary_key=list(entity.key),
-        write_disposition="merge",
-        columns=entity.columns(SEEN_AT),
-        additional_table_hints={"description": entity.description},
-    )
-    evidence = dlt.mark.make_hints(
-        table_name=EVIDENCE_TABLE,
-        write_disposition="append",
-        columns=list(EVIDENCE_COLUMNS),
-        additional_table_hints={"description": EVIDENCE_DESCRIPTION},
+def _children(entity: Entity) -> tuple[Entity, ...]:
+    return tuple(
+        child
+        for child in ENTITIES
+        if child.parent is not None and child.parent.table == entity.table
     )
 
-    # The resource has no hints of its own: each table carries its own variant,
-    # so the evidence row does not inherit the entity's merge key.
-    @dlt.resource(name=entity.table, schema_contract=CONTRACT)
+
+def _params(entity: Entity) -> dict[str, str]:
+    """The entity's request, asking for the children its pages include."""
+    params = entity.params()
+    for child in _children(entity):
+        if child.parent is not None and child.parent.include is not None:
+            params["include"] = child.parent.include
+            params[f"fields[{child.type}]"] = ",".join(f.name for f in child.fields)
+    return params
+
+
+def _included(
+    document: Mapping[str, object], children: tuple[Entity, ...]
+) -> Iterator[tuple[Entity, dict[str, object]]]:
+    """The children one page includes, each under the record that lists it."""
+    owner: dict[str, str] = {}
+    for item in records(document):
+        record = resource_object(item)
+        relationships = resource_object(record.get("relationships"))
+        for child in children:
+            assert child.parent is not None and child.parent.include is not None
+            listed = resource_object(relationships.get(child.parent.include))
+            for related in records(listed):
+                owner[str(resource_object(related).get("id"))] = str(record.get("id"))
+    by_type = {child.type: child for child in children}
+    for item in records(document, "included"):
+        found = resource_object(item)
+        child = by_type.get(str(found.get("type")))
+        if child is not None:
+            yield child, child.row(item, owner.get(str(found.get("id"))))
+
+
+def _rows(
+    client: RESTClient, entity: Entity
+) -> Iterator[tuple[Entity, dict[str, object]]]:
+    """Every row of ``entity`` and of its children, each with its table:
+    children its pages include, then children read once per record."""
+    children = _children(entity)
+    included = tuple(c for c in children if c.parent and c.parent.include)
+    parents: list[str] = []
+    for document in documents(client, entity.path, _params(entity)):
+        for item in records(document):
+            row = entity.row(item)
+            parents.append(str(row[entity.id_column]))
+            yield entity, row
+        yield from _included(document, included)
+    for child in (c for c in children if c not in included):
+        for parent_id in parents:
+            for document in documents(client, child.under(parent_id), _params(child)):
+                for item in records(document):
+                    yield child, child.row(item, parent_id)
+
+
+def _hints(entity: Entity) -> Table:
+    return Table(
+        entity.table,
+        tuple(entity.columns(SEEN_AT)),
+        entity.key,
+        entity.description,
+    )
+
+
+def _sweep(entity: Entity, client: RESTClient, run: KlaviyoRun) -> DltResource:
+    """One top-level entity and its children: their rows, then one evidence
+    row per table."""
+    tables = (entity, *_children(entity))
+    evidence = Table(
+        EVIDENCE_TABLE, EVIDENCE_COLUMNS, (), EVIDENCE_DESCRIPTION, "append"
+    )
+
     def read() -> Iterator[object]:
-        yield dlt.mark.with_hints(
-            dlt.mark.materialize_table_schema(), hints, create_table_variant=True
-        )
-        count = 0
-        for row in items(endpoint):
-            count += 1
-            yield dlt.mark.with_table_name(row, entity.table)
-        yield dlt.mark.with_hints(
-            {
-                "run_id": run.run_id,
-                "entity": entity.table,
-                "seen_at": run.seen_at,
-                "row_count": count,
-            },
-            evidence,
-            create_table_variant=True,
-        )
+        counts = {table.table: 0 for table in tables}
+        for table, row in _rows(client, entity):
+            counts[table.table] += 1
+            yield _hints(table).mark({**row, "_seen_at": run.seen_at})
+        for table, count in counts.items():
+            yield evidence.mark(
+                {
+                    "run_id": run.run_id,
+                    "entity": table,
+                    "seen_at": run.seen_at,
+                    "row_count": count,
+                }
+            )
 
-    return read()
+    return several(entity.table, tuple(_hints(t) for t in tables), read)
 
 
 def load(env: Mapping[str, str], run: KlaviyoRun | None = None) -> Metadata:
@@ -177,16 +210,17 @@ def load(env: Mapping[str, str], run: KlaviyoRun | None = None) -> Metadata:
     run = run or KlaviyoRun.now()
     destination = target(env, SOURCE)
     settings = Settings.read(env)
-    endpoints = _endpoints(settings.api_key, run)
+    client = rest_client(settings.api_key)
     writes = open_writes(destination.source_pipeline(DATASET))
-    metric = conversion_metric(settings)
+    metric = conversion_metric(client, settings)
     info = writes.run(
         [
             *(
-                _read(entity, endpoint, run)
-                for entity, endpoint in zip(ENTITIES, endpoints, strict=True)
+                _sweep(entity, client, run)
+                for entity in ENTITIES
+                if entity.parent is None
             ),
-            campaign_values(settings.api_key, metric, run.seen_at),
+            campaign_values(client, metric, run.seen_at),
         ]
     )
     # Every run reads every entity in full, so raw is as complete as the

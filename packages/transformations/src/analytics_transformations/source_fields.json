@@ -228,14 +228,6 @@
     "profile_id",
     "uuid"
   ],
-  "source.analytics_toolkit.klaviyo.flow_actions": [
-    "_seen_at",
-    "created",
-    "definition",
-    "flow_id",
-    "id",
-    "updated"
-  ],
   "source.analytics_toolkit.klaviyo.flow_daily": [
     "bounced",
     "clicks",
@@ -248,6 +240,8 @@
     "failed",
     "flow_id",
     "flow_message_id",
+    "flow_message_name",
+    "flow_name",
     "opens",
     "opens_unique",
     "recipients",
@@ -255,15 +249,6 @@
     "spam_complaints",
     "unsubscribe_uniques",
     "unsubscribes"
-  ],
-  "source.analytics_toolkit.klaviyo.flow_messages": [
-    "_seen_at",
-    "channel",
-    "created",
-    "definition",
-    "flow_action_id",
-    "id",
-    "updated"
   ],
   "source.analytics_toolkit.klaviyo.flows": [
     "_seen_at",

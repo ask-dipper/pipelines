@@ -39,7 +39,7 @@ segments, profiles and events (`accounts:read`, `metrics:read`,
 | `account` | Sweep | The account: time zone, currency. `id` |
 | `metrics`, `custom_metrics`, `mapped_metrics` | Sweep | Event types and Klaviyo's metric roles. `id` |
 | `campaigns`, `campaign_messages` | Sweep | Campaigns of every channel and their messages; `definition` is JSON. Messages: `campaign_id`, `id` |
-| `flows`, `flow_actions`, `flow_messages` | Sweep | Flows, their steps and the messages they send. Actions: `flow_id`, `id`; messages: `flow_action_id`, `id` |
+| `flows` | Sweep | Flows, with status and trigger. `id` |
 | `lists`, `segments` | Sweep | Lists and segments. `id` |
 | `list_members`, `segment_members` | Sweep | Each profile on a list or in a segment, with when it joined. `list_id` or `segment_id`, `profile_id` |
 | `campaign_values` | Sweep | Campaign report over the last 365 days. `campaign_id`, `campaign_message_id`, `send_channel` |
@@ -47,7 +47,7 @@ segments, profiles and events (`accounts:read`, `metrics:read`,
 | `events` | Window | Events whose `datetime` is in the window; `event_properties` is JSON. `id` |
 | `event_attributions` | Window | The campaign or flow message Klaviyo credits with an event. `event_id`, `id` |
 | `profiles` | Window | Profiles whose `updated` is in the window, with properties and consent as JSON. `id` |
-| `flow_daily` | Window | Flow series report by day. `flow_id`, `flow_message_id`, `send_channel`, `day` |
+| `flow_daily` | Window | Flow series report by day, with flow and message names. `flow_id`, `flow_message_id`, `send_channel`, `day` |
 
 Every table and column carries a description in the dlt schema, and a value
 that no longer fits its declared type fails the run.
@@ -58,8 +58,12 @@ that no longer fits its declared type fails the run.
   `Authorization: Klaviyo-API-Key <key>`, follows `links.next` and names the
   declared fields, so a field Klaviyo adds is ignored until it is declared.
   dlt's session retries rate limits and server errors and honours
-  `Retry-After`. Campaign messages, flow actions, flow messages and membership
-  are read once per parent record, and each such read lists its parents again.
+  `Retry-After`. dlt's REST client reads each endpoint page by page, one
+  request at a time. Campaign messages come in the campaigns' own pages
+  (`include=campaign-messages`), so the only per-record reads are list and
+  segment membership. Flow messages are not swept: Klaviyo reads them one flow
+  action at a time at 60 requests a minute, so `flow_daily` carries each
+  message's name instead. Events are read 1,000 a page.
 - **Sweep and deletions.** Each swept row carries `_seen_at`, the start of the
   last sweep that read it. After an entity's last page, the same load package
   appends a `klaviyo_batch_evidence` row. A row whose `_seen_at` is older than

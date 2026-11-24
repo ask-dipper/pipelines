@@ -20,8 +20,6 @@ pytestmark = pytest.mark.dbt(
     "+stg_klaviyo__campaigns",
     "+stg_klaviyo__campaign_messages",
     "+stg_klaviyo__flows",
-    "+stg_klaviyo__flow_actions",
-    "+stg_klaviyo__flow_messages",
     "+stg_klaviyo__lists",
     "+stg_klaviyo__segments",
     "+stg_klaviyo__list_members",
@@ -96,18 +94,6 @@ select 'F1' as id, 'Welcome' as name, 'live' as status, false as archived,
     timestamptz '2025-02-01 00:00:00+00' as updated,
     'Added to List' as trigger_type, {FIRST} as _seen_at;
 
-create table raw_klaviyo.flow_actions as
-select 'F1' as flow_id, 'A1' as id,
-    timestamptz '2025-01-01 00:00:00+00' as created,
-    timestamptz '2025-01-01 00:00:00+00' as updated,
-    cast('{{"type": "send-email"}}' as json) as definition, {FIRST} as _seen_at;
-
-create table raw_klaviyo.flow_messages as
-select 'A1' as flow_action_id, 'FM1' as id, 'email' as channel,
-    timestamptz '2025-01-01 00:00:00+00' as created,
-    timestamptz '2025-01-01 00:00:00+00' as updated,
-    cast('{{"name": "Welcome 1"}}' as json) as definition, {FIRST} as _seen_at;
-
 create table raw_klaviyo.lists as
 select 'L1' as id, 'Newsletter' as name,
     timestamptz '2024-01-01 00:00:00+00' as created,
@@ -143,6 +129,7 @@ select 'C1' as campaign_id, 'CM1' as campaign_message_id,
 
 create table raw_klaviyo.flow_daily as
 select 'F1' as flow_id, 'FM1' as flow_message_id, 'email' as send_channel,
+    'Welcome' as flow_name, 'Welcome 1' as flow_message_name,
     date '2026-11-10' as day, 10.0 as recipients, 10.0 as delivered,
     0.0 as bounced, 0.0 as failed, 5.0 as opens, 4.0 as opens_unique,
     1.0 as clicks, 1.0 as clicks_unique, 1.0 as conversions,
@@ -184,8 +171,6 @@ from (
     ('run-1', 'campaigns', {FIRST}, 1),
     ('run-1', 'campaign_messages', {FIRST}, 1),
     ('run-1', 'flows', {FIRST}, 1),
-    ('run-1', 'flow_actions', {FIRST}, 1),
-    ('run-1', 'flow_messages', {FIRST}, 1),
     ('run-1', 'lists', {FIRST}, 1),
     ('run-1', 'segments', {FIRST}, 1),
     ('run-1', 'list_members', {FIRST}, 2),
@@ -288,11 +273,6 @@ def test_activity_membership_and_performance_are_staged(
         "select campaign_message_id, campaign_id, message_name, message_status "
         "from klaviyo_staging.stg_klaviyo__campaign_messages",
     ) == [("CM1", "C1", "Launch email", "sent")]
-    assert rows(
-        raw,
-        "select flow_action_id, flow_id, action_type "
-        "from klaviyo_staging.stg_klaviyo__flow_actions",
-    ) == [("A1", "F1", "send-email")]
     # P2 was not in the later membership sweep: it left the list.
     assert rows(
         raw, "select list_id, profile_id from klaviyo_staging.stg_klaviyo__list_members"
@@ -304,9 +284,9 @@ def test_activity_membership_and_performance_are_staged(
     ) == [(100, 3, Decimal("129.5"))]
     assert rows(
         raw,
-        "select flow_message_id, report_date, recipients "
+        "select flow_message_name, report_date, recipients "
         "from klaviyo_staging.stg_klaviyo__flow_daily",
-    ) == [("FM1", date(2026, 11, 10), 10)]
+    ) == [("Welcome 1", date(2026, 11, 10), 10)]
     assert rows(
         raw,
         "select event_id, metric_id, occurred_at, event_properties ->> 'OrderId' "

@@ -25,18 +25,12 @@ from typing import cast
 from dlt.common.schema.typing import TColumnSchema
 from dlt.extract.resource import DltResource
 from dlt.sources.helpers.rest_client.client import RESTClient
-from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
-from dlt.sources.rest_api import rest_api_resources
-from dlt.sources.rest_api.typing import RESTAPIConfig
 
 from analytics_ingestion.klaviyo.api import (
-    BASE_URL,
-    HEADERS,
     Settings,
     Table,
-    auth,
-    client,
-    items,
+    documents,
+    records,
     resource_object,
     several,
 )
@@ -108,6 +102,12 @@ FLOW_DAILY = Table(
         _key("flow_id", "Flow the message belongs to."),
         _key("flow_message_id", "Flow message the figures describe."),
         _CHANNEL,
+        {"name": "flow_name", "data_type": "text", "description": "Flow name."},
+        {
+            "name": "flow_message_name",
+            "data_type": "text",
+            "description": "Flow message name.",
+        },
         {
             "name": "day",
             "data_type": "date",
@@ -122,20 +122,13 @@ FLOW_DAILY = Table(
 )
 
 
-def conversion_metric(settings: Settings) -> str:
+def conversion_metric(client: RESTClient, settings: Settings) -> str:
     """The metric id reports count as a conversion."""
     if settings.conversion_metric_id is not None:
         return settings.conversion_metric_id
-    metrics = RESTClient(
-        base_url=BASE_URL,
-        headers=dict(HEADERS),
-        auth=auth(settings.api_key),
-        paginator=JSONLinkPaginator(next_url_path="links.next"),
-        data_selector="data",
-    )
     found: list[str] = []
-    for page in metrics.paginate("metrics", params={"fields[metric]": "name"}):
-        for item in cast(list[object], page):
+    for document in documents(client, "metrics", {"fields[metric]": "name"}):
+        for item in records(document):
             record = resource_object(item)
             name = resource_object(record.get("attributes")).get("name")
             identity = record.get("id")
@@ -149,31 +142,13 @@ def conversion_metric(settings: Settings) -> str:
     return found[0]
 
 
-def _endpoint(
-    key: str, path: str, name: str, attributes: Mapping[str, object]
-) -> DltResource:
-    """A declarative POST of one report; each page is its ``attributes``."""
-    config: RESTAPIConfig = {
-        "client": client(key),
-        "resources": [
-            {
-                "name": name,
-                "endpoint": {
-                    "path": path,
-                    "method": "POST",
-                    "json": {
-                        "data": {
-                            "type": path.removesuffix("s"),
-                            "attributes": dict(attributes),
-                        }
-                    },
-                    "data_selector": "data.attributes",
-                },
-            }
-        ],
-    }
-    [resource] = rest_api_resources(config)
-    return resource
+def _report(
+    client: RESTClient, path: str, attributes: Mapping[str, object]
+) -> Iterator[dict[str, object]]:
+    """Each page of one report: its ``attributes``."""
+    body = {"data": {"type": path.removesuffix("s"), "attributes": dict(attributes)}}
+    for document in documents(client, path, body=body):
+        yield resource_object(resource_object(document.get("data")).get("attributes"))
 
 
 def _statistics(values: Mapping[str, object], index: int | None) -> dict[str, object]:
@@ -194,60 +169,58 @@ def _results(page: object) -> list[dict[str, object]]:
     return [resource_object(item) for item in cast(list[object], results)]
 
 
-def campaign_values(key: str, metric: str, seen_at: datetime) -> DltResource:
+def campaign_values(client: RESTClient, metric: str, seen_at: datetime) -> DltResource:
     """The campaign values report over the last 365 days."""
-    endpoint = _endpoint(
-        key,
-        "campaign-values-reports",
-        CAMPAIGN_VALUES.name,
-        {
+
+    def rows() -> Iterator[object]:
+        attributes = {
             "statistics": [name for name, _ in STATISTICS],
             "timeframe": {"key": "last_365_days"},
             "conversion_metric_id": metric,
-        },
-    )
+        }
+        for page in _report(client, "campaign-values-reports", attributes):
+            for result in _results(page):
+                groupings = resource_object(result.get("groupings"))
+                yield CAMPAIGN_VALUES.mark(
+                    {
+                        "campaign_id": groupings.get("campaign_id"),
+                        "campaign_message_id": groupings.get("campaign_message_id"),
+                        "send_channel": groupings.get("send_channel"),
+                        **_statistics(resource_object(result.get("statistics")), None),
+                        "_seen_at": seen_at,
+                    }
+                )
 
-    def rows(page: object) -> Iterator[dict[str, object]]:
-        for result in _results(page):
-            groupings = resource_object(result.get("groupings"))
-            yield {
-                "campaign_id": groupings.get("campaign_id"),
-                "campaign_message_id": groupings.get("campaign_message_id"),
-                "send_channel": groupings.get("send_channel"),
-                **_statistics(resource_object(result.get("statistics")), None),
-                "_seen_at": seen_at,
-            }
-
-    return several(
-        CAMPAIGN_VALUES.name,
-        (CAMPAIGN_VALUES,),
-        lambda: (
-            CAMPAIGN_VALUES.mark(row) for row in items(endpoint.add_yield_map(rows))
-        ),
-    )
+    return several(CAMPAIGN_VALUES.name, (CAMPAIGN_VALUES,), rows)
 
 
-def flow_daily(key: str, metric: str, days: tuple[date, date]) -> DltResource:
-    """The flow series report by day, ``days`` both included; its rows are
-    unmarked, for a resource that writes ``FLOW_DAILY``."""
+FLOW_GROUPS = (
+    "flow_id",
+    "flow_message_id",
+    "send_channel",
+    "flow_name",
+    "flow_message_name",
+)
+
+
+def flow_daily(
+    client: RESTClient, metric: str, days: tuple[date, date]
+) -> Iterator[dict[str, object]]:
+    """The flow series report by day, ``days`` both included, as rows of
+    ``FLOW_DAILY``."""
     start, end = days
-    endpoint = _endpoint(
-        key,
-        "flow-series-reports",
-        FLOW_DAILY.name,
-        {
-            "statistics": [name for name, _ in STATISTICS],
-            "timeframe": {
-                "start": f"{start.isoformat()}T00:00:00",
-                "end": f"{end.isoformat()}T23:59:59",
-            },
-            "interval": "daily",
-            "conversion_metric_id": metric,
+    attributes = {
+        "statistics": [name for name, _ in STATISTICS],
+        "timeframe": {
+            "start": f"{start.isoformat()}T00:00:00",
+            "end": f"{end.isoformat()}T23:59:59",
         },
-    )
-
-    def rows(page: object) -> Iterator[dict[str, object]]:
-        found = resource_object(page).get("date_times")
+        "interval": "daily",
+        "group_by": list(FLOW_GROUPS),
+        "conversion_metric_id": metric,
+    }
+    for page in _report(client, "flow-series-reports", attributes):
+        found = page.get("date_times")
         if not isinstance(found, list):
             raise ValueError("The Klaviyo flow series report returned no date_times")
         moments = [str(moment) for moment in cast(list[object], found)]
@@ -256,11 +229,7 @@ def flow_daily(key: str, metric: str, days: tuple[date, date]) -> DltResource:
             values = resource_object(result.get("statistics"))
             for index, moment in enumerate(moments):
                 yield {
-                    "flow_id": groupings.get("flow_id"),
-                    "flow_message_id": groupings.get("flow_message_id"),
-                    "send_channel": groupings.get("send_channel"),
+                    **{name: groupings.get(name) for name in FLOW_GROUPS},
                     "day": date.fromisoformat(moment[:10]),
                     **_statistics(values, index),
                 }
-
-    return endpoint.add_yield_map(rows)

@@ -806,32 +806,6 @@
           "type": "json"
         }
       ],
-      "stg_klaviyo__flow_actions": [
-        {
-          "name": "flow_action_id",
-          "type": "varchar"
-        },
-        {
-          "name": "flow_id",
-          "type": "varchar"
-        },
-        {
-          "name": "action_type",
-          "type": "varchar"
-        },
-        {
-          "name": "created_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "updated_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_last_seen_at",
-          "type": "timestamp"
-        }
-      ],
       "stg_klaviyo__flow_daily": [
         {
           "name": "flow_id",
@@ -843,6 +817,14 @@
         },
         {
           "name": "send_channel",
+          "type": "varchar"
+        },
+        {
+          "name": "flow_name",
+          "type": "varchar"
+        },
+        {
+          "name": "flow_message_name",
           "type": "varchar"
         },
         {
@@ -904,36 +886,6 @@
         {
           "name": "spam_complaints",
           "type": "bigint"
-        }
-      ],
-      "stg_klaviyo__flow_messages": [
-        {
-          "name": "flow_message_id",
-          "type": "varchar"
-        },
-        {
-          "name": "flow_action_id",
-          "type": "varchar"
-        },
-        {
-          "name": "message_name",
-          "type": "varchar"
-        },
-        {
-          "name": "channel",
-          "type": "varchar"
-        },
-        {
-          "name": "created_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "updated_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_last_seen_at",
-          "type": "timestamp"
         }
       ],
       "stg_klaviyo__flows": [
