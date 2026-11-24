@@ -60,7 +60,7 @@ models:
           kind: instant
           timezone: UTC
 - name: stg_meta_ads__campaigns
-  description: 'Meta campaigns, including archived and deleted ones, as last read.'
+  description: 'Meta campaigns, including archived ones, as last read. Meta does not list deleted ones.'
   config:
     meta:
       grain: One row per Meta campaign
@@ -172,7 +172,7 @@ models:
           kind: instant
           timezone: UTC
 - name: stg_meta_ads__ad_sets
-  description: 'Meta ad sets, including archived and deleted ones, as last read.'
+  description: 'Meta ad sets, including archived ones, as last read. Meta does not list deleted ones.'
   config:
     meta:
       grain: One row per Meta ad set
@@ -304,7 +304,7 @@ models:
           kind: instant
           timezone: UTC
 - name: stg_meta_ads__ads
-  description: 'Meta ads, including archived and deleted ones, as last read.'
+  description: 'Meta ads, including archived ones, as last read. Meta does not list deleted ones.'
   config:
     meta:
       grain: One row per Meta ad

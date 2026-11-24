@@ -8,8 +8,9 @@ the `schedule.refresh` [cadence](../client-configuration.md#schedules-and-lanes)
 
 - **Objects.** Each run reads the ad account and every campaign, ad set, ad,
   ad creative, library image (`ad_images`) and library video (`ad_videos`),
-  including archived and deleted ones. Each table merges on `id`, so a rerun
-  updates rows in place. Nothing is deleted. A creative's `image_hash` and
+  including archived ones. Meta rejects `DELETED` as a status filter, so
+  deleted objects are not listed; rows already loaded stay. Each table
+  merges on `id`, so a rerun updates rows in place. Nothing is deleted. A creative's `image_hash` and
   `video_id` name the library image and video it shows.
 - **Insights.** Daily ad-level delivery and spend merge on `ad_id` and
   `date_start`. Conversions, their values and their cost per action land in

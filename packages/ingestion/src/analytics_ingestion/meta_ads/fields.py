@@ -1,15 +1,16 @@
 """What the Meta Ads source asks for and keeps: the statuses that include
-archived and deleted objects, each table's fields with their raw types and
+archived objects, each table's fields with their raw types and
 descriptions, and each table's description."""
 
 from dlt.common.data_types.typing import TDataType
 
 from analytics_ingestion.meta_ads.actions import ACTION_LISTS
 
+# Meta rejects DELETED as a status filter (code 100, subcode 1815001), so
+# deleted objects are not listed.
 CAMPAIGN_STATUSES = [
     "ACTIVE",
     "PAUSED",
-    "DELETED",
     "ARCHIVED",
     "IN_PROCESS",
     "WITH_ISSUES",

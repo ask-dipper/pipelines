@@ -2,10 +2,10 @@
 
 Contract: one ad account from ``meta_ads.json``. Each run reads the account,
 and every campaign, ad set, ad, ad creative, library image and library video,
-including archived and deleted ones; each table merges on ``id``. Daily
-ad-level insights merge on (``ad_id``, ``date_start``); conversions, their
-values and their costs land in child tables, one row per action type, with one
-column per attribution window. The same days are read again split by each
+including archived ones; Meta does not list deleted ones. Each table merges
+on ``id``. Daily ad-level insights merge on (``ad_id``, ``date_start``);
+conversions, their values and their costs land in child tables, one row per
+action type, with one column per attribution window. The same days are read again split by each
 ``BREAKDOWNS`` entry, one table per breakdown merged on its values too; the
 hourly breakdown skips days older than Meta's ``HOURLY_RETENTION``. Video
 metrics keep the ``video_view`` figure of each of Meta's video lists.
@@ -207,7 +207,7 @@ def insight_row(value: object, fields: Fields, lists: Collection[str]) -> Row:
 def insight_params(
     fields: Fields, lists: Collection[str], since: date, until: date
 ) -> Row:
-    """Daily ad-level insights for ``fields``, including archived and deleted ads."""
+    """Daily ad-level insights for ``fields``, including archived ads."""
     params: Row = {
         "level": "ad",
         "time_increment": 1,
@@ -218,7 +218,7 @@ def insight_params(
             [name for name in fields if name not in ("date_start", "date_stop")]
             + sorted(lists)
         ),
-        # Insights leave out archived and deleted ads unless asked.
+        # Insights leave out archived ads unless asked.
         "filtering": json.dumps(
             [{"field": "ad.effective_status", "operator": "IN", "value": AD_STATUSES}]
         ),

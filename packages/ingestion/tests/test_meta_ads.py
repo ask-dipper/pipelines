@@ -201,11 +201,12 @@ def test_reads_every_page_of_every_table(tmp_path: Path) -> None:
     assert "secret-token" not in (first.url or "")
 
 
-def test_requests_archived_and_deleted_objects(tmp_path: Path) -> None:
+def test_requests_archived_objects_without_the_deleted_filter(tmp_path: Path) -> None:
     meta = fixture()
     _ = load(tmp_path, meta)
     [ads] = meta.query("ads")[:1]
-    assert "DELETED" in cast(list[str], decoded(ads["effective_status"][0]))
+    # Meta rejects DELETED as a status filter.
+    assert "DELETED" not in cast(list[str], decoded(ads["effective_status"][0]))
     assert "ARCHIVED" in cast(list[str], decoded(ads["effective_status"][0]))
     assert "creative{id}" in ads["fields"][0].split(",")
     assert ads["limit"] == ["500"]
@@ -213,7 +214,7 @@ def test_requests_archived_and_deleted_objects(tmp_path: Path) -> None:
     assert decoded(insights["filtering"][0]) == [
         {"field": "ad.effective_status", "operator": "IN", "value": AD_STATUSES}
     ]
-    assert "DELETED" in AD_STATUSES
+    assert "DELETED" not in AD_STATUSES
     assert insights["level"] == ["ad"]
     assert insights["time_increment"] == ["1"]
     assert json.loads(insights["action_attribution_windows"][0]) == [
