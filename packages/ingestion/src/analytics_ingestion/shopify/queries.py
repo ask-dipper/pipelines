@@ -273,6 +273,102 @@ def order_lines_page_query() -> str:
     )
 
 
+# Fulfillment and attribution data of an order (extraction revision 5) is
+# read for each page's orders in batched ``nodes`` reads: adding it to the
+# order page would take that page past the 1,000-point query limit. First
+# pages are small because most orders have one fulfillment order and one
+# fulfillment; longer lists follow below. Sizes are not yet measured live.
+EXTRAS_PER_REQUEST = 10
+EXTRA_FIRST_PAGE = 2
+EXTRA_LINE_PAGE = 5
+EXTRA_METAFIELD_PAGE = 10
+EXTRA_FOLLOW_PAGE = 50
+# Order.fulfillments is a truncating array, not a connection: an inline list
+# at EXTRA_FIRST_PAGE is reread whole, and a reread reaching this is incomplete.
+FULFILLMENT_LIMIT = 40
+
+VISIT_FIELDS = (
+    "id occurredAt source sourceType sourceDescription landingPage referrerUrl "
+    "referralCode utmParameters { source medium campaign content term }"
+)
+ATTRIBUTION_FIELDS = (
+    "note sourceIdentifier customAttributes { key value } app { id name } "
+    "channelInformation { channelId app { id title } } "
+    "customerJourneySummary { ready customerOrderIndex daysToConversion "
+    f"momentsCount {{ count precision }} firstVisit {{ {VISIT_FIELDS} }} "
+    f"lastVisit {{ {VISIT_FIELDS} }} }}"
+)
+FULFILLMENT_LINE_FIELDS = "id quantity lineItem { id }"
+FULFILLMENT_FIELDS = (
+    "id name status displayStatus createdAt updatedAt deliveredAt "
+    "estimatedDeliveryAt inTransitAt totalQuantity location { id } "
+    "service { handle serviceName } trackingInfo { company number url } "
+    f"fulfillmentLineItems(first: {EXTRA_LINE_PAGE}) "
+    f"{{ nodes {{ {FULFILLMENT_LINE_FIELDS} }} {PAGE_INFO} }}"
+)
+FULFILLMENT_ORDER_LINE_FIELDS = "id totalQuantity remainingQuantity lineItem { id }"
+FULFILLMENT_ORDER_FIELDS = (
+    "id status requestStatus createdAt updatedAt fulfillAt fulfillBy "
+    "assignedLocation { name location { id } } "
+    "deliveryMethod { methodType serviceCode presentedName } "
+    "fulfillmentHolds { reason reasonNotes } "
+    f"lineItems(first: {EXTRA_LINE_PAGE}) "
+    f"{{ nodes {{ {FULFILLMENT_ORDER_LINE_FIELDS} }} {PAGE_INFO} }}"
+)
+METAFIELD_FIELDS = "id namespace key type value createdAt updatedAt"
+# Order connection -> its node fields; each follows with order_extra_page_query.
+EXTRA_CONNECTIONS = {
+    "fulfillmentOrders": FULFILLMENT_ORDER_FIELDS,
+    "metafields": METAFIELD_FIELDS,
+}
+# Node type -> (its line connection, the line fields).
+EXTRA_LINES = {
+    "FulfillmentOrder": ("lineItems", FULFILLMENT_ORDER_LINE_FIELDS),
+    "Fulfillment": ("fulfillmentLineItems", FULFILLMENT_LINE_FIELDS),
+}
+
+
+def order_extras_query() -> str:
+    """Attribution, fulfillments, fulfillment orders and metafields of
+    several orders, with first pages of their lists."""
+    return (
+        "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Order { id updatedAt "
+        f"{ATTRIBUTION_FIELDS} "
+        f"fulfillments(first: {EXTRA_FIRST_PAGE}) {{ {FULFILLMENT_FIELDS} }} "
+        f"fulfillmentOrders(first: {EXTRA_FIRST_PAGE}) {{ nodes {{ "
+        f"{FULFILLMENT_ORDER_FIELDS} }} {PAGE_INFO} }} "
+        f"metafields(first: {EXTRA_METAFIELD_PAGE}) {{ nodes {{ {METAFIELD_FIELDS} }} "
+        f"{PAGE_INFO} }} }} }} }}"
+    )
+
+
+def order_fulfillments_query() -> str:
+    """Every fulfillment of one order, up to ``FULFILLMENT_LIMIT``."""
+    return (
+        "query($id: ID!) { order(id: $id) { id updatedAt "
+        f"fulfillments(first: {FULFILLMENT_LIMIT}) {{ {FULFILLMENT_FIELDS} }} }} }}"
+    )
+
+
+def order_extra_page_query(connection: str) -> str:
+    """A following page of one order's fulfillment orders or metafields."""
+    return (
+        "query($id: ID!, $after: String) { order(id: $id) { id updatedAt "
+        f"{connection}(first: {EXTRA_FOLLOW_PAGE}, after: $after) {{ nodes {{ "
+        f"{EXTRA_CONNECTIONS[connection]} }} {PAGE_INFO} }} }} }}"
+    )
+
+
+def extra_lines_query(kind: str) -> str:
+    """A following page of the lines of a fulfillment order or fulfillment."""
+    connection, fields = EXTRA_LINES[kind]
+    return (
+        f"query($id: ID!, $after: String) {{ node(id: $id) {{ ... on {kind} {{ "
+        f"{connection}(first: 100, after: $after) {{ nodes {{ {fields} }} "
+        f"{PAGE_INFO} }} }} }} }}"
+    )
+
+
 PAGED_QUERY_VERSION = hashlib.sha256(
     "\n".join(
         [
@@ -283,6 +379,10 @@ PAGED_QUERY_VERSION = hashlib.sha256(
             *(refund_child_page_query(name) for name in REFUND_CHILD_FIELDS),
             *(order_child_page_query(name) for name in ORDER_CHILD_FIELDS),
             agreement_sales_query(),
+            order_extras_query(),
+            order_fulfillments_query(),
+            *(order_extra_page_query(name) for name in EXTRA_CONNECTIONS),
+            *(extra_lines_query(kind) for kind in EXTRA_LINES),
         ]
     ).encode()
 ).hexdigest()[:16]

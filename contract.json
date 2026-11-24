@@ -2614,6 +2614,238 @@
             "type": "decimal(38, 9)"
           }
         ],
+        "stg_shopify_orders__fulfillment_lines": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_id",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_line_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "line_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "quantity",
+            "type": "bigint"
+          }
+        ],
+        "stg_shopify_orders__fulfillment_order_holds": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "position",
+            "type": "bigint"
+          },
+          {
+            "name": "hold_reason",
+            "type": "varchar"
+          },
+          {
+            "name": "hold_reason_notes",
+            "type": "varchar"
+          }
+        ],
+        "stg_shopify_orders__fulfillment_order_lines": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_order_line_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "line_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "total_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "remaining_quantity",
+            "type": "bigint"
+          }
+        ],
+        "stg_shopify_orders__fulfillment_orders": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_order_status",
+            "type": "varchar"
+          },
+          {
+            "name": "request_status",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "fulfill_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "fulfill_by",
+            "type": "timestamp"
+          },
+          {
+            "name": "assigned_location_id",
+            "type": "varchar"
+          },
+          {
+            "name": "assigned_location_name",
+            "type": "varchar"
+          },
+          {
+            "name": "delivery_method_type",
+            "type": "varchar"
+          },
+          {
+            "name": "delivery_service_code",
+            "type": "varchar"
+          },
+          {
+            "name": "delivery_presented_name",
+            "type": "varchar"
+          }
+        ],
+        "stg_shopify_orders__fulfillment_tracking": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_id",
+            "type": "varchar"
+          },
+          {
+            "name": "position",
+            "type": "bigint"
+          },
+          {
+            "name": "tracking_company",
+            "type": "varchar"
+          },
+          {
+            "name": "tracking_number",
+            "type": "varchar"
+          },
+          {
+            "name": "tracking_url",
+            "type": "varchar"
+          }
+        ],
+        "stg_shopify_orders__fulfillments": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_id",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_name",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_status",
+            "type": "varchar"
+          },
+          {
+            "name": "display_status",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "delivered_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "estimated_delivery_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "in_transit_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "total_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "location_id",
+            "type": "varchar"
+          },
+          {
+            "name": "service_handle",
+            "type": "varchar"
+          },
+          {
+            "name": "service_name",
+            "type": "varchar"
+          }
+        ],
         "stg_shopify_orders__ingestion_batches": [
           {
             "name": "shop_id",
@@ -2764,6 +2996,190 @@
             "type": "varchar"
           }
         ],
+        "stg_shopify_orders__order_attribution": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "note",
+            "type": "varchar"
+          },
+          {
+            "name": "source_identifier",
+            "type": "varchar"
+          },
+          {
+            "name": "app_id",
+            "type": "varchar"
+          },
+          {
+            "name": "app_name",
+            "type": "varchar"
+          },
+          {
+            "name": "channel_id",
+            "type": "varchar"
+          },
+          {
+            "name": "channel_app_id",
+            "type": "varchar"
+          },
+          {
+            "name": "channel_app_title",
+            "type": "varchar"
+          },
+          {
+            "name": "journey_ready",
+            "type": "boolean"
+          },
+          {
+            "name": "journey_customer_order_index",
+            "type": "bigint"
+          },
+          {
+            "name": "journey_days_to_conversion",
+            "type": "bigint"
+          },
+          {
+            "name": "journey_moments_count",
+            "type": "bigint"
+          },
+          {
+            "name": "journey_moments_count_precision",
+            "type": "varchar"
+          },
+          {
+            "name": "first_visit_id",
+            "type": "varchar"
+          },
+          {
+            "name": "first_visit_occurred_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "first_visit_source",
+            "type": "varchar"
+          },
+          {
+            "name": "first_visit_source_type",
+            "type": "varchar"
+          },
+          {
+            "name": "first_visit_source_description",
+            "type": "varchar"
+          },
+          {
+            "name": "first_visit_landing_page",
+            "type": "varchar"
+          },
+          {
+            "name": "first_visit_referrer_url",
+            "type": "varchar"
+          },
+          {
+            "name": "first_visit_referral_code",
+            "type": "varchar"
+          },
+          {
+            "name": "first_visit_utm_source",
+            "type": "varchar"
+          },
+          {
+            "name": "first_visit_utm_medium",
+            "type": "varchar"
+          },
+          {
+            "name": "first_visit_utm_campaign",
+            "type": "varchar"
+          },
+          {
+            "name": "first_visit_utm_content",
+            "type": "varchar"
+          },
+          {
+            "name": "first_visit_utm_term",
+            "type": "varchar"
+          },
+          {
+            "name": "last_visit_id",
+            "type": "varchar"
+          },
+          {
+            "name": "last_visit_occurred_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "last_visit_source",
+            "type": "varchar"
+          },
+          {
+            "name": "last_visit_source_type",
+            "type": "varchar"
+          },
+          {
+            "name": "last_visit_source_description",
+            "type": "varchar"
+          },
+          {
+            "name": "last_visit_landing_page",
+            "type": "varchar"
+          },
+          {
+            "name": "last_visit_referrer_url",
+            "type": "varchar"
+          },
+          {
+            "name": "last_visit_referral_code",
+            "type": "varchar"
+          },
+          {
+            "name": "last_visit_utm_source",
+            "type": "varchar"
+          },
+          {
+            "name": "last_visit_utm_medium",
+            "type": "varchar"
+          },
+          {
+            "name": "last_visit_utm_campaign",
+            "type": "varchar"
+          },
+          {
+            "name": "last_visit_utm_content",
+            "type": "varchar"
+          },
+          {
+            "name": "last_visit_utm_term",
+            "type": "varchar"
+          }
+        ],
+        "stg_shopify_orders__order_custom_attributes": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "position",
+            "type": "bigint"
+          },
+          {
+            "name": "attribute_key",
+            "type": "varchar"
+          },
+          {
+            "name": "attribute_value",
+            "type": "varchar"
+          }
+        ],
         "stg_shopify_orders__order_discount_codes": [
           {
             "name": "shop_id",
@@ -2858,6 +3274,44 @@
           {
             "name": "discounted_total_presentment_amount",
             "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_shopify_orders__order_metafields": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "metafield_id",
+            "type": "varchar"
+          },
+          {
+            "name": "metafield_namespace",
+            "type": "varchar"
+          },
+          {
+            "name": "metafield_key",
+            "type": "varchar"
+          },
+          {
+            "name": "metafield_type",
+            "type": "varchar"
+          },
+          {
+            "name": "metafield_value",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
           }
         ],
         "stg_shopify_orders__order_tags": [

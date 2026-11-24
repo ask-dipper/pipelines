@@ -1,7 +1,8 @@
 # Shopify orders
 
 `analytics_ingestion.shopify` loads raw Shopify orders, lines, refunds, payment
-transactions, discounts, shipping charges, taxes and sales agreements into the
+transactions, discounts, shipping charges, taxes, sales agreements,
+fulfillment orders, fulfillments, metafields and order attribution into the
 environment's raw dataset with dlt, as defined by the
 [rebuild specification](../../../../docs/specs/20261013-shopify-orders-dlt-rebuild.md)
 and [ADR 0024](../../../../docs/adrs/0024-load-shopify-orders-with-dlt-incremental-merge.md). The [raw field contract](../../../../docs/specs/20261009-shopify-raw-ingestion.md)
@@ -11,6 +12,7 @@ defines the tables and columns.
 | --- | --- |
 | `queries`, `client` | Pinned 2026-10 queries; GraphQL client with a request/time/byte budget |
 | `model` | Source rows to raw tables with exact decimals and ancestor IDs |
+| `order_extras`, `order_extras_fields` | Each page's fulfillment, metafield and attribution reads, and their raw columns and child tables |
 | `source` | The orders reader: paged reads of count-balanced pieces in parallel, follow-up completion and rejects |
 | `pipeline` | Column hints, write settings, append tables, declared child tables and the dlt pipeline every Shopify source uses |
 | `columns` | Column builders and the column groups every Shopify raw contract shares: shop and batch IDs, provenance, rejects, observations, metafields and entity evidence |
@@ -47,7 +49,7 @@ Configuration is explicit; nothing falls back to production.
 | `lookback` | How a lookback reads its window: `reread` (default) reads every order changed in it; `compare` lists their IDs and change times first and reads in full only the orders raw lacks or holds at an older change time. See [comparing lookbacks](#comparing-lookbacks) |
 | `history_start` | Optional instant with offset. Adds the [weekly history job](#history-loads), starting with the week that holds it. Without it the job does not register |
 | `ANALYTICS_ENVIRONMENT` | `local` loads DuckDB under the state root; `development`/`production` load the warehouse `client.yaml` names; `ci` is refused |
-| `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` | `shop_domain` (`<shop>.myshopify.com`) and `access_token`. Shopify customers read the same file |
+| `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` | `shop_domain` (`<shop>.myshopify.com`) and `access_token`. Shopify customers read the same file. The token needs `read_orders`, `read_all_orders`, `read_merchant_managed_fulfillment_orders` and `read_third_party_fulfillment_orders` |
 | `ANALYTICS_INGESTION_STATE_ROOT` | Durable state root shared by every source (default `/var/lib/analytics/ingestion`) |
 | `SHOPIFY_ORDERS_DATASET` | Raw schema (default `SHOPIFY_ORDERS_RAW`) |
 | `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | The DuckLake's Postgres catalog, the file holding the catalog password, and the absolute folder for its Parquet files, when `warehouse: ducklake` |
@@ -64,6 +66,18 @@ mounts the developer's own settings folder and writes
 attaches; see [live local loads](../../../../deploy/compose/README.md#live-local-loads-adr-0029).
 A missing or empty `shopify.json` fails the run before any read; the error names
 the file, never its contents.
+
+## Fulfillment and attribution
+
+Extraction revision 5 adds each order's fulfillment orders (with their lines
+and holds), fulfillments (with their lines and tracking numbers), metafields,
+custom attributes, note, sales channel and app, and customer journey: the
+first and last visit with landing page, referrer and UTM parameters. They are
+read beside each page of orders in batched reads and land in `orders` and its
+child tables. An order that changes while they are read waits for a later
+read. Orders loaded before revision 5 get this data only when read again, for
+example by the history job. See the
+[raw contract](../../../../docs/specs/20261009-shopify-raw-ingestion.md#fulfillment-and-attribution-revision-5).
 
 ## Line fulfillment evidence
 Extraction revision 4 adds nullable source `unfulfilled_quantity`,

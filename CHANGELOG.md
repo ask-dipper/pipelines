@@ -98,6 +98,14 @@ First toolkit version: the toolkit and its clients are separate.
   `lookback: compare` in `client.yaml`, it lists each order's ID and change
   time and reads in full only the orders raw lacks or holds at an older one.
   The default, `reread`, is unchanged.
+- Shopify orders also load each order's fulfillment orders (with lines and
+  holds), fulfillments (with lines and tracking numbers), metafields, custom
+  attributes, note, sales channel and app, and customer journey (first and
+  last visit with landing page, referrer and UTM parameters). Nine new
+  `stg_shopify_orders__*` staging models expose them. Upgrade: the Shopify
+  token needs `read_merchant_managed_fulfillment_orders` and
+  `read_third_party_fulfillment_orders`, or the orders load fails before
+  reading; run the history job over the weeks that need the new data.
 - The `dbt_build` job builds the client's dbt project: the staging its
   sources enable, its own models and every test. With
   `dbt.build_after_loads: true` in `client.yaml`, a sensor starts it once

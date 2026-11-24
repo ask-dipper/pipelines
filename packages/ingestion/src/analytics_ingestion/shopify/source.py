@@ -75,6 +75,7 @@ from analytics_ingestion.shopify.model import (
     RefundChildren,
     parse_order,
 )
+from analytics_ingestion.shopify.order_extras import unique, with_extras
 from analytics_ingestion.shopify.pipeline import Row, append_resource, pipeline
 from analytics_ingestion.shopify.queries import (
     API_VERSION,
@@ -96,7 +97,7 @@ from analytics_ingestion.shopify.rejects import Reject, RejectLedger
 from analytics_ingestion.shopify.settings import Settings
 from analytics_ingestion.shopify.windows import MAX_WINDOW_NODES
 
-EXTRACTION_REVISION = 4
+EXTRACTION_REVISION = 5
 REREAD_IDS_PER_SEARCH = 50
 # Each reader holds one page, so these stop a runaway reader rather than bound
 # memory; the request cap is the main guard.
@@ -299,6 +300,8 @@ class PageReader:
                 result.moved += 1
                 continue
             followed.append(({**root, **children}, lines))
+        followed, moved = with_extras(self.client, followed)
+        result.moved += moved
         refunds = self._refunds(
             [
                 gid(item.get("id"), "Refund", "refund.id")
@@ -339,7 +342,7 @@ class PageReader:
                 raise SourceError("Order page returned another identity")
             page = as_object(parent.get(name), name)
             nodes.extend(objects(page.get("nodes"), name))
-        _unique(nodes, "index" if name == "discountApplications" else "id", name)
+        unique(nodes, "index" if name == "discountApplications" else "id", name)
         return nodes
 
     def _agreements(
@@ -382,7 +385,7 @@ class PageReader:
                 raise SourceError("Sales page did not resolve its agreement")
             page = as_object(matches[0].get("sales"), "sales")
             sales.extend(objects(page.get("nodes"), "sales"))
-        _unique(sales, "id", "sales")
+        unique(sales, "id", "sales")
         return sales
 
     def _refunds(self, refund_ids: Sequence[str]) -> dict[str, RefundChildren]:
@@ -422,12 +425,6 @@ class PageReader:
         if len(set(identities)) != len(identities):
             raise SourceError("Duplicate refund child identity")
         return nodes
-
-
-def _unique(nodes: Sequence[JsonObject], key: str, label: str) -> None:
-    identities = [node.get(key) for node in nodes]
-    if None in identities or len(set(map(str, identities))) != len(identities):
-        raise SourceError(f"Missing or duplicate {label} identity")
 
 
 def slices(
