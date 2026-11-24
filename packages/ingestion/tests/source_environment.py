@@ -23,6 +23,7 @@ TIKTOK_TOKEN = "fixture-token"
 ACCOUNT = "act_1234"
 SID = "IRfixtureSID"
 KLAVIYO_KEY = "pk_fixture"
+KLAVIYO_CONVERSION = "PO1"
 ROSTER_TOKEN = "fixture-roster-token"
 
 SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
@@ -43,7 +44,7 @@ SETTINGS: dict[str, dict[str, object]] = {
         "auth_token": "token",
         "campaign_id": "1234",
     },
-    "klaviyo": {"api_key": KLAVIYO_KEY},
+    "klaviyo": {"api_key": KLAVIYO_KEY, "conversion_metric_id": KLAVIYO_CONVERSION},
     "meta_ads": {"access_token": "secret-token", "ad_account_id": ACCOUNT},
     "roster": {"api_token": ROSTER_TOKEN},
     "tiktok_ads": {"access_token": TIKTOK_TOKEN, "advertiser_id": ADVERTISER},

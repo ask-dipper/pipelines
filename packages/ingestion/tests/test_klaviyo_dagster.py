@@ -6,7 +6,11 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.klaviyo import JOB_NAME, build_definitions
+from analytics_ingestion.defs.klaviyo import (
+    ACTIVITY_JOB_NAME,
+    JOB_NAME,
+    build_definitions,
+)
 from tests.client_files import client, listing
 from tests.dagster_runs import tick
 from tests.klaviyo_fakes import FakeKlaviyo, environment, metric, rows
@@ -55,30 +59,38 @@ def test_the_job_needs_the_listing_and_a_readable_settings_file(
     job = definitions.resolve_job_def(JOB_NAME)
     assert job.tags["analytics/exclusive-resource"] == "klaviyo"
     assert job.tags["dagster/retry_on_asset_or_op_failure"] == "false"
-    assert definitions.schedules is None
+    assert not definitions.schedules
+    activity = definitions.resolve_job_def(ACTIVITY_JOB_NAME)
+    assert activity.tags["analytics/exclusive-resource"] == "klaviyo"
     (tmp_path / "secrets/klaviyo.json").unlink()
     with pytest.raises(ValueError, match="klaviyo.json must be readable"):
         _ = build_definitions(listing(monkeypatch, tmp_path, "klaviyo"), env)
 
 
-def test_one_daily_sweep_schedule_with_a_settable_cadence(
+def test_both_jobs_get_a_schedule_at_the_settable_cadence(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     env = environment(tmp_path)
     config = client(monkeypatch, tmp_path, SCHEDULED)
-    [schedule] = build_definitions(config, env).schedules or []
-    assert isinstance(schedule, dg.ScheduleDefinition)
-    assert (schedule.name, schedule.cron_schedule) == (
+    schedules = {
+        s.name: s
+        for s in build_definitions(config, env).schedules or []
+        if isinstance(s, dg.ScheduleDefinition)
+    }
+    assert set(schedules) == {
         "klaviyo_refresh_schedule",
-        "12 6 * * *",
-    )
-    [request] = tick(schedule, TICK).requests
+        "klaviyo_activity_refresh_schedule",
+    }
+    sweep = schedules["klaviyo_refresh_schedule"]
+    assert sweep.cron_schedule == "12 6 * * *"
+    [request] = tick(sweep, TICK).requests
     assert request.tags["dagster/priority"] == "10"
 
     overridden = SCHEDULED.replace("daily", "weekly")
-    [schedule] = (
-        build_definitions(client(monkeypatch, tmp_path, overridden), env).schedules
-        or []
-    )
-    assert isinstance(schedule, dg.ScheduleDefinition)
-    assert schedule.cron_schedule == "12 6 * * 0"
+    weekly = build_definitions(client(monkeypatch, tmp_path, overridden), env)
+    crons = {
+        s.cron_schedule
+        for s in weekly.schedules or []
+        if isinstance(s, dg.ScheduleDefinition)
+    }
+    assert all(str(cron).endswith(" * * 0") for cron in crons)

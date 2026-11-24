@@ -5,8 +5,10 @@ dlt's retry and ``Retry-After`` handling. A request to any other host fails the 
 """
 
 import json
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
@@ -20,19 +22,26 @@ SEEN = datetime(2026, 11, 13, 12, 0, tzinfo=UTC)
 Resource = dict[str, object]
 
 
+Page = list[Resource] | dict[str, object]
+
+
 class FakeKlaviyo:
-    """Serves ``GET /api/<path>`` from pages of JSON:API resource objects.
+    """Serves ``GET /api/<path>`` from pages of JSON:API resource objects, or
+    of whole documents (``data`` and ``included``), and ``POST`` reports from
+    ``reports``: the ``attributes`` each report path answers.
 
     ``failures`` maps a path to statuses answered, in order, before its pages.
     """
 
     def __init__(
         self,
-        pages: dict[str, list[list[Resource]]] | None = None,
+        pages: Mapping[str, Sequence[Page]] | None = None,
         failures: dict[str, list[int]] | None = None,
+        reports: Mapping[str, Mapping[str, object]] | None = None,
     ) -> None:
         self.pages = pages or {}
         self.failures = failures or {}
+        self.reports = reports or {}
         self.requests: list[requests.PreparedRequest] = []
 
     def install(self, monkeypatch: pytest.MonkeyPatch) -> "FakeKlaviyo":
@@ -63,7 +72,28 @@ class FakeKlaviyo:
             response.headers["Retry-After"] = "0"
             response._content = b'{"errors": []}'  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
             return response
-        query = parse_qs(url.query)
+        response.status_code = 200
+        if request.method == "POST":
+            attributes = self.reports.get(path, {"results": [], "date_times": []})
+            document: Mapping[str, object] = {
+                "data": {"type": path.removesuffix("s"), "attributes": attributes}
+            }
+            following = None
+        else:
+            document, following = self.page(path, url.query)
+        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
+            {
+                **document,
+                "links": {"self": request.url, "next": following, "prev": None},
+            }
+        ).encode()
+        return response
+
+    def page(
+        self, path: str, query_text: str
+    ) -> tuple[Mapping[str, object], str | None]:
+        """The page a GET asks for, and the link to the next one."""
+        query = parse_qs(query_text)
         pages = self.pages.get(path, [])
         page = int(query.get("page[cursor]", ["0"])[0])
         following = None
@@ -71,14 +101,17 @@ class FakeKlaviyo:
             following = f"https://a.klaviyo.com/api/{path}?" + urlencode(
                 {"page[cursor]": str(page + 1)}
             )
-        response.status_code = 200
-        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
-            {
-                "data": pages[page] if pages else [],
-                "links": {"self": request.url, "next": following, "prev": None},
-            }
-        ).encode()
-        return response
+        found: Page = pages[page] if pages else []
+        return (found if isinstance(found, dict) else {"data": found}), following
+
+    def posted(self) -> list[dict[str, object]]:
+        """The attributes of each report request, in order."""
+        found: list[dict[str, object]] = []
+        for request in self.requests:
+            if request.method == "POST" and isinstance(request.body, bytes):
+                document = cast(dict[str, dict[str, object]], json.loads(request.body))
+                found.append(cast(dict[str, object], document["data"]["attributes"]))
+        return found
 
 
 def record(

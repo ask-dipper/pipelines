@@ -103,7 +103,7 @@ def test_evidence_appends_per_entity_and_rows_merge_on_id(
     assert rows(
         tmp_path,
         "select count(*) from raw_klaviyo.klaviyo_batch_evidence",
-    ) == [(8,)]
+    ) == [(2 * len(ENTITIES),)]
     evidence_columns = {
         name
         for (name,) in rows(
@@ -187,7 +187,10 @@ def test_every_table_and_column_is_described(
     pipeline = attach_only(tmp_path / "state/klaviyo/local")
     schema = pipeline.default_schema
     tables = [name for name in schema.tables if not name.startswith("_dlt")]
-    assert set(tables) == {e.table for e in ENTITIES} | {"klaviyo_batch_evidence"}
+    assert set(tables) == {e.table for e in ENTITIES} | {
+        "klaviyo_batch_evidence",
+        "campaign_values",
+    }
     missing = [
         name
         for name in tables
@@ -212,3 +215,93 @@ def test_a_sweep_is_complete_until_it_started(
 
     raw = tmp_path / "state/klaviyo/local/klaviyo.duckdb"
     assert coverage(raw) == {"klaviyo": SEEN}
+
+
+def test_children_are_read_per_parent_and_keyed_under_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    klaviyo = FakeKlaviyo(
+        {
+            "campaigns": [[record("campaign", "C1", definition={"name": "Launch"})]],
+            "campaigns/C1/campaign-messages": [
+                [record("campaign-message", "CM1", definition={"name": "Email"})]
+            ],
+            "flows": [[record("flow", "F1", name="Welcome", status="live")]],
+            "flows/F1/flow-actions": [[record("flow-action", "A1")]],
+            "flow-actions/A1/flow-messages": [
+                [record("flow-message", "FM1", channel="email")]
+            ],
+            "lists": [[record("list", "L1", name="Newsletter")]],
+            "lists/L1/profiles": [
+                [
+                    record("profile", "P1", joined_group_at="2026-01-02T00:00:00Z"),
+                    record("profile", "P2", joined_group_at="2026-01-03T00:00:00Z"),
+                ]
+            ],
+            "segments": [[record("segment", "S1", name="VIP", is_active=True)]],
+            "segments/S1/profiles": [[record("profile", "P1")]],
+        },
+        reports={
+            "campaign-values-reports": {
+                "results": [
+                    {
+                        "groupings": {
+                            "campaign_id": "C1",
+                            "campaign_message_id": "CM1",
+                            "send_channel": "email",
+                        },
+                        "statistics": {"recipients": 100, "conversion_value": 42.5},
+                    }
+                ]
+            }
+        },
+    ).install(monkeypatch)
+
+    report = load(environment(tmp_path), SWEEP)
+
+    assert report["list_members_rows"] == 2
+    assert report["conversion_metric_id"] == "PO1"
+    assert rows(
+        tmp_path,
+        "select campaign_id, id, definition::json->>'name' "
+        "from raw_klaviyo.campaign_messages",
+    ) == [("C1", "CM1", "Email")]
+    assert rows(
+        tmp_path, "select flow_action_id, id, channel from raw_klaviyo.flow_messages"
+    ) == [("A1", "FM1", "email")]
+    assert rows(
+        tmp_path,
+        "select list_id, profile_id, joined_group_at is not null "
+        "from raw_klaviyo.list_members order by profile_id",
+    ) == [("L1", "P1", True), ("L1", "P2", True)]
+    assert rows(
+        tmp_path, "select segment_id, profile_id from raw_klaviyo.segment_members"
+    ) == [("S1", "P1")]
+    assert rows(
+        tmp_path,
+        "select campaign_message_id, recipients, conversion_value, opens "
+        "from raw_klaviyo.campaign_values",
+    ) == [("CM1", 100.0, 42.5, None)]
+    [values] = klaviyo.posted()
+    assert values["conversion_metric_id"] == "PO1"
+    assert values["timeframe"] == {"key": "last_365_days"}
+    member_query = next(
+        parse_qs(urlsplit(r.url or "").query)
+        for r in klaviyo.requests
+        if urlsplit(r.url or "").path == "/api/lists/L1/profiles"
+    )
+    assert member_query["fields[profile]"] == ["joined_group_at"]
+
+
+def test_reports_count_the_one_placed_order_metric_without_a_setting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    placed = {"metrics": [[metric("M1"), metric("M9", "Placed Order")]]}
+    _ = FakeKlaviyo(placed).install(monkeypatch)
+    report = load(environment(tmp_path, {"api_key": KEY}), SWEEP)
+    assert report["conversion_metric_id"] == "M9"
+
+    twice = {"metrics": [[metric("M8", "Placed Order"), metric("M9", "Placed Order")]]}
+    _ = FakeKlaviyo(twice).install(monkeypatch)
+    with pytest.raises(ValueError, match="conversion_metric_id"):
+        _ = load(environment(tmp_path, {"api_key": KEY}), SWEEP)

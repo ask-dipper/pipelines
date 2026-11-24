@@ -24,10 +24,13 @@ from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 import analytics_ingestion.shopify
 from analytics_ingestion.google_ads import source as google_ads
 from analytics_ingestion.kit.schema import columns, text_columns
+from analytics_ingestion.klaviyo.activity import TABLES as KLAVIYO_ACTIVITY
+from analytics_ingestion.klaviyo.reports import CAMPAIGN_VALUES
 from analytics_ingestion.klaviyo.source import (
     ENTITIES,
     EVIDENCE_COLUMNS,
     EVIDENCE_TABLE,
+    SEEN_AT,
 )
 from analytics_ingestion.klaviyo.source import SOURCE as KLAVIYO
 from analytics_ingestion.loop_returns.contract import RETURN_COLUMNS
@@ -120,8 +123,12 @@ DECLARED: dict[str, Schema] = {
     ),
     KLAVIYO: schema(
         {
-            **{entity.table: named(entity.columns()) for entity in ENTITIES},
+            **{entity.table: named(entity.columns(SEEN_AT)) for entity in ENTITIES},
             EVIDENCE_TABLE: named(EVIDENCE_COLUMNS),
+            **{
+                table.name: named(table.columns)
+                for table in (CAMPAIGN_VALUES, *KLAVIYO_ACTIVITY)
+            },
         }
     ),
 }

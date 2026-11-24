@@ -1,0 +1,270 @@
+"""What every Klaviyo read shares: the client, and how a JSON:API resource
+object becomes a row.
+
+Requests go to Klaviyo's JSON:API at revision ``2026-10-15`` with a private
+API key, follow ``links.next``, and name the declared fields
+(``fields[<type>]``), so rows keep only those and a new Klaviyo field is
+ignored until it is declared. dlt's HTTP session retries rate limits and
+server errors and honours ``Retry-After``.
+"""
+
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from typing import cast
+
+import dlt
+from dlt.common.data_types.typing import TDataType
+from dlt.common.schema.typing import TColumnSchema, TSchemaContract
+from dlt.extract.hints import TResourceHints
+from dlt.extract.resource import DltResource
+from dlt.sources.helpers.rest_client.auth import APIKeyAuth
+from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
+from dlt.sources.rest_api.typing import ClientConfig
+
+from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit.runtime import read_settings
+from analytics_ingestion.kit.settings_file import text_value
+from analytics_ingestion.settings_forms import KLAVIYO
+
+SOURCE = "klaviyo"
+DATASET = "raw_klaviyo"
+REVISION = "2026-10-15"
+BASE_URL = "https://a.klaviyo.com/api/"
+CONTRACT: TSchemaContract = {
+    "tables": "evolve",
+    "columns": "freeze",
+    "data_type": "freeze",
+}
+
+
+@dataclass(frozen=True)
+class Settings:
+    """``klaviyo.json``: the private API key and, optionally, the metric
+    reports count as a conversion."""
+
+    api_key: str
+    conversion_metric_id: str | None
+
+    @classmethod
+    def read(cls, env: Mapping[str, str]) -> "Settings":
+        """Fails before any request."""
+        values = KLAVIYO.parse(read_settings(env, SOURCE))
+        metric = values.get("conversion_metric_id")
+        return cls(
+            text_value(values, "api_key"),
+            metric if isinstance(metric, str) else None,
+        )
+
+
+HEADERS = {"revision": REVISION, "accept": "application/vnd.api+json"}
+
+
+def auth(key: str) -> APIKeyAuth:
+    return APIKeyAuth(
+        name="Authorization", api_key=f"Klaviyo-API-Key {key}", location="header"
+    )
+
+
+def client(key: str) -> ClientConfig:
+    """dlt REST client settings for every Klaviyo request."""
+    return {
+        "base_url": BASE_URL,
+        "headers": dict(HEADERS),
+        "auth": auth(key),
+        "paginator": JSONLinkPaginator(next_url_path="links.next"),
+    }
+
+
+@dataclass(frozen=True)
+class Field:
+    """A declared attribute: requested by name and kept as one column."""
+
+    name: str
+    data_type: TDataType
+    description: str
+
+
+@dataclass(frozen=True)
+class Relationship:
+    """A to-one relationship kept as the related record's id."""
+
+    column: str
+    name: str
+    type: str
+    description: str
+
+
+@dataclass(frozen=True)
+class Parent:
+    """The list endpoint an entity is read under, once per parent record:
+    ``path`` names it as ``{parent}``, and ``column`` keeps the parent's id."""
+
+    table: str
+    column: str
+    description: str
+
+
+@dataclass(frozen=True)
+class Entity:
+    """One Klaviyo list endpoint and the table it loads."""
+
+    table: str
+    path: str
+    # The JSON:API resource type, which names the sparse fieldset.
+    type: str
+    description: str
+    fields: tuple[Field, ...]
+    relationships: tuple[Relationship, ...] = ()
+    parent: Parent | None = None
+    # The column that keeps the record's own id; part of the merge key.
+    id_column: str = "id"
+    params_extra: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def key(self) -> tuple[str, ...]:
+        """Merge key: the record's id, under its parent when it has one."""
+        if self.parent is None:
+            return (self.id_column,)
+        return (self.parent.column, self.id_column)
+
+    def endpoint_path(self) -> str:
+        if self.parent is None:
+            return self.path
+        return self.path.replace("{parent}", f"{{resources.{self.parent.table}.id}}")
+
+    def params(self) -> dict[str, str]:
+        params = {f"fields[{self.type}]": ",".join(f.name for f in self.fields)}
+        if self.relationships:
+            params["include"] = ",".join(r.name for r in self.relationships)
+            for relationship in self.relationships:
+                params[f"fields[{relationship.type}]"] = "id"
+        return {**params, **dict(self.params_extra)}
+
+    def columns(self, seen: TColumnSchema | None = None) -> list[TColumnSchema]:
+        identity: TColumnSchema = {
+            "name": self.id_column,
+            "data_type": "text",
+            "nullable": False,
+            "primary_key": True,
+            "description": f"Klaviyo {self.type} id; merge key.",
+        }
+        parent: list[TColumnSchema] = []
+        if self.parent is not None:
+            parent = [
+                {
+                    "name": self.parent.column,
+                    "data_type": "text",
+                    "nullable": False,
+                    "primary_key": True,
+                    "description": self.parent.description,
+                }
+            ]
+        return [
+            *parent,
+            identity,
+            *(
+                {"name": f.name, "data_type": f.data_type, "description": f.description}
+                for f in self.fields
+            ),
+            *(
+                {"name": r.column, "data_type": "text", "description": r.description}
+                for r in self.relationships
+            ),
+            *([] if seen is None else [seen]),
+        ]
+
+    def shape(
+        self, extra: Mapping[str, object]
+    ) -> Callable[[object], dict[str, object]]:
+        """A dlt map step: one argument, since dlt passes ``meta`` to two."""
+        return lambda item: {**self.row(item), **extra}
+
+    def row(self, item: object) -> dict[str, object]:
+        """The declared fields of one JSON:API resource object."""
+        record = resource_object(item)
+        identity = record.get("id")
+        if not isinstance(identity, str) or not identity:
+            raise ValueError(f"Klaviyo {self.path} returned a record without an id")
+        attributes = resource_object(record.get("attributes"))
+        relationships = resource_object(record.get("relationships"))
+        row: dict[str, object] = {}
+        if self.parent is not None:
+            row[self.parent.column] = record.get(f"_{self.parent.table}_id")
+        row[self.id_column] = identity
+        for field in self.fields:
+            row[field.name] = attributes.get(field.name)
+        for relationship in self.relationships:
+            row[relationship.column] = related_id(relationships, relationship.name)
+        return row
+
+
+def resource_object(value: object) -> dict[str, object]:
+    """A JSON object from Klaviyo, or {} for null."""
+    if value is None:
+        return {}
+    found = json_object(value)
+    if found is None:
+        raise ValueError("Klaviyo returned a malformed record")
+    return found
+
+
+def related_id(relationships: Mapping[str, object], name: str) -> str | None:
+    """The id of a to-one relationship, or None when it is empty."""
+    data = resource_object(relationships.get(name)).get("data")
+    if not data:
+        return None
+    identity = resource_object(data).get("id")
+    return identity if isinstance(identity, str) else None
+
+
+def items(resource: DltResource) -> Iterator[object]:
+    """The items a resource yields, read outside a pipeline run."""
+    return cast(Iterator[object], iter(resource))
+
+
+def iso(instant: datetime) -> str:
+    """An instant as Klaviyo's filters take it."""
+    return instant.isoformat(timespec="seconds")
+
+
+@dataclass(frozen=True)
+class Table:
+    """A raw table a resource writes: its columns, merge key and description."""
+
+    name: str
+    columns: tuple[TColumnSchema, ...]
+    key: tuple[str, ...]
+    description: str
+
+    def hints(self) -> TResourceHints:
+        return dlt.mark.make_hints(
+            table_name=self.name,
+            primary_key=list(self.key),
+            write_disposition="merge",
+            columns=list(self.columns),
+            additional_table_hints={"description": self.description},
+        )
+
+    def mark(self, row: object) -> object:
+        """``row`` for this table, inside a resource that writes several."""
+        return dlt.mark.with_hints(row, self.hints(), create_table_variant=True)
+
+
+def several(
+    name: str, tables: tuple[Table, ...], rows: Callable[[], Iterator[object]]
+) -> DltResource:
+    """One resource writing ``tables``: every table is created even when
+    ``rows`` yields none of its rows. ``rows`` marks each row's table."""
+
+    @dlt.resource(name=name, schema_contract=CONTRACT)
+    def read() -> Iterator[object]:
+        for table in tables:
+            yield dlt.mark.with_hints(
+                dlt.mark.materialize_table_schema(),
+                table.hints(),
+                create_table_variant=True,
+            )
+        yield from rows()
+
+    return read()

@@ -1,9 +1,17 @@
-"""Klaviyo asset, job and sweep schedule (ADR 0024).
+"""Klaviyo assets, jobs and schedules (ADR 0024).
 
-Every run sweeps the Klaviyo entities into ``raw_klaviyo``. Nothing registers
-unless client.yaml lists ``klaviyo`` and its settings file is readable; its
-``schedule`` block adds the sweep schedule at the ``schedule.refresh``
-cadence, stopped at first (``kit.dagster.manual_capture``).
+Two jobs load ``raw_klaviyo``, one Klaviyo run at a time:
+
+* ``klaviyo_load`` sweeps every definition, list and segment membership and
+  the campaign values report (``klaviyo.source``).
+* ``klaviyo_activity_load`` reads events, profiles and daily flow figures for
+  a window of days (``klaviyo.activity``). It takes optional ``start`` and
+  ``end`` days, so Dagster can backfill or rerun any window; without them it
+  reads recent days.
+
+Nothing registers unless client.yaml lists ``klaviyo`` and its settings file
+is readable. Its ``schedule`` block adds a schedule for each job at the
+``schedule.refresh`` cadence, stopped at first (``kit.dagster.manual_capture``).
 """
 
 import os
@@ -12,7 +20,8 @@ from collections.abc import Mapping
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.kit.dagster import Load, manual_capture
+from analytics_ingestion.kit.dagster import Load, Windowed, manual_capture
+from analytics_ingestion.klaviyo import activity
 from analytics_ingestion.klaviyo.source import (
     DATASET,
     DATASET_DESCRIPTION,
@@ -21,11 +30,13 @@ from analytics_ingestion.klaviyo.source import (
 )
 
 JOB_NAME = "klaviyo_load"
+ACTIVITY_JOB_NAME = "klaviyo_activity_load"
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
     options = config.sources.klaviyo
-    return manual_capture(
+    schedule = None if options is None else options.schedule
+    sweep = manual_capture(
         config,
         env,
         source=SOURCE,
@@ -34,8 +45,23 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         kinds={"dlt", "klaviyo"},
         description=DATASET_DESCRIPTION,
         run=load,
-        schedule=None if options is None else options.schedule,
+        schedule=schedule,
     )
+    windowed = manual_capture(
+        config,
+        env,
+        source=SOURCE,
+        asset="klaviyo_activity_raw",
+        job=Load(ACTIVITY_JOB_NAME, DATASET),
+        kinds={"dlt", "klaviyo"},
+        description=(
+            "Klaviyo events with their campaign and flow attributions, updated "
+            "profiles and daily flow performance, for a window of days."
+        ),
+        run=Windowed(activity.load, largest=activity.MAX_DAYS),
+        schedule=schedule,
+    )
+    return dg.Definitions.merge(sweep, windowed)
 
 
 @dg.definitions

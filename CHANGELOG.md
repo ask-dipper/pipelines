@@ -33,8 +33,12 @@ First toolkit version: the toolkit and its clients are separate.
 - `client.yaml` lists BigQuery tables under `sources.bigquery`, as named
   connections. Each table loads as a retained snapshot, as SCD2 row history,
   or by change timestamp. GoodDay inventory is the connection `goodday`.
-- Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
-  sweeps them daily.
+- Klaviyo sweeps definitions (metrics, campaigns, flows and their messages,
+  lists, segments), list and segment membership and campaign performance
+  (`klaviyo_load`), and loads events with their attributions, updated
+  profiles and daily flow performance for a window of days
+  (`klaviyo_activity_load`). A `schedule` block in `client.yaml` runs both
+  daily; `klaviyo.json` may name the `conversion_metric_id` reports count.
 - Roster loads attributions, referral rewards, clicks and contacts. Each
   run rereads the last three days; a weekly reread of 120 days records the
   rows Roster deleted. A `schedule` block in `client.yaml` runs both. Staging
