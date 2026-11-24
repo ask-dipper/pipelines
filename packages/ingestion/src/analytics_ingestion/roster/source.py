@@ -208,7 +208,7 @@ def every_table() -> Iterator[object]:
         dlt.mark.materialize_table_schema(),
         dlt.mark.make_hints(
             table_name=DELETIONS,
-            primary_key=("table_name", "row_id"),
+            primary_key=("table_name", "row_key"),
             write_disposition="merge",
             columns=DELETION_COLUMNS,
             additional_table_hints={"description": DELETIONS_DESCRIPTION},
