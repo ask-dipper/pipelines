@@ -222,10 +222,6 @@ def test_history_partitions_keep_shop_date_and_lower_priority(
         "2026-10-13",
         "2026-10-14",
     ]
-    assert job.partitioned_config is not None
-    assert job.partitioned_config.get_run_config_for_partition_key("2026-10-13") == {
-        "ops": {f"shopify_{kind}_history_day": {"config": {"day": "2026-10-13"}}}
-    }
     with dg.instance_for_test() as instance:
         result = job.execute_in_process(instance=instance, partition_key="2026-10-13")
     assert result.success
@@ -236,6 +232,19 @@ def test_history_partitions_keep_shop_date_and_lower_priority(
     assert event.materialization.asset_key == dg.AssetKey(
         ["raw", "shopify", f"shopify_{kind}_raw"]
     )
+
+
+def test_a_history_run_launched_with_only_its_partition_tag_loads_that_day() -> None:
+    CALLS.clear()
+    defs = fake_definitions("sessions", "    history_start: '2026-10-13'\n")
+    job = defs.resolve_job_def("shopify_sessions_history")
+    with dg.instance_for_test() as instance:
+        result = job.execute_in_process(
+            instance=instance, tags={"dagster/partition": "2026-10-13"}
+        )
+    assert result.success
+    [(_, run)] = CALLS
+    assert run.day == date(2026, 10, 13) and run.start is None
 
 
 @pytest.mark.parametrize("kind", ["sessions", "landing_pages"])

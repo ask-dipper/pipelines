@@ -9,6 +9,7 @@ import pytest
 from analytics_ingestion.defs.roster import (
     JOB_NAME,
     REREAD_JOB_NAME,
+    REREAD_OP_NAME,
     build_definitions,
 )
 from tests.client_files import client, listing
@@ -87,7 +88,7 @@ def test_a_reread_run_passes_its_days_and_reports_deletions(
     with dg.instance_for_test() as instance:
         result = job.execute_in_process(
             instance=instance,
-            run_config={"ops": {REREAD_JOB_NAME: {"config": {"days": 45}}}},
+            run_config={"ops": {REREAD_OP_NAME: {"config": {"days": 45}}}},
         )
 
     assert result.success
@@ -96,6 +97,17 @@ def test_a_reread_run_passes_its_days_and_reports_deletions(
     # 44 days of history are two windows; the fake's rows are older still.
     assert (metadata["windows"].value, metadata["attributions_deleted"].value) == (2, 0)
     assert roster.asked("/v2/contacts") == []
+
+
+def test_the_definitions_build_a_repository(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    repository = definitions(monkeypatch, tmp_path, SCHEDULED).get_repository_def()
+
+    assert {job.name for job in repository.get_all_jobs()} >= {
+        JOB_NAME,
+        REREAD_JOB_NAME,
+    }
 
 
 def test_bad_reread_days_fail_without_a_retry(
@@ -107,7 +119,7 @@ def test_bad_reread_days_fail_without_a_retry(
     with dg.instance_for_test() as instance:
         result = job.execute_in_process(
             instance=instance,
-            run_config={"ops": {REREAD_JOB_NAME: {"config": {"days": 0}}}},
+            run_config={"ops": {REREAD_OP_NAME: {"config": {"days": 0}}}},
             raise_on_error=False,
         )
 

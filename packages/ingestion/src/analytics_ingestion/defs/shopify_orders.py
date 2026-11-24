@@ -20,7 +20,6 @@ import dagster as dg
 from analytics_client_config import Lookback
 
 from analytics_ingestion.client import ClientConfig, client_config, not_listed
-from analytics_ingestion.kit.dagster import bound
 from analytics_ingestion.shopify.dagster import (
     REJECT_CHECK,
     LoadSpec,
@@ -54,10 +53,8 @@ COUNTS_CHECK = "counts_match"
 
 
 class ShopifyOrdersHistoryConfig(dg.Config):
-    """One week by creation date; the job's partition sets the bounds."""
+    """How a history week reads; the run's partition sets the week."""
 
-    start: str
-    end: str
     workers: int = HISTORY_WORKERS
 
 
@@ -124,16 +121,15 @@ def shopify_orders_history_week(
     config: ShopifyOrdersHistoryConfig,
     shopify_orders: ShopifyOrdersDltResource,
 ) -> Iterator[dg.AssetMaterialization | dg.AssetCheckEvaluation]:
-    """Reload the orders created in one week and report them as a
-    materialization of the raw orders asset, which the load job owns."""
+    """Reload the orders created in the run's week and report them as a
+    materialization of the raw orders asset, which the load job owns. The
+    week comes from the partition, so a run launched with only the partition
+    tag needs no config."""
+    week = context.partition_time_window
     report = fail_closed(
         lambda: shopify_orders.load(
             OrdersRun(
-                context.run.run_id,
-                "reextract",
-                bound(config.start),
-                bound(config.end),
-                config.workers,
+                context.run.run_id, "reextract", week.start, week.end, config.workers
             )
         )
     )
@@ -198,18 +194,13 @@ def build_history_job(config: ClientConfig) -> dg.JobDefinition | None:
     local = orders.history_start.astimezone(ZoneInfo(config.reporting_time_zone))
     monday = (local - timedelta(days=local.weekday())).date()
 
-    @dg.weekly_partitioned_config(
-        start_date=monday.isoformat(),
-        timezone=config.reporting_time_zone,
-        day_offset=1,
-    )
-    def week(start: datetime, end: datetime) -> dict[str, object]:
-        bounds = {"start": start.isoformat(), "end": end.isoformat()}
-        return {"ops": {HISTORY_OP_NAME: {"config": bounds}}}
-
     @dg.job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=HISTORY_JOB_NAME,
-        config=week,
+        partitions_def=dg.WeeklyPartitionsDefinition(
+            start_date=monday.isoformat(),
+            timezone=config.reporting_time_zone,
+            day_offset=1,
+        ),
         tags=SPEC.tags,
         executor_def=dg.in_process_executor,
         description="Reload the orders created in one week. Backfill a range of "
