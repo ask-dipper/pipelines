@@ -145,6 +145,10 @@ _REPORTS: Mapping[ReportKind, _Report] = {
         lambda s: s.shopify_landing_pages, "landing pages report rows"
     ),
     "costs": _Report(lambda s: s.shopify_costs, "cost of goods per sale"),
+    "inventory_history": _Report(
+        lambda s: s.shopify_inventory_history,
+        "stock of each item at each location",
+    ),
 }
 
 

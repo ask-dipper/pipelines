@@ -85,8 +85,14 @@ def test_only_sources_with_a_lane_register_a_schedule(
 def test_a_source_not_listed_registers_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source: str
 ) -> None:
+    # shopify_inventory_history's names contain shopify_inventory's.
+    longer = [other for other in SOURCES if other != source and source in other]
+
+    def own(name: str) -> bool:
+        return source in name and not any(other in name for other in longer)
+
     listed = names(load(monkeypatch, tmp_path))
     unlisted = names(load(monkeypatch, tmp_path, (source,)))
 
-    assert {name for name in listed if source in name}
-    assert {name for name in unlisted if source in name} == set()
+    assert {name for name in listed if own(name)}
+    assert {name for name in unlisted if own(name)} == set()
