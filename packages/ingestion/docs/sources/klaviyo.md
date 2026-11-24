@@ -86,6 +86,12 @@ that no longer fits its declared type fails the run.
 - **Recovery.** A failed read loads nothing. A failed load keeps its package,
   and the next run loads it before reading.
 
+Open until the first live read: whether `GET /campaigns` returns every
+channel without a channel filter (this revision documents none), whether
+included `attribution` records carry their campaign and flow relationships,
+and whether `additional-fields[profile]=subscriptions` lowers the profile
+rate limit.
+
 Known limits: an event Klaviyo records long after its `datetime`, such as an
 import, is missed until its window is read again. Campaign figures older than
 a year keep their last values.
