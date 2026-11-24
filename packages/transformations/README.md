@@ -55,7 +55,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | --- | --- |
 | Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, ingestion batches |
 | Shopify customers (`shopify_customers`) | `stg_shopify_customers__*`: customers, addresses, tags, metafields, tax exemptions, company contacts, field and profile access evidence |
-| Shopify products (`shopify_products`) | `stg_shopify_products__*`: products, variants and variant options, each at the product's current version |
+| Shopify products (`shopify_products`) | `stg_shopify_products__*`: products with their tags, option values, media, metafields and publications; variants with their options and metafields; collections with their rules, metafields, products and publications, each at the record's current version; and the shop's publications and their sales channels as the latest sweep read them |
 | Shopify inventory (`shopify_inventory`) | `stg_shopify_inventory__inventory_items`, at each item's current version |
 | Shopify sessions (`shopify_sessions`) | `stg_shopify_sessions__sessions` |
 | Shopify landing pages (`shopify_landing_pages`) | `stg_shopify_landing_pages__landing_pages` |
@@ -78,10 +78,10 @@ The product and inventory sources keep every version of a record and never
 remove a row. Their staging models show each record once, at its latest
 version.
 
-Staging leaves out records the source has deleted; raw keeps them. A product
-or inventory item is deleted when it was last read before the latest complete
-full sweep started, a Klaviyo record when the latest sweep of its entity did
-not read it, and a Roster attribution or reward when a reread confirmed it
+Staging leaves out records the source has deleted; raw keeps them. A product,
+collection or inventory item is deleted when it was last read before the
+latest complete full sweep started, a Klaviyo record when the latest sweep of
+its entity did not read it, and a Roster attribution or reward when a reread confirmed it
 by ID. Until a source's first sweep or reread, nothing is left out.
 
 Staging keeps source identities, exact decimal money with its currency, UTC
