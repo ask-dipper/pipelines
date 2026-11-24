@@ -506,17 +506,42 @@ program ([ADR 0045](../../docs/adrs/0045-let-dbt-jobs-read-the-client-project-fr
 for the local mount.
 
 `dbt_build` carries the `analytics/startable` tag, so a person or a tool such
-as Dipper may start it through Dagster's API. It takes no run settings.
-`contract.json` lists it under `dbt_jobs`.
+as Dipper may start it through Dagster's API. Its optional `ref` setting is
+listed in `contract.json` under `dbt_jobs`. With no `ref`, manual and sensor
+runs use the usual project and mounted client settings.
+
+To build an approved revision, set `executionParams.runConfigData` in
+Dagster's GraphQL launch request to:
+
+```json
+{"ops": {"build_dbt_project": {"config": {"ref": "<full commit ID>"}}}}
+```
+
+A build with a `ref` requires a mounted client repository and reads both the
+project and the root `client.yaml` from the resolved commit. It uses those
+settings for `dbt deps` and the build. It fails rather than falling back if
+the commit cannot be read or its `client.yaml` is missing or invalid. The
+build still writes into the usual serving namespace, not a scratch namespace.
+
+After the build succeeds, the `STEP_OUTPUT` event for step
+`build_dbt_project` and output `result` reports the resolved commit ID. In
+GraphQL, read the `ExecutionStepOutputEvent` with that `stepKey` and
+`outputName`; in its `metadataEntries`, the `TextMetadataEntry` with
+`label: "commit"` holds the ID in `text`. For publish, require a successful
+run with this exact approved commit ID; do not rely on logs or a moving
+branch or tag.
 
 ## Checking a draft
 
 `dbt_check` checks a draft of the client's dbt project before it is published,
 for a tool that writes the client's models for a person, such as Dipper. It
 needs the client repository mounted ([where a run reads the
-project](#where-a-run-reads-the-project)). It takes two run settings: `ref`,
-the branch, tag or commit ID that holds the draft, and `name`, lowercase letters,
-digits and underscores that name the scratch build.
+project](#where-a-run-reads-the-project)). It requires `ref`, the branch, tag or
+commit ID that holds the draft, and `name`, lowercase letters, digits and
+underscores that name the scratch build. By default it uses the mounted client
+settings. Set `config_from_ref: true` to use the root `client.yaml` from the
+same commit for dependency installation, parsing and building. If that commit
+does not contain `client.yaml` as a regular file, the check fails.
 
 The run reads the project from that commit, runs `dbt parse` and the
 [model checks](#model-checks), then `dbt build` with every test into the
@@ -527,9 +552,12 @@ underscores in the name becomes one there, so a staging model's name, such as
 step's output metadata, which Dagster's API returns, names the commit, the
 namespace, how many nodes failed, and each model's and test's outcome: its
 status, the rows the warehouse says it wrote where the warehouse says, and how
-many rows broke a failed test. It holds no row of data. A failed check fails
-the run with the same metadata, as far as dbt got. The job never retries and
-carries the startable tag, and `contract.json` lists it with its settings.
+many rows broke a failed test. The report includes `config_source` (`mounted`
+or `commit`). On a successful check with `config_from_ref: true`, `relations`
+lists the dbt node ID, catalog, schema and actual table or view name for each
+model that built. It holds no row of data. A failed check fails the run with
+metadata as far as dbt got. The job never retries and carries the startable tag,
+and `contract.json` lists it with its settings.
 
 A later check with the same name replaces that build. Nothing removes a
 scratch namespace, which holds a copy of the client's models, so its schemas

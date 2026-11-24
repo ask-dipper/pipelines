@@ -6,12 +6,12 @@ too-long command raises with a message that holds no output of dbt's own;
 dbt's output goes to the run's logs."""
 
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from analytics_transformations.client_dbt import executable
-from analytics_transformations.manifest_values import mapping, read_json, sequence
+from analytics_transformations.manifest_values import mapping, read_json, sequence, text
 
 TIMEOUT_SECONDS = 3 * 60 * 60
 
@@ -82,6 +82,37 @@ class NodeResult:
     rows: int | None
     # Rows a test found that break it; 0 for a passing test.
     failures: int | None
+
+
+@dataclass(frozen=True)
+class BuiltRelation:
+    """The physical destination of a model that ran, never SQL or row values."""
+
+    node: str
+    catalog: str
+    schema: str
+    identifier: str
+
+
+def built_relations(target: Path, nodes: Sequence[NodeResult]) -> list[BuiltRelation]:
+    manifest = mapping(read_json(target / "manifest.json"))
+    names = mapping(manifest["nodes"])
+    found: list[BuiltRelation] = []
+    for result in nodes:
+        if not result.node.startswith("model.") or result.status != "success":
+            continue
+        node = mapping(names[result.node])
+        if mapping(node["config"])["materialized"] == "ephemeral":
+            continue
+        found.append(
+            BuiltRelation(
+                result.node,
+                text(node["database"]),
+                text(node["schema"]),
+                text(node["alias"]),
+            )
+        )
+    return found
 
 
 def _count(value: object) -> int | None:

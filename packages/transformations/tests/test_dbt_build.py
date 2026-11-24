@@ -8,6 +8,7 @@ import duckdb
 import pytest
 from dulwich import porcelain
 
+from analytics_transformations.client_project import ProjectError
 from analytics_transformations.defs import dbt_build as module
 from tests.client_files import CHECK_CLIENT
 from tests.shopify_order_fixtures import GOOD_LINES, GOOD_ORDERS, write_raw
@@ -17,6 +18,7 @@ pytestmark = pytest.mark.dbt("fqn:*", "source:*")
 
 DBT = Path(__file__).parents[1] / "dbt"
 START = datetime(2026, 11, 20, 12, tzinfo=UTC)
+AUTHOR = b"Test <t@example.com>"
 
 
 def _run(
@@ -36,6 +38,7 @@ def test_a_successful_load_asks_for_one_build() -> None:
 
     assert isinstance(decision.request, dg.RunRequest)
     assert decision.request.run_key == "dbt_build:shopify_orders_dlt_load-5"
+    assert decision.request.run_config == {}
     assert decision.request.tags == {
         "analytics/after-loads": "klaviyo_load, shopify_orders_dlt_load"
     }
@@ -141,33 +144,102 @@ def test_a_failed_build_raises(tmp_path: Path) -> None:
         module.build(env)
 
 
-def test_build_reads_the_latest_commit_of_a_mounted_repository(
-    tmp_path: Path,
-) -> None:
+@pytest.fixture
+def mounted_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "client"
     _ = porcelain.init(str(repo))
     _ = shutil.copytree(
         DBT, repo / "transform", ignore=shutil.ignore_patterns("target", "logs")
     )
     porcelain.add(str(repo), paths=[str(repo / "transform")])
-    commit = porcelain.commit(
-        str(repo), message=b"project", author=b"Test <t@example.com>", sign=False
-    )
-    write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
-    env = {
+    return repo
+
+
+def _mounted_env(tmp_path: Path, repo: Path) -> dict[str, str]:
+    return {
         **_env(tmp_path),
         "DBT_PROJECT_DIR": str(tmp_path / "missing"),
         "ANALYTICS_CLIENT_REPO": str(repo),
         "ANALYTICS_CLIENT_DBT_FOLDER": "transform",
     }
 
-    assert module.build(env) == commit.decode()
+
+def test_build_reads_the_latest_commit_of_a_mounted_repository(
+    tmp_path: Path, mounted_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = porcelain.commit(mounted_repo, message=b"project", author=AUTHOR, sign=False)
+    write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
+    for key, value in _mounted_env(tmp_path, mounted_repo).items():
+        monkeypatch.setenv(key, value)
+    job = module.build_definitions(False).resolve_job_def(module.JOB_NAME)
+
+    assert job.execute_in_process().success
     with duckdb.connect(str(tmp_path / "warehouse.duckdb"), read_only=True) as con:
         found = con.execute(
             "select count(*) from local_staging.stg_shopify_orders__orders"
         ).fetchone()
     assert found is not None
     assert found[0] == len(GOOD_ORDERS)
+
+
+def test_pinned_build_uses_the_approved_commit_and_settings(
+    tmp_path: Path, mounted_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = mounted_repo / "client.yaml"
+    _ = shutil.copyfile(CHECK_CLIENT, config)
+    model = (
+        mounted_repo
+        / "transform/models/staging/shopify_orders/stg_shopify_orders__orders.sql"
+    )
+    porcelain.add(mounted_repo, paths=[str(config)])
+    approved = porcelain.commit(
+        mounted_repo, message=b"approved", author=AUTHOR, sign=False
+    ).decode()
+    # Neither this newer model nor the mounted settings should affect the build.
+    _ = model.write_text("not valid SQL\n")
+    _ = config.write_text(
+        config.read_text().replace("sources:\n  shopify_orders:", "sources: {}")
+    )
+    porcelain.add(mounted_repo, paths=[str(model), str(config)])
+    _ = porcelain.commit(mounted_repo, message=b"later", author=AUTHOR, sign=False)
+    write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
+    for key, value in _mounted_env(tmp_path, mounted_repo).items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("ANALYTICS_CLIENT_CONFIG", str(config))
+    job = module.build_definitions(False).resolve_job_def(module.JOB_NAME)
+
+    result = job.execute_in_process(
+        run_config={"ops": {"build_dbt_project": {"config": {"ref": approved}}}}
+    )
+
+    assert result.success
+    [output] = [
+        event
+        for event in result.all_node_events
+        if event.event_type == dg.DagsterEventType.STEP_OUTPUT
+    ]
+    assert output.step_key == "build_dbt_project"
+    assert output.step_output_data.output_name == "result"
+    assert output.step_output_data.metadata["commit"] == dg.MetadataValue.text(approved)
+    with duckdb.connect(str(tmp_path / "warehouse.duckdb"), read_only=True) as con:
+        assert con.execute(
+            "select count(*) from local_staging.stg_shopify_orders__orders"
+        ).fetchone() == (len(GOOD_ORDERS),)
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [("", "not a branch, tag or commit ID"), ("commit", "no client.yaml")],
+)
+def test_pinned_build_does_not_fall_back(
+    tmp_path: Path, mounted_repo: Path, case: str, message: str
+) -> None:
+    commit = porcelain.commit(
+        mounted_repo, message=b"no committed settings", author=AUTHOR, sign=False
+    ).decode()
+
+    with pytest.raises(ProjectError, match=message):
+        _ = module.build(_mounted_env(tmp_path, mounted_repo), commit if case else "")
 
 
 def test_dbt_build_may_be_started_by_hand() -> None:
