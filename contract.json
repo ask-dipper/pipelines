@@ -2142,6 +2142,32 @@
         ]
       },
       "shopify_inventory": {
+        "stg_shopify_inventory__inventory_item_country_codes": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_item_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "code_position",
+            "type": "bigint"
+          },
+          {
+            "name": "country_code",
+            "type": "varchar"
+          },
+          {
+            "name": "harmonized_system_code",
+            "type": "varchar"
+          }
+        ],
         "stg_shopify_inventory__inventory_items": [
           {
             "name": "shop_id",
@@ -2242,6 +2268,766 @@
           {
             "name": "source_last_observed_at",
             "type": "timestamp"
+          }
+        ],
+        "stg_shopify_inventory__inventory_levels": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_level_id",
+            "type": "varchar"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "shopify_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "inventory_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "location_id",
+            "type": "varchar"
+          },
+          {
+            "name": "is_active",
+            "type": "boolean"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "available_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "available_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "committed_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "committed_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "damaged_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "damaged_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "incoming_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "incoming_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "on_hand_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "on_hand_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "quality_control_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "quality_control_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "reserved_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "reserved_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "safety_stock_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "safety_stock_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_batch_id",
+            "type": "varchar"
+          },
+          {
+            "name": "source_observed_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_extraction_kind",
+            "type": "varchar"
+          },
+          {
+            "name": "content_hash",
+            "type": "varchar"
+          },
+          {
+            "name": "source_query_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_extraction_revision",
+            "type": "bigint"
+          },
+          {
+            "name": "source_api_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_last_observed_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_shopify_inventory__locations": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "location_id",
+            "type": "varchar"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "shopify_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "legacy_id",
+            "type": "varchar"
+          },
+          {
+            "name": "name",
+            "type": "varchar"
+          },
+          {
+            "name": "is_active",
+            "type": "boolean"
+          },
+          {
+            "name": "address_verified",
+            "type": "boolean"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "deactivated_at",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfills_online_orders",
+            "type": "boolean"
+          },
+          {
+            "name": "is_fulfillment_service",
+            "type": "boolean"
+          },
+          {
+            "name": "ships_inventory",
+            "type": "boolean"
+          },
+          {
+            "name": "fulfillment_service_id",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_service_handle",
+            "type": "varchar"
+          },
+          {
+            "name": "fulfillment_service_name",
+            "type": "varchar"
+          },
+          {
+            "name": "address1",
+            "type": "varchar"
+          },
+          {
+            "name": "address2",
+            "type": "varchar"
+          },
+          {
+            "name": "city",
+            "type": "varchar"
+          },
+          {
+            "name": "province",
+            "type": "varchar"
+          },
+          {
+            "name": "province_code",
+            "type": "varchar"
+          },
+          {
+            "name": "country",
+            "type": "varchar"
+          },
+          {
+            "name": "country_code",
+            "type": "varchar"
+          },
+          {
+            "name": "zip",
+            "type": "varchar"
+          },
+          {
+            "name": "phone",
+            "type": "varchar"
+          },
+          {
+            "name": "latitude",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "longitude",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "local_pickup_instructions",
+            "type": "varchar"
+          },
+          {
+            "name": "local_pickup_time",
+            "type": "varchar"
+          },
+          {
+            "name": "source_batch_id",
+            "type": "varchar"
+          },
+          {
+            "name": "source_observed_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_extraction_kind",
+            "type": "varchar"
+          },
+          {
+            "name": "content_hash",
+            "type": "varchar"
+          },
+          {
+            "name": "source_query_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_extraction_revision",
+            "type": "bigint"
+          },
+          {
+            "name": "source_api_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_last_observed_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_shopify_inventory__shipment_line_items": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_shipment_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_shipment_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "line_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "accepted_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "rejected_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "canceled_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "unreceived_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_shopify_inventory__shipments": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_shipment_id",
+            "type": "varchar"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "name",
+            "type": "varchar"
+          },
+          {
+            "name": "barcode",
+            "type": "varchar"
+          },
+          {
+            "name": "status",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "shipped_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "received_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "line_item_total_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "total_accepted_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "total_canceled_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "total_received_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "total_rejected_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "tracking_company",
+            "type": "varchar"
+          },
+          {
+            "name": "tracking_number",
+            "type": "varchar"
+          },
+          {
+            "name": "tracking_url",
+            "type": "varchar"
+          },
+          {
+            "name": "tracking_arrives_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_batch_id",
+            "type": "varchar"
+          },
+          {
+            "name": "source_observed_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_extraction_kind",
+            "type": "varchar"
+          },
+          {
+            "name": "content_hash",
+            "type": "varchar"
+          },
+          {
+            "name": "source_query_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_extraction_revision",
+            "type": "bigint"
+          },
+          {
+            "name": "source_api_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_last_observed_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_shopify_inventory__transfer_line_items": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_transfer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_transfer_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "line_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "title",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "total_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "shipped_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "picked_for_shipment_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "processable_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "shippable_quantity",
+            "type": "bigint"
+          }
+        ],
+        "stg_shopify_inventory__transfer_shipments": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_transfer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_transfer_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "shipment_position",
+            "type": "bigint"
+          },
+          {
+            "name": "inventory_shipment_id",
+            "type": "varchar"
+          }
+        ],
+        "stg_shopify_inventory__transfer_tags": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_transfer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_transfer_updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "tag_position",
+            "type": "bigint"
+          },
+          {
+            "name": "tag",
+            "type": "varchar"
+          }
+        ],
+        "stg_shopify_inventory__transfers": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "inventory_transfer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "name",
+            "type": "varchar"
+          },
+          {
+            "name": "reference_name",
+            "type": "varchar"
+          },
+          {
+            "name": "status",
+            "type": "varchar"
+          },
+          {
+            "name": "note",
+            "type": "varchar"
+          },
+          {
+            "name": "has_timeline_comment",
+            "type": "boolean"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "total_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "received_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "origin_name",
+            "type": "varchar"
+          },
+          {
+            "name": "origin_location_id",
+            "type": "varchar"
+          },
+          {
+            "name": "origin_snapshotted_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "origin_address1",
+            "type": "varchar"
+          },
+          {
+            "name": "origin_address2",
+            "type": "varchar"
+          },
+          {
+            "name": "origin_city",
+            "type": "varchar"
+          },
+          {
+            "name": "origin_province",
+            "type": "varchar"
+          },
+          {
+            "name": "origin_province_code",
+            "type": "varchar"
+          },
+          {
+            "name": "origin_country",
+            "type": "varchar"
+          },
+          {
+            "name": "origin_country_code",
+            "type": "varchar"
+          },
+          {
+            "name": "origin_zip",
+            "type": "varchar"
+          },
+          {
+            "name": "origin_phone",
+            "type": "varchar"
+          },
+          {
+            "name": "origin_latitude",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "origin_longitude",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "destination_name",
+            "type": "varchar"
+          },
+          {
+            "name": "destination_location_id",
+            "type": "varchar"
+          },
+          {
+            "name": "destination_snapshotted_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "destination_address1",
+            "type": "varchar"
+          },
+          {
+            "name": "destination_address2",
+            "type": "varchar"
+          },
+          {
+            "name": "destination_city",
+            "type": "varchar"
+          },
+          {
+            "name": "destination_province",
+            "type": "varchar"
+          },
+          {
+            "name": "destination_province_code",
+            "type": "varchar"
+          },
+          {
+            "name": "destination_country",
+            "type": "varchar"
+          },
+          {
+            "name": "destination_country_code",
+            "type": "varchar"
+          },
+          {
+            "name": "destination_zip",
+            "type": "varchar"
+          },
+          {
+            "name": "destination_phone",
+            "type": "varchar"
+          },
+          {
+            "name": "destination_latitude",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "destination_longitude",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "source_batch_id",
+            "type": "varchar"
+          },
+          {
+            "name": "source_observed_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_extraction_kind",
+            "type": "varchar"
+          },
+          {
+            "name": "content_hash",
+            "type": "varchar"
+          },
+          {
+            "name": "source_query_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_extraction_revision",
+            "type": "bigint"
+          },
+          {
+            "name": "source_api_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_last_observed_at",
+            "type": "timestamp"
+          }
+        ]
+      },
+      "shopify_inventory_history": {
+        "stg_shopify_inventory_history__daily_levels": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "day",
+            "type": "date"
+          },
+          {
+            "name": "inventory_item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "location_id",
+            "type": "varchar"
+          },
+          {
+            "name": "starting_units",
+            "type": "bigint"
+          },
+          {
+            "name": "ending_units",
+            "type": "bigint"
+          },
+          {
+            "name": "source_run_id",
+            "type": "varchar"
+          },
+          {
+            "name": "source_observed_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_api_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_extraction_revision",
+            "type": "bigint"
+          },
+          {
+            "name": "is_day_closed",
+            "type": "boolean"
           }
         ]
       },
@@ -5479,6 +6265,28 @@
           }
         }
       },
+      "shopify_inventory_history": {
+        "shopify_inventory_history_dlt_load": {
+          "raw__shopify__shopify_inventory_history_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
       "shopify_landing_pages": {
         "shopify_landing_pages_dlt_load": {
           "raw__shopify__shopify_landing_pages_raw": {
@@ -5647,6 +6455,7 @@
       "shopify_customers": "sub_hourly",
       "shopify_discounts": "daily",
       "shopify_inventory": "hourly",
+      "shopify_inventory_history": "hourly",
       "shopify_landing_pages": "daily",
       "shopify_orders": "sub_hourly",
       "shopify_products": "hourly",
@@ -5693,6 +6502,7 @@
         "shopify_customers",
         "shopify_discounts",
         "shopify_inventory",
+        "shopify_inventory_history",
         "shopify_landing_pages",
         "shopify_orders",
         "shopify_products",
@@ -5802,6 +6612,14 @@
         "schedule"
       ],
       "sources.shopify_inventory.schedule": [
+        "start",
+        "refresh"
+      ],
+      "sources.shopify_inventory_history": [
+        "schedule",
+        "history_start"
+      ],
+      "sources.shopify_inventory_history.schedule": [
         "start",
         "refresh"
       ],
@@ -6376,6 +7194,43 @@
           }
         }
       },
+      "sources.shopify_inventory_history": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "start": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
+              },
+              "refresh": {
+                "enum": [
+                  "hourly",
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "start",
+              "refresh"
+            ]
+          },
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
+          }
+        }
+      },
       "sources.shopify_inventory": {
         "type": [
           "object",
@@ -6614,6 +7469,7 @@
       "shopify_customers": "shopify.json",
       "shopify_discounts": "shopify.json",
       "shopify_inventory": "shopify.json",
+      "shopify_inventory_history": "shopify.json",
       "shopify_landing_pages": "shopify.json",
       "shopify_orders": "shopify.json",
       "shopify_products": "shopify.json",

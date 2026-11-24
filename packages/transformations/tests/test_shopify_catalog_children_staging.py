@@ -39,7 +39,8 @@ pytestmark = pytest.mark.dbt(
     "+stg_shopify_products__collection_publications",
     "+stg_shopify_products__publications",
     "+stg_shopify_products__publication_channels",
-    "+stg_shopify_inventory__inventory_items",
+    # Every inventory model builds with the inventory source.
+    "+path:models/staging/shopify_inventory",
 )
 FRONT, OLD = (f"gid://shopify/Collection/{n}" for n in (1, 2))
 ONLINE, POS = (f"gid://shopify/Publication/{n}" for n in (1, 2))
