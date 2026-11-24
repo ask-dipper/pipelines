@@ -69,6 +69,7 @@ from analytics_ingestion.meta_ads.fields import (
     ACCOUNT,
     AD_STATUSES,
     BREAKDOWN_ACTIONS,
+    BREAKDOWN_FIELDS,
     BREAKDOWNS,
     DESCRIPTIONS,
     INSIGHT,
@@ -83,6 +84,7 @@ SOURCE = "meta_ads"
 DATASET = "raw_meta_ads"
 API = "https://graph.facebook.com/v27.0/"
 PAGE_SIZE = 500
+NOT_REQUESTED = {"date_start", "date_stop", *BREAKDOWN_FIELDS}
 # Creatives carry large specs; Meta answers a 500-row page with HTTP 500
 # "Please reduce the amount of data".
 SMALL_PAGES = {"ad_creatives": 50}
@@ -219,8 +221,9 @@ def insight_params(
             {"since": since.isoformat(), "until": until.isoformat()}
         ),
         "fields": ",".join(
-            [name for name in fields if name not in ("date_start", "date_stop")]
-            + sorted(lists)
+            # Meta returns dates and breakdown values on each row unasked and
+            # rejects them as fields.
+            [name for name in fields if name not in NOT_REQUESTED] + sorted(lists)
         ),
         # Insights leave out archived ads unless asked.
         "filtering": json.dumps(

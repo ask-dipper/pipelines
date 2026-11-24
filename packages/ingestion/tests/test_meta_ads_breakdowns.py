@@ -20,6 +20,9 @@ def test_each_breakdown_is_its_own_request_and_table(tmp_path: Path) -> None:
         "device_platform",
         "hourly_stats_aggregated_by_advertiser_time_zone",
     }
+    for split, query in asked.items():
+        # Meta rejects breakdown names as fields; it returns them unasked.
+        assert not set(split.split(",")) & set(query["fields"][0].split(","))
     placement = asked["publisher_platform,platform_position"]["fields"][0].split(",")
     assert {"actions", "action_values", "video_p25_watched_actions"} <= set(placement)
     assert "reach" not in placement
