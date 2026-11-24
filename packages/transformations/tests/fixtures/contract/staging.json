@@ -722,52 +722,6 @@
         {
           "name": "upsell_amount",
           "type": "decimal(38, 9)"
-        },
-        {
-          "name": "snapshot_id",
-          "type": "varchar"
-        },
-        {
-          "name": "snapshot_ended_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "is_snapshot_complete",
-          "type": "boolean"
-        }
-      ],
-      "stg_loop_returns__snapshots": [
-        {
-          "name": "shop_id",
-          "type": "varchar"
-        },
-        {
-          "name": "snapshot_id",
-          "type": "varchar"
-        },
-        {
-          "name": "snapshot_load_id",
-          "type": "varchar"
-        },
-        {
-          "name": "snapshot_ended_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "extraction_completed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "expected_return_count",
-          "type": "bigint"
-        },
-        {
-          "name": "current_return_count",
-          "type": "bigint"
-        },
-        {
-          "name": "is_snapshot_complete",
-          "type": "boolean"
         }
       ]
     },

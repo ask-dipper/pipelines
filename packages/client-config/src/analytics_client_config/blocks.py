@@ -175,13 +175,10 @@ _LOOP_RETURNS = _object(
             r"^gid://shopify/Shop/[0-9]+$",
             "The Shopify store the returns belong to, such as gid://shopify/Shop/123.",
         ),
-        "history_start": _instant("The first instant of return history to read."),
-        "max_removed_rows": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "How many stored returns a snapshot may find gone "
-            "before it stops. Defaults to 0.",
-        },
+        "history_start": _day(
+            "The first day of return history, in the reporting time zone."
+        ),
+        "schedule": _schedule("loop_returns", start=False),
     },
     ("shop_id", "history_start"),
     empty=False,

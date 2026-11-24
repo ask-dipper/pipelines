@@ -19,6 +19,16 @@ orchestration ownership and consume transformation-owned freshness contracts.
 - `scripts/platform local dg ingestion <arguments>` runs `dg` against this project,
   for example `list defs`.
 
+## Pipeline shape
+
+Every source follows ADR 0058. A source module returns dlt resources for one
+window, `read(env, start, end)`; prefer a `rest_api` config. Each resource is
+windowed (filter field, merge on key) or a snapshot (replace). Do not add
+cursors, lookbacks, reconciliation, checkpoints or backfill logic to a source:
+Dagster owns those through `kit.partitioned.partitioned_capture`. Loop Returns
+(`defs/loop_returns.py`) is the reference. Sources not yet moved keep their
+loaders; migrate one per pull request.
+
 Keep pipeline identities and state directories explicit. Add sources through
 the dlt integration after defining their extraction and recovery contracts.
 `scaffold_check` is an infrastructure diagnostic, not a data asset.

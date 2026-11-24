@@ -82,7 +82,7 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
 | `bigquery.<connection>` | Every run | When the run started |
 | `google_sheets` | Every run | When the run started |
-| `loop_returns` | Every published snapshot | The snapshot's end |
+| `loop_returns` | Every run once every earlier day has loaded | The window's end, never after the run started |
 
 The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
 load and a re-extraction reread one window, so they publish nothing. A
@@ -123,8 +123,8 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 
 | Tagged | Jobs |
 | --- | --- |
-| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_dlt_snapshot`, and each kit source's job, such as `klaviyo_load` or `bigquery_<connection>_load` |
-| No | `shopify_orders_reconcile_counts`, `shopify_customers_reconcile` and `roster_reread`, which mark or purge records; the `*_history` jobs, which need a partition; `loop_returns_dlt_recovery_trial`; `scaffold_check` |
+| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_load`, and each kit source's job, such as `klaviyo_load` or `bigquery_<connection>_load` |
+| No | `shopify_orders_reconcile_counts`, `shopify_customers_reconcile` and `roster_reread`, which mark or purge records; the `*_history` jobs, which need a partition; `scaffold_check` |
 
 A tagged job is a load that is safe to repeat. Every tagged job has a
 description, and each of its run settings has one. A source that `client.yaml`

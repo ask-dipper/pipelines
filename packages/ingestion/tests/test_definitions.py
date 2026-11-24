@@ -28,7 +28,7 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
         "shopify_costs_dlt_load",
         "shopify_costs_history",
         "shopify_discounts_dlt_load",
-        "loop_returns_dlt_snapshot",
+        "loop_returns_load",
     } <= jobs
     assert {schedule.name for schedule in loaded.schedules or []} >= {
         "shopify_orders_dlt_refresh_schedule",
@@ -39,4 +39,5 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
         "shopify_landing_pages_dlt_refresh_schedule",
         "shopify_costs_dlt_refresh_schedule",
         "shopify_discounts_dlt_refresh_schedule",
+        "loop_returns_refresh_schedule",
     }

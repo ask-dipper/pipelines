@@ -51,7 +51,7 @@ def test_a_load_names_the_dataset_its_source_writes(
         f"bigquery_{CONNECTION}_load": f"raw_{CONNECTION}",
         "shopify_orders_dlt_load": "SHOPIFY_ORDERS_RAW",
         "shopify_sessions_dlt_load": "SHOPIFY_SESSIONS_RAW",
-        "loop_returns_dlt_snapshot": "loop_return_headers_raw",
+        "loop_returns_load": "loop_return_headers_raw",
     }
     assert {job: found.get(job) for job in expected} == expected
 

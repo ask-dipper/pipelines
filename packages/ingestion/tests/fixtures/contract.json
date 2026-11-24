@@ -64,14 +64,7 @@
         "klaviyo_load": {}
       },
       "loop_returns": {
-        "loop_returns_dlt_snapshot": {
-          "raw__loop_returns__loop_returns_raw": {
-            "restart_candidate": {
-              "type": "Bool",
-              "required": false
-            }
-          }
-        }
+        "loop_returns_load": {}
       },
       "meta_ads": {
         "meta_ads_load": {
