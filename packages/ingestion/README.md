@@ -22,6 +22,9 @@ without a Docker socket.
 | [A client's own pipes](docs/pipes.md) | Pipes a client keeps in its repository: checks, loads, Python resources |
 | [Adding a source](docs/adding-a-source.md) | Everything a new source needs, in order |
 
+[Getting source credentials](docs/credentials/README.md) says where each
+settings file goes and how to get what goes in it.
+
 Each source has a page of its own in `docs/sources/`:
 
 - [Shopify orders](docs/sources/shopify-orders.md)

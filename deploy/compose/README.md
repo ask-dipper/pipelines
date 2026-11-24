@@ -367,8 +367,8 @@ start a source's schedule there.
 
 Every source reads its credentials and settings from one folder of JSON
 files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `bigquery_<connection>.json` (one per BigQuery connection),
-`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `roster.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`. The
-[ingestion guide](../../packages/ingestion/README.md) lists each file's keys.
+`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `roster.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`. [Getting source credentials](../../packages/ingestion/docs/credentials/README.md)
+lists each file's keys and how to get them.
 
 Keep the folder outside the checkout, readable only by you. Put each file in
 place yourself: write it by hand, or render it from your own password manager

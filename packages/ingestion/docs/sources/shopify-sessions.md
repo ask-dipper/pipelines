@@ -167,7 +167,8 @@ Future shop-local days fail before report extraction.
 
 With `history_start`, `shopify_sessions_history` and
 `shopify_landing_pages_history` register daily partitions. Select date labels
-in Dagster to backfill a range; each run reads one day. The reporting zone
+in Dagster to backfill a range; each run reads the day its partition names and
+needs no run config. The reporting zone
 controls partition availability, not interpretation of the date label. The
 loader still rejects a date that is future in the shop's zone. History uses
 lower queue priority, allowing scheduled loads between days. All jobs retain

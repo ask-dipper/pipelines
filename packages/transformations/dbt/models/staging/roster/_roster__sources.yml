@@ -506,14 +506,14 @@ sources:
       description: 'Start of the last run that read this row from Roster. Older than the row''s confirmed_at in deletions means Roster has deleted the row.'
       data_type: timestamp with time zone
   - name: deletions
-    description: 'Rows a reread looked up by id and Roster answered were gone, merged on table_name and row_id. The rows stay in their tables.'
+    description: 'Rows a reread looked up by id and Roster answered were gone, merged on table_name and row_key. The rows stay in their tables.'
     columns:
     - name: table_name
       config:
         meta: {pii: false}
       description: 'Table the deleted row is in, such as attributions.'
       data_type: text
-    - name: row_id
+    - name: row_key
       config:
         meta: {pii: false}
       description: 'The deleted row''s key in that table.'
