@@ -3,8 +3,9 @@
 Session and landing-page rows are current snapshots, not individual visits or
 revision history. Counts include bots; source bot classification is nullable
 for historical unknowns. Cost rows hold the cost of goods Shopify recorded for
-one sale when it sold. Each complete read replaces its shop/day, including an
-empty result.
+one sale when it sold. Inventory history rows hold Shopify's own daily
+snapshot of an item's stock at a location. Each complete read replaces its
+shop/day, including an empty result.
 """
 
 from analytics_ingestion.shopify.columns import SHOP_ID, Tables
@@ -26,6 +27,14 @@ TABLE_DESCRIPTIONS = {
         "Cost of goods Shopify recorded for each product sale when it sold, "
         "by shop, shop-local day and sale. A sale without a recorded cost has "
         "no row."
+    ),
+    "inventory_history": (
+        "Units of each tracked inventory item at each location at the start "
+        "and end of a shop-local day, from Shopify's own daily snapshots."
+    ),
+    "inventory_history_report_days": (
+        "Last successful inventory history read per shop/day, including "
+        "empty days; closed days can still be revised by Shopify."
     ),
     "costs_report_days": (
         "Last successful costs read per shop/day, including empty days; a "
@@ -213,6 +222,46 @@ COST_COLUMNS = [
     ),
     *METADATA,
 ]
+INVENTORY_HISTORY_COLUMNS = [
+    SHOP_ID,
+    DAY,
+    Column(
+        "inventory_item_id",
+        "text",
+        False,
+        description=(
+            "Shopify global ID of the inventory item: inventory_item_id in the "
+            "inventory source's inventory_items."
+        ),
+    ),
+    Column(
+        "location_id",
+        "text",
+        False,
+        description=(
+            "Shopify global ID of the location: location_id in the inventory "
+            "source's locations."
+        ),
+    ),
+    Column(
+        "starting_units",
+        "bigint",
+        description=(
+            "Units of the item at the location at the start of the day; can be "
+            "negative. Null when Shopify returned none."
+        ),
+    ),
+    Column(
+        "ending_units",
+        "bigint",
+        description=(
+            "Units of the item at the location at the end of the day, or when "
+            "the day was read if it had not ended; can be negative. Null when "
+            "Shopify returned none."
+        ),
+    ),
+    *METADATA,
+]
 EVIDENCE_COLUMNS = [
     SHOP_ID,
     DAY,
@@ -285,6 +334,8 @@ EVIDENCE_COLUMNS = [
 TABLES: Tables = {
     "costs": COST_COLUMNS,
     "costs_report_days": EVIDENCE_COLUMNS,
+    "inventory_history": INVENTORY_HISTORY_COLUMNS,
+    "inventory_history_report_days": EVIDENCE_COLUMNS,
     "sessions": SESSION_COLUMNS,
     "landing_pages": LANDING_COLUMNS,
     "sessions_report_days": EVIDENCE_COLUMNS,

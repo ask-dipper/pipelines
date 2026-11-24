@@ -11,7 +11,6 @@ import pytest
 from analytics_ingestion.client import ClientConfig, ConfigError
 from analytics_ingestion.defs.shopify_orders import (
     HISTORY_JOB_NAME,
-    HISTORY_OP_NAME,
     RECONCILE_JOB_NAME,
     SPEC,
     ShopifyOrdersDltResource,
@@ -237,7 +236,7 @@ def test_history_has_one_partition_per_finished_week_in_the_reporting_zone(
 ) -> None:
     config = client(monkeypatch, tmp_path, HISTORY, zone="America/New_York")
     job = build_definitions(config).resolve_job_def(HISTORY_JOB_NAME)
-    assert job.partitions_def is not None and job.partitioned_config is not None
+    assert job.partitions_def is not None
     with dg.instance_for_test() as instance:
         keys = job.partitions_def.get_partition_keys(
             current_time=datetime(2026, 10, 20, tzinfo=UTC),
@@ -245,15 +244,6 @@ def test_history_has_one_partition_per_finished_week_in_the_reporting_zone(
         )
     # The week holding history_start is whole; the unfinished week is absent.
     assert keys == ["2026-10-05", "2026-10-12"]
-    run_config = job.partitioned_config.get_run_config_for_partition_key("2026-10-05")
-    assert run_config["ops"] == {
-        HISTORY_OP_NAME: {
-            "config": {
-                "start": "2026-10-05T00:00:00-04:00",
-                "end": "2026-10-12T00:00:00-04:00",
-            }
-        }
-    }
 
 
 def test_history_week_reloads_the_orders_created_in_it(
@@ -274,8 +264,11 @@ def test_history_week_reloads_the_orders_created_in_it(
     ).resolve_job_def(HISTORY_JOB_NAME)
 
     with dg.instance_for_test() as instance:
+        # Launched as a consumer does: the partition tag and no run config.
         result = job.execute_in_process(
-            instance=instance, partition_key="2026-10-05", raise_on_error=False
+            instance=instance,
+            tags={"dagster/partition": "2026-10-05"},
+            raise_on_error=False,
         )
 
     assert result.success

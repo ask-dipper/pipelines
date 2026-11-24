@@ -13,7 +13,16 @@ from analytics_ingestion.shopify.jsonvalue import (
 )
 from analytics_ingestion.shopify.queries import ORDERS_COUNT, SHOP_IDENTITY
 
-REQUIRED_SCOPES = frozenset({"read_orders", "read_all_orders"})
+# Fulfillment orders are filtered by these scopes rather than refused, so a
+# missing grant would silently drop them.
+REQUIRED_SCOPES = frozenset(
+    {
+        "read_orders",
+        "read_all_orders",
+        "read_merchant_managed_fulfillment_orders",
+        "read_third_party_fulfillment_orders",
+    }
+)
 # High enough that a window's ordersCount stays exact.
 COUNT_LIMIT = 10_000_000
 

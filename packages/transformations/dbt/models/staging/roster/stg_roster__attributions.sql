@@ -4,7 +4,7 @@ with source as (
 
 deleted as (
     select
-        row_id,
+        row_key,
         confirmed_at
     from {{ source('roster', 'deletions') }}
     where table_name = 'attributions'
@@ -40,8 +40,8 @@ select
     cast(source.updated_at as timestamp) as updated_at,
     {{ utc_timestamp('source._synced_at') }} as source_last_seen_at
 from source
-left join deleted on source.attribution_id = deleted.row_id
+left join deleted on source.attribution_id = deleted.row_key
 -- A row read again after its deletion was confirmed is live again.
 where
-    deleted.row_id is null
+    deleted.row_key is null
     or source._synced_at >= deleted.confirmed_at

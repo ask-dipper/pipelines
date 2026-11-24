@@ -76,6 +76,10 @@ SOURCES: dict[str, object] = {
         "schedule": scheduled("shopify_landing_pages"),
         "history_start": "2025-01-01",
     },
+    "shopify_inventory_history": {
+        "schedule": scheduled("shopify_inventory_history"),
+        "history_start": "2025-01-01",
+    },
     "shopify_costs": {
         "schedule": scheduled("shopify_costs"),
         "history_start": "2025-01-01",

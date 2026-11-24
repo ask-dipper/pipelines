@@ -182,6 +182,28 @@
           }
         }
       },
+      "shopify_inventory_history": {
+        "shopify_inventory_history_dlt_load": {
+          "raw__shopify__shopify_inventory_history_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
       "shopify_landing_pages": {
         "shopify_landing_pages_dlt_load": {
           "raw__shopify__shopify_landing_pages_raw": {
@@ -435,6 +457,7 @@
       "shopify_customers": "shopify.json",
       "shopify_discounts": "shopify.json",
       "shopify_inventory": "shopify.json",
+      "shopify_inventory_history": "shopify.json",
       "shopify_landing_pages": "shopify.json",
       "shopify_orders": "shopify.json",
       "shopify_products": "shopify.json",

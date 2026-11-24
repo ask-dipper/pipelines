@@ -167,3 +167,1243 @@ models:
         temporal:
           kind: instant
           timezone: UTC
+- name: stg_shopify_inventory__locations
+  description: 'Shopify locations at their current version, one row per location. A location the latest complete full sweep did not read is left out. Earlier versions and deleted locations stay in raw.'
+  config:
+    meta:
+      grain: One row per shop and location, at its latest version
+      key:
+      - shop_id
+      - location_id
+  data_tests:
+  - unique_combination:
+      name: shopify_inventory_locations_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - location_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: location_id
+    data_type: varchar
+    description: 'Shopify global ID of the location.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant a run first read this content of the location; the version key.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: shopify_updated_at
+    data_type: timestamp
+    description: 'Shopify updatedAt of the location.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: legacy_id
+    data_type: varchar
+    description: 'Numeric location ID shown in Shopify admin URLs.'
+    config:
+      meta: {pii: false}
+  - name: name
+    data_type: varchar
+    description: 'Location name.'
+    config:
+      meta: {pii: false}
+  - name: is_active
+    data_type: boolean
+    description: 'Whether the location can stock and fulfill.'
+    config:
+      meta: {pii: false}
+  - name: address_verified
+    data_type: boolean
+    description: 'Whether Shopify verified the address.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant Shopify created the location.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: deactivated_at
+    data_type: varchar
+    description: 'When the location was deactivated, as Shopify reports it.'
+    config:
+      meta: {pii: false}
+  - name: fulfills_online_orders
+    data_type: boolean
+    description: 'Whether the location fulfills online orders.'
+    config:
+      meta: {pii: false}
+  - name: is_fulfillment_service
+    data_type: boolean
+    description: 'Whether a fulfillment service runs the location.'
+    config:
+      meta: {pii: false}
+  - name: ships_inventory
+    data_type: boolean
+    description: 'Whether the location ships stock.'
+    config:
+      meta: {pii: false}
+  - name: fulfillment_service_id
+    data_type: varchar
+    description: 'Shopify global ID of the fulfillment service.'
+    config:
+      meta: {pii: false}
+  - name: fulfillment_service_handle
+    data_type: varchar
+    description: 'Handle of the fulfillment service.'
+    config:
+      meta: {pii: false}
+  - name: fulfillment_service_name
+    data_type: varchar
+    description: 'Name of the fulfillment service.'
+    config:
+      meta: {pii: false}
+  - name: address1
+    data_type: varchar
+    description: 'First address line of the location.'
+    config:
+      meta: {pii: true}
+  - name: address2
+    data_type: varchar
+    description: 'Second address line of the location.'
+    config:
+      meta: {pii: true}
+  - name: city
+    data_type: varchar
+    description: 'City of the location.'
+    config:
+      meta: {pii: false}
+  - name: province
+    data_type: varchar
+    description: 'Province or state of the location.'
+    config:
+      meta: {pii: false}
+  - name: province_code
+    data_type: varchar
+    description: 'Province or state code of the location.'
+    config:
+      meta: {pii: false}
+  - name: country
+    data_type: varchar
+    description: 'Country of the location.'
+    config:
+      meta: {pii: false}
+  - name: country_code
+    data_type: varchar
+    description: 'Two-letter country code of the location.'
+    config:
+      meta: {pii: false}
+  - name: zip
+    data_type: varchar
+    description: 'Postal code of the location.'
+    config:
+      meta: {pii: false}
+  - name: phone
+    data_type: varchar
+    description: 'Phone number of the location.'
+    config:
+      meta: {pii: true}
+  - name: latitude
+    data_type: decimal(38, 9)
+    description: 'Latitude of the location.'
+    config:
+      meta: {pii: true}
+  - name: longitude
+    data_type: decimal(38, 9)
+    description: 'Longitude of the location.'
+    config:
+      meta: {pii: true}
+  - name: local_pickup_instructions
+    data_type: varchar
+    description: 'Instructions for local pickup customers.'
+    config:
+      meta: {pii: true}
+  - name: local_pickup_time
+    data_type: varchar
+    description: 'Expected local pickup time, such as ONE_HOUR.'
+    config:
+      meta: {pii: false}
+  - name: source_batch_id
+    data_type: varchar
+    description: 'Dagster run ID of the run that loaded the row.'
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: 'UTC instant ingestion read the location.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_extraction_kind
+    data_type: varchar
+    description: 'How the run selected the location: sweep.'
+    config:
+      meta: {pii: false}
+  - name: content_hash
+    data_type: varchar
+    description: 'SHA-256 of the location''s parsed fields and children, without updated_at fields.'
+    config:
+      meta: {pii: false}
+  - name: source_query_version
+    data_type: varchar
+    description: 'Fingerprint of the GraphQL query documents used.'
+    config:
+      meta: {pii: false}
+  - name: source_extraction_revision
+    data_type: bigint
+    description: 'Raw contract revision that parsed the location.'
+    config:
+      meta: {pii: false}
+  - name: source_api_version
+    data_type: varchar
+    description: 'Shopify Admin API version that served the location.'
+    config:
+      meta: {pii: false}
+  - name: source_last_observed_at
+    data_type: timestamp
+    description: 'UTC instant a run last read the record in Shopify.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_shopify_inventory__inventory_levels
+  description: 'Stock of each inventory item at each location now, in every quantity state, one row per level at its current version. A level the latest complete full sweep did not read is left out. Earlier versions, which hold stock history at the sweep cadence, stay in raw.'
+  config:
+    meta:
+      grain: One row per shop and inventory level, at its latest version
+      key:
+      - shop_id
+      - inventory_level_id
+  data_tests:
+  - unique_combination:
+      name: shopify_inventory_inventory_levels_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - inventory_level_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_level_id
+    data_type: varchar
+    description: 'Shopify global ID of the inventory level, with its item ID as a query string.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant a run first read this content of the inventory level; the version key.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: shopify_updated_at
+    data_type: timestamp
+    description: 'Shopify updatedAt of the inventory level.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: inventory_item_id
+    data_type: varchar
+    description: 'Shopify global ID of the inventory item.'
+    config:
+      meta: {pii: false}
+  - name: location_id
+    data_type: varchar
+    description: 'Shopify global ID of the location.'
+    config:
+      meta: {pii: false}
+  - name: is_active
+    data_type: boolean
+    description: 'Whether the item is stocked at the location.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant Shopify created the level.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: available_quantity
+    data_type: bigint
+    description: 'Quantity in the available state.'
+    config:
+      meta: {pii: false}
+  - name: available_updated_at
+    data_type: timestamp
+    description: 'Shopify updatedAt of the available quantity.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: committed_quantity
+    data_type: bigint
+    description: 'Quantity in the committed state.'
+    config:
+      meta: {pii: false}
+  - name: committed_updated_at
+    data_type: timestamp
+    description: 'Shopify updatedAt of the committed quantity.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: damaged_quantity
+    data_type: bigint
+    description: 'Quantity in the damaged state.'
+    config:
+      meta: {pii: false}
+  - name: damaged_updated_at
+    data_type: timestamp
+    description: 'Shopify updatedAt of the damaged quantity.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: incoming_quantity
+    data_type: bigint
+    description: 'Quantity in the incoming state.'
+    config:
+      meta: {pii: false}
+  - name: incoming_updated_at
+    data_type: timestamp
+    description: 'Shopify updatedAt of the incoming quantity.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: on_hand_quantity
+    data_type: bigint
+    description: 'Quantity in the on_hand state.'
+    config:
+      meta: {pii: false}
+  - name: on_hand_updated_at
+    data_type: timestamp
+    description: 'Shopify updatedAt of the on_hand quantity.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: quality_control_quantity
+    data_type: bigint
+    description: 'Quantity in the quality_control state.'
+    config:
+      meta: {pii: false}
+  - name: quality_control_updated_at
+    data_type: timestamp
+    description: 'Shopify updatedAt of the quality_control quantity.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: reserved_quantity
+    data_type: bigint
+    description: 'Quantity in the reserved state.'
+    config:
+      meta: {pii: false}
+  - name: reserved_updated_at
+    data_type: timestamp
+    description: 'Shopify updatedAt of the reserved quantity.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: safety_stock_quantity
+    data_type: bigint
+    description: 'Quantity in the safety_stock state.'
+    config:
+      meta: {pii: false}
+  - name: safety_stock_updated_at
+    data_type: timestamp
+    description: 'Shopify updatedAt of the safety_stock quantity.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_batch_id
+    data_type: varchar
+    description: 'Dagster run ID of the run that loaded the row.'
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: 'UTC instant ingestion read the inventory level.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_extraction_kind
+    data_type: varchar
+    description: 'How the run selected the inventory level: sweep.'
+    config:
+      meta: {pii: false}
+  - name: content_hash
+    data_type: varchar
+    description: 'SHA-256 of the inventory level''s parsed fields and children, without updated_at fields.'
+    config:
+      meta: {pii: false}
+  - name: source_query_version
+    data_type: varchar
+    description: 'Fingerprint of the GraphQL query documents used.'
+    config:
+      meta: {pii: false}
+  - name: source_extraction_revision
+    data_type: bigint
+    description: 'Raw contract revision that parsed the inventory level.'
+    config:
+      meta: {pii: false}
+  - name: source_api_version
+    data_type: varchar
+    description: 'Shopify Admin API version that served the inventory level.'
+    config:
+      meta: {pii: false}
+  - name: source_last_observed_at
+    data_type: timestamp
+    description: 'UTC instant a run last read the record in Shopify.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_shopify_inventory__transfers
+  description: 'Shopify inventory transfers between locations at their current version, one row per transfer. A transfer the latest complete full sweep did not read is left out.'
+  config:
+    meta:
+      grain: One row per shop and transfer, at its latest version
+      key:
+      - shop_id
+      - inventory_transfer_id
+  data_tests:
+  - unique_combination:
+      name: shopify_inventory_transfers_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - inventory_transfer_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_transfer_id
+    data_type: varchar
+    description: 'Shopify global ID of the transfer.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant a run first read this content of the transfer; the version key.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: name
+    data_type: varchar
+    description: 'Transfer name, such as #T0001.'
+    config:
+      meta: {pii: false}
+  - name: reference_name
+    data_type: varchar
+    description: 'Reference the merchant entered.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'DRAFT, READY_TO_SHIP, IN_PROGRESS, TRANSFERRED or CANCELED.'
+    config:
+      meta: {pii: false}
+  - name: note
+    data_type: varchar
+    description: 'Note on the transfer.'
+    config:
+      meta: {pii: true}
+  - name: has_timeline_comment
+    data_type: boolean
+    description: 'Whether the transfer timeline has a comment.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the transfer was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: total_quantity
+    data_type: bigint
+    description: 'Units the transfer moves.'
+    config:
+      meta: {pii: false}
+  - name: received_quantity
+    data_type: bigint
+    description: 'Units received at the destination.'
+    config:
+      meta: {pii: false}
+  - name: origin_name
+    data_type: varchar
+    description: 'Name of the origin when the transfer recorded it.'
+    config:
+      meta: {pii: false}
+  - name: origin_location_id
+    data_type: varchar
+    description: 'Shopify global ID of the origin location.'
+    config:
+      meta: {pii: false}
+  - name: origin_snapshotted_at
+    data_type: timestamp
+    description: 'UTC instant the origin was recorded.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: origin_address1
+    data_type: varchar
+    description: 'First address line of the origin as recorded.'
+    config:
+      meta: {pii: true}
+  - name: origin_address2
+    data_type: varchar
+    description: 'Second address line of the origin as recorded.'
+    config:
+      meta: {pii: true}
+  - name: origin_city
+    data_type: varchar
+    description: 'City of the origin as recorded.'
+    config:
+      meta: {pii: false}
+  - name: origin_province
+    data_type: varchar
+    description: 'Province or state of the origin as recorded.'
+    config:
+      meta: {pii: false}
+  - name: origin_province_code
+    data_type: varchar
+    description: 'Province or state code of the origin as recorded.'
+    config:
+      meta: {pii: false}
+  - name: origin_country
+    data_type: varchar
+    description: 'Country of the origin as recorded.'
+    config:
+      meta: {pii: false}
+  - name: origin_country_code
+    data_type: varchar
+    description: 'Two-letter country code of the origin as recorded.'
+    config:
+      meta: {pii: false}
+  - name: origin_zip
+    data_type: varchar
+    description: 'Postal code of the origin as recorded.'
+    config:
+      meta: {pii: false}
+  - name: origin_phone
+    data_type: varchar
+    description: 'Phone number of the origin as recorded.'
+    config:
+      meta: {pii: true}
+  - name: origin_latitude
+    data_type: decimal(38, 9)
+    description: 'Latitude of the origin as recorded.'
+    config:
+      meta: {pii: true}
+  - name: origin_longitude
+    data_type: decimal(38, 9)
+    description: 'Longitude of the origin as recorded.'
+    config:
+      meta: {pii: true}
+  - name: destination_name
+    data_type: varchar
+    description: 'Name of the destination when the transfer recorded it.'
+    config:
+      meta: {pii: false}
+  - name: destination_location_id
+    data_type: varchar
+    description: 'Shopify global ID of the destination location.'
+    config:
+      meta: {pii: false}
+  - name: destination_snapshotted_at
+    data_type: timestamp
+    description: 'UTC instant the destination was recorded.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: destination_address1
+    data_type: varchar
+    description: 'First address line of the destination as recorded.'
+    config:
+      meta: {pii: true}
+  - name: destination_address2
+    data_type: varchar
+    description: 'Second address line of the destination as recorded.'
+    config:
+      meta: {pii: true}
+  - name: destination_city
+    data_type: varchar
+    description: 'City of the destination as recorded.'
+    config:
+      meta: {pii: false}
+  - name: destination_province
+    data_type: varchar
+    description: 'Province or state of the destination as recorded.'
+    config:
+      meta: {pii: false}
+  - name: destination_province_code
+    data_type: varchar
+    description: 'Province or state code of the destination as recorded.'
+    config:
+      meta: {pii: false}
+  - name: destination_country
+    data_type: varchar
+    description: 'Country of the destination as recorded.'
+    config:
+      meta: {pii: false}
+  - name: destination_country_code
+    data_type: varchar
+    description: 'Two-letter country code of the destination as recorded.'
+    config:
+      meta: {pii: false}
+  - name: destination_zip
+    data_type: varchar
+    description: 'Postal code of the destination as recorded.'
+    config:
+      meta: {pii: false}
+  - name: destination_phone
+    data_type: varchar
+    description: 'Phone number of the destination as recorded.'
+    config:
+      meta: {pii: true}
+  - name: destination_latitude
+    data_type: decimal(38, 9)
+    description: 'Latitude of the destination as recorded.'
+    config:
+      meta: {pii: true}
+  - name: destination_longitude
+    data_type: decimal(38, 9)
+    description: 'Longitude of the destination as recorded.'
+    config:
+      meta: {pii: true}
+  - name: source_batch_id
+    data_type: varchar
+    description: 'Dagster run ID of the run that loaded the row.'
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: 'UTC instant ingestion read the transfer.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_extraction_kind
+    data_type: varchar
+    description: 'How the run selected the transfer: sweep.'
+    config:
+      meta: {pii: false}
+  - name: content_hash
+    data_type: varchar
+    description: 'SHA-256 of the transfer''s parsed fields and children, without updated_at fields.'
+    config:
+      meta: {pii: false}
+  - name: source_query_version
+    data_type: varchar
+    description: 'Fingerprint of the GraphQL query documents used.'
+    config:
+      meta: {pii: false}
+  - name: source_extraction_revision
+    data_type: bigint
+    description: 'Raw contract revision that parsed the transfer.'
+    config:
+      meta: {pii: false}
+  - name: source_api_version
+    data_type: varchar
+    description: 'Shopify Admin API version that served the transfer.'
+    config:
+      meta: {pii: false}
+  - name: source_last_observed_at
+    data_type: timestamp
+    description: 'UTC instant a run last read the record in Shopify.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_shopify_inventory__shipments
+  description: 'Shopify inventory shipments at their current version, one row per shipment. A shipment the latest complete full sweep did not read is left out.'
+  config:
+    meta:
+      grain: One row per shop and shipment, at its latest version
+      key:
+      - shop_id
+      - inventory_shipment_id
+  data_tests:
+  - unique_combination:
+      name: shopify_inventory_shipments_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - inventory_shipment_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_shipment_id
+    data_type: varchar
+    description: 'Shopify global ID of the shipment.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant a run first read this content of the shipment; the version key.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: name
+    data_type: varchar
+    description: 'Shipment name, such as #T0001-1.'
+    config:
+      meta: {pii: false}
+  - name: barcode
+    data_type: varchar
+    description: 'Barcode of the shipment.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'DRAFT, IN_TRANSIT, PARTIALLY_RECEIVED or RECEIVED.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the shipment was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: shipped_at
+    data_type: timestamp
+    description: 'UTC instant the shipment shipped.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: received_at
+    data_type: timestamp
+    description: 'UTC instant the shipment was received.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: line_item_total_quantity
+    data_type: bigint
+    description: 'Units across the line items.'
+    config:
+      meta: {pii: false}
+  - name: total_accepted_quantity
+    data_type: bigint
+    description: 'Units accepted at receiving.'
+    config:
+      meta: {pii: false}
+  - name: total_canceled_quantity
+    data_type: bigint
+    description: 'Units canceled.'
+    config:
+      meta: {pii: false}
+  - name: total_received_quantity
+    data_type: bigint
+    description: 'Units received.'
+    config:
+      meta: {pii: false}
+  - name: total_rejected_quantity
+    data_type: bigint
+    description: 'Units rejected at receiving.'
+    config:
+      meta: {pii: false}
+  - name: tracking_company
+    data_type: varchar
+    description: 'Carrier of the shipment.'
+    config:
+      meta: {pii: false}
+  - name: tracking_number
+    data_type: varchar
+    description: 'Carrier tracking number.'
+    config:
+      meta: {pii: false}
+  - name: tracking_url
+    data_type: varchar
+    description: 'Carrier tracking URL.'
+    config:
+      meta: {pii: false}
+  - name: tracking_arrives_at
+    data_type: timestamp
+    description: 'UTC instant the shipment is expected to arrive.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_batch_id
+    data_type: varchar
+    description: 'Dagster run ID of the run that loaded the row.'
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: 'UTC instant ingestion read the shipment.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_extraction_kind
+    data_type: varchar
+    description: 'How the run selected the shipment: sweep.'
+    config:
+      meta: {pii: false}
+  - name: content_hash
+    data_type: varchar
+    description: 'SHA-256 of the shipment''s parsed fields and children, without updated_at fields.'
+    config:
+      meta: {pii: false}
+  - name: source_query_version
+    data_type: varchar
+    description: 'Fingerprint of the GraphQL query documents used.'
+    config:
+      meta: {pii: false}
+  - name: source_extraction_revision
+    data_type: bigint
+    description: 'Raw contract revision that parsed the shipment.'
+    config:
+      meta: {pii: false}
+  - name: source_api_version
+    data_type: varchar
+    description: 'Shopify Admin API version that served the shipment.'
+    config:
+      meta: {pii: false}
+  - name: source_last_observed_at
+    data_type: timestamp
+    description: 'UTC instant a run last read the record in Shopify.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_shopify_inventory__inventory_item_country_codes
+  description: 'Country-specific customs codes of each inventory item at its current version.'
+  config:
+    meta:
+      grain: One row per shop, inventory item and code position
+      key:
+      - shop_id
+      - inventory_item_id
+      - code_position
+  data_tests:
+  - unique_combination:
+      name: shopify_inventory_inventory_item_country_codes_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - inventory_item_id
+        - code_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_item_id
+    data_type: varchar
+    description: 'Shopify global ID of the inventory item.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_item_updated_at
+    data_type: timestamp
+    description: 'updated_at of the item version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: code_position
+    data_type: bigint
+    description: 'Zero-based position in the source list; not a durable ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: country_code
+    data_type: varchar
+    description: 'Two-letter code of the destination country.'
+    config:
+      meta: {pii: false}
+  - name: harmonized_system_code
+    data_type: varchar
+    description: 'Customs code for that country.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_inventory__transfer_line_items
+  description: 'Items each transfer moves, at the transfer''s current version.'
+  config:
+    meta:
+      grain: One row per shop and transfer line item
+      key:
+      - shop_id
+      - line_item_id
+  data_tests:
+  - unique_combination:
+      name: shopify_inventory_transfer_line_items_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - line_item_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_transfer_id
+    data_type: varchar
+    description: 'Shopify global ID of the transfer.'
+    config:
+      meta: {pii: false}
+  - name: inventory_transfer_updated_at
+    data_type: timestamp
+    description: 'updated_at of the transfer version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: line_item_id
+    data_type: varchar
+    description: 'Shopify global ID of the transfer line item.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: title
+    data_type: varchar
+    description: 'Title of the item.'
+    config:
+      meta: {pii: false}
+  - name: inventory_item_id
+    data_type: varchar
+    description: 'Shopify global ID of the inventory item.'
+    config:
+      meta: {pii: false}
+  - name: total_quantity
+    data_type: bigint
+    description: 'Units of the item to transfer.'
+    config:
+      meta: {pii: false}
+  - name: shipped_quantity
+    data_type: bigint
+    description: 'Units shipped.'
+    config:
+      meta: {pii: false}
+  - name: picked_for_shipment_quantity
+    data_type: bigint
+    description: 'Units picked for a shipment.'
+    config:
+      meta: {pii: false}
+  - name: processable_quantity
+    data_type: bigint
+    description: 'Units that can still be processed.'
+    config:
+      meta: {pii: false}
+  - name: shippable_quantity
+    data_type: bigint
+    description: 'Units that can still ship.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_inventory__transfer_tags
+  description: 'Tags of each transfer, at the transfer''s current version.'
+  config:
+    meta:
+      grain: One row per shop, transfer and tag position
+      key:
+      - shop_id
+      - inventory_transfer_id
+      - tag_position
+  data_tests:
+  - unique_combination:
+      name: shopify_inventory_transfer_tags_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - inventory_transfer_id
+        - tag_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_transfer_id
+    data_type: varchar
+    description: 'Shopify global ID of the transfer.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_transfer_updated_at
+    data_type: timestamp
+    description: 'updated_at of the transfer version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: tag_position
+    data_type: bigint
+    description: 'Zero-based position in the source list; not a durable ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: tag
+    data_type: varchar
+    description: 'Transfer tag.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_inventory__transfer_shipments
+  description: 'The shipments of each transfer, at the transfer''s current version.'
+  config:
+    meta:
+      grain: One row per shop, transfer and shipment
+      key:
+      - shop_id
+      - inventory_transfer_id
+      - inventory_shipment_id
+  data_tests:
+  - unique_combination:
+      name: shopify_inventory_transfer_shipments_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - inventory_transfer_id
+        - inventory_shipment_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_transfer_id
+    data_type: varchar
+    description: 'Shopify global ID of the transfer.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_transfer_updated_at
+    data_type: timestamp
+    description: 'updated_at of the transfer version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: shipment_position
+    data_type: bigint
+    description: 'Zero-based position in the source list; not a durable ID.'
+    config:
+      meta: {pii: false}
+  - name: inventory_shipment_id
+    data_type: varchar
+    description: 'Shopify global ID of the shipment.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+- name: stg_shopify_inventory__shipment_line_items
+  description: 'Items each shipment carries, at the shipment''s current version.'
+  config:
+    meta:
+      grain: One row per shop and shipment line item
+      key:
+      - shop_id
+      - line_item_id
+  data_tests:
+  - unique_combination:
+      name: shopify_inventory_shipment_line_items_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - line_item_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_shipment_id
+    data_type: varchar
+    description: 'Shopify global ID of the shipment.'
+    config:
+      meta: {pii: false}
+  - name: inventory_shipment_updated_at
+    data_type: timestamp
+    description: 'updated_at of the shipment version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: line_item_id
+    data_type: varchar
+    description: 'Shopify global ID of the shipment line item.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: inventory_item_id
+    data_type: varchar
+    description: 'Shopify global ID of the inventory item.'
+    config:
+      meta: {pii: false}
+  - name: quantity
+    data_type: bigint
+    description: 'Units shipped.'
+    config:
+      meta: {pii: false}
+  - name: accepted_quantity
+    data_type: bigint
+    description: 'Units accepted at receiving.'
+    config:
+      meta: {pii: false}
+  - name: rejected_quantity
+    data_type: bigint
+    description: 'Units rejected at receiving.'
+    config:
+      meta: {pii: false}
+  - name: canceled_quantity
+    data_type: bigint
+    description: 'Units canceled.'
+    config:
+      meta: {pii: false}
+  - name: unreceived_quantity
+    data_type: bigint
+    description: 'Units not yet received.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the line item was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC

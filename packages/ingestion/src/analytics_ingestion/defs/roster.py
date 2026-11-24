@@ -39,6 +39,8 @@ from analytics_ingestion.roster.source import (
 
 JOB_NAME = "roster_load"
 REREAD_JOB_NAME = "roster_reread"
+# Dagster wants op and graph names unique, so the op differs from its job.
+REREAD_OP_NAME = f"{REREAD_JOB_NAME}_op"
 # On 2026-11-17 a routine run took 15 to 30 minutes, most of it rewards
 # updated in the last hours, and 30 days of history about 50 minutes.
 MAX_RUNTIME = timedelta(hours=2)
@@ -58,7 +60,7 @@ class RosterRereadConfig(dg.Config):
 
 
 @dg.op(
-    name=REREAD_JOB_NAME,
+    name=REREAD_OP_NAME,
     description="Read recent Roster attributions and rewards again and "
     "record the rows Roster confirms it deleted.",
 )

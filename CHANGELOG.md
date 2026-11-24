@@ -104,6 +104,14 @@ First toolkit version: the toolkit and its clients are separate.
   `lookback: compare` in `client.yaml`, it lists each order's ID and change
   time and reads in full only the orders raw lacks or holds at an older one.
   The default, `reread`, is unchanged.
+- Shopify orders also load each order's fulfillment orders (with lines and
+  holds), fulfillments (with lines and tracking numbers), metafields, custom
+  attributes, note, sales channel and app, and customer journey (first and
+  last visit with landing page, referrer and UTM parameters). Nine new
+  `stg_shopify_orders__*` staging models expose them. Upgrade: the Shopify
+  token needs `read_merchant_managed_fulfillment_orders` and
+  `read_third_party_fulfillment_orders`, or the orders load fails before
+  reading; run the history job over the weeks that need the new data.
 - The `dbt_build` job builds the client's dbt project: the staging its
   sources enable, its own models and every test. With
   `dbt.build_after_loads: true` in `client.yaml`, a sensor starts it once
@@ -159,3 +167,11 @@ First toolkit version: the toolkit and its clients are separate.
   up to 5 of its rows, as run metadata. It loads nothing and refuses any
   dataset no load names. `contract.json` describes it under `raw_look`
   ([ADR 0055](docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)).
+- Shopify inventory history loads as its own source,
+  `shopify_inventory_history`: each tracked item's units at each location at
+  the start and end of each shop-local day, read through ShopifyQL's
+  `inventory_by_location`, with coverage published as
+  `shopify.inventory_history`.
+- Staging covers every Shopify inventory table: locations, inventory levels,
+  item customs codes, transfers and shipments with their children, and
+  `stg_shopify_inventory_history__daily_levels`.

@@ -28,6 +28,7 @@
     "shopify_customers": "sub_hourly",
     "shopify_discounts": "daily",
     "shopify_inventory": "hourly",
+    "shopify_inventory_history": "hourly",
     "shopify_landing_pages": "daily",
     "shopify_orders": "sub_hourly",
     "shopify_products": "hourly",
@@ -74,6 +75,7 @@
       "shopify_customers",
       "shopify_discounts",
       "shopify_inventory",
+      "shopify_inventory_history",
       "shopify_landing_pages",
       "shopify_orders",
       "shopify_products",
@@ -186,6 +188,14 @@
       "schedule"
     ],
     "sources.shopify_inventory.schedule": [
+      "start",
+      "refresh"
+    ],
+    "sources.shopify_inventory_history": [
+      "schedule",
+      "history_start"
+    ],
+    "sources.shopify_inventory_history.schedule": [
       "start",
       "refresh"
     ],
@@ -769,6 +779,43 @@
             "start",
             "refresh"
           ]
+        }
+      }
+    },
+    "sources.shopify_inventory_history": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "start": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
+            },
+            "refresh": {
+              "enum": [
+                "hourly",
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "start",
+            "refresh"
+          ]
+        },
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
         }
       }
     },

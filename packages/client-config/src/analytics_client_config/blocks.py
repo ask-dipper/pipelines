@@ -242,6 +242,7 @@ BLOCKS: dict[str, Schema] = {
         },
     ),
     "sources.shopify_discounts": _scheduled("shopify_discounts"),
+    "sources.shopify_inventory_history": _report("shopify_inventory_history"),
     "sources.shopify_inventory": _scheduled("shopify_inventory"),
     "sources.shopify_landing_pages": _report("shopify_landing_pages"),
     "sources.shopify_orders": _scheduled(
