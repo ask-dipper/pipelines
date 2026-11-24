@@ -146,4 +146,21 @@ def test_finance_reports_are_reports_of_their_own(source: str) -> None:
         _ = parse(
             BASE + f"sources:\n  {source}:\n"
             f"    schedule: {{start: '2024-03-10T05:00:00Z', refresh: {too_fast}}}\n"
+def test_inventory_history_is_a_report_of_its_own_in_the_hourly_lane() -> None:
+    config = parse(
+        BASE + "sources:\n  shopify_inventory_history:\n"
+        "    history_start: 2024-03-10\n"
+        "    schedule: {start: '2024-03-10T05:00:00Z', refresh: daily}\n"
+    )
+
+    history = config.sources.shopify_inventory_history
+    assert history is not None
+    assert config.sources.enabled == ("shopify_inventory_history",)
+    assert history.history_start == date(2024, 3, 10)
+    assert history.schedule == Schedule(datetime(2024, 3, 10, 5, tzinfo=UTC), "daily")
+    assert parse(BASE).sources.shopify_inventory_history is None
+    with pytest.raises(ConfigError, match="hourly, daily, weekly"):
+        _ = parse(
+            BASE + "sources:\n  shopify_inventory_history:\n"
+            "    schedule: {start: '2024-03-10T05:00:00Z', refresh: every_5_minutes}\n"
         )

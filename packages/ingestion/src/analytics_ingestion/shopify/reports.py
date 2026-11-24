@@ -22,6 +22,12 @@ the ID of a row in the orders source's ``orders__agreements__sales``. A sale
 with no recorded cost comes back with none and gets no row: unknown, not zero.
 Amounts are in the shop's currency (``shop_currency``).
 
+Inventory history is ShopifyQL's ``inventory_by_location`` schema: Shopify's
+own daily snapshots of each tracked item's stock at each location, which the
+Admin API has no history of. A day reads each item and location's units at
+the start and end of that shop-local day. Units can be negative, and a
+missing value stays null.
+
 This is extraction only: no loading, checkpoint or business models.
 """
 
@@ -53,7 +59,9 @@ if TYPE_CHECKING:
     from analytics_ingestion.shopify.client import ShopifyClient
     from analytics_ingestion.shopify.pipeline import Row
 
-ReportKind = Literal["sessions", "landing_pages", "costs"] | FinanceKind
+ReportKind = (
+    Literal["sessions", "landing_pages", "costs", "inventory_history"] | FinanceKind
+)
 SESSION_DIMENSIONS = {
     "device_type": "session_device_type",
     "country_code": "session_country_code",
@@ -106,6 +114,11 @@ query {
 """
 _SHOP_CURRENCY = "query { shop { currencyCode } }"
 _NUMBER = re.compile(r"[0-9]+")
+_INTEGER = re.compile(r"-?[0-9]+")
+INVENTORY_UNITS = {
+    "starting_units": "starting_inventory_units_at_location",
+    "ending_units": "ending_inventory_units_at_location",
+}
 _PUBLIC_PATH = re.compile(
     r"/|/(?:products|collections|pages|blogs)(?:/[A-Za-z0-9_-]+)+/?"
 )
@@ -162,6 +175,59 @@ def _cost_rows(client: ShopifyClient, day: date) -> list[Row]:
     return list(found.values())
 
 
+def _identity(item: JsonObject, field: str, kind: str) -> str:
+    """A ShopifyQL identity as a global ID; Shopify returns the number."""
+    value = selected_value(item, field)
+    prefix = f"gid://shopify/{kind}/"
+    if isinstance(value, str):
+        number = value.removeprefix(prefix)
+        if _NUMBER.fullmatch(number):
+            return prefix + number
+    raise ContractError(f"Expected a {kind} number: {field}")
+
+
+def _units(item: JsonObject, field: str) -> int | None:
+    """Stock units, which can be negative; a missing value stays null."""
+    value = selected_value(item, field)
+    if value is None:
+        return None
+    if isinstance(value, str) and _INTEGER.fullmatch(value):
+        return int(value)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    raise ContractError(f"Expected integer units: {field}")
+
+
+def _inventory_rows(client: ShopifyClient, day: date) -> list[Row]:
+    """Every item's stock at every location over ``day``, paged by both IDs."""
+    when = day.isoformat()
+    query = (
+        f"FROM inventory_by_location SHOW {', '.join(INVENTORY_UNITS.values())} "
+        "GROUP BY inventory_item_id, inventory_location_id "
+        f"SINCE {when} UNTIL {when} "
+        "ORDER BY inventory_item_id ASC, inventory_location_id ASC "
+    )
+    found: dict[tuple[str, str], Row] = {}
+    for item in every_row(client, lambda page: query + page, "inventory_history"):
+        key = (
+            _identity(item, "inventory_item_id", "InventoryItem"),
+            _identity(item, "inventory_location_id", "Location"),
+        )
+        if key in found:
+            raise SourceError("ShopifyQL returned an item's location twice")
+        found[key] = {
+            "day": day,
+            "inventory_item_id": key[0],
+            "location_id": key[1],
+            **{column: _units(item, name) for column, name in INVENTORY_UNITS.items()},
+        }
+    return list(found.values())
+
+
+# Reports read row by row rather than as grouped session counts.
+_BY_ROW = {"costs": _cost_rows, "inventory_history": _inventory_rows}
+
+
 def report_rows(
     client: ShopifyClient, kind: ReportKind, day: date, zone: ZoneInfo
 ) -> list[Row]:
@@ -171,9 +237,9 @@ def report_rows(
     Rows have no shop ID: the caller attaches the validated shop identity.
     Reads are not a point-in-time snapshot of a report Shopify is still changing.
     """
-    if kind == "costs":
-        return _cost_rows(client, day)
-    if kind not in ("sessions", "landing_pages", "costs"):
+    if kind in ("costs", "inventory_history"):
+        return _BY_ROW[kind](client, day)
+    if kind not in ("sessions", "landing_pages"):
         return finance_rows(client, kind, day, zone)
     shape = _SHAPES[kind]
     groups = (*shape.dimensions.values(), BOT)

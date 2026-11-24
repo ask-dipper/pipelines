@@ -35,6 +35,8 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
         "shopify_store_credit_transactions_history",
         "shopify_subscriptions_dlt_load",
         "shopify_subscriptions_history",
+        "shopify_inventory_history_dlt_load",
+        "shopify_inventory_history_history",
         "shopify_discounts_dlt_load",
         "loop_returns_dlt_snapshot",
     } <= jobs
@@ -50,5 +52,6 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
         "shopify_store_credit_summaries_dlt_refresh_schedule",
         "shopify_store_credit_transactions_dlt_refresh_schedule",
         "shopify_subscriptions_dlt_refresh_schedule",
+        "shopify_inventory_history_dlt_refresh_schedule",
         "shopify_discounts_dlt_refresh_schedule",
     }

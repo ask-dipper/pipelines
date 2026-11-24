@@ -432,3 +432,45 @@ def test_finance_totals_create_their_tables_on_an_empty_day(
     assert query(tmp_path, f"select count(*) from shopify_{kind}_raw.{kind}", kind) == [
         (0,)
     ]
+
+
+def stock(item: int, location: int, end: int | None, day: date = DAY) -> Row:
+    return {
+        "day": day,
+        "inventory_item_id": f"gid://shopify/InventoryItem/{item}",
+        "location_id": f"gid://shopify/Location/{location}",
+        "starting_units": 4,
+        "ending_units": end,
+    }
+
+
+def test_inventory_history_loads_stock_per_item_and_location_by_day(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reports = Reports("inventory_history")
+    reports.install(monkeypatch)
+    before = DAY - timedelta(days=1)
+    reports.rows[before] = [stock(1, 1, 4, before)]
+    reports.rows[DAY] = [stock(1, 1, 2), stock(1, 2, None)]
+    load(tmp_path, before, "inventory_history")
+    load(tmp_path, kind="inventory_history")
+
+    # A reread of the day replaces it and leaves the other days alone.
+    reports.rows[DAY] = [stock(1, 1, -1)]
+    load(tmp_path, kind="inventory_history")
+
+    assert query(
+        tmp_path,
+        "select day, inventory_item_id, location_id, starting_units, ending_units "
+        "from shopify_inventory_history_raw.inventory_history order by day",
+        "inventory_history",
+    ) == [
+        (before, "gid://shopify/InventoryItem/1", "gid://shopify/Location/1", 4, 4),
+        (DAY, "gid://shopify/InventoryItem/1", "gid://shopify/Location/1", 4, -1),
+    ]
+    assert query(
+        tmp_path,
+        "select rows_loaded from shopify_inventory_history_raw."
+        "inventory_history_report_days where day = DATE '2026-10-12'",
+        "inventory_history",
+    ) == [(1,)]

@@ -239,6 +239,7 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
         "SHOPIFY_COSTS_DATASET": "COSTS_RAW",
         "SHOPIFY_PRODUCTS_DATASET": "PRODUCTS_RAW",
         "SHOPIFY_INVENTORY_DATASET": "INVENTORY_RAW",
+        "SHOPIFY_INVENTORY_HISTORY_DATASET": "INVENTORY_HISTORY_RAW",
         "GOODDAY_DATASET": "GOODDAY_RAW",
     }
     result = _dbt("parse", "--target-path", str(target), env=env)
@@ -317,6 +318,10 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_shopify_subscriptions",
             "shopify_subscriptions_raw",
             "shopify_subscriptions/local/shopify_subscriptions.duckdb",
+            "shopify_inventory_history",
+            "raw_shopify_inventory_history",
+            "inventory_history_raw",
+            "shopify_inventory_history/local/shopify_inventory_history.duckdb",
         ),
         (
             "shopify_products",

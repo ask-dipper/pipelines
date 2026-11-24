@@ -45,6 +45,7 @@ COVERED = {
     "shopify_store_credit_summaries": "shopify_finance",
     "shopify_store_credit_transactions": "shopify_finance",
     "shopify_subscriptions": "shopify_finance",
+    "shopify_inventory_history": "shopify_reports",
     "shopify_products": "shopify_products",
     "shopify_inventory": "shopify_inventory",
 }

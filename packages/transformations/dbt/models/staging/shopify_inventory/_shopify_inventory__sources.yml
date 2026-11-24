@@ -268,3 +268,1062 @@ sources:
         meta: {pii: false}
       description: 'Raw contract revision of the run''s parser.'
       data_type: bigint
+  - name: locations
+    description: 'One row per (shop_id, location_id, updated_at): a location version.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: location_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the location.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant a run first read this content of the location; the version key.'
+      data_type: timestamp with time zone
+    - name: shopify_updated_at
+      config:
+        meta: {pii: false}
+      description: 'Shopify updatedAt of the location.'
+      data_type: timestamp with time zone
+    - name: legacy_id
+      config:
+        meta: {pii: false}
+      description: 'Numeric location ID shown in Shopify admin URLs.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Location name.'
+      data_type: text
+    - name: is_active
+      config:
+        meta: {pii: false}
+      description: 'Whether the location can stock and fulfill.'
+      data_type: bool
+    - name: address_verified
+      config:
+        meta: {pii: false}
+      description: 'Whether Shopify verified the address.'
+      data_type: bool
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant Shopify created the location.'
+      data_type: timestamp with time zone
+    - name: deactivated_at
+      config:
+        meta: {pii: false}
+      description: 'When the location was deactivated, as Shopify reports it.'
+      data_type: text
+    - name: fulfills_online_orders
+      config:
+        meta: {pii: false}
+      description: 'Whether the location fulfills online orders.'
+      data_type: bool
+    - name: is_fulfillment_service
+      config:
+        meta: {pii: false}
+      description: 'Whether a fulfillment service runs the location.'
+      data_type: bool
+    - name: ships_inventory
+      config:
+        meta: {pii: false}
+      description: 'Whether the location ships stock.'
+      data_type: bool
+    - name: fulfillment_service_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the fulfillment service.'
+      data_type: text
+    - name: fulfillment_service_handle
+      config:
+        meta: {pii: false}
+      description: 'Handle of the fulfillment service.'
+      data_type: text
+    - name: fulfillment_service_name
+      config:
+        meta: {pii: false}
+      description: 'Name of the fulfillment service.'
+      data_type: text
+    - name: address1
+      config:
+        meta: {pii: true}
+      description: 'First address line of the location.'
+      data_type: text
+    - name: address2
+      config:
+        meta: {pii: true}
+      description: 'Second address line of the location.'
+      data_type: text
+    - name: city
+      config:
+        meta: {pii: false}
+      description: 'City of the location.'
+      data_type: text
+    - name: province
+      config:
+        meta: {pii: false}
+      description: 'Province or state of the location.'
+      data_type: text
+    - name: province_code
+      config:
+        meta: {pii: false}
+      description: 'Province or state code of the location.'
+      data_type: text
+    - name: country
+      config:
+        meta: {pii: false}
+      description: 'Country of the location.'
+      data_type: text
+    - name: country_code
+      config:
+        meta: {pii: false}
+      description: 'Two-letter country code of the location.'
+      data_type: text
+    - name: zip
+      config:
+        meta: {pii: false}
+      description: 'Postal code of the location.'
+      data_type: text
+    - name: phone
+      config:
+        meta: {pii: true}
+      description: 'Phone number of the location.'
+      data_type: text
+    - name: latitude
+      config:
+        meta: {pii: true}
+      description: 'Latitude of the location.'
+      data_type: decimal(38, 9)
+    - name: longitude
+      config:
+        meta: {pii: true}
+      description: 'Longitude of the location.'
+      data_type: decimal(38, 9)
+    - name: local_pickup_instructions
+      config:
+        meta: {pii: true}
+      description: 'Instructions for local pickup customers.'
+      data_type: text
+    - name: local_pickup_time
+      config:
+        meta: {pii: false}
+      description: 'Expected local pickup time, such as ONE_HOUR.'
+      data_type: text
+    - name: _batch_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run ID of the run that loaded the row.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant ingestion read the location.'
+      data_type: timestamp with time zone
+    - name: _extraction_kind
+      config:
+        meta: {pii: false}
+      description: 'How the run selected the location: sweep.'
+      data_type: text
+    - name: content_hash
+      config:
+        meta: {pii: false}
+      description: 'SHA-256 of the location''s parsed fields and children, without updated_at fields.'
+      data_type: text
+    - name: _query_version
+      config:
+        meta: {pii: false}
+      description: 'Fingerprint of the GraphQL query documents used.'
+      data_type: text
+    - name: _extraction_revision
+      config:
+        meta: {pii: false}
+      description: 'Raw contract revision that parsed the location.'
+      data_type: bigint
+    - name: _api_version
+      config:
+        meta: {pii: false}
+      description: 'Shopify Admin API version that served the location.'
+      data_type: text
+  - name: location_observations
+    description: 'One row per location: content hash and time of last read.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: location_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the location.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant a run last read the location whole.'
+      data_type: timestamp with time zone
+    - name: _batch_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run ID of the run that loaded the row.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant ingestion read the location.'
+      data_type: timestamp with time zone
+    - name: _extraction_kind
+      config:
+        meta: {pii: false}
+      description: 'How the run selected the location: sweep.'
+      data_type: text
+    - name: content_hash
+      config:
+        meta: {pii: false}
+      description: 'SHA-256 of the location''s parsed fields and children, without updated_at fields.'
+      data_type: text
+  - name: inventory_items__country_harmonized_system_codes
+    description: 'One row per country-specific customs code of an item version.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_item_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the inventory item.'
+      data_type: text
+    - name: inventory_item_updated_at
+      config:
+        meta: {pii: false}
+      description: 'updated_at of the item version.'
+      data_type: timestamp with time zone
+    - name: position
+      config:
+        meta: {pii: false}
+      description: 'Zero-based position in the source list; not a durable ID.'
+      data_type: bigint
+    - name: country_code
+      config:
+        meta: {pii: false}
+      description: 'Two-letter code of the destination country.'
+      data_type: text
+    - name: harmonized_system_code
+      config:
+        meta: {pii: false}
+      description: 'Customs code for that country.'
+      data_type: text
+  - name: inventory_levels
+    description: 'One row per (shop_id, inventory_level_id, updated_at): the stock of one item at one location, in every quantity state.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_level_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the inventory level, with its item ID as a query string.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant a run first read this content of the inventory level; the version key.'
+      data_type: timestamp with time zone
+    - name: shopify_updated_at
+      config:
+        meta: {pii: false}
+      description: 'Shopify updatedAt of the inventory level.'
+      data_type: timestamp with time zone
+    - name: inventory_item_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the inventory item.'
+      data_type: text
+    - name: location_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the location.'
+      data_type: text
+    - name: is_active
+      config:
+        meta: {pii: false}
+      description: 'Whether the item is stocked at the location.'
+      data_type: bool
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant Shopify created the level.'
+      data_type: timestamp with time zone
+    - name: available_quantity
+      config:
+        meta: {pii: false}
+      description: 'Quantity in the available state.'
+      data_type: bigint
+    - name: available_updated_at
+      config:
+        meta: {pii: false}
+      description: 'Shopify updatedAt of the available quantity.'
+      data_type: timestamp with time zone
+    - name: committed_quantity
+      config:
+        meta: {pii: false}
+      description: 'Quantity in the committed state.'
+      data_type: bigint
+    - name: committed_updated_at
+      config:
+        meta: {pii: false}
+      description: 'Shopify updatedAt of the committed quantity.'
+      data_type: timestamp with time zone
+    - name: damaged_quantity
+      config:
+        meta: {pii: false}
+      description: 'Quantity in the damaged state.'
+      data_type: bigint
+    - name: damaged_updated_at
+      config:
+        meta: {pii: false}
+      description: 'Shopify updatedAt of the damaged quantity.'
+      data_type: timestamp with time zone
+    - name: incoming_quantity
+      config:
+        meta: {pii: false}
+      description: 'Quantity in the incoming state.'
+      data_type: bigint
+    - name: incoming_updated_at
+      config:
+        meta: {pii: false}
+      description: 'Shopify updatedAt of the incoming quantity.'
+      data_type: timestamp with time zone
+    - name: on_hand_quantity
+      config:
+        meta: {pii: false}
+      description: 'Quantity in the on_hand state.'
+      data_type: bigint
+    - name: on_hand_updated_at
+      config:
+        meta: {pii: false}
+      description: 'Shopify updatedAt of the on_hand quantity.'
+      data_type: timestamp with time zone
+    - name: quality_control_quantity
+      config:
+        meta: {pii: false}
+      description: 'Quantity in the quality_control state.'
+      data_type: bigint
+    - name: quality_control_updated_at
+      config:
+        meta: {pii: false}
+      description: 'Shopify updatedAt of the quality_control quantity.'
+      data_type: timestamp with time zone
+    - name: reserved_quantity
+      config:
+        meta: {pii: false}
+      description: 'Quantity in the reserved state.'
+      data_type: bigint
+    - name: reserved_updated_at
+      config:
+        meta: {pii: false}
+      description: 'Shopify updatedAt of the reserved quantity.'
+      data_type: timestamp with time zone
+    - name: safety_stock_quantity
+      config:
+        meta: {pii: false}
+      description: 'Quantity in the safety_stock state.'
+      data_type: bigint
+    - name: safety_stock_updated_at
+      config:
+        meta: {pii: false}
+      description: 'Shopify updatedAt of the safety_stock quantity.'
+      data_type: timestamp with time zone
+    - name: _batch_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run ID of the run that loaded the row.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant ingestion read the inventory level.'
+      data_type: timestamp with time zone
+    - name: _extraction_kind
+      config:
+        meta: {pii: false}
+      description: 'How the run selected the inventory level: sweep.'
+      data_type: text
+    - name: content_hash
+      config:
+        meta: {pii: false}
+      description: 'SHA-256 of the inventory level''s parsed fields and children, without updated_at fields.'
+      data_type: text
+    - name: _query_version
+      config:
+        meta: {pii: false}
+      description: 'Fingerprint of the GraphQL query documents used.'
+      data_type: text
+    - name: _extraction_revision
+      config:
+        meta: {pii: false}
+      description: 'Raw contract revision that parsed the inventory level.'
+      data_type: bigint
+    - name: _api_version
+      config:
+        meta: {pii: false}
+      description: 'Shopify Admin API version that served the inventory level.'
+      data_type: text
+  - name: inventory_level_observations
+    description: 'One row per inventory level: content hash and time of last read.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_level_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the inventory level, with its item ID as a query string.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant a run last read the inventory level whole.'
+      data_type: timestamp with time zone
+    - name: _batch_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run ID of the run that loaded the row.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant ingestion read the inventory level.'
+      data_type: timestamp with time zone
+    - name: _extraction_kind
+      config:
+        meta: {pii: false}
+      description: 'How the run selected the inventory level: sweep.'
+      data_type: text
+    - name: content_hash
+      config:
+        meta: {pii: false}
+      description: 'SHA-256 of the inventory level''s parsed fields and children, without updated_at fields.'
+      data_type: text
+  - name: inventory_transfers
+    description: 'One row per (shop_id, inventory_transfer_id, updated_at): a transfer version.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_transfer_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the transfer.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant a run first read this content of the transfer; the version key.'
+      data_type: timestamp with time zone
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Transfer name, such as #T0001.'
+      data_type: text
+    - name: reference_name
+      config:
+        meta: {pii: false}
+      description: 'Reference the merchant entered.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'DRAFT, READY_TO_SHIP, IN_PROGRESS, TRANSFERRED or CANCELED.'
+      data_type: text
+    - name: note
+      config:
+        meta: {pii: true}
+      description: 'Note on the transfer.'
+      data_type: text
+    - name: has_timeline_comment
+      config:
+        meta: {pii: false}
+      description: 'Whether the transfer timeline has a comment.'
+      data_type: bool
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the transfer was created.'
+      data_type: timestamp with time zone
+    - name: total_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units the transfer moves.'
+      data_type: bigint
+    - name: received_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units received at the destination.'
+      data_type: bigint
+    - name: origin_name
+      config:
+        meta: {pii: false}
+      description: 'Name of the origin when the transfer recorded it.'
+      data_type: text
+    - name: origin_location_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the origin location.'
+      data_type: text
+    - name: origin_snapshotted_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the origin was recorded.'
+      data_type: timestamp with time zone
+    - name: origin_address1
+      config:
+        meta: {pii: true}
+      description: 'First address line of the origin as recorded.'
+      data_type: text
+    - name: origin_address2
+      config:
+        meta: {pii: true}
+      description: 'Second address line of the origin as recorded.'
+      data_type: text
+    - name: origin_city
+      config:
+        meta: {pii: false}
+      description: 'City of the origin as recorded.'
+      data_type: text
+    - name: origin_province
+      config:
+        meta: {pii: false}
+      description: 'Province or state of the origin as recorded.'
+      data_type: text
+    - name: origin_province_code
+      config:
+        meta: {pii: false}
+      description: 'Province or state code of the origin as recorded.'
+      data_type: text
+    - name: origin_country
+      config:
+        meta: {pii: false}
+      description: 'Country of the origin as recorded.'
+      data_type: text
+    - name: origin_country_code
+      config:
+        meta: {pii: false}
+      description: 'Two-letter country code of the origin as recorded.'
+      data_type: text
+    - name: origin_zip
+      config:
+        meta: {pii: false}
+      description: 'Postal code of the origin as recorded.'
+      data_type: text
+    - name: origin_phone
+      config:
+        meta: {pii: true}
+      description: 'Phone number of the origin as recorded.'
+      data_type: text
+    - name: origin_latitude
+      config:
+        meta: {pii: true}
+      description: 'Latitude of the origin as recorded.'
+      data_type: decimal(38, 9)
+    - name: origin_longitude
+      config:
+        meta: {pii: true}
+      description: 'Longitude of the origin as recorded.'
+      data_type: decimal(38, 9)
+    - name: destination_name
+      config:
+        meta: {pii: false}
+      description: 'Name of the destination when the transfer recorded it.'
+      data_type: text
+    - name: destination_location_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the destination location.'
+      data_type: text
+    - name: destination_snapshotted_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the destination was recorded.'
+      data_type: timestamp with time zone
+    - name: destination_address1
+      config:
+        meta: {pii: true}
+      description: 'First address line of the destination as recorded.'
+      data_type: text
+    - name: destination_address2
+      config:
+        meta: {pii: true}
+      description: 'Second address line of the destination as recorded.'
+      data_type: text
+    - name: destination_city
+      config:
+        meta: {pii: false}
+      description: 'City of the destination as recorded.'
+      data_type: text
+    - name: destination_province
+      config:
+        meta: {pii: false}
+      description: 'Province or state of the destination as recorded.'
+      data_type: text
+    - name: destination_province_code
+      config:
+        meta: {pii: false}
+      description: 'Province or state code of the destination as recorded.'
+      data_type: text
+    - name: destination_country
+      config:
+        meta: {pii: false}
+      description: 'Country of the destination as recorded.'
+      data_type: text
+    - name: destination_country_code
+      config:
+        meta: {pii: false}
+      description: 'Two-letter country code of the destination as recorded.'
+      data_type: text
+    - name: destination_zip
+      config:
+        meta: {pii: false}
+      description: 'Postal code of the destination as recorded.'
+      data_type: text
+    - name: destination_phone
+      config:
+        meta: {pii: true}
+      description: 'Phone number of the destination as recorded.'
+      data_type: text
+    - name: destination_latitude
+      config:
+        meta: {pii: true}
+      description: 'Latitude of the destination as recorded.'
+      data_type: decimal(38, 9)
+    - name: destination_longitude
+      config:
+        meta: {pii: true}
+      description: 'Longitude of the destination as recorded.'
+      data_type: decimal(38, 9)
+    - name: _batch_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run ID of the run that loaded the row.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant ingestion read the transfer.'
+      data_type: timestamp with time zone
+    - name: _extraction_kind
+      config:
+        meta: {pii: false}
+      description: 'How the run selected the transfer: sweep.'
+      data_type: text
+    - name: content_hash
+      config:
+        meta: {pii: false}
+      description: 'SHA-256 of the transfer''s parsed fields and children, without updated_at fields.'
+      data_type: text
+    - name: _query_version
+      config:
+        meta: {pii: false}
+      description: 'Fingerprint of the GraphQL query documents used.'
+      data_type: text
+    - name: _extraction_revision
+      config:
+        meta: {pii: false}
+      description: 'Raw contract revision that parsed the transfer.'
+      data_type: bigint
+    - name: _api_version
+      config:
+        meta: {pii: false}
+      description: 'Shopify Admin API version that served the transfer.'
+      data_type: text
+  - name: inventory_transfer_observations
+    description: 'One row per transfer: content hash and time of last read.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_transfer_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the transfer.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant a run last read the transfer whole.'
+      data_type: timestamp with time zone
+    - name: _batch_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run ID of the run that loaded the row.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant ingestion read the transfer.'
+      data_type: timestamp with time zone
+    - name: _extraction_kind
+      config:
+        meta: {pii: false}
+      description: 'How the run selected the transfer: sweep.'
+      data_type: text
+    - name: content_hash
+      config:
+        meta: {pii: false}
+      description: 'SHA-256 of the transfer''s parsed fields and children, without updated_at fields.'
+      data_type: text
+  - name: inventory_transfers__tags
+    description: 'One row per tag of a transfer version.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_transfer_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the transfer.'
+      data_type: text
+    - name: inventory_transfer_updated_at
+      config:
+        meta: {pii: false}
+      description: 'updated_at of the transfer version.'
+      data_type: timestamp with time zone
+    - name: position
+      config:
+        meta: {pii: false}
+      description: 'Zero-based position in the source list; not a durable ID.'
+      data_type: bigint
+    - name: tag
+      config:
+        meta: {pii: false}
+      description: 'Transfer tag.'
+      data_type: text
+  - name: inventory_transfers__line_items
+    description: 'One row per line item of a transfer version.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_transfer_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the transfer.'
+      data_type: text
+    - name: inventory_transfer_updated_at
+      config:
+        meta: {pii: false}
+      description: 'updated_at of the transfer version.'
+      data_type: timestamp with time zone
+    - name: line_item_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the transfer line item.'
+      data_type: text
+    - name: title
+      config:
+        meta: {pii: false}
+      description: 'Title of the item.'
+      data_type: text
+    - name: inventory_item_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the inventory item.'
+      data_type: text
+    - name: total_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units of the item to transfer.'
+      data_type: bigint
+    - name: shipped_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units shipped.'
+      data_type: bigint
+    - name: picked_for_shipment_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units picked for a shipment.'
+      data_type: bigint
+    - name: processable_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units that can still be processed.'
+      data_type: bigint
+    - name: shippable_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units that can still ship.'
+      data_type: bigint
+  - name: inventory_transfers__shipments
+    description: 'One row per shipment of a transfer version.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_transfer_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the transfer.'
+      data_type: text
+    - name: inventory_transfer_updated_at
+      config:
+        meta: {pii: false}
+      description: 'updated_at of the transfer version.'
+      data_type: timestamp with time zone
+    - name: position
+      config:
+        meta: {pii: false}
+      description: 'Zero-based position in the source list; not a durable ID.'
+      data_type: bigint
+    - name: inventory_shipment_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shipment.'
+      data_type: text
+  - name: inventory_shipments
+    description: 'One row per (shop_id, inventory_shipment_id, updated_at): a shipment version.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_shipment_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shipment.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant a run first read this content of the shipment; the version key.'
+      data_type: timestamp with time zone
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Shipment name, such as #T0001-1.'
+      data_type: text
+    - name: barcode
+      config:
+        meta: {pii: false}
+      description: 'Barcode of the shipment.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'DRAFT, IN_TRANSIT, PARTIALLY_RECEIVED or RECEIVED.'
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the shipment was created.'
+      data_type: timestamp with time zone
+    - name: shipped_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the shipment shipped.'
+      data_type: timestamp with time zone
+    - name: received_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the shipment was received.'
+      data_type: timestamp with time zone
+    - name: line_item_total_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units across the line items.'
+      data_type: bigint
+    - name: total_accepted_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units accepted at receiving.'
+      data_type: bigint
+    - name: total_canceled_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units canceled.'
+      data_type: bigint
+    - name: total_received_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units received.'
+      data_type: bigint
+    - name: total_rejected_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units rejected at receiving.'
+      data_type: bigint
+    - name: tracking_company
+      config:
+        meta: {pii: false}
+      description: 'Carrier of the shipment.'
+      data_type: text
+    - name: tracking_number
+      config:
+        meta: {pii: false}
+      description: 'Carrier tracking number.'
+      data_type: text
+    - name: tracking_url
+      config:
+        meta: {pii: false}
+      description: 'Carrier tracking URL.'
+      data_type: text
+    - name: tracking_arrives_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the shipment is expected to arrive.'
+      data_type: timestamp with time zone
+    - name: _batch_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run ID of the run that loaded the row.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant ingestion read the shipment.'
+      data_type: timestamp with time zone
+    - name: _extraction_kind
+      config:
+        meta: {pii: false}
+      description: 'How the run selected the shipment: sweep.'
+      data_type: text
+    - name: content_hash
+      config:
+        meta: {pii: false}
+      description: 'SHA-256 of the shipment''s parsed fields and children, without updated_at fields.'
+      data_type: text
+    - name: _query_version
+      config:
+        meta: {pii: false}
+      description: 'Fingerprint of the GraphQL query documents used.'
+      data_type: text
+    - name: _extraction_revision
+      config:
+        meta: {pii: false}
+      description: 'Raw contract revision that parsed the shipment.'
+      data_type: bigint
+    - name: _api_version
+      config:
+        meta: {pii: false}
+      description: 'Shopify Admin API version that served the shipment.'
+      data_type: text
+  - name: inventory_shipment_observations
+    description: 'One row per shipment: content hash and time of last read.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_shipment_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shipment.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant a run last read the shipment whole.'
+      data_type: timestamp with time zone
+    - name: _batch_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run ID of the run that loaded the row.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant ingestion read the shipment.'
+      data_type: timestamp with time zone
+    - name: _extraction_kind
+      config:
+        meta: {pii: false}
+      description: 'How the run selected the shipment: sweep.'
+      data_type: text
+    - name: content_hash
+      config:
+        meta: {pii: false}
+      description: 'SHA-256 of the shipment''s parsed fields and children, without updated_at fields.'
+      data_type: text
+  - name: inventory_shipments__line_items
+    description: 'One row per line item of a shipment version.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: inventory_shipment_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shipment.'
+      data_type: text
+    - name: inventory_shipment_updated_at
+      config:
+        meta: {pii: false}
+      description: 'updated_at of the shipment version.'
+      data_type: timestamp with time zone
+    - name: line_item_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shipment line item.'
+      data_type: text
+    - name: inventory_item_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the inventory item.'
+      data_type: text
+    - name: quantity
+      config:
+        meta: {pii: false}
+      description: 'Units shipped.'
+      data_type: bigint
+    - name: accepted_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units accepted at receiving.'
+      data_type: bigint
+    - name: rejected_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units rejected at receiving.'
+      data_type: bigint
+    - name: canceled_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units canceled.'
+      data_type: bigint
+    - name: unreceived_quantity
+      config:
+        meta: {pii: false}
+      description: 'Units not yet received.'
+      data_type: bigint
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the line item was created.'
+      data_type: timestamp with time zone

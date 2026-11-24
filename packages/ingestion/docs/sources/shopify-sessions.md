@@ -1,8 +1,10 @@
 # Shopify sessions, landing pages, sale costs and finance reports
+# Shopify sessions, landing pages, sale costs and inventory history
 
 These independent ShopifyQL sources use the existing `shopify.json` credential,
 Admin API version and shared destination. They require `read_reports` and the
-store's applicable protected-data access. They do not depend on an orders load.
+store's applicable protected-data access; inventory history also needs
+`read_inventory` and `read_products`. They do not depend on an orders load.
 The queries and boundary parsing adapt Dipper's report readers; this toolkit
 owns loading, configuration and recovery. No new dependencies are required.
 
@@ -80,6 +82,38 @@ transactions are one row per movement.
 ## Configuration and schedules
 
 List any of these sources in `client.yaml` to register its asset and manual job.
+## Inventory history
+
+`shopify_inventory_history` loads Shopify's own daily stock snapshots, which
+the Admin API keeps no history of. It reads ShopifyQL's
+`inventory_by_location` schema one shop-local day at a time:
+
+```text
+FROM inventory_by_location
+  SHOW starting_inventory_units_at_location, ending_inventory_units_at_location
+  GROUP BY inventory_item_id, inventory_location_id
+  SINCE <day> UNTIL <day>
+```
+
+| Source | Raw table and grain | Values |
+| --- | --- | --- |
+| `shopify_inventory_history` | `inventory_history`: shop, shop-local day, inventory item and location | `starting_units` and `ending_units` |
+
+- `inventory_item_id` and `location_id` are global IDs, the same as in the
+  `shopify_inventory` source's `inventory_items` and `locations`.
+- Units can be negative. A value Shopify leaves out stays null, not zero.
+  Today's `ending_units` are the units when the day was read.
+- Shopify snapshots only items whose inventory it tracks. How far back it
+  keeps them is Shopify's to decide; a day before its history loads empty.
+- It runs exactly like the reports above: whole days, each replaced by a
+  complete read, with the same schedule, history and recovery. It publishes
+  coverage as `shopify.inventory_history`.
+- The query follows Shopify's documented schema. This toolkit has not yet
+  run it against a live shop.
+
+## Configuration and schedules
+
+List any of the four sources in `client.yaml` to register its asset and manual job.
 The optional `schedule` uses the standard `start` instant and `refresh`
 [cadence](../client-configuration.md#schedules-and-lanes).
 The optional `history_start` is a quoted `YYYY-MM-DD` shop-local date, unlike
@@ -94,6 +128,7 @@ the order history setting's timestamp.
 | `shopify_store_credit_summaries` | `daily` | `SHOPIFY_STORE_CREDIT_SUMMARIES_RAW` |
 | `shopify_store_credit_transactions` | `hourly` | `SHOPIFY_STORE_CREDIT_TRANSACTIONS_RAW` |
 | `shopify_subscriptions` | `daily` | `SHOPIFY_SUBSCRIPTIONS_RAW` |
+| `shopify_inventory_history` | `hourly` | `SHOPIFY_INVENTORY_HISTORY_RAW` |
 
 Schedules start stopped and tick in `reporting_time_zone`. Extraction days use
 the shop's `ianaTimezone` returned by Shopify, even when it differs from that
@@ -103,6 +138,7 @@ Each source has its own kit state folder and local DuckDB file, for example
 `shopify_sessions/local/shopify_sessions.duckdb`. Override the schemas with
 `SHOPIFY_SESSIONS_DATASET` or `SHOPIFY_LANDING_PAGES_DATASET`. Warehouse selection
 still comes from `client.yaml`. Each source has a staging model in the transformations package.
+still comes from `client.yaml`. Each of the four has a staging model in the transformations package.
 
 A refresh reads yesterday and today, bounded by the calendar date of
 `schedule.start`, then at most one older missing closed day since that seed.

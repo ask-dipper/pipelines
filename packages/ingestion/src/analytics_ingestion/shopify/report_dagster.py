@@ -153,6 +153,10 @@ _REPORTS: Mapping[ReportKind, _Report] = {
         lambda s: s.shopify_store_credit_transactions, "store credit transactions"
     ),
     "subscriptions": _Report(lambda s: s.shopify_subscriptions, "subscription counts"),
+    "inventory_history": _Report(
+        lambda s: s.shopify_inventory_history,
+        "stock of each item at each location",
+    ),
 }
 
 

@@ -33,7 +33,8 @@ read, as for products. Shopify gives inventory levels no reliable change
 time, so the `updated_at` of every inventory version is the second the run
 read it, and `shopify_updated_at` keeps Shopify's value. Stock history
 therefore resolves to the sweep cadence: two sales between sweeps make one
-version. A sweep of one Shopify store with 22 locations and 15,514 levels
+version. For daily stock before the first sweep, load
+[inventory history](shopify-sessions.md#inventory-history). A sweep of one Shopify store with 22 locations and 15,514 levels
 takes about one minute.
 
 | Tables | Content |
