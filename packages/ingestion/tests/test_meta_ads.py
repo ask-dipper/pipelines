@@ -223,6 +223,7 @@ def test_requests_archived_objects_without_the_deleted_filter(tmp_path: Path) ->
         "1d_view",
     ]
     assert "effective_status" not in meta.query("adcreatives")[0]
+    assert meta.query("adcreatives")[0]["limit"] == ["50"]
 
 
 def test_insights_keep_exact_money_and_nest_actions_by_window(tmp_path: Path) -> None:

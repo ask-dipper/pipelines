@@ -83,6 +83,9 @@ SOURCE = "meta_ads"
 DATASET = "raw_meta_ads"
 API = "https://graph.facebook.com/v27.0/"
 PAGE_SIZE = 500
+# Creatives carry large specs; Meta answers a 500-row page with HTTP 500
+# "Please reduce the amount of data".
+SMALL_PAGES = {"ad_creatives": 50}
 REREAD_DAYS = 28
 MAX_DAYS = 90
 REREAD = Reread(lookback=REREAD_DAYS, max_days=MAX_DAYS)
@@ -279,6 +282,8 @@ def _objects(table: str, pages: Pages) -> DltResource:
     if "creative_id" in fields:
         requested.append("creative{id}")
     params: Row = {"fields": ",".join(requested)}
+    if table in SMALL_PAGES:
+        params["limit"] = SMALL_PAGES[table]
     if statuses is not None:
         params["effective_status"] = json.dumps(statuses)
 
@@ -310,7 +315,7 @@ def meta_ads(
     def pages(path: str, params: Row) -> Iterator[list[object]]:
         for page in client.paginate(
             f"{account_path}/{path}",
-            params={**params, "limit": PAGE_SIZE},
+            params={"limit": PAGE_SIZE, **params},
             data_selector="data",
             # The session checks responses; dlt's own check hides Meta's text.
             hooks={"response": []},
