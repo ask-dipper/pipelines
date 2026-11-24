@@ -32,7 +32,6 @@ from datetime import UTC, date, datetime, timedelta
 
 import dagster as dg
 from analytics_client_config import Refresh
-from analytics_client_config.run_tags import STARTABLE
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
@@ -48,6 +47,7 @@ from analytics_ingestion.kit.dagster import (
     cron,
     dataset_tag,
     job_tags,
+    load_job,
     require_files,
     tick,
 )
@@ -68,14 +68,21 @@ class WindowedSource:
 
     ``name`` is its client.yaml listing and its coverage name. ``pipeline``
     opens the dlt pipeline it writes. ``read`` returns the resources for one
-    window, both bounds UTC and ``end`` never after the run started."""
+    window, both bounds UTC and ``end`` never after the run started. The rest
+    names its asset and job, and ``schedule`` is client.yaml's block."""
 
     name: str
     pipeline: Callable[[Mapping[str, str]], Pipeline]
     read: Read
     first_day: date
+    asset: str
+    job: Load
+    description: str
+    schedule: Refresh | None
+    kinds: frozenset[str] = frozenset({"dlt"})
     # Days before the current one that each scheduled run reads again.
     rerun_days: int = 1
+    max_runtime: timedelta = DEFAULT_MAX_RUNTIME
 
 
 def partitions(source: WindowedSource, time_zone: str) -> dg.DailyPartitionsDefinition:
@@ -91,13 +98,6 @@ def partitioned_capture(
     config: ClientConfig,
     env: Mapping[str, str],
     source: WindowedSource,
-    *,
-    asset: str,
-    job: Load,
-    kinds: set[str],
-    description: str,
-    schedule: Refresh | None,
-    max_runtime: timedelta = DEFAULT_MAX_RUNTIME,
 ) -> dg.Definitions:
     """The source's partitioned asset, its startable job and, with a
     ``schedule``, its refresh schedule. Nothing unless client.yaml lists it."""
@@ -107,11 +107,11 @@ def partitioned_capture(
     daily = partitions(source, config.reporting_time_zone)
 
     @dg.asset(
-        name=asset,
+        name=source.asset,
         key_prefix=["raw", source.name],
         group_name=source.name,
-        kinds=kinds,
-        description=description,
+        kinds=set(source.kinds),
+        description=source.description,
         partitions_def=daily,
         retry_policy=RETRY,
     )
@@ -134,31 +134,17 @@ def partitioned_capture(
         **{
             name: value
             for name, value in job_tags(
-                source.name.replace("_", "-"), max_runtime
+                source.name.replace("_", "-"), source.max_runtime
             ).items()
             # Windows are idempotent, so Dagster may retry a failed one.
             if name != "dagster/retry_on_asset_or_op_failure"
         },
-        **dataset_tag(job.dataset),
-        **STARTABLE,
+        **dataset_tag(source.job.dataset),
     }
-    # The pinned Dagster factory's return type is partially untyped.
-    capture = dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
-        name=job.name,
-        selection=[materialize],
-        description=description,
-        tags=tags,
-    )
-    if schedule is None:
+    capture = load_job(source.job.name, materialize, tags)
+    if source.schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[capture])
-    timer = refresh_schedule(
-        job.name,
-        daily,
-        rerun_days=source.rerun_days,
-        cadence=schedule,
-        tags=cadence_tags(source.name),
-        time_zone=config.reporting_time_zone,
-    )
+    timer = refresh_schedule(source, daily, source.schedule, config.reporting_time_zone)
     return dg.Definitions(assets=[materialize], jobs=[capture], schedules=[timer])
 
 
@@ -200,16 +186,14 @@ def _before(daily: dg.DailyPartitionsDefinition, first: str) -> Iterator[str]:
 
 
 def refresh_schedule(
-    job: str,
+    source: WindowedSource,
     daily: dg.DailyPartitionsDefinition,
-    *,
-    rerun_days: int,
     cadence: Refresh,
-    tags: Mapping[str, str],
     time_zone: str,
 ) -> dg.ScheduleDefinition:
     """``<job without _load>_refresh_schedule``: one run of the current
     partition and the ``rerun_days`` before it, stopped at first."""
+    job, rerun_days = source.job.name, source.rerun_days
 
     def evaluate(
         context: dg.ScheduleEvaluationContext,
@@ -237,6 +221,6 @@ def refresh_schedule(
         cron_schedule=cron(cadence.refresh, name),
         execution_timezone=time_zone,
         execution_fn=evaluate,
-        tags=dict(tags),
+        tags=cadence_tags(source.name),
         default_status=dg.DefaultScheduleStatus.STOPPED,
     )

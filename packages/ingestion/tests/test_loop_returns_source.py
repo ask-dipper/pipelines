@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
+from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import WindowedSource, load
 from analytics_ingestion.loop_returns import source as loop
 from tests.conftest import ThrottledAdapter
@@ -24,6 +25,10 @@ def windowed() -> WindowedSource:
         lambda env: loop.pipeline(env, SHOP_ID),
         lambda env, start, end: loop.read(env, SHOP_ID, start, end),
         START.date(),
+        asset="loop_returns_raw",
+        job=Load("loop_returns_load", "loop_return_headers_raw"),
+        description="Loop Returns return headers.",
+        schedule=None,
     )
 
 

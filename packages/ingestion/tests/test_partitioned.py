@@ -60,26 +60,29 @@ def env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, str]:
     return found
 
 
+def fake(recorder: Recorder, schedule: Refresh | None = None) -> WindowedSource:
+    return WindowedSource(
+        NAME,
+        recorder.pipeline,
+        recorder.read,
+        FIRST,
+        asset="fake_raw",
+        job=Load(JOB, "raw_fake"),
+        description="A fake windowed source.",
+        schedule=schedule,
+    )
+
+
 def definitions(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     env: Mapping[str, str],
-    recorder: Recorder,
-    schedule: Refresh | None = None,
+    source: WindowedSource,
 ) -> dg.Definitions:
     config = client(
         monkeypatch, tmp_path, "sources:\n  roster:\n", zone="America/New_York"
     )
-    return partitioned_capture(
-        config,
-        env,
-        WindowedSource(NAME, recorder.pipeline, recorder.read, FIRST),
-        asset="fake_raw",
-        job=Load(JOB, "raw_fake"),
-        kinds={"dlt"},
-        description="A fake windowed source.",
-        schedule=schedule,
-    )
+    return partitioned_capture(config, env, source)
 
 
 def run(
@@ -95,7 +98,7 @@ def test_a_range_of_days_reads_as_one_window_in_the_reporting_zone(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str]
 ) -> None:
     recorder = Recorder()
-    defs = definitions(monkeypatch, tmp_path, env, recorder)
+    defs = definitions(monkeypatch, tmp_path, env, fake(recorder))
     with dg.instance_for_test() as instance:
         result = run(defs, instance, "2026-07-01", "2026-07-03")
 
@@ -112,7 +115,7 @@ def test_a_range_of_days_reads_as_one_window_in_the_reporting_zone(
 def test_coverage_is_claimed_only_once_no_earlier_day_is_missing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str]
 ) -> None:
-    defs = definitions(monkeypatch, tmp_path, env, Recorder())
+    defs = definitions(monkeypatch, tmp_path, env, fake(Recorder()))
     database = tmp_path / "state" / NAME / "local" / f"{NAME}.duckdb"
     with dg.instance_for_test() as instance:
         assert run(defs, instance, "2026-07-03", "2026-07-03").success
@@ -128,7 +131,7 @@ def test_today_reads_only_up_to_the_run(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str]
 ) -> None:
     recorder = Recorder()
-    defs = definitions(monkeypatch, tmp_path, env, recorder)
+    defs = definitions(monkeypatch, tmp_path, env, fake(recorder))
     today = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
     with dg.instance_for_test() as instance:
         before = datetime.now(UTC).replace(microsecond=0)
@@ -141,7 +144,7 @@ def test_today_reads_only_up_to_the_run(
 def test_the_job_is_startable_serialized_and_may_retry(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str]
 ) -> None:
-    defs = definitions(monkeypatch, tmp_path, env, Recorder())
+    defs = definitions(monkeypatch, tmp_path, env, fake(Recorder()))
     tags = defs.resolve_job_def(JOB).tags
 
     assert tags[EXCLUSIVE_RESOURCE] == NAME
@@ -154,7 +157,7 @@ def test_the_job_is_startable_serialized_and_may_retry(
 def test_a_refresh_reads_today_and_the_days_before_it_again(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str]
 ) -> None:
-    defs = definitions(monkeypatch, tmp_path, env, Recorder(), Refresh("hourly"))
+    defs = definitions(monkeypatch, tmp_path, env, fake(Recorder(), Refresh("hourly")))
     [schedule] = list(defs.schedules or [])
     assert isinstance(schedule, dg.ScheduleDefinition)
     assert schedule.name == "fake_refresh_schedule"
@@ -182,14 +185,5 @@ def test_an_unlisted_source_registers_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str]
 ) -> None:
     config = client(monkeypatch, tmp_path)
-    defs = partitioned_capture(
-        config,
-        env,
-        WindowedSource(NAME, Recorder().pipeline, Recorder().read, FIRST),
-        asset="fake_raw",
-        job=Load(JOB, "raw_fake"),
-        kinds={"dlt"},
-        description="A fake windowed source.",
-        schedule=None,
-    )
+    defs = partitioned_capture(config, env, fake(Recorder()))
     assert list(defs.assets or []) == []

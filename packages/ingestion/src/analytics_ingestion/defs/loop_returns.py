@@ -36,17 +36,19 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         return loop.read(env, shop_id, start, end)
 
-    return partitioned_capture(
-        config,
-        env,
-        WindowedSource(SOURCE, pipeline, read, options.history_start),
+    source = WindowedSource(
+        SOURCE,
+        pipeline,
+        read,
+        options.history_start,
         asset="loop_returns_raw",
         # The load writes the dataset's name in lowercase.
         job=Load(JOB_NAME, dataset_name(env).lower()),
-        kinds={"dlt", "loop"},
         description="Loop Returns return headers, merged by update time.",
         schedule=options.schedule,
+        kinds=frozenset({"dlt", "loop"}),
     )
+    return partitioned_capture(config, env, source)
 
 
 @dg.definitions
