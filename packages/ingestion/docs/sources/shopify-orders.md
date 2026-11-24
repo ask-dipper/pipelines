@@ -12,7 +12,7 @@ defines the tables and columns.
 | --- | --- |
 | `queries`, `client` | Pinned 2026-10 queries; GraphQL client with a request/time/byte budget |
 | `model` | Source rows to raw tables with exact decimals and ancestor IDs |
-| `order_extras`, `order_extras_fields` | Each page's fulfillment, metafield and attribution reads, and their raw columns and child tables |
+| `order_extras`, `order_extras_fields`, `fulfillment_fields`, `field_specs` | Each page's fulfillment, metafield and attribution reads, and their raw columns and child tables |
 | `source` | The orders reader: paged reads of count-balanced pieces in parallel, follow-up completion and rejects |
 | `pipeline` | Column hints, write settings, append tables, declared child tables and the dlt pipeline every Shopify source uses |
 | `columns` | Column builders and the column groups every Shopify raw contract shares: shop and batch IDs, provenance, rejects, observations, metafields and entity evidence |
