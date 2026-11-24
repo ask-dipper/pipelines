@@ -1,5 +1,8 @@
 """Loop Returns headers for one window of update times (ADR 0058).
 
+``windowed(shop_id)`` is the source's public interface: its manifest,
+``TABLES``, and ``kit.windowed.load``. It imports no orchestrator.
+
 ``read`` is the whole source: a dlt ``rest_api`` config for
 ``/warehouse/return/list`` filtered on ``updated_at`` in ``[start, end)``.
 dlt follows ``nextPageUrl``, retries, and merges rows on
@@ -29,6 +32,7 @@ from dlt.sources.rest_api.typing import RESTAPIConfig
 
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import column
+from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.loop_returns.contract import (
     RETURN_COLUMNS,
     parse_return,
@@ -46,6 +50,27 @@ PAGE_SIZE = 750
 REQUEST_TIMEOUT_SECONDS = 180
 PAD = timedelta(seconds=1)
 PRIMARY_KEY = ("shop_id", "return_id")
+# The manifest: what this source can load, for any orchestrator.
+TABLES = (
+    Table(
+        RETURNS_TABLE,
+        PRIMARY_KEY,
+        window_field=FILTER,
+        description="Loop return headers, each at its latest state, by update time.",
+    ),
+)
+
+
+def windowed(shop_id: str) -> WindowedSource:
+    """Loop Returns for one shop, behind the ``kit.windowed`` interface."""
+
+    def opened(env: Mapping[str, str]) -> Pipeline:
+        return pipeline(env, shop_id)
+
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+        return read(env, shop_id, start, end)
+
+    return WindowedSource(SOURCE, TABLES, opened, window)
 
 
 def column_hints() -> TTableSchemaColumns:

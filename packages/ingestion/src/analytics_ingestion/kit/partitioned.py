@@ -1,40 +1,32 @@
-"""One Dagster asset for any windowed source (ADR 0058).
+"""The reference Dagster consumer of a windowed source (ADR 0058).
 
-A windowed source is a pure function of a window: given ``[start, end)`` it
-returns dlt resources that read exactly the rows whose filter field (such as
-``updated_at``) falls in it, and merge them on their primary key. It keeps no
-cursor, lookback or catch-up of its own.
+Built only on a source's public interface, ``kit.windowed``: its manifest
+and ``load``. Another orchestrator could call the same ``load``; nothing in
+a source knows this module exists.
 
-Everything about *which* window and *when* lives here, once:
-
-* **Partitions.** Daily partitions from the source's first day, in the
-  client's reporting time zone. Today is a partition too, read up to the
-  moment the run starts, so a refresh sees today's rows.
-* **Backfills.** Dagster's own: a backfill runs each day as its own run,
-  and a run of a range of days (as the schedule starts) reads them as one
-  window.
+* **One asset per table**, ``raw/<source>/<table>``, in one subsettable
+  multi-asset: choosing tables is choosing assets, in a run, a job or a
+  backfill.
+* **Partitions.** Daily, in the client's reporting time zone, from the
+  client's first day. Today is a partition too, read up to the moment the
+  run starts. A run of a range of days reads them as one window.
 * **Late data.** Each scheduled run reads the current partition and the
   ``rerun_days`` before it; merge makes the rereads harmless.
-* **Retries.** A failed window is retried in place; it reads the same window.
+* **Retries.** A failed window is retried in place.
 * **Schedule.** One, at the ``schedule.refresh`` cadence in client.yaml,
   stopped at first, skipping while a run of the job is active.
-* **Evidence.** Rows per table as run metadata (``dagster/row_count`` sums
-  them), and source coverage (``kit.coverage``) once every partition before
-  the window has loaded, so a gap is never claimed as complete.
-
-The write goes through ``kit.writes``, as every other load does.
+* **Evidence.** Rows on each table's materialization, and source coverage
+  (``kit.coverage``) only when every table has every partition through the
+  window's end, so a gap, in time or in tables, is never claimed as complete.
 """
 
 import os
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 import dagster as dg
 from analytics_client_config import Refresh
-from dlt.extract.resource import DltResource
-from dlt.extract.source import DltSource
-from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.kit import coverage
@@ -51,11 +43,8 @@ from analytics_ingestion.kit.dagster import (
     require_files,
     tick,
 )
-from analytics_ingestion.kit.writes import open_writes, row_counts
+from analytics_ingestion.kit.windowed import WindowedSource, load
 
-Read = Callable[
-    [Mapping[str, str], datetime, datetime], DltSource | Iterable[DltResource]
-]
 RANGE_START = "dagster/asset_partition_range_start"
 RANGE_END = "dagster/asset_partition_range_end"
 # A failed window reads the same window again, so retrying it is safe.
@@ -63,137 +52,131 @@ RETRY = dg.RetryPolicy(max_retries=2, delay=30, backoff=dg.Backoff.EXPONENTIAL)
 
 
 @dataclass(frozen=True)
-class WindowedSource:
-    """What a windowed source supplies; the rest is ``partitioned_capture``.
+class Plan:
+    """How this client runs a source: its first day, its job and the
+    client.yaml ``schedule``."""
 
-    ``name`` is its client.yaml listing and its coverage name. ``pipeline``
-    opens the dlt pipeline it writes. ``read`` returns the resources for one
-    window, both bounds UTC and ``end`` never after the run started. The rest
-    names its asset and job, and ``schedule`` is client.yaml's block."""
-
-    name: str
-    pipeline: Callable[[Mapping[str, str]], Pipeline]
-    read: Read
     first_day: date
-    asset: str
     job: Load
-    description: str
     schedule: Refresh | None
-    kinds: frozenset[str] = frozenset({"dlt"})
     # Days before the current one that each scheduled run reads again.
     rerun_days: int = 1
     max_runtime: timedelta = DEFAULT_MAX_RUNTIME
 
 
-def partitions(source: WindowedSource, time_zone: str) -> dg.DailyPartitionsDefinition:
-    """Daily partitions from ``first_day`` through today, in ``time_zone``."""
-    return dg.DailyPartitionsDefinition(
-        start_date=source.first_day.isoformat(),
-        timezone=time_zone,
-        end_offset=1,
-    )
+def table_keys(source: WindowedSource) -> dict[str, dg.AssetKey]:
+    return {
+        table.name: dg.AssetKey(["raw", source.name, table.name])
+        for table in source.tables
+    }
 
 
 def partitioned_capture(
-    config: ClientConfig,
-    env: Mapping[str, str],
-    source: WindowedSource,
+    config: ClientConfig, env: Mapping[str, str], source: WindowedSource, plan: Plan
 ) -> dg.Definitions:
-    """The source's partitioned asset, its startable job and, with a
-    ``schedule``, its refresh schedule. Nothing unless client.yaml lists it."""
+    """The source's table assets, its startable job and, with a schedule,
+    its refresh schedule. Nothing unless client.yaml lists the source."""
     if not config.enabled(source.name):
         return dg.Definitions()
+    if not all(table.windowed for table in source.tables):
+        raise ValueError(f"{source.name}: snapshot tables need their own asset")
     require_files(env, source.name)
-    daily = partitions(source, config.reporting_time_zone)
+    daily = dg.DailyPartitionsDefinition(
+        start_date=plan.first_day.isoformat(),
+        timezone=config.reporting_time_zone,
+        end_offset=1,
+    )
+    keys = table_keys(source)
 
-    @dg.asset(
-        name=source.asset,
-        key_prefix=["raw", source.name],
-        group_name=source.name,
-        kinds=set(source.kinds),
-        description=source.description,
-        partitions_def=daily,
+    @dg.multi_asset(
+        name=f"{source.name}_raw",
+        specs=[
+            dg.AssetSpec(
+                keys[table.name],
+                description=table.description,
+                group_name=source.name,
+                kinds={"dlt"},
+                partitions_def=daily,
+                skippable=True,
+            )
+            for table in source.tables
+        ],
+        can_subset=True,
         retry_policy=RETRY,
     )
-    def materialize(context: dg.AssetExecutionContext) -> dg.MaterializeResult[None]:
+    def materialize(
+        context: dg.AssetExecutionContext,
+    ) -> Iterator[dg.MaterializeResult[None]]:
         started = datetime.now(UTC).replace(microsecond=0)
         window = context.partition_time_window
         start = window.start.astimezone(UTC)
         end = min(window.end.astimezone(UTC), started)
-        metadata = load(source, os.environ, start, end)
-        first = context.partition_key_range.start
-        if gap_free(
-            daily,
-            first,
-            context.instance.get_materialized_partitions(context.asset_key),
-        ):
+        chosen = [
+            name for name, key in keys.items() if key in context.selected_asset_keys
+        ]
+        metadata = load(source, os.environ, (start, end), chosen)
+        if gap_free(context, daily, keys.values()):
             coverage.publish(source.pipeline(os.environ), source.name, end)
-        return dg.MaterializeResult(value=None, metadata=metadata)
+        for name in chosen:
+            yield dg.MaterializeResult(
+                value=None,
+                asset_key=keys[name],
+                metadata={
+                    "window_start": metadata["window_start"],
+                    "window_end": metadata["window_end"],
+                    "dagster/row_count": metadata[f"{name}_rows"],
+                    "load_ids": metadata["load_ids"],
+                },
+            )
 
     tags = {
         **{
             name: value
             for name, value in job_tags(
-                source.name.replace("_", "-"), source.max_runtime
+                source.name.replace("_", "-"), plan.max_runtime
             ).items()
             # Windows are idempotent, so Dagster may retry a failed one.
             if name != "dagster/retry_on_asset_or_op_failure"
         },
-        **dataset_tag(source.job.dataset),
+        **dataset_tag(plan.job.dataset),
     }
-    capture = load_job(source.job.name, materialize, tags)
-    if source.schedule is None:
+    about = f"Load {source.name}: every table, or the table assets selected."
+    capture = load_job(plan.job.name, materialize, tags, about)
+    if plan.schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[capture])
-    timer = refresh_schedule(source, daily, source.schedule, config.reporting_time_zone)
+    timer = refresh_schedule(source, plan, daily, config.reporting_time_zone)
     return dg.Definitions(assets=[materialize], jobs=[capture], schedules=[timer])
 
 
-def load(
-    source: WindowedSource, env: Mapping[str, str], start: datetime, end: datetime
-) -> dict[str, str | int | list[str]]:
-    """Read and write ``[start, end)``; its run metadata."""
-    if start >= end:
-        raise ValueError(f"Window {start.isoformat()} .. {end.isoformat()} is empty")
-    writes = open_writes(source.pipeline(env))
-    info = writes.run(source.read(env, start, end))
-    counts = {
-        table: rows
-        for table, rows in row_counts(writes.pipeline).items()
-        if not table.startswith("_dlt")
-    }
-    return {
-        "window_start": start.isoformat(),
-        "window_end": end.isoformat(),
-        **{f"{table}_rows": rows for table, rows in sorted(counts.items())},
-        "dagster/row_count": sum(counts.values()),
-        "load_ids": list(info.loads_ids),
-    }
-
-
 def gap_free(
-    daily: dg.DailyPartitionsDefinition, first: str, materialized: Iterable[str]
+    context: dg.AssetExecutionContext,
+    daily: dg.DailyPartitionsDefinition,
+    keys: Iterable[dg.AssetKey],
 ) -> bool:
-    """Whether every partition before ``first`` has loaded."""
-    done = set(materialized)
-    return all(key in done for key in _before(daily, first))
-
-
-def _before(daily: dg.DailyPartitionsDefinition, first: str) -> Iterator[str]:
-    for key in daily.get_partition_keys():
-        if key >= first:
-            return
-        yield key
+    """Whether every table will have every partition through this run's last
+    once it lands: the tables it loads need every day before its first, the
+    others every day through its last."""
+    span = context.partition_key_range
+    days = daily.get_partition_keys()
+    before = {day for day in days if day < span.start}
+    through = {day for day in days if day <= span.end}
+    return all(
+        (before if key in context.selected_asset_keys else through)
+        <= context.instance.get_materialized_partitions(key)
+        for key in keys
+    )
 
 
 def refresh_schedule(
     source: WindowedSource,
+    plan: Plan,
     daily: dg.DailyPartitionsDefinition,
-    cadence: Refresh,
     time_zone: str,
 ) -> dg.ScheduleDefinition:
-    """``<job without _load>_refresh_schedule``: one run of the current
-    partition and the ``rerun_days`` before it, stopped at first."""
-    job, rerun_days = source.job.name, source.rerun_days
+    """``<job without _load>_refresh_schedule``: one run of every table for
+    the current partition and the ``rerun_days`` before it, stopped at first."""
+    job = plan.job.name
+    cadence = plan.schedule or Refresh("daily")
 
     def evaluate(
         context: dg.ScheduleEvaluationContext,
@@ -208,7 +191,7 @@ def refresh_schedule(
         if not keys:
             yield dg.SkipReason("Before the source's first day")
             return
-        first = keys[max(0, len(keys) - 1 - rerun_days)]
+        first = keys[max(0, len(keys) - 1 - plan.rerun_days)]
         yield dg.RunRequest(
             run_key=f"{job}:{now.isoformat()}",
             tags={RANGE_START: first, RANGE_END: keys[-1], **REFRESH_PRIORITY},

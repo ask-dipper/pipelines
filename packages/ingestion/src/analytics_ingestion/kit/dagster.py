@@ -263,15 +263,14 @@ def manual_capture(
 
 
 def load_job(
-    name: str, asset: dg.AssetsDefinition, tags: Mapping[str, str]
+    name: str, asset: dg.AssetsDefinition, tags: Mapping[str, str], about: str = ""
 ) -> UnresolvedAssetJobDefinition:
-    """A startable job that materializes ``asset``, described as it is, with
-    ``tags`` from ``job_tags``."""
-    # The pinned Dagster factory's return type is partially untyped.
+    """A startable job that materializes ``asset``, described as ``about`` or
+    as the asset is, with ``tags`` from ``job_tags``."""
     return dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=name,
         selection=[asset],
-        description=asset.descriptions_by_key[asset.key],
+        description=about or asset.descriptions_by_key[asset.key],
         tags={**tags, **STARTABLE},
     )
 

@@ -24,14 +24,17 @@ are enforced in review.
 [ADR 0017](docs/adrs/0017-ingest-data-with-dlt.md); use the
 [dlt skill](.agents/skills/using-dlt/SKILL.md).
 
-- A source is `read(env, start, end)`: dlt resources for exactly that
-  window ([ADR 0058](docs/adrs/0058-load-each-source-as-a-window-dagster-chooses.md)).
-  Each resource is windowed (it names its filter field and merges on its
-  key, or replaces the window) or a snapshot (it replaces its table).
+- Sources are orchestrator-agnostic
+  ([ADR 0058](docs/adrs/0058-sources-are-orchestrator-agnostic.md)): a
+  manifest of tables (key, and filter field or snapshot) and one entry point,
+  `kit.windowed.load(source, env, (start, end), tables)`. The consumer picks
+  the tables, window and time; the source imports no orchestrator and holds
+  no client-specific code.
 - Sources keep no progress of their own: no stored cursor, lookback,
   reconciliation, checkpoint or backfill code. dlt `incremental` takes its
-  `initial_value` and `end_value` from the window. Partitions, backfills,
-  retries, late-data rereads and schedules come from `kit.partitioned`.
+  `initial_value` and `end_value` from the window. The in-repo Dagster
+  (`kit.partitioned`) is a reference consumer: one asset per table,
+  partitions, backfills, retries, late-data rereads and schedules.
 - Each source declares its keys, filter field, update and deletion behavior,
   and lands source-shaped raw data with load metadata.
 - Tests cover complete pagination, nested resources, and recovery from a failed

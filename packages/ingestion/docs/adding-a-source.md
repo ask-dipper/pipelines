@@ -4,15 +4,23 @@ verified dlt connector, then dlt's declarative REST API source, then custom code
 The shared kit in `analytics_ingestion.kit` supplies everything else.
 
 **Start from the windowed shape
-([ADR 0058](../../../docs/adrs/0058-load-each-source-as-a-window-dagster-chooses.md)).**
-A new source is a `read(env, start, end)` that returns dlt resources for that
-window, usually one `rest_api` config, and a `defs/<source>.py` that passes it
-to `kit.partitioned.partitioned_capture` as a `WindowedSource`. The factory
-supplies daily partitions from `history_start`, the startable job, retries,
-the refresh schedule, row counts and coverage. Keep no cursor, lookback or
-reconciliation in the source. [Loop Returns](sources/loop-returns.md) is the
-reference. A source with no usable date is a snapshot and uses
-`manual_capture` below.
+([ADR 0058](../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md)).**
+A source is orchestrator-agnostic. Its module returns a
+`kit.windowed.WindowedSource`: a manifest of `Table`s, each with its primary
+key and the field it filters on (or none, for a snapshot), and
+`read(env, start, end)`, dlt resources for that window, usually one
+`rest_api` config. Anyone runs it with `kit.windowed.load(source, env,
+(start, end), tables)`. The source imports no Dagster, keeps no cursor,
+lookback or reconciliation, and takes client settings as arguments; add it to
+`tests/test_source_boundary.py`.
+
+The reference Dagster consumer is then one call in `defs/<source>.py`:
+`kit.partitioned.partitioned_capture` with a `Plan` (first day from
+`history_start`, job, `schedule`). It builds one asset per table,
+`raw/<source>/<table>`, daily partitions, the startable job, retries, the
+refresh schedule, row counts and coverage. [Loop Returns](sources/loop-returns.md)
+is the reference. A source with snapshot tables still uses `manual_capture`
+below until the consumer runs them.
 
 The sections below describe the kit the older loaders use. BigQuery, Google
 Sheets, Impact Radius, TikTok Ads, Google Ads, Meta Ads and GA4 use all of it.

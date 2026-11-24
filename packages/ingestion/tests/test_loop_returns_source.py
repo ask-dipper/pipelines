@@ -6,9 +6,12 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from analytics_ingestion.kit.dagster import Load
-from analytics_ingestion.kit.partitioned import WindowedSource, load
-from analytics_ingestion.loop_returns import source as loop
+from analytics_ingestion.kit.windowed import load
+from analytics_ingestion.loop_returns.source import (
+    REQUEST_TIMEOUT_SECONDS,
+    TABLES,
+    windowed,
+)
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.loop_returns_fakes import SHOP_ID, FakeLoop, api_return
@@ -17,19 +20,6 @@ from tests.source_environment import LOOP_KEY, write_settings
 START = datetime(2026, 7, 22, tzinfo=UTC)
 END = datetime(2026, 7, 23, tzinfo=UTC)
 DATABASE = "state/loop_returns/local/loop_returns.duckdb"
-
-
-def windowed() -> WindowedSource:
-    return WindowedSource(
-        "loop_returns",
-        lambda env: loop.pipeline(env, SHOP_ID),
-        lambda env, start, end: loop.read(env, SHOP_ID, start, end),
-        START.date(),
-        asset="loop_returns_raw",
-        job=Load("loop_returns_load", "loop_return_headers_raw"),
-        description="Loop Returns return headers.",
-        schedule=None,
-    )
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
@@ -44,9 +34,9 @@ def test_a_window_reads_every_page_of_its_updates_without_personal_data(
         + [api_return(9, "2026-07-24T00:00:00+00:00")]
     ).install(throttled_adapter)
 
-    report = load(windowed(), write_settings(tmp_path), START, END)
+    report = load(windowed(SHOP_ID), write_settings(tmp_path), (START, END))
 
-    assert report["returns_rows"] == report["dagster/row_count"] == 5
+    assert report["returns_rows"] == 5
     assert (report["window_start"], report["window_end"]) == (
         "2026-07-22T00:00:00+00:00",
         "2026-07-23T00:00:00+00:00",
@@ -81,7 +71,7 @@ def test_a_return_read_again_keeps_one_row_at_its_latest_state(
     api = FakeLoop([api_return(1, "2026-07-22T01:00:00+00:00", state="open")])
     _ = api.install(throttled_adapter)
     env = write_settings(tmp_path)
-    _ = load(windowed(), env, START, END)
+    _ = load(windowed(SHOP_ID), env, (START, END))
 
     api.records = [
         api_return(
@@ -91,7 +81,7 @@ def test_a_return_read_again_keeps_one_row_at_its_latest_state(
             updated_at="2026-07-22T05:00:00+00:00",
         )
     ]
-    _ = load(windowed(), env, START, END)
+    _ = load(windowed(SHOP_ID), env, (START, END))
 
     assert rows(
         tmp_path, "select return_id, return_state from loop_return_headers_raw.returns"
@@ -103,9 +93,9 @@ def test_an_empty_window_loads_nothing(
 ) -> None:
     api = FakeLoop().install(throttled_adapter)
 
-    report = load(windowed(), write_settings(tmp_path), START, END)
+    report = load(windowed(SHOP_ID), write_settings(tmp_path), (START, END))
 
-    assert report["dagster/row_count"] == 0
+    assert report["returns_rows"] == 0
     assert len(api.asked) == 1
 
 
@@ -114,7 +104,16 @@ def test_each_request_waits_for_a_slow_page(
 ) -> None:
     api = FakeLoop().install(throttled_adapter)
 
-    _ = load(windowed(), write_settings(tmp_path), START, END)
+    _ = load(windowed(SHOP_ID), write_settings(tmp_path), (START, END))
 
     # Loop's list endpoint can take over a minute for a full page.
-    assert api.timeouts == [loop.REQUEST_TIMEOUT_SECONDS] == [180]
+    assert api.timeouts == [REQUEST_TIMEOUT_SECONDS] == [180]
+
+
+def test_the_manifest_declares_one_windowed_table_by_update_time() -> None:
+    [table] = TABLES
+    assert (table.name, table.primary_key, table.window_field) == (
+        "returns",
+        ("shop_id", "return_id"),
+        "updated_at",
+    )

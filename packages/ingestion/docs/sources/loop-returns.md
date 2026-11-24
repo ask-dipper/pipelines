@@ -1,6 +1,6 @@
 # Loop Returns headers
 `analytics_ingestion.loop_returns` is the reference windowed source
-([ADR 0058](../../../../docs/adrs/0058-load-each-source-as-a-window-dagster-chooses.md)).
+([ADR 0058](../../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md)).
 The code location registers it when `client.yaml` lists `loop_returns`.
 
 ## What it loads
@@ -15,10 +15,14 @@ returns table.
 
 ## How it reads
 
-`source.read(env, shop_id, start, end)` is a dlt `rest_api` config for
+`source.windowed(shop_id)` is the source: a manifest with one windowed table,
+`returns`, keyed on `(shop_id, return_id)` and filtered on `updated_at`, and a
+dlt `rest_api` config for
 `GET /warehouse/return/list` with `filter=updated_at`, `from`/`to` set to the
 window (padded by a second, as the API's bounds may be exclusive),
-`paginate=true` and 750 rows a page, waiting up to 180 seconds for each page. dlt follows `nextPageUrl`, retries
+`paginate=true` and 750 rows a page, waiting up to 180 seconds for each
+page. Any caller loads it with `kit.windowed.load`; it imports no
+orchestrator. dlt follows `nextPageUrl`, retries
 failed requests, and merges rows on `(shop_id, return_id)`. A return changed
 again later is read again in its new window and lands once, at its latest
 state. The API's bare `[]` for an empty first page loads nothing.
@@ -27,9 +31,9 @@ It keeps no dlt state of its own, so there is nothing to resume or repair.
 
 ## How it runs
 
-`kit.partitioned` builds everything else:
+In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
-- `raw/loop_returns/loop_returns_raw` is daily-partitioned in the client's
+- `raw/loop_returns/returns` is daily-partitioned in the client's
   reporting time zone, from `history_start` through today. Today's partition
   reads up to the moment its run starts.
 - `loop_returns_load` is startable by hand for any partition or range, and is
@@ -42,6 +46,8 @@ It keeps no dlt state of its own, so there is nothing to resume or repair.
   asset's page.
 - Coverage (`loop_returns` in `pipelines.coverage`) moves to a window's end
   once every earlier day has loaded.
+
+Another orchestrator can call the same `load` with its own windows.
 
 It cannot see a return deleted in Loop: a deleted return stays in `returns`.
 
