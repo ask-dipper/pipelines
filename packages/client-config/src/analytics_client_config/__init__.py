@@ -24,7 +24,13 @@ from analytics_client_config.lanes import CADENCES, FASTEST, LANES, Cadence, Lan
 from analytics_client_config.pipes import Pipe, parse_pipes
 from analytics_client_config.platform import Alerts, Dbt, SlackAlerts, alerts, dbt
 from analytics_client_config.reader import ConfigError, Reader
-from analytics_client_config.schedules import Refresh, Schedule, refresh, schedule
+from analytics_client_config.schedules import (
+    Refresh,
+    Schedule,
+    refresh,
+    refreshed,
+    schedule,
+)
 from analytics_client_config.tables import (
     BIGQUERY_MODES,
     BigQueryMode,
@@ -202,17 +208,6 @@ class ClientConfig:
 SOURCE_NAMES = tuple(sorted(field.name for field in fields(Sources)))
 
 
-def _refreshed[T](
-    sources: Reader, name: str, kind: Callable[[Refresh | None], T]
-) -> T | None:
-    """A listed source whose only setting is a ``schedule`` without a start."""
-    if not sources.has(name):
-        return None
-    source = sources.child(name)
-    source.only("schedule")
-    return kind(refresh(source, LANES[name]))
-
-
 def _lookback(reader: Reader) -> Lookback:
     value = reader.raw("lookback") if reader.has("lookback") else "reread"
     for lookback in LOOKBACKS:
@@ -373,7 +368,7 @@ def _sources(reader: Reader) -> Sources:
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
         impact_radius=listed("impact_radius"),
-        roster=_refreshed(reader, "roster", Roster),
+        roster=refreshed(reader, "roster", Roster),
     )
 
 

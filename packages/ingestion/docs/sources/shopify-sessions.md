@@ -1,5 +1,4 @@
-# Shopify sessions, landing pages, sale costs and finance reports
-# Shopify sessions, landing pages, sale costs and inventory history
+# Shopify sessions, landing pages, sale costs, inventory history and finance reports
 
 These independent ShopifyQL sources use the existing `shopify.json` credential,
 Admin API version and shared destination. They require `read_reports` and the
@@ -79,9 +78,6 @@ transactions are one row per movement.
 - The queries follow Shopify's published 2026-10 schemas. This toolkit has
   not yet run them against a live shop.
 
-## Configuration and schedules
-
-List any of these sources in `client.yaml` to register its asset and manual job.
 ## Inventory history
 
 `shopify_inventory_history` loads Shopify's own daily stock snapshots, which
@@ -113,7 +109,7 @@ FROM inventory_by_location
 
 ## Configuration and schedules
 
-List any of the four sources in `client.yaml` to register its asset and manual job.
+List any of these sources in `client.yaml` to register its asset and manual job.
 The optional `schedule` uses the standard `start` instant and `refresh`
 [cadence](../client-configuration.md#schedules-and-lanes).
 The optional `history_start` is a quoted `YYYY-MM-DD` shop-local date, unlike
@@ -138,7 +134,6 @@ Each source has its own kit state folder and local DuckDB file, for example
 `shopify_sessions/local/shopify_sessions.duckdb`. Override the schemas with
 `SHOPIFY_SESSIONS_DATASET` or `SHOPIFY_LANDING_PAGES_DATASET`. Warehouse selection
 still comes from `client.yaml`. Each source has a staging model in the transformations package.
-still comes from `client.yaml`. Each of the four has a staging model in the transformations package.
 
 A refresh reads yesterday and today, bounded by the calendar date of
 `schedule.start`, then at most one older missing closed day since that seed.

@@ -6028,10 +6028,6 @@
         "schedule",
         "history_start"
       ],
-      "sources.shopify_subscriptions.schedule": [
-        "start",
-        "refresh"
-      ],
       "sources.tiktok_ads": [
         "schedule"
       ],

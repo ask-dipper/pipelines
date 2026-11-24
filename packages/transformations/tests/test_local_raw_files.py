@@ -318,6 +318,8 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_shopify_subscriptions",
             "shopify_subscriptions_raw",
             "shopify_subscriptions/local/shopify_subscriptions.duckdb",
+        ),
+        (
             "shopify_inventory_history",
             "raw_shopify_inventory_history",
             "inventory_history_raw",

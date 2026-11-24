@@ -146,6 +146,9 @@ def test_finance_reports_are_reports_of_their_own(source: str) -> None:
         _ = parse(
             BASE + f"sources:\n  {source}:\n"
             f"    schedule: {{start: '2024-03-10T05:00:00Z', refresh: {too_fast}}}\n"
+        )
+
+
 def test_inventory_history_is_a_report_of_its_own_in_the_hourly_lane() -> None:
     config = parse(
         BASE + "sources:\n  shopify_inventory_history:\n"

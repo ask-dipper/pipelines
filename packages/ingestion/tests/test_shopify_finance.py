@@ -3,12 +3,16 @@ client."""
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
 from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object
-from analytics_ingestion.shopify.reports import report_rows
+from analytics_ingestion.shopify.reports import ReportKind, report_rows
+from tests.test_report_source import DAY as LOAD_DAY
+from tests.test_report_source import Reports as SourceReports
+from tests.test_report_source import load, query
 from tests.test_shopify_reports import DAY, ZONE, Reports, page
 
 
@@ -214,3 +218,57 @@ def test_a_store_credit_transaction_twice_fails() -> None:
     fake = Reports([page([credit(), credit(store_credit_event="Adjustment")])])
     with pytest.raises(ShopifyIngestionError, match="twice"):
         report_rows(fake.client, "store_credit_transactions", DAY, ZONE)
+
+
+def test_store_credit_transactions_load_with_their_own_currency(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kind: ReportKind = "store_credit_transactions"
+    reports = SourceReports(kind)
+    reports.install(monkeypatch)
+    reports.rows[LOAD_DAY] = [
+        {
+            "day": LOAD_DAY,
+            "store_credit_id": "7",
+            "occurred_at": datetime(2026, 10, 12, 16, 30, tzinfo=UTC),
+            "store_credit_event": "Order refund",
+            "store_credit_source": "Shopify",
+            "currency_code": "CAD",
+            "store_credit_expires_at": None,
+            "customer_id": "gid://shopify/Customer/42",
+            "order_id": "gid://shopify/Order/1001",
+            "company_id": None,
+            "company_location_id": None,
+            "credited_store_credit_value": Decimal("12.00"),
+            "debited_store_credit_value": None,
+            "expired_store_credit_value": Decimal(0),
+        }
+    ]
+    load(tmp_path, kind=kind)
+
+    assert query(
+        tmp_path,
+        "select store_credit_id, customer_id, currency_code, "
+        "credited_store_credit_value, debited_store_credit_value "
+        "from shopify_store_credit_transactions_raw.store_credit_transactions",
+        kind,
+    ) == [("7", "gid://shopify/Customer/42", "CAD", Decimal(12), None)]
+    assert query(
+        tmp_path,
+        "select rows_loaded from "
+        "shopify_store_credit_transactions_raw.store_credit_transactions_report_days",
+        kind,
+    ) == [(1,)]
+
+
+@pytest.mark.parametrize(
+    "kind", ["gift_cards", "store_credit_summaries", "subscriptions"]
+)
+def test_finance_totals_create_their_tables_on_an_empty_day(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: ReportKind
+) -> None:
+    SourceReports(kind).install(monkeypatch)
+    load(tmp_path, kind=kind)
+    assert query(tmp_path, f"select count(*) from shopify_{kind}_raw.{kind}", kind) == [
+        (0,)
+    ]
