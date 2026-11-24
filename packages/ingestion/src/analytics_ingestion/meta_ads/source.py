@@ -85,9 +85,9 @@ DATASET = "raw_meta_ads"
 API = "https://graph.facebook.com/v27.0/"
 PAGE_SIZE = 500
 NOT_REQUESTED = {"date_start", "date_stop", *BREAKDOWN_FIELDS}
-# Creatives carry large specs; Meta answers a 500-row page with HTTP 500
-# "Please reduce the amount of data".
-SMALL_PAGES = {"ad_creatives": 50}
+# Meta answers a 500-row page of these with HTTP 500 "Please reduce the
+# amount of data".
+SMALL_PAGES = {"ad_creatives": 50, "ad_videos": 50}
 REREAD_DAYS = 28
 MAX_DAYS = 90
 REREAD = Reread(lookback=REREAD_DAYS, max_days=MAX_DAYS)

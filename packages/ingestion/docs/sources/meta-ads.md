@@ -46,8 +46,8 @@ the `schedule.refresh` [cadence](../client-configuration.md#schedules-and-lanes)
   failed run never skips days. A run without local state takes the saved state
   from the warehouse first. A failed load keeps its package, and the next
   run loads it before reading again.
-- **Requests.** Pages hold 500 rows, or 50 for ad creatives, whose large
-  specs make Meta answer bigger pages with HTTP 500. dlt's default HTTP
+- **Requests.** Pages hold 500 rows, or 50 for ad creatives and videos, which
+  Meta answers with HTTP 500 at bigger pages. dlt's default HTTP
   session retries HTTP 429 and server errors and gives each request a timeout. Meta reports throttling as HTTP 400, which
   is not retried: the run fails with Meta's own message, and the next run
   resumes from the last loaded day.

@@ -84,6 +84,7 @@ def test_creatives_join_to_the_image_and_video_library(tmp_path: Path) -> None:
     assert (report["ad_images_rows"], report["ad_videos_rows"]) == (1, 1)
     # Meta answers a 500-row page of creatives with HTTP 500.
     assert meta.query("adcreatives")[0]["limit"] == ["50"]
+    assert meta.query("advideos")[0]["limit"] == ["50"]
     assert rows(
         tmp_path,
         "select c.id, i.name, v.title, v.length from raw_meta_ads.ad_creatives c "
