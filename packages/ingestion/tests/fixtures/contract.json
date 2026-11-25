@@ -646,6 +646,16 @@
             "required": true,
             "pattern": "pk_.+",
             "rule": "a private API key (pk_...)"
+          },
+          {
+            "name": "conversion_metric_id",
+            "label": "Conversion metric ID",
+            "description": "The metric campaign and flow reports count as a conversion, and whose events' profiles load. Leave it out to use the account's one metric named Placed Order.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[A-Za-z0-9]+",
+            "rule": "a Klaviyo metric id"
           }
         ]
       },

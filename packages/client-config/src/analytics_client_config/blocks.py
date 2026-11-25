@@ -229,7 +229,11 @@ BLOCKS: dict[str, Schema] = {
     "sources.impact_radius": _windowed(
         "impact_radius", "The first day of actions, in the reporting time zone."
     ),
-    "sources.klaviyo": _scheduled("klaviyo"),
+    "sources.klaviyo": _windowed(
+        "klaviyo",
+        "The first day of events, profiles and flow figures, in the reporting "
+        "time zone.",
+    ),
     "sources.loop_returns": _LOOP_RETURNS,
     "sources.meta_ads": _windowed(
         "meta_ads", "The first day of insights, in the ad account's time zone."

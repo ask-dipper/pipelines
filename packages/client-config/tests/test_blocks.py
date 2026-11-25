@@ -93,8 +93,11 @@ def test_the_example_blocks_are_valid() -> None:
 
 
 GOOD: list[tuple[str, Block]] = [
-    ("sources.klaviyo", None),
-    ("sources.klaviyo", {"schedule": {"start": INSTANT, "refresh": "weekly"}}),
+    ("sources.klaviyo", {"history_start": "2024-01-01"}),
+    (
+        "sources.klaviyo",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "weekly"}},
+    ),
     ("sources.impact_radius", {"history_start": "2024-01-01"}),
     (
         "sources.impact_radius",
@@ -145,10 +148,17 @@ GOOD: list[tuple[str, Block]] = [
 ]
 
 BAD: list[tuple[str, Block]] = [
-    ("sources.klaviyo", {"schedule": {"start": INSTANT, "refresh": "hourly"}}),
-    ("sources.klaviyo", {"schedule": {"start": "2024-01-01", "refresh": "daily"}}),
+    ("sources.klaviyo", None),
+    (
+        "sources.klaviyo",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
+    ),
     ("sources.klaviyo", {"schedule": {"refresh": "daily"}}),
-    ("sources.klaviyo", {"api_key": "x"}),
+    (
+        "sources.klaviyo",
+        {"history_start": "2024-01-01", "schedule": {"start": INSTANT}},
+    ),
+    ("sources.klaviyo", {"history_start": "2024-01-01", "api_key": "x"}),
     ("sources.impact_radius", None),
     ("sources.impact_radius", {"schedule": {"refresh": "daily"}}),
     ("sources.impact_radius", {"history_start": INSTANT}),

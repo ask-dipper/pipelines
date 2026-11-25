@@ -76,8 +76,6 @@ First toolkit version: the toolkit and its clients are separate.
   collection versions, the observations, evidence and reject tables, and the
   staging `source_*`, `content_hash` and `*_updated_at` version columns are
   gone; `publication_channels` is now `publications__channels`.
-- Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
-  sweeps them daily.
 - Breaking: Google Sheets loads each tab in `sources.google_sheets.sheets`
   in full into its own table, replaced by each read, on the ADR 0058
   interface. Each tab names its `table`, `spreadsheet_id` and `tab` title;
@@ -133,9 +131,8 @@ First toolkit version: the toolkit and its clients are separate.
   longer has are left out of staging and stay in raw.
 - Klaviyo's account and metric definitions have staging models:
   `stg_klaviyo__accounts`, `stg_klaviyo__metrics`,
-  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`. Records
-  Klaviyo no longer returns are left out of staging and stay in raw. The account's
-  contact details stay in raw.
+  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`. The
+  account's contact details stay in raw.
 - TikTok Ads has staging models: `stg_tiktok_ads__campaigns`,
   `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads` and
   `stg_tiktok_ads__ad_daily_report`. The loader keeps TikTok's values as
