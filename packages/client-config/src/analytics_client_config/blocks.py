@@ -90,11 +90,17 @@ _TABLE: Schema = {
             "items": {"type": "string", "pattern": _COLUMN},
             "description": "The columns that name a row; windowed rows merge on them.",
         },
+        "keep_history": {
+            "type": "boolean",
+            "description": "Keep every read of a snapshot, each stamped with "
+            "_snapshot_at, instead of replacing the last.",
+        },
     },
     "dependentRequired": {
         "window_column": ["primary_key"],
         "primary_key": ["window_column"],
     },
+    "not": {"type": "object", "required": ["window_column", "keep_history"]},
 }
 
 _BIGQUERY = _object(

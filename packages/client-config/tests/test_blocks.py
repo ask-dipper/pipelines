@@ -133,6 +133,7 @@ GOOD: list[tuple[str, Block]] = [
             "schedule": {"refresh": "daily"},
             "tables": {
                 "inventory": {},
+                "stock": {"keep_history": True},
                 "orders": {"window_column": "updated_at", "primary_key": ["id"]},
             },
         },
@@ -208,6 +209,23 @@ BAD: list[tuple[str, Block]] = [
         CONNECTION | {"tables": {"t": {"primary_key": ["id"]}}},
     ),
     ("sources.bigquery.<connection>", CONNECTION | {"tables": {"T": None}}),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION | {"tables": {"t": {"keep_history": "yes"}}},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION
+        | {
+            "tables": {
+                "t": {
+                    "window_column": "at",
+                    "primary_key": ["id"],
+                    "keep_history": True,
+                }
+            }
+        },
+    ),
     (
         "sources.bigquery.<connection>",
         {key: value for key, value in CONNECTION.items() if key != "history_start"},

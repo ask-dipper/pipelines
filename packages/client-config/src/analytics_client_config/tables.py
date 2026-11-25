@@ -24,10 +24,12 @@ class BigQueryTable:
     With ``window_column``, a DATE, DATETIME or TIMESTAMP column, the table is
     windowed: a load reads the rows whose column falls in its window and
     merges them on ``primary_key``. Without, it is a snapshot: every load
-    reads it in full and replaces it."""
+    reads it in full and replaces it, or, with ``keep_history``, adds it as
+    one more read beside the earlier ones."""
 
     window_column: str | None = None
     primary_key: tuple[str, ...] = ()
+    keep_history: bool = False
 
     @property
     def windowed(self) -> bool:
@@ -35,9 +37,13 @@ class BigQueryTable:
 
 
 def bigquery_table(reader: Reader) -> BigQueryTable:
-    """A table with no settings is a snapshot; a windowed one sets both
-    ``window_column`` and ``primary_key``."""
-    reader.only("window_column", "primary_key")
+    """A table with no settings is a snapshot, which ``keep_history`` keeps
+    every read of; a windowed one sets both ``window_column`` and
+    ``primary_key``."""
+    reader.only("window_column", "primary_key", "keep_history")
+    if reader.has("keep_history"):
+        reader.only("keep_history")
+        return BigQueryTable(keep_history=reader.boolean("keep_history", False))
     if not reader.values:
         return BigQueryTable()
     window_column = reader.text("window_column", _COLUMN)

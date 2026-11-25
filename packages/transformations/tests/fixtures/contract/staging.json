@@ -2,7 +2,15 @@
   "schema": "<DBT_NAMESPACE>_staging",
   "by_source": {
     "goodday": {
-      "stg_goodday__inventory_items": [
+      "stg_goodday__inventory_daily": [
+        {
+          "name": "inventory_date",
+          "type": "date"
+        },
+        {
+          "name": "snapshot_at",
+          "type": "timestamp"
+        },
         {
           "name": "inventory_row_id",
           "type": "varchar"

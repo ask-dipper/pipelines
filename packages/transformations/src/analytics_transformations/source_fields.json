@@ -2,6 +2,7 @@
   "source.analytics_toolkit.goodday.inventory_by_item": [
     "_dlt_id",
     "_dlt_load_id",
+    "_snapshot_at",
     "ats",
     "available",
     "channel_id",

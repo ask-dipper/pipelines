@@ -86,7 +86,7 @@ sources:
       location: US
       history_start: 2024-01-01
       tables:
-        inventory_by_item:
+        inventory_by_item: {keep_history: true}
   google_sheets:
   impact_radius:
     history_start: "2024-06-01"

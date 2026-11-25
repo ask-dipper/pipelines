@@ -3,7 +3,7 @@ local DuckDB is the destination, with no credentials or paid queries."""
 
 import json
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
@@ -144,6 +144,36 @@ def test_a_snapshot_is_read_in_full_and_replaced(
 
     assert report["inventory_by_item_rows"] == 1
     assert rows(tmp_path, "select item_id from raw_goodday.inventory_by_item") == [(2,)]
+
+
+def test_a_snapshot_with_history_keeps_each_read_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    tables = {"inventory_by_item": BigQueryTable(keep_history=True)}
+    found = goodday(replace(CONNECTION, tables=tables))
+    env = environment(tmp_path)
+    later = END + timedelta(days=1)
+    fake.run("insert into inventory_by_item values (1, 5), (2, 7)")
+    _ = load(found, env, (START, END))
+    fake.run("update inventory_by_item set on_hand = 4 where item_id = 1")
+    _ = load(found, env, (START, later))
+    fake.run("update inventory_by_item set on_hand = 3 where item_id = 1")
+
+    # The same read again replaces only itself.
+    report = load(found, env, (START, later))
+
+    assert report["inventory_by_item_rows"] == 2
+    assert rows(
+        tmp_path,
+        "select _snapshot_at, item_id, on_hand from raw_goodday.inventory_by_item "
+        "order by 1, 2",
+    ) == [
+        (END, 1, Decimal(5)),
+        (END, 2, Decimal(7)),
+        (later, 1, Decimal(3)),
+        (later, 2, Decimal(7)),
+    ]
 
 
 def test_columns_keep_their_reflected_types(

@@ -1,4 +1,10 @@
+-- Each reporting day's last read of GoodDay's inventory; raw keeps every read.
 select
+    {{ local_date(
+        utc_timestamp('_snapshot_at'),
+        reporting_time_zone()
+    ) }} as inventory_date,
+    {{ utc_timestamp('_snapshot_at') }} as snapshot_at,
     _dlt_id as inventory_row_id,
     _dlt_load_id as inventory_load_id,
     cast(merchant_id as bigint) as merchant_id,
@@ -27,3 +33,11 @@ select
     cast(return_total as decimal(38, 9)) as return_total_quantity,
     {{ utc_timestamp('updated_at') }} as source_updated_at
 from {{ source('goodday', 'inventory_by_item') }}
+where _snapshot_at in (
+    select max(reads._snapshot_at)
+    from {{ source('goodday', 'inventory_by_item') }} as reads
+    group by {{ local_date(
+        utc_timestamp('reads._snapshot_at'),
+        reporting_time_zone()
+    ) }}
+)

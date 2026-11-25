@@ -71,7 +71,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Meta Ads (`meta_ads`) | `stg_meta_ads__*`: ad accounts, campaigns, ad sets, ads, ad creatives, daily ad insights, and the actions, action values and costs per action of each insights row, one row per action type |
 | Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster's delete events name, which stay in raw |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers` |
-| GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_items` |
+| GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_daily` |
 
 `dbt_project.yml` gates each source folder's sources, models and singular tests
 with `'<source>' in env_var('ANALYTICS_ENABLED_SOURCES').split(',')`. The
@@ -99,7 +99,7 @@ counts those orders.
 Shopify staging casts quantities, positions and indexes to their declared
 `bigint` types, so DuckDB and Snowflake resolve the same type. Staging reads
 every raw column it selects directly; a raw table that lacks one fails the
-build. Loop amounts keep their own currency label. GoodDay inventory is the last read of the vendor's view, which replaces it.
+build. Loop amounts keep their own currency label. GoodDay inventory keeps each reporting day's last read of the vendor's view.
 
 ## Settings
 

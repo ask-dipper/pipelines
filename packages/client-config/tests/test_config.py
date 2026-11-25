@@ -71,7 +71,7 @@ sources:
       history_start: 2024-01-01
       schedule: {refresh: weekly}
       tables:
-        inventory_by_item:
+        inventory_by_item: {keep_history: true}
         orders: {window_column: updated_at, primary_key: [order_id]}
   ga4: {history_start: 2024-02-01, schedule: {refresh: daily}}
   impact_radius: {history_start: 2025-03-01, schedule: {refresh: hourly}}
@@ -142,7 +142,7 @@ def test_full_file_parses_every_setting() -> None:
             history_start=date(2024, 1, 1),
             schedule=Refresh("weekly"),
             tables={
-                "inventory_by_item": BigQueryTable(),
+                "inventory_by_item": BigQueryTable(keep_history=True),
                 "orders": BigQueryTable("updated_at", ("order_id",)),
             },
         )
@@ -318,6 +318,11 @@ def test_source_without_schedule_registers_none() -> None:
         (
             CONNECTION + "      tables: {t: {window_column: at, primary_key: []}}\n",
             r"tables\.t\.primary_key must be a nonempty list",
+        ),
+        (
+            CONNECTION + "      tables: {t: {window_column: at, primary_key: [id], "
+            "keep_history: true}}\n",
+            r"tables\.t\.window_column is not a setting",
         ),
         (
             CONNECTION + "      tables: {T: {}}\n",

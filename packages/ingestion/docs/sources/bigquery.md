@@ -24,7 +24,11 @@ read with one service account. Each table is one of two kinds:
   end` and merges the rows on the primary key, so reading a window twice is
   harmless.
 - **Snapshot**: it names nothing. Every load reads the whole table and
-  replaces it.
+  replaces it. With `keep_history: true`, every load instead adds its rows
+  as one more read, stamped with `_snapshot_at`, the end of the load's
+  window (the run's start in the reference consumer). The table merges on
+  `_snapshot_at`, so a retried read replaces only itself, and earlier reads
+  stay. A read with no rows adds nothing.
 
 GoodDay inventory is the connection `goodday`:
 
@@ -40,7 +44,8 @@ sources:
       schedule:                        # optional; starts stopped
         refresh: daily                 # daily or weekly
       tables:
-        inventory_by_item:             # a snapshot
+        inventory_by_item: {keep_history: true}  # a snapshot, every read kept
+        locations:                               # a snapshot, replaced
         orders: {window_column: updated_at, primary_key: [order_id]}
 ```
 
@@ -99,15 +104,19 @@ the claim. Imports and definition checks make no network calls.
 ## GoodDay inventory
 
 The `goodday` connection reads the vendor's `inventory_by_item` view as a
-snapshot, so `raw_goodday.inventory_by_item` holds the inventory of the last
-read; the GoodDay staging models need that connection name and table. The
+snapshot with `keep_history: true`, so `raw_goodday.inventory_by_item` holds
+every read. `stg_goodday__inventory_daily` keeps each reporting day's last
+read; its latest day is the current inventory. The staging model needs that
+connection name, table and setting. A daily `schedule` gives one read a day;
+without one, nothing reads it on its own. Retained reads have no automatic
+expiry. The
 legacy business grain is merchant/item/location/channel, but key columns can
 be null and uniqueness is unverified, so raw loading does not deduplicate.
 Average cost is approximate raw data, **not approved exact money**: currency
 and cost basis are unverified. Approve source access and cost, and reconcile
 to a named ERP report before relying on it.
 
-A raw file written before the snapshot replaced its table holds
-`inventory_by_item` with the old capture columns, which the new rows lack.
+A raw file written by the earlier loader holds `inventory_by_item` with its
+capture columns, which the new rows lack.
 Delete `<state root>/goodday/local/` before the first load, or drop the
 `raw_goodday` schema in a remote warehouse.

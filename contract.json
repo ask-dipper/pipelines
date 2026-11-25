@@ -4,7 +4,15 @@
     "schema": "<DBT_NAMESPACE>_staging",
     "by_source": {
       "goodday": {
-        "stg_goodday__inventory_items": [
+        "stg_goodday__inventory_daily": [
+          {
+            "name": "inventory_date",
+            "type": "date"
+          },
+          {
+            "name": "snapshot_at",
+            "type": "timestamp"
+          },
           {
             "name": "inventory_row_id",
             "type": "varchar"
@@ -6763,7 +6771,8 @@
       ],
       "sources.bigquery.<connection>.tables.<table>": [
         "window_column",
-        "primary_key"
+        "primary_key",
+        "keep_history"
       ],
       "sources.ga4": [
         "history_start",
@@ -7043,6 +7052,10 @@
                     "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
                   },
                   "description": "The columns that name a row; windowed rows merge on them."
+                },
+                "keep_history": {
+                  "type": "boolean",
+                  "description": "Keep every read of a snapshot, each stamped with _snapshot_at, instead of replacing the last."
                 }
               },
               "dependentRequired": {
@@ -7051,6 +7064,13 @@
                 ],
                 "primary_key": [
                   "window_column"
+                ]
+              },
+              "not": {
+                "type": "object",
+                "required": [
+                  "window_column",
+                  "keep_history"
                 ]
               }
             },
