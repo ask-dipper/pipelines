@@ -23,6 +23,7 @@ from dlt.extract.resource import DltResource
 from dlt.sources.helpers.rest_client.auth import APIKeyAuth
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
+from requests import HTTPError
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
@@ -100,8 +101,26 @@ def documents(
         json=None if body is None else dict(body),
         data_selector="$",
     )
-    for page in pages:
-        yield resource_object(cast(object, page.response.json()))
+    try:
+        for page in pages:
+            yield resource_object(cast(object, page.response.json()))
+    except HTTPError as error:
+        raise HTTPError(_explained(error), response=error.response) from error
+
+
+def _explained(error: HTTPError) -> str:
+    """``error``'s message with what Klaviyo said was wrong, which its
+    response carries as JSON:API ``errors``."""
+    if error.response is None:
+        return str(error)
+    try:
+        document = resource_object(cast(object, error.response.json()))
+    except ValueError:
+        return str(error)
+    details = [
+        str(resource_object(item).get("detail")) for item in records(document, "errors")
+    ]
+    return "; ".join([str(error), *details])
 
 
 def records(document: Mapping[str, object], key: str = "data") -> list[object]:

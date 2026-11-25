@@ -12,6 +12,7 @@ from tests.client_files import attach_only
 from tests.klaviyo_fakes import (
     ACTIVITY,
     DEFINITIONS,
+    FAILED,
     WINDOW,
     FakeKlaviyo,
     Page,
@@ -167,7 +168,7 @@ def test_a_failed_page_loads_nothing(
     _ = FakeKlaviyo({"metrics": [[metric("M2")]]}, failures={"metrics": [400]}).install(
         monkeypatch
     )
-    with pytest.raises(PipelineStepFailed):
+    with pytest.raises(PipelineStepFailed, match=FAILED):
         _ = load(KLAVIYO, env, WINDOW, ["metrics"])
     assert rows(tmp_path, "select id from raw_klaviyo.metrics") == [("M1",)]
 

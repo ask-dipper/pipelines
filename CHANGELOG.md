@@ -110,7 +110,8 @@ First toolkit version: the toolkit and its clients are separate.
   loaded by `klaviyo_load`, replacing `klaviyo_activity_load`; a `schedule`
   block refreshes yesterday and today. `klaviyo.json` may name the
   `conversion_metric_id` reports count, and `excluded_metric_ids`, metrics
-  whose events are not loaded.
+  whose events are not loaded; aggregate metrics, which have no events, are
+  skipped.
 - Roster loads attributions, referral rewards and clicks by day, merged on
   Roster's ids, as daily partitions from a `YYYY-MM-DD` `history_start`,
   and contacts as a snapshot replaced by each read; a `schedule` block

@@ -130,6 +130,10 @@ optional, lists metrics whose events are not loaded, separated by commas,
 such as `Vr6Pgd` for a Rise.ai wallet sync that made a quarter of one
 account's events. Klaviyo filters events by one metric at a time and
 cannot leave one out, so with exclusions the events are read metric by
-metric, one request or more for each other metric. Local runs load
+metric, one request or more for each other metric. Klaviyo refuses that
+read for an aggregate metric, which keeps only totals and whose events no
+read returns. The metrics API does not say which metrics are aggregates, so
+a metric refused as one is skipped; any other refusal fails the load, with
+Klaviyo's reason in the error. Local runs load
 `<state root>/klaviyo/local/klaviyo.duckdb`; build staging with
 `scripts/platform local dbt build --select staging.klaviyo`.
