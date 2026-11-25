@@ -15,7 +15,8 @@
   does not report deleted or merged profiles; their rows stay.
 
 All three come from the same pages of events, read once a load. Events of
-the metrics ``klaviyo.json`` excludes, such as a bulk sync, are not read.
+the metrics ``klaviyo.json`` excludes, such as a bulk sync, are not read,
+nor are aggregate metrics, which have no events.
 """
 
 from collections.abc import Collection, Iterator, Mapping
@@ -24,6 +25,7 @@ from datetime import datetime
 
 from dlt.common.schema.typing import TColumnSchema
 from dlt.sources.helpers.rest_client.client import RESTClient
+from requests import HTTPError
 
 from analytics_ingestion.klaviyo.api import (
     Entity,
@@ -168,7 +170,27 @@ def pages(
     for metric in _metric_ids(client):
         if metric not in excluded:
             only = f'and(equals(metric_id,"{metric}"),{window})'
-            yield from documents(client, EVENTS.path, {**params, "filter": only})
+            yield from _metric_pages(client, {**params, "filter": only})
+
+
+# What Klaviyo answers, with a 400, for an aggregate metric's events.
+AGGREGATE = "Metrics of type aggregate are not supported"
+
+
+def _metric_pages(
+    client: RESTClient, params: Mapping[str, str]
+) -> Iterator[dict[str, object]]:
+    """The pages of one metric's events, or none for an aggregate metric.
+    Klaviyo keeps only totals for those, so the events API refuses them and
+    an unfiltered read never returns them; the metrics API does not say
+    which metrics are aggregates."""
+    try:
+        yield from documents(client, EVENTS.path, params)
+    except HTTPError as error:
+        if error.response is None or error.response.status_code != 400:
+            raise
+        if AGGREGATE not in str(error):
+            raise
 
 
 def event_rows(page: Mapping[str, object]) -> Iterator[dict[str, object]]:
