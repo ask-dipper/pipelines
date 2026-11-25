@@ -125,6 +125,11 @@ Read-only private key (`pk_...`)
 ([credentials](../credentials/klaviyo.md)), and optionally
 `conversion_metric_id`, the metric reports count as a conversion and whose
 events' profiles load. Without it, the account's one metric named Placed
-Order; none or several fails the load. Local runs load
+Order; none or several fails the load. `excluded_metric_ids`, also
+optional, lists metrics whose events are not loaded, separated by commas,
+such as `Vr6Pgd` for a Rise.ai wallet sync that made a quarter of one
+account's events. Klaviyo filters events by one metric at a time and
+cannot leave one out, so with exclusions the events are read metric by
+metric, one request or more for each other metric. Local runs load
 `<state root>/klaviyo/local/klaviyo.duckdb`; build staging with
 `scripts/platform local dbt build --select staging.klaviyo`.

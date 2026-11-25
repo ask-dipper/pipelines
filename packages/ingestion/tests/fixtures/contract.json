@@ -656,6 +656,16 @@
             "required": false,
             "pattern": "[A-Za-z0-9]+",
             "rule": "a Klaviyo metric id"
+          },
+          {
+            "name": "excluded_metric_ids",
+            "label": "Excluded metric IDs",
+            "description": "Metrics whose events are not loaded, comma-separated, such as a bulk sync. Leave it out to load every event.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            "rule": "Klaviyo metric ids separated by commas"
           }
         ]
       },

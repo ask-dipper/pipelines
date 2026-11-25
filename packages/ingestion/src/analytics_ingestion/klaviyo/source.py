@@ -141,11 +141,16 @@ def _definitions(
 
 
 def _activity(
-    client: RESTClient, metric: Callable[[], str], start: datetime, end: datetime
+    client: RESTClient,
+    settings: Settings,
+    metric: Callable[[], str],
+    window: tuple[datetime, datetime],
 ) -> Iterator[DltResource]:
     """Events, attributions and conversion profiles from one read of the
     window's pages of events, and the flow series report."""
-    events = dlt.resource(pages(client, start, end), name="event_pages")
+    start, end = window
+    found = pages(client, start, end, settings.excluded_metric_ids)
+    events = dlt.resource(found, name="event_pages")
 
     def step(
         rows: Callable[[Mapping[str, object]], Rows],
@@ -185,7 +190,7 @@ def klaviyo(
     yield from _definitions(client, lambda: rest_client(settings.api_key))
     found = dlt.resource(_created(values()), name=CAMPAIGN_VALUES.name)
     yield _hinted(CAMPAIGN_VALUES.name, found)
-    yield from _activity(client, metric, start, end)
+    yield from _activity(client, settings, metric, (start, end))
 
 
 def pipeline(env: Mapping[str, str]) -> Pipeline:

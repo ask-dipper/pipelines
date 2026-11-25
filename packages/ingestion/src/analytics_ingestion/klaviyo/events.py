@@ -14,10 +14,11 @@
   day on a large account, and most events are opens and receipts. Klaviyo
   does not report deleted or merged profiles; their rows stay.
 
-All three come from the same pages of events, read once a load.
+All three come from the same pages of events, read once a load. Events of
+the metrics ``klaviyo.json`` excludes, such as a bulk sync, are not read.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from dataclasses import replace
 from datetime import datetime
 
@@ -130,23 +131,44 @@ EVENTS_TABLE = replace(entity_table(EVENTS, "datetime"), distinct=True)
 PROFILES_TABLE = entity_table(PROFILES, "datetime")
 
 
+def _metric_ids(client: RESTClient) -> list[str]:
+    params = {"fields[metric]": "name"}
+    return [
+        str(resource_object(item).get("id"))
+        for document in documents(client, "metrics", params)
+        for item in records(document)
+    ]
+
+
 def pages(
-    client: RESTClient, start: datetime, end: datetime
+    client: RESTClient,
+    start: datetime,
+    end: datetime,
+    excluded: Collection[str] = (),
 ) -> Iterator[dict[str, object]]:
     """Every page of the events in ``[start, end)``, with their included
     attributions. Metric and profile ids come in each event's relationships,
-    so those records are not included."""
+    so those records are not included.
+
+    Klaviyo filters events by one metric at a time and cannot leave one out,
+    so with ``excluded`` metrics the events are read metric by metric, for
+    every other metric the account has."""
+    window = f"greater-or-equal(datetime,{iso(start)}),less-than(datetime,{iso(end)})"
     params = {
         "fields[event]": ",".join(f.name for f in EVENTS.fields),
         "include": "attributions",
-        "filter": (
-            f"and(greater-or-equal(datetime,{iso(start)}),"
-            f"less-than(datetime,{iso(end)}))"
-        ),
         "sort": "datetime",
         "page[size]": "1000",
     }
-    yield from documents(client, EVENTS.path, params)
+    if not excluded:
+        yield from documents(
+            client, EVENTS.path, {**params, "filter": f"and({window})"}
+        )
+        return
+    for metric in _metric_ids(client):
+        if metric not in excluded:
+            only = f'and(equals(metric_id,"{metric}"),{window})'
+            yield from documents(client, EVENTS.path, {**params, "filter": only})
 
 
 def event_rows(page: Mapping[str, object]) -> Iterator[dict[str, object]]:
