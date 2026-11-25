@@ -25,6 +25,7 @@ _OPTIONS = {
     "roster": "    history_start: 2024-01-01\n",
     "shopify_discounts": "    history_start: 2024-01-01\n",
     "shopify_customers": "    history_start: 2024-01-01\n",
+    "shopify_orders": "    history_start: 2024-01-01\n",
     **{
         f"shopify_{report}": "    history_start: 2024-01-01\n"
         for report in (

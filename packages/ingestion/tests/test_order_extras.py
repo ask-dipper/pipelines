@@ -1,12 +1,12 @@
-"""Offline tests for an order's fulfillment and attribution data (revision 5)."""
+"""An order's fulfillment and attribution data, read with each order page."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
+from dlt.pipeline.exceptions import PipelineStepFailed
 
-from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.jsonvalue import objects
 from analytics_ingestion.shopify.queries import (
     EXTRA_FIRST_PAGE,
@@ -17,7 +17,7 @@ from analytics_ingestion.shopify.queries import (
 )
 from tests.extras_fakes import fulfillment, rich_extras
 from tests.shopify_fakes import FakeShop, order
-from tests.test_shopify_source import minute, rows, run
+from tests.test_order_source import minute, rows, run
 
 ORDER = "gid://shopify/Order/1"
 
@@ -32,7 +32,7 @@ def rich_shop() -> FakeShop:
 def test_every_list_is_followed_to_its_end(tmp_path: Path) -> None:
     shop = rich_shop()
     report = run(tmp_path, shop)
-    assert report.records == 1
+    assert report["orders_rows"] == 1
     counts = {
         table: rows(tmp_path, f"select count(*) from {{s}}.orders__{table}")[0][0]
         for table in (
@@ -99,7 +99,7 @@ def test_an_order_without_extras_loads_empty_lists(tmp_path: Path) -> None:
     shop = FakeShop()
     for number in range(1, EXTRAS_PER_REQUEST + 3):
         shop.add(order(number, updated=minute(number)))
-    assert run(tmp_path, shop).records == EXTRAS_PER_REQUEST + 2
+    assert run(tmp_path, shop)["orders_rows"] == EXTRAS_PER_REQUEST + 2
     assert shop.calls.count("extras") == 2
     assert rows(tmp_path, "select count(note) from {s}.orders") == [(0,)]
 
@@ -109,7 +109,7 @@ def test_an_order_that_changes_before_its_extras_waits(tmp_path: Path) -> None:
     shop.add(order(2, updated=minute(2)))
     shop.extras[ORDER]["updatedAt"] = minute(59)
     report = run(tmp_path, shop)
-    assert (report.records, report.moved) == (1, 1)
+    assert report["orders_rows"] == 1
     assert rows(tmp_path, "select order_id from {s}.orders") == [
         ("gid://shopify/Order/2",)
     ]
@@ -120,12 +120,12 @@ def test_too_many_fulfillments_fail_the_run(tmp_path: Path) -> None:
     shop.extras[ORDER]["fulfillments"] = [
         fulfillment(n) for n in range(1, FULFILLMENT_LIMIT + 1)
     ]
-    with pytest.raises(SourceError, match="fulfillments"):
+    with pytest.raises(PipelineStepFailed, match="fulfillments"):
         run(tmp_path, shop)
 
 
 def test_a_missing_fulfillment_order_scope_fails_the_run(tmp_path: Path) -> None:
     shop = rich_shop()
     shop.scopes = ["read_orders", "read_all_orders"]
-    with pytest.raises(SourceError, match="fulfillment_orders"):
+    with pytest.raises(PipelineStepFailed, match="fulfillment_orders"):
         run(tmp_path, shop)

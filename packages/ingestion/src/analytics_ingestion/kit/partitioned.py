@@ -18,6 +18,11 @@ a source knows this module exists.
   runs on its own without days.
 * **Late data.** Each scheduled run reads the current partition and the
   ``rerun_days`` before it; merge makes the rereads harmless.
+* **Incremental refresh.** With ``incremental``, for a source whose windowed
+  tables are filtered on a change time, the first scheduled run of a day
+  reads as above, with every daily snapshot table. Every later one reads
+  only the windowed tables, from ``OVERLAP`` before the end of today's last
+  read (``READ_FROM``), so a tick reads only what changed since the last.
 * **Retries.** A failed window or snapshot is retried in place; a run
   cancelled or stopped at its max runtime is not.
 * **One step at a time.** The windowed and snapshot steps write one dlt
@@ -36,7 +41,9 @@ a source knows this module exists.
   through it, held back to each daily snapshot table's last read; a
   snapshot run of a source with no windowed tables claims its read's start,
   held back the same way. A weekly table never holds a claim back; its own
-  materialization says how old it is.
+  materialization says how old it is. A snapshot that ``prunes`` a windowed
+  table only removes its deleted rows, so it does not hold the claim back
+  either.
 """
 
 import os
@@ -66,6 +73,7 @@ from analytics_ingestion.kit.dagster import (
     require_files,
     tick,
 )
+from analytics_ingestion.kit.incremental import READ_FROM, read_on_from
 from analytics_ingestion.kit.windowed import Metadata, Table, WindowedSource, load
 
 RANGE_START = "dagster/asset_partition_range_start"
@@ -92,6 +100,8 @@ class Plan:
     # The settings file's name, when it is not the source's, such as
     # ``shopify`` for every Shopify source.
     settings: str | None = None
+    # Whether scheduled runs after a day's first read on from the last one.
+    incremental: bool = False
     # Snapshot tables the refresh leaves to a weekly run of their own.
     weekly: frozenset[str] = frozenset()
 
@@ -137,6 +147,10 @@ def snapshot_keys(
             if not t.windowed and (weekly is None or t.name not in weekly)
         ),
     )
+
+
+def windowed_keys(source: WindowedSource) -> dict[str, dg.AssetKey]:
+    return table_keys(source, (t for t in source.tables if t.windowed))
 
 
 def partitioned_capture(
@@ -191,8 +205,13 @@ def windowed_assets(
     weekly: frozenset[str] = frozenset(),
 ) -> dg.AssetsDefinition:
     """``<source>_raw``: the windowed tables, one daily partition each."""
-    keys = table_keys(source, (t for t in source.tables if t.windowed))
-    snapshots = snapshot_keys(source, weekly).values()
+    keys = windowed_keys(source)
+    # Snapshots that hold the claim back: a pruning one only deletes rows.
+    snapshots = [
+        key
+        for name, key in snapshot_keys(source, weekly).items()
+        if source.table(name).prunes is None
+    ]
 
     @dg.multi_asset(
         name=f"{slug(source)}_raw",
@@ -206,6 +225,8 @@ def windowed_assets(
         started = datetime.now(UTC).replace(microsecond=0)
         window = context.partition_time_window
         start = window.start.astimezone(UTC)
+        if (resumed := context.run.tags.get(READ_FROM)) is not None:
+            start = max(start, datetime.fromisoformat(resumed))
         end = min(window.end.astimezone(UTC), started)
         chosen = [
             name for name, key in keys.items() if key in context.selected_asset_keys
@@ -360,6 +381,28 @@ def refresh_schedule(
         keys = daily.get_partition_keys(current_time=now)
         if not keys:
             yield dg.SkipReason("Before the source's first day")
+            return
+        today = keys[-1]
+        since = None
+        if plan.incremental:
+            began = daily.time_window_for_partition_key(today).start
+            since = read_on_from(
+                context.instance,
+                snapshot_keys(source, plan.weekly).values(),
+                windowed_keys(source).values(),
+                (today, began.astimezone(UTC)),
+            )
+        if since is not None:
+            yield dg.RunRequest(
+                run_key=run_key,
+                asset_selection=list(windowed_keys(source).values()),
+                tags={
+                    RANGE_START: today,
+                    RANGE_END: today,
+                    READ_FROM: since.isoformat(),
+                    **REFRESH_PRIORITY,
+                },
+            )
             return
         first = keys[max(0, len(keys) - 1 - plan.rerun_days)]
         yield dg.RunRequest(

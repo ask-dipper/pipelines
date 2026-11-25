@@ -1,4 +1,4 @@
-"""Fulfillment and attribution data of a page's orders (extraction revision 5).
+"""Fulfillment and attribution data of a page's orders.
 
 The order page cannot hold this data within the query cost limit, so it is
 read for the page's orders in batched ``nodes`` reads, and every list is

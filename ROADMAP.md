@@ -108,10 +108,9 @@ The reporting layer stays out of the toolkit under ADR 0039.
   whole by every run on the ADR 0058 interface, and stage as Shopify has
   them now. Inventory items are staged at their current version, with a flag
   for records Shopify no longer has.
-- A Shopify orders lookback can list each order's ID and change time and
-  read in full only the orders raw lacks or holds older, with
-  `lookback: compare` in `client.yaml`
-  ([ADR 0043](docs/adrs/0043-let-an-orders-lookback-compare-before-it-reads.md));
+- Shopify orders load on the ADR 0058 interface, by the day each order was
+  updated, with an `order_ids` snapshot that removes deleted orders. A
+  five-minute refresh reads only the orders changed since its last read;
   no live read yet.
 - dbt holds only raw sources and staging models. Cube was removed under
   ADR 0039; there is no metrics or dashboard layer. A `dbt_build` job builds

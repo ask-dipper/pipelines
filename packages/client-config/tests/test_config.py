@@ -13,7 +13,6 @@ from analytics_client_config import (
     Schedule,
     Scheduled,
     ShopifyCustomers,
-    ShopifyOrders,
     SlackAlerts,
     Windowed,
     load,
@@ -38,12 +37,8 @@ alerts:
     dagster_url: https://dagster.example.com
 sources:
   shopify_orders:
-    schedule:
-      start: 2024-01-01T00:00:00Z
-      refresh: every_5_minutes
-    refresh_workers: 2
-    lookback: compare
-    history_start: 2023-03-15T00:00:00Z
+    history_start: 2023-03-15
+    schedule: {refresh: every_5_minutes}
   shopify_customers:
     history_start: 2024-02-01
     schedule: {refresh: daily}
@@ -147,11 +142,8 @@ def test_full_file_parses_every_setting() -> None:
             },
         )
     }
-    assert config.sources.shopify_orders == ShopifyOrders(
-        Schedule(START, "every_5_minutes"),
-        refresh_workers=2,
-        history_start=datetime(2023, 3, 15, tzinfo=UTC),
-        lookback="compare",
+    assert config.sources.shopify_orders == Windowed(
+        date(2023, 3, 15), Refresh("every_5_minutes")
     )
     assert config.sources.shopify_customers == ShopifyCustomers(
         date(2024, 2, 1),
@@ -187,8 +179,6 @@ def test_ga4_keeps_iso_date_forms_alongside_shopify_reports(value: str) -> None:
 
 
 def test_source_without_schedule_registers_none() -> None:
-    config = parse(MINIMAL + "sources:\n  shopify_orders: {}\n")
-    assert config.sources.shopify_orders == ShopifyOrders(None, 4, None, "reread")
     config = parse(MINIMAL + "sources:\n  tiktok_ads:\n")
     assert config.sources.tiktok_ads == Scheduled(None)
     config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
@@ -209,24 +199,21 @@ def test_source_without_schedule_registers_none() -> None:
             r"sources\.google_ads\.customer_id is not a setting",
         ),
         (
-            "sources:\n  shopify_orders: {workers: 2}\n",
+            "sources:\n  shopify_orders: {history_start: 2023-03-15, workers: 2}\n",
             r"sources\.shopify_orders\.workers is not a setting",
         ),
         (
-            "sources:\n  shopify_orders:\n    schedule: {start: 2024-01-01}\n",
-            r"sources\.shopify_orders\.schedule\.start must be an instant",
+            "sources:\n  tiktok_ads:\n    schedule: {start: 2024-01-01}\n",
+            r"sources\.tiktok_ads\.schedule\.start must be an instant",
         ),
         (
-            (
-                "sources:\n  shopify_orders:\n"
-                "    schedule: {start: '2024-01-01T00:00:00'}\n"
-            ),
+            "sources:\n  tiktok_ads:\n    schedule: {start: '2024-01-01T00:00:00'}\n",
             r"start must be an instant with a UTC offset",
         ),
         (
             (
                 "sources:\n  shopify_orders:\n"
-                "    schedule: {start: 2024-01-01T00:00:00Z}\n"
+                "    {history_start: 2023-03-15, schedule: {}}\n"
             ),
             (
                 r"sources\.shopify_orders\.schedule\.refresh must be one of "
@@ -236,7 +223,7 @@ def test_source_without_schedule_registers_none() -> None:
         (
             (
                 "sources:\n  shopify_orders:\n"
-                "    schedule: {start: 2024-01-01T00:00:00Z, refresh: '*/5 * * * *'}\n"
+                "    {history_start: 2023-03-15, schedule: {refresh: '*/5 * * * *'}}\n"
             ),
             r"schedule\.refresh must be one of every_5_minutes",
         ),
@@ -262,16 +249,8 @@ def test_source_without_schedule_registers_none() -> None:
             r"sources\.impact_radius\.history_start must be a date",
         ),
         (
-            "sources:\n  shopify_orders: {history_start: 2023-03-15}\n",
-            r"sources\.shopify_orders\.history_start must be an instant",
-        ),
-        (
-            "sources:\n  shopify_orders: {refresh_workers: 0}\n",
-            r"refresh_workers must be a whole number of at least 1",
-        ),
-        (
-            "sources:\n  shopify_orders: {lookback: listed}\n",
-            r"shopify_orders\.lookback must be one of reread, compare",
+            "sources:\n  shopify_orders: {}\n",
+            r"sources\.shopify_orders\.history_start must be a date",
         ),
         (
             "sources:\n  loop_returns: {shop_id: '123'}\n",

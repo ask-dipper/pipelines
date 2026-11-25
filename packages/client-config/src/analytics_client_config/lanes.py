@@ -52,7 +52,8 @@ LANES: Mapping[str, Lane] = {
     "shopify_discounts": "daily",
     # A refresh rereads yesterday's and today's actions, a page.
     "impact_radius": "hourly",
-    # Incremental reads from a cursor.
+    # After a day's first refresh, each reads only the orders changed since
+    # the last one.
     "shopify_orders": "sub_hourly",
     # A refresh rereads yesterday's and today's changed customers and lists
     # every customer's ID, 250 a request.

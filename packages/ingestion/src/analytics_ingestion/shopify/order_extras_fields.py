@@ -1,9 +1,9 @@
-"""Raw contract of an order's attribution and fulfillment data (revision 5).
+"""Raw contract of an order's attribution and fulfillment data.
 
 ``order_extras`` reads this data beside each order page. The order columns
 here extend ``orders``; the lists become child tables nested under it. Every
-column is stored nullable: orders loaded before revision 5 have no evidence
-for them. A selected field missing from a response still fails the order.
+column is stored nullable. A selected field missing from a response still
+fails the order.
 
 =================================  ==========================================
 Logical table                      Physical table
@@ -200,21 +200,18 @@ NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
 }
 TABLE_DESCRIPTIONS = {
     "orders__custom_attributes": (
-        "One row per custom (note) attribute of an order, by position; "
-        "revision 5 and later."
+        "One row per custom (note) attribute of an order, by position."
     ),
-    "orders__metafields": "One row per order metafield; revision 5 and later.",
+    "orders__metafields": "One row per order metafield.",
     "orders__fulfillment_orders": (
-        "One row per fulfillment order: a group of lines to fulfill from one "
-        "location. Revision 5 and later."
+        "One row per fulfillment order: a group of lines to fulfill from one location."
     ),
     "orders__fulfillment_orders__lines": "One row per line of a fulfillment order.",
     "orders__fulfillment_orders__holds": (
         "One row per hold on a fulfillment order, by position."
     ),
     "orders__fulfillments": (
-        "One row per fulfillment (shipment), including cancelled ones; "
-        "revision 5 and later."
+        "One row per fulfillment (shipment), including cancelled ones."
     ),
     "orders__fulfillments__lines": "One row per order line in a fulfillment.",
     "orders__fulfillments__tracking": (

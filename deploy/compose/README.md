@@ -402,13 +402,14 @@ the empty `no-source-settings` folder, and each source's job fails before it
 reads anything. A source registers its job only when `client.yaml` lists it;
 a listed source without its settings file stops the ingestion code location
 from loading. The `ci` target does not use `host.yaml`, so CI
-never receives live credentials. The settings folder and its files
+never receives live credentials; its definitions load without settings
+files, and every load refuses the `ci` target. The settings folder and its files
 must be readable by the run containers' user (UID 10001) through Docker's file
 sharing.
 
 | Source | Settings file | Job | Raw file under the state volume |
 | --- | --- | --- | --- |
-| Shopify orders | `shopify.json` | `shopify_orders_dlt_load`, `shopify_orders_history` with `history_start` | `shopify_orders/local/shopify_orders.duckdb` |
+| Shopify orders | `shopify.json` | `shopify_orders_load` | `shopify_orders/local/shopify_orders.duckdb` |
 | Shopify customers | `shopify.json` | `shopify_customers_load` | `shopify_customers/local/shopify_customers.duckdb` |
 | Shopify sessions | `shopify.json` | `shopify_sessions_load` | `shopify_sessions/local/shopify_sessions.duckdb` |
 | Shopify landing pages | `shopify.json` | `shopify_landing_pages_load` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
@@ -435,15 +436,8 @@ sharing.
 Adding another source needs no change to these Compose files: list it in
 `client.yaml` and add its settings file.
 
-Shopify orders read only the window you give the run, selected by each order's
-last update. One run stops after an hour, so size the window to your store's
-order volume. A busy store may need windows of about 12 hours, for example:
-
-```yaml
-ops:
-  raw__shopify__shopify_orders_raw:
-    config: {kind: lookback, start: "2026-11-01T12:00:00+00:00", end: "2026-11-02T00:00:00+00:00"}
-```
+Shopify orders load one day per run, selected by each order's last update;
+launch a backfill of `raw/shopify_orders/orders` over the days to load.
 
 Each run container has 2 GB of memory. Local ingestion sets `LOAD__WORKERS=1`,
 so dlt loads one DuckDB insert job at a time; its parallel default runs out of

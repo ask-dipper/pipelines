@@ -6,3 +6,4 @@ reporting_time_zone: America/New_York
 warehouse: ducklake
 sources:
   shopify_orders:
+    history_start: 2024-01-01

@@ -64,7 +64,10 @@ def scheduled(source: str) -> dict[str, object]:
 # client.yaml's sources: every source the ingestion code location knows, each
 # with the schedule its lane offers.
 SOURCES: dict[str, object] = {
-    "shopify_orders": {"schedule": scheduled("shopify_orders")},
+    "shopify_orders": {
+        "history_start": "2026-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_orders"]]},
+    },
     "shopify_customers": {
         "history_start": "2026-01-01",
         "schedule": {"refresh": FASTEST[LANES["shopify_customers"]]},

@@ -77,11 +77,8 @@ renamed as (
         shipping_address_country,
         shipping_address_country_code,
         shipping_address_phone,
-        {{ utc_timestamp('_observed_at') }} as source_observed_at,
-        _query_version as source_query_version,
         cast(transactions_count as bigint) as transactions_count,
-        transactions_count_precision,
-        cast(_extraction_revision as bigint) as extraction_revision
+        transactions_count_precision
     from source
 )
 

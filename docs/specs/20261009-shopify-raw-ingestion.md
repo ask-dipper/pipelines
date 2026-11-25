@@ -199,8 +199,8 @@ that agreement. All connections require a final page and advancing cursors;
 duplicate identities fail extraction. Each merged order replaces its complete
 selected child sets.
 
-Deploying this code does not enrich unchanged history. Follow the
-[history load procedure](../../packages/ingestion/docs/sources/shopify-orders.md#history-loads)
+Deploying this code does not enrich unchanged history. Reload history
+([how orders run](../../packages/ingestion/docs/sources/shopify-orders.md#how-it-runs))
 after release, beginning with a bounded development run. Revenue rules, fee
 classification, failed-payment reversal classification and financial component
 reconciliation remain transformation work; ingestion preserves their evidence.

@@ -24,7 +24,7 @@ from tests.goodday_fixtures import write_inventory
 pytestmark = pytest.mark.dbt(
     "+stg_goodday__inventory_daily",
     "stg_shopify_orders__orders",
-    "+stg_shopify_orders__ingestion_batches",
+    "+stg_shopify_orders__order_tags",
 )
 
 ROOT = Path(__file__).parents[1]
@@ -133,17 +133,8 @@ def test_loader_shaped_shopify_file_reads_its_lowercase_schema(
     with duckdb.connect(str(raw)) as db:
         _ = db.execute("create schema shopify_orders_raw")
         _ = db.execute(
-            "create table shopify_orders_raw.ingestion_batches as select "
-            "'s1' as shop_id, 'b1' as batch_id, 'lookback' as kind, "
-            "'updated_at' as window_field, "
-            "timestamptz '2026-11-01 00:00:00+00' as window_start, "
-            "timestamptz '2026-11-01 01:00:00+00' as window_end, "
-            "timestamptz '2026-11-01 01:00:00+00' as observed_started_at, "
-            "timestamptz '2026-11-01 01:01:00+00' as observed_finished_at, "
-            "timestamptz '2026-11-01 01:02:00+00' as completed_at, "
-            "'complete' as status, 'complete' as completeness, "
-            "0::bigint as exceptions, 0::bigint as orders_observed, "
-            "3::bigint as extraction_revision, 'q' as query_version"
+            "create table shopify_orders_raw.orders__tags as select "
+            "'s1' as shop_id, 'o1' as order_id, ' Gift ' as tag"
         )
 
     result = _dbt(
@@ -151,15 +142,17 @@ def test_loader_shaped_shopify_file_reads_its_lowercase_schema(
         "--target-path",
         str(tmp_path / "target"),
         "--select",
-        "stg_shopify_orders__ingestion_batches",
+        "stg_shopify_orders__order_tags",
         env=_local(tmp_path, root),
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as db:
         _ = db.execute(f"attach '{raw}' as raw_shopify_orders (read_only)")
-        batches = "ci_raw_files_staging.stg_shopify_orders__ingestion_batches"
-        assert db.execute(f"select batch_id from {batches}").fetchall() == [("b1",)]
+        tags = "ci_raw_files_staging.stg_shopify_orders__order_tags"
+        assert db.execute(f"select normalized_tag from {tags}").fetchall() == [
+            ("gift",)
+        ]
 
 
 def _source_relations(target: Path, env: dict[str, str]) -> dict[str, str]:

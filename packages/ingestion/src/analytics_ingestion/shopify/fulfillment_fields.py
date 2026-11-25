@@ -1,4 +1,4 @@
-"""Raw contract of an order's fulfillment orders and fulfillments (revision 5).
+"""Raw contract of an order's fulfillment orders and fulfillments.
 
 ``order_extras_fields`` nests these rows under ``orders``.
 """

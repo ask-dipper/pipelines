@@ -44,9 +44,9 @@ def test_invalid_configuration_names_the_file_and_field(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     path = write_client(
-        monkeypatch, tmp_path, "sources:\n  shopify_orders:\n    refresh_workers: 0\n"
+        monkeypatch, tmp_path, "sources:\n  shopify_orders:\n    history_start: soon\n"
     )
-    field = "sources.shopify_orders.refresh_workers"
+    field = "sources.shopify_orders.history_start"
     with pytest.raises(ConfigError, match=field) as error:
         _ = orders()
     assert str(path) in str(error.value)

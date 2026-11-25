@@ -1,4 +1,4 @@
-"""Shop identity, order counts and paging shared by the Shopify sources."""
+"""Shop identity and paging shared by the Shopify sources."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from analytics_ingestion.shopify.jsonvalue import (
     objects,
     required_str,
 )
-from analytics_ingestion.shopify.queries import ORDERS_COUNT, SHOP_IDENTITY
+from analytics_ingestion.shopify.queries import SHOP_IDENTITY
 from analytics_ingestion.shopify.settings import Settings
 
 # Fulfillment orders are filtered by these scopes rather than refused, so a
@@ -33,8 +33,6 @@ REQUIRED_SCOPES = frozenset(
         "read_third_party_fulfillment_orders",
     }
 )
-# High enough that a window's ordersCount stays exact.
-COUNT_LIMIT = 10_000_000
 
 
 def shop_identity(
@@ -82,19 +80,6 @@ class Shop:
     @cached_property
     def shop_id(self) -> str:
         return shop_identity(self.client, self.scopes)
-
-
-def count_orders(client: ShopifyClient, search: str) -> tuple[int, bool]:
-    """Return ``(count, exact)``; ``exact`` is false when ``COUNT_LIMIT`` was
-    reached."""
-    data = client.query(
-        ORDERS_COUNT, {"search": search, "limit": COUNT_LIMIT}, path="orders_count"
-    )
-    count = as_object(data.get("ordersCount"), "ordersCount")
-    value = count.get("count")
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        raise SourceError("Invalid ordersCount")
-    return value, count.get("precision") == "EXACT"
 
 
 def next_cursor(page: JsonObject, seen: set[str], label: str) -> str | None:
