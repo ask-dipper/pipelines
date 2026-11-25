@@ -128,8 +128,9 @@ class Ga4:
 @dataclass(frozen=True)
 class LoopReturns:
     shop_id: str
-    history_start: datetime
-    max_removed_rows: int
+    # The first day of returns, in the reporting time zone.
+    history_start: date
+    schedule: Refresh | None
 
 
 @dataclass(frozen=True)
@@ -329,11 +330,11 @@ def _shopify_customers(source: Reader) -> ShopifyCustomers:
 
 
 def _loop_returns(source: Reader) -> LoopReturns:
-    source.only("shop_id", "history_start", "max_removed_rows")
+    source.only("shop_id", "history_start", "schedule")
     return LoopReturns(
         source.text("shop_id", _SHOP_ID),
-        source.instant("history_start"),
-        source.integer("max_removed_rows", 0, minimum=0),
+        source.day("history_start"),
+        _refresh(source, LANES["loop_returns"]),
     )
 
 

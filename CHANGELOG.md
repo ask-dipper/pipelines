@@ -33,6 +33,12 @@ First toolkit version: the toolkit and its clients are separate.
 - `client.yaml` lists BigQuery tables under `sources.bigquery`, as named
   connections. Each table loads as a retained snapshot, as SCD2 row history,
   or by change timestamp. GoodDay inventory is the connection `goodday`.
+- Loop Returns loads return headers by update time, merged on the return,
+  as daily partitions from a `YYYY-MM-DD` `history_start`; a `schedule`
+  block refreshes yesterday and today. Its asset is
+  `raw/loop_returns/returns`. Sources are now orchestrator-agnostic: a
+  manifest of tables and one `load` for a window, which the in-repo Dagster
+  consumes with one asset per table (ADR 0058).
 - Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
   sweeps them daily.
 - Roster loads attributions, referral rewards, clicks and contacts. Each

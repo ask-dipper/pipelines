@@ -7,9 +7,8 @@ Paths in this guide are relative to the repository root. Read the scoped
 
 This monorepo contains dlt ingestion, dbt Core transformations and Dagster
 orchestration, using Snowflake and local DuckDB targets.
-Read `README.md`, `engineering-standards.md`, and the relevant accepted records
-in `docs/adrs/` before changing a component. Accepted ADRs and engineering
-standards define the direction.
+Read `README.md` (the repository map), `engineering-standards.md` and the
+relevant accepted ADRs in `docs/adrs/`, which define the direction.
 Verify implementation in source and configuration rather than assuming an
 accepted decision or a scaffolding README describes completed functionality.
 
@@ -30,18 +29,19 @@ Dipper's `pnpm e2e` verifies compatibility and does not gate Pipelines merges.
 - Keep building the release and compatibility safeguards that
   accepted ADRs describe; they are part of the product. Do not weaken a design
   to protect current behavior or data.
-- Current focus is raw data pipelines and their staging models: dlt loading
-  with Dagster assets and schedules, staging, and the records readers rely
-  on, proven on local DuckDB. Server deployment is paused, and the reporting
-  layer lives in Dipper (ADR 0039); keep `client.yaml` and the warehouse
-  choice working. See the
-  [roadmap](../ROADMAP.md#current-focus-raw-data-pipelines-and-their-staging).
+- Current focus is raw data pipelines and their staging models, proven on
+  local DuckDB. Server deployment is paused, and the reporting layer lives in
+  Dipper (ADR 0039); keep `client.yaml` and the warehouse choice working. See
+  the [roadmap](../ROADMAP.md#current-focus-raw-data-pipelines-and-their-staging).
 - Update this section when the first shared deployment exists.
 
-## Folders
+## Pipelines
 
-`README.md` maps the repository. Each folder with rules of its own has an
-`AGENTS.md`; read it before you change that folder.
+- Sources are orchestrator-agnostic (ADR 0058): a manifest of tables and one
+  `load(source, env, (start, end), tables)`. A source holds no Dagster, jobs,
+  schedules, partitions, progress state or client-specific code.
+- The Dagster here is a reference consumer that proves the sources; it picks
+  tables, windows and timing. Keep sources simple and lean on dlt.
 
 ## Working and validating changes
 

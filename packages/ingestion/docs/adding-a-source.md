@@ -1,11 +1,32 @@
 # Adding a source
 Follow [ADR 0017](../../../docs/adrs/0017-ingest-data-with-dlt.md)'s order: a
 verified dlt connector, then dlt's declarative REST API source, then custom code.
-The shared kit in `analytics_ingestion.kit` supplies everything else. BigQuery,
-Google Sheets, Impact Radius, TikTok Ads, Google Ads, Meta Ads and GA4 use all
-of it. Shopify orders, Shopify customers and Loop Returns use its target and
-write policy, and keep their own credential files and `client.yaml` options. A
-new source named `<source>` needs:
+The shared kit in `analytics_ingestion.kit` supplies everything else.
+
+**Start from the windowed shape
+([ADR 0058](../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md)).**
+A source is orchestrator-agnostic. Its module returns a
+`kit.windowed.WindowedSource`: a manifest of `Table`s, each with its primary
+key and the field it filters on (or none, for a snapshot), and
+`read(env, start, end)`, dlt resources for that window, usually one
+`rest_api` config. Anyone runs it with `kit.windowed.load(source, env,
+(start, end), tables)`. The source imports no Dagster, keeps no cursor,
+lookback or reconciliation, and takes client settings as arguments; add it to
+`tests/test_source_boundary.py`.
+
+The reference Dagster consumer is then one call in `defs/<source>.py`:
+`kit.partitioned.partitioned_capture` with a `Plan` (first day from
+`history_start`, job, `schedule`). It builds one asset per table,
+`raw/<source>/<table>`, daily partitions, the startable job, retries, the
+refresh schedule, row counts and coverage. [Loop Returns](sources/loop-returns.md)
+is the reference. A source with snapshot tables still uses `manual_capture`
+below until the consumer runs them.
+
+The sections below describe the kit the older loaders use. BigQuery, Google
+Sheets, Impact Radius, TikTok Ads, Google Ads, Meta Ads and GA4 use all of it.
+Shopify orders and customers use its target and write policy, and keep their
+own credential files and `client.yaml` options. A snapshot source named
+`<source>` needs:
 
 - A source module that reads its settings with `kit.runtime.read_settings`,
   picks its destination with `kit.runtime.target`, and runs a dlt pipeline from
@@ -48,7 +69,7 @@ No deployment file changes. These conventions replace per-source settings:
 | --- | --- |
 | On/off | List `<source>` under `sources` in `client.yaml`. Unlisted sources register no job |
 | Settings | One JSON object, `<source>.json`, in `ANALYTICS_SOURCE_SECRETS_ROOT` (default `/run/secrets/sources`). It holds credentials and plain settings. Errors name the file, never its contents. Shopify and Loop Returns use the same folder: `shopify.json` and `loop_returns.json` |
-| State | `<ANALYTICS_INGESTION_STATE_ROOT>/<source>/<environment>/` (default root `/var/lib/analytics/ingestion`), one folder per dlt pipeline. `Target.source_pipeline(dataset, scope=...)` names the pipeline `<source>_<digest>` from the environment, destination, dataset and scope (such as the account), so a changed destination or account never resumes another's state. Loop Returns keeps a fixed name so its scope guard can refuse a changed target |
+| State | `<ANALYTICS_INGESTION_STATE_ROOT>/<source>/<environment>/` (default root `/var/lib/analytics/ingestion`), one folder per dlt pipeline. `Target.source_pipeline(dataset, scope=...)` names the pipeline `<source>_<digest>` from the environment, destination, dataset and scope (such as the account), so a changed destination or account never resumes another's state. |
 | Local raw file | `<source>.duckdb` in that state folder, the file local dbt attaches |
 | Remote destination | The warehouse `client.yaml` names, unless the source is local-only: DuckLake from the `DUCKLAKE_*` settings, or Snowflake from the `SNOWFLAKE_*` settings ([ADR 0038](../../../docs/adrs/0038-serve-each-client-from-ducklake-or-snowflake.md)). The DuckLake attaches as `lake` with Postgres metadata schema `lake`, as dbt attaches it; the catalog password reaches libpq through `PGPASSWORD`, so it never appears in the attach string that DuckDB repeats in errors. A missing setting stops the run; nothing falls back to another target |
 | Environment | `ANALYTICS_ENVIRONMENT` must be `local`, `development` or `production`; CI is refused |
@@ -110,8 +131,7 @@ days.
 A span longer than a source can read at once is cut with `kit.window.split`
 (instants, each piece ending where the next starts) or `kit.window.split_days`
 (calendar days, both ends included). Each source names its largest piece:
-TikTok Ads requests at most 30 days, and a Loop Returns history window is a
-set number of hours. A new source uses these instead of writing its own loop.
+TikTok Ads requests at most 30 days. A new source uses these instead of writing its own loop.
 
 ## Write policy
 

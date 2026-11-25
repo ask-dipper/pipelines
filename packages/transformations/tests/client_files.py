@@ -16,7 +16,7 @@ _OPTIONS = {
         "      tables: {inventory_by_item: {mode: snapshot}}\n"
     ),
     "loop_returns": (
-        "    shop_id: gid://shopify/Shop/1\n    history_start: 2024-01-01T00:00:00Z\n"
+        "    shop_id: gid://shopify/Shop/1\n    history_start: 2024-01-01\n"
     ),
 }
 
