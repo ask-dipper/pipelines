@@ -18,6 +18,8 @@ a source knows this module exists.
 * **Late data.** Each scheduled run reads the current partition and the
   ``rerun_days`` before it; merge makes the rereads harmless.
 * **Retries.** A failed window or snapshot is retried in place.
+* **One step at a time.** The windowed and snapshot steps write one dlt
+  pipeline, so a run takes them in turn (``kit.dagster.load_job``).
 * **Schedule.** One, at the ``schedule.refresh`` cadence in client.yaml,
   stopped at first, skipping while a run of the job is active.
 * **Evidence.** Rows on each table's materialization, and source coverage
