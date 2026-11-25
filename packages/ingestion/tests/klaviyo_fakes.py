@@ -5,6 +5,7 @@ dlt's retry and ``Retry-After`` handling. A request to any other host fails the 
 """
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -93,6 +94,10 @@ class FakeKlaviyo:
     ) -> tuple[Mapping[str, object], str | None]:
         """The page a GET asks for, and the link to the next one."""
         query = parse_qs(query_text)
+        # Pages under "<path>@<metric id>" answer a filter on that metric.
+        metric = re.search(r'equals\(metric_id,"(\w+)"\)', query.get("filter", [""])[0])
+        if metric:
+            path = f"{path}@{metric.group(1)}"
         pages = self.pages.get(path, [])
         page = int(query.get("page[cursor]", ["0"])[0])
         following = None

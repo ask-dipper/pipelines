@@ -3,6 +3,7 @@ figures, against an offline fake."""
 
 from pathlib import Path
 from typing import cast
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -12,6 +13,7 @@ from tests.client_files import attach_only
 from tests.klaviyo_fakes import (
     ACTIVITY,
     WINDOW,
+    Page,
     environment,
     event,
     fake,
@@ -140,3 +142,49 @@ def test_events_and_attributions_merge_without_deduplicating(
         "flow_daily": False,
         "profiles": False,
     }
+
+
+def test_excluded_metrics_are_never_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Klaviyo cannot leave a metric out, so the others are read one by one.
+    by_metric: dict[str, list[Page]] = {
+        "events@M1": [{"data": [event("E1", [], "M1")]}],
+        "events@M3": [{"data": [event("E3", [], "M3")]}],
+    }
+    klaviyo = fake(monkeypatch, **by_metric)
+    settings: dict[str, object] = {"api_key": KEY, "excluded_metric_ids": "M2,M9"}
+
+    report = load(KLAVIYO, environment(tmp_path, settings), WINDOW, ["events"])
+
+    filters = [
+        query
+        for r in klaviyo.requests
+        if urlsplit(r.url or "").path == "/api/events"
+        for query in parse_qs(urlsplit(r.url or "").query).get("filter", [])
+    ]
+    window = (
+        "greater-or-equal(datetime,2026-11-10T07:00:00+00:00),"
+        "less-than(datetime,2026-11-11T07:00:00+00:00)"
+    )
+    assert filters == [
+        f'and(equals(metric_id,"{metric}"),{window})' for metric in ("M1", "M3")
+    ]
+    assert report["events_rows"] == 2
+    assert rows(
+        tmp_path, "select id, metric_id from raw_klaviyo.events order by id"
+    ) == [
+        ("E1", "M1"),
+        ("E3", "M3"),
+    ]
+
+
+@pytest.mark.parametrize("excluded", ["", "M1,", "M1 M2"])
+def test_excluded_metrics_must_be_ids_separated_by_commas(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, excluded: str
+) -> None:
+    klaviyo = fake(monkeypatch)
+    settings: dict[str, object] = {"api_key": KEY, "excluded_metric_ids": excluded}
+    with pytest.raises(ValueError, match="excluded_metric_ids"):
+        _ = load(KLAVIYO, environment(tmp_path, settings), WINDOW, ["events"])
+    assert not klaviyo.requests
