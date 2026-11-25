@@ -165,7 +165,7 @@ class Sources:
     loop_returns: LoopReturns | None
     tiktok_ads: Scheduled | None
     ga4: Windowed | None
-    google_ads: Scheduled | None
+    google_ads: Windowed | None
     # ``schedule.start`` is the first insights day, in the ad account's zone.
     meta_ads: Windowed | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
@@ -355,7 +355,7 @@ def _sources(reader: Reader) -> Sources:
         loop_returns=loop,
         tiktok_ads=scheduled("tiktok_ads"),
         ga4=windowed("ga4"),
-        google_ads=scheduled("google_ads"),
+        google_ads=windowed("google_ads"),
         meta_ads=windowed("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,

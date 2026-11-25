@@ -13,6 +13,7 @@ SOURCES = (
     "analytics_ingestion.loop_returns",
     "analytics_ingestion.meta_ads",
     "analytics_ingestion.roster",
+    "analytics_ingestion.google_ads",
 )
 
 

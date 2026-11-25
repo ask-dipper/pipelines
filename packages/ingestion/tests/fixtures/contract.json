@@ -41,18 +41,7 @@
         }
       },
       "google_ads": {
-        "google_ads_load": {
-          "raw__google_ads__google_ads_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "google_ads_load": {}
       },
       "google_sheets": {
         "google_sheets_capture": {}
@@ -583,14 +572,6 @@
           "oauth2.googleapis.com"
         ],
         "fields": [
-          {
-            "name": "developer_token",
-            "label": "Developer token",
-            "description": "The Google Ads API developer token, from the manager account's API Center.",
-            "secret": true,
-            "kind": "text",
-            "required": true
-          },
           {
             "name": "customer_id",
             "label": "Account ID",
