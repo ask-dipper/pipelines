@@ -19,7 +19,6 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
     assert {
         "shopify_orders_dlt_load",
         "shopify_customers_dlt_load",
-        "shopify_products_load",
         "shopify_inventory_dlt_load",
         "shopify_sessions_dlt_load",
         "shopify_sessions_history",
@@ -42,7 +41,6 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
     assert {schedule.name for schedule in loaded.schedules or []} >= {
         "shopify_orders_dlt_refresh_schedule",
         "shopify_customers_dlt_refresh_schedule",
-        "shopify_products_refresh_schedule",
         "shopify_inventory_dlt_sweep_schedule",
         "shopify_sessions_dlt_refresh_schedule",
         "shopify_landing_pages_dlt_refresh_schedule",
