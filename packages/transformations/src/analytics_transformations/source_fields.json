@@ -153,8 +153,7 @@
     "customer_id",
     "date",
     "impressions",
-    "product_item_id",
-    "view_through_conversions"
+    "product_item_id"
   ],
   "source.analytics_toolkit.klaviyo.account": [
     "_seen_at",
@@ -615,7 +614,7 @@
     "tiktok_handles",
     "twitter_handles"
   ],
-  "source.analytics_toolkit.roster.deletions": [
+  "source.analytics_toolkit.roster.delete_events": [
     "_synced_at",
     "created_at",
     "event_id",

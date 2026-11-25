@@ -51,12 +51,6 @@ GOOGLE_ADS = SettingsFile(
     ("googleads.googleapis.com", _GOOGLE_TOKEN_HOST),
     (
         Field(
-            "developer_token",
-            "Developer token",
-            "The Google Ads API developer token, from the manager account's "
-            "API Center.",
-        ),
-        Field(
             "customer_id",
             "Account ID",
             "The Ads account to load, 10 digits without dashes.",
