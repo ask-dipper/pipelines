@@ -5,7 +5,7 @@ Physical tables in the discount dataset (``SHOPIFY_DISCOUNTS_DATASET``):
 ==================================  ==========================================
 Table                               Content
 ==================================  ==========================================
-``discounts``                       One row per discount version
+``discounts``                       One row per discount
 ``discounts__tags``                 Tags, original values
 ``discounts__classes``              What the discount reduces
 ``discounts__buyers``               Customers or segments who may use it
@@ -13,36 +13,17 @@ Table                               Content
 ``discounts__countries``            Countries free shipping reaches
 ``discounts__metafields``           Metafield values
 ``discount_codes``                  One row per redeem code
-``discount_observations``           Content hash and last read per discount
-``discount_batch_evidence``         One row per entity per run
-``shopify_discount_rejects``        Discounts that broke the contract
-``shopify_discount_code_rejects``   Always empty; see below
 ==================================  ==========================================
 
-Discounts keep versions like the product catalog: the key is the discount ID
-and ``updated_at``, and a version loads only when its content differs from
-the content last read (``content_hash``). Usage counts and status are not
-read, so a sale or an expiry adds no version: ``starts_at`` and ``ends_at``
-say when a version applies. History starts at the first load.
+``discounts`` is merged on its key: a load writes each discount updated in
+its window as Shopify has it now, with its children. ``discount_codes`` holds
+every code of those discounts, merged on the code's key. Every child row
+carries the keys of its record; consumers never need dlt's ``_dlt_*`` keys.
 
-Redeem codes are kept apart from the discount's content: a bulk discount
-holds up to hundreds of thousands. Each run adds only codes newer than the
-last code stored for the discount; a code never changes, and none is ever
-removed. To find what an order's code meant, match ``discount_codes.code``,
-then the discount version whose ``updated_at`` is the latest at or before the
-order. After a discount is deleted Shopify lets a new discount reuse its
-codes, so a code can belong to more than one discount; prefer the one whose
-``starts_at`` and ``ends_at`` cover the order.
-
-A redeem code that breaks the contract fails the run instead of being
-rejected: a code cannot be read again by its own ID. Its rejects table exists
-only because every entity of the shared load cycle declares one.
-
-Deletions: a full sweep reads every discount that exists, so a discount whose
-``_observed_at`` in ``discount_observations`` is before the
-``observed_started_at`` of the latest sweep with ``entity = 'discounts'`` and
-``completeness = 'complete'`` in ``discount_batch_evidence`` no longer exists
-in Shopify.
+To find what an order's code meant, match ``discount_codes.code``. After a
+discount is deleted Shopify lets a new discount reuse its codes, so a code
+can belong to more than one discount; prefer the one whose ``starts_at`` and
+``ends_at`` cover the order.
 """
 
 from __future__ import annotations
@@ -53,26 +34,16 @@ from analytics_ingestion.shopify.columns import (
     Tables,
     boolean,
     decimal,
-    evidence_columns,
     integer,
     metafield_columns,
     nested,
-    provenance,
-    reject_columns,
-    seen_columns,
-    source_metadata,
     text,
     timestamp,
-    version_metadata,
 )
 from analytics_ingestion.shopify.pipeline import Column
 
 DISCOUNTS_TABLE = "discounts"
 CODES_TABLE = "discount_codes"
-DISCOUNT_REJECTS_TABLE = "shopify_discount_rejects"
-CODE_REJECTS_TABLE = "shopify_discount_code_rejects"
-EVIDENCE_TABLE = "discount_batch_evidence"
-DISCOUNT_SEEN_TABLE = "discount_observations"
 
 DISCOUNT_ID = text(
     "discount_id",
@@ -105,11 +76,7 @@ def _value(side: str, what: str) -> list[Column]:
 DISCOUNT_COLUMNS = [
     SHOP_ID,
     DISCOUNT_ID,
-    timestamp(
-        "updated_at",
-        "Shopify updated_at of the discount when this content was first read.",
-        False,
-    ),
+    timestamp("updated_at", "UTC instant Shopify last changed the discount.", False),
     text("method", "code, redeemed with a code, or automatic.", False),
     text(
         "discount_type",
@@ -226,14 +193,9 @@ DISCOUNT_COLUMNS = [
     text("app_function_id", "ID of the app's discount function."),
     text("app_discount_title", "Title of the app's discount type."),
     text("app_discount_description", "Description of the app's discount type."),
-    *version_metadata("discount"),
 ]
 
-_DISCOUNT_KEYS = [
-    SHOP_ID,
-    DISCOUNT_ID,
-    timestamp("discount_updated_at", "updated_at of the discount version.", False),
-]
+_DISCOUNT_KEYS = [SHOP_ID, DISCOUNT_ID]
 
 # Child path under the discounts root -> columns (``discounts__<path>``).
 DISCOUNT_NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
@@ -287,88 +249,35 @@ CODE_COLUMNS = [
     SHOP_ID,
     CODE_ID,
     DISCOUNT_ID,
-    timestamp(
-        "updated_at",
-        "Shopify updated_at of the code's discount when a run last read the "
-        "code; not a property of the code.",
-        False,
-    ),
     text("code", "Text a customer enters at checkout, as Shopify stores it.", False),
     timestamp("created_at", "UTC instant Shopify created the code.", False),
     text("created_by_app_id", "Shopify global ID of the app that created the code."),
-    *provenance("code"),
-    *source_metadata("code"),
 ]
-
-DISCOUNT_REJECT_COLUMNS = reject_columns(
-    DISCOUNT_ID, "Shopify updated_at of the rejected discount version."
-)
-CODE_REJECT_COLUMNS = reject_columns(
-    CODE_ID, "Shopify updated_at of the rejected code."
-)
-DISCOUNT_SEEN_COLUMNS = seen_columns(
-    DISCOUNT_ID,
-    "discount",
-    "Shopify updated_at of the discount when a run last read it.",
-)
-EVIDENCE_COLUMNS = evidence_columns(
-    "discounts or discount_codes",
-    window_start=(
-        "Inclusive UTC start of the covered updated_at window; 1970 when the "
-        "entity was read without one."
-    ),
-    records_observed="Complete discounts the run read, or new codes it loaded.",
-    versions_loaded=(
-        "Discounts whose content had changed, loaded as versions; always 0 "
-        "for codes, which are appended and counted in records_observed."
-    ),
-)
 
 TABLES: Tables = {
     DISCOUNTS_TABLE: DISCOUNT_COLUMNS,
     **nested(DISCOUNTS_TABLE, DISCOUNT_NESTED_TABLES),
     CODES_TABLE: CODE_COLUMNS,
-    DISCOUNT_SEEN_TABLE: DISCOUNT_SEEN_COLUMNS,
-    EVIDENCE_TABLE: EVIDENCE_COLUMNS,
-    DISCOUNT_REJECTS_TABLE: DISCOUNT_REJECT_COLUMNS,
-    CODE_REJECTS_TABLE: CODE_REJECT_COLUMNS,
 }
 
 DATASET_DESCRIPTION = (
-    "Raw Shopify discounts: the versions of each code and automatic discount "
-    "that ingestion read, every redeem code, and run evidence."
+    "Raw Shopify discounts: each code and automatic discount as Shopify last "
+    "had it when read, and every redeem code."
 )
 # Physical table -> meaning. Columns are described where they are declared.
 TABLE_DESCRIPTIONS = {
     DISCOUNTS_TABLE: (
-        "One row per (shop_id, discount_id, updated_at): a discount version, loaded "
-        "when a run read content that differed from the content last read."
+        "One row per (shop_id, discount_id): each discount as Shopify had it "
+        "when a load last read it."
     ),
-    "discounts__tags": "One row per tag of a discount version, by position.",
-    "discounts__classes": "One row per discount class of a discount version.",
-    "discounts__buyers": (
-        "One row per customer or segment a discount version is limited to."
-    ),
+    "discounts__tags": "One row per tag of a discount, by position.",
+    "discounts__classes": "One row per discount class of a discount.",
+    "discounts__buyers": ("One row per customer or segment a discount is limited to."),
     "discounts__items": (
-        "One row per product, variant or collection a discount version names, "
+        "One row per product, variant or collection a discount names, "
         "for what the customer gets or must buy."
     ),
-    "discounts__countries": (
-        "One row per country a free-shipping discount version reaches."
-    ),
-    "discounts__metafields": "One row per metafield of a discount version.",
-    CODES_TABLE: (
-        "One row per (shop_id, code_id): a redeem code of a code discount. Codes "
-        "are added, never changed or removed."
-    ),
-    DISCOUNT_SEEN_TABLE: (
-        "One row per discount: the content hash and time of the last read."
-    ),
-    EVIDENCE_TABLE: (
-        "One row per entity per successful run, written after its records load."
-    ),
-    DISCOUNT_REJECTS_TABLE: "One row per discount version that failed the contract.",
-    CODE_REJECTS_TABLE: (
-        "Always empty: a redeem code that fails the contract fails the run."
-    ),
+    "discounts__countries": ("One row per country a free-shipping discount reaches."),
+    "discounts__metafields": "One row per metafield of a discount.",
+    CODES_TABLE: ("One row per (shop_id, code_id): a redeem code of a code discount."),
 }

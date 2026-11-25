@@ -52,16 +52,13 @@ class WindowRoots:
     """Root nodes of ``connection`` updated in a window.
 
     ``document`` is the page query; it takes ``$search`` and ``$after`` and
-    sorts by ``updated_at``. ``stamp`` reads a node's ``updatedAt``, and
-    ``search`` adds terms to every read. ``pages`` and ``outside_window``
-    count what the reads saw."""
+    sorts by ``updated_at``. ``pages`` and ``outside_window`` count what the
+    reads saw."""
 
     client: ShopifyClient
     connection: str
     document: str
     cap: int = MAX_WINDOW_NODES
-    stamp: Callable[[JsonObject], datetime] = updated_at
-    search: str = ""
     pages: int = 0
     outside_window: int = 0
 
@@ -80,8 +77,8 @@ class WindowRoots:
             roots, capped = self._fetch(start, end)
             floor = None
             if capped:
-                floor = self.stamp(roots[-1]).replace(microsecond=0)
-                roots = [r for r in roots if self.stamp(r) < floor]
+                floor = updated_at(roots[-1]).replace(microsecond=0)
+                roots = [r for r in roots if updated_at(r) < floor]
                 if not roots:
                     raise SourceError(
                         f"At least {self.cap} {self.connection} share one "
@@ -89,7 +86,7 @@ class WindowRoots:
                     )
             kept: list[JsonObject] = []
             for node in roots:
-                updated = self.stamp(node)
+                updated = updated_at(node)
                 if (window.start is None or window.start <= updated) and updated < end:
                     kept.append(node)
                 else:
@@ -111,8 +108,6 @@ class WindowRoots:
         search = f'updated_at:<"{format_instant(end)}"'
         if start is not None:
             search = f'updated_at:>="{format_instant(start)}" {search}'
-        if self.search:
-            search = f"{self.search} {search}"
         cursors: set[str] = set()
         cursor: str | None = None
         roots: list[JsonObject] = []
@@ -128,7 +123,7 @@ class WindowRoots:
             page = as_object(data.get(label), label)
             self.pages += 1
             for node in objects(page.get("nodes"), label):
-                updated = self.stamp(node)
+                updated = updated_at(node)
                 ordered = ordered and (previous is None or previous <= updated)
                 previous = updated
                 roots.append(node)
@@ -245,7 +240,7 @@ class StableRootReader(RootReader):
                 self.rejects.append(
                     Reject(
                         required_str(whole, "id"),
-                        self.roots.stamp(whole),
+                        updated_at(whole),
                         f"contract: {error}",
                     )
                 )
@@ -261,7 +256,6 @@ class StableRootReader(RootReader):
         Children beyond a first page come from later requests. The record is
         then read again: if it changed meanwhile, the children may belong to
         two versions, so the new version is completed instead."""
-        stamp = self.roots.stamp
         for _ in range(STABLE_READS):
             self._followed = False
             whole = self._children(root)
@@ -270,7 +264,7 @@ class StableRootReader(RootReader):
             [current] = self._by_id([required_str(root, "id")])
             if current is None:
                 return None
-            if stamp(current) == stamp(root):
+            if updated_at(current) == updated_at(root):
                 return whole
             root = current
         return None

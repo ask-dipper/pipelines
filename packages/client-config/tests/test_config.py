@@ -54,7 +54,8 @@ sources:
   shopify_inventory:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: hourly}
   shopify_discounts:
-    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
+    history_start: 2024-02-01
+    schedule: {refresh: daily}
   loop_returns:
     shop_id: gid://shopify/Shop/123
     history_start: 2024-06-01
@@ -159,7 +160,7 @@ def test_full_file_parses_every_setting() -> None:
     )
     assert config.sources.shopify_products == Refreshed(Refresh("daily"))
     assert config.sources.shopify_inventory == Scheduled(Schedule(START, "hourly"))
-    assert config.sources.shopify_discounts == Scheduled(Schedule(START, "daily"))
+    assert config.sources.shopify_discounts == config.sources.ga4
     assert config.sources.klaviyo == Scheduled(Schedule(START, "daily"))
     assert config.sources.loop_returns == LoopReturns(
         "gid://shopify/Shop/123", date(2024, 6, 1), Refresh("hourly")

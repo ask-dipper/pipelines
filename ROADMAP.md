@@ -81,9 +81,9 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Shopify catalog and inventory sweeps retain a new version only when content
   changes. Inventory covers locations, items, stock levels, transfers and
   shipments; its configurable hourly schedule is stopped by default.
-- Shopify discounts keep a version per content change and append each redeem
-  code once, so an order's code joins to the deal it stood for. A configurable
-  daily refresh is stopped by default; a full sweep runs by hand.
+- Shopify discounts load by the day they were updated, each with every
+  redeem code, so an order's code joins to the deal it stood for. A
+  configurable daily refresh is stopped by default.
 - Shopify sale costs, the cost of goods recorded for each sale when it sold,
   load by shop-local day like sessions and have a staging model; no live
   read yet.

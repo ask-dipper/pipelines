@@ -5,19 +5,15 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
-    as_list,
     as_object,
 )
-from analytics_ingestion.shopify.settings import Settings
 from tests.extras_fakes import nodes_page
 from tests.shopify_fakes import (
     graphql_post,
-    local_settings,
     matches_window,
     objs,
     scopes_reply,
@@ -76,14 +72,12 @@ def basic_code(
     codes: list[JsonObject] | None = None,
     products: list[int] | None = None,
     ends: str | None = None,
-    active: bool = True,
     metafields: list[JsonObject] | None = None,
 ) -> JsonObject:
     """A code discount: ``percentage`` off ``products``, or off everything."""
     ids = [f"gid://shopify/Product/{n}" for n in products or []]
     return {
         "id": f"{CODE_NODE}{number}",
-        "active": active,
         "metafields": metafields or [],
         "codes": codes if codes is not None else [code(number * 1000)],
         "discount": {
@@ -118,7 +112,6 @@ def free_shipping_code(
 ) -> JsonObject:
     return {
         "id": f"{CODE_NODE}{number}",
-        "active": True,
         "metafields": [],
         "codes": [code(number * 1000, "SHIPFREE")],
         "discount": {
@@ -153,7 +146,6 @@ def bxgy_automatic(
     """Buy two from ``buys`` collections, get one from ``gets`` free."""
     return {
         "id": f"{AUTOMATIC_NODE}{number}",
-        "active": True,
         "metafields": [],
         "discount": {
             "__typename": "DiscountAutomaticBxgy",
@@ -188,7 +180,6 @@ def bxgy_automatic(
 def app_automatic(number: int, updated: str = "2026-10-01T00:30:00Z") -> JsonObject:
     return {
         "id": f"{AUTOMATIC_NODE}{number}",
-        "active": True,
         "metafields": [],
         "discount": {
             "__typename": "DiscountAutomaticApp",
@@ -237,27 +228,19 @@ class FakeDiscountShop:
     def _route(self, query: str, variables: JsonObject) -> JsonObject:
         if "currentAppInstallation" in query:
             return scopes_reply(self.scopes)
-        if "nodes(ids" in query:
-            self.calls.append("by_id")
-            ids = as_list(variables["ids"], "ids")
-            return {"nodes": [self._find(str(i)) for i in ids]}
         if "node(id" in query:
             return self._follow(query, variables)
-        for name, codes in (("discountNodes", False), ("codeDiscountNodes", True)):
-            if f"{{ {name}(first" in query:
-                self.calls.append(f"{name}_page")
-                search = str(variables.get("search") or "")
-                ordered = sorted(
-                    self.discounts.values(),
-                    key=lambda n: (_updated(n), str(n["id"])),
-                )
-                matching = [
-                    self._codes_shape(n) if codes else self._shape(n)
-                    for n in ordered
-                    if _matches(n, search) and (not codes or "codes" in n)
-                ]
-                start = int(str(variables.get("after") or 0))
-                return {name: nodes_page(matching, start, self.page_size)}
+        if "{ discountNodes(first" in query:
+            self.calls.append("discountNodes_page")
+            search = str(variables["search"])
+            match = re.search(r"id:>(\d+)", search)
+            assert match is not None
+            matching = [
+                self._shape(n)
+                for n in sorted(self.discounts.values(), key=lambda n: _number(n["id"]))
+                if _number(n["id"]) > int(match[1]) and _matches(n, search)
+            ]
+            return {"discountNodes": nodes_page(matching, 0, self.page_size)}
         raise AssertionError(f"unrouted query: {query[:60]}")
 
     def _follow(self, query: str, variables: JsonObject) -> JsonObject:
@@ -303,10 +286,6 @@ class FakeDiscountShop:
             }
         }
 
-    def _find(self, identity: str) -> JsonObject | None:
-        data = self.discounts.get(identity)
-        return None if data is None else self._shape(data)
-
     def _shape(self, data: JsonObject) -> JsonObject:
         """A discount node as the listing and by-ID reads serve it."""
         discount = dict(_discount(data))
@@ -326,18 +305,6 @@ class FakeDiscountShop:
             "discount": discount,
         }
 
-    def _codes_shape(self, data: JsonObject) -> JsonObject:
-        discount = _discount(data)
-        return {
-            "id": data["id"],
-            "discount": {
-                "__typename": discount["__typename"],
-                "updatedAt": discount["updatedAt"],
-                # The listing serves the newest codes first.
-                "codes": nodes_page(objs(data["codes"])[::-1], 0, self.code_size),
-            },
-        }
-
 
 def _discount(data: JsonObject) -> JsonObject:
     return as_object(data["discount"], "discount")
@@ -348,10 +315,4 @@ def _updated(data: JsonObject) -> str:
 
 
 def _matches(data: JsonObject, search: str) -> bool:
-    active = "status:active" not in search or data["active"] is True
-    return active and matches_window(_updated(data), search)
-
-
-def discount_settings(root: Path) -> Settings:
-    """Local settings that load ``root / "shopify_discounts.duckdb"``."""
-    return local_settings("shopify_discounts", root)
+    return matches_window(_updated(data), search)

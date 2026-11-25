@@ -290,7 +290,6 @@ def run_load_cycle(
     *,
     reader: Callable[[], Reader],
     evidence: Callable[[], Sequence[DltResource]] = list,
-    evidence_start: datetime | None = None,
     select: Select | None = None,
 ) -> None:
     """Run the four steps, filling ``report``. ``reader`` makes a fresh reader
@@ -298,9 +297,7 @@ def run_load_cycle(
     records it returns for the window, by ID; the run is still a read of that
     window and records it as one. Evidence that proves coverage is the entity row of
     ``tables.evidence`` (``evidence_row``), if declared, and what ``evidence``
-    builds; ``evidence_start`` replaces the row's ``window_start`` when the
-    source chose what to read itself. Source failures surface as
-    ShopifyIngestionError."""
+    builds. Source failures surface as ShopifyIngestionError."""
     if select is not None and run.mode != "bounded":
         raise ValueError("Only a bounded run can select the records it reads")
     report.stats = connection.stats
@@ -346,7 +343,7 @@ def run_load_cycle(
             ensure_child_tables(pipeline, ledger.records, tables.nested)
             rows = list(evidence())
             if tables.evidence is not None:
-                row = evidence_row(run, shop_id, tables, report, evidence_start)
+                row = evidence_row(run, shop_id, tables, report)
                 declared = tables.evidence
                 rows.insert(0, append_resource(declared.table, [row], declared.columns))
             _ = writes.run(rows)
@@ -379,15 +376,9 @@ def publish_coverage(pipeline: Pipeline, source: str, *reports: CycleReport) -> 
         coverage.publish(pipeline, source, min(known))
 
 
-def evidence_row(
-    run: Run,
-    shop_id: str,
-    tables: RawTables,
-    report: CycleReport,
-    start: datetime | None = None,
-) -> Row:
+def evidence_row(run: Run, shop_id: str, tables: RawTables, report: CycleReport) -> Row:
     """The entity row of ``tables.evidence``, loaded only after the records
-    load, so it proves coverage. ``start`` replaces the read's start."""
+    load, so it proves coverage."""
     if tables.evidence is None:
         raise ValueError(f"{tables.rejects.records} declares no entity evidence")
     sweep = run.kind == "sweep"
@@ -399,7 +390,7 @@ def evidence_row(
         "batch_id": run.run_id,
         "entity": tables.evidence.entity,
         "kind": run.kind,
-        "window_start": start or report.window_start,
+        "window_start": report.window_start,
         "window_end": report.window_end,
         "completeness": "partial" if report.moved or rejects else "complete",
         "is_full_sweep": sweep,

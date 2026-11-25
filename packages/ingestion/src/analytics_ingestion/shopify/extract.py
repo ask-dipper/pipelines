@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
-from analytics_ingestion.shopify.client import ShopifyClient
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import cached_property
+
+from analytics_ingestion.shopify.client import (
+    Budget,
+    ExecutionLimits,
+    ShopifyClient,
+    Transport,
+)
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -12,6 +21,7 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
 )
 from analytics_ingestion.shopify.queries import ORDERS_COUNT, SHOP_IDENTITY
+from analytics_ingestion.shopify.settings import Settings
 
 # Fulfillment orders are filtered by these scopes rather than refused, so a
 # missing grant would silently drop them.
@@ -46,6 +56,32 @@ def shop_identity(
     if missing:
         raise SourceError(f"Missing required scopes: {', '.join(sorted(missing))}")
     return gid(shop.get("id"), "Shop", "shop.id")
+
+
+@dataclass
+class Shop:
+    """The configured shop: one client, and the shop's ID once the credential
+    is checked to reach it with the ``scopes`` a source needs."""
+
+    settings: Settings
+    scopes: frozenset[str]
+    limits: ExecutionLimits
+    transport: Transport | None
+    sleeper: Callable[[float], None]
+
+    @cached_property
+    def client(self) -> ShopifyClient:
+        credentials = self.settings.credentials
+        return ShopifyClient(
+            credentials.shop_domain,
+            credentials.access_token,
+            Budget(self.limits, sleeper=self.sleeper),
+            self.transport,
+        )
+
+    @cached_property
+    def shop_id(self) -> str:
+        return shop_identity(self.client, self.scopes)
 
 
 def count_orders(client: ShopifyClient, search: str) -> tuple[int, bool]:

@@ -1,97 +1,107 @@
-"""Dagster asset, job and schedule for the discount source."""
+"""Discounts in the reference Dagster consumer: one asset per table,
+partitioned by the day discounts were updated."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from pathlib import Path
 
+import dagster as dg
 import pytest
 
-from analytics_ingestion.client import ClientConfig
-from analytics_ingestion.defs.shopify_discounts import (
-    SPEC,
-    ShopifyDiscountsDltResource,
-    build_definitions,
-)
-from analytics_ingestion.shopify.discount_source import (
-    DiscountsRun,
-    RunReport,
-    load_discounts,
-)
-from tests.client_files import client
-from tests.dagster_runs import (
-    WINDOW,
-    Shops,
-    launch,
-    listed,
-    shop_for,
-    tick_config,
-)
-from tests.discount_fakes import FakeDiscountShop, basic_code, discount_settings
+from analytics_ingestion.defs import shopify_discounts
+from analytics_ingestion.defs.shopify_discounts import JOB_NAME, build_definitions
+from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.shopify.discount_source import windowed
+from tests.client_files import client, listing
+from tests.discount_fakes import FakeDiscountShop, app_automatic, basic_code, code
+from tests.duckdb_reads import raw_rows
 from tests.no_sleep import no_sleep
+from tests.source_environment import write_settings
+
+LISTED = "sources:\n  shopify_discounts:\n    history_start: 2026-09-01\n"
+SCHEDULED = LISTED + "    schedule: {refresh: daily}\n"
+TABLES = ("discounts", "discount_codes")
 
 
-class FakeDltDiscounts(ShopifyDiscountsDltResource):
-    root: str
-
-    def load(self, run: DiscountsRun) -> RunReport:
-        return load_discounts(
-            discount_settings(Path(self.root)),
-            run,
-            transport=shop_for(self.root),
-            sleeper=no_sleep,
-        )
+def definitions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str = LISTED
+) -> dg.Definitions:
+    """The discounts' definitions, with the process environment a run reads."""
+    env = write_settings(tmp_path)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    return build_definitions(client(monkeypatch, tmp_path, body), env)
 
 
-def test_job_loads_a_sweep_and_reports_discounts_and_codes(
-    tmp_path: Path, shops: Shops
+def key(table: str) -> dg.AssetKey:
+    return dg.AssetKey(["raw", "shopify_discounts", table])
+
+
+def test_each_table_is_a_daily_partitioned_asset_of_one_job(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded = definitions(monkeypatch, tmp_path)
+    graph = loaded.resolve_asset_graph()
+
+    assert set(graph.get_all_asset_keys()) == {key(name) for name in TABLES}
+    assert all(graph.get(key(name)).is_partitioned for name in TABLES)
+    job = loaded.resolve_job_def(JOB_NAME)
+    assert job.tags["analytics/exclusive-resource"] == "shopify-discounts"
+    assert job.tags["analytics/dataset"] == "shopify_discounts_raw"
+    assert job.tags.get("analytics/startable") == "true"
+    assert not loaded.schedules
+
+
+def test_a_run_of_one_day_loads_the_discounts_updated_that_day(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     shop = FakeDiscountShop()
-    shop.add(basic_code(1))
-    broken = basic_code(2)
-    del broken["discount"]["title"]  # pyright: ignore[reportIndexIssue]  # The fixture's nested values are typed object.
-    shop.add(broken)
-    shops[tmp_path] = shop
+    shop.add(basic_code(1, codes=[code(1), code(2)]))
+    shop.add(app_automatic(2, updated="2026-10-02T00:30:00Z"))
 
-    result = launch(
-        build_definitions(listed(SPEC.source)),
-        SPEC.job_name,
-        {SPEC.source: FakeDltDiscounts(root=str(tmp_path))},
-        {**WINDOW, "kind": "sweep"},
-    )
+    def fake() -> WindowedSource:
+        return windowed(transport=shop, sleeper=no_sleep)
+
+    monkeypatch.setattr(shopify_discounts, "windowed", fake)
+    job = definitions(monkeypatch, tmp_path).resolve_job_def(JOB_NAME)
+
+    with dg.instance_for_test() as instance:
+        result = job.execute_in_process(instance=instance, partition_key="2026-10-01")
 
     assert result.success
-    [event] = result.get_asset_materialization_events()
-    metadata = event.materialization.metadata
-    found = {key: metadata[key].value for key in ("discounts", "rejects", "codes")}
-    assert found == {"discounts": 1, "rejects": 1, "codes": 2}
-    checks = {c.check_name: c.passed for c in result.get_asset_check_evaluations()}
-    assert checks == {"open_discount_rejects": False}
-
-
-DISCOUNTS = """\
-sources:
-  shopify_discounts:
-    schedule:
-      start: "2026-10-14T15:00:00+00:00"
-      refresh: daily
-"""
-TICK = datetime(2026, 10, 15, 2, 15, 0, 250000, tzinfo=UTC)
-
-
-@pytest.fixture
-def config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ClientConfig:
-    return client(monkeypatch, tmp_path, DISCOUNTS)
-
-
-def test_only_a_daily_refresh_is_scheduled(config: ClientConfig) -> None:
-    [schedule] = SPEC.schedules(config)
-    assert (schedule.name, schedule.cron_schedule) == (
-        "shopify_discounts_dlt_refresh_schedule",
-        "46 6 * * *",
-    )
-    assert tick_config(schedule, TICK, SPEC.op_name) == {
-        "kind": "refresh",
-        "start": "2026-10-14T15:00:00+00:00",
-        "end": "2026-10-15T02:15:00+00:00",
+    counts = {
+        found.asset_key.path[-1]: found.metadata["dagster/row_count"].value
+        for found in (
+            event.materialization for event in result.get_asset_materialization_events()
+        )
     }
+    assert counts == {"discounts": 1, "discount_codes": 2}
+    database = tmp_path / "state/shopify_discounts/local/shopify_discounts.duckdb"
+    assert raw_rows(
+        database, "select discount_id from shopify_discounts_raw.discounts"
+    ) == [("gid://shopify/DiscountCodeNode/1",)]
+
+
+def test_a_schedule_block_adds_a_daily_refresh(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    schedules = {
+        schedule.name: schedule
+        for schedule in definitions(monkeypatch, tmp_path, SCHEDULED).schedules or []
+        if isinstance(schedule, dg.ScheduleDefinition)
+    }
+
+    assert list(schedules) == ["shopify_discounts_refresh_schedule"]
+    assert schedules["shopify_discounts_refresh_schedule"].default_status == (
+        dg.DefaultScheduleStatus.STOPPED
+    )
+
+
+def test_discounts_need_their_listing_and_the_shopify_settings_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = write_settings(tmp_path)
+    assert not build_definitions(listing(monkeypatch, tmp_path), env).jobs
+    (tmp_path / "secrets/shopify.json").unlink()
+    with pytest.raises(ValueError, match="shopify.json must be readable"):
+        _ = build_definitions(client(monkeypatch, tmp_path, LISTED), env)

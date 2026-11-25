@@ -41,12 +41,14 @@ LANES: Mapping[str, Lane] = {
     "google_sheets": "sub_hourly",
     # Every run sweeps every entity.
     "klaviyo": "daily",
-    "shopify_discounts": "daily",
     # A refresh rereads yesterday and today and every contact, a quarter of
     # an hour or more.
     "roster": "daily",
     # A refresh rereads yesterday's and today's changed returns, a few pages.
     "loop_returns": "hourly",
+    # A refresh rereads yesterday's and today's changed discounts with every
+    # code of each, which for a bulk discount is thousands of codes.
+    "shopify_discounts": "daily",
     # A refresh rereads yesterday's and today's actions, a page.
     "impact_radius": "hourly",
     # Incremental reads from a cursor.

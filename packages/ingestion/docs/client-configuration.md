@@ -62,9 +62,8 @@ sources:
       refresh: daily
     history_start: "2025-01-01"
   shopify_discounts:
-    schedule:
-      start: "2026-10-14T15:00:00Z"
-      refresh: daily
+    history_start: "2024-01-01"
+    schedule: {refresh: daily}
   loop_returns:
     shop_id: gid://shopify/Shop/1
     history_start: "2024-06-01"
@@ -174,7 +173,7 @@ cadences the source accepts.
 | | | `impact_radius` | A refresh rereads yesterday's and today's actions, a page |
 | `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
 | | | `shopify_gift_cards`, `shopify_store_credit_summaries`, `shopify_subscriptions` | Shopify's daily totals; a refresh rereads yesterday and today |
-| | | `shopify_discounts` | Orders name a discount by its code; a day's lag is enough to join them |
+| | | `shopify_discounts` | A refresh rereads yesterday's and today's changed discounts with every code of each |
 | | | `klaviyo` | Every run sweeps every entity |
 | | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |

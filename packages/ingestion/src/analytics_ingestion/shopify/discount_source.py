@@ -1,323 +1,241 @@
-"""dlt-native Shopify discount source (ADR 0024).
+"""Shopify discounts, read by update window (ADR 0058).
 
-One pipeline and dataset, independent of orders and products, loads two
-entities with the shared load cycle: code and automatic discounts with their
-item lists and metafields, then the redeem codes of code discounts.
+``windowed()`` is the source: its manifest, ``TABLES``, and
+``kit.windowed.load``. It imports no orchestrator.
 
-Discounts keep versions (``RejectLedger.seen``) like the product catalog: a
-discount loads when its content differs from the content last read.
+``discounts`` holds code and automatic discounts with their tags, classes,
+buyers, item lists, countries and metafields. A load reads every discount
+Shopify's ``updated_at`` search puts in its window and merges it on its key
+as Shopify has it now. ``discount_codes`` is read through those discounts:
+every redeem code of each code discount the load read, merged on the code's
+key. Asked for alone, it still reads the window's discounts, without storing
+them.
 
-Redeem codes are appended: each run adds only codes newer than the newest code
-stored for their discount; the listing carries a discount's newest codes, so
-one with none new costs no request. Shopify does not always advance a
-discount's ``updatedAt`` when an app adds codes, so a refresh also reads new codes of
-active code discounts whose codes are stored; the rest are a sweep's.
-
-Run kinds:
-
-* ``refresh``: dlt cursor on the discount's ``updated_at`` with a two-minute
-  lag; the first run starts at the seed. Codes of discounts updated since the
-  cursor or since the end of the last finished code read, whichever is
-  earlier, and new codes of active code discounts already stored.
-* ``reextract``: an explicit ``[start, end)`` window by ``updated_at``, for
-  discounts and their codes; the refresh cursor is untouched.
-* ``sweep``: every discount and every code. It finds codes added to a
-  discount after it ended, and deletions (``discount_model``). The first
-  sweep of a large shop reads every discount once.
-
-``load_cycle`` owns the steps around the read and the dlt resources.
+Each page of discounts, and of a discount's codes, is a new search after the
+last ID read, so no read relies on a cursor past Shopify's 25,000-node limit.
+A discount deleted during the read is left out. A node that breaks the field
+contract fails the load, since it means the API changed.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
-from typing import ClassVar, Literal
+from collections.abc import Callable, Iterator, Mapping
+from datetime import datetime
 
-from dlt.common.destination.exceptions import DestinationUndefinedEntity
+import dlt
+from dlt.extract.resource import DltResource
+from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
-from analytics_ingestion.shopify.client import (
-    ExecutionLimits,
-    ShopifyClient,
-    Transport,
-)
-from analytics_ingestion.shopify.discount_codes import (
-    CodeRead,
-    CodeReader,
-    stored_codes,
-)
+from analytics_ingestion.kit.windowed import Table, WindowedSource
+from analytics_ingestion.shopify.client import ExecutionLimits, ShopifyClient, Transport
 from analytics_ingestion.shopify.discount_model import (
     CODE_COLUMNS,
-    CODE_REJECT_COLUMNS,
-    CODE_REJECTS_TABLE,
     CODES_TABLE,
     DISCOUNT_COLUMNS,
     DISCOUNT_NESTED_TABLES,
-    DISCOUNT_REJECT_COLUMNS,
-    DISCOUNT_REJECTS_TABLE,
-    DISCOUNT_SEEN_COLUMNS,
-    DISCOUNT_SEEN_TABLE,
     DISCOUNTS_TABLE,
-    EVIDENCE_COLUMNS,
-    EVIDENCE_TABLE,
+    TABLE_DESCRIPTIONS,
 )
-from analytics_ingestion.shopify.discount_parse import (
-    discount_updated_at,
-    parse_discount,
-)
+from analytics_ingestion.shopify.discount_parse import parse_code, parse_discount
 from analytics_ingestion.shopify.discount_queries import (
-    DISCOUNT_PAGE_SIZE,
-    DISCOUNT_QUERY_VERSION,
+    CODES_AFTER,
     DISCOUNTS,
-    DISCOUNTS_BY_ID,
     ITEM_LISTS,
     ITEMS_FOLLOW,
     METAFIELDS_FOLLOW,
     SIDES,
 )
 from analytics_ingestion.shopify.errors import SourceError
+from analytics_ingestion.shopify.extract import Shop, next_cursor
+from analytics_ingestion.shopify.graphql import follow
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
+    objects,
     required_str,
 )
-from analytics_ingestion.shopify.load_cycle import (
-    EPOCH,
-    CycleReport,
-    EntityEvidence,
-    MetaValue,
-    RawTables,
-    ReadMode,
-    Run,
-    connect,
-    publish_coverage,
-    run_load_cycle,
-)
 from analytics_ingestion.shopify.pipeline import (
-    LAG_SECONDS,
+    SCHEMA_CONTRACT,
+    Row,
+    column_hints,
     pipeline,
 )
-from analytics_ingestion.shopify.rejects import RejectLedger
-from analytics_ingestion.shopify.settings import Settings
-from analytics_ingestion.shopify.windows import (
-    READER_LIMITS,
-    StableRootReader,
-    WindowRoots,
-)
+from analytics_ingestion.shopify.queries import search_window
+from analytics_ingestion.shopify.settings import settings_from_env
 
-EXTRACTION_REVISION = 1
+SOURCE = "shopify_discounts"
 REQUIRED_SCOPES = frozenset({"read_discounts"})
-DiscountKind = Literal["refresh", "reextract", "sweep"]
-# How each run type reads discounts; see ``load_cycle``. Codes always read
-# as a sweep: ``CodeReader`` chooses what to read and skips stored codes.
-READ_MODES: dict[DiscountKind, ReadMode] = {
-    "refresh": "refresh",
-    "reextract": "bounded",
-    "sweep": "sweep",
-}
-DISCOUNT_ENTITY = "discounts"
-CODE_ENTITY = "discount_codes"
+# Runaway guards for one load; not a freshness target.
+LIMITS = ExecutionLimits(
+    max_requests=200_000, max_source_bytes=2 * 1024**3, max_active_seconds=4 * 3600
+)
 
-DISCOUNT_TABLES = RawTables(
-    RejectLedger(
-        DISCOUNT_REJECTS_TABLE,
+# The manifest: what this source can load, for any orchestrator.
+TABLES = (
+    Table(
         DISCOUNTS_TABLE,
-        "discount_id",
-        sweeps=EVIDENCE_TABLE,
-        entity=DISCOUNT_ENTITY,
-        seen=DISCOUNT_SEEN_TABLE,
+        ("shop_id", "discount_id"),
+        "updated_at",
+        TABLE_DESCRIPTIONS[DISCOUNTS_TABLE],
+        nested={
+            "__".join((DISCOUNTS_TABLE, *path)): [(c.name, c.data_type) for c in cols]
+            for path, cols in DISCOUNT_NESTED_TABLES.items()
+        },
     ),
-    DISCOUNT_COLUMNS,
-    DISCOUNT_NESTED_TABLES,
-    DISCOUNT_REJECT_COLUMNS,
-    DISCOUNT_QUERY_VERSION,
-    EXTRACTION_REVISION,
-    seen_columns=DISCOUNT_SEEN_COLUMNS,
-    evidence=EntityEvidence(EVIDENCE_TABLE, DISCOUNT_ENTITY, EVIDENCE_COLUMNS),
-)
-CODE_TABLES = RawTables(
-    RejectLedger(CODE_REJECTS_TABLE, CODES_TABLE, "code_id"),
-    CODE_COLUMNS,
-    {},
-    CODE_REJECT_COLUMNS,
-    DISCOUNT_QUERY_VERSION,
-    EXTRACTION_REVISION,
-    evidence=EntityEvidence(EVIDENCE_TABLE, CODE_ENTITY, EVIDENCE_COLUMNS),
+    # Read through the discounts, so filtered on their update time.
+    Table(
+        CODES_TABLE,
+        ("shop_id", "code_id"),
+        "updated_at",
+        TABLE_DESCRIPTIONS[CODES_TABLE],
+        parent=DISCOUNTS_TABLE,
+    ),
 )
 
 
-@dataclass(frozen=True)
-class DiscountsRun:
-    """One run. Refresh resumes from the dlt cursor and uses ``start`` only as
-    its first seed. A sweep reads everything."""
-
-    run_id: str
-    kind: DiscountKind
-    start: datetime
-    end: datetime
-
-
-class DiscountReader(StableRootReader):
-    """Reads discounts page by page with complete children."""
-
-    def __init__(self, client: ShopifyClient, shop_id: str) -> None:
-        roots = WindowRoots(
-            client, "discountNodes", DISCOUNTS, stamp=discount_updated_at
-        )
-        super().__init__(
-            client,
-            shop_id,
-            roots,
-            DISCOUNT_PAGE_SIZE,
-            DISCOUNTS_BY_ID,
-            parse_discount,
-        )
-
-    def _children(self, node: JsonObject) -> JsonObject | None:
-        """``node`` with its metafields and item lists replaced by all of
-        their nodes, or None if the discount vanished during the read."""
-        node_id = required_str(node, "id")
-        metafields = self._rest(
-            node_id, "metafields", node, METAFIELDS_FOLLOW, "discount:metafields"
-        )
-        if metafields is None:
-            return None
-        discount = dict(as_object(node.get("discount"), "discount"))
-        for side in SIDES:
-            if discount.get(side) is None:
-                continue
-            reduction = dict(as_object(discount[side], side))
-            items = dict(as_object(reduction.get("items"), "items"))
-            for name in ITEM_LISTS:
-                if name not in items:
-                    continue
-                found = self._rest(
-                    node_id,
-                    name,
-                    items,
-                    ITEMS_FOLLOW[(side, name)],
-                    f"discount:{side}:items:{name}",
-                    ("discount", side, "items"),
-                )
-                if found is None:
-                    return None
-                items[name] = found
-            reduction["items"] = items
-            discount[side] = reduction
-        return {**node, "metafields": metafields, "discount": discount}
-
-
-def codes_start(destination: Pipeline, shop_id: str, start: datetime) -> datetime:
-    """Where a refresh's code read starts: ``start``, or earlier if the last
-    finished code read ended before it, less the refresh lag.
-
-    Each entity commits on its own, so a run that fails or stops after its
-    discounts load leaves the discount cursor past discounts whose codes were
-    not read. The codes' own evidence says how far codes are covered."""
-    with destination.sql_client() as client:
-        evidence = client.make_qualified_table_name(EVIDENCE_TABLE)
-        try:
-            rows: Sequence[Sequence[object]] | None = client.execute_sql(
-                f"select max(window_end) from {evidence} where shop_id = %s "
-                "and entity = %s and kind in ('refresh', 'sweep')",
-                shop_id,
-                CODE_ENTITY,
-            )
-        except DestinationUndefinedEntity:
-            return start
-    [(covered,)] = rows or [(None,)]
-    if covered is None:
-        return start
-    if not isinstance(covered, datetime):
-        raise SourceError("Discount code evidence returned a non-timestamp end")
-    covered = covered.replace(tzinfo=covered.tzinfo or UTC)
-    return min(start, covered - timedelta(seconds=LAG_SECONDS))
-
-
-class DiscountCycleReport(CycleReport):
-    RECORDS_KEY: ClassVar[str] = "discounts"
-
-
-@dataclass
-class RunReport:
-    """The run's two cycle reports. Request costs cover the whole run."""
-
-    discounts: CycleReport
-    codes: CycleReport
-
-    def metadata(self) -> Mapping[str, MetaValue]:
-        discounts, codes = self.discounts, self.codes
-        return {
-            **discounts.metadata(),
-            "discount_versions": discounts.versions,
-            "codes": codes.records,
-            "codes_moved": codes.moved,
-            "code_pages": codes.pages,
-            "code_extract_seconds": round(codes.extract_seconds, 3),
-            "load_ids": ",".join([*discounts.load_ids, *codes.load_ids]),
-        }
-
-
-def build_pipeline(settings: Settings) -> Pipeline:
-    """The discount pipeline; its state lives in the destination."""
-    return pipeline(settings, "discounts")
-
-
-def load_discounts(
-    settings: Settings,
-    run: DiscountsRun,
+def windowed(
     transport: Transport | None = None,
-    limits: ExecutionLimits | None = None,
     sleeper: Callable[[float], None] = time.sleep,
-) -> RunReport:
-    """Read and load one run; source failures surface as ShopifyIngestionError."""
-    connection = connect(
-        settings,
-        REQUIRED_SCOPES,
-        limits=limits or READER_LIMITS,
-        transport=transport,
-        sleeper=sleeper,
-    )
-    shop_id = connection.shop_id
-    result = RunReport(
-        DiscountCycleReport(run.run_id, run.kind), CycleReport(run.run_id, run.kind)
-    )
-    destination = build_pipeline(settings)
+) -> WindowedSource:
+    """Discounts behind the ``kit.windowed`` interface; tests pass a fake
+    ``transport``."""
 
-    run_load_cycle(
-        destination,
-        connection,
-        Run(
-            run.run_id, run.kind, READ_MODES[run.kind], "updated_at", run.start, run.end
+    def opened(env: Mapping[str, str]) -> Pipeline:
+        return pipeline(settings_from_env(env, SOURCE), "discounts")
+
+    def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+        settings = settings_from_env(env, SOURCE)
+        shop = Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper)
+        return discounts(shop, start, end)
+
+    return WindowedSource(SOURCE, TABLES, opened, read)
+
+
+@dlt.source(name=SOURCE)
+def discounts(shop: Shop, start: datetime, end: datetime) -> list[DltResource]:
+    found = dlt.resource(
+        _discounts(shop, start, end),
+        name=DISCOUNTS_TABLE,
+        write_disposition="merge",
+        primary_key=list(TABLES[0].primary_key),
+        columns=column_hints(DISCOUNT_COLUMNS),
+        nested_hints={
+            path: {"columns": column_hints(declared)}
+            for path, declared in DISCOUNT_NESTED_TABLES.items()
+        },
+        schema_contract=SCHEMA_CONTRACT,
+    )
+
+    def codes(discount: Row) -> Iterator[object]:
+        # An empty window passes on its table marker, an empty list.
+        if discount and discount.get("method") == "code":
+            yield from _codes(shop, str(discount["discount_id"]))
+        yield dlt.mark.materialize_table_schema()
+
+    return [
+        found,
+        found
+        | dlt.transformer(
+            codes,
+            name=CODES_TABLE,
+            write_disposition="merge",
+            primary_key=list(TABLES[1].primary_key),
+            columns=column_hints(CODE_COLUMNS),
+            schema_contract=SCHEMA_CONTRACT,
         ),
-        DISCOUNT_TABLES,
-        result.discounts,
-        reader=lambda: DiscountReader(connection.client(), shop_id),
-    )
+    ]
 
-    # Codes of the discounts this run read; a refresh adds new codes of
-    # active discounts already stored and of discounts an earlier failed run
-    # left unread.
-    start = None if run.kind == "sweep" else result.discounts.window_start or run.start
-    if run.kind == "refresh" and start is not None:
-        start = codes_start(destination, shop_id, start)
-    stored = stored_codes(destination, shop_id)
-    reads = [CodeRead("", start)]
-    # Only a sweep stores the codes of discounts no refresh has read.
-    if run.kind == "refresh" and stored:
-        reads.append(CodeRead("status:active", None, known_only=True))
-    run_load_cycle(
-        destination,
-        connection,
-        Run(run.run_id, run.kind, "sweep", "updated_at", run.start, run.end),
-        CODE_TABLES,
-        result.codes,
-        reader=lambda: CodeReader(connection.client(), shop_id, reads, stored),
-        evidence_start=start or EPOCH,
+
+def _discounts(shop: Shop, start: datetime, end: datetime) -> Iterator[object]:
+    """Every discount Shopify's search puts in ``[start, end)``, with all of
+    its children, parsed. With none, the table is still created."""
+    shop_id = shop.shop_id
+    window = search_window("updated_at", start, end)
+    last = 0
+    found = 0
+    while True:
+        data = shop.client.query(
+            DISCOUNTS, {"search": f"{window} id:>{last}"}, path="discountNodes_page"
+        )
+        page = as_object(data.get("discountNodes"), "discountNodes")
+        nodes = objects(page.get("nodes"), "discountNodes")
+        for node in nodes:
+            last = _after(node, last, "discountNodes")
+            whole = _complete(shop.client, node)
+            if whole is not None:
+                found += 1
+                yield parse_discount(shop_id, whole)
+        if next_cursor(page, set(), "discountNodes") is None:
+            break
+        if not nodes:
+            raise SourceError("A page of discounts was empty but not the last")
+    if not found:
+        yield dlt.mark.materialize_table_schema()
+
+
+def _complete(client: ShopifyClient, node: JsonObject) -> JsonObject | None:
+    """``node`` with its metafields and item lists replaced by all of their
+    nodes, or None if the discount was deleted during the read."""
+    node_id = required_str(node, "id")
+    metafields = follow(
+        client, node_id, "metafields", node, METAFIELDS_FOLLOW, "discount:metafields"
     )
-    result.codes.window_start = start or EPOCH
-    publish_coverage(destination, "shopify.discounts", result.discounts, result.codes)
-    return result
+    if metafields is None:
+        return None
+    discount = dict(as_object(node.get("discount"), "discount"))
+    for side in SIDES:
+        if discount.get(side) is None:
+            continue
+        reduction = dict(as_object(discount[side], side))
+        items = dict(as_object(reduction.get("items"), "items"))
+        for name in ITEM_LISTS:
+            if name not in items:
+                continue
+            found = follow(
+                client,
+                node_id,
+                name,
+                items,
+                ITEMS_FOLLOW[(side, name)],
+                f"discount:{side}:items:{name}",
+                ("discount", side, "items"),
+            )
+            if found is None:
+                return None
+            items[name] = found
+        reduction["items"] = items
+        discount[side] = reduction
+    return {**node, "metafields": metafields, "discount": discount}
+
+
+def _codes(shop: Shop, discount_id: str) -> Iterator[Row]:
+    """Every redeem code of ``discount_id``; none once it is deleted."""
+    last = 0
+    while True:
+        data = shop.client.query(
+            CODES_AFTER, {"id": discount_id, "search": f"id:>{last}"}, path="codes"
+        )
+        if data.get("node") is None:
+            return
+        node = as_object(data["node"], "node")
+        discount = as_object(node.get("discount"), "discount")
+        page = as_object(discount.get("codes"), "codes")
+        codes = objects(page.get("nodes"), "codes")
+        for code in codes:
+            last = _after(code, last, "codes")
+            yield parse_code(shop.shop_id, discount_id, code)
+        if next_cursor(page, set(), "codes") is None:
+            return
+        if not codes:
+            raise SourceError("A page of codes was empty but not the last")
+
+
+def _after(node: JsonObject, last: int, label: str) -> int:
+    """The ID number of ``node``, which must follow ``last``: each page reads
+    after the last ID, so any other order could read forever."""
+    number = required_str(node, "id").rsplit("/", 1)[-1]
+    if not number.isdecimal() or int(number) <= last:
+        raise SourceError(f"{label} did not come in ascending ID order")
+    return int(number)
