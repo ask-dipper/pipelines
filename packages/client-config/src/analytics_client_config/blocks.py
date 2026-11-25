@@ -40,7 +40,7 @@ def _object(
     properties: dict[str, Schema], required: tuple[str, ...] = (), *, empty: bool
 ) -> Schema:
     """A mapping of exactly these settings. ``empty`` also allows no value at
-    all, as ``impact_radius:`` lists a source with nothing set."""
+    all, as ``roster:`` lists a source with nothing set."""
     schema: Schema = {
         "type": ["object", "null"] if empty else "object",
         "additionalProperties": False,
@@ -224,7 +224,16 @@ BLOCKS: dict[str, Schema] = {
     ),
     "sources.google_ads": _scheduled("google_ads"),
     "sources.google_sheets": _GOOGLE_SHEETS,
-    "sources.impact_radius": _object({}, empty=True),
+    "sources.impact_radius": _object(
+        {
+            "history_start": _day(
+                "The first day of actions, in the reporting time zone."
+            ),
+            "schedule": _schedule("impact_radius", start=False),
+        },
+        ("history_start",),
+        empty=False,
+    ),
     "sources.klaviyo": _scheduled("klaviyo"),
     "sources.loop_returns": _LOOP_RETURNS,
     "sources.meta_ads": _object(

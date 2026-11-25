@@ -105,10 +105,10 @@ class ShopifyReport:
 
 
 @dataclass(frozen=True)
-class Dated:
-    """A source whose settings are its first day and a schedule without a
-    start. ``history_start`` is in the time zone the source counts days in:
-    the GA4 property's, Meta's ad account's, the reporting one for Roster."""
+class Windowed:
+    """A source read in daily windows from ``history_start``, its first day:
+    in the GA4 property's time zone for GA4, the ad account's for Meta Ads,
+    else the reporting time zone."""
 
     history_start: date
     schedule: Refresh | None
@@ -164,14 +164,15 @@ class Sources:
     klaviyo: Scheduled | None
     loop_returns: LoopReturns | None
     tiktok_ads: Scheduled | None
-    ga4: Dated | None
+    ga4: Windowed | None
     google_ads: Scheduled | None
-    meta_ads: Dated | None
+    # ``schedule.start`` is the first insights day, in the ad account's zone.
+    meta_ads: Windowed | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: GoogleSheets | None
-    impact_radius: bool
-    roster: Dated | None
+    impact_radius: Windowed | None
+    roster: Windowed | None
 
     @property
     def enabled(self) -> tuple[str, ...]:
@@ -298,9 +299,9 @@ def _loop_returns(source: Reader) -> LoopReturns:
     )
 
 
-def _dated(source: Reader, name: str) -> Dated:
+def _windowed(source: Reader, lane: Lane) -> Windowed:
     source.only("history_start", "schedule")
-    return Dated(source.day("history_start"), refresh(source, LANES[name]))
+    return Windowed(source.day("history_start"), refresh(source, lane))
 
 
 def _scheduled(source: Reader, lane: Lane) -> Scheduled:
@@ -325,17 +326,11 @@ def _sources(reader: Reader) -> Sources:
     def scheduled(name: str) -> Scheduled | None:
         return parsed(name, lambda source: _scheduled(source, LANES[name]))
 
-    def dated(name: str) -> Dated | None:
-        return parsed(name, lambda source: _dated(source, name))
+    def windowed(name: str) -> Windowed | None:
+        return parsed(name, lambda source: _windowed(source, LANES[name]))
 
     def report(name: str) -> ShopifyReport | None:
         return parsed(name, lambda source: _report(source, LANES[name]))
-
-    def listed(name: str) -> bool:
-        """A source without options; listing it enables it."""
-        if reader.has(name):
-            reader.child(name).only()
-        return reader.has(name)
 
     # Parsed ahead of the call, which fixes the order errors and settings appear in.
     orders = parsed("shopify_orders", _shopify_orders)
@@ -359,13 +354,13 @@ def _sources(reader: Reader) -> Sources:
         klaviyo=scheduled("klaviyo"),
         loop_returns=loop,
         tiktok_ads=scheduled("tiktok_ads"),
-        ga4=dated("ga4"),
+        ga4=windowed("ga4"),
         google_ads=scheduled("google_ads"),
-        meta_ads=dated("meta_ads"),
+        meta_ads=windowed("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
-        impact_radius=listed("impact_radius"),
-        roster=dated("roster"),
+        impact_radius=windowed("impact_radius"),
+        roster=windowed("roster"),
     )
 
 
@@ -462,7 +457,6 @@ __all__ = [
     "ClientConfig",
     "ConfigError",
     "Dbt",
-    "Dated",
     "GoogleSheets",
     "Lane",
     "Lookback",
@@ -478,6 +472,7 @@ __all__ = [
     "SlackAlerts",
     "Sources",
     "Warehouse",
+    "Windowed",
     "accepted_settings",
     "captures_table",
     "config_path",

@@ -38,7 +38,6 @@
   "packages/ingestion/tests/test_ga4.py": 2,
   "packages/ingestion/tests/test_google_ads.py": 1,
   "packages/ingestion/tests/test_google_sheets.py": 5,
-  "packages/ingestion/tests/test_impact_radius.py": 1,
   "packages/ingestion/tests/test_kit_coverage.py": 1,
   "packages/ingestion/tests/test_product_source.py": 1,
   "packages/ingestion/tests/test_shopify_client.py": 1,

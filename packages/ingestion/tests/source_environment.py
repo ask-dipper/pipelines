@@ -58,9 +58,6 @@ def scheduled(source: str) -> dict[str, object]:
     return {"start": START, "refresh": FASTEST[LANES[source]]}
 
 
-# Sources with no lane run by hand and take no schedule block (ADR 0040).
-LANELESS = ("impact_radius",)
-
 # client.yaml's sources: every source the ingestion code location knows, each
 # with the schedule its lane offers.
 SOURCES: dict[str, object] = {
@@ -136,7 +133,10 @@ SOURCES: dict[str, object] = {
             }
         ],
     },
-    "impact_radius": None,
+    "impact_radius": {
+        "history_start": "2026-01-01",
+        "schedule": {"refresh": FASTEST[LANES["impact_radius"]]},
+    },
     "klaviyo": {"schedule": scheduled("klaviyo")},
     "meta_ads": {
         "history_start": "2026-11-01",
