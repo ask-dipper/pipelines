@@ -6,9 +6,10 @@ File: `klaviyo.json`.
 {"api_key": "pk_..."}
 ```
 
-`api_key` is a private API key. The activity load also accepts an optional
-`conversion_metric_id`; without it, the account's one metric named Placed
-Order is used.
+`api_key` is a private API key. Two optional settings shape the events:
+`conversion_metric_id` (without it, the account's one metric named Placed
+Order is used) and `excluded_metric_ids`, comma-separated metrics whose
+events are not loaded, such as a bulk sync.
 
 ## Getting the key
 

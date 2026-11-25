@@ -85,6 +85,18 @@ First toolkit version: the toolkit and its clients are separate.
   `google_sheets_capture`, its `<table>_rows` and `<table>_captures` tables
   and the local-only gate. To upgrade, replace each tab's `sheet_id` and
   `columns` with its `tab` title.
+- Breaking: Klaviyo is on the ADR 0058 interface, enabled by a
+  `history_start` in `client.yaml`, which it now requires. Every event with
+  its attributions, the profiles behind conversions and daily flow
+  performance, named by flow and message, load by day, merged on their
+  keys. Definitions (metrics, campaigns and their messages, flows, lists,
+  segments), list and segment membership and the last 365 days of campaign
+  performance are snapshots replaced by each read; membership reads ten
+  lists and ten segments at a time. Its assets are `raw/klaviyo/<table>`,
+  loaded by `klaviyo_load`, replacing `klaviyo_activity_load`; a `schedule`
+  block refreshes yesterday and today. `klaviyo.json` may name the
+  `conversion_metric_id` reports count, and `excluded_metric_ids`, metrics
+  whose events are not loaded.
 - Roster loads attributions, referral rewards and clicks by day, merged on
   Roster's ids, as daily partitions from a `YYYY-MM-DD` `history_start`,
   and contacts as a snapshot replaced by each read; a `schedule` block

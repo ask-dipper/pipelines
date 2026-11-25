@@ -55,8 +55,8 @@ instants, so a consumer that loads hourly reads an hour of events.
   every list's and segment's profiles, 100 a page (`klaviyo/membership.py`).
   Read one list at a time, a live account on 2026-11-25 passed four hours
   and 1.3 million members of each kind without finishing, mostly waiting on
-  responses. Klaviyo allows about 700 of these requests a minute, so four
-  lists and four segments are read at once, each on its own client; a failed
+  responses. Klaviyo allows about 700 of these requests a minute, so ten
+  lists and ten segments are read at once, each on its own client; a failed
   list fails the load and stops the rest. The lists or segments are read for
   their ids and not stored when only membership is asked for. Klaviyo keeps
   only the latest `joined_group_at`.
@@ -125,6 +125,11 @@ Read-only private key (`pk_...`)
 ([credentials](../credentials/klaviyo.md)), and optionally
 `conversion_metric_id`, the metric reports count as a conversion and whose
 events' profiles load. Without it, the account's one metric named Placed
-Order; none or several fails the load. Local runs load
+Order; none or several fails the load. `excluded_metric_ids`, also
+optional, lists metrics whose events are not loaded, separated by commas,
+such as `Vr6Pgd` for a Rise.ai wallet sync that made a quarter of one
+account's events. Klaviyo filters events by one metric at a time and
+cannot leave one out, so with exclusions the events are read metric by
+metric, one request or more for each other metric. Local runs load
 `<state root>/klaviyo/local/klaviyo.duckdb`; build staging with
 `scripts/platform local dbt build --select staging.klaviyo`.
