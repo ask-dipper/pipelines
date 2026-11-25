@@ -47,6 +47,8 @@ LANES: Mapping[str, Lane] = {
     "roster": "daily",
     # A refresh rereads yesterday's and today's changed returns, a few pages.
     "loop_returns": "hourly",
+    # A refresh rereads yesterday's and today's actions, a page.
+    "impact_radius": "hourly",
     # Incremental reads from a cursor.
     "shopify_orders": "sub_hourly",
     "shopify_customers": "sub_hourly",

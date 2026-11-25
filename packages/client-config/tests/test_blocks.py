@@ -94,7 +94,11 @@ def test_the_example_blocks_are_valid() -> None:
 GOOD: list[tuple[str, Block]] = [
     ("sources.klaviyo", None),
     ("sources.klaviyo", {"schedule": {"start": INSTANT, "refresh": "weekly"}}),
-    ("sources.impact_radius", None),
+    ("sources.impact_radius", {"history_start": "2024-01-01"}),
+    (
+        "sources.impact_radius",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
+    ),
     ("sources.roster", {"history_start": "2024-01-01"}),
     (
         "sources.roster",
@@ -146,7 +150,13 @@ BAD: list[tuple[str, Block]] = [
     ("sources.klaviyo", {"schedule": {"start": "2024-01-01", "refresh": "daily"}}),
     ("sources.klaviyo", {"schedule": {"refresh": "daily"}}),
     ("sources.klaviyo", {"api_key": "x"}),
+    ("sources.impact_radius", None),
     ("sources.impact_radius", {"schedule": {"refresh": "daily"}}),
+    ("sources.impact_radius", {"history_start": INSTANT}),
+    (
+        "sources.impact_radius",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "every_5_minutes"}},
+    ),
     ("sources.roster", None),
     ("sources.roster", {"schedule": {"refresh": "daily"}}),
     ("sources.roster", {"history_start": INSTANT}),

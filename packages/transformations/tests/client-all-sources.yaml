@@ -20,6 +20,7 @@ sources:
     sheets:
       - {table: products, spreadsheet_id: fixture, sheet_id: 0, columns: {SKU: sku}}
   impact_radius:
+    history_start: 2024-01-01
   klaviyo:
   loop_returns:
     shop_id: gid://shopify/Shop/1
