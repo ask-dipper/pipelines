@@ -1,91 +1,5 @@
 {
-  "ingestion_batches": {
-    "api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "completed_at": {
-      "data_type": "timestamp",
-      "nullable": true
-    },
-    "completeness": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "exceptions": {
-      "data_type": "bigint",
-      "nullable": true
-    },
-    "extraction_revision": {
-      "data_type": "bigint",
-      "nullable": true
-    },
-    "kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "load_ids": {
-      "data_type": "text",
-      "nullable": true
-    },
-    "observed_finished_at": {
-      "data_type": "timestamp",
-      "nullable": true
-    },
-    "observed_started_at": {
-      "data_type": "timestamp",
-      "nullable": true
-    },
-    "orders_observed": {
-      "data_type": "bigint",
-      "nullable": true
-    },
-    "query_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "status": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "window_end": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "window_field": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "window_start": {
-      "data_type": "timestamp",
-      "nullable": false
-    }
-  },
-  "order_source_status": {
-    "created_at": {
-      "data_type": "timestamp",
-      "nullable": true
-    },
-    "detail": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "detected_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "evidence_batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
+  "order_ids": {
     "order_id": {
       "data_type": "text",
       "nullable": false
@@ -93,37 +7,9 @@
     "shop_id": {
       "data_type": "text",
       "nullable": false
-    },
-    "status": {
-      "data_type": "text",
-      "nullable": false
     }
   },
   "orders": {
-    "_api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_revision": {
-      "data_type": "bigint",
-      "nullable": true
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "_query_version": {
-      "data_type": "text",
-      "nullable": false
-    },
     "app_id": {
       "data_type": "text",
       "nullable": true
@@ -2110,32 +1996,6 @@
     },
     "transaction_id": {
       "data_type": "text",
-      "nullable": false
-    }
-  },
-  "shopify_order_rejects": {
-    "error": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "order_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "rejected_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "run_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "updated_at": {
-      "data_type": "timestamp",
       "nullable": false
     }
   }

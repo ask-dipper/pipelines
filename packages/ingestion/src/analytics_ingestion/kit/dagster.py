@@ -13,33 +13,16 @@ canceling. Without a schedule, the job runs only by hand.
 Each schedule whose cadence client.yaml sets carries ``cadence_tags`` (ADR
 0046): the setting's path and the cadences its lane allows.
 
-``build_schedules`` gives a source with a load job its schedules (ADR 0024). A
-``schedule`` block for the source in client.yaml adds them, all stopped at
-first:
-
-* refresh, at the cadence ``schedule.refresh`` names. It resumes from the dlt
-  cursor; the first run starts at ``schedule.start``. A tick skips while a
-  load run is queued or running, since the next refresh resumes from the
-  cursor anyway. Priority 10.
-* one nightly load run, such as a lookback or a sweep. It queues rather than
-  skips, since it runs once. Priority -5. A source whose frequent run is
-  already a sweep has none (``refresh_kind``).
-* reconciliation, daily or weekly, for a source with a reconcile job. It also
-  queues. Priority -5.
-
 The toolkit names no source's times (ADR 0040). client.yaml names the refresh
 cadence, no faster than the source's lane, and ``cron`` turns a cadence into a
 cron expression. Every cadence follows the client's reporting time zone, the
-calendar dbt uses. ``ScheduleSpec`` lists everything that differs between the
-sources.
-"""
+calendar dbt uses."""
 
 import os
 import zlib
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Literal
 
 import dagster as dg
 from analytics_client_config import Cadence, Refresh, Schedule
@@ -115,11 +98,10 @@ DATASET = "analytics/dataset"
 # fastest first and separated by spaces.
 CADENCE_SETTING = "analytics/cadence-setting"
 CADENCES_ALLOWED = "analytics/cadences"
-# The hour, in the reporting time zone, of each kind of daily or weekly run.
-# One toolkit-wide choice per kind: nightly loads come first, reconciliation
-# follows them, and refreshes run once the sources have settled the day before.
+# The hour, in the reporting time zone, of each kind of daily or weekly run:
+# background runs early, and refreshes once the sources have settled the day
+# before.
 NIGHTLY_HOUR = 1
-RECONCILE_HOUR = 4
 REFRESH_HOUR = 6
 _STEP_MINUTES: Mapping[Cadence, int] = {"every_5_minutes": 5, "every_15_minutes": 15}
 
@@ -318,7 +300,10 @@ def require_files(
 ) -> None:
     """Fail definition load unless the settings file (``<settings>.json``,
     by default ``<source>.json``) and, remotely, the warehouse credential file
-    of ``source``'s target are readable."""
+    of ``source``'s target are readable. CI loads no source (ADR 0029), so
+    there definitions load without them and every load refuses its target."""
+    if env.get("ANALYTICS_ENVIRONMENT") == "ci":
+        return
     files = [
         (SECRETS_ROOT_VARIABLE, settings_path(env, settings or source)),
         *target(env, source, local_only=local_only).credential_files(),
@@ -337,130 +322,6 @@ ACTIVE = [
 ]
 REFRESH_PRIORITY = {"dagster/priority": "10"}
 BACKGROUND_PRIORITY = {"dagster/priority": "-5"}
-
-
-def bound(value: str) -> datetime:
-    """A run window bound: an ISO instant with an offset, in whole seconds."""
-    parsed = datetime.fromisoformat(value)
-    if parsed.tzinfo is None:
-        raise ValueError("Run config bounds must include a UTC offset")
-    if parsed.microsecond:
-        raise ValueError("Run config bounds must use whole seconds")
-    return parsed
-
-
-@dataclass(frozen=True)
-class ScheduleSpec:
-    """What differs between the sources' schedules.
-
-    Schedule names follow the jobs: ``<job without _load>_refresh_schedule``,
-    ``<job without _load>_<nightly kind>_schedule`` and
-    ``<reconcile job>_schedule``. A ``nightly_window`` of None starts the
-    nightly run at the schedule start, which a sweep ignores. A source
-    without ``nightly``, or without a reconcile job and its cadence, has no
-    such schedule. A source whose frequent run is not a refresh names its
-    kind in ``refresh_kind``; the schedule is named after that kind."""
-
-    # The source's name in client.yaml.
-    source: str
-    job: str
-    op: str
-    reconcile_job: str | None
-    nightly_kind: str
-    nightly: bool
-    nightly_window: timedelta | None
-    reconcile: Literal["daily", "weekly"] | None
-    refresh_kind: str = "refresh"
-
-
-def build_schedules(
-    spec: ScheduleSpec,
-    schedule: Schedule | None,
-    time_zone: str,
-    config: Mapping[str, object] | None = None,
-) -> list[dg.ScheduleDefinition]:
-    """The source's schedules in ``time_zone``, or none without a schedule.
-    ``config`` adds run config every scheduled load carries."""
-    if schedule is None:
-        return []
-    seed = schedule.start.isoformat()
-    extra = dict(config or {})
-
-    def load(kind: str, start: datetime | None, end: datetime) -> dg.RunRequest:
-        run_config: dict[str, object] = {
-            "kind": kind,
-            "start": seed if start is None else start.isoformat(),
-            "end": end.isoformat(),
-            **extra,
-        }
-        return dg.RunRequest(
-            run_key=f"{spec.job}:{kind}:{end.isoformat()}",
-            run_config={"ops": {spec.op: {"config": run_config}}},
-            tags=REFRESH_PRIORITY if kind == spec.refresh_kind else BACKGROUND_PRIORITY,
-        )
-
-    def refresh(
-        context: dg.ScheduleEvaluationContext,
-    ) -> Iterator[dg.RunRequest | dg.SkipReason]:
-        if context.instance.get_run_records(
-            filters=dg.RunsFilter(job_name=spec.job, statuses=ACTIVE), limit=1
-        ):
-            yield dg.SkipReason(f"A dlt {spec.source} run is queued or running")
-            return
-        yield load(spec.refresh_kind, None, tick(context))
-
-    def nightly(context: dg.ScheduleEvaluationContext) -> dg.RunRequest:
-        end = tick(context)
-        window = spec.nightly_window
-        return load(spec.nightly_kind, None if window is None else end - window, end)
-
-    prefix = spec.job.removesuffix("_load")
-    name = f"{prefix}_{spec.refresh_kind}_schedule"
-    schedules = [
-        dg.ScheduleDefinition(
-            name=name,
-            job_name=spec.job,
-            cron_schedule=cron(schedule.refresh, name),
-            execution_timezone=time_zone,
-            execution_fn=refresh,
-            tags=cadence_tags(spec.source),
-            default_status=dg.DefaultScheduleStatus.STOPPED,
-        )
-    ]
-    if spec.nightly:
-        name = f"{prefix}_{spec.nightly_kind}_schedule"
-        schedules.append(
-            dg.ScheduleDefinition(
-                name=name,
-                job_name=spec.job,
-                cron_schedule=cron("daily", name, NIGHTLY_HOUR),
-                execution_timezone=time_zone,
-                execution_fn=nightly,
-                default_status=dg.DefaultScheduleStatus.STOPPED,
-            )
-        )
-    reconcile_job, cadence = spec.reconcile_job, spec.reconcile
-    if reconcile_job is not None and cadence is not None:
-
-        def reconcile(context: dg.ScheduleEvaluationContext) -> dg.RunRequest:
-            return dg.RunRequest(
-                run_key=f"{reconcile_job}:{tick(context).isoformat()}",
-                tags=BACKGROUND_PRIORITY,
-            )
-
-        schedules.append(
-            dg.ScheduleDefinition(
-                name=f"{reconcile_job}_schedule",
-                job_name=reconcile_job,
-                cron_schedule=cron(
-                    cadence, f"{reconcile_job}_schedule", RECONCILE_HOUR
-                ),
-                execution_timezone=time_zone,
-                execution_fn=reconcile,
-                default_status=dg.DefaultScheduleStatus.STOPPED,
-            )
-        )
-    return schedules
 
 
 def tick(context: dg.ScheduleEvaluationContext) -> datetime:

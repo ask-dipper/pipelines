@@ -1,12 +1,11 @@
 """Exact Admin GraphQL documents for the raw order source.
 
-These strings are the source contract. Changing selected fields changes
-``PAGED_QUERY_VERSION`` and the row mapping in ``docs/specs``; tests compare both.
+These strings are the source contract: the row mapping in ``model`` reads
+exactly the fields they select.
 """
 
 from __future__ import annotations
 
-import hashlib
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -25,7 +24,6 @@ REFUND_CHILD_PAGE = 25
 REFUND_CHILD_FOLLOW_PAGE = 250
 LINE_ITEM_PAGE = 250
 REFUNDS_PER_HYDRATION_REQUEST = 50
-VERSION_CHECK_IDS_PER_REQUEST = 250
 
 MONEY = "{ shopMoney { amount currencyCode } presentmentMoney { amount currencyCode } }"
 ADDRESS_FIELDS = (
@@ -180,38 +178,9 @@ def search_window(field: WindowField, start: datetime, end: datetime) -> str:
     return f'{field}:>="{lower}" {field}:<"{upper}"'
 
 
-ORDERS_COUNT = (
-    "query($search: String!, $limit: Int!) { ordersCount(query: $search, "
-    "limit: $limit) { count precision } }"
-)
-
 SHOP_IDENTITY = (
     "query { shop { id myshopifyDomain } currentAppInstallation { "
     "accessScopes { handle } } }"
-)
-
-EARLIEST_ORDER = (
-    "query { orders(first: 1, sortKey: CREATED_AT) { nodes { id createdAt } } }"
-)
-
-# A comparing lookback lists only each order's ID and change time. Dipper's
-# pipe measured this listing on 2026-11-07: 250 orders cost 13 points in 0.2
-# seconds, about a hundredth of full pages of those orders. The listing loads
-# none of its fields, so it is not part of ``PAGED_QUERY_VERSION``.
-VERSIONS_PAGE_SIZE = 250
-
-
-def orders_versions_query() -> str:
-    """One page of order IDs and change times, sorted by change time."""
-    return (
-        "query($search: String!, $after: String) { orders(first: "
-        f"{VERSIONS_PAGE_SIZE}, after: $after, query: $search, sortKey: UPDATED_AT) "
-        f"{{ nodes {{ id updatedAt }} {PAGE_INFO} }} }}"
-    )
-
-
-ORDER_VERSIONS = (
-    "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Order { id updatedAt } } }"
 )
 
 
@@ -239,7 +208,7 @@ def refund_child_page_query(connection: str) -> str:
     )
 
 
-# Paginated reads for the dlt source (ADR 0024). Measured on 2026-10-14 against
+# Order pages. Measured on 2026-10-14 against
 # Shopify Plus (20,000-point bucket, 1,000 points/s): 50 orders with five line
 # items and the first page of each commercial connection request 772 points of
 # the 1,000-point query limit; 100 orders with ten line items exceed it.
@@ -247,19 +216,33 @@ PAGE_SIZE = 50
 PAGE_LINE_ITEMS = 5
 
 
+ID_PAGE_SIZE = 250
+
+
 def orders_page_query() -> str:
-    """One page of complete order headers with first child pages inline."""
+    """One page of complete order headers with first child pages inline, in
+    ID order."""
     children = " ".join(
         _order_connection(name, ORDER_CHILD_PAGE) for name in ORDER_CHILD_FIELDS
     )
-    return (
-        "query($search: String!, $after: String) { orders(first: "
-        f"{PAGE_SIZE}, after: $after, query: $search, sortKey: UPDATED_AT) "
-        "{ nodes { "
-        + _money(ORDER_FIELDS)
+    return _listing(
+        PAGE_SIZE,
+        _money(ORDER_FIELDS)
         + f" {children} lineItems(first: {PAGE_LINE_ITEMS}) {{ nodes {{ "
         + _money(LINE_ITEM_FIELDS)
-        + f" }} {PAGE_INFO} }} }} {PAGE_INFO} }} }}"
+        + f" }} {PAGE_INFO} }}",
+    )
+
+
+def ids_page_query() -> str:
+    """One page of order IDs, in ID order."""
+    return _listing(ID_PAGE_SIZE, "id")
+
+
+def _listing(size: int, fragment: str) -> str:
+    return (
+        f"query($search: String!) {{ orders(first: {size}, query: $search, "
+        f"sortKey: ID) {{ nodes {{ {fragment} }} {PAGE_INFO} }} }}"
     )
 
 
@@ -273,7 +256,7 @@ def order_lines_page_query() -> str:
     )
 
 
-# Fulfillment and attribution data of an order (extraction revision 5) is
+# Fulfillment and attribution data of an order is
 # read for each page's orders in batched ``nodes`` reads: adding it to the
 # order page would take that page past the 1,000-point query limit. First
 # pages are small because most orders have one fulfillment order and one
@@ -367,22 +350,3 @@ def extra_lines_query(kind: str) -> str:
         f"{connection}(first: 100, after: $after) {{ nodes {{ {fields} }} "
         f"{PAGE_INFO} }} }} }} }}"
     )
-
-
-PAGED_QUERY_VERSION = hashlib.sha256(
-    "\n".join(
-        [
-            API_VERSION,
-            orders_page_query(),
-            order_lines_page_query(),
-            refund_children_query(),
-            *(refund_child_page_query(name) for name in REFUND_CHILD_FIELDS),
-            *(order_child_page_query(name) for name in ORDER_CHILD_FIELDS),
-            agreement_sales_query(),
-            order_extras_query(),
-            order_fulfillments_query(),
-            *(order_extra_page_query(name) for name in EXTRA_CONNECTIONS),
-            *(extra_lines_query(kind) for kind in EXTRA_LINES),
-        ]
-    ).encode()
-).hexdigest()[:16]

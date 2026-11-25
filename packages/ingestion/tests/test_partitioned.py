@@ -49,11 +49,15 @@ class Recorder:
         self,
         tables: tuple[Table, ...] = TABLES,
         first: date | None = FIRST,
+        *,
         weekly: frozenset[str] = frozenset(),
+        incremental: bool = False,
     ) -> None:
         self.tables = tables
         self.first = first
         self.weekly = weekly
+        # Plan.incremental for the definitions built on this source.
+        self.incremental = incremental
         self.windows: list[tuple[datetime, datetime]] = []
 
     def pipeline(self, env: Mapping[str, str]) -> Pipeline:
@@ -71,15 +75,19 @@ class Recorder:
         def fake() -> Iterator[object]:
             for table in tables:
                 if table.windowed:
+                    # A table filtered on an instant has one, as kit.prune needs.
+                    at = {"at": start} if table.window_field == "at" else {}
                     yield dlt.resource(
-                        [day],
+                        [{**day, **at}],
                         name=table.name,
                         primary_key="day",
                         write_disposition="merge",
                     )
                 else:
+                    # A pruning snapshot lists the key of what it prunes.
+                    row = {"id": 1, **(day if table.prunes else {})}
                     yield dlt.resource(
-                        [{"id": 1}], name=table.name, write_disposition="replace"
+                        [row], name=table.name, write_disposition="replace"
                     )
 
         return fake()
@@ -106,7 +114,13 @@ def definitions(
         zone="America/New_York",
     )
     source = WindowedSource(NAME, recorder.tables, recorder.pipeline, recorder.read)
-    plan = Plan(recorder.first, Load(JOB, "raw_fake"), schedule, weekly=recorder.weekly)
+    plan = Plan(
+        recorder.first,
+        Load(JOB, "raw_fake"),
+        schedule,
+        incremental=recorder.incremental,
+        weekly=recorder.weekly,
+    )
     return partitioned_capture(config, dict(os.environ), source, plan)
 
 
@@ -116,7 +130,9 @@ def run(
     days: tuple[str, str] | None,
     tables: list[dg.AssetKey] | None = None,
 ) -> dg.ExecuteInProcessResult:
-    tags = {} if days is None else {RANGE_START: days[0], RANGE_END: days[1]}
+    tags: dict[str, str] = {}
+    if days is not None:
+        tags = {RANGE_START: days[0], RANGE_END: days[1]}
     return defs.resolve_job_def(JOB).execute_in_process(
         instance=instance, tags=tags, asset_selection=tables
     )

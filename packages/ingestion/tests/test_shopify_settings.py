@@ -10,7 +10,6 @@ import pytest
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.pipeline import pipeline
 from analytics_ingestion.shopify.settings import settings_from_env
-from analytics_ingestion.shopify.source import build_pipeline as orders_pipeline
 from tests.client_files import serving
 
 
@@ -76,8 +75,8 @@ def test_a_source_reads_only_its_own_dataset_variable(tmp_path: Path) -> None:
 def test_pipeline_names_keep_their_destination_state(tmp_path: Path) -> None:
     """dlt restores cursors from the destination by pipeline name."""
     assert (
-        orders_pipeline(
-            settings_from_env(env(tmp_path), "shopify_orders")
+        pipeline(
+            settings_from_env(env(tmp_path), "shopify_orders"), "orders"
         ).pipeline_name
         == "shopify_orders_dlt_local_example"
     )

@@ -135,6 +135,25 @@ First toolkit version: the toolkit and its clients are separate.
   `history_start` and `schedule.refresh` (daily lane). The rejects, evidence,
   metafield inventory and source status tables, the `_batch_id` and other
   provenance columns, and the staging `source_*` columns are gone.
+- Breaking: Shopify orders are on the ADR 0058 interface: `orders` is daily
+  partitions, by the day an order was updated, from a `YYYY-MM-DD`
+  `history_start` in the reporting time zone, merged on its key with every
+  child. A new `order_ids` snapshot lists every order; an order it no longer
+  lists is deleted from raw with its children (`Table.prunes`), replacing
+  the weekly reconciliation. Their assets are `raw/shopify_orders/<table>`
+  and their job `shopify_orders_load`, replacing `shopify_orders_dlt_load`,
+  `shopify_orders_history`, `shopify_orders_reconcile_counts`, the source
+  status asset and its checks, and the refresh, nightly lookback and
+  reconcile schedules. `sources.shopify_orders` takes `history_start` and
+  `schedule.refresh` (sub-hourly lane); `schedule.start`, `lookback` and
+  `refresh_workers` are gone. The refresh's first tick each day rereads
+  yesterday and today and lists every order ID; each later tick reads only
+  the orders changed since the last read. The `ingestion_batches`, rejects
+  and source status tables, the provenance columns and
+  `stg_shopify_orders__ingestion_batches` are gone, as are the
+  `source_observed_at`, `source_query_version` and `extraction_revision`
+  columns of `stg_shopify_orders__orders`. To upgrade, replace
+  `schedule.start` with `history_start` and backfill `orders` from it.
 - Breaking: Google Sheets loads each tab in `sources.google_sheets.sheets`
   in full into its own table, replaced by each read, on the ADR 0058
   interface. Each tab names its `table`, `spreadsheet_id` and `tab` title;

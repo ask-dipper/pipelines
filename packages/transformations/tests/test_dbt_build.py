@@ -33,14 +33,14 @@ def _run(
 
 
 def test_a_successful_load_asks_for_one_build() -> None:
-    runs = [_run("klaviyo_load", 2), _run("shopify_orders_dlt_load", 5)]
+    runs = [_run("klaviyo_load", 2), _run("shopify_orders_load", 5)]
     decision = module.decide(runs, START.isoformat(), build_waiting=False)
 
     assert isinstance(decision.request, dg.RunRequest)
-    assert decision.request.run_key == "dbt_build:shopify_orders_dlt_load-5"
+    assert decision.request.run_key == "dbt_build:shopify_orders_load-5"
     assert decision.request.run_config == {}
     assert decision.request.tags == {
-        "analytics/after-loads": "klaviyo_load, shopify_orders_dlt_load"
+        "analytics/after-loads": "klaviyo_load, shopify_orders_load"
     }
     assert decision.cursor == (START + timedelta(minutes=5)).isoformat()
 
@@ -197,9 +197,7 @@ def test_pinned_build_uses_the_approved_commit_and_settings(
     ).decode()
     # Neither this newer model nor the mounted settings should affect the build.
     _ = model.write_text("not valid SQL\n")
-    _ = config.write_text(
-        config.read_text().replace("sources:\n  shopify_orders:", "sources: {}")
-    )
+    _ = config.write_text(config.read_text().split("sources:")[0] + "sources: {}\n")
     porcelain.add(mounted_repo, paths=[str(model), str(config)])
     _ = porcelain.commit(mounted_repo, message=b"later", author=AUTHOR, sign=False)
     write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)

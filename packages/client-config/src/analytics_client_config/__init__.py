@@ -13,7 +13,7 @@ never falls back to a default silently.
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Literal, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -45,9 +45,6 @@ VERSION = 1
 Warehouse = Literal["ducklake", "snowflake"]
 WAREHOUSES: tuple[Warehouse, ...] = ("ducklake", "snowflake")
 
-# How a Shopify orders lookback reads its window.
-Lookback = Literal["reread", "compare"]
-LOOKBACKS: tuple[Lookback, ...] = ("reread", "compare")
 _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _SHOP_ID = re.compile(r"gid://shopify/Shop/[0-9]+")
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
@@ -63,20 +60,6 @@ class _ConfigLoader(yaml.SafeLoader):
 _ConfigLoader.add_constructor(
     "tag:yaml.org,2002:timestamp", _ConfigLoader.construct_scalar
 )
-
-
-@dataclass(frozen=True)
-class ShopifyOrders:
-    """``history_start`` turns on weekly history loads from that instant's
-    week; None registers none. ``lookback`` says how a lookback reads its
-    window: ``reread`` reads every order changed in it, ``compare`` lists
-    their change times first and reads only the orders raw lacks or holds at
-    an older one."""
-
-    schedule: Schedule | None
-    refresh_workers: int
-    history_start: datetime | None
-    lookback: Lookback = "reread"
 
 
 @dataclass(frozen=True)
@@ -148,7 +131,7 @@ class GoogleSheets:
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
-    shopify_orders: ShopifyOrders | None
+    shopify_orders: Windowed | None
     shopify_customers: ShopifyCustomers | None
     shopify_products: Refreshed | None
     shopify_inventory: Refreshed | None
@@ -202,14 +185,6 @@ class ClientConfig:
 
 # The sources client.yaml may list, sorted.
 SOURCE_NAMES = tuple(sorted(field.name for field in fields(Sources)))
-
-
-def _lookback(reader: Reader) -> Lookback:
-    value = reader.raw("lookback") if reader.has("lookback") else "reread"
-    for lookback in LOOKBACKS:
-        if value == lookback:
-            return lookback
-    raise reader.error(f"must be one of {', '.join(LOOKBACKS)}", "lookback")
 
 
 def _metafields(reader: Reader) -> frozenset[tuple[str, str]]:
@@ -272,16 +247,6 @@ def _google_sheets(source: Reader) -> GoogleSheets:
     return GoogleSheets(sheet_tabs(source), refresh(source, LANES["google_sheets"]))
 
 
-def _shopify_orders(source: Reader) -> ShopifyOrders:
-    source.only("schedule", "refresh_workers", "history_start", "lookback")
-    return ShopifyOrders(
-        schedule(source, LANES["shopify_orders"]),
-        source.integer("refresh_workers", 4, minimum=1),
-        source.instant("history_start") if source.has("history_start") else None,
-        _lookback(source),
-    )
-
-
 def _shopify_customers(source: Reader) -> ShopifyCustomers:
     source.only("history_start", "schedule", "collect_tax_id", "approved_metafields")
     return ShopifyCustomers(
@@ -332,7 +297,7 @@ def _sources(reader: Reader) -> Sources:
         return parsed(name, lambda source: _refreshed(source, LANES[name]))
 
     # Parsed ahead of the call, which fixes the order errors and settings appear in.
-    orders = parsed("shopify_orders", _shopify_orders)
+    orders = windowed("shopify_orders")
     customers = parsed("shopify_customers", _shopify_customers)
     products = refreshed("shopify_products")
     loop = parsed("loop_returns", _loop_returns)
@@ -457,7 +422,6 @@ __all__ = [
     "Dbt",
     "GoogleSheets",
     "Lane",
-    "Lookback",
     "LoopReturns",
     "Pipe",
     "Refresh",
@@ -465,7 +429,6 @@ __all__ = [
     "Schedule",
     "Scheduled",
     "ShopifyCustomers",
-    "ShopifyOrders",
     "SheetTab",
     "SlackAlerts",
     "Sources",

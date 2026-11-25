@@ -4642,72 +4642,6 @@
           "type": "varchar"
         }
       ],
-      "stg_shopify_orders__ingestion_batches": [
-        {
-          "name": "shop_id",
-          "type": "varchar"
-        },
-        {
-          "name": "batch_id",
-          "type": "varchar"
-        },
-        {
-          "name": "batch_kind",
-          "type": "varchar"
-        },
-        {
-          "name": "window_field",
-          "type": "varchar"
-        },
-        {
-          "name": "window_started_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "window_ended_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "observation_started_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "observation_finished_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "completed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "status",
-          "type": "varchar"
-        },
-        {
-          "name": "completeness",
-          "type": "varchar"
-        },
-        {
-          "name": "exception_count",
-          "type": "bigint"
-        },
-        {
-          "name": "observed_order_count",
-          "type": "bigint"
-        },
-        {
-          "name": "extraction_revision",
-          "type": "bigint"
-        },
-        {
-          "name": "source_query_version",
-          "type": "varchar"
-        },
-        {
-          "name": "is_coverage_verified",
-          "type": "boolean"
-        }
-      ],
       "stg_shopify_orders__line_discount_allocations": [
         {
           "name": "shop_id",
@@ -5394,24 +5328,12 @@
           "type": "varchar"
         },
         {
-          "name": "source_query_version",
-          "type": "varchar"
-        },
-        {
           "name": "transactions_count",
           "type": "bigint"
         },
         {
           "name": "transactions_count_precision",
           "type": "varchar"
-        },
-        {
-          "name": "source_observed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "extraction_revision",
-          "type": "bigint"
         }
       ],
       "stg_shopify_orders__refund_adjustments": [
