@@ -17,10 +17,13 @@ lookback or reconciliation, and takes client settings as arguments; add it to
 The reference Dagster consumer is then one call in `defs/<source>.py`:
 `kit.partitioned.partitioned_capture` with a `Plan` (first day from
 `history_start`, job, `schedule`). It builds one asset per table,
-`raw/<source>/<table>`, daily partitions, the startable job, retries, the
-refresh schedule, row counts and coverage. [Loop Returns](sources/loop-returns.md)
-is the reference. A source with snapshot tables still uses `manual_capture`
-below until the consumer runs them.
+`raw/<source>/<table>`, daily partitions for windowed tables, an
+unpartitioned asset for each snapshot table, the startable job, retries, the
+refresh schedule, row counts and coverage. Every run that includes a snapshot
+table reads it in full, so a refresh of days refreshes the snapshots too, and
+a snapshot table also runs on its own without days. Coverage counts each
+snapshot table from the start of its last read.
+[Loop Returns](sources/loop-returns.md) is the reference.
 
 The sections below describe the kit the older loaders use. BigQuery, Google
 Sheets, Impact Radius, TikTok Ads, Google Ads, Meta Ads and GA4 use all of it.
