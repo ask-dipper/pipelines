@@ -9,6 +9,7 @@ from analytics_client_config import (
     ConfigError,
     LoopReturns,
     Refresh,
+    Refreshed,
     Schedule,
     Scheduled,
     ShopifyCustomers,
@@ -49,7 +50,7 @@ sources:
     approved_metafields:
       - {namespace: custom, key: birthday}
   shopify_products:
-    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
+    schedule: {refresh: daily}
   shopify_inventory:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: hourly}
   shopify_discounts:
@@ -156,7 +157,7 @@ def test_full_file_parses_every_setting() -> None:
         collect_tax_id=True,
         approved_metafields=frozenset({("custom", "birthday")}),
     )
-    assert config.sources.shopify_products == Scheduled(Schedule(START, "daily"))
+    assert config.sources.shopify_products == Refreshed(Refresh("daily"))
     assert config.sources.shopify_inventory == Scheduled(Schedule(START, "hourly"))
     assert config.sources.shopify_discounts == Scheduled(Schedule(START, "daily"))
     assert config.sources.klaviyo == Scheduled(Schedule(START, "daily"))
@@ -240,8 +241,7 @@ def test_source_without_schedule_registers_none() -> None:
         (
             (
                 "sources:\n  shopify_products:\n"
-                "    schedule: {start: 2024-01-01T00:00:00Z, "
-                "refresh: every_15_minutes}\n"
+                "    schedule: {refresh: every_15_minutes}\n"
             ),
             (
                 r"sources\.shopify_products\.schedule\.refresh must be one of "

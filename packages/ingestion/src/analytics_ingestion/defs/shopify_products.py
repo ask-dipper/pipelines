@@ -1,69 +1,36 @@
-"""Job and schedules for the dlt-native product catalog source (ADR 0024).
+"""The Shopify product catalog in the reference Dagster consumer, enabled by
+listing ``shopify_products`` in client.yaml.
 
-The load job reads an explicit ``[start, end)`` window (or a full sweep) of
-products and collections into the product dataset. Nothing registers unless
-client.yaml lists ``shopify_products``; its ``schedule`` block adds the
-refresh and nightly sweep schedules. The source has no reconcile job: a
-complete sweep shows which records Shopify no longer has.
+One asset per table from the source's manifest (``kit.partitioned``):
+products, collections and publications, each a snapshot read whole by every
+run. A ``schedule`` block adds a refresh at its ``refresh`` cadence, stopped
+at first.
 """
 
 import os
+from collections.abc import Mapping
 
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.shopify.dagster import (
-    LoadSpec,
-    ScheduledRuns,
-    build_load_definitions,
-    rejects,
-)
-from analytics_ingestion.shopify.product_source import (
-    ProductKind,
-    ProductsRun,
-    RunReport,
-    load_products,
-)
-from analytics_ingestion.shopify.settings import settings_from_env
+from analytics_ingestion.kit.dagster import Load
+from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
+from analytics_ingestion.shopify.product_source import SOURCE, windowed
+from analytics_ingestion.shopify.settings import SETTINGS_NAME, dataset_name
 
-SOURCE = "shopify_products"
+JOB_NAME = "shopify_products_load"
 
 
-class ShopifyProductsDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]  # Dagster's ConfigurableResource is generic with no type argument to give.
-    """Loads one run with settings from the runtime environment."""
-
-    def load(self, run: ProductsRun) -> RunReport:
-        return load_products(settings_from_env(os.environ, SOURCE), run)
-
-
-SPEC: LoadSpec[ProductKind, ProductsRun, RunReport] = LoadSpec(
-    source=SOURCE,
-    description=(
-        "Raw Shopify products, variants and collections from the dlt source, "
-        "with a version for each change of content."
-    ),
-    job_description="Load one window or a full sweep with the products source "
-    "(manual).",
-    resource=ShopifyProductsDltResource,
-    kinds=("refresh", "reextract", "sweep"),
-    window_kind="reextract",
-    run=lambda request: ProductsRun(
-        request.run_id, request.kind, request.start, request.end
-    ),
-    checks={
-        "open_product_rejects": rejects(lambda report: report.products),
-        "open_collection_rejects": rejects(lambda report: report.collections),
-    },
-    options=lambda sources: sources.shopify_products,
-    # The sweep reads again what does not advance updatedAt and shows deletions.
-    runs=ScheduledRuns(nightly=True),
-)
-
-
-def build_definitions(config: ClientConfig) -> dg.Definitions:
-    return build_load_definitions(SPEC, config)
+def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
+    options = config.sources.shopify_products
+    if options is None:
+        return dg.Definitions()
+    # The load writes the dataset's name in lowercase.
+    job = Load(JOB_NAME, dataset_name(env, SOURCE).lower())
+    plan = Plan(None, job, options.schedule, settings=SETTINGS_NAME)
+    return partitioned_capture(config, env, windowed(), plan)
 
 
 @dg.definitions
 def defs() -> dg.Definitions:
-    return build_definitions(client_config())
+    return build_definitions(client_config(), os.environ)

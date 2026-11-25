@@ -67,6 +67,15 @@ First toolkit version: the toolkit and its clients are separate.
   `raw/impact_radius/actions` and its job `impact_radius_load`, replacing
   the manual `impact_radius_actions_load`. Outside the local target it loads
   the warehouse `client.yaml` names, and it publishes coverage.
+- Shopify products, collections and publications are snapshot tables on the
+  ADR 0058 interface: every run reads the whole catalog and replaces them, so
+  the raw tables hold what Shopify has now. Their assets are
+  `raw/shopify_products/<table>` and their job `shopify_products_load`,
+  replacing `shopify_products_dlt_load` and its refresh and sweep schedules.
+  `sources.shopify_products.schedule` takes only `refresh`. Product and
+  collection versions, the observations, evidence and reject tables, and the
+  staging `source_*`, `content_hash` and `*_updated_at` version columns are
+  gone; `publication_channels` is now `publications__channels`.
 - Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
   sweeps them daily.
 - Breaking: Google Sheets loads each tab in `sources.google_sheets.sheets`

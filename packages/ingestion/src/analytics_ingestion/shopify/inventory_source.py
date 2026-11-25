@@ -25,7 +25,7 @@ from analytics_ingestion.shopify.client import (
 )
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.extract import next_cursor
-from analytics_ingestion.shopify.graphql import follow_query
+from analytics_ingestion.shopify.graphql import follow, follow_query
 from analytics_ingestion.shopify.inventory_model import (
     EVIDENCE_COLUMNS,
     EVIDENCE_TABLE,
@@ -90,7 +90,6 @@ from analytics_ingestion.shopify.pipeline import (
 )
 from analytics_ingestion.shopify.rejects import Reject, RejectLedger
 from analytics_ingestion.shopify.settings import Settings
-from analytics_ingestion.shopify.windows import follow
 
 EXTRACTION_REVISION = 1
 REQUIRED_SCOPES = frozenset(

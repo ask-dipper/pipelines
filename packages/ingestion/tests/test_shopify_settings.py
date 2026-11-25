@@ -11,9 +11,7 @@ from analytics_ingestion.shopify.customer_source import (
     build_pipeline as customer_pipeline,
 )
 from analytics_ingestion.shopify.errors import ConfigurationError
-from analytics_ingestion.shopify.product_source import (
-    build_pipeline as products_pipeline,
-)
+from analytics_ingestion.shopify.pipeline import pipeline
 from analytics_ingestion.shopify.settings import settings_from_env
 from analytics_ingestion.shopify.source import build_pipeline as orders_pipeline
 from tests.client_files import serving
@@ -59,7 +57,7 @@ def test_products_are_their_own_source(tmp_path: Path) -> None:
         tmp_path / "state" / "shopify_products" / "local" / "shopify_products.duckdb"
     )
     assert settings.dataset == "SHOPIFY_PRODUCTS_RAW"
-    assert products_pipeline(settings).pipeline_name == (
+    assert pipeline(settings, "products").pipeline_name == (
         "shopify_products_dlt_local_example"
     )
 
