@@ -25,7 +25,9 @@ The code location registers it when `client.yaml` lists `google_ads`.
 
 Every row also carries `customer_id`. Each report has impressions, clicks,
 `cost_micros` (millionths of the account currency), conversions, conversion
-value, all conversions, all conversion value and view-through conversions.
+value, all conversions, all conversion value and view-through conversions,
+except `shopping_product_daily`: Google refuses view-through conversions on
+`shopping_performance_view` (`PROHIBITED_METRIC_IN_SELECT_OR_WHERE_CLAUSE`).
 
 ## How it reads
 

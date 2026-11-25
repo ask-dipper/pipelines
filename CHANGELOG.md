@@ -105,7 +105,8 @@ First toolkit version: the toolkit and its clients are separate.
   ad groups, ads, and daily reports by campaign, ad, shopping product,
   keyword and country. Staging gives Google's text values their real types
   and turns micros into currency amounts. A Google Ads run now creates every
-  table even when the account has nothing to read.
+  table even when the account has nothing to read. Shopping product rows have
+  no view-through conversions, which Google does not report for them.
 - Meta Ads has staging models, `stg_meta_ads__*`: ad accounts, campaigns, ad
   sets, ads, ad creatives and daily ad insights, plus the actions, action
   values and costs per action of each insights row, keyed by ad, day and

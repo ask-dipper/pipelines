@@ -495,11 +495,6 @@
       "data_type": "text",
       "description": "Merchant Center product item ID; merge key.",
       "nullable": false
-    },
-    "view_through_conversions": {
-      "data_type": "text",
-      "description": "Conversions after an ad was shown but not clicked.",
-      "nullable": true
     }
   }
 }

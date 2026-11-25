@@ -41,6 +41,7 @@ from tests.source_environment import (
 )
 
 HOST = "googleads.googleapis.com"
+NOT_A_KEY = {"private_key": "not a key"}
 NOT_APPROVED = "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION"
 START = datetime(2026, 11, 1, tzinfo=UTC)
 END = datetime(2026, 11, 4, tzinfo=UTC)
@@ -52,26 +53,30 @@ Row = dict[str, object]
 Report = Callable[[str, date, date], list[Row]]
 BETWEEN = re.compile(r"segments\.date BETWEEN '(\S+)' AND '(\S+)'")
 FROM = re.compile(r"\bFROM (\w+)")
-DENIED = {
-    "error": {
-        "code": 403,
-        "message": "The caller does not have permission",
-        "status": "PERMISSION_DENIED",
-        "details": [
-            {
-                "@type": "type.googleapis.com/google.ads.googleads"
-                ".v26.errors.GoogleAdsFailure",
-                "errors": [
-                    {
-                        "errorCode": {"authorizationError": NOT_APPROVED},
-                        "message": "The Cloud project only has Test access.",
-                    }
-                ],
-                "requestId": "fixture-request",
-            }
-        ],
-    }
-}
+# Fields Google refuses to select from a resource, as it answers live.
+PROHIBITED = {"shopping_performance_view": ("metrics.view_through_conversions",)}
+
+
+def failure(status: str, code: tuple[str, str], message: str) -> str:
+    """Google's error body, with one GoogleAdsFailure detail."""
+    kind, name = code
+    error = {"errorCode": {kind: name}, "message": message}
+    detail = {"errors": [error], "requestId": "fixture-request"}
+    return json.dumps(
+        {"error": {"status": status, "message": status.lower(), "details": [detail]}}
+    )
+
+
+DENIED = failure(
+    "PERMISSION_DENIED",
+    ("authorizationError", NOT_APPROVED),
+    "The Cloud project only has Test access.",
+)
+REFUSED = failure(
+    "INVALID_ARGUMENT",
+    ("queryError", "PROHIBITED_METRIC_IN_SELECT_OR_WHERE_CLAUSE"),
+    "Cannot select or filter on the given metric.",
+)
 
 
 def nothing(_resource: str, _start: date, _end: date) -> list[Row]:
@@ -100,11 +105,15 @@ class GoogleAds:
         self.requests.append(request)
         if self.denied:
             return 403
+        if refused(request):
+            return 400
         return self.statuses.pop(0) if self.statuses else 200
 
     def answer(self, request: PreparedRequest) -> str:
         if self.denied:
-            return json.dumps(DENIED)
+            return DENIED
+        if refused(request):
+            return REFUSED
         body = body_of(request)
         query = str(body["query"])
         found = FROM.search(query)
@@ -146,6 +155,14 @@ class GoogleAds:
         return {
             found.group(1) for query in self.queries() if (found := FROM.search(query))
         }
+
+
+def refused(request: PreparedRequest) -> bool:
+    """Whether the query selects a field its resource refuses."""
+    query = str(body_of(request)["query"])
+    found = FROM.search(query)
+    banned = PROHIBITED.get(found.group(1) if found else "", ())
+    return any(field in query for field in banned)
 
 
 def body_of(request: PreparedRequest) -> dict[str, object]:
@@ -452,7 +469,8 @@ def test_every_report_selects_its_key_and_metrics(
     for query in google.queries():
         if "segments.date BETWEEN" in query:
             assert "metrics.cost_micros" in query
-            assert "metrics.view_through_conversions" in query
+            shopping = "FROM shopping_performance_view" in query
+            assert ("metrics.view_through_conversions" in query) != shopping
     assert rows(
         tmp_path,
         "select product_item_id, cost_micros "
@@ -538,32 +556,13 @@ def test_rate_limits_are_retried_with_a_timeout(
 @pytest.mark.parametrize(
     ("settings", "message"),
     [
+        ({"customer_id": "123-456-7890", "service_account": {}}, "customer_id"),
         (
-            {
-                "customer_id": "123-456-7890",
-                "service_account": {},
-            },
-            "customer_id",
-        ),
-        (
-            {
-                "customer_id": CUSTOMER,
-                "login_customer_id": "manager",
-                "service_account": {},
-            },
+            {"customer_id": CUSTOMER, "login_customer_id": "x", "service_account": {}},
             "login_customer_id",
         ),
-        (
-            {"customer_id": CUSTOMER},
-            "service_account",
-        ),
-        (
-            {
-                "customer_id": CUSTOMER,
-                "service_account": {"private_key": "not a key"},
-            },
-            "service_account",
-        ),
+        ({"customer_id": CUSTOMER}, "service_account"),
+        ({"customer_id": CUSTOMER, "service_account": NOT_A_KEY}, "service_account"),
     ],
 )
 def test_settings_are_checked_before_any_request(

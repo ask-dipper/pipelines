@@ -153,8 +153,7 @@
     "customer_id",
     "date",
     "impressions",
-    "product_item_id",
-    "view_through_conversions"
+    "product_item_id"
   ],
   "source.analytics_toolkit.klaviyo.account": [
     "_seen_at",

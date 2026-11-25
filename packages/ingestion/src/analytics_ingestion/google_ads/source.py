@@ -243,13 +243,12 @@ METRICS: Fields = {
 }
 
 
-def _report(resource: str, keys: Fields, description: str) -> Query:
-    return Query(
-        resource,
-        {**keys, **DATE, **METRICS},
-        (*keys, "date"),
-        description,
-    )
+def _report(
+    resource: str, keys: Fields, description: str, without: tuple[str, ...] = ()
+) -> Query:
+    """A daily report of ``resource``: every metric except ``without``."""
+    kept = {name: field for name, field in METRICS.items() if name not in without}
+    return Query(resource, {**keys, **DATE, **kept}, (*keys, "date"), description)
 
 
 CAMPAIGN_KEY: Fields = {
@@ -281,6 +280,9 @@ REPORTS: dict[str, Query] = {
             ),
         },
         "Daily Shopping and Performance Max performance by campaign and product.",
+        # Google refuses view-through conversions on this view
+        # (PROHIBITED_METRIC_IN_SELECT_OR_WHERE_CLAUSE).
+        without=("view_through_conversions",),
     ),
     "keyword_daily": _report(
         "keyword_view",

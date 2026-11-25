@@ -544,10 +544,6 @@
         {
           "name": "all_conversions_value_amount",
           "type": "decimal(38, 9)"
-        },
-        {
-          "name": "view_through_conversions",
-          "type": "bigint"
         }
       ]
     },
