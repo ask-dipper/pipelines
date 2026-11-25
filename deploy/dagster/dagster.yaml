@@ -64,6 +64,13 @@ run_launcher:
       mem_limit: "2g"
       nano_cpus: 2000000000
 
+# Sources import no orchestrator and log through the standard library; this
+# joins their progress lines to each run's log.
+python_logs:
+  managed_python_loggers:
+    - analytics_ingestion
+  python_log_level: INFO
+
 run_monitoring:
   enabled: true
   start_timeout_seconds: 120

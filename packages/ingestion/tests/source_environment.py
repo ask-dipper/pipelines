@@ -24,6 +24,7 @@ ACCOUNT = "act_1234"
 SID = "IRfixtureSID"
 KLAVIYO_KEY = "pk_fixture"
 ROSTER_TOKEN = "fixture-roster-token"
+LOOP_KEY = "loop-fixture-key-not-a-secret"
 
 SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
 START = "2026-01-01T00:00:00Z"
@@ -44,6 +45,7 @@ SETTINGS: dict[str, dict[str, object]] = {
         "campaign_id": "1234",
     },
     "klaviyo": {"api_key": KLAVIYO_KEY},
+    "loop_returns": {"api_key": LOOP_KEY},
     "meta_ads": {"access_token": "secret-token", "ad_account_id": ACCOUNT},
     "roster": {"api_token": ROSTER_TOKEN},
     "tiktok_ads": {"access_token": TIKTOK_TOKEN, "advertiser_id": ADVERTISER},
@@ -57,7 +59,7 @@ def scheduled(source: str) -> dict[str, object]:
 
 
 # Sources with no lane run by hand and take no schedule block (ADR 0040).
-LANELESS = ("loop_returns", "impact_radius")
+LANELESS = ("impact_radius",)
 
 # client.yaml's sources: every source the ingestion code location knows, each
 # with the schedule its lane offers.
@@ -85,7 +87,8 @@ SOURCES: dict[str, object] = {
     "shopify_discounts": {"schedule": scheduled("shopify_discounts")},
     "loop_returns": {
         "shop_id": "gid://shopify/Shop/1",
-        "history_start": "2026-01-01T00:00:00Z",
+        "history_start": "2026-01-01",
+        "schedule": {"refresh": FASTEST[LANES["loop_returns"]]},
     },
     "bigquery": {
         "goodday": {
