@@ -90,6 +90,23 @@ First toolkit version: the toolkit and its clients are separate.
   (`refresh` only) rereads yesterday and today. Discount versions, the
   observations, evidence and reject tables, the sweep, and the children's
   `discount_updated_at` and the codes' `updated_at` columns are gone.
+- Breaking: the eight ShopifyQL report sources (`shopify_sessions`,
+  `shopify_landing_pages`, `shopify_costs`, `shopify_inventory_history`,
+  `shopify_gift_cards`, `shopify_store_credit_summaries`,
+  `shopify_store_credit_transactions`, `shopify_subscriptions`) are on the
+  ADR 0058 interface. Each is one table, `raw/shopify_<report>/<report>`,
+  in daily partitions in the reporting time zone from a required
+  `history_start`; a window reads every shop-local day it touches and
+  replaces those days. Their job is `shopify_<report>_load`, replacing
+  `shopify_<report>_dlt_load` and `shopify_<report>_history`;
+  `schedule.start` is gone and a refresh rereads yesterday and today, with
+  no catch-up of missing days: backfill partitions instead. The
+  `<report>_report_days` tables and the `_run_id`, `_observed_at`,
+  `_api_version` and `_extraction_revision` columns are gone, with the
+  staging `source_*` columns. Every row carries `shop_time_zone`,
+  `day_start` and `day_end` (UTC) and `is_day_closed`; staging exposes them
+  as `shop_time_zone`, `day_started_at`, `day_ended_at` and
+  `is_day_closed`.
 - Breaking: Shopify customers are on the ADR 0058 interface: `customers` is
   daily partitions, by the day a customer was updated, from a `YYYY-MM-DD`
   `history_start` in the reporting time zone, merged on its key with its

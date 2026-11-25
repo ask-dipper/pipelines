@@ -36,6 +36,42 @@ models:
           kind: source_date
     data_tests:
     - not_null
+  - name: shop_time_zone
+    data_type: varchar
+    description: Shopify IANA time zone of the shop, which defines day.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: day_started_at
+    data_type: timestamp
+    description: UTC instant of the shop-local midnight that starts the day.
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+    data_tests:
+    - not_null
+  - name: day_ended_at
+    data_type: timestamp
+    description: UTC instant of the shop-local midnight that ends the day.
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+    data_tests:
+    - not_null
+  - name: is_day_closed
+    data_type: boolean
+    description: Whether the day had ended when it was last read; an open day's figures are partial. Shopify can still revise a closed day.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
   - name: inventory_item_id
     data_type: varchar
     description: 'Shopify global ID of the inventory item: inventory_item_id in the inventory source''s inventory_items.'
@@ -58,34 +94,5 @@ models:
   - name: ending_units
     data_type: bigint
     description: 'Units of the item at the location at the end of the day, or when the day was read if it had not ended; can be negative. Null when Shopify returned none.'
-    config:
-      meta: {pii: false}
-  - name: source_run_id
-    data_type: varchar
-    description: 'Dagster run that last replaced this day.'
-    config:
-      meta: {pii: false}
-  - name: source_observed_at
-    data_type: timestamp
-    description: 'UTC instant the complete day finished extraction; not an event time.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: source_api_version
-    data_type: varchar
-    description: 'Pinned Shopify Admin API version used for this observation.'
-    config:
-      meta: {pii: false}
-  - name: source_extraction_revision
-    data_type: bigint
-    description: 'Version of the query and parsing contract; currently 1.'
-    config:
-      meta: {pii: false}
-  - name: is_day_closed
-    data_type: boolean
-    description: 'Whether the day had ended when it was last read, so its ending units are the end of the day; null when the day''s load record has not loaded yet. Shopify can still revise a closed day.'
     config:
       meta: {pii: false}

@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
-import pytest
-
 from analytics_ingestion.shopify.pipeline import LAG_SECONDS
-from analytics_ingestion.shopify.report_source import ReportRun, load_report
-from analytics_ingestion.shopify.reports import ReportKind
 from tests import (
     test_inventory_source,
-    test_report_source,
     test_shopify_source,
 )
 from tests.duckdb_reads import coverage
@@ -64,78 +59,3 @@ def test_an_inventory_sweep_publishes(tmp_path: Path) -> None:
     assert coverage(tmp_path / "shopify_inventory.duckdb") == {
         "shopify.inventory": test_inventory_source.END - LAG
     }
-
-
-def sessions(root: Path, kind: ReportKind = "sessions") -> dict[str, datetime]:
-    return coverage(root / f"shopify_{kind}" / f"shopify_{kind}.duckdb")
-
-
-def test_a_report_is_complete_only_up_to_its_oldest_missing_day(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A refresh loads yesterday, today and one missing day; the days it has
-    not reached may hold anything."""
-    test_report_source.Reports().install(monkeypatch)
-    end = test_report_source.END
-    run = ReportRun("refresh", end, start=datetime(2026, 10, 10, 7, tzinfo=UTC))
-    settings = test_report_source.settings(tmp_path)
-
-    # Loads October 10, 13 and 14; the 11th and 12th are still missing.
-    _ = load_report(settings, "sessions", run)
-    assert sessions(tmp_path) == {"shopify.sessions": at("2026-10-11T07:00:00Z")}
-
-    _ = load_report(settings, "sessions", run)
-    assert sessions(tmp_path) == {"shopify.sessions": at("2026-10-12T07:00:00Z")}
-
-    # With every closed day loaded, the report is complete until the run's end.
-    _ = load_report(settings, "sessions", run)
-    assert sessions(tmp_path) == {"shopify.sessions": end}
-
-
-def test_a_single_report_day_publishes_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    test_report_source.Reports().install(monkeypatch)
-
-    test_report_source.load(tmp_path)
-
-    assert sessions(tmp_path) == {}
-
-
-def test_landing_pages_publish_under_their_own_name(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    test_report_source.Reports("landing_pages").install(monkeypatch)
-    end = test_report_source.END
-    run = ReportRun("refresh", end, start=end - timedelta(hours=1))
-
-    _ = load_report(
-        test_report_source.settings(tmp_path, "landing_pages"), "landing_pages", run
-    )
-
-    assert sessions(tmp_path, "landing_pages") == {"shopify.landing_pages": end}
-
-
-def test_costs_publish_as_shopify_costs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    test_report_source.Reports("costs").install(monkeypatch)
-    end = test_report_source.END
-    run = ReportRun("refresh", end, start=end - timedelta(hours=1))
-
-    _ = load_report(test_report_source.settings(tmp_path, "costs"), "costs", run)
-
-    assert sessions(tmp_path, "costs") == {"shopify.costs": end}
-
-
-def test_inventory_history_publishes_as_shopify_inventory_history(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    kind = "inventory_history"
-    test_report_source.Reports(kind).install(monkeypatch)
-    end = test_report_source.END
-    run = ReportRun("refresh", end, start=end - timedelta(hours=1))
-
-    _ = load_report(test_report_source.settings(tmp_path, kind), kind, run)
-
-    assert sessions(tmp_path, kind) == {"shopify.inventory_history": end}

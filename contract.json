@@ -2500,6 +2500,22 @@
             "type": "date"
           },
           {
+            "name": "shop_time_zone",
+            "type": "varchar"
+          },
+          {
+            "name": "day_started_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "day_ended_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_day_closed",
+            "type": "boolean"
+          },
+          {
             "name": "sale_id",
             "type": "varchar"
           },
@@ -2510,22 +2526,6 @@
           {
             "name": "currency_code",
             "type": "varchar"
-          },
-          {
-            "name": "source_run_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
           }
         ]
       },
@@ -3300,6 +3300,22 @@
             "type": "date"
           },
           {
+            "name": "shop_time_zone",
+            "type": "varchar"
+          },
+          {
+            "name": "day_started_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "day_ended_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_day_closed",
+            "type": "boolean"
+          },
+          {
             "name": "currency_code",
             "type": "varchar"
           },
@@ -3341,22 +3357,6 @@
           },
           {
             "name": "gift_cards_disabled",
-            "type": "bigint"
-          },
-          {
-            "name": "source_run_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
             "type": "bigint"
           }
         ]
@@ -4214,6 +4214,22 @@
             "type": "date"
           },
           {
+            "name": "shop_time_zone",
+            "type": "varchar"
+          },
+          {
+            "name": "day_started_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "day_ended_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_day_closed",
+            "type": "boolean"
+          },
+          {
             "name": "inventory_item_id",
             "type": "varchar"
           },
@@ -4228,26 +4244,6 @@
           {
             "name": "ending_units",
             "type": "bigint"
-          },
-          {
-            "name": "source_run_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
-          },
-          {
-            "name": "is_day_closed",
-            "type": "boolean"
           }
         ]
       },
@@ -4262,8 +4258,20 @@
             "type": "date"
           },
           {
+            "name": "shop_time_zone",
+            "type": "varchar"
+          },
+          {
             "name": "day_started_at",
             "type": "timestamp"
+          },
+          {
+            "name": "day_ended_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_day_closed",
+            "type": "boolean"
           },
           {
             "name": "landing_page_type",
@@ -4295,22 +4303,6 @@
           },
           {
             "name": "sessions_that_completed_checkout",
-            "type": "bigint"
-          },
-          {
-            "name": "source_run_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
             "type": "bigint"
           }
         ]
@@ -6874,6 +6866,22 @@
             "type": "date"
           },
           {
+            "name": "shop_time_zone",
+            "type": "varchar"
+          },
+          {
+            "name": "day_started_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "day_ended_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_day_closed",
+            "type": "boolean"
+          },
+          {
             "name": "hour_started_at",
             "type": "timestamp"
           },
@@ -6912,22 +6920,6 @@
           {
             "name": "sessions_that_completed_checkout",
             "type": "bigint"
-          },
-          {
-            "name": "source_run_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
           }
         ]
       },
@@ -6940,6 +6932,22 @@
           {
             "name": "day",
             "type": "date"
+          },
+          {
+            "name": "shop_time_zone",
+            "type": "varchar"
+          },
+          {
+            "name": "day_started_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "day_ended_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_day_closed",
+            "type": "boolean"
           },
           {
             "name": "currency_code",
@@ -6956,22 +6964,6 @@
           {
             "name": "net_change_amount",
             "type": "decimal(38, 9)"
-          },
-          {
-            "name": "source_run_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
           }
         ]
       },
@@ -6984,6 +6976,22 @@
           {
             "name": "day",
             "type": "date"
+          },
+          {
+            "name": "shop_time_zone",
+            "type": "varchar"
+          },
+          {
+            "name": "day_started_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "day_ended_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_day_closed",
+            "type": "boolean"
           },
           {
             "name": "transaction_id",
@@ -7036,22 +7044,6 @@
           {
             "name": "expired_amount",
             "type": "decimal(38, 9)"
-          },
-          {
-            "name": "source_run_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
           }
         ]
       },
@@ -7066,6 +7058,22 @@
             "type": "date"
           },
           {
+            "name": "shop_time_zone",
+            "type": "varchar"
+          },
+          {
+            "name": "day_started_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "day_ended_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_day_closed",
+            "type": "boolean"
+          },
+          {
             "name": "active_subscriptions",
             "type": "bigint"
           },
@@ -7075,22 +7083,6 @@
           },
           {
             "name": "subscriptions_canceled",
-            "type": "bigint"
-          },
-          {
-            "name": "source_run_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
             "type": "bigint"
           }
         ]
@@ -7398,26 +7390,7 @@
         "roster_load": {}
       },
       "shopify_costs": {
-        "shopify_costs_dlt_load": {
-          "raw__shopify__shopify_costs_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "day": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "shopify_costs_load": {}
       },
       "shopify_customers": {
         "shopify_customers_load": {}
@@ -7426,26 +7399,7 @@
         "shopify_discounts_load": {}
       },
       "shopify_gift_cards": {
-        "shopify_gift_cards_dlt_load": {
-          "raw__shopify__shopify_gift_cards_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "day": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "shopify_gift_cards_load": {}
       },
       "shopify_inventory": {
         "shopify_inventory_dlt_load": {
@@ -7470,48 +7424,10 @@
         }
       },
       "shopify_inventory_history": {
-        "shopify_inventory_history_dlt_load": {
-          "raw__shopify__shopify_inventory_history_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "day": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "shopify_inventory_history_load": {}
       },
       "shopify_landing_pages": {
-        "shopify_landing_pages_dlt_load": {
-          "raw__shopify__shopify_landing_pages_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "day": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "shopify_landing_pages_load": {}
       },
       "shopify_orders": {
         "shopify_orders_dlt_load": {
@@ -7539,92 +7455,16 @@
         "shopify_products_load": {}
       },
       "shopify_sessions": {
-        "shopify_sessions_dlt_load": {
-          "raw__shopify__shopify_sessions_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "day": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "shopify_sessions_load": {}
       },
       "shopify_store_credit_summaries": {
-        "shopify_store_credit_summaries_dlt_load": {
-          "raw__shopify__shopify_store_credit_summaries_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "day": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "shopify_store_credit_summaries_load": {}
       },
       "shopify_store_credit_transactions": {
-        "shopify_store_credit_transactions_dlt_load": {
-          "raw__shopify__shopify_store_credit_transactions_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "day": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "shopify_store_credit_transactions_load": {}
       },
       "shopify_subscriptions": {
-        "shopify_subscriptions_dlt_load": {
-          "raw__shopify__shopify_subscriptions_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "day": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "shopify_subscriptions_load": {}
       },
       "tiktok_ads": {
         "tiktok_ads_load": {
@@ -7850,11 +7690,10 @@
         "refresh"
       ],
       "sources.shopify_costs": [
-        "schedule",
-        "history_start"
+        "history_start",
+        "schedule"
       ],
       "sources.shopify_costs.schedule": [
-        "start",
         "refresh"
       ],
       "sources.shopify_customers": [
@@ -7878,11 +7717,10 @@
         "refresh"
       ],
       "sources.shopify_gift_cards": [
-        "schedule",
-        "history_start"
+        "history_start",
+        "schedule"
       ],
       "sources.shopify_gift_cards.schedule": [
-        "start",
         "refresh"
       ],
       "sources.shopify_inventory": [
@@ -7893,19 +7731,17 @@
         "refresh"
       ],
       "sources.shopify_inventory_history": [
-        "schedule",
-        "history_start"
+        "history_start",
+        "schedule"
       ],
       "sources.shopify_inventory_history.schedule": [
-        "start",
         "refresh"
       ],
       "sources.shopify_landing_pages": [
-        "schedule",
-        "history_start"
+        "history_start",
+        "schedule"
       ],
       "sources.shopify_landing_pages.schedule": [
-        "start",
         "refresh"
       ],
       "sources.shopify_orders": [
@@ -7925,35 +7761,31 @@
         "refresh"
       ],
       "sources.shopify_sessions": [
-        "schedule",
-        "history_start"
+        "history_start",
+        "schedule"
       ],
       "sources.shopify_sessions.schedule": [
-        "start",
         "refresh"
       ],
       "sources.shopify_store_credit_summaries": [
-        "schedule",
-        "history_start"
+        "history_start",
+        "schedule"
       ],
       "sources.shopify_store_credit_summaries.schedule": [
-        "start",
         "refresh"
       ],
       "sources.shopify_store_credit_transactions": [
-        "schedule",
-        "history_start"
+        "history_start",
+        "schedule"
       ],
       "sources.shopify_store_credit_transactions.schedule": [
-        "start",
         "refresh"
       ],
       "sources.shopify_subscriptions": [
-        "schedule",
-        "history_start"
+        "history_start",
+        "schedule"
       ],
       "sources.shopify_subscriptions.schedule": [
-        "start",
         "refresh"
       ],
       "sources.tiktok_ads": [
@@ -8374,21 +8206,18 @@
         ]
       },
       "sources.shopify_costs": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "hourly",
@@ -8399,33 +8228,27 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
-          },
-          "history_start": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
           }
-        }
+        },
+        "required": [
+          "history_start"
+        ]
       },
       "sources.shopify_gift_cards": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "daily",
@@ -8435,33 +8258,27 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
-          },
-          "history_start": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
           }
-        }
+        },
+        "required": [
+          "history_start"
+        ]
       },
       "sources.shopify_store_credit_summaries": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "daily",
@@ -8471,33 +8288,27 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
-          },
+          }
+        },
+        "required": [
+          "history_start"
+        ]
+      },
+      "sources.shopify_store_credit_transactions": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
           "history_start": {
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
-          }
-        }
-      },
-      "sources.shopify_store_credit_transactions": {
-        "type": [
-          "object",
-          "null"
-        ],
-        "additionalProperties": false,
-        "properties": {
+            "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "hourly",
@@ -8508,33 +8319,27 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
-          },
+          }
+        },
+        "required": [
+          "history_start"
+        ]
+      },
+      "sources.shopify_subscriptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
           "history_start": {
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
-          }
-        }
-      },
-      "sources.shopify_subscriptions": {
-        "type": [
-          "object",
-          "null"
-        ],
-        "additionalProperties": false,
-        "properties": {
+            "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "daily",
@@ -8544,16 +8349,13 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
-          },
-          "history_start": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
           }
-        }
+        },
+        "required": [
+          "history_start"
+        ]
       },
       "sources.shopify_customers": {
         "type": "object",
@@ -8644,21 +8446,18 @@
         ]
       },
       "sources.shopify_inventory_history": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "hourly",
@@ -8669,16 +8468,13 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
-          },
-          "history_start": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
           }
-        }
+        },
+        "required": [
+          "history_start"
+        ]
       },
       "sources.shopify_inventory": {
         "type": [
@@ -8713,21 +8509,18 @@
         }
       },
       "sources.shopify_landing_pages": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "daily",
@@ -8737,16 +8530,13 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
-          },
-          "history_start": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
           }
-        }
+        },
+        "required": [
+          "history_start"
+        ]
       },
       "sources.shopify_orders": {
         "type": [
@@ -8826,21 +8616,18 @@
         }
       },
       "sources.shopify_sessions": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "hourly",
@@ -8851,16 +8638,13 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
-          },
-          "history_start": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
           }
-        }
+        },
+        "required": [
+          "history_start"
+        ]
       },
       "sources.tiktok_ads": {
         "type": [

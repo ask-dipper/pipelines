@@ -1,9 +1,9 @@
 """Source-shaped ShopifyQL finance reports: gift cards, store credit and
-subscriptions, with the last successful read of each day.
+subscriptions.
 
 Gift card, store credit summary and subscription rows are Shopify's own daily
 totals. Store credit transactions are one row per credit, debit or expiry.
-Each complete read replaces its shop/day, including an empty result.
+Each load replaces the shop/days it read, including empty ones.
 """
 
 from analytics_ingestion.shopify.columns import (
@@ -15,7 +15,7 @@ from analytics_ingestion.shopify.columns import (
     timestamp,
 )
 from analytics_ingestion.shopify.pipeline import Column
-from analytics_ingestion.shopify.report_model import DAY, EVIDENCE_COLUMNS, METADATA
+from analytics_ingestion.shopify.report_model import DAY_COLUMNS
 
 DATASET_DESCRIPTION = (
     "Shopify gift card, store credit and subscription reports, by the shop's "
@@ -38,18 +38,6 @@ TABLE_DESCRIPTIONS = {
         "Shopify's daily subscription counts by shop and shop-local day: "
         "active, added and canceled."
     ),
-    **{
-        f"{kind}_report_days": (
-            f"Last successful {kind.replace('_', ' ')} read per shop/day, "
-            "including empty days; closed days can still be revised by Shopify."
-        )
-        for kind in (
-            "gift_cards",
-            "store_credit_summaries",
-            "store_credit_transactions",
-            "subscriptions",
-        )
-    },
 }
 CURRENCY = text(
     "currency_code",
@@ -73,7 +61,7 @@ def _tally(name: str, meaning: str) -> Column:
 
 GIFT_CARD_COLUMNS = [
     SHOP_ID,
-    DAY,
+    *DAY_COLUMNS,
     GROUP_CURRENCY,
     _money(
         "starting_gift_card_balance",
@@ -95,11 +83,10 @@ GIFT_CARD_COLUMNS = [
     _tally("gift_cards_issued", "Number of gift cards issued during the day."),
     _tally("gift_cards_adjusted", "Number of gift cards adjusted during the day."),
     _tally("gift_cards_disabled", "Number of gift cards disabled during the day."),
-    *METADATA,
 ]
 STORE_CREDIT_SUMMARY_COLUMNS = [
     SHOP_ID,
-    DAY,
+    *DAY_COLUMNS,
     GROUP_CURRENCY,
     _money(
         "starting_store_credit_balance",
@@ -113,11 +100,10 @@ STORE_CREDIT_SUMMARY_COLUMNS = [
         "store_credit_balance_net_change",
         "Ending minus starting store credit balance for the day",
     ),
-    *METADATA,
 ]
 STORE_CREDIT_TRANSACTION_COLUMNS = [
     SHOP_ID,
-    DAY,
+    *DAY_COLUMNS,
     text(
         "store_credit_id",
         "Shopify's number for the store credit transaction, unique per shop.",
@@ -150,11 +136,10 @@ STORE_CREDIT_TRANSACTION_COLUMNS = [
     _money("credited_store_credit_value", "Store credit added by this transaction"),
     _money("debited_store_credit_value", "Store credit spent by this transaction"),
     _money("expired_store_credit_value", "Store credit expired by this transaction"),
-    *METADATA,
 ]
 SUBSCRIPTION_COLUMNS = [
     SHOP_ID,
-    DAY,
+    *DAY_COLUMNS,
     _tally(
         "active_subscriptions",
         "Active subscriptions at Shopify's latest measurement in the day.",
@@ -163,16 +148,11 @@ SUBSCRIPTION_COLUMNS = [
     _tally(
         "subscriptions_canceled", "Subscriptions customers canceled during the day."
     ),
-    *METADATA,
 ]
 
 TABLES: Tables = {
     "gift_cards": GIFT_CARD_COLUMNS,
-    "gift_cards_report_days": EVIDENCE_COLUMNS,
     "store_credit_summaries": STORE_CREDIT_SUMMARY_COLUMNS,
-    "store_credit_summaries_report_days": EVIDENCE_COLUMNS,
     "store_credit_transactions": STORE_CREDIT_TRANSACTION_COLUMNS,
-    "store_credit_transactions_report_days": EVIDENCE_COLUMNS,
     "subscriptions": SUBSCRIPTION_COLUMNS,
-    "subscriptions_report_days": EVIDENCE_COLUMNS,
 }

@@ -32,6 +32,42 @@ models:
           kind: source_date
     data_tests:
     - not_null
+  - name: shop_time_zone
+    data_type: varchar
+    description: Shopify IANA time zone of the shop, which defines day.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: day_started_at
+    data_type: timestamp
+    description: UTC instant of the shop-local midnight that starts the day.
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+    data_tests:
+    - not_null
+  - name: day_ended_at
+    data_type: timestamp
+    description: UTC instant of the shop-local midnight that ends the day.
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+    data_tests:
+    - not_null
+  - name: is_day_closed
+    data_type: boolean
+    description: Whether the day had ended when it was last read; an open day's figures are partial. Shopify can still revise a closed day.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
   - name: sale_id
     data_type: varchar
     description: Shopify sale identity; matches sale_id in stg_shopify_orders__agreement_sales.
@@ -56,27 +92,3 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-  - name: source_run_id
-    data_type: varchar
-    description: Dagster run that last replaced this day.
-    config:
-      meta: {pii: false}
-  - name: source_observed_at
-    data_type: timestamp
-    description: UTC instant the read of this day finished; not an event time.
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: source_api_version
-    data_type: varchar
-    description: Shopify Admin API version used for the read.
-    config:
-      meta: {pii: false}
-  - name: source_extraction_revision
-    data_type: bigint
-    description: Version of the query and parsing contract used for the read.
-    config:
-      meta: {pii: false}

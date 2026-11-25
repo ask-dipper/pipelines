@@ -89,8 +89,9 @@ def _windowed(source: str, first_day: str, **more: Schema) -> Schema:
 
 
 def _report(source: str) -> Schema:
-    history = _day("The first shop-local day of report history.")
-    return _scheduled(source, history_start=history)
+    return _windowed(
+        source, "The first day of report history, in the reporting time zone."
+    )
 
 
 _TABLE: Schema = {

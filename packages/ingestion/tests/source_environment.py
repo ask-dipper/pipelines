@@ -72,36 +72,36 @@ SOURCES: dict[str, object] = {
     "shopify_products": {"schedule": {"refresh": FASTEST[LANES["shopify_products"]]}},
     "shopify_inventory": {"schedule": scheduled("shopify_inventory")},
     "shopify_sessions": {
-        "schedule": scheduled("shopify_sessions"),
         "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_sessions"]]},
     },
     "shopify_landing_pages": {
-        "schedule": scheduled("shopify_landing_pages"),
         "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_landing_pages"]]},
     },
     "shopify_inventory_history": {
-        "schedule": scheduled("shopify_inventory_history"),
         "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_inventory_history"]]},
     },
     "shopify_costs": {
-        "schedule": scheduled("shopify_costs"),
         "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_costs"]]},
     },
     "shopify_gift_cards": {
-        "schedule": scheduled("shopify_gift_cards"),
         "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_gift_cards"]]},
     },
     "shopify_store_credit_summaries": {
-        "schedule": scheduled("shopify_store_credit_summaries"),
         "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_store_credit_summaries"]]},
     },
     "shopify_store_credit_transactions": {
-        "schedule": scheduled("shopify_store_credit_transactions"),
         "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_store_credit_transactions"]]},
     },
     "shopify_subscriptions": {
-        "schedule": scheduled("shopify_subscriptions"),
         "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_subscriptions"]]},
     },
     "shopify_discounts": {
         "history_start": "2026-01-01",

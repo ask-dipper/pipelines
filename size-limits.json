@@ -14,8 +14,6 @@
     "packages/ingestion/src/analytics_ingestion/shopify/load_cycle.py": 11,
     "packages/ingestion/src/analytics_ingestion/shopify/model.py": 1,
     "packages/ingestion/src/analytics_ingestion/shopify/reconcile.py": 1,
-    "packages/ingestion/src/analytics_ingestion/shopify/report_dagster.py": 1,
-    "packages/ingestion/src/analytics_ingestion/shopify/report_source.py": 5,
     "packages/ingestion/src/analytics_ingestion/shopify/source.py": 2,
     "packages/ingestion/src/analytics_ingestion/shopify/windows.py": 7,
     "packages/ingestion/tests/customer_fakes.py": 2,
