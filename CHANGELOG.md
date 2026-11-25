@@ -60,7 +60,8 @@ First toolkit version: the toolkit and its clients are separate.
   manifest of tables and one `load` for a window, which the in-repo Dagster
   consumes with one asset per table (ADR 0058): windowed tables daily
   partitioned, snapshot tables unpartitioned and read in full by every run
-  that includes them.
+  that includes them. A failed load is retried in place; a cancelled run, or
+  one stopped at its max runtime, is not.
 - Impact Radius loads actions by action date, merged on the action, as daily
   partitions from a `YYYY-MM-DD` `history_start`, which `client.yaml` now
   requires; a `schedule` block refreshes yesterday and today. Its asset is

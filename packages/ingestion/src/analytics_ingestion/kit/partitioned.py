@@ -18,7 +18,8 @@ a source knows this module exists.
   runs on its own without days.
 * **Late data.** Each scheduled run reads the current partition and the
   ``rerun_days`` before it; merge makes the rereads harmless.
-* **Retries.** A failed window or snapshot is retried in place.
+* **Retries.** A failed window or snapshot is retried in place; a run
+  cancelled or stopped at its max runtime is not.
 * **One step at a time.** The windowed and snapshot steps write one dlt
   pipeline, so a run takes them in turn (``kit.dagster.load_job``).
 * **Schedule.** One, at the ``schedule.refresh`` cadence in client.yaml,
@@ -209,7 +210,7 @@ def windowed_assets(
         chosen = [
             name for name, key in keys.items() if key in context.selected_asset_keys
         ]
-        metadata = load(source, os.environ, (start, end), chosen)
+        metadata = stoppable_load(source, (start, end), chosen)
         claim = held_back(context.instance, snapshots, end)
         if claim is not None and gap_free(context, daily, keys.values()):
             coverage.publish(source.pipeline(os.environ), source.name, claim)
@@ -239,7 +240,7 @@ def snapshot_assets(
         started = datetime.now(UTC).replace(microsecond=0)
         selected = context.selected_asset_keys
         chosen = [name for name, key in keys.items() if key in selected]
-        metadata = load(source, os.environ, (first, started), chosen)
+        metadata = stoppable_load(source, (first, started), chosen)
         others = [key for key in daily.values() if key not in selected]
         claim = held_back(context.instance, others, started)
         if only_snapshots and claim is not None:
@@ -247,6 +248,18 @@ def snapshot_assets(
         yield from results(keys, chosen, metadata)
 
     return materialize
+
+
+def stoppable_load(
+    source: WindowedSource, window: tuple[datetime, datetime], tables: list[str]
+) -> Metadata:
+    """``load``, failing for good when its run is cancelled or reaches its
+    max runtime: under a retry policy Dagster would retry the interrupted
+    step, restarting the read the run was stopped to end."""
+    try:
+        return load(source, os.environ, window, tables)
+    except dg.DagsterExecutionInterruptedError as error:
+        raise dg.Failure("The run was stopped.", allow_retries=False) from error
 
 
 def spec(

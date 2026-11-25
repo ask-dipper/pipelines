@@ -46,10 +46,14 @@ SNAPSHOT = Table("lists", ("id",), None, "A fake snapshot.")
 
 class Recorder:
     def __init__(
-        self, tables: tuple[Table, ...] = TABLES, first: date | None = FIRST
+        self,
+        tables: tuple[Table, ...] = TABLES,
+        first: date | None = FIRST,
+        weekly: frozenset[str] = frozenset(),
     ) -> None:
         self.tables = tables
         self.first = first
+        self.weekly = weekly
         self.windows: list[tuple[datetime, datetime]] = []
 
     def pipeline(self, env: Mapping[str, str]) -> Pipeline:
@@ -94,7 +98,6 @@ def definitions(
     tmp_path: Path,
     recorder: Recorder,
     schedule: Refresh | None = None,
-    weekly: frozenset[str] = frozenset(),
 ) -> dg.Definitions:
     config = client(
         monkeypatch,
@@ -103,7 +106,7 @@ def definitions(
         zone="America/New_York",
     )
     source = WindowedSource(NAME, recorder.tables, recorder.pipeline, recorder.read)
-    plan = Plan(recorder.first, Load(JOB, "raw_fake"), schedule, weekly=weekly)
+    plan = Plan(recorder.first, Load(JOB, "raw_fake"), schedule, weekly=recorder.weekly)
     return partitioned_capture(config, dict(os.environ), source, plan)
 
 
@@ -391,9 +394,8 @@ def test_a_weekly_table_leaves_the_refresh_for_its_own_sunday_run(
     defs = definitions(
         monkeypatch,
         tmp_path,
-        Recorder((*TABLES, SNAPSHOT)),
+        Recorder((*TABLES, SNAPSHOT), weekly=frozenset({"lists"})),
         Refresh("daily"),
-        weekly=frozenset({"lists"}),
     )
     schedules = {
         s.name: s for s in defs.schedules or [] if isinstance(s, dg.ScheduleDefinition)
@@ -419,10 +421,8 @@ def test_a_weekly_table_leaves_the_refresh_for_its_own_sunday_run(
 def test_a_weekly_table_does_not_hold_back_coverage(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    weekly = frozenset({"lists"})
-    defs = definitions(
-        monkeypatch, tmp_path, Recorder((*TABLES, SNAPSHOT)), weekly=weekly
-    )
+    recorder = Recorder((*TABLES, SNAPSHOT), weekly=frozenset({"lists"}))
+    defs = definitions(monkeypatch, tmp_path, recorder)
     with dg.instance_for_test() as instance:
         assert run(
             defs, instance, ("2026-07-01", "2026-07-01"), [EVENTS, OTHERS]
@@ -430,4 +430,32 @@ def test_a_weekly_table_does_not_hold_back_coverage(
 
     assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 2, 4, tzinfo=UTC)}
     with pytest.raises(ValueError, match="only snapshot tables"):
-        _ = definitions(monkeypatch, tmp_path, Recorder(), weekly=frozenset({"events"}))
+        _ = definitions(monkeypatch, tmp_path, Recorder(weekly=frozenset({"events"})))
+
+
+class Cancelled(Recorder):
+    """A load whose run is cancelled, or stopped at its max runtime, mid-read."""
+
+    def read(
+        self, _env: Mapping[str, str], start: datetime, end: datetime
+    ) -> DltSource:
+        self.windows.append((start, end))
+        raise dg.DagsterExecutionInterruptedError
+
+
+@pytest.mark.usefixtures("env")
+def test_a_cancelled_load_is_not_retried(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    recorder = Cancelled()
+    defs = definitions(monkeypatch, tmp_path, recorder)
+    with dg.instance_for_test() as instance:
+        result = defs.resolve_job_def(JOB).execute_in_process(
+            instance=instance,
+            tags={RANGE_START: "2026-07-01", RANGE_END: "2026-07-01"},
+            raise_on_error=False,
+        )
+
+    assert not result.success
+    assert not [e for e in result.all_events if e.is_step_up_for_retry]
+    assert len(recorder.windows) == 1
