@@ -11,8 +11,6 @@ def test_every_approved_group_is_declared() -> None:
         "email",
         "phone",
         "addresses",
-        "summaries",
-        "statistics",
         "tags",
         "metafields",
         "tax_id",

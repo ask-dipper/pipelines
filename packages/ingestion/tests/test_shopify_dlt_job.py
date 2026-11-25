@@ -324,7 +324,7 @@ def test_a_lookback_rereads_by_default(
 def test_a_run_of_a_source_no_longer_listed_is_refused(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    _ = client(monkeypatch, tmp_path, "sources:\n  shopify_customers:\n")
+    _ = client(monkeypatch, tmp_path, "sources:\n  shopify_products:\n")
 
     with pytest.raises(ConfigurationError, match="shopify_orders is not listed"):
         _ = ShopifyOrdersDltResource().lookback()

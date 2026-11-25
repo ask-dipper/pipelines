@@ -23,9 +23,9 @@ sources:
     lookback: reread  # or compare: list change times, read only what raw lacks
     history_start: "2023-03-01T00:00:00Z"  # optional; turns on weekly history loads
   shopify_customers:
+    history_start: 2024-01-01  # the first day of customer updates, reporting time zone
     schedule:
-      start: "2026-10-14T15:00:00Z"
-      refresh: every_15_minutes
+      refresh: daily
     collect_tax_id: false
     approved_metafields:
       - {namespace: custom, key: loyalty_tier}
@@ -161,7 +161,7 @@ cadences the source accepts.
 
 | Lane | Fastest cadence | Sources | Why |
 | --- | --- | --- | --- |
-| `sub_hourly` | `every_5_minutes` | `shopify_orders`, `shopify_customers` | Incremental reads from a cursor |
+| `sub_hourly` | `every_5_minutes` | `shopify_orders` | Incremental reads from a cursor |
 | | | `google_sheets` | A load is one read of each configured tab |
 | `hourly` | `hourly` | `shopify_products` | Every run reads the whole catalog |
 | | | `shopify_inventory` | Every run sweeps every inventory level |
@@ -173,6 +173,7 @@ cadences the source accepts.
 | `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
 | | | `shopify_gift_cards`, `shopify_store_credit_summaries`, `shopify_subscriptions` | Shopify's daily totals; a refresh rereads yesterday and today |
 | | | `shopify_discounts` | A refresh rereads yesterday's and today's changed discounts with every code of each |
+| | | `shopify_customers` | A refresh rereads yesterday's and today's changed customers and lists every customer's ID, 250 a request |
 | | | `klaviyo` | A refresh rereads yesterday's and today's events and every snapshot, membership included, over an hour on a large account |
 | | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |

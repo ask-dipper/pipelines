@@ -5,9 +5,10 @@ from __future__ import annotations
 import pytest
 
 from analytics_ingestion.shopify.customer_model import metafield_is_collected
-from analytics_ingestion.shopify.customer_parse import ParsedCustomer, parse_customer
+from analytics_ingestion.shopify.customer_parse import parse_customer
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import JsonObject, objects
+from analytics_ingestion.shopify.pipeline import Row
 from tests.customer_fakes import address, customer, metafield
 
 PARAM = "?model_name=CustomerAddress"
@@ -17,7 +18,7 @@ def parse(
     node: JsonObject,
     metafields: list[JsonObject] | None = None,
     approved: frozenset[tuple[str, str]] | None = None,
-) -> ParsedCustomer:
+) -> Row:
     groups = frozenset({"addresses", "metafields"})
     addresses = objects(node["addressesV2"], "addresses")
     kwargs = {} if approved is None else {"approved_metafields": approved}
@@ -29,7 +30,7 @@ def parse(
 def test_parameterized_default_and_address_pair_parses() -> None:
     a = address(5)
     a["id"] = f"gid://shopify/MailingAddress/5{PARAM}"
-    row = parse(customer(1, addresses=[a])).content
+    row = parse(customer(1, addresses=[a]))
     assert row["default_address_id"] == a["id"]
     addresses = row["addresses"]
     assert isinstance(addresses, list)
@@ -38,7 +39,7 @@ def test_parameterized_default_and_address_pair_parses() -> None:
 
 
 def test_unparameterized_address_still_parses() -> None:
-    row = parse(customer(1, addresses=[address(5)])).content
+    row = parse(customer(1, addresses=[address(5)]))
     assert row["addresses"][0]["is_default_address"] is True  # type: ignore[index]  # The parsed content's nested values are typed object.
 
 
@@ -62,7 +63,7 @@ def test_bad_address_id_rejected_without_value(bad: str) -> None:
 
 def test_metafield_without_approval_has_no_values() -> None:
     node = customer(1, metafields=[metafield(1)])
-    assert parse(node, [metafield(1)]).content["metafields"] == []
+    assert parse(node, [metafield(1)])["metafields"] == []
 
 
 def test_approved_pair_is_collected_only_with_namespace_and_key() -> None:
@@ -70,7 +71,7 @@ def test_approved_pair_is_collected_only_with_namespace_and_key() -> None:
     wanted = metafield(1, "custom", "loyalty_tier")
     others = [metafield(2, "custom", "birthday"), metafield(3, "other", "loyalty_tier")]
     node = customer(1, metafields=[wanted, *others])
-    rows = parse(node, [wanted, *others], approved).content["metafields"]
+    rows = parse(node, [wanted, *others], approved)["metafields"]
     assert [r["metafield_id"] for r in rows] == [wanted["id"]]  # type: ignore[index]  # The parsed content's nested values are typed object.
 
 

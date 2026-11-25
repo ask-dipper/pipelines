@@ -64,4 +64,3 @@ def test_a_shopify_load_names_the_dataset_its_variable_sets(
     found = datasets(load(monkeypatch, tmp_path))
 
     assert found["shopify_orders_dlt_load"] == "ORDERS_ELSEWHERE"
-    assert found["shopify_customers_dlt_load"] == "SHOPIFY_CUSTOMERS_RAW"

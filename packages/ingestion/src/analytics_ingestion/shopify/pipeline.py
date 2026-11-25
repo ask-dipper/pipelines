@@ -7,7 +7,7 @@ so state and load packages stay separate.
 
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping, Sequence
+from collections.abc import Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal
@@ -26,6 +26,7 @@ from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.schema import DECIMAL_PRECISION, DECIMAL_SCALE
 from analytics_ingestion.kit.tables import ensure_nested_tables
+from analytics_ingestion.kit.windowed import Table
 from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.settings import Settings
 
@@ -139,3 +140,30 @@ def source_failures() -> Generator[None]:
         if cause is None:
             raise
         raise cause from error
+
+
+def table_resource(
+    table: Table,
+    columns: Sequence[Column],
+    rows: Iterator[object],
+    nested: Mapping[tuple[str, ...], Sequence[Column]] | None = None,
+) -> DltResource:
+    """``rows`` as ``table``, merged on its key if windowed, else replaced;
+    with none, the table is still created."""
+
+    def created() -> Iterator[object]:
+        yield from rows
+        yield dlt.mark.materialize_table_schema()
+
+    return dlt.resource(
+        created(),
+        name=table.name,
+        write_disposition="merge" if table.windowed else "replace",
+        primary_key=list(table.primary_key),
+        columns=column_hints(columns),
+        nested_hints={
+            path: {"columns": column_hints(declared)}
+            for path, declared in (nested or {}).items()
+        },
+        schema_contract=SCHEMA_CONTRACT,
+    )

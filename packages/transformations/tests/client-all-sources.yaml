@@ -34,6 +34,7 @@ sources:
     history_start: 2024-01-01
   shopify_costs:
   shopify_customers:
+    history_start: 2024-01-01
   shopify_discounts:
     history_start: 2024-01-01
   shopify_gift_cards:
