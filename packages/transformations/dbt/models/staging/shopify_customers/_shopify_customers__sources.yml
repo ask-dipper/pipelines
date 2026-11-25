@@ -1,7 +1,7 @@
 sources:
 - name: shopify_customers
-  description: Raw current customer profiles and complete child collections from the independent dlt customer
-    source. Restricted personal data.
+  description: Raw current customer profiles and complete child collections, and Shopify's summaries of every
+    customer. Restricted personal data.
   # Local only (ADR 0029): read the loader's raw file attached read-only.
   database: '{{ ''raw_shopify_customers'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
@@ -199,76 +199,10 @@ sources:
       description: Shopify location that collected WhatsApp consent. Null unless the whatsapp_consent
         field group was available.
       data_type: text
-    - name: shopify_order_count
-      config:
-        meta: {pii: false}
-      description: Shopify's count of the customer's orders. Null unless the summaries field group was
-        available.
-      data_type: bigint
-    - name: shopify_lifetime_spent_amount
-      config:
-        meta: {pii: false}
-      description: Shopify's lifetime spend in the customer's currency. Null unless the summaries field
-        group was available.
-      data_type: decimal(38, 9)
-    - name: shopify_lifetime_spent_currency_code
-      config:
-        meta: {pii: false}
-      description: Currency of shopify_lifetime_spent_amount. Null unless the summaries field group was
-        available.
-      data_type: text
-    - name: shopify_last_order_id
-      config:
-        meta: {pii: false}
-      description: Shopify global ID of the customer's latest order. Null unless the summaries field group
-        was available.
-      data_type: text
-    - name: shopify_predicted_spend_tier
-      config:
-        meta: {pii: false}
-      description: Shopify's predicted spend tier, such as HIGH. Null unless the statistics field group
-        was available.
-      data_type: text
-    - name: shopify_rfm_group
-      config:
-        meta: {pii: false}
-      description: Shopify's recency-frequency-monetary segment. Null unless the statistics field group
-        was available.
-      data_type: text
     - name: tax_id
       config:
         meta: {pii: true}
       description: Customer tax registration ID. Null unless the tax_id field group was available.
-      data_type: text
-    - name: _batch_id
-      config:
-        meta: {pii: false}
-      description: Dagster run ID of the run that loaded the row.
-      data_type: text
-    - name: _observed_at
-      config:
-        meta: {pii: false}
-      description: UTC instant ingestion read the customer.
-      data_type: timestamp with time zone
-    - name: _extraction_kind
-      config:
-        meta: {pii: false}
-      description: 'How the run selected the customer: refresh, lookback, reextract or sweep.'
-      data_type: text
-    - name: _query_version
-      config:
-        meta: {pii: false}
-      description: Fingerprint of the GraphQL query documents used.
-      data_type: text
-    - name: _extraction_revision
-      config:
-        meta: {pii: false}
-      description: Raw contract revision that parsed the customer.
-      data_type: bigint
-    - name: _api_version
-      config:
-        meta: {pii: false}
-      description: Shopify Admin API version that served the customer.
       data_type: text
   - name: customers__addresses
     description: Source-shaped customers__addresses; available fields and legitimate nulls are distinguished
@@ -521,18 +455,12 @@ sources:
       description: Contact's job title.
       data_type: text
   - name: customer_field_access
-    description: Source-shaped customer_field_access; available fields and legitimate nulls are distinguished
-      by customer_field_access.
+    description: Each customer field group's access in the latest load.
     columns:
     - name: shop_id
       config:
         meta: {pii: false}
       description: Shopify global ID of the shop the row was read from.
-      data_type: text
-    - name: batch_id
-      config:
-        meta: {pii: false}
-      description: Dagster run ID of the customer ingestion run.
       data_type: text
     - name: field_group
       config:
@@ -544,106 +472,53 @@ sources:
         meta: {pii: false}
       description: 'Access result: available, access_denied, unsupported or excluded.'
       data_type: text
-    - name: checked_at
+  - name: customer_summaries
+    description: Every customer Shopify has now, with Shopify's order count, spend and statistics, replaced
+      by each load.
+    columns:
+    - name: shop_id
       config:
         meta: {pii: false}
-      description: UTC instant the run checked access.
-      data_type: timestamp with time zone
-  - name: customer_batch_evidence
-    description: One row per completed customer run, with its covered window and coverage.
-    columns:
-    - config:
-        meta: {pii: false}
-      name: shop_id
       description: Shopify global ID of the shop the row was read from.
       data_type: text
-    - config:
+    - name: customer_id
+      config:
         meta: {pii: false}
-      name: batch_id
-      description: Dagster run ID of the customer ingestion run.
+      description: Shopify global ID of the customer.
       data_type: text
-    - config:
+    - name: shopify_order_count
+      config:
         meta: {pii: false}
-      name: kind
-      description: 'Run kind: refresh, lookback, reextract or sweep.'
-      data_type: text
-    - config:
-        meta: {pii: false}
-      name: window_field
-      description: 'Customer timestamp the window filters: updated_at.'
-      data_type: text
-    - config:
-        meta: {pii: false}
-      name: window_start
-      description: Inclusive UTC start of the covered window.
-      data_type: timestamp with time zone
-    - config:
-        meta: {pii: false}
-      name: window_end
-      description: Exclusive UTC end of the covered window.
-      data_type: timestamp with time zone
-    - config:
-        meta: {pii: false}
-      name: status
-      description: Run status; complete, since only successful runs write rows.
-      data_type: text
-    - config:
-        meta: {pii: false}
-      name: completeness
-      description: complete, or partial when customers changed during the read and were skipped.
-      data_type: text
-    - config:
-        meta: {pii: false}
-      name: is_full_sweep
-      description: Whether the run read every customer.
-      data_type: bool
-    - config:
-        meta: {pii: false}
-      name: observed_started_at
-      description: UTC instant extraction started.
-      data_type: timestamp with time zone
-    - config:
-        meta: {pii: false}
-      name: observed_finished_at
-      description: UTC instant extraction finished.
-      data_type: timestamp with time zone
-    - config:
-        meta: {pii: false}
-      name: completed_at
-      description: UTC instant the run recorded this evidence after its load.
-      data_type: timestamp with time zone
-    - config:
-        meta: {pii: false}
-      name: customers_observed
-      description: Complete customers the run read and loaded.
+      description: Shopify's count of the customer's orders. Null unless the summaries field group was
+        available.
       data_type: bigint
-    - config:
+    - name: shopify_lifetime_spent_amount
+      config:
         meta: {pii: false}
-      name: rejects
-      description: Customers still rejected after the run, including older rejects.
-      data_type: bigint
-    - config:
+      description: Shopify's lifetime spend in the customer's currency. Null unless the summaries field
+        group was available.
+      data_type: decimal(38, 9)
+    - name: shopify_lifetime_spent_currency_code
+      config:
         meta: {pii: false}
-      name: pages
-      description: Source pages the run read.
-      data_type: bigint
-    - config:
-        meta: {pii: false}
-      name: load_ids
-      description: Comma-separated dlt load IDs the run committed.
+      description: Currency of shopify_lifetime_spent_amount. Null unless the summaries field group was
+        available.
       data_type: text
-    - config:
+    - name: shopify_last_order_id
+      config:
         meta: {pii: false}
-      name: api_version
-      description: Shopify Admin API version the run used.
+      description: Shopify global ID of the customer's latest order. Null unless the summaries field group
+        was available.
       data_type: text
-    - config:
+    - name: shopify_predicted_spend_tier
+      config:
         meta: {pii: false}
-      name: query_version
-      description: Fingerprint of the GraphQL query documents used.
+      description: Shopify's predicted spend tier, such as HIGH. Null unless the statistics field group
+        was available.
       data_type: text
-    - config:
+    - name: shopify_rfm_group
+      config:
         meta: {pii: false}
-      name: extraction_revision
-      description: Raw contract revision of the run's parser.
-      data_type: bigint
+      description: Shopify's recency-frequency-monetary segment. Null unless the statistics field group
+        was available.
+      data_type: text

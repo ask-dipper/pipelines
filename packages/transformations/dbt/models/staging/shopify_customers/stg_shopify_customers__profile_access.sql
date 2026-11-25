@@ -1,6 +1,5 @@
 select
     shop_id,
-    batch_id,
     max(case when field_group = 'profile' then status end)
         as profile_access_status,
     max(case when field_group = 'names' then status end)
@@ -28,4 +27,4 @@ select
     max(case when field_group = 'external_identities' then status end)
         as external_identities_access_status
 from {{ ref('stg_shopify_customers__field_access') }}
-group by shop_id, batch_id
+group by shop_id

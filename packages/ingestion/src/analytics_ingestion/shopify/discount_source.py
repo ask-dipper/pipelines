@@ -24,7 +24,7 @@ API changed.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping
 from datetime import datetime
 
 import dlt
@@ -57,7 +57,7 @@ from analytics_ingestion.shopify.discount_queries import (
     SIDES,
 )
 from analytics_ingestion.shopify.errors import SourceError
-from analytics_ingestion.shopify.extract import Shop, next_cursor
+from analytics_ingestion.shopify.extract import Shop, listing, next_cursor
 from analytics_ingestion.shopify.graphql import follow
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -67,11 +67,9 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
 )
 from analytics_ingestion.shopify.pipeline import (
-    SCHEMA_CONTRACT,
-    Column,
     Row,
-    column_hints,
     pipeline,
+    table_resource,
 )
 from analytics_ingestion.shopify.queries import search_window
 from analytics_ingestion.shopify.settings import settings_from_env
@@ -130,70 +128,22 @@ def windowed(
 def discounts(shop: Shop, start: datetime, end: datetime) -> list[DltResource]:
     window = search_window("updated_at", start, end)
     return [
-        _resource(
+        table_resource(
             TABLES[0],
             DISCOUNT_COLUMNS,
             _discounts(shop, window),
             DISCOUNT_NESTED_TABLES,
         ),
-        _resource(TABLES[1], CODE_COLUMNS, _codes(shop, window, start)),
-        _resource(TABLES[2], ID_COLUMNS, _ids(shop)),
+        table_resource(TABLES[1], CODE_COLUMNS, _codes(shop, window, start)),
+        table_resource(TABLES[2], ID_COLUMNS, _ids(shop)),
     ]
-
-
-def _resource(
-    table: Table,
-    columns: Sequence[Column],
-    rows: Iterator[object],
-    nested: Mapping[tuple[str, ...], Sequence[Column]] | None = None,
-) -> DltResource:
-    """``rows`` as ``table``, merged on its key if windowed, else replaced;
-    with none, the table is still created."""
-
-    def created() -> Iterator[object]:
-        yield from rows
-        yield dlt.mark.materialize_table_schema()
-
-    return dlt.resource(
-        created(),
-        name=table.name,
-        write_disposition="merge" if table.windowed else "replace",
-        primary_key=list(table.primary_key),
-        columns=column_hints(columns),
-        nested_hints={
-            path: {"columns": column_hints(declared)}
-            for path, declared in (nested or {}).items()
-        },
-        schema_contract=SCHEMA_CONTRACT,
-    )
-
-
-def _listing(
-    client: ShopifyClient, document: str, label: str, search: str
-) -> Iterator[JsonObject]:
-    """Every node of the ``label`` connection matching ``search``, in ID order;
-    each page is a new search after the last ID read."""
-    last = 0
-    while True:
-        data = client.query(
-            document, {"search": f"{search} id:>{last}".strip()}, path=f"{label}_page"
-        )
-        page = as_object(data.get(label), label)
-        nodes = objects(page.get("nodes"), label)
-        for node in nodes:
-            last = _after(node, last, label)
-            yield node
-        if next_cursor(page, set(), label) is None:
-            return
-        if not nodes:
-            raise SourceError(f"A page of {label} was empty but not the last")
 
 
 def _discounts(shop: Shop, window: str) -> Iterator[Row]:
     """Every discount Shopify's search puts in the window, with all of its
     children, parsed."""
     shop_id = shop.shop_id
-    for node in _listing(shop.client, DISCOUNTS, "discountNodes", window):
+    for node in listing(shop.client, DISCOUNTS, "discountNodes", window):
         whole = _complete(shop.client, node)
         if whole is not None:
             yield parse_discount(shop_id, whole)
@@ -202,7 +152,7 @@ def _discounts(shop: Shop, window: str) -> Iterator[Row]:
 def _ids(shop: Shop) -> Iterator[Row]:
     """The ID of every discount Shopify has now."""
     shop_id = shop.shop_id
-    for node in _listing(shop.client, DISCOUNT_IDS, "discountNodes", ""):
+    for node in listing(shop.client, DISCOUNT_IDS, "discountNodes", ""):
         yield {"shop_id": shop_id, "discount_id": required_str(node, "id")}
 
 
@@ -248,7 +198,7 @@ def _codes(shop: Shop, window: str, start: datetime) -> Iterator[Row]:
     whose newest code is older than ``start``, costs no more requests."""
     shop_id = shop.shop_id
     read: set[str] = set()
-    for node in _listing(shop.client, CODE_DISCOUNTS, "codeDiscountNodes", window):
+    for node in listing(shop.client, CODE_DISCOUNTS, "codeDiscountNodes", window):
         discount_id = required_str(node, "id")
         read.add(discount_id)
         listed = _listed(node)
@@ -257,7 +207,7 @@ def _codes(shop: Shop, window: str, start: datetime) -> Iterator[Row]:
         else:
             codes = list(_pages(shop.client, discount_id, ascending=True))
         yield from (parse_code(shop_id, discount_id, code) for code in codes)
-    for node in _listing(shop.client, CODE_DISCOUNTS, "codeDiscountNodes", USABLE):
+    for node in listing(shop.client, CODE_DISCOUNTS, "codeDiscountNodes", USABLE):
         discount_id = required_str(node, "id")
         if discount_id in read:
             continue
@@ -310,12 +260,3 @@ def _pages(
             return
         if not codes:
             raise SourceError("A page of codes was empty but not the last")
-
-
-def _after(node: JsonObject, last: int, label: str) -> int:
-    """The ID number of ``node``, which must follow ``last``: each page reads
-    after the last ID, so any other order could read forever."""
-    number = required_str(node, "id").rsplit("/", 1)[-1]
-    if not number.isdecimal() or int(number) <= last:
-        raise SourceError(f"{label} did not come in ascending ID order")
-    return int(number)

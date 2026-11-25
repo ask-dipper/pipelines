@@ -2744,22 +2744,6 @@
             "type": "varchar"
           },
           {
-            "name": "source_batch_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_kind",
-            "type": "varchar"
-          },
-          {
-            "name": "source_query_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
             "name": "created_at",
             "type": "timestamp"
           },
@@ -2769,10 +2753,6 @@
           },
           {
             "name": "email_marketing_updated_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_observed_at",
             "type": "timestamp"
           },
           {
@@ -2798,10 +2778,6 @@
           {
             "name": "shopify_lifetime_spent_amount",
             "type": "decimal(38, 9)"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
           },
           {
             "name": "sms_marketing_state",
@@ -2850,20 +2826,12 @@
             "type": "varchar"
           },
           {
-            "name": "batch_id",
-            "type": "varchar"
-          },
-          {
             "name": "field_group",
             "type": "varchar"
           },
           {
             "name": "status",
             "type": "varchar"
-          },
-          {
-            "name": "checked_at",
-            "type": "timestamp"
           }
         ],
         "stg_shopify_customers__metafields": [
@@ -2907,10 +2875,6 @@
         "stg_shopify_customers__profile_access": [
           {
             "name": "shop_id",
-            "type": "varchar"
-          },
-          {
-            "name": "batch_id",
             "type": "varchar"
           },
           {
@@ -7488,26 +7452,7 @@
         }
       },
       "shopify_customers": {
-        "shopify_customers_dlt_load": {
-          "raw__shopify__shopify_customers_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            },
-            "workers": {
-              "type": "Int",
-              "required": false
-            }
-          }
-        }
+        "shopify_customers_load": {}
       },
       "shopify_discounts": {
         "shopify_discounts_load": {}
@@ -7792,7 +7737,7 @@
       "meta_ads": "daily",
       "roster": "daily",
       "shopify_costs": "hourly",
-      "shopify_customers": "sub_hourly",
+      "shopify_customers": "daily",
       "shopify_discounts": "daily",
       "shopify_gift_cards": "daily",
       "shopify_inventory": "hourly",
@@ -7945,6 +7890,7 @@
         "refresh"
       ],
       "sources.shopify_customers": [
+        "history_start",
         "schedule",
         "collect_tax_id",
         "approved_metafields"
@@ -7954,7 +7900,6 @@
         "key"
       ],
       "sources.shopify_customers.schedule": [
-        "start",
         "refresh"
       ],
       "sources.shopify_discounts": [
@@ -8643,26 +8588,20 @@
         }
       },
       "sources.shopify_customers": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of customer updates, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
-                  "every_5_minutes",
-                  "every_15_minutes",
-                  "hourly",
                   "daily",
                   "weekly"
                 ],
@@ -8670,7 +8609,6 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
           },
@@ -8702,7 +8640,10 @@
             },
             "description": "Exact metafields to load."
           }
-        }
+        },
+        "required": [
+          "history_start"
+        ]
       },
       "sources.shopify_discounts": {
         "type": "object",

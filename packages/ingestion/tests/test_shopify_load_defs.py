@@ -8,7 +8,6 @@ import pytest
 
 from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.defs import (
-    shopify_customers,
     shopify_inventory,
     shopify_orders,
 )
@@ -34,11 +33,6 @@ BY_SOURCE: dict[str, tuple[Build, Schedules, object]] = {
         shopify_orders.SPEC.schedules,
         shopify_orders.ShopifyOrdersDltResource(),
     ),
-    shopify_customers.SPEC.source: (
-        shopify_customers.build_definitions,
-        shopify_customers.SPEC.schedules,
-        shopify_customers.ShopifyCustomersDltResource(),
-    ),
     shopify_inventory.SPEC.source: (
         shopify_inventory.build_definitions,
         shopify_inventory.SPEC.schedules,
@@ -61,9 +55,6 @@ BAD_CONFIG: list[tuple[str, dict[str, object], str]] = [
         {**WINDOW, "kind": "lookback", "workers": 2, **FRACTIONAL_START},
         "whole seconds",
     ),
-    ("shopify_customers", {**WINDOW, "kind": "backfill"}, "kind"),
-    ("shopify_customers", {**WINDOW, **NAIVE_END}, "UTC offset"),
-    ("shopify_customers", {**WINDOW, **FRACTIONAL_START}, "whole seconds"),
     ("shopify_inventory", {**WINDOW, "kind": "refresh"}, "kind"),
 ]
 

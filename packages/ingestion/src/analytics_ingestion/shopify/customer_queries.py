@@ -1,25 +1,25 @@
 """Exact Admin GraphQL documents for the raw customer source.
 
 Selections are grouped by field group so access can be probed and recorded per
-group. Changing a fragment changes ``CUSTOMER_QUERY_VERSION`` automatically.
+group. Every listing is sorted by ID and takes a ``$search`` that ends in
+``id:>N``, so each page is a new search after the last ID read.
 """
 
 from __future__ import annotations
 
-import hashlib
-
 from analytics_ingestion.shopify.customer_model import FIELD_GROUPS
 from analytics_ingestion.shopify.graphql import METAFIELD_FIELDS, MONEY_V2
-from analytics_ingestion.shopify.queries import API_VERSION, PAGE_INFO
+from analytics_ingestion.shopify.queries import PAGE_INFO
 
 CUSTOMER_PAGE_SIZE = 50
+# Four objects a customer at most, under the 1,000-point request limit.
+SUMMARY_PAGE_SIZE = 200
 ADDRESS_FIRST_PAGE = 10
 ADDRESS_FOLLOW_PAGE = 50
 METAFIELD_FIRST_PAGE = 25
 METAFIELD_FOLLOW_PAGE = 100
 ROLE_FIRST_PAGE = 10
 ROLE_FOLLOW_PAGE = 50
-IDS_PER_READ = 100
 
 ADDRESS_FIELDS = (
     "id firstName lastName name company phone address1 address2 zip city province "
@@ -66,22 +66,19 @@ GROUP_FRAGMENTS: dict[str, str] = {
         f"companyLocation {{ id }} }} {PAGE_INFO} }} }}"
     ),
 }
-# Groups that are selected in the customer query, in selection order. The
-# ``whatsapp_consent`` check group merges into ``defaultPhoneNumber``.
+# Groups whose access each load probes. The ``whatsapp_consent`` group
+# merges into ``defaultPhoneNumber``.
 PROBED_GROUPS = tuple(GROUP_FRAGMENTS)
 ALL_RECORDED_GROUPS = (*FIELD_GROUPS, "whatsapp_consent")
-
-SHOP_IDENTITY = (
-    "query { shop { id myshopifyDomain } currentAppInstallation { "
-    "accessScopes { handle } } }"
-)
+# Groups read for every customer in ``customer_summaries``, not with profiles.
+SUMMARY_GROUPS = ("summaries", "statistics")
 
 
 def customer_fragment(groups: frozenset[str]) -> str:
     parts = [PROFILE_FRAGMENT]
     phone = [g for g in ("phone", "whatsapp_consent") if g in groups]
     for name, fragment in GROUP_FRAGMENTS.items():
-        if name in ("phone", "whatsapp_consent"):
+        if name in ("phone", "whatsapp_consent", *SUMMARY_GROUPS):
             continue
         if name in groups:
             parts.append(fragment)
@@ -96,12 +93,21 @@ def customer_fragment(groups: frozenset[str]) -> str:
 
 
 def customers_page_query(groups: frozenset[str]) -> str:
+    return _listing(CUSTOMER_PAGE_SIZE, customer_fragment(groups))
+
+
+def summaries_page_query(groups: frozenset[str]) -> str:
+    """Every customer's ID with the summary groups ``groups`` grants."""
+    return _listing(
+        SUMMARY_PAGE_SIZE,
+        " ".join(["id", *(GROUP_FRAGMENTS[g] for g in SUMMARY_GROUPS if g in groups)]),
+    )
+
+
+def _listing(size: int, fragment: str) -> str:
     return (
-        "query($search: String, $after: String) { customers("
-        f"first: {CUSTOMER_PAGE_SIZE}, after: $after, query: $search, "
-        "sortKey: UPDATED_AT) { nodes { "
-        + customer_fragment(groups)
-        + f" }} {PAGE_INFO} }} }}"
+        f"query($search: String!) {{ customers(first: {size}, query: $search, "
+        f"sortKey: ID) {{ nodes {{ {fragment} }} {PAGE_INFO} }} }}"
     )
 
 
@@ -133,24 +139,3 @@ def role_page_query() -> str:
         f"roleAssignments(first: {ROLE_FOLLOW_PAGE}, after: $after) {{ nodes {{ "
         f"companyLocation {{ id }} }} {PAGE_INFO} }} }} }} }}"
     )
-
-
-# Direct read used to confirm that a customer still exists.
-CUSTOMER_PRESENCE = (
-    "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Customer { id updatedAt } } }"
-)
-
-
-def query_version() -> str:
-    material = "|".join(
-        [
-            API_VERSION,
-            PROFILE_FRAGMENT,
-            *(f"{name}={fragment}" for name, fragment in GROUP_FRAGMENTS.items()),
-            str(CUSTOMER_PAGE_SIZE),
-        ]
-    )
-    return hashlib.sha256(material.encode()).hexdigest()[:12]
-
-
-CUSTOMER_QUERY_VERSION = query_version()

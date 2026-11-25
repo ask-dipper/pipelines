@@ -84,26 +84,7 @@
         }
       },
       "shopify_customers": {
-        "shopify_customers_dlt_load": {
-          "raw__shopify__shopify_customers_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            },
-            "workers": {
-              "type": "Int",
-              "required": false
-            }
-          }
-        }
+        "shopify_customers_load": {}
       },
       "shopify_discounts": {
         "shopify_discounts_load": {}

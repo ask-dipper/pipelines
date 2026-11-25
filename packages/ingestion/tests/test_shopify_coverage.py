@@ -11,12 +11,10 @@ from analytics_ingestion.shopify.pipeline import LAG_SECONDS
 from analytics_ingestion.shopify.report_source import ReportRun, load_report
 from analytics_ingestion.shopify.reports import ReportKind
 from tests import (
-    test_customer_source,
     test_inventory_source,
     test_report_source,
     test_shopify_source,
 )
-from tests.customer_fakes import FakeCustomerShop, customer
 from tests.duckdb_reads import coverage
 from tests.shopify_fakes import FakeShop, at, money, order
 
@@ -58,17 +56,6 @@ def test_a_rejected_order_does_not_hold_orders_back(tmp_path: Path) -> None:
 
     assert report.open_rejects == 1
     assert coverage(tmp_path / "shopify_orders.duckdb") == {"shopify.orders": END - LAG}
-
-
-def test_a_customers_refresh_publishes(tmp_path: Path) -> None:
-    shop = FakeCustomerShop()
-    shop.add(customer(1, updated="2026-10-01T00:10:00Z"))
-
-    _ = test_customer_source.run(tmp_path, shop, "refresh", "run-1")
-
-    assert coverage(tmp_path / "shopify_customers.duckdb") == {
-        "shopify.customers": END - LAG
-    }
 
 
 def test_an_inventory_sweep_publishes(tmp_path: Path) -> None:

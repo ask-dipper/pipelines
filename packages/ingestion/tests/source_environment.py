@@ -65,7 +65,10 @@ def scheduled(source: str) -> dict[str, object]:
 # with the schedule its lane offers.
 SOURCES: dict[str, object] = {
     "shopify_orders": {"schedule": scheduled("shopify_orders")},
-    "shopify_customers": {"schedule": scheduled("shopify_customers")},
+    "shopify_customers": {
+        "history_start": "2026-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_customers"]]},
+    },
     "shopify_products": {"schedule": {"refresh": FASTEST[LANES["shopify_products"]]}},
     "shopify_inventory": {"schedule": scheduled("shopify_inventory")},
     "shopify_sessions": {

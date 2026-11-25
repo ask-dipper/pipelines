@@ -2742,22 +2742,6 @@
           "type": "varchar"
         },
         {
-          "name": "source_batch_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_kind",
-          "type": "varchar"
-        },
-        {
-          "name": "source_query_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_api_version",
-          "type": "varchar"
-        },
-        {
           "name": "created_at",
           "type": "timestamp"
         },
@@ -2767,10 +2751,6 @@
         },
         {
           "name": "email_marketing_updated_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_observed_at",
           "type": "timestamp"
         },
         {
@@ -2796,10 +2776,6 @@
         {
           "name": "shopify_lifetime_spent_amount",
           "type": "decimal(38, 9)"
-        },
-        {
-          "name": "source_extraction_revision",
-          "type": "bigint"
         },
         {
           "name": "sms_marketing_state",
@@ -2848,20 +2824,12 @@
           "type": "varchar"
         },
         {
-          "name": "batch_id",
-          "type": "varchar"
-        },
-        {
           "name": "field_group",
           "type": "varchar"
         },
         {
           "name": "status",
           "type": "varchar"
-        },
-        {
-          "name": "checked_at",
-          "type": "timestamp"
         }
       ],
       "stg_shopify_customers__metafields": [
@@ -2905,10 +2873,6 @@
       "stg_shopify_customers__profile_access": [
         {
           "name": "shop_id",
-          "type": "varchar"
-        },
-        {
-          "name": "batch_id",
           "type": "varchar"
         },
         {

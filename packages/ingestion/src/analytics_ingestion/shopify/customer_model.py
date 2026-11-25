@@ -1,4 +1,4 @@
-"""Raw customer contract: table and column declarations, and row parsing.
+"""Raw customer contract: table and column declarations.
 
 Physical tables in the customer dataset (``SHOPIFY_CUSTOMERS_DATASET``):
 
@@ -9,24 +9,27 @@ Table                                   Content
 ``customers__tax_exemptions``           Source tax-exemption codes
 ``customers__addresses``                Every ``addressesV2`` address
 ``customers__tags``                     Tags, original values
-``customers__metafields``               Accessible metafield values
+``customers__metafields``               Approved metafield values
 ``customers__company_contacts``         B2B contact/location links
-``customer_batch_evidence``             One row per successful run
-``customer_field_access``               Access result per field group per run
-``customer_metafield_inventory``        Namespace/key counts per run, no values
-``customer_source_status``              Availability per customer, no PII
-``shopify_customer_rejects``            Customers that broke the contract
+``customer_summaries``                  One row per customer Shopify has now
+``customer_field_access``               Access result per field group
 ======================================  =====================================
 
-Every child row carries ``shop_id`` and ``customer_id``; consumers never need
-dlt's ``_dlt_*`` keys. Columns of a field group Shopify denied are NULL; the
-``customer_field_access`` table distinguishes that from a source NULL.
+``customers`` is merged on its key: a load writes each customer updated in
+its window as Shopify has it now, with its children. Every child row carries
+``shop_id`` and ``customer_id``; consumers never need dlt's ``_dlt_*`` keys.
+
+``customer_summaries`` and ``customer_field_access`` are snapshots, replaced
+by each load. Shopify's order count, spend and statistics change without
+``updated_at``, so the summaries list them for every customer; a customer
+missing from it has been deleted in Shopify, and the load deletes it and its
+children from ``customers``. Columns of a field group Shopify denied are
+NULL; ``customer_field_access`` distinguishes that from a source NULL.
 """
 
 from __future__ import annotations
 
 from analytics_ingestion.shopify.columns import (
-    BATCH_ID,
     POSITION,
     SHOP_ID,
     Tables,
@@ -35,9 +38,6 @@ from analytics_ingestion.shopify.columns import (
     integer,
     metafield_columns,
     nested,
-    provenance,
-    reject_columns,
-    source_metadata,
     text,
     timestamp,
 )
@@ -45,13 +45,10 @@ from analytics_ingestion.shopify.parse import metafield_excluded
 from analytics_ingestion.shopify.pipeline import Column
 
 ROOT_TABLE = "customers"
-REJECTS_TABLE = "shopify_customer_rejects"
-EVIDENCE_TABLE = "customer_batch_evidence"
+SUMMARIES_TABLE = "customer_summaries"
 ACCESS_TABLE = "customer_field_access"
-INVENTORY_TABLE = "customer_metafield_inventory"
-STATUS_TABLE = "customer_source_status"
 
-# Field groups whose access is checked on every run. ``profile`` is required.
+# Field groups whose access is checked on every load. ``profile`` is required.
 FIELD_GROUPS = (
     "profile",
     "names",
@@ -97,11 +94,6 @@ def _consent(prefix: str, channel: str, group: str) -> list[Column]:
 
 
 CUSTOMER_ID = text("customer_id", "Shopify global ID of the customer.", False)
-
-METADATA_COLUMNS = [
-    *provenance("customer", "refresh, lookback, reextract or sweep"),
-    *source_metadata("customer"),
-]
 
 CUSTOMER_COLUMNS = [
     SHOP_ID,
@@ -168,32 +160,7 @@ CUSTOMER_COLUMNS = [
     ),
     *_consent("sms_marketing", "SMS", "phone"),
     *_consent("whatsapp_marketing", "WhatsApp", "whatsapp_consent"),
-    integer(
-        "shopify_order_count",
-        _group("Shopify's count of the customer's orders.", "summaries"),
-    ),
-    decimal(
-        "shopify_lifetime_spent_amount",
-        _group("Shopify's lifetime spend in the customer's currency.", "summaries"),
-    ),
-    text(
-        "shopify_lifetime_spent_currency_code",
-        _group("Currency of shopify_lifetime_spent_amount.", "summaries"),
-    ),
-    text(
-        "shopify_last_order_id",
-        _group("Shopify global ID of the customer's latest order.", "summaries"),
-    ),
-    text(
-        "shopify_predicted_spend_tier",
-        _group("Shopify's predicted spend tier, such as HIGH.", "statistics"),
-    ),
-    text(
-        "shopify_rfm_group",
-        _group("Shopify's recency-frequency-monetary segment.", "statistics"),
-    ),
     text("tax_id", _group("Customer tax registration ID.", "tax_id")),
-    *METADATA_COLUMNS,
 ]
 
 _KEYS = [SHOP_ID, CUSTOMER_ID]
@@ -264,92 +231,55 @@ NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
     ],
 }
 
-REJECT_COLUMNS = reject_columns(
-    CUSTOMER_ID, "Shopify updated_at of the rejected customer version."
-)
-EVIDENCE_COLUMNS = [
+SUMMARY_COLUMNS = [
     SHOP_ID,
-    BATCH_ID,
-    text("kind", "Run kind: refresh, lookback, reextract or sweep.", False),
-    text("window_field", "Customer timestamp the window filters: updated_at.", False),
-    timestamp("window_start", "Inclusive UTC start of the covered window.", False),
-    timestamp(
-        "window_end",
-        "Exclusive UTC end of the covered window.",
-        False,
-    ),
-    text(
-        "status", "Run status; complete, since only successful runs write rows.", False
-    ),
-    text(
-        "completeness",
-        "complete, or partial when customers changed during the read and were skipped.",
-        False,
-    ),
-    boolean("is_full_sweep", "Whether the run read every customer.", False),
-    timestamp("observed_started_at", "UTC instant extraction started."),
-    timestamp("observed_finished_at", "UTC instant extraction finished."),
-    timestamp(
-        "completed_at", "UTC instant the run recorded this evidence after its load."
-    ),
-    integer("customers_observed", "Complete customers the run read and loaded."),
+    CUSTOMER_ID,
     integer(
-        "rejects", "Customers still rejected after the run, including older rejects."
+        "shopify_order_count",
+        _group("Shopify's count of the customer's orders.", "summaries"),
     ),
-    integer("pages", "Source pages the run read."),
-    text("load_ids", "Comma-separated dlt load IDs the run committed."),
-    text("api_version", "Shopify Admin API version the run used.", False),
-    text("query_version", "Fingerprint of the GraphQL query documents used.", False),
-    integer("extraction_revision", "Raw contract revision of the run's parser."),
+    decimal(
+        "shopify_lifetime_spent_amount",
+        _group("Shopify's lifetime spend in the customer's currency.", "summaries"),
+    ),
+    text(
+        "shopify_lifetime_spent_currency_code",
+        _group("Currency of shopify_lifetime_spent_amount.", "summaries"),
+    ),
+    text(
+        "shopify_last_order_id",
+        _group("Shopify global ID of the customer's latest order.", "summaries"),
+    ),
+    text(
+        "shopify_predicted_spend_tier",
+        _group("Shopify's predicted spend tier, such as HIGH.", "statistics"),
+    ),
+    text(
+        "shopify_rfm_group",
+        _group("Shopify's recency-frequency-monetary segment.", "statistics"),
+    ),
 ]
 ACCESS_COLUMNS = [
     SHOP_ID,
-    BATCH_ID,
     text("field_group", "Customer field group, such as email or addresses.", False),
     text(
         "status",
         "Access result: available, access_denied, unsupported or excluded.",
         False,
     ),
-    timestamp("checked_at", "UTC instant the run checked access.", False),
-]
-INVENTORY_COLUMNS = [
-    SHOP_ID,
-    BATCH_ID,
-    text("namespace", "Metafield namespace seen on customers.", False),
-    text("key", "Metafield key within its namespace.", False),
-    text("type", "Metafield value type.", False),
-    integer("customers", "Customers the run saw with this metafield.", False),
-    boolean("collected", "Whether the run kept this metafield's values.", False),
-]
-STATUS_COLUMNS = [
-    SHOP_ID,
-    CUSTOMER_ID,
-    text(
-        "status",
-        "confirmed_unavailable, unknown (a direct read returned it) or available.",
-        False,
-    ),
-    timestamp(
-        "checked_at", "UTC instant the reconciliation recorded the status.", False
-    ),
-    text("batch_id", "Dagster run ID of the reconciliation run.", False),
-    text("detail", "Evidence for the status, such as the direct-read result.", False),
 ]
 
 TABLES: Tables = {
     ROOT_TABLE: CUSTOMER_COLUMNS,
     **nested(ROOT_TABLE, NESTED_TABLES),
-    REJECTS_TABLE: REJECT_COLUMNS,
-    EVIDENCE_TABLE: EVIDENCE_COLUMNS,
+    SUMMARIES_TABLE: SUMMARY_COLUMNS,
     ACCESS_TABLE: ACCESS_COLUMNS,
-    INVENTORY_TABLE: INVENTORY_COLUMNS,
-    STATUS_TABLE: STATUS_COLUMNS,
 }
 
 DATASET_DESCRIPTION = (
     "Raw current Shopify customer profiles and complete child collections, "
-    "with run, access and availability evidence. Restricted personal data."
+    "Shopify's summaries of every customer, and field access. Restricted "
+    "personal data."
 )
 # Physical table -> meaning. Columns are described where they are declared.
 TABLE_DESCRIPTIONS = {
@@ -363,17 +293,12 @@ TABLE_DESCRIPTIONS = {
     "customers__company_contacts": (
         "One row per (B2B company contact, location) assignment."
     ),
-    REJECTS_TABLE: "One row per customer version that failed the field contract.",
-    EVIDENCE_TABLE: (
-        "One row per successful customer run, written after its customers load."
+    SUMMARIES_TABLE: (
+        "One row per customer Shopify has now, with Shopify's order count, spend "
+        "and statistics; replaced by each load."
     ),
-    ACCESS_TABLE: "One row per field group per run: whether Shopify granted it.",
-    INVENTORY_TABLE: (
-        "One row per metafield namespace, key and type seen in a run; no values."
-    ),
-    STATUS_TABLE: (
-        "One row per customer the sweep reconciliation found missing or back. "
-        "Holds no personal data."
+    ACCESS_TABLE: (
+        "One row per field group: whether Shopify granted it to the latest load."
     ),
 }
 

@@ -177,7 +177,7 @@ class FakeCustomerShop:
     served_version: str = API_VERSION
     hidden: set[str] = field(default_factory=set)  # present but not listed
     deny_reads: bool = False
-    on_page: Callable[[FakeCustomerShop], None] | None = None
+    on_follow: Callable[[FakeCustomerShop], None] | None = None
     calls: list[str] = field(default_factory=list)
 
     def add(self, data: JsonObject) -> None:
@@ -199,10 +199,6 @@ class FakeCustomerShop:
             return self._probe_query(query)
         if self.deny_reads:
             return self._error("ACCESS_DENIED")
-        if "... on Customer { id updatedAt }" in query:
-            return self._presence(variables)
-        if "nodes(ids" in query:
-            return self._by_id(query, variables)
         if "... on CompanyContact" in query:
             return self._roles(query, variables)
         if "node(id" in query:
@@ -221,34 +217,6 @@ class FakeCustomerShop:
         if "whatsAppMarketingConsent" in query:
             return self._probe("whatsapp_consent")
         raise AssertionError("unknown probe")
-
-    def _presence(self, variables: JsonObject) -> JsonObject:
-        self.calls.append("presence")
-        ids = [str(i) for i in _list(variables["ids"])]
-        return {
-            "data": {
-                "nodes": [
-                    {"id": i, "updatedAt": self.customers[i]["updatedAt"]}
-                    if i in self.customers
-                    else None
-                    for i in ids
-                ]
-            }
-        }
-
-    def _by_id(self, query: str, variables: JsonObject) -> JsonObject:
-        self.calls.append("by_id")
-        ids = [str(i) for i in _list(variables["ids"])]
-        return {
-            "data": {
-                "nodes": [
-                    self._shape(self.customers[i], query)
-                    if i in self.customers
-                    else None
-                    for i in ids
-                ]
-            }
-        }
 
     def _roles(self, query: str, variables: JsonObject) -> JsonObject:
         self.calls.append("roles")
@@ -272,6 +240,8 @@ class FakeCustomerShop:
 
     def _follow(self, query: str, variables: JsonObject) -> JsonObject:
         self.calls.append("follow")
+        if self.on_follow is not None:
+            self.on_follow(self)
         key = "addressesV2" if "addressesV2" in query else "metafields"
         found = self.customers.get(str(variables["id"]))
         if found is None:
@@ -287,24 +257,25 @@ class FakeCustomerShop:
 
     def _page(self, query: str, variables: JsonObject) -> JsonObject:
         self.calls.append("page")
-        if self.on_page is not None:
-            self.on_page(self)
-        search = str(variables.get("search") or "")
-        ordered = sorted(
-            (c for i, c in self.customers.items() if i not in self.hidden),
-            key=lambda c: (str(c["updatedAt"]), str(c["id"])),
-        )
-        matching = [c for c in ordered if matches_window(str(c["updatedAt"]), search)]
-        start = int(_after(variables) or 0)
-        page = matching[start : start + self.page_size]
-        more = start + self.page_size < len(matching)
+        search = str(variables["search"])
+        match = re.search(r"id:>(\d+)", search)
+        assert match is not None and "sortKey: ID" in query
+        matching = [
+            c
+            for c in sorted(self.customers.values(), key=_number)
+            if str(c["id"]) not in self.hidden
+            and _number(c) > int(match[1])
+            and matches_window(str(c["updatedAt"]), search)
+        ]
+        page = matching[: self.page_size]
+        more = len(matching) > self.page_size
         return {
             "data": {
                 "customers": {
                     "nodes": [self._shape(c, query) for c in page],
                     "pageInfo": {
                         "hasNextPage": more,
-                        "endCursor": str(start + self.page_size) if more else None,
+                        "endCursor": "more" if more else None,
                     },
                 }
             }
@@ -360,9 +331,8 @@ def _shape_phone(shaped: JsonObject, query: str) -> None:
         shaped.pop("defaultPhoneNumber", None)
 
 
-def _list(value: object) -> list[object]:
-    assert isinstance(value, list)
-    return list(value)  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
+def _number(data: JsonObject) -> int:
+    return int(str(data["id"]).rsplit("/", 1)[1])
 
 
 def _after(variables: JsonObject) -> str | None:

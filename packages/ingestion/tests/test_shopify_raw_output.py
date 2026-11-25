@@ -1,4 +1,4 @@
-"""What Shopify orders and customer runs write to raw, end to end.
+"""What Shopify order runs write to raw, end to end.
 
 A fixed sequence of runs covers every run type, rejects and their re-reads,
 parallel readers and an empty first run. The test compares every raw table and
@@ -22,17 +22,8 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from analytics_ingestion.shopify.customer_source import CustomersRun, load_customers
 from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object
 from analytics_ingestion.shopify.source import OrdersRun, load_orders
-from tests.customer_fakes import (
-    FakeCustomerShop,
-    address,
-    contact,
-    customer,
-    customer_settings,
-    metafield,
-)
 from tests.no_sleep import no_sleep
 from tests.shopify_fakes import FakeShop, at, line, money, order, settings
 
@@ -161,50 +152,6 @@ def orders_output(root: Path) -> dict[str, object]:
     }
 
 
-def customers_output(root: Path) -> dict[str, object]:
-    shop = FakeCustomerShop(page_size=2)
-    shop.add(
-        customer(
-            1,
-            updated="2026-10-01T00:05:00Z",
-            addresses=[address(11), address(12)],
-            metafields=[metafield(1, key="birthday")],
-            contacts=[contact(5, [1, 2])],
-        )
-    )
-    bad = customer(2, updated="2026-10-01T00:10:00Z")
-    bad["numberOfOrders"] = "many"
-    shop.add(bad)
-    shop.add(customer(3, updated="2026-10-01T00:40:00Z", addresses=[]))
-    runs: list[dict[str, object]] = []
-
-    def load(run_id: str, kind: str, start: str, end: str) -> None:
-        report = load_customers(
-            customer_settings(root),
-            CustomersRun(run_id, kind, at(start), at(end)),  # pyright: ignore[reportArgumentType]  # The test passes a plain str where a Literal kind is expected.
-            transport=shop,
-            sleeper=no_sleep,
-            collect_tax_id=True,
-            approved_metafields=frozenset({("custom", "birthday")}),
-        )
-        runs.append({"run_id": run_id, "metadata": _metadata(report.metadata())})
-
-    load("reextract-1", "reextract", "2026-10-01T00:00:00Z", "2026-10-01T01:00:00Z")
-    # The bad customer is re-read and fails again at the same version.
-    load("refresh-1", "refresh", "2026-10-01T00:30:00Z", "2026-10-01T01:00:00Z")
-    shop.add(customer(2, updated="2026-10-01T01:10:00Z"))
-    shop.add(customer(4, updated="2026-10-01T01:15:00Z"))
-    load("lookback-1", "lookback", "2026-10-01T01:00:00Z", "2026-10-01T01:30:00Z")
-    load("sweep-1", "sweep", "2026-10-01T00:00:00Z", "2026-10-01T02:00:00Z")
-    load("refresh-2", "refresh", "2026-10-01T00:30:00Z", "2026-10-01T02:00:00Z")
-    # The cursor is already past this end, so the run reads nothing.
-    load("refresh-3", "refresh", "2026-10-01T00:30:00Z", "2026-10-01T01:00:00Z")
-    return {
-        "runs": runs,
-        "tables": _tables(root / "shopify_customers.duckdb", "shopify_customers_raw"),
-    }
-
-
 def empty_orders_output(root: Path) -> dict[str, object]:
     report = load_orders(
         settings(root),
@@ -220,26 +167,9 @@ def empty_orders_output(root: Path) -> dict[str, object]:
     }
 
 
-def empty_customers_output(root: Path) -> dict[str, object]:
-    report = load_customers(
-        customer_settings(root),
-        CustomersRun(
-            "empty", "reextract", at("2026-10-01T00:00:00Z"), at("2026-10-01T01:00:00Z")
-        ),
-        transport=FakeCustomerShop(),
-        sleeper=no_sleep,
-    )
-    return {
-        "runs": [{"run_id": "empty", "metadata": _metadata(report.metadata())}],
-        "tables": _tables(root / "shopify_customers.duckdb", "shopify_customers_raw"),
-    }
-
-
 SCENARIOS: dict[str, Callable[[Path], dict[str, object]]] = {
     "orders": orders_output,
-    "customers": customers_output,
     "empty_orders": empty_orders_output,
-    "empty_customers": empty_customers_output,
 }
 
 

@@ -75,10 +75,14 @@ def _refreshed(source: str) -> Schema:
     return _object({"schedule": _schedule(source, start=False)}, empty=True)
 
 
-def _windowed(source: str, first_day: str) -> Schema:
+def _windowed(source: str, first_day: str, **more: Schema) -> Schema:
     """A source set by its first day and a schedule without a start."""
     return _object(
-        {"history_start": _day(first_day), "schedule": _schedule(source, start=False)},
+        {
+            "history_start": _day(first_day),
+            "schedule": _schedule(source, start=False),
+            **more,
+        },
         ("history_start",),
         empty=False,
     )
@@ -250,8 +254,9 @@ BLOCKS: dict[str, Schema] = {
         "shopify_store_credit_transactions"
     ),
     "sources.shopify_subscriptions": _report("shopify_subscriptions"),
-    "sources.shopify_customers": _scheduled(
+    "sources.shopify_customers": _windowed(
         "shopify_customers",
+        "The first day of customer updates, in the reporting time zone.",
         collect_tax_id={"type": "boolean", "description": "Load tax IDs."},
         approved_metafields={
             "type": "array",
