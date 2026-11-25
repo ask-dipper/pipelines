@@ -78,9 +78,9 @@ The reporting layer stays out of the toolkit under ADR 0039.
   All stay in the toolkit.
 - Shopify order history loads one completed reporting-zone week per run.
   Readers split large windows by order count to balance busy sales periods.
-- Shopify catalog and inventory sweeps retain a new version only when content
-  changes. Inventory covers locations, items, stock levels, transfers and
-  shipments; its configurable hourly schedule is stopped by default.
+- Shopify catalog and inventory load as snapshots of what Shopify has now.
+  Inventory covers locations, items, stock levels, transfers and shipments;
+  its configurable hourly schedule is stopped by default.
 - Shopify discounts load by the day they were updated, each with every
   redeem code, so an order's code joins to the deal it stood for. A
   configurable daily refresh is stopped by default.

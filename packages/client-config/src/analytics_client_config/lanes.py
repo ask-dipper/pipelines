@@ -59,7 +59,7 @@ LANES: Mapping[str, Lane] = {
     "shopify_customers": "daily",
     # Every run reads the whole catalog.
     "shopify_products": "hourly",
-    # Every run sweeps every inventory level.
+    # Every run reads every location's inventory levels.
     "shopify_inventory": "hourly",
     # A refresh rereads yesterday and today; sessions are hourly rows, landing
     # pages daily rows.

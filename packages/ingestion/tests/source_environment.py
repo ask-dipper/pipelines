@@ -70,7 +70,7 @@ SOURCES: dict[str, object] = {
         "schedule": {"refresh": FASTEST[LANES["shopify_customers"]]},
     },
     "shopify_products": {"schedule": {"refresh": FASTEST[LANES["shopify_products"]]}},
-    "shopify_inventory": {"schedule": scheduled("shopify_inventory")},
+    "shopify_inventory": {"schedule": {"refresh": FASTEST[LANES["shopify_inventory"]]}},
     "shopify_sessions": {
         "history_start": "2025-01-01",
         "schedule": {"refresh": FASTEST[LANES["shopify_sessions"]]},

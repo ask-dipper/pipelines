@@ -2,7 +2,6 @@
   "deploy/dagster/smoke-dagster.py": 3,
   "packages/ingestion/src/analytics_ingestion/defs/alerts.py": 1,
   "packages/ingestion/src/analytics_ingestion/defs/health.py": 1,
-  "packages/ingestion/src/analytics_ingestion/defs/shopify_inventory.py": 1,
   "packages/ingestion/src/analytics_ingestion/defs/shopify_orders.py": 5,
   "packages/ingestion/src/analytics_ingestion/ga4/client.py": 1,
   "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 2,

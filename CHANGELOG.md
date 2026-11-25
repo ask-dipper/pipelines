@@ -90,6 +90,18 @@ First toolkit version: the toolkit and its clients are separate.
   (`refresh` only) rereads yesterday and today. Discount versions, the
   observations, evidence and reject tables, the sweep, and the children's
   `discount_updated_at` and the codes' `updated_at` columns are gone.
+- Breaking: Shopify inventory is on the ADR 0058 interface. Locations,
+  inventory items, inventory levels, transfers and shipments are snapshot
+  tables, `raw/shopify_inventory/<table>`, each read whole and replaced by
+  every load, so raw holds current stock only; daily stock history comes
+  from `shopify_inventory_history`. Their job is `shopify_inventory_load`,
+  replacing `shopify_inventory_dlt_load` and its sweep schedule;
+  `sources.shopify_inventory` takes only `schedule.refresh`. Versions, the
+  observations, evidence and reject tables, the source metadata columns and
+  the children's `<record>_updated_at` keys are gone, with the staging
+  `source_*`, `content_hash` and `shopify_updated_at` columns. `updated_at`
+  is now Shopify's own, and transfers and shipments have none. Coverage is
+  published as `shopify_inventory`.
 - Breaking: the eight ShopifyQL report sources (`shopify_sessions`,
   `shopify_landing_pages`, `shopify_costs`, `shopify_inventory_history`,
   `shopify_gift_cards`, `shopify_store_credit_summaries`,

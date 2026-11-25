@@ -53,7 +53,7 @@ sources:
   shopify_products:
     schedule: {refresh: daily}
   shopify_inventory:
-    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: hourly}
+    schedule: {refresh: hourly}
   shopify_discounts:
     history_start: 2024-02-01
     schedule: {refresh: daily}
@@ -160,7 +160,7 @@ def test_full_file_parses_every_setting() -> None:
         approved_metafields=frozenset({("custom", "birthday")}),
     )
     assert config.sources.shopify_products == Refreshed(Refresh("daily"))
-    assert config.sources.shopify_inventory == Scheduled(Schedule(START, "hourly"))
+    assert config.sources.shopify_inventory == Refreshed(Refresh("hourly"))
     assert config.sources.shopify_discounts == config.sources.ga4
     assert config.sources.klaviyo == Windowed(date(2024, 6, 1), Refresh("daily"))
     assert config.sources.loop_returns == LoopReturns(

@@ -7,10 +7,7 @@ import dagster as dg
 import pytest
 
 from analytics_ingestion.client import ClientConfig
-from analytics_ingestion.defs import (
-    shopify_inventory,
-    shopify_orders,
-)
+from analytics_ingestion.defs import shopify_orders
 from tests.client_files import listing
 from tests.dagster_runs import (
     WINDOW,
@@ -33,11 +30,6 @@ BY_SOURCE: dict[str, tuple[Build, Schedules, object]] = {
         shopify_orders.SPEC.schedules,
         shopify_orders.ShopifyOrdersDltResource(),
     ),
-    shopify_inventory.SPEC.source: (
-        shopify_inventory.build_definitions,
-        shopify_inventory.SPEC.schedules,
-        shopify_inventory.ShopifyInventoryDltResource(),
-    ),
 }
 
 # (source, the run's config, the word its failure names). Orders reads with
@@ -55,7 +47,6 @@ BAD_CONFIG: list[tuple[str, dict[str, object], str]] = [
         {**WINDOW, "kind": "lookback", "workers": 2, **FRACTIONAL_START},
         "whole seconds",
     ),
-    ("shopify_inventory", {**WINDOW, "kind": "refresh"}, "kind"),
 ]
 
 

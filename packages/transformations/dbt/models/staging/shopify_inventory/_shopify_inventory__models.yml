@@ -1,9 +1,9 @@
 models:
 - name: stg_shopify_inventory__inventory_items
-  description: 'Shopify inventory items at their current version, one row per item, with the variant each belongs to and its unit cost now. An item the latest complete full sweep did not read is left out. Earlier versions and deleted items stay in raw.'
+  description: 'Shopify inventory items as Shopify has them now, one row per item, with the variant each belongs to and its unit cost.'
   config:
     meta:
-      grain: One row per shop and inventory item, at its latest version
+      grain: One row per shop and inventory item
       key:
       - shop_id
       - inventory_item_id
@@ -31,16 +31,7 @@ models:
     - not_null
   - name: updated_at
     data_type: timestamp
-    description: 'UTC instant a run first read this content of the inventory item; the version key.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: shopify_updated_at
-    data_type: timestamp
-    description: 'Shopify updatedAt of the inventory item.'
+    description: 'UTC instant Shopify last changed the inventory item.'
     config:
       meta:
         pii: false
@@ -119,59 +110,11 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: source_batch_id
-    data_type: varchar
-    description: 'Dagster run ID of the run that loaded the row.'
-    config:
-      meta: {pii: false}
-  - name: source_observed_at
-    data_type: timestamp
-    description: 'UTC instant ingestion read the inventory item.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: source_extraction_kind
-    data_type: varchar
-    description: 'How the run selected the inventory item: sweep.'
-    config:
-      meta: {pii: false}
-  - name: content_hash
-    data_type: varchar
-    description: 'SHA-256 of the inventory item''s parsed fields and children, without updated_at fields.'
-    config:
-      meta: {pii: false}
-  - name: source_query_version
-    data_type: varchar
-    description: 'Fingerprint of the GraphQL query documents used.'
-    config:
-      meta: {pii: false}
-  - name: source_extraction_revision
-    data_type: bigint
-    description: 'Raw contract revision that parsed the inventory item.'
-    config:
-      meta: {pii: false}
-  - name: source_api_version
-    data_type: varchar
-    description: 'Shopify Admin API version that served the inventory item.'
-    config:
-      meta: {pii: false}
-  - name: source_last_observed_at
-    data_type: timestamp
-    description: 'UTC instant a run last read the record in Shopify.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_shopify_inventory__locations
-  description: 'Shopify locations at their current version, one row per location. A location the latest complete full sweep did not read is left out. Earlier versions and deleted locations stay in raw.'
+  description: 'Shopify locations as Shopify has them now, one row per location.'
   config:
     meta:
-      grain: One row per shop and location, at its latest version
+      grain: One row per shop and location
       key:
       - shop_id
       - location_id
@@ -199,16 +142,7 @@ models:
     - not_null
   - name: updated_at
     data_type: timestamp
-    description: 'UTC instant a run first read this content of the location; the version key.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: shopify_updated_at
-    data_type: timestamp
-    description: 'Shopify updatedAt of the location.'
+    description: 'UTC instant Shopify last changed the location.'
     config:
       meta:
         pii: false
@@ -344,59 +278,11 @@ models:
     description: 'Expected local pickup time, such as ONE_HOUR.'
     config:
       meta: {pii: false}
-  - name: source_batch_id
-    data_type: varchar
-    description: 'Dagster run ID of the run that loaded the row.'
-    config:
-      meta: {pii: false}
-  - name: source_observed_at
-    data_type: timestamp
-    description: 'UTC instant ingestion read the location.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: source_extraction_kind
-    data_type: varchar
-    description: 'How the run selected the location: sweep.'
-    config:
-      meta: {pii: false}
-  - name: content_hash
-    data_type: varchar
-    description: 'SHA-256 of the location''s parsed fields and children, without updated_at fields.'
-    config:
-      meta: {pii: false}
-  - name: source_query_version
-    data_type: varchar
-    description: 'Fingerprint of the GraphQL query documents used.'
-    config:
-      meta: {pii: false}
-  - name: source_extraction_revision
-    data_type: bigint
-    description: 'Raw contract revision that parsed the location.'
-    config:
-      meta: {pii: false}
-  - name: source_api_version
-    data_type: varchar
-    description: 'Shopify Admin API version that served the location.'
-    config:
-      meta: {pii: false}
-  - name: source_last_observed_at
-    data_type: timestamp
-    description: 'UTC instant a run last read the record in Shopify.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_shopify_inventory__inventory_levels
-  description: 'Stock of each inventory item at each location now, in every quantity state, one row per level at its current version. A level the latest complete full sweep did not read is left out. Earlier versions, which hold stock history at the sweep cadence, stay in raw.'
+  description: 'Stock of each inventory item at each location now, in every quantity state, one row per level. Daily stock history is in stg_shopify_inventory_history__daily_levels.'
   config:
     meta:
-      grain: One row per shop and inventory level, at its latest version
+      grain: One row per shop and inventory level
       key:
       - shop_id
       - inventory_level_id
@@ -424,16 +310,7 @@ models:
     - not_null
   - name: updated_at
     data_type: timestamp
-    description: 'UTC instant a run first read this content of the inventory level; the version key.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: shopify_updated_at
-    data_type: timestamp
-    description: 'Shopify updatedAt of the inventory level.'
+    description: 'UTC instant Shopify last changed the inventory level.'
     config:
       meta:
         pii: false
@@ -576,59 +453,11 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: source_batch_id
-    data_type: varchar
-    description: 'Dagster run ID of the run that loaded the row.'
-    config:
-      meta: {pii: false}
-  - name: source_observed_at
-    data_type: timestamp
-    description: 'UTC instant ingestion read the inventory level.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: source_extraction_kind
-    data_type: varchar
-    description: 'How the run selected the inventory level: sweep.'
-    config:
-      meta: {pii: false}
-  - name: content_hash
-    data_type: varchar
-    description: 'SHA-256 of the inventory level''s parsed fields and children, without updated_at fields.'
-    config:
-      meta: {pii: false}
-  - name: source_query_version
-    data_type: varchar
-    description: 'Fingerprint of the GraphQL query documents used.'
-    config:
-      meta: {pii: false}
-  - name: source_extraction_revision
-    data_type: bigint
-    description: 'Raw contract revision that parsed the inventory level.'
-    config:
-      meta: {pii: false}
-  - name: source_api_version
-    data_type: varchar
-    description: 'Shopify Admin API version that served the inventory level.'
-    config:
-      meta: {pii: false}
-  - name: source_last_observed_at
-    data_type: timestamp
-    description: 'UTC instant a run last read the record in Shopify.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_shopify_inventory__transfers
-  description: 'Shopify inventory transfers between locations at their current version, one row per transfer. A transfer the latest complete full sweep did not read is left out.'
+  description: 'Shopify inventory transfers between locations as Shopify has them now, one row per transfer.'
   config:
     meta:
-      grain: One row per shop and transfer, at its latest version
+      grain: One row per shop and transfer
       key:
       - shop_id
       - inventory_transfer_id
@@ -654,15 +483,6 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-  - name: updated_at
-    data_type: timestamp
-    description: 'UTC instant a run first read this content of the transfer; the version key.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
   - name: name
     data_type: varchar
     description: 'Transfer name, such as #T0001.'
@@ -855,59 +675,11 @@ models:
     description: 'Longitude of the destination as recorded.'
     config:
       meta: {pii: true}
-  - name: source_batch_id
-    data_type: varchar
-    description: 'Dagster run ID of the run that loaded the row.'
-    config:
-      meta: {pii: false}
-  - name: source_observed_at
-    data_type: timestamp
-    description: 'UTC instant ingestion read the transfer.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: source_extraction_kind
-    data_type: varchar
-    description: 'How the run selected the transfer: sweep.'
-    config:
-      meta: {pii: false}
-  - name: content_hash
-    data_type: varchar
-    description: 'SHA-256 of the transfer''s parsed fields and children, without updated_at fields.'
-    config:
-      meta: {pii: false}
-  - name: source_query_version
-    data_type: varchar
-    description: 'Fingerprint of the GraphQL query documents used.'
-    config:
-      meta: {pii: false}
-  - name: source_extraction_revision
-    data_type: bigint
-    description: 'Raw contract revision that parsed the transfer.'
-    config:
-      meta: {pii: false}
-  - name: source_api_version
-    data_type: varchar
-    description: 'Shopify Admin API version that served the transfer.'
-    config:
-      meta: {pii: false}
-  - name: source_last_observed_at
-    data_type: timestamp
-    description: 'UTC instant a run last read the record in Shopify.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_shopify_inventory__shipments
-  description: 'Shopify inventory shipments at their current version, one row per shipment. A shipment the latest complete full sweep did not read is left out.'
+  description: 'Shopify inventory shipments as Shopify has them now, one row per shipment.'
   config:
     meta:
-      grain: One row per shop and shipment, at its latest version
+      grain: One row per shop and shipment
       key:
       - shop_id
       - inventory_shipment_id
@@ -933,15 +705,6 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-  - name: updated_at
-    data_type: timestamp
-    description: 'UTC instant a run first read this content of the shipment; the version key.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
   - name: name
     data_type: varchar
     description: 'Shipment name, such as #T0001-1.'
@@ -1033,56 +796,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: source_batch_id
-    data_type: varchar
-    description: 'Dagster run ID of the run that loaded the row.'
-    config:
-      meta: {pii: false}
-  - name: source_observed_at
-    data_type: timestamp
-    description: 'UTC instant ingestion read the shipment.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: source_extraction_kind
-    data_type: varchar
-    description: 'How the run selected the shipment: sweep.'
-    config:
-      meta: {pii: false}
-  - name: content_hash
-    data_type: varchar
-    description: 'SHA-256 of the shipment''s parsed fields and children, without updated_at fields.'
-    config:
-      meta: {pii: false}
-  - name: source_query_version
-    data_type: varchar
-    description: 'Fingerprint of the GraphQL query documents used.'
-    config:
-      meta: {pii: false}
-  - name: source_extraction_revision
-    data_type: bigint
-    description: 'Raw contract revision that parsed the shipment.'
-    config:
-      meta: {pii: false}
-  - name: source_api_version
-    data_type: varchar
-    description: 'Shopify Admin API version that served the shipment.'
-    config:
-      meta: {pii: false}
-  - name: source_last_observed_at
-    data_type: timestamp
-    description: 'UTC instant a run last read the record in Shopify.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_shopify_inventory__inventory_item_country_codes
-  description: 'Country-specific customs codes of each inventory item at its current version.'
+  description: 'Country-specific customs codes of each inventory item.'
   config:
     meta:
       grain: One row per shop, inventory item and code position
@@ -1113,15 +828,6 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-  - name: inventory_item_updated_at
-    data_type: timestamp
-    description: 'updated_at of the item version.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
   - name: code_position
     data_type: bigint
     description: 'Zero-based position in the source list; not a durable ID.'
@@ -1140,7 +846,7 @@ models:
     config:
       meta: {pii: false}
 - name: stg_shopify_inventory__transfer_line_items
-  description: 'Items each transfer moves, at the transfer''s current version.'
+  description: 'Items each transfer moves.'
   config:
     meta:
       grain: One row per shop and transfer line item
@@ -1167,15 +873,6 @@ models:
     description: 'Shopify global ID of the transfer.'
     config:
       meta: {pii: false}
-  - name: inventory_transfer_updated_at
-    data_type: timestamp
-    description: 'updated_at of the transfer version.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
   - name: line_item_id
     data_type: varchar
     description: 'Shopify global ID of the transfer line item.'
@@ -1219,7 +916,7 @@ models:
     config:
       meta: {pii: false}
 - name: stg_shopify_inventory__transfer_tags
-  description: 'Tags of each transfer, at the transfer''s current version.'
+  description: 'Tags of each transfer.'
   config:
     meta:
       grain: One row per shop, transfer and tag position
@@ -1250,15 +947,6 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-  - name: inventory_transfer_updated_at
-    data_type: timestamp
-    description: 'updated_at of the transfer version.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
   - name: tag_position
     data_type: bigint
     description: 'Zero-based position in the source list; not a durable ID.'
@@ -1272,7 +960,7 @@ models:
     config:
       meta: {pii: false}
 - name: stg_shopify_inventory__transfer_shipments
-  description: 'The shipments of each transfer, at the transfer''s current version.'
+  description: 'The shipments of each transfer.'
   config:
     meta:
       grain: One row per shop, transfer and shipment
@@ -1303,15 +991,6 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-  - name: inventory_transfer_updated_at
-    data_type: timestamp
-    description: 'updated_at of the transfer version.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
   - name: shipment_position
     data_type: bigint
     description: 'Zero-based position in the source list; not a durable ID.'
@@ -1325,7 +1004,7 @@ models:
     data_tests:
     - not_null
 - name: stg_shopify_inventory__shipment_line_items
-  description: 'Items each shipment carries, at the shipment''s current version.'
+  description: 'Items each shipment carries.'
   config:
     meta:
       grain: One row per shop and shipment line item
@@ -1352,15 +1031,6 @@ models:
     description: 'Shopify global ID of the shipment.'
     config:
       meta: {pii: false}
-  - name: inventory_shipment_updated_at
-    data_type: timestamp
-    description: 'updated_at of the shipment version.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
   - name: line_item_id
     data_type: varchar
     description: 'Shopify global ID of the shipment line item.'

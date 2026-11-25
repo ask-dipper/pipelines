@@ -57,7 +57,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Shopify customers (`shopify_customers`) | `stg_shopify_customers__*`: customers, addresses, tags, metafields, tax exemptions, company contacts, and field and profile access |
 | Shopify products (`shopify_products`) | `stg_shopify_products__*`: products with their tags, option values, media, metafields and publications; variants with their options and metafields; collections with their rules, metafields, products and publications; and the shop's publications and their sales channels, each as the latest load read them |
 | Shopify discounts (`shopify_discounts`) | `stg_shopify_discounts__*`: code and automatic discounts with their tags, classes, buyers, items, countries and metafields, and their redeem codes, as the latest load read them, leaving out discounts Shopify no longer has |
-| Shopify inventory (`shopify_inventory`) | `stg_shopify_inventory__*`: inventory items and their country customs codes, locations, inventory levels, transfers with their line items, tags and shipments, and shipments with their line items, each at the record's current version |
+| Shopify inventory (`shopify_inventory`) | `stg_shopify_inventory__*`: inventory items and their country customs codes, locations, inventory levels, transfers with their line items, tags and shipments, and shipments with their line items |
 | Shopify inventory history (`shopify_inventory_history`) | `stg_shopify_inventory_history__daily_levels`: each item's units at each location at the start and end of each shop-local day |
 | Shopify sessions (`shopify_sessions`) | `stg_shopify_sessions__sessions` |
 | Shopify landing pages (`shopify_landing_pages`) | `stg_shopify_landing_pages__landing_pages` |
@@ -80,15 +80,13 @@ explicitly named Shopify customer column tests repeat it, because dbt keeps them
 enabled otherwise. A client model that reads an optional source uses the same
 expression in its `enabled` config.
 
-The product and inventory sources keep every version of a record and never
-remove a row. Their staging models show each record once, at its latest
-version.
+The product and inventory sources replace each table with what Shopify has
+now, so their staging models read raw straight through.
 
-Staging leaves out records the source has deleted; raw keeps them. A product,
-collection or inventory record is deleted when it was last read before the
-latest complete full sweep started, a Klaviyo record when the latest sweep of
-its entity did not read it, and a Roster attribution or reward when a delete
-event names it. Until a source's first sweep, nothing is left out.
+Staging leaves out records the source has deleted; raw keeps them. A Klaviyo
+record is deleted when the latest sweep of its entity did not read it, and a
+Roster attribution or reward when a delete event names it. Until a source's
+first sweep, nothing is left out.
 
 Staging keeps source identities, exact decimal money with its currency, UTC
 instants and evidence columns such as extraction revision and load identity.

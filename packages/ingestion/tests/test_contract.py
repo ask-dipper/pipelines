@@ -67,7 +67,7 @@ STARTABLE_JOBS = {
     "shopify_inventory_history_load",
     "shopify_discounts_load",
     "shopify_gift_cards_load",
-    "shopify_inventory_dlt_load",
+    "shopify_inventory_load",
     "shopify_landing_pages_load",
     "shopify_orders_dlt_load",
     "shopify_products_load",

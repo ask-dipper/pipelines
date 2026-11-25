@@ -270,7 +270,7 @@ BLOCKS: dict[str, Schema] = {
         "The first day of discount updates, in the reporting time zone.",
     ),
     "sources.shopify_inventory_history": _report("shopify_inventory_history"),
-    "sources.shopify_inventory": _scheduled("shopify_inventory"),
+    "sources.shopify_inventory": _refreshed("shopify_inventory"),
     "sources.shopify_landing_pages": _report("shopify_landing_pages"),
     "sources.shopify_orders": _scheduled(
         "shopify_orders",

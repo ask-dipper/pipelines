@@ -74,26 +74,7 @@
         "shopify_gift_cards_load": {}
       },
       "shopify_inventory": {
-        "shopify_inventory_dlt_load": {
-          "raw__shopify__shopify_inventory_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            },
-            "workers": {
-              "type": "Int",
-              "required": false
-            }
-          }
-        }
+        "shopify_inventory_load": {}
       },
       "shopify_inventory_history": {
         "shopify_inventory_history_load": {}
