@@ -239,7 +239,16 @@ BLOCKS: dict[str, Schema] = {
     ),
     "sources.klaviyo": _scheduled("klaviyo"),
     "sources.loop_returns": _LOOP_RETURNS,
-    "sources.meta_ads": _scheduled("meta_ads"),
+    "sources.meta_ads": _object(
+        {
+            "history_start": _day(
+                "The first day of insights, in the ad account's time zone."
+            ),
+            "schedule": _schedule("meta_ads", start=False),
+        },
+        ("history_start",),
+        empty=False,
+    ),
     "sources.roster": _object(
         {
             "history_start": _day(

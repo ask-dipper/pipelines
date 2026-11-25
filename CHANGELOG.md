@@ -28,8 +28,12 @@ First toolkit version: the toolkit and its clients are separate.
 - Google Ads loads the account, campaigns, ad groups, ads and daily reports by
   campaign, ad, shopping product, keyword and country for one Ads account; a
   `schedule` block in `client.yaml` runs it daily.
-- Meta Ads loads one ad account's objects and daily ad insights; a `schedule`
-  block in `client.yaml` sets its history start and runs it daily.
+- Meta Ads loads one ad account on the ADR 0058 interface, as
+  `raw/meta_ads/<table>` assets: campaigns, ad sets and ads changed in each
+  day (Meta's `updated_time`), the creatives, images and videos those ads
+  show, and daily ad insights and their breakdowns, as daily partitions from
+  a `YYYY-MM-DD` `history_start` in the ad account's time zone. The account
+  is a snapshot. A `schedule` block (`refresh` only) rereads the last week.
 - `client.yaml` lists BigQuery tables under `sources.bigquery`, as named
   connections, on the ADR 0058 interface. A table with a `window_column`
   and a `primary_key` loads the rows whose column falls in each window,
@@ -126,7 +130,15 @@ First toolkit version: the toolkit and its clients are separate.
   action type with every attribution window as a column. A Meta Ads run now
   creates every table, the nested action tables included, even when it reads
   nothing.
-- The TikTok Ads, Google Ads, Meta Ads and GA4 jobs take optional `start` and
+- Meta Ads also loads each day's ad insights by age and gender, by platform
+  and placement, and by device platform, with actions and action values;
+  hourly ad delivery for the days Meta keeps by hour (13 months); video
+  metrics (plays, ThruPlays, 25 to 100% watched, 30-second views, average
+  watch time); and the ad account's image and video library. Creatives
+  carry `image_hash` and `video_id` to join them to the library. Staging adds
+  `stg_meta_ads__ad_insights_by_*`, `stg_meta_ads__ad_insight_actions_by_*`,
+  `stg_meta_ads__ad_images` and `stg_meta_ads__ad_videos`.
+- The TikTok Ads, Google Ads and GA4 jobs take optional `start` and
   `end` run settings (days as `YYYY-MM-DD`) to load a chosen stretch of any
   length; a long one loads in pieces within the run. With no settings
   they read recent days as before. A requested stretch never moves where

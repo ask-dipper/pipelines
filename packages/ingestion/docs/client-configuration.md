@@ -102,9 +102,8 @@ sources:
     history_start: 2024-01-01
     schedule: {refresh: daily}
   meta_ads:
-    schedule:
-      start: "2026-01-01T00:00:00-05:00"  # its date is the first insights day
-      refresh: daily
+    history_start: 2026-01-01  # the first insights day, in the account's zone
+    schedule: {refresh: daily}
 alerts:
   slack:
     dagster_url: https://dagster.example.com
