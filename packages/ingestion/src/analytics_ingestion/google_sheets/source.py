@@ -1,116 +1,149 @@
-"""Retain one tab's captures with native dlt pending-package recovery.
+"""Google Sheets tabs, each read in full and replaced (ADR 0058).
 
-Consumers require matching capture/load identities and a successful _dlt_loads
-entry. Individual visible tables are not evidence of completed loading.
+``snapshot(tabs)`` is the source's public interface: one snapshot table per
+tab it is given, and ``kit.windowed.load``. A sheet has no time to filter by,
+so every load reads each tab asked for in full and the window is ignored.
+Which tabs to load is the caller's argument; the source imports no
+orchestrator.
+
+``read`` is the whole source: a dlt ``rest_api`` config with one request per
+tab to the Sheets ``values`` endpoint. The tab's first row names its columns,
+in dlt's snake_case; every cell loads as the text the sheet displays, so a
+column's type never changes with what someone types in it. Columns without a
+header and rows without a value are left out.
+
+``google_sheets.json`` holds ``service_account``, a key for a service account
+the spreadsheets are shared with, used only with the read-only Sheets scope.
 """
 
-from datetime import UTC, datetime
+from collections.abc import Iterator, Mapping, Sequence
+from datetime import datetime
+from typing import cast
+from urllib.parse import quote
 
-from analytics_client_config import captures_table
-from dlt.common.schema.typing import TTableSchemaColumns
+import dlt
+from analytics_client_config import SheetTab
+from dlt.common.normalizers.naming.snake_case import NamingConvention
+from dlt.extract.resource import DltResource
+from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
+from dlt.sources.rest_api import rest_api_resources
+from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
+from google.auth.transport.requests import Request
 
-from analytics_ingestion.google_sheets.client import Clock, Read, read_capture
-from analytics_ingestion.google_sheets.spec import SheetSpec
-from analytics_ingestion.kit.capture import Table, capture
-from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.kit.google import service_account_credentials
+from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.settings_file import json_value
+from analytics_ingestion.kit.windowed import Table, WindowedSource
+from analytics_ingestion.settings_forms import GOOGLE_SHEETS
 
-
-def columns(spec: SheetSpec) -> TTableSchemaColumns:
-    result: TTableSchemaColumns = {
-        name: {
-            "data_type": "text",
-            "nullable": True,
-            "description": f"Observed {header!r} source/display text; not normalized.",
-        }
-        for header, name in spec.columns
-    }
-    result.update(ROW_IDENTITY)
-    return result
+SOURCE = "google_sheets"
+DATASET = "raw_google_sheets"
+API = "https://sheets.googleapis.com/v4/spreadsheets/"
+READONLY_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly"
+NAMING = NamingConvention()
 
 
-ROW_IDENTITY: TTableSchemaColumns = {
-    "_capture_id": {
-        "data_type": "text",
-        "nullable": False,
-        "description": "Observation identity shared with capture evidence.",
-    },
-    "_sheet_row": {
-        "data_type": "bigint",
-        "nullable": False,
-        "description": "Physical sheet row (one-based), not a business key.",
-    },
-}
-EVIDENCE: TTableSchemaColumns = {
-    "capture_id": {
-        "data_type": "text",
-        "nullable": False,
-        "description": "Immutable observation identity preserved on recovery.",
-    },
-    "started_at": {
-        "data_type": "timestamp",
-        "nullable": False,
-        "description": "UTC instant before reading source headers; lower read bound.",
-    },
-    "observed_at": {
-        "data_type": "timestamp",
-        "nullable": False,
-        "description": "UTC read completion, not business effective time.",
-    },
-    "spreadsheet_id": {
-        "data_type": "text",
-        "nullable": False,
-        "description": "Explicit Google spreadsheet source identity.",
-    },
-    "sheet_id": {
-        "data_type": "bigint",
-        "nullable": False,
-        "description": "Numeric identity of the single approved source tab.",
-    },
-    "row_count": {
-        "data_type": "bigint",
-        "nullable": False,
-        "description": "Populated row count; zero means complete empty membership.",
-    },
-}
+def snapshot(tabs: Sequence[SheetTab]) -> WindowedSource:
+    """These tabs behind the ``kit.windowed`` interface, one table each."""
+    tables = tuple(
+        Table(tab.table, (), None, f"The {tab.tab!r} tab, as last read.")
+        for tab in tabs
+    )
+
+    def window(env: Mapping[str, str], _start: datetime, _end: datetime) -> DltSource:
+        return read(env, tabs)
+
+    return WindowedSource(SOURCE, tables, pipeline, window)
 
 
-def capture_sheet(
-    pipeline: Pipeline,
-    read: Read,
-    spec: SheetSpec,
-    *,
-    clock: Clock = lambda: datetime.now(UTC),
-) -> str:
-    """Recover pending loads, then read one new observation; callers serialize access.
+def pipeline(env: Mapping[str, str]) -> Pipeline:
+    return target(env, SOURCE).source_pipeline(DATASET)
 
-    For recovery without a fresh observation use open_writes(pipeline), which also
-    enforces safe dlt loader configuration. No source I/O or partial rows reach
-    dlt until the entire response validates. Blank and duplicate values are retained
-    for transformation-owned business checks. Tables are ``<table>_rows`` and
-    ``<table>_captures``.
-    """
-    writes = open_writes(pipeline)
-    observed = read_capture(read, spec, clock=clock)
-    return capture(
-        writes,
-        resource=f"{spec.table}_capture",
-        rows_table=Table(
-            f"{spec.table}_rows",
-            "Approved values and observed row membership.",
-            columns(spec),
-        ),
-        rows=observed.rows,
-        evidence_table=Table(
-            captures_table(spec.table),
-            "Observations requiring successful dlt loads.",
-            EVIDENCE,
-        ),
-        evidence={
-            "started_at": observed.started_at,
-            "observed_at": observed.observed_at,
-            "spreadsheet_id": spec.spreadsheet_id,
-            "sheet_id": spec.sheet_id,
+
+def access_token(env: Mapping[str, str]) -> str:
+    """A read-only Sheets token for the settings file's service account."""
+    info = json_value(GOOGLE_SHEETS.read(env), "service_account")
+    credentials = service_account_credentials(
+        info, READONLY_SCOPE, f"{SOURCE}.json service_account"
+    )
+    credentials.refresh(Request())  # pyright: ignore[reportUnknownMemberType]  # google-auth credential methods are untyped.
+    token = cast(object, credentials.token)
+    if not isinstance(token, str):
+        raise ValueError(f"{SOURCE}.json service_account: Google returned no token")
+    return token
+
+
+def read(env: Mapping[str, str], tabs: Sequence[SheetTab]) -> DltSource:
+    """Every tab, each as one table that a load replaces."""
+    config: RESTAPIConfig = {
+        "client": {
+            "base_url": API,
+            "auth": {"type": "bearer", "token": access_token(env)},
+            "paginator": "single_page",
         },
-        freeze_columns=True,
-    ).capture_id
+        "resources": [resource(tab) for tab in tabs],
+    }
+    return google_sheets(rest_api_resources(config))
+
+
+def resource(tab: SheetTab) -> EndpointResource:
+    # A1 notation quotes a tab's title and doubles its quotes; the path is
+    # encoded whole, so no title can reach the URL or dlt's path template.
+    title = "'" + tab.tab.replace("'", "''") + "'"
+    return {
+        "name": tab.table,
+        "write_disposition": "replace",
+        "endpoint": {
+            "path": f"{tab.spreadsheet_id}/values/{quote(title, safe='')}",
+            "params": {"valueRenderOption": "FORMATTED_VALUE"},
+            # The whole answer, so its first row can name the others.
+            "data_selector": "$",
+        },
+    }
+
+
+@dlt.source(name=SOURCE, max_table_nesting=0)
+def google_sheets(resources: Sequence[DltResource]) -> Iterator[DltResource]:
+    # Text shaped like a time stays text, like every other cell.
+    dlt.current.source_schema().remove_type_detection("iso_timestamp")
+    for tab in resources:
+        yield tab.add_yield_map(records)
+
+
+def records(answer: object) -> Iterator[dict[str, str]]:
+    """The rows of a ``values`` answer, keyed by its first row."""
+    found = json_object(answer)
+    if found is None:
+        raise ValueError("Google Sheets answered something other than an object")
+    header, *rows = cells(found.get("values", [])) or [[]]
+    names = {
+        index: NAMING.normalize_identifier(cell)
+        for index, cell in enumerate(header)
+        if cell.strip()
+    }
+    taken = list(names.values())
+    repeated = sorted({name for name in taken if taken.count(name) > 1})
+    if repeated:
+        raise ValueError(f"Google Sheets tab repeats the column {', '.join(repeated)}")
+    for row in rows:
+        record = {
+            name: row[index]
+            for index, name in names.items()
+            if index < len(row) and row[index] != ""
+        }
+        if record:
+            yield record
+
+
+def cells(values: object) -> list[list[str]]:
+    """Formatted values: rows of text, each cut after its last nonblank cell."""
+    if not isinstance(values, list):
+        raise ValueError("Google Sheets values must be a list of rows")
+    rows: list[list[str]] = []
+    for row in cast(list[object], values):
+        if not isinstance(row, list):
+            raise ValueError("Google Sheets values must be a list of rows")
+        rows.append([str(cell) for cell in cast(list[object], row)])
+    return rows

@@ -137,8 +137,7 @@ class BigQueryConnection:
 
 @dataclass(frozen=True)
 class GoogleSheets:
-    """The tabs to capture, each into ``<table>_rows`` and
-    ``<table>_captures``."""
+    """The tabs to load, each replacing its own table."""
 
     sheets: tuple[SheetTab, ...]
     schedule: Refresh | None

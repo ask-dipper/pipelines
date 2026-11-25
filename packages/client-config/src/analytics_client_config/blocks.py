@@ -138,28 +138,16 @@ _BIGQUERY = _object(
 _SHEET: Schema = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["table", "spreadsheet_id", "sheet_id", "columns"],
+    "required": ["table", "spreadsheet_id", "tab"],
     "properties": {
-        "table": _text(_NAME, "Loads <table>_rows and <table>_captures."),
+        "table": _text(_NAME, "The raw table the tab loads into."),
         "spreadsheet_id": _text(
             r"^[A-Za-z0-9_-]+$", "The ID in the spreadsheet's URL."
         ),
-        "sheet_id": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "The tab's numeric ID, gid= in its URL, 0 for the first.",
-        },
-        "columns": {
-            "type": "object",
-            "minProperties": 1,
-            "propertyNames": {"minLength": 1},
-            "additionalProperties": {"type": "string", "pattern": _NAME},
-            "description": "Each exact source header, and the column it loads as.",
-        },
-        "text_columns": {
-            "type": "array",
-            "items": {"type": "string", "pattern": _NAME},
-            "description": "Loaded columns that must hold text, never a number.",
+        "tab": {
+            "type": "string",
+            "pattern": r"\S",
+            "description": "The tab's title, as it shows on the tab.",
         },
     },
 }
@@ -170,7 +158,7 @@ _GOOGLE_SHEETS = _object(
             "type": "array",
             "minItems": 1,
             "items": _SHEET,
-            "description": "The tabs to capture, each into its own table.",
+            "description": "The tabs to load, each into its own table.",
         },
         "schedule": _schedule("google_sheets", start=False),
     },
