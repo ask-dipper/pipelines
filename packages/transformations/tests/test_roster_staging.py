@@ -87,7 +87,7 @@ select cast(7 as bigint) as contact_id, 'Ada' as first_name, 'Fixture' as last_n
 
 -- Attribution 2 was deleted. Reward 21's number belongs to a deleted
 -- attribution too, which must not hide the reward.
-create table raw_roster.deletions as
+create table raw_roster.delete_events as
 select key as event_id, kind as subject_type, subject as subject_id,
     'deleted' as message, '2026-01-12T00:00:00.000Z' as created_at, {READ}
 from (values (cast(1 as bigint), 'attribution', cast(2 as bigint)),

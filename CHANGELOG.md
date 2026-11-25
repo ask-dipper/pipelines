@@ -61,7 +61,7 @@ First toolkit version: the toolkit and its clients are separate.
   Roster's ids, as daily partitions from a `YYYY-MM-DD` `history_start`,
   and contacts as a snapshot replaced by each read; a `schedule` block
   refreshes yesterday and today. Its assets are `raw/roster/<table>`, on the
-  ADR 0058 interface. `deletions` loads Roster's delete events, and staging
+  ADR 0058 interface. `delete_events` loads Roster's delete events, and staging
   leaves the deleted attributions and rewards out. Staging models:
   `stg_roster__attributions`, `stg_roster__referral_rewards`,
   `stg_roster__clicks` and `stg_roster__contacts`.
