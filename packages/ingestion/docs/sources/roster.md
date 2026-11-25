@@ -104,5 +104,6 @@ events feed's paging and the deletion signal were probed live on
 2026-11-25, but no table has been loaded through this source yet: load one
 day and compare its counts with Roster's dashboard. That probe also saw two
 reward pages share a row, so reward paging may skip a row while rewards
-change; and Roster held fewer attributions than its feed has created
-events, a gap deletes do not explain.
+change. The feed's created events are no count of attributions: Roster
+repeated them 15 to 40 times for existing attributions from 2025-08-19 to
+2025-08-25, so attributions are read from their own list.
