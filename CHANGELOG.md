@@ -69,6 +69,15 @@ First toolkit version: the toolkit and its clients are separate.
   the warehouse `client.yaml` names, and it publishes coverage.
 - Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
   sweeps them daily.
+- Breaking: Google Sheets loads each tab in `sources.google_sheets.sheets`
+  in full into its own table, replaced by each read, on the ADR 0058
+  interface. Each tab names its `table`, `spreadsheet_id` and `tab` title;
+  `sheet_id`, `columns` and `text_columns` are gone, and the first row names
+  the columns, every cell loaded as displayed text. Its assets are
+  `raw/google_sheets/<table>` and its job `google_sheets_load`, replacing
+  `google_sheets_capture`, its `<table>_rows` and `<table>_captures` tables
+  and the local-only gate. To upgrade, replace each tab's `sheet_id` and
+  `columns` with its `tab` title.
 - Roster loads attributions, referral rewards and clicks by day, merged on
   Roster's ids, as daily partitions from a `YYYY-MM-DD` `history_start`,
   and contacts as a snapshot replaced by each read; a `schedule` block

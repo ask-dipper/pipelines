@@ -129,9 +129,7 @@ SOURCES: dict[str, object] = {
             {
                 "table": "products",
                 "spreadsheet_id": "fixture-spreadsheet",
-                "sheet_id": 7,
-                "columns": {"SKU": "sku", "Category": "category"},
-                "text_columns": ["sku"],
+                "tab": "Products",
             }
         ],
     },

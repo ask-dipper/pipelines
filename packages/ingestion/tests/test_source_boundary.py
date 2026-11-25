@@ -10,6 +10,7 @@ import pytest
 SOURCES = (
     "analytics_ingestion.kit.windowed",
     "analytics_ingestion.bigquery",
+    "analytics_ingestion.google_sheets",
     "analytics_ingestion.impact_radius",
     "analytics_ingestion.loop_returns",
     "analytics_ingestion.meta_ads",
