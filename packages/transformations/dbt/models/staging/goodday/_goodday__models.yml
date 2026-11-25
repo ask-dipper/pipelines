@@ -7,13 +7,8 @@ models:
     meta:
       owner: Analytics Platform
       grain: One row per source row at the last read
-      key: &id002
+      key:
       - inventory_row_id
-  data_tests:
-  - unique_combination:
-      name: stg_goodday__inventory_items_unique_key
-      arguments:
-        columns: *id002
   columns:
   - name: inventory_row_id
     config:
@@ -24,6 +19,7 @@ models:
     - type: not_null
     data_tests:
     - not_null
+    - unique
   - name: inventory_load_id
     config:
       meta: {pii: false}
