@@ -24,6 +24,13 @@ from analytics_client_config.lanes import CADENCES, FASTEST, LANES, Cadence, Lan
 from analytics_client_config.pipes import Pipe, parse_pipes
 from analytics_client_config.platform import Alerts, Dbt, SlackAlerts, alerts, dbt
 from analytics_client_config.reader import ConfigError, Reader
+from analytics_client_config.schedules import (
+    Refresh,
+    Schedule,
+    refresh,
+    refreshed,
+    schedule,
+)
 from analytics_client_config.tables import (
     BIGQUERY_MODES,
     BigQueryMode,
@@ -59,24 +66,6 @@ class _ConfigLoader(yaml.SafeLoader):
 _ConfigLoader.add_constructor(
     "tag:yaml.org,2002:timestamp", _ConfigLoader.construct_scalar
 )
-
-
-@dataclass(frozen=True)
-class Schedule:
-    """Turns on a source's schedules. ``refresh`` is how often the client
-    wants its load to run, no faster than the source's lane."""
-
-    start: datetime
-    refresh: Cadence
-
-
-@dataclass(frozen=True)
-class Refresh:
-    """Turns on the schedule of a source that needs no start instant.
-    ``refresh`` is how often the client wants its load to run, no faster than
-    the source's lane."""
-
-    refresh: Cadence
 
 
 @dataclass(frozen=True)
@@ -170,6 +159,10 @@ class Sources:
     shopify_sessions: ShopifyReport | None
     shopify_landing_pages: ShopifyReport | None
     shopify_costs: ShopifyReport | None
+    shopify_gift_cards: ShopifyReport | None
+    shopify_store_credit_summaries: ShopifyReport | None
+    shopify_store_credit_transactions: ShopifyReport | None
+    shopify_subscriptions: ShopifyReport | None
     shopify_inventory_history: ShopifyReport | None
     shopify_discounts: Scheduled | None
     klaviyo: Scheduled | None
@@ -213,33 +206,6 @@ class ClientConfig:
 
 # The sources client.yaml may list, sorted.
 SOURCE_NAMES = tuple(sorted(field.name for field in fields(Sources)))
-
-
-def _schedule(source: Reader, lane: Lane) -> Schedule | None:
-    if not source.has("schedule"):
-        return None
-    reader = source.child("schedule")
-    reader.only("start", "refresh")
-    return Schedule(reader.instant("start"), reader.cadence("refresh", lane))
-
-
-def _refresh(source: Reader, lane: Lane) -> Refresh | None:
-    if not source.has("schedule"):
-        return None
-    reader = source.child("schedule")
-    reader.only("refresh")
-    return Refresh(reader.cadence("refresh", lane))
-
-
-def _refreshed[T](
-    sources: Reader, name: str, kind: Callable[[Refresh | None], T]
-) -> T | None:
-    """A listed source whose only setting is a ``schedule`` without a start."""
-    if not sources.has(name):
-        return None
-    source = sources.child(name)
-    source.only("schedule")
-    return kind(_refresh(source, LANES[name]))
 
 
 def _lookback(reader: Reader) -> Lookback:
@@ -298,7 +264,7 @@ def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
             dataset=source.text("dataset", _COLUMN),
             billing_project=source.text("billing_project", _PROJECT),
             location=source.text("location", _LOCATION),
-            schedule=_schedule(source, LANES["bigquery"]),
+            schedule=schedule(source, LANES["bigquery"]),
             tables=parsed,
         )
     return connections
@@ -306,13 +272,13 @@ def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
 
 def _google_sheets(source: Reader) -> GoogleSheets:
     source.only("sheets", "schedule")
-    return GoogleSheets(sheet_tabs(source), _refresh(source, LANES["google_sheets"]))
+    return GoogleSheets(sheet_tabs(source), refresh(source, LANES["google_sheets"]))
 
 
 def _shopify_orders(source: Reader) -> ShopifyOrders:
     source.only("schedule", "refresh_workers", "history_start", "lookback")
     return ShopifyOrders(
-        _schedule(source, LANES["shopify_orders"]),
+        schedule(source, LANES["shopify_orders"]),
         source.integer("refresh_workers", 4, minimum=1),
         source.instant("history_start") if source.has("history_start") else None,
         _lookback(source),
@@ -322,7 +288,7 @@ def _shopify_orders(source: Reader) -> ShopifyOrders:
 def _shopify_customers(source: Reader) -> ShopifyCustomers:
     source.only("schedule", "collect_tax_id", "approved_metafields")
     return ShopifyCustomers(
-        _schedule(source, LANES["shopify_customers"]),
+        schedule(source, LANES["shopify_customers"]),
         source.boolean("collect_tax_id", False),
         _metafields(source),
     )
@@ -333,24 +299,24 @@ def _loop_returns(source: Reader) -> LoopReturns:
     return LoopReturns(
         source.text("shop_id", _SHOP_ID),
         source.day("history_start"),
-        _refresh(source, LANES["loop_returns"]),
+        refresh(source, LANES["loop_returns"]),
     )
 
 
 def _dated(source: Reader, lane: Lane) -> Dated:
     source.only("history_start", "schedule")
-    return Dated(source.day("history_start"), _refresh(source, lane))
+    return Dated(source.day("history_start"), refresh(source, lane))
 
 
 def _scheduled(source: Reader, lane: Lane) -> Scheduled:
     source.only("schedule")
-    return Scheduled(_schedule(source, lane))
+    return Scheduled(schedule(source, lane))
 
 
 def _report(source: Reader, lane: Lane) -> ShopifyReport:
     source.only("schedule", "history_start")
     return ShopifyReport(
-        _schedule(source, lane),
+        schedule(source, lane),
         source.shop_day("history_start") if source.has("history_start") else None,
     )
 
@@ -388,6 +354,10 @@ def _sources(reader: Reader) -> Sources:
         shopify_sessions=report("shopify_sessions"),
         shopify_landing_pages=report("shopify_landing_pages"),
         shopify_costs=report("shopify_costs"),
+        shopify_gift_cards=report("shopify_gift_cards"),
+        shopify_store_credit_summaries=report("shopify_store_credit_summaries"),
+        shopify_store_credit_transactions=report("shopify_store_credit_transactions"),
+        shopify_subscriptions=report("shopify_subscriptions"),
         shopify_inventory_history=report("shopify_inventory_history"),
         shopify_discounts=scheduled("shopify_discounts"),
         klaviyo=scheduled("klaviyo"),
@@ -399,7 +369,7 @@ def _sources(reader: Reader) -> Sources:
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
         impact_radius=listed("impact_radius"),
-        roster=_refreshed(reader, "roster", Roster),
+        roster=refreshed(reader, "roster", Roster),
     )
 
 

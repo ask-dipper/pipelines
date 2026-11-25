@@ -333,7 +333,8 @@ class FakeDiscountShop:
             "discount": {
                 "__typename": discount["__typename"],
                 "updatedAt": discount["updatedAt"],
-                "codes": nodes_page(objs(data["codes"]), 0, self.code_size),
+                # The listing serves the newest codes first.
+                "codes": nodes_page(objs(data["codes"])[::-1], 0, self.code_size),
             },
         }
 

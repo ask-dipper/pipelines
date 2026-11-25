@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from analytics_ingestion.shopify import (
     customer_model,
     discount_model,
+    finance_model,
     inventory_model,
     product_model,
     report_model,
@@ -72,5 +73,12 @@ CONTRACTS = [
         report_model.DATASET_DESCRIPTION,
         report_model.TABLE_DESCRIPTIONS,
         report_model.TABLES,
+    ),
+    Contract(
+        "shopify_finance",
+        finance_model.__name__,
+        finance_model.DATASET_DESCRIPTION,
+        finance_model.TABLE_DESCRIPTIONS,
+        finance_model.TABLES,
     ),
 ]

@@ -214,7 +214,7 @@ CODE_DISCOUNTS = (
         CODE_TYPES,
         dict.fromkeys(
             CODE_TYPES,
-            f"updatedAt codes(first: {CODE_FIRST}, sortKey: ID) "
+            f"updatedAt codes(first: {CODE_FIRST}, sortKey: ID, reverse: true) "
             f"{{ nodes {{ {CODE_FIELDS} }} {PAGE_INFO} }}",
         ),
     )
