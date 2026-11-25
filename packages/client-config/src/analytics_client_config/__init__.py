@@ -107,7 +107,8 @@ class ShopifyReport:
 @dataclass(frozen=True)
 class Windowed:
     """A source read in daily windows from ``history_start``, its first day:
-    in the GA4 property's time zone for GA4, else the reporting time zone."""
+    in the GA4 property's time zone for GA4, the ad account's for Meta Ads,
+    else the reporting time zone."""
 
     history_start: date
     schedule: Refresh | None
@@ -166,7 +167,7 @@ class Sources:
     ga4: Windowed | None
     google_ads: Scheduled | None
     # ``schedule.start`` is the first insights day, in the ad account's zone.
-    meta_ads: Scheduled | None
+    meta_ads: Windowed | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: GoogleSheets | None
@@ -355,7 +356,7 @@ def _sources(reader: Reader) -> Sources:
         tiktok_ads=scheduled("tiktok_ads"),
         ga4=windowed("ga4"),
         google_ads=scheduled("google_ads"),
-        meta_ads=scheduled("meta_ads"),
+        meta_ads=windowed("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
         impact_radius=windowed("impact_radius"),

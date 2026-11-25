@@ -82,10 +82,26 @@ DECLARED: dict[str, Schema] = {
                 table: columns(fields, ("id",))
                 for table, (_, fields, _, _) in meta_ads.OBJECTS.items()
             },
+            **{
+                table: columns(fields, ("id",))
+                for table, (_, fields, _) in meta_ads.ASSETS.items()
+            },
             "ad_insights": columns(meta_ads.INSIGHT, ("ad_id", "date_start")),
             **{
                 f"ad_insights__{name}": columns(meta_ads.ACTION, ("action_type",))
                 for name in meta_ads.ACTION_LISTS
+            },
+            **{
+                table: columns(
+                    meta_ads.breakdown_fields(table), ("ad_id", "date_start", *keys)
+                )
+                for table, (keys, _, _) in meta_ads.BREAKDOWNS.items()
+            },
+            **{
+                f"{table}__{name}": columns(meta_ads.ACTION, ("action_type",))
+                for table, (_, rich, _) in meta_ads.BREAKDOWNS.items()
+                if rich
+                for name in meta_ads.BREAKDOWN_ACTIONS
             },
         }
     ),

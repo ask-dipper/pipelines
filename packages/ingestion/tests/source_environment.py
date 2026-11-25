@@ -139,10 +139,8 @@ SOURCES: dict[str, object] = {
     },
     "klaviyo": {"schedule": scheduled("klaviyo")},
     "meta_ads": {
-        "schedule": {
-            "start": "2024-01-01T00:00:00-05:00",
-            "refresh": FASTEST[LANES["meta_ads"]],
-        }
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["meta_ads"]]},
     },
     "roster": {
         "history_start": "2026-11-01",
