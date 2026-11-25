@@ -140,10 +140,12 @@ First toolkit version: the toolkit and its clients are separate.
   performance are snapshots replaced by each read; membership reads ten
   lists and ten segments at a time. Its assets are `raw/klaviyo/<table>`,
   loaded by `klaviyo_load`, replacing `klaviyo_activity_load`; a `schedule`
-  block refreshes yesterday and today. `klaviyo.json` may name the
-  `conversion_metric_id` reports count, and `excluded_metric_ids`, metrics
-  whose events are not loaded; aggregate metrics, which have no events, are
-  skipped.
+  block refreshes yesterday and today with every snapshot but segment
+  membership, which `klaviyo_weekly_schedule` reads alone early each Sunday.
+  `klaviyo.json` may name the `conversion_metric_id` reports count,
+  `excluded_metric_ids`, metrics whose events are not loaded (aggregate
+  metrics, which have no events, are skipped), and `excluded_list_ids`,
+  lists whose members are not loaded.
 - Roster loads attributions, referral rewards and clicks by day, merged on
   Roster's ids, as daily partitions from a `YYYY-MM-DD` `history_start`,
   and contacts as a snapshot replaced by each read; a `schedule` block

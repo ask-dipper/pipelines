@@ -94,6 +94,7 @@ def definitions(
     tmp_path: Path,
     recorder: Recorder,
     schedule: Refresh | None = None,
+    weekly: frozenset[str] = frozenset(),
 ) -> dg.Definitions:
     config = client(
         monkeypatch,
@@ -102,7 +103,7 @@ def definitions(
         zone="America/New_York",
     )
     source = WindowedSource(NAME, recorder.tables, recorder.pipeline, recorder.read)
-    plan = Plan(recorder.first, Load(JOB, "raw_fake"), schedule)
+    plan = Plan(recorder.first, Load(JOB, "raw_fake"), schedule, weekly=weekly)
     return partitioned_capture(config, dict(os.environ), source, plan)
 
 
@@ -368,3 +369,65 @@ def test_a_snapshot_source_needs_no_first_day_and_reads_from_the_epoch(
     assert start == datetime(1970, 1, 1, tzinfo=UTC)
     with pytest.raises(ValueError, match="no first day"):
         _ = definitions(monkeypatch, tmp_path, Recorder(first=None))
+
+
+def ticked(schedule: dg.ScheduleDefinition, at: datetime) -> dg.RunRequest:
+    """The one run ``schedule`` asks for at ``at``."""
+    with (
+        dg.instance_for_test() as instance,
+        dg.build_schedule_context(
+            instance=instance, scheduled_execution_time=at
+        ) as context,
+    ):
+        data = schedule.evaluate_tick(context)
+    [request] = data.run_requests or []
+    return request
+
+
+@pytest.mark.usefixtures("env")
+def test_a_weekly_table_leaves_the_refresh_for_its_own_sunday_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    defs = definitions(
+        monkeypatch,
+        tmp_path,
+        Recorder((*TABLES, SNAPSHOT)),
+        Refresh("daily"),
+        weekly=frozenset({"lists"}),
+    )
+    schedules = {
+        s.name: s for s in defs.schedules or [] if isinstance(s, dg.ScheduleDefinition)
+    }
+    assert set(schedules) == {"fake_refresh_schedule", "fake_weekly_schedule"}
+    at = datetime(2026, 7, 10, 15, tzinfo=UTC)
+
+    refresh = ticked(schedules["fake_refresh_schedule"], at)
+    assert set(refresh.asset_selection or []) == {EVENTS, OTHERS}
+    assert RANGE_START in refresh.tags
+
+    weekly = schedules["fake_weekly_schedule"]
+    assert str(weekly.cron_schedule).endswith(" * * 0")  # Sunday
+    assert weekly.default_status == dg.DefaultScheduleStatus.STOPPED
+    assert "analytics/cadence-setting" not in weekly.tags
+    request = ticked(weekly, at)
+    assert request.asset_selection == [LISTS]
+    assert RANGE_START not in request.tags
+    assert request.tags["dagster/max_runtime"] == str(24 * 60 * 60)
+
+
+@pytest.mark.usefixtures("env")
+def test_a_weekly_table_does_not_hold_back_coverage(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    weekly = frozenset({"lists"})
+    defs = definitions(
+        monkeypatch, tmp_path, Recorder((*TABLES, SNAPSHOT)), weekly=weekly
+    )
+    with dg.instance_for_test() as instance:
+        assert run(
+            defs, instance, ("2026-07-01", "2026-07-01"), [EVENTS, OTHERS]
+        ).success
+
+    assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 2, 4, tzinfo=UTC)}
+    with pytest.raises(ValueError, match="only snapshot tables"):
+        _ = definitions(monkeypatch, tmp_path, Recorder(), weekly=frozenset({"events"}))

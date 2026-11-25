@@ -125,9 +125,10 @@ def _hinted(name: str, resource: DltResource) -> DltResource:
 
 
 def _definitions(
-    client: RESTClient, connect: Callable[[], RESTClient]
+    client: RESTClient, connect: Callable[[], RESTClient], settings: Settings
 ) -> Iterator[DltResource]:
-    """One snapshot resource per entity; membership through its parent."""
+    """One snapshot resource per entity; membership through its parent,
+    skipping the excluded lists."""
     for entity in ENTITIES:
         parent = entity.parent
         if parent is None:
@@ -136,7 +137,9 @@ def _definitions(
             rows = _included(client, entity)
         else:
             owner = next(e for e in ENTITIES if e.table == parent.table)
-            rows = members(connect, entity, owner)
+            lists = parent.table == "lists"
+            skipped = settings.excluded_list_ids if lists else frozenset[str]()
+            rows = members(connect, entity, owner, skipped)
         yield _hinted(entity.table, dlt.resource(_created(rows), name=entity.table))
 
 
@@ -187,7 +190,7 @@ def klaviyo(
     def values() -> Rows:
         yield from campaign_values(client, metric())
 
-    yield from _definitions(client, lambda: rest_client(settings.api_key))
+    yield from _definitions(client, lambda: rest_client(settings.api_key), settings)
     found = dlt.resource(_created(values()), name=CAMPAIGN_VALUES.name)
     yield _hinted(CAMPAIGN_VALUES.name, found)
     yield from _activity(client, settings, metric, (start, end))
