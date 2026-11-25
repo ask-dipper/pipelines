@@ -250,7 +250,7 @@ def manual_capture(
 
     resource = listing.replace(".", "-").replace("_", "-")
     tags = {**job_tags(resource, max_runtime), **dataset_tag(job.dataset)}
-    capture = load_job(job.name, materialize, tags)
+    capture = load_job(job.name, [materialize], tags)
     if schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[capture])
     timer = refresh_schedule(
@@ -263,15 +263,14 @@ def manual_capture(
 
 
 def load_job(
-    name: str, asset: dg.AssetsDefinition, tags: Mapping[str, str]
+    name: str, assets: list[dg.AssetsDefinition], tags: dict[str, str], about: str = ""
 ) -> UnresolvedAssetJobDefinition:
-    """A startable job that materializes ``asset``, described as it is, with
-    ``tags`` from ``job_tags``."""
-    # The pinned Dagster factory's return type is partially untyped.
+    """A startable job that materializes ``assets``, described as ``about`` or
+    as the first asset is, with ``tags`` from ``job_tags``."""
     return dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=name,
-        selection=[asset],
-        description=asset.descriptions_by_key[asset.key],
+        selection=assets,
+        description=about or assets[0].descriptions_by_key[assets[0].key],
         tags={**tags, **STARTABLE},
     )
 
@@ -293,8 +292,8 @@ def refresh_schedule(
     def evaluate(
         context: dg.ScheduleEvaluationContext,
     ) -> Iterator[dg.RunRequest | dg.SkipReason]:
-        tick = _tick(context)
-        if start is not None and tick < start:
+        at = tick(context)
+        if start is not None and at < start:
             yield dg.SkipReason(f"Before schedule.start {start.isoformat()}")
             return
         if context.instance.get_run_records(
@@ -302,7 +301,7 @@ def refresh_schedule(
         ):
             yield dg.SkipReason(f"A {job} run is queued, running or canceling")
             return
-        yield dg.RunRequest(run_key=f"{job}:{tick.isoformat()}", tags=REFRESH_PRIORITY)
+        yield dg.RunRequest(run_key=f"{job}:{at.isoformat()}", tags=REFRESH_PRIORITY)
 
     name = f"{job.removesuffix('_load')}_refresh_schedule"
     return dg.ScheduleDefinition(
@@ -414,10 +413,10 @@ def build_schedules(
         ):
             yield dg.SkipReason(f"A dlt {spec.source} run is queued or running")
             return
-        yield load(spec.refresh_kind, None, _tick(context))
+        yield load(spec.refresh_kind, None, tick(context))
 
     def nightly(context: dg.ScheduleEvaluationContext) -> dg.RunRequest:
-        end = _tick(context)
+        end = tick(context)
         window = spec.nightly_window
         return load(spec.nightly_kind, None if window is None else end - window, end)
 
@@ -451,7 +450,7 @@ def build_schedules(
 
         def reconcile(context: dg.ScheduleEvaluationContext) -> dg.RunRequest:
             return dg.RunRequest(
-                run_key=f"{reconcile_job}:{_tick(context).isoformat()}",
+                run_key=f"{reconcile_job}:{tick(context).isoformat()}",
                 tags=BACKGROUND_PRIORITY,
             )
 
@@ -470,7 +469,7 @@ def build_schedules(
     return schedules
 
 
-def _tick(context: dg.ScheduleEvaluationContext) -> datetime:
+def tick(context: dg.ScheduleEvaluationContext) -> datetime:
     """The tick's time, or now for a tick still to come, as in Dagster's dry
     run: a run started from one must not save a cursor past rows yet to exist."""
     now = datetime.now(UTC)

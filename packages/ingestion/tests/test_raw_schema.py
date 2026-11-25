@@ -30,14 +30,7 @@ from analytics_ingestion.klaviyo.source import (
     EVIDENCE_TABLE,
 )
 from analytics_ingestion.klaviyo.source import SOURCE as KLAVIYO
-from analytics_ingestion.loop_returns.contract import RETURN_COLUMNS
-from analytics_ingestion.loop_returns.dlt_load import (
-    RETURNS_TABLE,
-    SNAPSHOT_COLUMNS,
-    SNAPSHOTS_TABLE,
-    SOURCE_NAME,
-)
-from analytics_ingestion.loop_returns.dlt_load import column_hints as loop_hints
+from analytics_ingestion.loop_returns import source as loop_returns
 from analytics_ingestion.meta_ads import source as meta_ads
 from analytics_ingestion.roster import source as roster
 from analytics_ingestion.roster import tables as roster_tables
@@ -75,12 +68,7 @@ DECLARED: dict[str, Schema] = {
         )
         for contract in CONTRACTS
     },
-    SOURCE_NAME: schema(
-        {
-            RETURNS_TABLE: loop_hints(RETURN_COLUMNS),
-            SNAPSHOTS_TABLE: loop_hints(SNAPSHOT_COLUMNS),
-        }
-    ),
+    "loop_returns": schema({loop_returns.RETURNS_TABLE: loop_returns.column_hints()}),
     google_ads.SOURCE: schema(
         {
             name: {**google_ads.CUSTOMER_COLUMN, **google_ads.columns(table)}

@@ -1,6 +1,6 @@
 sources:
 - name: loop_return_headers
-  description: Separate non-PII Loop header snapshots. Never the legacy wider returns table.
+  description: Separate non-PII Loop return headers. Never the legacy wider returns table.
   # Local only (ADR 0029): read the loader's raw file attached read-only.
   database: '{{ ''raw_loop_returns'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
@@ -10,7 +10,7 @@ sources:
     meta: {raw_file: loop_returns/local/loop_returns.duckdb}
   tables:
   - name: returns
-    description: Source return headers from the full-history replacement.
+    description: Source return headers, merged on shop and return id by update-time windows.
     columns:
     - name: shop_id
       config:
@@ -77,70 +77,3 @@ sources:
         meta: {pii: false}
       description: Source upsell.
       data_type: decimal(38, 9)
-  - name: return_snapshots
-    description: Load-package evidence for a header snapshot.
-    columns:
-    - name: snapshot_id
-      config:
-        meta: {pii: false}
-      description: Source snapshot id.
-      data_type: text
-    - name: shop_id
-      config:
-        meta: {pii: false}
-      description: Source shop id.
-      data_type: text
-    - name: row_count
-      config:
-        meta: {pii: false}
-      description: Source row count.
-      data_type: bigint
-    - name: removed_count
-      config:
-        meta: {pii: false}
-      description: Source removed count.
-      data_type: bigint
-    - name: window_count
-      config:
-        meta: {pii: false}
-      description: Source window count.
-      data_type: bigint
-    - name: snapshot_end
-      config:
-        meta: {pii: false}
-      description: Source snapshot end.
-      data_type: timestamp with time zone
-    - name: completed_at
-      config:
-        meta: {pii: false}
-      description: Source completed at.
-      data_type: timestamp with time zone
-  - name: loads
-    identifier: _dlt_loads
-    description: dlt completed load packages; status zero records completion.
-    columns:
-    - name: load_id
-      config:
-        meta: {pii: false}
-      description: Completed dlt load identity.
-      data_type: text
-    - name: schema_name
-      config:
-        meta: {pii: false}
-      description: dlt schema owning the load.
-      data_type: text
-    - name: status
-      config:
-        meta: {pii: false}
-      description: Load status; zero means completed.
-      data_type: bigint
-    - name: inserted_at
-      config:
-        meta: {pii: false}
-      description: UTC instant the load completed.
-      data_type: timestamp with time zone
-    - name: schema_version_hash
-      config:
-        meta: {pii: false}
-      description: Loaded schema version hash.
-      data_type: text

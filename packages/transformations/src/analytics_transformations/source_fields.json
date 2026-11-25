@@ -196,22 +196,6 @@
     "name",
     "updated"
   ],
-  "source.analytics_toolkit.loop_return_headers.loads": [
-    "inserted_at",
-    "load_id",
-    "schema_name",
-    "schema_version_hash",
-    "status"
-  ],
-  "source.analytics_toolkit.loop_return_headers.return_snapshots": [
-    "completed_at",
-    "removed_count",
-    "row_count",
-    "shop_id",
-    "snapshot_end",
-    "snapshot_id",
-    "window_count"
-  ],
   "source.analytics_toolkit.loop_return_headers.returns": [
     "created_at",
     "currency",
