@@ -1,19 +1,17 @@
 """Exact Admin GraphQL documents for the raw inventory source.
 
-Every document reads a whole connection by ``$after``; a sweep reads all of
-it. Inventory levels are read location by location. Fields Shopify derives
-from other records and changes without an edit, such as whether a location
-has unfulfilled orders, are left out, so they add no versions. Changing a
-selection changes ``INVENTORY_QUERY_VERSION`` automatically.
+Every document reads a whole connection by ``$after``; each load reads all
+of it. Inventory levels are read location by location. Fields Shopify derives
+from other records, such as whether a location has unfulfilled orders, are
+left out.
 """
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 
 from analytics_ingestion.shopify.graphql import MONEY_V2, Nested
-from analytics_ingestion.shopify.queries import API_VERSION, PAGE_INFO
+from analytics_ingestion.shopify.queries import PAGE_INFO
 
 # Every quantity state Shopify defines; a level row has a column for each.
 QUANTITY_NAMES = (
@@ -153,20 +151,3 @@ LOCATION_IDS = (
     "query($after: String) { locations(first: 250, after: $after, "
     f"includeInactive: true, includeLegacy: true) {{ nodes {{ id }} {PAGE_INFO} }} }}"
 )
-
-
-def query_version() -> str:
-    material = "|".join(
-        [
-            API_VERSION,
-            LOCATION_IDS,
-            *(
-                listing.page_query
-                for listing in (LOCATIONS, ITEMS, LEVELS, TRANSFERS, SHIPMENTS)
-            ),
-        ]
-    )
-    return hashlib.sha256(material.encode()).hexdigest()[:12]
-
-
-INVENTORY_QUERY_VERSION = query_version()

@@ -18,6 +18,7 @@ SOURCES = (
     "analytics_ingestion.roster",
     "analytics_ingestion.shopify.customer_source",
     "analytics_ingestion.shopify.discount_source",
+    "analytics_ingestion.shopify.inventory_source",
     "analytics_ingestion.shopify.product_source",
     "analytics_ingestion.shopify.report_source",
     "analytics_ingestion.google_ads",

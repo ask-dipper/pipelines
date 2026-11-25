@@ -1,6 +1,6 @@
 """Locations, stock levels, transfers, shipments and their children come
-through staging at their current version, and Shopify's daily inventory
-history comes through as read."""
+through staging as raw holds them, and Shopify's daily inventory history comes
+through as read."""
 
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -13,13 +13,8 @@ from tests.shopify_inventory_fixtures import HISTORY_TABLES, INVENTORY_TABLES
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
-    "+stg_shopify_inventory__locations",
-    "+stg_shopify_inventory__inventory_levels",
-    "+stg_shopify_inventory__inventory_item_country_codes",
-    "+stg_shopify_inventory__transfer_line_items",
-    "+stg_shopify_inventory__transfer_tags",
-    "+stg_shopify_inventory__transfer_shipments",
-    "+stg_shopify_inventory__shipment_line_items",
+    # Every inventory model builds with the inventory source.
+    "+path:models/staging/shopify_inventory",
     "+stg_shopify_inventory_history__daily_levels",
 )
 SHOP = "gid://shopify/Shop/1"
@@ -39,167 +34,81 @@ def utc(hour: int, day: int = 1) -> datetime:
     return at(hour, day).replace(tzinfo=None)
 
 
-def version(
-    key: str, record: str, updated: datetime, **fields: object
-) -> dict[str, object]:
-    return {
-        "shop_id": SHOP,
-        key: record,
-        "updated_at": updated,
-        "created_at": at(0),
-        "_observed_at": updated,
-        "_batch_id": "run",
-        "_extraction_kind": "sweep",
-        "_extraction_revision": 1,
-        "_query_version": "q",
-        "_api_version": "2026-10",
-        "content_hash": "hash",
-        **fields,
-    }
+def record(key: str, value: str, **fields: object) -> dict[str, object]:
+    return {"shop_id": SHOP, key: value, "created_at": at(0), **fields}
 
 
-def seen(key: str, record: str, updated: datetime, last: datetime) -> dict[str, object]:
-    return {
-        "shop_id": SHOP,
-        key: record,
-        "updated_at": updated,
-        "content_hash": "hash",
-        "_observed_at": last,
-        "_batch_id": "run",
-        "_extraction_kind": "sweep",
-    }
+def child(parent: str, value: str, **fields: object) -> dict[str, object]:
+    return {"shop_id": SHOP, parent: value, **fields}
 
 
-def sweep(entity: str) -> dict[str, object]:
-    return {
-        "shop_id": SHOP,
-        "batch_id": f"sweep-{entity}",
-        "entity": entity,
-        "kind": "sweep",
-        "is_full_sweep": True,
-        "completeness": "complete",
-        "observed_started_at": at(8, 2),
-        "window_start": at(0),
-        "window_end": at(8, 2),
-    }
-
-
-def child(
-    parent: str, record: str, updated: datetime, **fields: object
-) -> dict[str, object]:
-    """A child row of the ``parent`` version read at ``updated``."""
-    version_column = f"{parent.removesuffix('_id')}_updated_at"
-    return {"shop_id": SHOP, parent: record, version_column: updated, **fields}
-
-
-# Each record has an old version and a current one, read by the last complete
-# sweep; the closed location was last read before that sweep.
+# Raw holds inventory as Shopify has it now, replaced by each load.
 INVENTORY: Rows = {
     "locations": [
-        version("location_id", WAREHOUSE, at(1), name="Warehouse"),
-        version("location_id", WAREHOUSE, at(5), name="Main warehouse"),
-        version("location_id", CLOSED, at(1), name="Closed"),
+        record("location_id", WAREHOUSE, updated_at=at(5), name="Main warehouse")
     ],
-    "location_observations": [
-        seen("location_id", WAREHOUSE, at(5), at(9, 2)),
-        seen("location_id", CLOSED, at(1), at(3)),
-    ],
-    "inventory_items": [
-        version("inventory_item_id", ITEM, at(1), shopify_updated_at=at(1)),
-        version("inventory_item_id", ITEM, at(6), shopify_updated_at=at(6)),
-    ],
-    "inventory_item_observations": [seen("inventory_item_id", ITEM, at(6), at(9, 2))],
+    "inventory_items": [record("inventory_item_id", ITEM, updated_at=at(6))],
     "inventory_items__country_harmonized_system_codes": [
-        child("inventory_item_id", ITEM, at(1), position=1, country_code="CA"),
-        child("inventory_item_id", ITEM, at(6), position=1, country_code="US"),
+        child("inventory_item_id", ITEM, position=1, country_code="US")
     ],
     "inventory_levels": [
-        version(
+        record(
             "inventory_level_id",
             LEVEL,
-            updated,
+            updated_at=at(6),
             inventory_item_id=ITEM,
             location_id=WAREHOUSE,
-            available_quantity=available,
-            on_hand_quantity=available,
+            available_quantity=-2,
+            on_hand_quantity=-2,
         )
-        for updated, available in ((at(1), 7), (at(6), -2))
-    ],
-    "inventory_level_observations": [
-        seen("inventory_level_id", LEVEL, at(6), at(9, 2))
     ],
     "inventory_transfers": [
-        version(
+        record(
             "inventory_transfer_id",
             TRANSFER,
-            updated,
             name="#T1",
-            status=status,
+            status="IN_PROGRESS",
             origin_location_id=WAREHOUSE,
             total_quantity=3,
             received_quantity=0,
         )
-        for updated, status in ((at(1), "DRAFT"), (at(6), "IN_PROGRESS"))
-    ],
-    "inventory_transfer_observations": [
-        seen("inventory_transfer_id", TRANSFER, at(6), at(9, 2))
     ],
     "inventory_transfers__tags": [
-        child("inventory_transfer_id", TRANSFER, at(1), position=0, tag="old"),
-        child("inventory_transfer_id", TRANSFER, at(6), position=0, tag="restock"),
+        child("inventory_transfer_id", TRANSFER, position=0, tag="restock")
     ],
     "inventory_transfers__line_items": [
         child(
             "inventory_transfer_id",
             TRANSFER,
-            updated,
             line_item_id="gid://shopify/InventoryTransferLineItem/1",
             inventory_item_id=ITEM,
-            total_quantity=quantity,
+            total_quantity=3,
         )
-        for updated, quantity in ((at(1), 2), (at(6), 3))
     ],
     "inventory_transfers__shipments": [
         child(
             "inventory_transfer_id",
             TRANSFER,
-            at(6),
             position=0,
             inventory_shipment_id=SHIPMENT,
         )
     ],
     "inventory_shipments": [
-        version(
+        record(
             "inventory_shipment_id",
             SHIPMENT,
-            updated,
-            status=status,
+            status="IN_TRANSIT",
             line_item_total_quantity=3,
         )
-        for updated, status in ((at(2), "DRAFT"), (at(7), "IN_TRANSIT"))
-    ],
-    "inventory_shipment_observations": [
-        seen("inventory_shipment_id", SHIPMENT, at(7), at(9, 2))
     ],
     "inventory_shipments__line_items": [
         child(
             "inventory_shipment_id",
             SHIPMENT,
-            updated,
             line_item_id="gid://shopify/InventoryShipmentLineItem/1",
             inventory_item_id=ITEM,
-            quantity=quantity,
-        )
-        for updated, quantity in ((at(2), 1), (at(7), 3))
-    ],
-    "inventory_batch_evidence": [
-        sweep(entity)
-        for entity in (
-            "locations",
-            "inventoryItems",
-            "inventoryLevels",
-            "inventoryTransfers",
-            "inventoryShipments",
+            quantity=3,
+            created_at=at(0),
         )
     ],
 }
@@ -243,7 +152,7 @@ def build(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return raw
 
 
-def test_inventory_records_and_their_children_are_at_their_current_version(
+def test_inventory_records_and_their_children_come_through_as_raw_holds_them(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = build(tmp_path, monkeypatch)
@@ -251,16 +160,15 @@ def test_inventory_records_and_their_children_are_at_their_current_version(
     def staged(sql: str) -> list[tuple[object, ...]]:
         return rows(raw, sql.replace("{schema}", "inventory_staging"))
 
-    # The closed location is left out; raw keeps it.
     assert staged(
         "select location_id, name, updated_at from "
         "{schema}.stg_shopify_inventory__locations"
     ) == [(WAREHOUSE, "Main warehouse", utc(5))]
     # Stock can be negative; staging keeps it as read.
     assert staged(
-        "select inventory_item_id, location_id, available_quantity, "
-        "source_last_observed_at from {schema}.stg_shopify_inventory__inventory_levels"
-    ) == [(ITEM, WAREHOUSE, -2, utc(9, 2))]
+        "select inventory_item_id, location_id, available_quantity, updated_at "
+        "from {schema}.stg_shopify_inventory__inventory_levels"
+    ) == [(ITEM, WAREHOUSE, -2, utc(6))]
     assert staged(
         "select country_code, code_position from "
         "{schema}.stg_shopify_inventory__inventory_item_country_codes"

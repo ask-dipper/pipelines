@@ -16,11 +16,6 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
     loaded = defs()
     Definitions.validate_loadable(loaded)
     jobs = {job.name for job in loaded.jobs or []}
-    assert {
-        "shopify_orders_dlt_load",
-        "shopify_inventory_dlt_load",
-    } <= jobs
-    assert {schedule.name for schedule in loaded.schedules or []} >= {
-        "shopify_orders_dlt_refresh_schedule",
-        "shopify_inventory_dlt_sweep_schedule",
-    }
+    assert "shopify_orders_dlt_load" in jobs
+    schedules = {schedule.name for schedule in loaded.schedules or []}
+    assert "shopify_orders_dlt_refresh_schedule" in schedules

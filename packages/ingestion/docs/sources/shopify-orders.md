@@ -111,13 +111,11 @@ table that does not exist yet, empty. dlt creates a nested table only when a
 loaded row first needs it, so a short window without refund duties would
 otherwise leave dbt with no table to read.
 
-Every Shopify source runs the same cycle, defined once in `load_cycle`: finish
-a package a crashed run left, re-read open rejects on refresh, load the window,
-then create missing child tables and append evidence. Each source supplies a
-reader and its table declarations. Products, discounts and inventory declare
-their per-entity evidence table and the cycle writes its row; orders and
-customers supply their own evidence rows. Each source maps its run types onto
-three read modes: `refresh` (the cursor), `bounded` (an explicit window on one
+Orders run the cycle defined in `load_cycle`: finish a package a crashed run
+left, re-read open rejects on refresh, load the window, then create missing
+child tables and append evidence. The source supplies a reader, its table
+declarations and its own evidence rows, and maps its run types onto three read
+modes: `refresh` (the cursor), `bounded` (an explicit window on one
 date field) and `sweep` (everything before the end). The cycle builds the dlt
 resources, so the record and reject tables, run metadata columns and Dagster
 run metadata are written the same way for every source. `tests/test_shopify_raw_output.py` compares what both
@@ -145,8 +143,7 @@ ops:
 ```
 
 Every Shopify load job takes the same settings, all optional. With none, the
-run refreshes the source from where the last run stopped until now (inventory
-sweeps). The first refresh starts at `schedule.start` in `client.yaml`;
+run refreshes the source from where the last run stopped until now. The first refresh starts at `schedule.start` in `client.yaml`;
 without one it is refused, since reading all history by default could take
 hours. With a `start`, and an `end` that defaults to now, the run rereads
 that window: a `lookback` for orders, a `reextract` for customers, products

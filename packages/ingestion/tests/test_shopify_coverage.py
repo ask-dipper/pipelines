@@ -6,10 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from analytics_ingestion.shopify.pipeline import LAG_SECONDS
-from tests import (
-    test_inventory_source,
-    test_shopify_source,
-)
+from tests import test_shopify_source
 from tests.duckdb_reads import coverage
 from tests.shopify_fakes import FakeShop, at, money, order
 
@@ -51,11 +48,3 @@ def test_a_rejected_order_does_not_hold_orders_back(tmp_path: Path) -> None:
 
     assert report.open_rejects == 1
     assert coverage(tmp_path / "shopify_orders.duckdb") == {"shopify.orders": END - LAG}
-
-
-def test_an_inventory_sweep_publishes(tmp_path: Path) -> None:
-    _ = test_inventory_source.run(tmp_path, test_inventory_source.shop())
-
-    assert coverage(tmp_path / "shopify_inventory.duckdb") == {
-        "shopify.inventory": test_inventory_source.END - LAG
-    }

@@ -76,8 +76,7 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `source` | A run publishes | `complete_until` |
 | --- | --- | --- |
 | `shopify.orders` | On `refresh` | The window's end less the two-minute lag |
-| `shopify_products` | Every run, once every table has been read since | When the oldest of those reads started |
-| `shopify.inventory` | Every run | The sweep's end less the lag, for the entity that is least complete |
+| `shopify_products`, `shopify_inventory` | Every run, once every table has been read since | When the oldest of those reads started |
 | `tiktok_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
 | `google_sheets` | Every run once every tab has been read | The start of the oldest tab's last read |
@@ -118,7 +117,7 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 
 | Tagged | Jobs |
 | --- | --- |
-| Yes | Every source's load: `<source>_dlt_load` for Shopify orders and inventory, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
+| Yes | Every source's load: `shopify_orders_dlt_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
 | No | `shopify_orders_reconcile_counts`, which marks records; the `*_history` jobs, which need a partition; `scaffold_check` |
 
 A tagged job is a load that is safe to repeat. Every tagged job has a

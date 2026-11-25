@@ -1,6 +1,5 @@
-"""Products and variants come through staging as the latest load read them;
-inventory items at their current version, leaving out records Shopify no
-longer has."""
+"""Products, variants and inventory items come through staging as the latest
+load read them."""
 
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -35,7 +34,7 @@ pytestmark = pytest.mark.dbt(
 )
 SHOP = "gid://shopify/Shop/1"
 CASE, STRAP = (f"gid://shopify/Product/{n}" for n in (1, 2))
-ITEM, OLD_ITEM = (f"gid://shopify/InventoryItem/{n}" for n in (1, 2))
+ITEM, UNCOSTED = (f"gid://shopify/InventoryItem/{n}" for n in (1, 2))
 
 
 def at(hour: int, day: int = 1) -> datetime:
@@ -53,34 +52,6 @@ def product(product_id: str, updated: datetime, title: str) -> dict[str, object]
         "product_type": "",
         "price_currency_code": "USD",
         "created_at": at(0),
-    }
-
-
-def seen(key: str, record: str, updated: datetime, last: datetime) -> dict[str, object]:
-    return {
-        "shop_id": SHOP,
-        key: record,
-        "updated_at": updated,
-        "content_hash": "hash",
-        "_observed_at": last,
-        "_batch_id": "run",
-        "_extraction_kind": "sweep",
-    }
-
-
-def sweep(entity: str, started: datetime, completeness: str) -> dict[str, object]:
-    return {
-        "shop_id": SHOP,
-        "batch_id": f"sweep-{started:%d%H}",
-        "entity": entity,
-        "kind": "sweep",
-        "is_full_sweep": True,
-        "completeness": completeness,
-        "observed_started_at": started,
-        "window_start": at(0),
-        "window_end": started,
-        "api_version": "2026-10",
-        "query_version": "q",
     }
 
 
@@ -116,7 +87,6 @@ def item(item_id: str, updated: datetime, cost: str | None) -> dict[str, object]
         "shop_id": SHOP,
         "inventory_item_id": item_id,
         "updated_at": updated,
-        "shopify_updated_at": updated,
         "created_at": at(0),
         "variant_id": "gid://shopify/ProductVariant/11",
         "sku": "SKU-11",
@@ -124,13 +94,6 @@ def item(item_id: str, updated: datetime, cost: str | None) -> dict[str, object]
         "unit_cost_currency_code": None if cost is None else "USD",
         "requires_shipping": True,
         "tracked": True,
-        "_observed_at": updated,
-        "_batch_id": "run",
-        "_extraction_kind": "sweep",
-        "_extraction_revision": 1,
-        "_query_version": "q",
-        "_api_version": "2026-10",
-        "content_hash": "hash",
     }
 
 
@@ -140,16 +103,7 @@ PRODUCTS: Rows = {
     "products__variants__selected_options": [option(11, CASE)],
 }
 INVENTORY: Rows = {
-    "inventory_items": [
-        item(ITEM, at(1), "4.00"),
-        item(ITEM, at(6), "4.50"),
-        item(OLD_ITEM, at(1), None),
-    ],
-    "inventory_item_observations": [
-        seen("inventory_item_id", ITEM, at(6), at(9, 2)),
-        seen("inventory_item_id", OLD_ITEM, at(1), at(3)),
-    ],
-    "inventory_batch_evidence": [sweep("inventoryItems", at(8, 2), "complete")],
+    "inventory_items": [item(ITEM, at(6), "4.50"), item(UNCOSTED, at(1), None)],
 }
 
 
@@ -175,7 +129,7 @@ def build(
     return raw
 
 
-def test_products_pass_through_and_items_are_their_current_version(
+def test_products_variants_and_items_pass_through(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = build(tmp_path, monkeypatch, PRODUCTS, INVENTORY)
@@ -222,20 +176,5 @@ def test_products_pass_through_and_items_are_their_current_version(
         "order by inventory_item_id",
     ) == [
         (ITEM, "gid://shopify/ProductVariant/11", "SKU-11", Decimal("4.5"), "USD"),
+        (UNCOSTED, "gid://shopify/ProductVariant/11", "SKU-11", None, None),
     ]
-
-
-def test_no_item_is_left_out_until_a_complete_sweep(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Only a sweep that read everything can show an item is gone."""
-    inventory: Rows = {**INVENTORY, "inventory_batch_evidence": []}
-
-    raw = build(tmp_path, monkeypatch, PRODUCTS, inventory)
-
-    assert rows(
-        raw,
-        "select inventory_item_id "
-        "from catalog_staging.stg_shopify_inventory__inventory_items "
-        "order by inventory_item_id",
-    ) == [(ITEM,), (OLD_ITEM,)]
