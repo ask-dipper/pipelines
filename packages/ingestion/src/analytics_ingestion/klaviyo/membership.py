@@ -11,7 +11,7 @@ fails the whole read.
 """
 
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from queue import Full, Queue
 from threading import Event
 
@@ -40,49 +40,64 @@ def _pages(client: RESTClient, child: Entity, parent_id: str) -> Iterator[list[R
         yield [child.row(item, parent_id) for item in records(page)]
 
 
+Item = list[Row] | BaseException | None
+
+
+class _Readers:
+    """Threads that queue each list's pages, then None or the error that
+    stopped the list, until the reader stops."""
+
+    def __init__(self, connect: Callable[[], RESTClient], child: Entity) -> None:
+        self.connect = connect
+        self.child = child
+        self.found: Queue[Item] = Queue(_BUFFER)
+        self.stop = Event()
+
+    def put(self, item: Item) -> bool:
+        """Queue ``item`` unless the reader stopped; whether it was queued."""
+        while not self.stop.is_set():
+            try:
+                self.found.put(item, timeout=1)
+            except Full:
+                continue
+            return True
+        return False
+
+    def read(self, parent_id: str) -> None:
+        for rows in _pages(self.connect(), self.child, parent_id):
+            if not self.put(rows):
+                return
+
+    def finished(self, future: Future[None]) -> None:
+        if not future.cancelled():
+            _ = self.put(future.exception())
+
+    def rows(self, lists: int) -> Iterator[Row]:
+        """Rows as they arrive until ``lists`` lists finish; a list's error
+        is raised here."""
+        while lists:
+            item = self.found.get()
+            if item is None:
+                lists -= 1
+            elif isinstance(item, BaseException):
+                raise item
+            else:
+                yield from item
+
+
 def members(
     connect: Callable[[], RESTClient], child: Entity, parent: Entity
 ) -> Iterator[Row]:
     """Every record of ``child`` under each record of ``parent``, which is
     read for its ids and not stored."""
     ids = parent_ids(connect(), parent)
-    found: Queue[list[Row] | BaseException | None] = Queue(_BUFFER)
-    stop = Event()
-
-    def put(item: list[Row] | BaseException | None) -> bool:
-        """Queue ``item`` unless the reader stopped; whether it was queued."""
-        while not stop.is_set():
-            try:
-                found.put(item, timeout=1)
-            except Full:
-                continue
-            return True
-        return False
-
-    def read(parent_id: str) -> None:
-        """One list's pages, then None for done."""
-        try:
-            for rows in _pages(connect(), child, parent_id):
-                if not put(rows):
-                    return
-        except Exception as error:  # noqa: BLE001  # The reader re-raises it.
-            _ = put(error)
-        _ = put(None)
-
+    readers = _Readers(connect, child)
     pool = ThreadPoolExecutor(WORKERS, thread_name_prefix=child.table)
     for parent_id in ids:
-        _ = pool.submit(read, parent_id)
+        pool.submit(readers.read, parent_id).add_done_callback(readers.finished)
     try:
-        remaining = len(ids)
-        while remaining:
-            item = found.get()
-            if item is None:
-                remaining -= 1
-            elif isinstance(item, BaseException):
-                raise item
-            else:
-                yield from item
+        yield from readers.rows(len(ids))
     finally:
         # Lists not started are dropped; started ones stop at their next page.
-        stop.set()
+        readers.stop.set()
         pool.shutdown(cancel_futures=True)
