@@ -24,6 +24,7 @@ from dlt.common.configuration.specs.connection_string_credentials import (
     ConnectionStringCredentials,
 )
 from dlt.common.schema.typing import TLoaderReplaceStrategy
+from dlt.destinations.impl.duckdb.configuration import DuckDbCredentials
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 from dlt.pipeline.pipeline import Pipeline
 
@@ -37,6 +38,32 @@ NAME = re.compile(r"[a-z][a-z0-9_]*")
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # The DuckLake attach name and Postgres metadata schema, shared with dbt.
 LAKE = "lake"
+# The CPU quota of this process's cgroup (v2), as Docker sets it.
+CPU_MAX = Path("/sys/fs/cgroup/cpu.max")
+
+
+def cpus(cpu_max: Path = CPU_MAX) -> int:
+    """The CPUs this process may use: its container's quota where one is set.
+    DuckDB counts the host's CPUs, and each thread holds its own buffers."""
+    host = os.cpu_count() or 1
+    try:
+        quota, period = cpu_max.read_text().split()
+    except (OSError, ValueError):
+        return host
+    if quota == "max":
+        return host
+    return max(1, min(host, int(quota) // int(period)))
+
+
+def _duckdb_settings(root: Path) -> dict[str, object]:
+    """DuckDB settings that keep a large load inside the run's memory: one
+    thread per CPU, no insertion order to hold, and somewhere to spill. A
+    DuckLake connection is in memory, so it has no spill directory of its own."""
+    return {
+        "threads": cpus(),
+        "preserve_insertion_order": False,
+        "temp_directory": str(root / "duckdb.tmp"),
+    }
 
 
 def _absolute(env: Mapping[str, str], name: str, default: str) -> Path:
@@ -215,7 +242,8 @@ class Target:
         *,
         replace_strategy: TLoaderReplaceStrategy | None = None,
     ) -> Pipeline:
-        """Callers serialize runs of this pipeline (one exclusive-resource tag).
+        """Callers serialize runs of this pipeline (one exclusive-resource tag)
+        and the steps within a run (``kit.dagster.load_job``).
 
         ``replace_strategy`` sets how ``replace`` tables load; dlt's default
         applies when it is unset."""
@@ -226,15 +254,18 @@ class Target:
             options["replace_strategy"] = replace_strategy
         match self.warehouse:
             case None:
-                destination = dlt.destinations.duckdb(str(self.duckdb_path), **options)
+                credentials = DuckDbCredentials(
+                    str(self.duckdb_path), global_config=_duckdb_settings(self.root)
+                )
+                destination = dlt.destinations.duckdb(credentials, **options)
             case Snowflake():
                 destination = dlt.destinations.snowflake(
                     credentials=self.warehouse.credentials(), **options
                 )
             case DuckLake():
-                destination = dlt.destinations.ducklake(
-                    credentials=self.warehouse.credentials(), **options
-                )
+                lake = self.warehouse.credentials()
+                lake.global_config = _duckdb_settings(self.root)
+                destination = dlt.destinations.ducklake(credentials=lake, **options)
         return dlt.pipeline(
             pipeline_name=name,
             pipelines_dir=str(self.root),

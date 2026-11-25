@@ -524,10 +524,6 @@
           {
             "name": "all_conversions_value_amount",
             "type": "decimal(38, 9)"
-          },
-          {
-            "name": "view_through_conversions",
-            "type": "bigint"
           }
         ]
       },
@@ -6811,18 +6807,7 @@
         }
       },
       "google_ads": {
-        "google_ads_load": {
-          "raw__google_ads__google_ads_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "google_ads_load": {}
       },
       "google_sheets": {
         "google_sheets_capture": {}
@@ -7297,10 +7282,10 @@
         "refresh"
       ],
       "sources.google_ads": [
+        "history_start",
         "schedule"
       ],
       "sources.google_ads.schedule": [
-        "start",
         "refresh"
       ],
       "sources.google_sheets": [
@@ -7632,21 +7617,18 @@
         ]
       },
       "sources.google_ads": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of reports, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "daily",
@@ -7656,11 +7638,13 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
           }
-        }
+        },
+        "required": [
+          "history_start"
+        ]
       },
       "sources.google_sheets": {
         "type": "object",
@@ -8511,14 +8495,6 @@
           "oauth2.googleapis.com"
         ],
         "fields": [
-          {
-            "name": "developer_token",
-            "label": "Developer token",
-            "description": "The Google Ads API developer token, from the manager account's API Center.",
-            "secret": true,
-            "kind": "text",
-            "required": true
-          },
           {
             "name": "customer_id",
             "label": "Account ID",

@@ -16,7 +16,7 @@ sources:
     history_start: 2026-01-01
 """
 SCHEDULED = LISTED + "    schedule: {refresh: daily}\n"
-DATED = ("attributions", "referral_rewards", "clicks", "deletions")
+DATED = ("attributions", "referral_rewards", "clicks", "delete_events")
 
 
 def definitions(
@@ -77,7 +77,7 @@ def test_a_run_of_one_day_loads_that_day(
         "attributions": 0,
         "referral_rewards": 2,
         "clicks": 0,
-        "deletions": 0,
+        "delete_events": 0,
     }
     [first, *_] = roster.asked("/v2/referral-rewards")
     assert (first["updatedAtMin"], first["updatedAtMax"]) == (

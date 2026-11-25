@@ -3,6 +3,7 @@
 from datetime import timedelta
 from pathlib import Path
 
+import duckdb
 import pytest
 from dlt.pipeline.exceptions import PipelineStepFailed
 
@@ -25,7 +26,7 @@ from tests.roster_fakes import (
 from tests.source_environment import ROSTER_TOKEN
 
 REWARDS = "/v2/referral-rewards"
-TABLES = {"attributions", "referral_rewards", "clicks", "contacts", "deletions"}
+TABLES = {"attributions", "referral_rewards", "clicks", "contacts", "delete_events"}
 
 
 def test_a_window_loads_every_page_in_the_declared_shape(
@@ -40,7 +41,7 @@ def test_a_window_loads_every_page_in_the_declared_shape(
         "referral_rewards": 10,
         "clicks": 3,
         "contacts": 5,
-        "deletions": 1,
+        "delete_events": 1,
     }
     assert set(roster.headers) == {f"Bearer {ROSTER_TOKEN}"}
     # Nested fields are columns, numbers keep JSON's spelling and the one
@@ -109,7 +110,7 @@ def test_a_window_read_again_keeps_one_row_at_its_latest_state(
     ) == [(10, 1)]
 
 
-def test_deletions_walk_back_through_a_feed_that_ignores_the_page(
+def test_delete_events_walk_back_through_a_feed_that_ignores_the_page(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     roster = FakeRoster().install(throttled_adapter)
@@ -120,7 +121,7 @@ def test_deletions_walk_back_through_a_feed_that_ignores_the_page(
     ] + [deleted(200, 9, day(7), kind="referralReward")]
     window = (START + timedelta(days=4), START + timedelta(days=5))
 
-    report = load(ROSTER, environment(tmp_path), window, ["deletions"])
+    report = load(ROSTER, environment(tmp_path), window, ["delete_events"])
 
     asked = roster.asked("/v2/events")
     # Each request ends at the oldest delete the last one returned.
@@ -130,11 +131,11 @@ def test_deletions_walk_back_through_a_feed_that_ignores_the_page(
         "2026-01-05T00:00:21.000Z",
     ]
     assert {params["createdAtMin"] for params in asked} == {"2026-01-05T00:00:00.000Z"}
-    assert report["deletions_rows"] == 122  # Two boundary events, read twice.
+    assert report["delete_events_rows"] == 122  # Two boundary events, read twice.
     assert rows(
         tmp_path,
         "select count(*), min(subject_id), max(subject_id), "
-        "count(distinct subject_type) from raw_roster.deletions",
+        "count(distinct subject_type) from raw_roster.delete_events",
     ) == [(120, 500, 619, 1)]
     # The deleted row each event carries is not loaded.
     assert {
@@ -142,7 +143,7 @@ def test_deletions_walk_back_through_a_feed_that_ignores_the_page(
         for (name,) in rows(
             tmp_path,
             "select column_name from information_schema.columns "
-            "where table_name = 'deletions' and column_name not like '_dlt%'",
+            "where table_name = 'delete_events' and column_name not like '_dlt%'",
         )
     } == {
         "event_id",
@@ -152,6 +153,28 @@ def test_deletions_walk_back_through_a_feed_that_ignores_the_page(
         "created_at",
         "_synced_at",
     }
+
+
+def test_a_dataset_from_before_the_move_still_loads(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    """Before the source moved to windows, a reread kept confirmed deletions in
+    a ``deletions`` table of its own shape; it stays, and nothing writes it."""
+    env = environment(tmp_path)
+    database = tmp_path / "state/roster/local/roster.duckdb"
+    database.parent.mkdir(parents=True)
+    with duckdb.connect(str(database)) as db:
+        _ = db.execute(
+            "create schema raw_roster; create table raw_roster.deletions "
+            "(table_name varchar not null, row_key bigint not null, "
+            "confirmed_at timestamptz not null)"
+        )
+    _ = FakeRoster().install(throttled_adapter)
+
+    report = load(ROSTER, env, (START, END))
+
+    assert report["delete_events_rows"] == 1
+    assert rows(tmp_path, "select count(*) from raw_roster.deletions") == [(0,)]
 
 
 def test_only_the_tables_asked_for_are_read(
@@ -266,5 +289,5 @@ def test_the_manifest_declares_three_dated_tables_and_a_contacts_snapshot() -> N
         ("referral_rewards", ("referral_reward_id",), "updated_at"),
         ("clicks", ("click_id",), "created_at"),
         ("contacts", ("contact_id",), None),
-        ("deletions", ("event_id",), "created_at"),
+        ("delete_events", ("event_id",), "created_at"),
     }

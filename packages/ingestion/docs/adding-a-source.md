@@ -26,7 +26,7 @@ snapshot table from the start of its last read.
 [Loop Returns](sources/loop-returns.md) is the reference.
 
 The sections below describe the kit the older loaders use. Google
-Sheets, TikTok Ads, Google Ads, Meta Ads and GA4 use all of it.
+Sheets, TikTok Ads, Meta Ads and GA4 use all of it.
 Shopify orders and customers use its target and write policy, and keep their
 own credential files and `client.yaml` options. A snapshot source named
 `<source>` needs:
@@ -83,7 +83,7 @@ today; remote kit sources need their own secret delivery first.
 
 ## Report windows
 
-Daily report sources (GA4, TikTok Ads, Google Ads and Meta Ads) choose their
+Daily report sources (GA4, TikTok Ads and Meta Ads) choose their
 days with `kit.window.reread_window`, one rule for all of them:
 
 - The first run starts at the source's first day: the day of `schedule.start`
@@ -103,10 +103,9 @@ days with `kit.window.reread_window`, one rule for all of them:
   back through `kit.window.covered_through`, which stops the run on a value
   that is not a day rather than rereading from the first day.
 - Run metadata names the days read `window_start` and `window_end`
-  (`kit.window.window_metadata`); Google Ads prefixes them with each report's
-  name, such as `campaign_daily_start`. A run that read no days omits them.
+  (`kit.window.window_metadata`). A run that read no days omits them.
 
-All four can also load a chosen stretch. Their jobs take
+All three can also load a chosen stretch. Their jobs take
 optional `start` and `end` run settings, days as `YYYY-MM-DD` in the source's
 own time zone, both included; `end` defaults to the last day the source can
 report. With no settings a run reads recent days as above.
@@ -115,7 +114,7 @@ report. With no settings a run reads recent days as above.
 - It never moves the last covered day and publishes no coverage, so the next
   recent run carries on from where recent runs got to.
 - A stretch may be any length. One longer than the source's largest piece
-  (TikTok Ads and Google Ads 180 days, Meta Ads and GA4 90) is cut into
+  (TikTok Ads 180 days, Meta Ads and GA4 90) is cut into
   pieces, oldest first, and each piece is loaded before the next is read. A
   piece that fails stops the run and keeps the pieces already loaded;
   starting the same stretch again merges over them.
@@ -148,5 +147,11 @@ and then through the `Writes.run` it returns, never through dlt's
   default). A reconciliation refuses to start (`pending="refuse"`), and also
   refuses a loaded package with failed jobs, so its marks load in the run that
   decided them. `Writes.run` refuses to write while a package is pending.
+  A package the destination will never accept, such as one whose schema
+  change the warehouse refuses, fails every later run before the source is
+  read. Discard it by hand with dlt's
+  `dlt pipeline --pipelines-dir <state root>/<source>/<environment> <name> abort-packages`
+  (`--list-pipelines` names the pipeline), then run again. The next run
+  reads the source again, so nothing is lost.
 - Payload files. A loaded package keeps no job files, because several sources
   hold personal data. Failed and pending packages keep theirs for recovery.

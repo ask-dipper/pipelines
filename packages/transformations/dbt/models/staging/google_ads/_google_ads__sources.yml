@@ -374,11 +374,6 @@ sources:
         meta: {pii: false}
       description: 'Value of all conversions, in the account currency.'
       data_type: text
-    - name: view_through_conversions
-      config:
-        meta: {pii: false}
-      description: 'Conversions after an ad was shown but not clicked.'
-      data_type: text
   - name: keyword_daily
     description: 'Daily performance by keyword; recent days are re-read each run.'
     columns:
