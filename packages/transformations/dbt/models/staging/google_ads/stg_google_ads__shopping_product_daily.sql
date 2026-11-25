@@ -15,6 +15,5 @@ select
         as conversions_value_amount,
     cast(source.all_conversions as decimal(38, 9)) as all_conversions,
     cast(source.all_conversions_value as decimal(38, 9))
-        as all_conversions_value_amount,
-    cast(source.view_through_conversions as bigint) as view_through_conversions
+        as all_conversions_value_amount
 from source
