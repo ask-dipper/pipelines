@@ -1,5 +1,6 @@
 """Klaviyo in the reference Dagster consumer: one asset per table."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import dagster as dg
@@ -101,7 +102,7 @@ def test_a_snapshot_run_replaces_its_table(
     assert rows(tmp_path, "select count(*) from raw_klaviyo.metrics") == [(2,)]
 
 
-def test_a_schedule_block_adds_a_daily_refresh(
+def test_a_schedule_block_adds_a_daily_refresh_and_weekly_segment_membership(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     schedules = {
@@ -110,10 +111,25 @@ def test_a_schedule_block_adds_a_daily_refresh(
         if isinstance(schedule, dg.ScheduleDefinition)
     }
 
-    assert list(schedules) == ["klaviyo_refresh_schedule"]
-    assert schedules["klaviyo_refresh_schedule"].default_status == (
-        dg.DefaultScheduleStatus.STOPPED
+    assert list(schedules) == ["klaviyo_refresh_schedule", "klaviyo_weekly_schedule"]
+    assert all(
+        s.default_status == dg.DefaultScheduleStatus.STOPPED for s in schedules.values()
     )
+    # Segment membership takes most of a day, so only Sunday's run reads it.
+    with (
+        dg.instance_for_test() as instance,
+        dg.build_schedule_context(
+            instance=instance,
+            scheduled_execution_time=datetime(2026, 1, 4, 6, tzinfo=UTC),
+        ) as context,
+    ):
+        refresh = schedules["klaviyo_refresh_schedule"].evaluate_tick(context)
+        weekly = schedules["klaviyo_weekly_schedule"].evaluate_tick(context)
+    [daily] = refresh.run_requests or []
+    [sunday] = weekly.run_requests or []
+    assert key("segment_members") not in (daily.asset_selection or [])
+    assert key("list_members") in (daily.asset_selection or [])
+    assert sunday.asset_selection == [key("segment_members")]
 
 
 def test_klaviyo_needs_its_listing_and_its_settings_file(

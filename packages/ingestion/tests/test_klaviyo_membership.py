@@ -12,6 +12,7 @@ from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.klaviyo.membership import WORKERS
 from analytics_ingestion.klaviyo.source import KLAVIYO
 from tests.klaviyo_fakes import WINDOW, FakeKlaviyo, Page, environment, record, rows
+from tests.source_environment import KLAVIYO_KEY as KEY
 
 LISTS = WORKERS * 3
 
@@ -81,3 +82,19 @@ def test_a_failed_list_fails_the_load_and_stops_the_rest(
     # Lists not yet started when L0 failed are never read.
     read = {p for p in klaviyo.paths() if p.endswith("/profiles")}
     assert len(read) < LISTS
+
+
+def test_excluded_lists_keep_their_definition_but_not_their_members(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    klaviyo = FakeKlaviyo(pages()).install(monkeypatch)
+    settings: dict[str, object] = {"api_key": KEY, "excluded_list_ids": "L0,L1"}
+
+    report = load(
+        KLAVIYO, environment(tmp_path, settings), WINDOW, ["lists", "list_members"]
+    )
+
+    assert report["lists_rows"] == LISTS
+    assert report["list_members_rows"] == (LISTS - 2) * 4
+    read = {p for p in klaviyo.paths() if p.endswith("/profiles")}
+    assert not read & {"lists/L0/profiles", "lists/L1/profiles"}
