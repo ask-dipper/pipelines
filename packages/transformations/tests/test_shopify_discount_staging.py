@@ -70,7 +70,9 @@ def test_staging_leaves_out_deleted_discounts_and_their_codes(
         raw,
         "select discount_id, title, updated_at "
         "from discounts_staging.stg_shopify_discounts__discounts",
-    ) == [(KEPT, "WELCOME", datetime(2026, 11, 1, 5))]  # noqa: DTZ001  # staging stores UTC instants without a zone
+    ) == [
+        (KEPT, "WELCOME", WHEN.replace(tzinfo=None))
+    ]  # staging stores UTC instants without a zone
     assert rows(
         raw,
         "select discount_id, tag_position, tag "
