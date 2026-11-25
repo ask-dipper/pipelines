@@ -49,9 +49,8 @@ resources:
   def tickets(http, since=None):
       secret = http.setting("client_secret")
       token = http.post("token", json={"secret": secret}).json()["token"]
-      page = http.get(
-          "tickets", params={"since": since}, headers={"Authorization": "Bearer " + token}
-      )
+      page = http.get("tickets", params={"since": since},
+                      headers={"Authorization": "Bearer " + token})
       yield page.json()["data"]
   ```
 
