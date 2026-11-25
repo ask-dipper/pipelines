@@ -47,7 +47,7 @@
         "google_sheets_capture": {}
       },
       "impact_radius": {
-        "impact_radius_actions_load": {}
+        "impact_radius_load": {}
       },
       "klaviyo": {
         "klaviyo_load": {}

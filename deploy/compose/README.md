@@ -423,7 +423,7 @@ sharing.
 | Loop Returns headers | `loop_returns.json` | `loop_returns_load` | `loop_returns/local/loop_returns.duckdb` |
 | BigQuery connection `<name>`, such as GoodDay | `bigquery_<name>.json` | `bigquery_<name>_load` | `<name>/local/<name>.duckdb` |
 | Google Sheets | `google_sheets.json` | `google_sheets_capture` | `google_sheets/local/google_sheets.duckdb` |
-| Impact Radius actions | `impact_radius.json` | `impact_radius_actions_load` | `impact_radius/local/impact_radius.duckdb` |
+| Impact Radius actions | `impact_radius.json` | `impact_radius_load` | `impact_radius/local/impact_radius.duckdb` |
 | TikTok Ads | `tiktok_ads.json` | `tiktok_ads_load` | `tiktok_ads/local/tiktok_ads.duckdb` |
 | Google Ads | `google_ads.json` | `google_ads_load` | `google_ads/local/google_ads.duckdb` |
 | Meta Ads | `meta_ads.json` | `meta_ads_load` | `meta_ads/local/meta_ads.duckdb` |
@@ -462,8 +462,9 @@ connection.
 describes. The job asks Google only for the read-only Sheets scope. Each run appends one
 capture per tab. No dbt models read these tables yet.
 
-Impact Radius reads the last three days of actions for the program in
-`impact_radius.json` and has no dbt models yet.
+Impact Radius reads actions by action date, a day per partition from
+`history_start`, for the program in `impact_radius.json`, and has no dbt
+models yet.
 
 TikTok Ads reads campaigns, ad groups, ads and the daily ad report for the
 account in `tiktok_ads.json`, as the

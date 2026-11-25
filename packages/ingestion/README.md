@@ -94,9 +94,6 @@ hours. Report days follow `kit.window.complete_until`.
 TikTok Ads takes a report day to end in `reporting_time_zone`,
 as its load does for "today".
 
-Impact Radius publishes nothing. It runs by hand over the last window before
-the run, so nothing shows that two runs left no gap between them.
-
 On the local target each source loads its own DuckDB file, and each file holds
 its own `pipelines.coverage` with that source's rows.
 
