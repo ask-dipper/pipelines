@@ -78,7 +78,8 @@ No deployment file changes. These conventions replace per-source settings:
 Activation checks that the settings file, and remotely the DuckLake catalog
 password or Snowflake key, is
 readable. It makes no network calls. A listed source with a missing file stops
-the code location from loading. Only the local stack mounts the settings folder
+the code location from loading, except in CI, which loads no source and
+checks no files. Only the local stack mounts the settings folder
 today; remote kit sources need their own secret delivery first.
 
 ## Report windows

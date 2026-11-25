@@ -298,7 +298,10 @@ def require_files(
 ) -> None:
     """Fail definition load unless the settings file (``<settings>.json``,
     by default ``<source>.json``) and, remotely, the warehouse credential file
-    of ``source``'s target are readable."""
+    of ``source``'s target are readable. CI loads no source (ADR 0029), so
+    there definitions load without them and every load refuses its target."""
+    if env.get("ANALYTICS_ENVIRONMENT") == "ci":
+        return
     files = [
         (SECRETS_ROOT_VARIABLE, settings_path(env, settings or source)),
         *target(env, source, local_only=local_only).credential_files(),

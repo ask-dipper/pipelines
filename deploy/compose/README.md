@@ -402,7 +402,8 @@ the empty `no-source-settings` folder, and each source's job fails before it
 reads anything. A source registers its job only when `client.yaml` lists it;
 a listed source without its settings file stops the ingestion code location
 from loading. The `ci` target does not use `host.yaml`, so CI
-never receives live credentials. The settings folder and its files
+never receives live credentials; its definitions load without settings
+files, and every load refuses the `ci` target. The settings folder and its files
 must be readable by the run containers' user (UID 10001) through Docker's file
 sharing.
 

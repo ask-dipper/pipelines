@@ -55,6 +55,16 @@ def test_orders_are_partitioned_by_day_and_their_ids_are_a_snapshot(
     assert not loaded.schedules
 
 
+def test_ci_loads_listed_orders_without_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """CI loads no source, so a client.yaml listing orders loads there with no
+    settings file; a load would refuse the ci target."""
+    env = {"ANALYTICS_ENVIRONMENT": "ci"}
+    loaded = build_definitions(client(monkeypatch, tmp_path, LISTED), env)
+    assert loaded.resolve_job_def(JOB_NAME)
+
+
 def test_a_run_of_one_day_loads_that_days_orders(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
