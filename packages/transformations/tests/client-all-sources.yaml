@@ -26,6 +26,7 @@ sources:
     shop_id: gid://shopify/Shop/1
     history_start: 2024-01-01
   meta_ads:
+    history_start: 2024-01-01
   roster:
     history_start: 2024-01-01
   shopify_costs:

@@ -57,7 +57,7 @@ def test_an_empty_google_ads_account_has_every_table(
 def test_an_empty_meta_ad_account_has_every_table(tmp_path: Path) -> None:
     """The action tables are nested, so dlt would create each only when an
     insights row first carries that kind of action."""
-    _ = meta.load(tmp_path, meta.Meta({}))
+    _ = meta.load(tmp_path, meta.Meta())
 
     found = tables(tmp_path / "state/meta_ads/local/meta_ads.duckdb", "raw_meta_ads")
 

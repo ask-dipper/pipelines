@@ -53,7 +53,6 @@
     "packages/ingestion/tests/test_ga4.py": 51,
     "packages/ingestion/tests/test_google_ads.py": 228,
     "packages/ingestion/tests/test_google_sheets.py": 147,
-    "packages/ingestion/tests/test_meta_ads.py": 125,
     "packages/ingestion/tests/test_shopify_source.py": 71,
     "packages/transformations/tests/test_shopify_commercial_staging.py": 839
   }
