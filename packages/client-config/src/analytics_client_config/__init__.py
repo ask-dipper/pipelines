@@ -117,9 +117,9 @@ class ShopifyReport:
 
 
 @dataclass(frozen=True)
-class Ga4:
-    """``history_start`` is the first day of reports, in the GA4 property's
-    time zone."""
+class Windowed:
+    """A source read in daily windows from ``history_start``, its first day:
+    in the GA4 property's time zone for GA4, else the reporting time zone."""
 
     history_start: date
     schedule: Refresh | None
@@ -129,13 +129,6 @@ class Ga4:
 class LoopReturns:
     shop_id: str
     # The first day of returns, in the reporting time zone.
-    history_start: date
-    schedule: Refresh | None
-
-
-@dataclass(frozen=True)
-class ImpactRadius:
-    # The first day of actions, in the reporting time zone.
     history_start: date
     schedule: Refresh | None
 
@@ -183,14 +176,14 @@ class Sources:
     klaviyo: Scheduled | None
     loop_returns: LoopReturns | None
     tiktok_ads: Scheduled | None
-    ga4: Ga4 | None
+    ga4: Windowed | None
     google_ads: Scheduled | None
     # ``schedule.start`` is the first insights day, in the ad account's zone.
     meta_ads: Scheduled | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: GoogleSheets | None
-    impact_radius: ImpactRadius | None
+    impact_radius: Windowed | None
     roster: Roster | None
 
     @property
@@ -345,16 +338,9 @@ def _loop_returns(source: Reader) -> LoopReturns:
     )
 
 
-def _impact_radius(source: Reader) -> ImpactRadius:
+def _windowed(source: Reader, lane: Lane) -> Windowed:
     source.only("history_start", "schedule")
-    return ImpactRadius(
-        source.day("history_start"), _refresh(source, LANES["impact_radius"])
-    )
-
-
-def _ga4(source: Reader) -> Ga4:
-    source.only("history_start", "schedule")
-    return Ga4(source.day("history_start"), _refresh(source, LANES["ga4"]))
+    return Windowed(source.day("history_start"), _refresh(source, lane))
 
 
 def _scheduled(source: Reader, lane: Lane) -> Scheduled:
@@ -379,6 +365,9 @@ def _sources(reader: Reader) -> Sources:
     def scheduled(name: str) -> Scheduled | None:
         return parsed(name, lambda source: _scheduled(source, LANES[name]))
 
+    def windowed(name: str) -> Windowed | None:
+        return parsed(name, lambda source: _windowed(source, LANES[name]))
+
     def report(name: str) -> ShopifyReport | None:
         return parsed(name, lambda source: _report(source, LANES[name]))
 
@@ -386,9 +375,9 @@ def _sources(reader: Reader) -> Sources:
     orders = parsed("shopify_orders", _shopify_orders)
     customers = parsed("shopify_customers", _shopify_customers)
     loop = parsed("loop_returns", _loop_returns)
-    ga4 = parsed("ga4", _ga4)
+    ga4 = windowed("ga4")
     sheets = parsed("google_sheets", _google_sheets)
-    impact = parsed("impact_radius", _impact_radius)
+    impact = windowed("impact_radius")
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
@@ -505,11 +494,9 @@ __all__ = [
     "ClientConfig",
     "ConfigError",
     "Dbt",
-    "Ga4",
     "GoogleSheets",
     "Lane",
     "Lookback",
-    "ImpactRadius",
     "LoopReturns",
     "Pipe",
     "Refresh",
@@ -523,6 +510,7 @@ __all__ = [
     "SlackAlerts",
     "Sources",
     "Warehouse",
+    "Windowed",
     "accepted_settings",
     "captures_table",
     "config_path",
