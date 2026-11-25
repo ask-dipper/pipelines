@@ -4,7 +4,7 @@ with source as (
 
 deleted as (
     select distinct subject_id
-    from {{ source('roster', 'deletions') }}
+    from {{ source('roster', 'delete_events') }}
     where subject_type = 'attribution'
 )
 

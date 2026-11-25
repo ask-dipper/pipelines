@@ -13,7 +13,7 @@ Dataset `raw_roster`, one table per Roster v2 list:
 | `referral_rewards` | Commission or points earned for a referral | Windowed on `updated_at`, merged on `referral_reward_id` |
 | `clicks` | Clicks on referral links | Windowed on `created_at`, merged on `click_id` |
 | `contacts` | Ambassador profiles | Snapshot: read in full and replaced |
-| `deletions` | Attributions and referral rewards Roster deleted | Windowed on `created_at`, merged on `event_id` |
+| `delete_events` | Attributions and referral rewards Roster deleted | Windowed on `created_at`, merged on `event_id` |
 
 Each table keeps only the columns declared in `roster.tables`, named as dlt
 names nested fields (`order__total_price`). Keys are whole numbers. Every
@@ -26,7 +26,7 @@ that last returned it began.
 
 `source.ROSTER` is the source: the manifest above and a dlt `rest_api`
 config. A windowed table is read with Roster's `<field>Min` and `<field>Max`
-set to the window; contacts ignore the window. `deletions` reads
+set to the window; contacts ignore the window. `delete_events` reads
 `/v2/events?verb=deleted`: Roster keeps no deleted attribution or reward,
 but records each delete there, with the deleted row's id as `subject_id` and
 `attribution` or `referralReward` as `subject_type`. The event's copy of the
@@ -57,7 +57,7 @@ Roster's quirks, each seen against one account on 2026-11-16 and 17:
 In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
 - `raw/roster/attributions`, `raw/roster/referral_rewards`,
-  `raw/roster/clicks` and `raw/roster/deletions` are daily-partitioned in the client's reporting time
+  `raw/roster/clicks` and `raw/roster/delete_events` are daily-partitioned in the client's reporting time
   zone, from `history_start` through today. Today's partition reads up to
   the moment its run starts.
 - `raw/roster/contacts` is unpartitioned; every run that includes it reads
@@ -77,7 +77,7 @@ Another orchestrator can call the same `load` with its own windows.
 ## Known limits
 
 - An attribution or reward Roster deletes stays in its raw table; staging
-  leaves it out once `deletions` has loaded the day it was deleted. Roster's
+  leaves it out once `delete_events` has loaded the day it was deleted. Roster's
   events start in 2024, so a delete before then is not seen. A click Roster
   deletes stays.
 - A change Roster makes without moving `updatedAt` is seen only when a later
