@@ -30,7 +30,7 @@
   "packages/ingestion/tests/product_fakes.py": 2,
   "packages/ingestion/tests/shopify_fakes.py": 1,
   "packages/ingestion/tests/test_alerts.py": 2,
-  "packages/ingestion/tests/test_bigquery_reader.py": 2,
+  "packages/ingestion/tests/test_bigquery_source.py": 2,
   "packages/ingestion/tests/test_customer_policy.py": 2,
   "packages/ingestion/tests/test_customer_source.py": 1,
   "packages/ingestion/tests/test_discount_dagster.py": 1,

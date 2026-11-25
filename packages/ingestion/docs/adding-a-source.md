@@ -25,7 +25,7 @@ a snapshot table also runs on its own without days. Coverage counts each
 snapshot table from the start of its last read.
 [Loop Returns](sources/loop-returns.md) is the reference.
 
-The sections below describe the kit the older loaders use. BigQuery, Google
+The sections below describe the kit the older loaders use. Google
 Sheets, TikTok Ads, Meta Ads and GA4 use all of it.
 Shopify orders and customers use its target and write policy, and keep their
 own credential files and `client.yaml` options. A snapshot source named
@@ -46,9 +46,7 @@ own credential files and `client.yaml` options. A snapshot source named
   description. It is stopped at
   first and runs in `reporting_time_zone` at the `schedule.refresh`
   [cadence](client-configuration.md#schedules-and-lanes). A tick skips before `schedule.start` and
-  while a run of the job is queued, running or canceling. A source with
-  several connections, such as BigQuery, passes `connection=`: it is listed as
-  `<source>.<connection>` and reads `<source>_<connection>.json`.
+  while a run of the job is queued, running or canceling.
   Such a source needs its own `client.yaml` options and its lane, with the
   reason for it, in `packages/client-config`.
   A source with several run kinds, such as refresh and sweep, builds its own

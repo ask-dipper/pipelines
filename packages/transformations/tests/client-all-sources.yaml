@@ -11,8 +11,9 @@ sources:
       dataset: exports
       billing_project: billing-project
       location: US
+      history_start: 2024-01-01
       tables:
-        inventory_by_item: {mode: snapshot}
+        inventory_by_item: {keep_history: true}
   ga4:
     history_start: 2024-01-01
   google_ads:

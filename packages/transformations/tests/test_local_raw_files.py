@@ -10,6 +10,7 @@ setting keep reading the target database.
 import json
 import os
 import subprocess
+from datetime import date
 from pathlib import Path
 from typing import cast
 
@@ -21,7 +22,7 @@ from tests.goodday_fixtures import write_inventory
 
 # Real dbt project nodes these tests execute or parse (ADR 0026).
 pytestmark = pytest.mark.dbt(
-    "+stg_goodday__inventory_items",
+    "+stg_goodday__inventory_daily",
     "stg_shopify_orders__orders",
     "+stg_shopify_orders__ingestion_batches",
 )
@@ -74,7 +75,7 @@ def test_local_build_reads_a_separate_raw_file_read_only(tmp_path: Path) -> None
         "--target-path",
         str(tmp_path / "target"),
         "--select",
-        "+stg_goodday__inventory_items",
+        "+stg_goodday__inventory_daily",
         env=_local(tmp_path, root),
     )
 
@@ -89,10 +90,16 @@ def test_local_build_reads_a_separate_raw_file_read_only(tmp_path: Path) -> None
         ).fetchone() == (0,)
         # The staging view reads the raw file through its attachment.
         _ = db.execute(f"attach '{raw}' as raw_goodday (read_only)")
+        # Each reporting day keeps its last read.
         assert db.execute(
-            "select item_id from ci_raw_files_staging.stg_goodday__inventory_items "
-            "order by item_id"
-        ).fetchall() == [(1,), (2,), (3,)]
+            "select inventory_date, inventory_row_id "
+            "from ci_raw_files_staging.stg_goodday__inventory_daily order by 1, 2"
+        ).fetchall() == [
+            (date(2026, 10, 25), "old"),
+            (date(2026, 10, 26), "a"),
+            (date(2026, 10, 26), "b"),
+            (date(2026, 10, 26), "c"),
+        ]
 
 
 def test_missing_raw_file_fails_the_dependent_build_clearly(tmp_path: Path) -> None:
