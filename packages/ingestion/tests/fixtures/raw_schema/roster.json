@@ -366,7 +366,7 @@
       "description": "Start of the reread that confirmed the deletion. A row read again after it has a later _synced_at and is live again.",
       "nullable": false
     },
-    "row_id": {
+    "row_key": {
       "data_type": "bigint",
       "description": "The deleted row's key in that table.",
       "nullable": false

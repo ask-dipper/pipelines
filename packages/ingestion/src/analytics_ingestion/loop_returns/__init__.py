@@ -1,1 +1,1 @@
-"""Loop Returns return-header source: a bounded, full-snapshot dlt load."""
+"""Loop Returns return headers: a windowed source of update times (ADR 0058)."""

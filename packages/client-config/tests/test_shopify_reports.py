@@ -1,10 +1,17 @@
 """Independent report configuration and shop-calendar history labels."""
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 
 import pytest
 
-from analytics_client_config import ConfigError, Schedule, parse
+from analytics_client_config import (
+    ConfigError,
+    Schedule,
+    ShopifyReport,
+    Sources,
+    parse,
+)
 
 BASE = """version: 1
 client: example
@@ -101,5 +108,62 @@ def test_costs_run_no_faster_than_hourly() -> None:
     with pytest.raises(ConfigError, match="hourly, daily, weekly"):
         _ = parse(
             BASE + "sources:\n  shopify_costs:\n"
+            "    schedule: {start: '2024-03-10T05:00:00Z', refresh: every_5_minutes}\n"
+        )
+
+
+# Each finance report, how to read its options, and its fastest refresh.
+FINANCE: dict[str, tuple[Callable[[Sources], ShopifyReport | None], str, str]] = {
+    "shopify_gift_cards": (lambda s: s.shopify_gift_cards, "daily", "hourly"),
+    "shopify_store_credit_summaries": (
+        lambda s: s.shopify_store_credit_summaries,
+        "daily",
+        "hourly",
+    ),
+    "shopify_store_credit_transactions": (
+        lambda s: s.shopify_store_credit_transactions,
+        "hourly",
+        "every_15_minutes",
+    ),
+    "shopify_subscriptions": (lambda s: s.shopify_subscriptions, "daily", "hourly"),
+}
+
+
+@pytest.mark.parametrize("source", FINANCE)
+def test_finance_reports_are_reports_of_their_own(source: str) -> None:
+    pick, fastest, too_fast = FINANCE[source]
+    config = parse(
+        BASE + f"sources:\n  {source}:\n"
+        "    history_start: 2024-03-10\n"
+        f"    schedule: {{start: '2024-03-10T05:00:00Z', refresh: {fastest}}}\n"
+    )
+
+    report = pick(config.sources)
+    assert report is not None
+    assert config.sources.enabled == (source,)
+    assert report.history_start == date(2024, 3, 10)
+    with pytest.raises(ConfigError, match="schedule.refresh"):
+        _ = parse(
+            BASE + f"sources:\n  {source}:\n"
+            f"    schedule: {{start: '2024-03-10T05:00:00Z', refresh: {too_fast}}}\n"
+        )
+
+
+def test_inventory_history_is_a_report_of_its_own_in_the_hourly_lane() -> None:
+    config = parse(
+        BASE + "sources:\n  shopify_inventory_history:\n"
+        "    history_start: 2024-03-10\n"
+        "    schedule: {start: '2024-03-10T05:00:00Z', refresh: daily}\n"
+    )
+
+    history = config.sources.shopify_inventory_history
+    assert history is not None
+    assert config.sources.enabled == ("shopify_inventory_history",)
+    assert history.history_start == date(2024, 3, 10)
+    assert history.schedule == Schedule(datetime(2024, 3, 10, 5, tzinfo=UTC), "daily")
+    assert parse(BASE).sources.shopify_inventory_history is None
+    with pytest.raises(ConfigError, match="hourly, daily, weekly"):
+        _ = parse(
+            BASE + "sources:\n  shopify_inventory_history:\n"
             "    schedule: {start: '2024-03-10T05:00:00Z', refresh: every_5_minutes}\n"
         )

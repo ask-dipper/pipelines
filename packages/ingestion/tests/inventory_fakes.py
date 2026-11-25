@@ -11,10 +11,10 @@ from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.inventory_queries import QUANTITY_NAMES
 from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object
 from analytics_ingestion.shopify.settings import Settings
+from tests.extras_fakes import nodes_page
 from tests.shopify_fakes import (
     graphql_post,
     local_settings,
-    nodes_page,
     scopes_reply,
 )
 

@@ -45,6 +45,8 @@ LANES: Mapping[str, Lane] = {
     # Every run rereads three days and every contact, a quarter of an hour
     # or more.
     "roster": "daily",
+    # A refresh rereads yesterday's and today's changed returns, a few pages.
+    "loop_returns": "hourly",
     # Incremental reads from a cursor.
     "shopify_orders": "sub_hourly",
     "shopify_customers": "sub_hourly",
@@ -57,6 +59,15 @@ LANES: Mapping[str, Lane] = {
     "shopify_landing_pages": "daily",
     # A refresh rereads yesterday and today, a page or two of sales a day.
     "shopify_costs": "hourly",
+    # A refresh rereads yesterday and today: a few total rows a day, or a
+    # page of store credit transactions.
+    "shopify_gift_cards": "daily",
+    "shopify_store_credit_summaries": "daily",
+    "shopify_store_credit_transactions": "hourly",
+    "shopify_subscriptions": "daily",
+    # A refresh rereads yesterday and today, a few pages of item stock per
+    # location a day.
+    "shopify_inventory_history": "hourly",
 }
 # The lane of every pipe a client owns (ADR 0050). The toolkit knows neither
 # what a run of one costs nor its tool's limits, so no pipe runs more often

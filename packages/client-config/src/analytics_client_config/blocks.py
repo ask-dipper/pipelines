@@ -175,13 +175,10 @@ _LOOP_RETURNS = _object(
             r"^gid://shopify/Shop/[0-9]+$",
             "The Shopify store the returns belong to, such as gid://shopify/Shop/123.",
         ),
-        "history_start": _instant("The first instant of return history to read."),
-        "max_removed_rows": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "How many stored returns a snapshot may find gone "
-            "before it stops. Defaults to 0.",
-        },
+        "history_start": _day(
+            "The first day of return history, in the reporting time zone."
+        ),
+        "schedule": _schedule("loop_returns", start=False),
     },
     ("shop_id", "history_start"),
     empty=False,
@@ -235,6 +232,12 @@ BLOCKS: dict[str, Schema] = {
         {"schedule": _schedule("roster", start=False)}, empty=True
     ),
     "sources.shopify_costs": _report("shopify_costs"),
+    "sources.shopify_gift_cards": _report("shopify_gift_cards"),
+    "sources.shopify_store_credit_summaries": _report("shopify_store_credit_summaries"),
+    "sources.shopify_store_credit_transactions": _report(
+        "shopify_store_credit_transactions"
+    ),
+    "sources.shopify_subscriptions": _report("shopify_subscriptions"),
     "sources.shopify_customers": _scheduled(
         "shopify_customers",
         collect_tax_id={"type": "boolean", "description": "Load tax IDs."},
@@ -245,6 +248,7 @@ BLOCKS: dict[str, Schema] = {
         },
     ),
     "sources.shopify_discounts": _scheduled("shopify_discounts"),
+    "sources.shopify_inventory_history": _report("shopify_inventory_history"),
     "sources.shopify_inventory": _scheduled("shopify_inventory"),
     "sources.shopify_landing_pages": _report("shopify_landing_pages"),
     "sources.shopify_orders": _scheduled(

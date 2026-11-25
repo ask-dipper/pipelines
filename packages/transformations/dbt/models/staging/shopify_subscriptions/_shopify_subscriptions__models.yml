@@ -1,0 +1,79 @@
+models:
+- name: stg_shopify_subscriptions__daily_counts
+  description: 'Shopify''s daily subscription counts: active, added and canceled. Counts only; no subscription or customer identity.'
+  config:
+    meta:
+      grain: One row per shop and shop-local day
+      key:
+      - shop_id
+      - day
+  data_tests:
+  - unique_combination:
+      name: shopify_subscriptions_daily_counts_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - day
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify shop identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: day
+    data_type: date
+    description: 'Calendar date in the shop''s Shopify time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: active_subscriptions
+    data_type: bigint
+    description: 'Active subscriptions at Shopify''s latest measurement in the day.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: subscriptions_added
+    data_type: bigint
+    description: 'Subscriptions customers added during the day.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: subscriptions_canceled
+    data_type: bigint
+    description: 'Subscriptions customers canceled during the day.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: source_run_id
+    data_type: varchar
+    description: 'Dagster run that last replaced this day.'
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: 'UTC instant the read of this day finished; not an event time.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_api_version
+    data_type: varchar
+    description: 'Shopify Admin API version used for the read.'
+    config:
+      meta: {pii: false}
+  - name: source_extraction_revision
+    data_type: bigint
+    description: 'Version of the query and parsing contract used for the read.'
+    config:
+      meta: {pii: false}

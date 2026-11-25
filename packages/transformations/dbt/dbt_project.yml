@@ -38,8 +38,12 @@ models:
         +enabled: "{{ 'shopify_costs' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_customers:
         +enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_gift_cards:
+        +enabled: "{{ 'shopify_gift_cards' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_inventory:
         +enabled: "{{ 'shopify_inventory' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_inventory_history:
+        +enabled: "{{ 'shopify_inventory_history' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_landing_pages:
         +enabled: "{{ 'shopify_landing_pages' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_orders:
@@ -48,6 +52,12 @@ models:
         +enabled: "{{ 'shopify_products' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_sessions:
         +enabled: "{{ 'shopify_sessions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_store_credit_summaries:
+        +enabled: "{{ 'shopify_store_credit_summaries' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_store_credit_transactions:
+        +enabled: "{{ 'shopify_store_credit_transactions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_subscriptions:
+        +enabled: "{{ 'shopify_subscriptions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       tiktok_ads:
         +enabled: "{{ 'tiktok_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       +schema: staging
@@ -78,8 +88,12 @@ sources:
         +enabled: "{{ 'shopify_costs' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_customers:
         +enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_gift_cards:
+        +enabled: "{{ 'shopify_gift_cards' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_inventory:
         +enabled: "{{ 'shopify_inventory' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_inventory_history:
+        +enabled: "{{ 'shopify_inventory_history' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_landing_pages:
         +enabled: "{{ 'shopify_landing_pages' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_orders:
@@ -88,6 +102,12 @@ sources:
         +enabled: "{{ 'shopify_products' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_sessions:
         +enabled: "{{ 'shopify_sessions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_store_credit_summaries:
+        +enabled: "{{ 'shopify_store_credit_summaries' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_store_credit_transactions:
+        +enabled: "{{ 'shopify_store_credit_transactions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_subscriptions:
+        +enabled: "{{ 'shopify_subscriptions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       tiktok_ads:
         +enabled: "{{ 'tiktok_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
 

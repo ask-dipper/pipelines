@@ -207,8 +207,8 @@ def test_a_discount_that_gains_codes_adds_only_the_new_ones(tmp_path: Path) -> N
         tmp_path, shop, kind="refresh", run_id="run-3", end=at("2026-10-01T03:00:00Z")
     )
 
-    # Every code is stored, so the read starts after the newest one.
-    assert (again.codes.records, shop.calls.count("codes")) == (0, 1)
+    # The listing's newest code is stored, so nothing more is read.
+    assert (again.codes.records, shop.calls.count("codes")) == (0, 0)
     assert query(
         tmp_path,
         "select _batch_id, count(*) from shopify_discounts_raw.discount_codes"
@@ -372,14 +372,29 @@ def test_codes_are_read_after_a_crash_before_discount_evidence(
     assert codes(tmp_path) == ["CODE1000", "CODE2", "CODE3", "CODE4000"]
 
 
-def test_a_first_refresh_with_an_empty_window_loads_nothing(tmp_path: Path) -> None:
+def test_a_refresh_leaves_discounts_it_never_read_to_a_sweep(tmp_path: Path) -> None:
     shop = FakeDiscountShop()
     shop.add(basic_code(1))
 
     _ = run(tmp_path, shop, kind="refresh", start=END, end=END)
     _ = run(tmp_path, shop, kind="refresh", run_id="run-2")
 
+    # The active discount is older than the cursor and has no stored codes.
+    assert codes(tmp_path) == []
+    _ = run(tmp_path, shop, kind="sweep", run_id="run-3")
     assert codes(tmp_path) == ["CODE1000"]
+
+
+def test_a_first_refresh_reads_only_the_codes_of_its_window(tmp_path: Path) -> None:
+    shop = FakeDiscountShop(code_size=2)
+    shop.add(basic_code(1, codes=[code(n) for n in range(1, 6)]))
+    shop.add(basic_code(2, updated="2026-09-01T00:00:00Z", codes=[code(9)]))
+
+    report = run(tmp_path, shop, kind="refresh")
+
+    # Discount 2 is active but older than the window: a sweep reads it.
+    assert codes(tmp_path) == ["CODE1", "CODE2", "CODE3", "CODE4", "CODE5"]
+    assert (report.codes.records, shop.calls.count("codeDiscountNodes_page")) == (5, 1)
 
 
 def test_a_discount_deleted_during_the_read_is_skipped(tmp_path: Path) -> None:

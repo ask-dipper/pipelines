@@ -33,6 +33,14 @@ First toolkit version: the toolkit and its clients are separate.
 - `client.yaml` lists BigQuery tables under `sources.bigquery`, as named
   connections. Each table loads as a retained snapshot, as SCD2 row history,
   or by change timestamp. GoodDay inventory is the connection `goodday`.
+- Loop Returns loads return headers by update time, merged on the return,
+  as daily partitions from a `YYYY-MM-DD` `history_start`; a `schedule`
+  block refreshes yesterday and today. Its asset is
+  `raw/loop_returns/returns`. Sources are now orchestrator-agnostic: a
+  manifest of tables and one `load` for a window, which the in-repo Dagster
+  consumes with one asset per table (ADR 0058): windowed tables daily
+  partitioned, snapshot tables unpartitioned and read in full by every run
+  that includes them.
 - Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
   sweeps them daily.
 - Roster loads attributions, referral rewards, clicks and contacts. Each
@@ -65,6 +73,15 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_shopify_sessions__sessions`,
   `stg_shopify_landing_pages__landing_pages` and
   `stg_shopify_costs__sale_costs`.
+- Shopify gift cards, store credit and subscriptions load as four ShopifyQL
+  sources on the same report machinery: `shopify_gift_cards`,
+  `shopify_store_credit_summaries` and `shopify_subscriptions` hold
+  Shopify's own daily totals, and `shopify_store_credit_transactions` holds
+  each store credit credit, debit and expiry with its customer and order.
+  Each has a staging model: `stg_shopify_gift_cards__daily_totals`,
+  `stg_shopify_store_credit_summaries__daily_balances`,
+  `stg_shopify_store_credit_transactions__transactions` and
+  `stg_shopify_subscriptions__daily_counts`.
 - Shopify products, variants, variant options and inventory items have
   staging models at each record's current version. Records Shopify no
   longer has are left out of staging and stay in raw.
@@ -106,6 +123,14 @@ First toolkit version: the toolkit and its clients are separate.
   `lookback: compare` in `client.yaml`, it lists each order's ID and change
   time and reads in full only the orders raw lacks or holds at an older one.
   The default, `reread`, is unchanged.
+- Shopify orders also load each order's fulfillment orders (with lines and
+  holds), fulfillments (with lines and tracking numbers), metafields, custom
+  attributes, note, sales channel and app, and customer journey (first and
+  last visit with landing page, referrer and UTM parameters). Nine new
+  `stg_shopify_orders__*` staging models expose them. Upgrade: the Shopify
+  token needs `read_merchant_managed_fulfillment_orders` and
+  `read_third_party_fulfillment_orders`, or the orders load fails before
+  reading; run the history job over the weeks that need the new data.
 - The `dbt_build` job builds the client's dbt project: the staging its
   sources enable, its own models and every test. With
   `dbt.build_after_loads: true` in `client.yaml`, a sensor starts it once
@@ -161,3 +186,11 @@ First toolkit version: the toolkit and its clients are separate.
   up to 5 of its rows, as run metadata. It loads nothing and refuses any
   dataset no load names. `contract.json` describes it under `raw_look`
   ([ADR 0055](docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)).
+- Shopify inventory history loads as its own source,
+  `shopify_inventory_history`: each tracked item's units at each location at
+  the start and end of each shop-local day, read through ShopifyQL's
+  `inventory_by_location`, with coverage published as
+  `shopify.inventory_history`.
+- Staging covers every Shopify inventory table: locations, inventory levels,
+  item customs codes, transfers and shipments with their children, and
+  `stg_shopify_inventory_history__daily_levels`.

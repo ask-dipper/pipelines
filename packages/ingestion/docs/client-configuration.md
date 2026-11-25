@@ -3,7 +3,7 @@
 Each client has one checked-in, non-secret `client.yaml`
 ([ADR 0030](../../../docs/adrs/0030-ship-a-toolkit-with-one-deployment-per-client.md)),
 parsed by the `analytics_client_config` package. The code location reads it
-when definitions load. Shopify customer loads and Loop Returns snapshots read
+when definitions load. Shopify customer loads read
 it again when the run starts. The path is
 `ANALYTICS_CLIENT_CONFIG`, or the mounted `/etc/analytics/client.yaml`. A file
 that does not parse stops the code location from loading; the error names the
@@ -52,14 +52,24 @@ sources:
       start: "2026-10-14T00:00:00Z"
       refresh: hourly
     history_start: "2025-01-01"
+  shopify_store_credit_transactions:  # gift cards, summaries, subscriptions alike
+    schedule:
+      start: "2026-10-14T00:00:00Z"
+      refresh: hourly
+    history_start: "2025-01-01"
+  shopify_inventory_history:
+    schedule:
+      start: "2026-10-14T00:00:00Z"
+      refresh: daily
+    history_start: "2025-01-01"
   shopify_discounts:
     schedule:
       start: "2026-10-14T15:00:00Z"
       refresh: daily
   loop_returns:
     shop_id: gid://shopify/Shop/1
-    history_start: "2024-06-01T00:00:00Z"
-    max_removed_rows: 0
+    history_start: "2024-06-01"
+    schedule: {refresh: hourly}
   tiktok_ads:
     schedule:
       start: "2026-01-01T00:00:00Z"
@@ -102,10 +112,10 @@ pipes:
 ```
 
 - **Sources.** A source registers its assets, jobs and schedules only when
-  `sources` lists it. A customer load, Loop Returns snapshot or BigQuery load
+  `sources` lists it. A customer load or BigQuery load
   whose source is no longer listed fails before it reads anything.
 - **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
-  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Google Sheets or a BigQuery
+  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Google Sheets or a BigQuery
   connection, all stopped at first; without one the source has none. Every
   schedule runs in `reporting_time_zone`, the calendar dbt uses for dates.
   See [schedules and lanes](#schedules-and-lanes).
@@ -155,7 +165,10 @@ cadences the source accepts.
 | | | `shopify_inventory` | Every run sweeps every inventory level |
 | | | `shopify_sessions` | Hourly rows; a refresh rereads yesterday and today |
 | | | `shopify_costs` | A row per sale; a refresh rereads yesterday and today |
+| | | `shopify_store_credit_transactions` | A row per transaction; a refresh rereads yesterday and today |
+| | | `loop_returns` | A refresh rereads yesterday's and today's changed returns, a few pages |
 | `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
+| | | `shopify_gift_cards`, `shopify_store_credit_summaries`, `shopify_subscriptions` | Shopify's daily totals; a refresh rereads yesterday and today |
 | | | `shopify_discounts` | Orders name a discount by its code; a day's lag is enough to join them |
 | | | `klaviyo` | Every run sweeps every entity |
 | | | `roster` | Every run rereads three days and every contact, a quarter of an hour or more |
@@ -163,7 +176,7 @@ cadences the source accepts.
 | | | `ga4` | Reports are per day; each run rereads the last 14 days |
 | | | BigQuery connections | One billed query job per table; snapshots keep every read |
 
-Loop Returns and Impact Radius have no lane and run only by hand. The lanes
+Impact Radius has no lane and runs only by hand. The lanes
 are estimates from each load's cost and its source's limits, not measurements
 across brands; they live in `LANES` in `packages/client-config`.
 

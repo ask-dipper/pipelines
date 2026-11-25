@@ -530,3 +530,1018 @@ models:
     description: 'Shopify global ID of the option value.'
     config:
       meta: {pii: false}
+- name: stg_shopify_products__product_tags
+  description: 'The tags of each product''s current version, as entered. Rows of a product Shopify no longer has are left out.'
+  config:
+    meta:
+      grain: One row per shop, product and tag position
+      key:
+      - shop_id
+      - product_id
+      - tag_position
+  data_tests:
+  - unique_combination:
+      name: shopify_products_product_tags_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - product_id
+        - tag_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_id
+    data_type: varchar
+    description: 'Shopify global ID of the product.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_updated_at
+    data_type: timestamp
+    description: 'updated_at of the product version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: tag_position
+    data_type: bigint
+    description: 'Zero-based position in the source list; not a durable ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: tag
+    data_type: varchar
+    description: 'Product tag as entered.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_products__product_option_values
+  description: 'The options of each product''s current version, such as Size, with every value they offer, whether a variant uses it or not. Rows of a product Shopify no longer has are left out.'
+  config:
+    meta:
+      grain: One row per shop and option value
+      key:
+      - shop_id
+      - option_value_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_product_option_values_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - option_value_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_id
+    data_type: varchar
+    description: 'Shopify global ID of the product.'
+    config:
+      meta: {pii: false}
+  - name: product_updated_at
+    data_type: timestamp
+    description: 'updated_at of the product version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: option_id
+    data_type: varchar
+    description: 'Shopify global ID of the option, such as Size.'
+    config:
+      meta: {pii: false}
+  - name: option_name
+    data_type: varchar
+    description: 'Option name.'
+    config:
+      meta: {pii: false}
+  - name: option_position
+    data_type: bigint
+    description: 'One-based position of the option.'
+    config:
+      meta: {pii: false}
+  - name: option_value_id
+    data_type: varchar
+    description: 'Shopify global ID of the option value.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: option_value
+    data_type: varchar
+    description: 'Option value, such as Large.'
+    config:
+      meta: {pii: false}
+  - name: option_value_position
+    data_type: bigint
+    description: 'Zero-based position of the value in its option.'
+    config:
+      meta: {pii: false}
+  - name: has_variants
+    data_type: boolean
+    description: 'Whether any variant uses the value.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_products__product_media
+  description: 'The images, videos and 3D models of each product''s current version, in order. Rows of a product Shopify no longer has are left out.'
+  config:
+    meta:
+      grain: One row per shop, product and media
+      key:
+      - shop_id
+      - product_id
+      - media_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_product_media_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - product_id
+        - media_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_id
+    data_type: varchar
+    description: 'Shopify global ID of the product.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_updated_at
+    data_type: timestamp
+    description: 'updated_at of the product version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: media_id
+    data_type: varchar
+    description: 'Shopify global ID of the media.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: media_position
+    data_type: bigint
+    description: 'Zero-based position in the source list; not a durable ID.'
+    config:
+      meta: {pii: false}
+  - name: media_content_type
+    data_type: varchar
+    description: 'IMAGE, VIDEO, EXTERNAL_VIDEO or MODEL_3D.'
+    config:
+      meta: {pii: false}
+  - name: media_status
+    data_type: varchar
+    description: 'Media processing status, such as READY.'
+    config:
+      meta: {pii: false}
+  - name: alt_text
+    data_type: varchar
+    description: 'Alternative text.'
+    config:
+      meta: {pii: false}
+  - name: source_url
+    data_type: varchar
+    description: 'URL of the image, or of the original video or model.'
+    config:
+      meta: {pii: false}
+  - name: preview_image_url
+    data_type: varchar
+    description: 'URL of the preview image.'
+    config:
+      meta: {pii: false}
+  - name: width
+    data_type: bigint
+    description: 'Width in pixels of the image or preview image.'
+    config:
+      meta: {pii: false}
+  - name: height
+    data_type: bigint
+    description: 'Height in pixels of the image or preview image.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_products__product_metafields
+  description: 'The metafields of each product''s current version, with values as Shopify serializes them. Rows of a product Shopify no longer has are left out.'
+  config:
+    meta:
+      grain: One row per shop and metafield
+      key:
+      - shop_id
+      - metafield_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_product_metafields_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - metafield_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_id
+    data_type: varchar
+    description: 'Shopify global ID of the product.'
+    config:
+      meta: {pii: false}
+  - name: product_updated_at
+    data_type: timestamp
+    description: 'updated_at of the product version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: metafield_id
+    data_type: varchar
+    description: 'Shopify global ID of the metafield.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: metafield_namespace
+    data_type: varchar
+    description: 'Metafield namespace.'
+    config:
+      meta: {pii: false}
+  - name: metafield_key
+    data_type: varchar
+    description: 'Metafield key within its namespace.'
+    config:
+      meta: {pii: false}
+  - name: metafield_type
+    data_type: varchar
+    description: 'Metafield value type, such as single_line_text_field.'
+    config:
+      meta: {pii: false}
+  - name: metafield_value
+    data_type: varchar
+    description: 'Value of the product metafield as Shopify serializes it.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the metafield was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the metafield last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_shopify_products__product_publications
+  description: 'The publications, such as the online store, each product''s current version is listed on, published or not. Rows of a product Shopify no longer has are left out.'
+  config:
+    meta:
+      grain: One row per shop, product and publication
+      key:
+      - shop_id
+      - product_id
+      - publication_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_product_publications_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - product_id
+        - publication_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_id
+    data_type: varchar
+    description: 'Shopify global ID of the product.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_updated_at
+    data_type: timestamp
+    description: 'updated_at of the product version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: publication_id
+    data_type: varchar
+    description: 'Shopify global ID of the publication.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: is_published
+    data_type: boolean
+    description: 'Whether the product is published there now.'
+    config:
+      meta: {pii: false}
+  - name: published_at
+    data_type: timestamp
+    description: 'UTC instant the product was or will be published there.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_shopify_products__variant_metafields
+  description: 'The metafields of each variant of a product''s current version, with values as Shopify serializes them. Rows of a product Shopify no longer has are left out.'
+  config:
+    meta:
+      grain: One row per shop and metafield
+      key:
+      - shop_id
+      - metafield_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_variant_metafields_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - metafield_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_id
+    data_type: varchar
+    description: 'Shopify global ID of the product.'
+    config:
+      meta: {pii: false}
+  - name: product_updated_at
+    data_type: timestamp
+    description: 'updated_at of the product version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: variant_id
+    data_type: varchar
+    description: 'Shopify global ID of the variant.'
+    config:
+      meta: {pii: false}
+  - name: metafield_id
+    data_type: varchar
+    description: 'Shopify global ID of the metafield.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: metafield_namespace
+    data_type: varchar
+    description: 'Metafield namespace.'
+    config:
+      meta: {pii: false}
+  - name: metafield_key
+    data_type: varchar
+    description: 'Metafield key within its namespace.'
+    config:
+      meta: {pii: false}
+  - name: metafield_type
+    data_type: varchar
+    description: 'Metafield value type, such as single_line_text_field.'
+    config:
+      meta: {pii: false}
+  - name: metafield_value
+    data_type: varchar
+    description: 'Value of the variant metafield as Shopify serializes it.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the metafield was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the metafield last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_shopify_products__collections
+  description: 'Shopify collections at their current version, one row per collection. A collection the latest complete full sweep did not read is left out. Values are as Shopify reports them; earlier versions and deleted collections stay in raw.'
+  config:
+    meta:
+      grain: One row per shop and collection, at its latest version
+      key:
+      - shop_id
+      - collection_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_collections_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - collection_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: collection_id
+    data_type: varchar
+    description: 'Shopify global ID of the collection.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: updated_at
+    data_type: timestamp
+    description: 'Shopify updated_at of the collection when this content was first read.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: legacy_id
+    data_type: varchar
+    description: 'Numeric collection ID shown in Shopify admin URLs.'
+    config:
+      meta: {pii: false}
+  - name: title
+    data_type: varchar
+    description: 'Collection title.'
+    config:
+      meta: {pii: false}
+  - name: handle
+    data_type: varchar
+    description: 'URL handle of the collection.'
+    config:
+      meta: {pii: false}
+  - name: description_html
+    data_type: varchar
+    description: 'Collection description as HTML.'
+    config:
+      meta: {pii: false}
+  - name: sort_order
+    data_type: varchar
+    description: 'How products are ordered, such as MANUAL or BEST_SELLING.'
+    config:
+      meta: {pii: false}
+  - name: template_suffix
+    data_type: varchar
+    description: 'Theme template suffix of the collection page.'
+    config:
+      meta: {pii: false}
+  - name: seo_title
+    data_type: varchar
+    description: 'Search engine title.'
+    config:
+      meta: {pii: false}
+  - name: seo_description
+    data_type: varchar
+    description: 'Search engine description.'
+    config:
+      meta: {pii: false}
+  - name: image_url
+    data_type: varchar
+    description: 'URL of the collection image.'
+    config:
+      meta: {pii: false}
+  - name: image_alt_text
+    data_type: varchar
+    description: 'Alternative text of the collection image.'
+    config:
+      meta: {pii: false}
+  - name: is_smart
+    data_type: boolean
+    description: 'Whether rules, not a manual list, choose the products.'
+    config:
+      meta: {pii: false}
+  - name: are_rules_disjunctive
+    data_type: boolean
+    description: 'Whether a product matching any rule is included; null without rules.'
+    config:
+      meta: {pii: false}
+  - name: product_count
+    data_type: bigint
+    description: 'Shopify''s count of products in the collection.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant Shopify created the collection.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_batch_id
+    data_type: varchar
+    description: 'Dagster run ID of the run that loaded the row.'
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: 'UTC instant ingestion read the collection.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_extraction_kind
+    data_type: varchar
+    description: 'How the run selected the collection: refresh, reextract or sweep.'
+    config:
+      meta: {pii: false}
+  - name: content_hash
+    data_type: varchar
+    description: 'SHA-256 of the collection''s parsed fields and children, without updated_at fields.'
+    config:
+      meta: {pii: false}
+  - name: source_query_version
+    data_type: varchar
+    description: 'Fingerprint of the GraphQL query documents used.'
+    config:
+      meta: {pii: false}
+  - name: source_extraction_revision
+    data_type: bigint
+    description: 'Raw contract revision that parsed the collection.'
+    config:
+      meta: {pii: false}
+  - name: source_api_version
+    data_type: varchar
+    description: 'Shopify Admin API version that served the collection.'
+    config:
+      meta: {pii: false}
+  - name: source_last_observed_at
+    data_type: timestamp
+    description: 'UTC instant a run last read the record in Shopify.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_shopify_products__collection_rules
+  description: 'The rules that choose the products of each smart collection''s current version. Rows of a collection Shopify no longer has are left out.'
+  config:
+    meta:
+      grain: One row per shop, collection and rule position
+      key:
+      - shop_id
+      - collection_id
+      - rule_position
+  data_tests:
+  - unique_combination:
+      name: shopify_products_collection_rules_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - collection_id
+        - rule_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: collection_id
+    data_type: varchar
+    description: 'Shopify global ID of the collection.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: collection_updated_at
+    data_type: timestamp
+    description: 'updated_at of the collection version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: rule_position
+    data_type: bigint
+    description: 'Zero-based position in the source list; not a durable ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: rule_column
+    data_type: varchar
+    description: 'Product attribute the rule tests, such as TAG.'
+    config:
+      meta: {pii: false}
+  - name: relation
+    data_type: varchar
+    description: 'Comparison, such as EQUALS or CONTAINS.'
+    config:
+      meta: {pii: false}
+  - name: condition
+    data_type: varchar
+    description: 'Value the attribute is compared with.'
+    config:
+      meta: {pii: false}
+  - name: metafield_definition_id
+    data_type: varchar
+    description: 'Metafield definition a metafield rule tests; null for other rules.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_products__collection_metafields
+  description: 'The metafields of each collection''s current version, with values as Shopify serializes them. Rows of a collection Shopify no longer has are left out.'
+  config:
+    meta:
+      grain: One row per shop and metafield
+      key:
+      - shop_id
+      - metafield_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_collection_metafields_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - metafield_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: collection_id
+    data_type: varchar
+    description: 'Shopify global ID of the collection.'
+    config:
+      meta: {pii: false}
+  - name: collection_updated_at
+    data_type: timestamp
+    description: 'updated_at of the collection version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: metafield_id
+    data_type: varchar
+    description: 'Shopify global ID of the metafield.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: metafield_namespace
+    data_type: varchar
+    description: 'Metafield namespace.'
+    config:
+      meta: {pii: false}
+  - name: metafield_key
+    data_type: varchar
+    description: 'Metafield key within its namespace.'
+    config:
+      meta: {pii: false}
+  - name: metafield_type
+    data_type: varchar
+    description: 'Metafield value type, such as single_line_text_field.'
+    config:
+      meta: {pii: false}
+  - name: metafield_value
+    data_type: varchar
+    description: 'Value of the collection metafield as Shopify serializes it.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the metafield was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the metafield last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_shopify_products__collection_products
+  description: 'The products in each collection''s current version, in the collection''s order. A full sweep reads them again for smart collections. Rows of a collection Shopify no longer has are left out.'
+  config:
+    meta:
+      grain: One row per shop, collection and product
+      key:
+      - shop_id
+      - collection_id
+      - product_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_collection_products_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - collection_id
+        - product_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: collection_id
+    data_type: varchar
+    description: 'Shopify global ID of the collection.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: collection_updated_at
+    data_type: timestamp
+    description: 'updated_at of the collection version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: product_id
+    data_type: varchar
+    description: 'Shopify global ID of the product.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: product_position
+    data_type: bigint
+    description: 'Zero-based position in the collection''s order.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_products__collection_publications
+  description: 'The publications each collection''s current version is listed on, published or not. Rows of a collection Shopify no longer has are left out.'
+  config:
+    meta:
+      grain: One row per shop, collection and publication
+      key:
+      - shop_id
+      - collection_id
+      - publication_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_collection_publications_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - collection_id
+        - publication_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: collection_id
+    data_type: varchar
+    description: 'Shopify global ID of the collection.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: collection_updated_at
+    data_type: timestamp
+    description: 'updated_at of the collection version.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: publication_id
+    data_type: varchar
+    description: 'Shopify global ID of the publication.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: is_published
+    data_type: boolean
+    description: 'Whether the collection is published there now.'
+    config:
+      meta: {pii: false}
+  - name: published_at
+    data_type: timestamp
+    description: 'UTC instant the collection was or will be published there.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_shopify_products__publications
+  description: 'The shop''s publications, such as the online store or a market catalog, as the latest product sweep read them.'
+  config:
+    meta:
+      grain: One row per shop and publication
+      key:
+      - shop_id
+      - publication_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_publications_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - publication_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: publication_id
+    data_type: varchar
+    description: 'Shopify global ID of the publication.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: name
+    data_type: varchar
+    description: 'Publication name, such as Online Store.'
+    config:
+      meta: {pii: false}
+  - name: is_auto_publish
+    data_type: boolean
+    description: 'Whether new products are published there by default.'
+    config:
+      meta: {pii: false}
+  - name: supports_future_publishing
+    data_type: boolean
+    description: 'Whether a product can be scheduled for publishing there.'
+    config:
+      meta: {pii: false}
+  - name: catalog_id
+    data_type: varchar
+    description: 'Shopify global ID of the catalog the publication serves.'
+    config:
+      meta: {pii: false}
+  - name: catalog_type
+    data_type: varchar
+    description: 'AppCatalog, MarketCatalog or CompanyLocationCatalog.'
+    config:
+      meta: {pii: false}
+  - name: catalog_title
+    data_type: varchar
+    description: 'Catalog title.'
+    config:
+      meta: {pii: false}
+  - name: catalog_status
+    data_type: varchar
+    description: 'Catalog status, such as ACTIVE.'
+    config:
+      meta: {pii: false}
+  - name: source_batch_id
+    data_type: varchar
+    description: 'Dagster run ID of the sweep that read the publication.'
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: 'UTC instant the sweep read the publication.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_shopify_products__publication_channels
+  description: 'The sales channels of each publication, as the latest product sweep read them.'
+  config:
+    meta:
+      grain: One row per shop, publication and sales channel
+      key:
+      - shop_id
+      - publication_id
+      - channel_id
+  data_tests:
+  - unique_combination:
+      name: shopify_products_publication_channels_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - publication_id
+        - channel_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: publication_id
+    data_type: varchar
+    description: 'Shopify global ID of the publication.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: channel_id
+    data_type: varchar
+    description: 'Shopify global ID of the sales channel.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: name
+    data_type: varchar
+    description: 'Channel name.'
+    config:
+      meta: {pii: false}
+  - name: handle
+    data_type: varchar
+    description: 'Channel handle, such as online_store; some channels have none.'
+    config:
+      meta: {pii: false}
+  - name: app_id
+    data_type: varchar
+    description: 'Shopify global ID of the app that runs the channel.'
+    config:
+      meta: {pii: false}
+  - name: app_title
+    data_type: varchar
+    description: 'Title of the app that runs the channel.'
+    config:
+      meta: {pii: false}
+  - name: source_batch_id
+    data_type: varchar
+    description: 'Dagster run ID of the sweep that read the channel.'
+    config:
+      meta: {pii: false}

@@ -37,10 +37,15 @@ COVERED = {
     "shopify_orders": "shopify_orders",
     "shopify_customers": "shopify_customers",
     "loop_return_headers": "loop_returns",
-    # One snapshot holds every ShopifyQL report's tables.
+    # One snapshot holds the ShopifyQL reports' tables, one the finance ones.
     "shopify_sessions": "shopify_reports",
     "shopify_landing_pages": "shopify_reports",
     "shopify_costs": "shopify_reports",
+    "shopify_gift_cards": "shopify_finance",
+    "shopify_store_credit_summaries": "shopify_finance",
+    "shopify_store_credit_transactions": "shopify_finance",
+    "shopify_subscriptions": "shopify_finance",
+    "shopify_inventory_history": "shopify_reports",
     "shopify_products": "shopify_products",
     "shopify_inventory": "shopify_inventory",
 }

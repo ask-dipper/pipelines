@@ -145,6 +145,18 @@ _REPORTS: Mapping[ReportKind, _Report] = {
         lambda s: s.shopify_landing_pages, "landing pages report rows"
     ),
     "costs": _Report(lambda s: s.shopify_costs, "cost of goods per sale"),
+    "gift_cards": _Report(lambda s: s.shopify_gift_cards, "gift card totals"),
+    "store_credit_summaries": _Report(
+        lambda s: s.shopify_store_credit_summaries, "store credit balance totals"
+    ),
+    "store_credit_transactions": _Report(
+        lambda s: s.shopify_store_credit_transactions, "store credit transactions"
+    ),
+    "subscriptions": _Report(lambda s: s.shopify_subscriptions, "subscription counts"),
+    "inventory_history": _Report(
+        lambda s: s.shopify_inventory_history,
+        "stock of each item at each location",
+    ),
 }
 
 
@@ -210,26 +222,23 @@ def _history_job(
 
     @dg.op(name=op_name, out={})
     def history_day(
-        context: dg.OpExecutionContext,
-        config: ShopifyReportConfig,
-        shopify_reports: ShopifyReportResource,
+        context: dg.OpExecutionContext, shopify_reports: ShopifyReportResource
     ) -> Iterator[dg.AssetMaterialization]:
+        """Load the run's partition, so a run launched with only the
+        partition tag needs no config."""
+        day = ShopifyReportConfig(day=context.partition_key)
         yield dg.AssetMaterialization(
             asset_key=asset_key,
-            metadata=_load(shopify_reports, kind, (context.run.run_id, config), None),
+            metadata=_load(shopify_reports, kind, (context.run.run_id, day), None),
         )
-
-    @dg.daily_partitioned_config(
-        start_date=options.history_start.isoformat(),
-        timezone=config.reporting_time_zone,
-        end_offset=1,
-    )
-    def day(start: datetime, _end: datetime) -> dict[str, object]:
-        return {"ops": {op_name: {"config": {"day": start.date().isoformat()}}}}
 
     @dg.job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=f"{source}_history",
-        config=day,
+        partitions_def=dg.DailyPartitionsDefinition(
+            start_date=options.history_start.isoformat(),
+            timezone=config.reporting_time_zone,
+            end_offset=1,
+        ),
         tags={**tags, **BACKGROUND_PRIORITY},
         executor_def=dg.in_process_executor,
         description=(

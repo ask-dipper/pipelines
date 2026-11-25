@@ -2,6 +2,7 @@
 
 import duckdb
 
+from tests.shopify_fulfillment_fixtures import EXTRA_TABLES
 from tests.test_shopify_commercial_staging import commercial_raw_tables
 
 
@@ -34,7 +35,7 @@ def empty_commercial_tables() -> dict[str, dict[str, str]]:
         "refund_id": "varchar",
         "transaction_id": "varchar",
     }
-    return tables
+    return {**tables, **EXTRA_TABLES}
 
 
 def create_empty_commercial_tables(db: duckdb.DuckDBPyConnection) -> None:

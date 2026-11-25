@@ -14,11 +14,11 @@ from analytics_ingestion.shopify.jsonvalue import (
     as_object,
 )
 from analytics_ingestion.shopify.settings import Settings
+from tests.extras_fakes import nodes_page
 from tests.shopify_fakes import (
     graphql_post,
     local_settings,
     matches_window,
-    nodes_page,
     objs,
     scopes_reply,
 )
@@ -333,7 +333,8 @@ class FakeDiscountShop:
             "discount": {
                 "__typename": discount["__typename"],
                 "updatedAt": discount["updatedAt"],
-                "codes": nodes_page(objs(data["codes"]), 0, self.code_size),
+                # The listing serves the newest codes first.
+                "codes": nodes_page(objs(data["codes"])[::-1], 0, self.code_size),
             },
         }
 

@@ -97,7 +97,7 @@ def test_loads_the_environment_dataset(tmp_path: Path) -> None:
     assert report.records == 1
     metadata: JsonObject = dict(report.metadata())
     assert metadata["orders"] == 1
-    assert metadata["requests"] == 2  # identity + one page
+    assert metadata["requests"] == 3  # identity, one page and its extras
     assert "extract_seconds" in metadata
 
 
@@ -141,7 +141,7 @@ def test_pages_and_follow_ups_load_complete_orders_with_exact_money(
         tmp_path,
         "select shop_id, _extraction_revision, _extraction_kind"
         " from {s}.orders where order_id = 'gid://shopify/Order/900'",
-    ) == [(SHOP, 4, "lookback")]
+    ) == [(SHOP, 5, "lookback")]
 
 
 def test_end_bound_is_exclusive_and_start_inclusive(tmp_path: Path) -> None:
@@ -204,7 +204,7 @@ def test_contract_failure_is_rejected_while_the_rest_loads(tmp_path: Path) -> No
             "complete",
             1,
             1,
-            4,
+            5,
             True,
             True,
         )

@@ -1,0 +1,144 @@
+models:
+- name: stg_shopify_gift_cards__daily_totals
+  description: 'Shopify''s gift card liability totals by shop-local day and currency: balances, issues, sales, adjustments and disables. Totals only; no card identity.'
+  config:
+    meta:
+      grain: One row per shop, shop-local day and gift card currency
+      key:
+      - shop_id
+      - day
+      - currency_code
+  data_tests:
+  - unique_combination:
+      name: shopify_gift_cards_daily_totals_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - day
+        - currency_code
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify shop identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: day
+    data_type: date
+    description: 'Calendar date in the shop''s Shopify time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: currency_code
+    data_type: varchar
+    description: 'Currency the row''s totals are grouped by and its amounts are in.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: starting_balance_amount
+    data_type: decimal(38, 9)
+    description: 'Outstanding gift card liability at the start of the day, in currency_code; null when Shopify gives none.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: currency_code
+  - name: issued_balance_amount
+    data_type: decimal(38, 9)
+    description: 'Liability added by gift cards issued, not sold, in currency_code; null when Shopify gives none.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: currency_code
+  - name: sold_balance_amount
+    data_type: decimal(38, 9)
+    description: 'Liability added by gift cards sold, in currency_code; null when Shopify gives none.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: currency_code
+  - name: adjusted_amount
+    data_type: decimal(38, 9)
+    description: 'Net value of gift card adjustments, in currency_code; null when Shopify gives none.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: currency_code
+  - name: disabled_amount
+    data_type: decimal(38, 9)
+    description: 'Value removed by disabling gift cards, in currency_code; null when Shopify gives none.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: currency_code
+  - name: ending_balance_amount
+    data_type: decimal(38, 9)
+    description: 'Outstanding gift card liability at the day''s end, in currency_code; null when Shopify gives none.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: currency_code
+  - name: net_change_amount
+    data_type: decimal(38, 9)
+    description: 'Ending minus starting gift card liability for the day, in currency_code; null when Shopify gives none.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: currency_code
+  - name: gift_cards_issued
+    data_type: bigint
+    description: 'Number of gift cards issued during the day.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: gift_cards_adjusted
+    data_type: bigint
+    description: 'Number of gift cards adjusted during the day.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: gift_cards_disabled
+    data_type: bigint
+    description: 'Number of gift cards disabled during the day.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: source_run_id
+    data_type: varchar
+    description: 'Dagster run that last replaced this day.'
+    config:
+      meta: {pii: false}
+  - name: source_observed_at
+    data_type: timestamp
+    description: 'UTC instant the read of this day finished; not an event time.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: source_api_version
+    data_type: varchar
+    description: 'Shopify Admin API version used for the read.'
+    config:
+      meta: {pii: false}
+  - name: source_extraction_revision
+    data_type: bigint
+    description: 'Version of the query and parsing contract used for the read.'
+    config:
+      meta: {pii: false}

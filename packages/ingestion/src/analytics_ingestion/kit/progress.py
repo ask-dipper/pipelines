@@ -6,13 +6,17 @@ nothing reaches Dagster between a step's start and its end, so a long load
 reads as silent. This one writes a line every ``PERIOD`` seconds, and one when
 a step that read rows ends, so a person or a tool reading the run's log sees
 how far it has come. It logs counts and table names, never a row.
+
+Lines go to the standard ``analytics_ingestion.progress`` logger, so a source
+needs no orchestrator: Dagster joins them to the run's log because
+``deploy/dagster/dagster.yaml`` manages the ``analytics_ingestion`` loggers.
 """
 
+import logging
 import time
 from collections.abc import Callable
 from typing import override
 
-import dagster as dg
 from dlt.common.runtime.collector_base import Collector
 
 # Seconds between lines while a step runs.
@@ -23,10 +27,11 @@ PARTS = {"Resources": "resources", "Files": "files", "Jobs": "jobs"}
 NAMED_TABLES = 6
 
 
+LOG = logging.getLogger("analytics_ingestion.progress")
+
+
 def _emit(line: str) -> None:
-    """Inside a Dagster step this joins the run's log; elsewhere it is an
-    ordinary log line."""
-    dg.get_dagster_logger().info(line)
+    LOG.info(line)
 
 
 def _elapsed(seconds: float) -> str:

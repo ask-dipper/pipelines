@@ -1,0 +1,897 @@
+version: 2
+models:
+- name: stg_shopify_orders__order_attribution
+  description: "Shopify order notes, sales channel and customer journey: first and last visit with landing page, referrer and UTM parameters. Null for orders last read before extraction revision 5."
+  config:
+    meta:
+      grain: One row per (shop_id, order_id)
+      key:
+      - shop_id
+      - order_id
+  data_tests:
+  - unique_combination:
+      name: shopify_staged_order_attribution_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - order_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: "Shopify global ID of the shop the row was read from."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: order_id
+    data_type: varchar
+    description: "Shopify global ID of the order."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: note
+    data_type: varchar
+    description: "Order note entered by the customer or staff."
+    config:
+      meta:
+        pii: true
+  - name: source_identifier
+    data_type: varchar
+    description: "ID of the order in the channel or app that created it, such as a marketplace order number."
+    config:
+      meta:
+        pii: false
+  - name: app_id
+    data_type: varchar
+    description: "ID of the app that created the order."
+    config:
+      meta:
+        pii: false
+  - name: app_name
+    data_type: varchar
+    description: "Name of the app that created the order, such as Online Store."
+    config:
+      meta:
+        pii: false
+  - name: channel_id
+    data_type: varchar
+    description: "ID of the sales channel the order came from."
+    config:
+      meta:
+        pii: false
+  - name: channel_app_id
+    data_type: varchar
+    description: "ID of the app that manages the sales channel."
+    config:
+      meta:
+        pii: false
+  - name: channel_app_title
+    data_type: varchar
+    description: "Title of the app that manages the sales channel."
+    config:
+      meta:
+        pii: false
+  - name: journey_ready
+    data_type: boolean
+    description: "Whether Shopify had attributed the order's visits when it was read; visit columns are null while it had not. Null without a journey."
+    config:
+      meta:
+        pii: false
+  - name: journey_customer_order_index
+    data_type: bigint
+    description: "Position of the order in the customer's order history."
+    config:
+      meta:
+        pii: false
+  - name: journey_days_to_conversion
+    data_type: bigint
+    description: "Days from the first visit to the order."
+    config:
+      meta:
+        pii: false
+  - name: journey_moments_count
+    data_type: bigint
+    description: "Visits and events before the order."
+    config:
+      meta:
+        pii: false
+  - name: journey_moments_count_precision
+    data_type: varchar
+    description: "Precision of journey_moments_count: EXACT or AT_LEAST."
+    config:
+      meta:
+        pii: false
+  - name: first_visit_id
+    data_type: varchar
+    description: "Shopify global ID of the first visit."
+    config:
+      meta:
+        pii: false
+  - name: first_visit_occurred_at
+    data_type: timestamp
+    description: "UTC instant the first visit started."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+  - name: first_visit_source
+    data_type: varchar
+    description: "Where the first visit came from, such as google or email."
+    config:
+      meta:
+        pii: false
+  - name: first_visit_source_type
+    data_type: varchar
+    description: "Marketing tactic of the first visit, such as AD."
+    config:
+      meta:
+        pii: false
+  - name: first_visit_source_description
+    data_type: varchar
+    description: "Shopify's description of the first visit source."
+    config:
+      meta:
+        pii: false
+  - name: first_visit_landing_page
+    data_type: varchar
+    description: "URL the first visit landed on."
+    config:
+      meta:
+        pii: true
+  - name: first_visit_referrer_url
+    data_type: varchar
+    description: "Page that linked to the store on the first visit."
+    config:
+      meta:
+        pii: true
+  - name: first_visit_referral_code
+    data_type: varchar
+    description: "ref, source or r URL parameter of the first visit."
+    config:
+      meta:
+        pii: false
+  - name: first_visit_utm_source
+    data_type: varchar
+    description: "utm_source URL parameter of the first visit."
+    config:
+      meta:
+        pii: false
+  - name: first_visit_utm_medium
+    data_type: varchar
+    description: "utm_medium URL parameter of the first visit."
+    config:
+      meta:
+        pii: false
+  - name: first_visit_utm_campaign
+    data_type: varchar
+    description: "utm_campaign URL parameter of the first visit."
+    config:
+      meta:
+        pii: false
+  - name: first_visit_utm_content
+    data_type: varchar
+    description: "utm_content URL parameter of the first visit."
+    config:
+      meta:
+        pii: false
+  - name: first_visit_utm_term
+    data_type: varchar
+    description: "utm_term URL parameter of the first visit."
+    config:
+      meta:
+        pii: false
+  - name: last_visit_id
+    data_type: varchar
+    description: "Shopify global ID of the last visit."
+    config:
+      meta:
+        pii: false
+  - name: last_visit_occurred_at
+    data_type: timestamp
+    description: "UTC instant the last visit started."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+  - name: last_visit_source
+    data_type: varchar
+    description: "Where the last visit came from, such as google or email."
+    config:
+      meta:
+        pii: false
+  - name: last_visit_source_type
+    data_type: varchar
+    description: "Marketing tactic of the last visit, such as AD."
+    config:
+      meta:
+        pii: false
+  - name: last_visit_source_description
+    data_type: varchar
+    description: "Shopify's description of the last visit source."
+    config:
+      meta:
+        pii: false
+  - name: last_visit_landing_page
+    data_type: varchar
+    description: "URL the last visit landed on."
+    config:
+      meta:
+        pii: true
+  - name: last_visit_referrer_url
+    data_type: varchar
+    description: "Page that linked to the store on the last visit."
+    config:
+      meta:
+        pii: true
+  - name: last_visit_referral_code
+    data_type: varchar
+    description: "ref, source or r URL parameter of the last visit."
+    config:
+      meta:
+        pii: false
+  - name: last_visit_utm_source
+    data_type: varchar
+    description: "utm_source URL parameter of the last visit."
+    config:
+      meta:
+        pii: false
+  - name: last_visit_utm_medium
+    data_type: varchar
+    description: "utm_medium URL parameter of the last visit."
+    config:
+      meta:
+        pii: false
+  - name: last_visit_utm_campaign
+    data_type: varchar
+    description: "utm_campaign URL parameter of the last visit."
+    config:
+      meta:
+        pii: false
+  - name: last_visit_utm_content
+    data_type: varchar
+    description: "utm_content URL parameter of the last visit."
+    config:
+      meta:
+        pii: false
+  - name: last_visit_utm_term
+    data_type: varchar
+    description: "utm_term URL parameter of the last visit."
+    config:
+      meta:
+        pii: false
+- name: stg_shopify_orders__order_custom_attributes
+  description: "Custom (note) attributes of Shopify orders, such as cart attributes, by position."
+  config:
+    meta:
+      grain: One row per (shop_id, order_id, attribute_position)
+      key:
+      - shop_id
+      - order_id
+      - attribute_position
+  data_tests:
+  - unique_combination:
+      name: shopify_staged_order_custom_attributes_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - order_id
+        - attribute_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: "Shopify global ID of the shop the row was read from."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: order_id
+    data_type: varchar
+    description: "Shopify global ID of the order."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: attribute_position
+    data_type: bigint
+    description: "Zero-based position in the source list; not a durable ID."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: attribute_key
+    data_type: varchar
+    description: "Custom attribute key, such as a cart attribute name."
+    config:
+      meta:
+        pii: false
+  - name: attribute_value
+    data_type: varchar
+    description: "Custom attribute value."
+    config:
+      meta:
+        pii: true
+- name: stg_shopify_orders__order_metafields
+  description: "Shopify order metafields, without the namespaces ingestion excludes as credentials."
+  config:
+    meta:
+      grain: One row per (shop_id, order_id, metafield_id)
+      key:
+      - shop_id
+      - order_id
+      - metafield_id
+  data_tests:
+  - unique_combination:
+      name: shopify_staged_order_metafields_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - order_id
+        - metafield_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: "Shopify global ID of the shop the row was read from."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: order_id
+    data_type: varchar
+    description: "Shopify global ID of the order."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: metafield_id
+    data_type: varchar
+    description: "Shopify global ID of the metafield."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: metafield_namespace
+    data_type: varchar
+    description: "Metafield namespace."
+    config:
+      meta:
+        pii: false
+  - name: metafield_key
+    data_type: varchar
+    description: "Metafield key within its namespace."
+    config:
+      meta:
+        pii: false
+  - name: metafield_type
+    data_type: varchar
+    description: "Metafield value type, such as single_line_text_field."
+    config:
+      meta:
+        pii: false
+  - name: metafield_value
+    data_type: varchar
+    description: "Value of the order metafield as Shopify serializes it."
+    config:
+      meta:
+        pii: true
+  - name: created_at
+    data_type: timestamp
+    description: "UTC instant the metafield was created."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+  - name: updated_at
+    data_type: timestamp
+    description: "UTC instant the metafield last changed."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+- name: stg_shopify_orders__fulfillment_orders
+  description: "Shopify fulfillment orders: groups of order lines to fulfill from one location, with status and delivery method."
+  config:
+    meta:
+      grain: One row per (shop_id, order_id, fulfillment_order_id)
+      key:
+      - shop_id
+      - order_id
+      - fulfillment_order_id
+  data_tests:
+  - unique_combination:
+      name: shopify_staged_fulfillment_orders_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - order_id
+        - fulfillment_order_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: "Shopify global ID of the shop the row was read from."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: order_id
+    data_type: varchar
+    description: "Shopify global ID of the order."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: fulfillment_order_id
+    data_type: varchar
+    description: "Shopify global ID of the fulfillment order."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: fulfillment_order_status
+    data_type: varchar
+    description: "Fulfillment order status, such as OPEN, ON_HOLD or CLOSED."
+    config:
+      meta:
+        pii: false
+  - name: request_status
+    data_type: varchar
+    description: "Status of the request to a fulfillment service, such as ACCEPTED."
+    config:
+      meta:
+        pii: false
+  - name: created_at
+    data_type: timestamp
+    description: "UTC instant the fulfillment order was created."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+  - name: updated_at
+    data_type: timestamp
+    description: "UTC instant the fulfillment order last changed."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+  - name: fulfill_at
+    data_type: timestamp
+    description: "UTC instant the fulfillment order is ready to fulfill."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+  - name: fulfill_by
+    data_type: timestamp
+    description: "UTC instant by which it must be fulfilled."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+  - name: assigned_location_id
+    data_type: varchar
+    description: "Shopify global ID of the assigned location."
+    config:
+      meta:
+        pii: false
+  - name: assigned_location_name
+    data_type: varchar
+    description: "Name of the assigned location."
+    config:
+      meta:
+        pii: false
+  - name: delivery_method_type
+    data_type: varchar
+    description: "Delivery method, such as SHIPPING, LOCAL or PICK_UP."
+    config:
+      meta:
+        pii: false
+  - name: delivery_service_code
+    data_type: varchar
+    description: "Code of the chosen shipping rate."
+    config:
+      meta:
+        pii: false
+  - name: delivery_presented_name
+    data_type: varchar
+    description: "Delivery method name shown to the customer."
+    config:
+      meta:
+        pii: false
+- name: stg_shopify_orders__fulfillment_order_lines
+  description: "Order lines assigned to each Shopify fulfillment order, with the units still to fulfill."
+  config:
+    meta:
+      grain: One row per (shop_id, order_id, fulfillment_order_id, fulfillment_order_line_item_id)
+      key:
+      - shop_id
+      - order_id
+      - fulfillment_order_id
+      - fulfillment_order_line_item_id
+  data_tests:
+  - unique_combination:
+      name: shopify_staged_fulfillment_order_lines_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - order_id
+        - fulfillment_order_id
+        - fulfillment_order_line_item_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: "Shopify global ID of the shop the row was read from."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: order_id
+    data_type: varchar
+    description: "Shopify global ID of the order."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: fulfillment_order_id
+    data_type: varchar
+    description: "Owning fulfillment order."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: fulfillment_order_line_item_id
+    data_type: varchar
+    description: "Shopify global ID of the fulfillment order line."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: line_item_id
+    data_type: varchar
+    description: "Shopify global ID of the order line."
+    config:
+      meta:
+        pii: false
+  - name: total_quantity
+    data_type: bigint
+    description: "Units of the order line in the fulfillment order."
+    config:
+      meta:
+        pii: false
+  - name: remaining_quantity
+    data_type: bigint
+    description: "Units still to fulfill."
+    config:
+      meta:
+        pii: false
+- name: stg_shopify_orders__fulfillment_order_holds
+  description: "Holds on Shopify fulfillment orders, by position."
+  config:
+    meta:
+      grain: One row per (shop_id, order_id, fulfillment_order_id, hold_position)
+      key:
+      - shop_id
+      - order_id
+      - fulfillment_order_id
+      - hold_position
+  data_tests:
+  - unique_combination:
+      name: shopify_staged_fulfillment_order_holds_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - order_id
+        - fulfillment_order_id
+        - hold_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: "Shopify global ID of the shop the row was read from."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: order_id
+    data_type: varchar
+    description: "Shopify global ID of the order."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: fulfillment_order_id
+    data_type: varchar
+    description: "Owning fulfillment order."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: hold_position
+    data_type: bigint
+    description: "Zero-based position in the source list; not a durable ID."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: hold_reason
+    data_type: varchar
+    description: "Why the fulfillment order is held, such as AWAITING_PAYMENT."
+    config:
+      meta:
+        pii: false
+  - name: hold_reason_notes
+    data_type: varchar
+    description: "Staff notes on the hold."
+    config:
+      meta:
+        pii: false
+- name: stg_shopify_orders__fulfillments
+  description: "Shopify fulfillments (shipments), including cancelled ones, with delivery timestamps and service."
+  config:
+    meta:
+      grain: One row per (shop_id, order_id, fulfillment_id)
+      key:
+      - shop_id
+      - order_id
+      - fulfillment_id
+  data_tests:
+  - unique_combination:
+      name: shopify_staged_fulfillments_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - order_id
+        - fulfillment_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: "Shopify global ID of the shop the row was read from."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: order_id
+    data_type: varchar
+    description: "Shopify global ID of the order."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: fulfillment_id
+    data_type: varchar
+    description: "Shopify global ID of the fulfillment."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: fulfillment_name
+    data_type: varchar
+    description: "Fulfillment name, such as #1001-F1."
+    config:
+      meta:
+        pii: false
+  - name: fulfillment_status
+    data_type: varchar
+    description: "Fulfillment status, such as SUCCESS or CANCELLED."
+    config:
+      meta:
+        pii: false
+  - name: display_status
+    data_type: varchar
+    description: "Shipment status, such as IN_TRANSIT or DELIVERED."
+    config:
+      meta:
+        pii: false
+  - name: created_at
+    data_type: timestamp
+    description: "UTC instant the fulfillment was created."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+  - name: updated_at
+    data_type: timestamp
+    description: "UTC instant the fulfillment last changed."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+  - name: delivered_at
+    data_type: timestamp
+    description: "UTC instant of delivery."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+  - name: estimated_delivery_at
+    data_type: timestamp
+    description: "UTC instant of expected delivery."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+  - name: in_transit_at
+    data_type: timestamp
+    description: "UTC instant the shipment left."
+    config:
+      meta:
+        pii: false
+        temporal: {kind: instant, timezone: UTC}
+  - name: total_quantity
+    data_type: bigint
+    description: "Units in the fulfillment."
+    config:
+      meta:
+        pii: false
+  - name: location_id
+    data_type: varchar
+    description: "Shopify global ID of the location it shipped from."
+    config:
+      meta:
+        pii: false
+  - name: service_handle
+    data_type: varchar
+    description: "Handle of the fulfillment service, such as manual."
+    config:
+      meta:
+        pii: false
+  - name: service_name
+    data_type: varchar
+    description: "Name of the fulfillment service."
+    config:
+      meta:
+        pii: false
+- name: stg_shopify_orders__fulfillment_lines
+  description: "Order lines and units shipped in each Shopify fulfillment."
+  config:
+    meta:
+      grain: One row per (shop_id, order_id, fulfillment_id, fulfillment_line_item_id)
+      key:
+      - shop_id
+      - order_id
+      - fulfillment_id
+      - fulfillment_line_item_id
+  data_tests:
+  - unique_combination:
+      name: shopify_staged_fulfillment_lines_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - order_id
+        - fulfillment_id
+        - fulfillment_line_item_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: "Shopify global ID of the shop the row was read from."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: order_id
+    data_type: varchar
+    description: "Shopify global ID of the order."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: fulfillment_id
+    data_type: varchar
+    description: "Owning fulfillment."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: fulfillment_line_item_id
+    data_type: varchar
+    description: "Shopify global ID of the fulfillment line."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: line_item_id
+    data_type: varchar
+    description: "Shopify global ID of the order line."
+    config:
+      meta:
+        pii: false
+  - name: quantity
+    data_type: bigint
+    description: "Units of the order line shipped."
+    config:
+      meta:
+        pii: false
+- name: stg_shopify_orders__fulfillment_tracking
+  description: "Carrier tracking numbers of Shopify fulfillments, by position."
+  config:
+    meta:
+      grain: One row per (shop_id, order_id, fulfillment_id, tracking_position)
+      key:
+      - shop_id
+      - order_id
+      - fulfillment_id
+      - tracking_position
+  data_tests:
+  - unique_combination:
+      name: shopify_staged_fulfillment_tracking_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - order_id
+        - fulfillment_id
+        - tracking_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: "Shopify global ID of the shop the row was read from."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: order_id
+    data_type: varchar
+    description: "Shopify global ID of the order."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: fulfillment_id
+    data_type: varchar
+    description: "Owning fulfillment."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: tracking_position
+    data_type: bigint
+    description: "Zero-based position in the source list; not a durable ID."
+    data_tests:
+    - not_null
+    config:
+      meta:
+        pii: false
+  - name: tracking_company
+    data_type: varchar
+    description: "Carrier name, such as UPS."
+    config:
+      meta:
+        pii: false
+  - name: tracking_number
+    data_type: varchar
+    description: "Tracking number."
+    config:
+      meta:
+        pii: true
+  - name: tracking_url
+    data_type: varchar
+    description: "Tracking URL."
+    config:
+      meta:
+        pii: true
