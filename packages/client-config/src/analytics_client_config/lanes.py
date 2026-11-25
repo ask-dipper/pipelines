@@ -52,6 +52,7 @@ LANES: Mapping[str, Lane] = {
     # Incremental reads from a cursor.
     "shopify_orders": "sub_hourly",
     "shopify_customers": "sub_hourly",
+    # Every run reads the whole catalog.
     "shopify_products": "hourly",
     # Every run sweeps every inventory level.
     "shopify_inventory": "hourly",

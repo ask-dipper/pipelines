@@ -1,5 +1,6 @@
-"""Products, variants and inventory items come through staging at their
-current version, with a flag for records Shopify no longer has."""
+"""Products and variants come through staging as the latest load read them;
+inventory items at their current version, leaving out records Shopify no
+longer has."""
 
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -33,7 +34,7 @@ pytestmark = pytest.mark.dbt(
     "+path:models/staging/shopify_inventory",
 )
 SHOP = "gid://shopify/Shop/1"
-CASE, STRAP, GONE = (f"gid://shopify/Product/{n}" for n in (1, 2, 3))
+CASE, STRAP = (f"gid://shopify/Product/{n}" for n in (1, 2))
 ITEM, OLD_ITEM = (f"gid://shopify/InventoryItem/{n}" for n in (1, 2))
 
 
@@ -52,13 +53,6 @@ def product(product_id: str, updated: datetime, title: str) -> dict[str, object]
         "product_type": "",
         "price_currency_code": "USD",
         "created_at": at(0),
-        "_observed_at": updated,
-        "_batch_id": "run",
-        "_extraction_kind": "refresh",
-        "_extraction_revision": 1,
-        "_query_version": "q",
-        "_api_version": "2026-10",
-        "content_hash": "hash",
     }
 
 
@@ -94,7 +88,6 @@ def variant(number: int, product_id: str, version: datetime) -> dict[str, object
     return {
         "shop_id": SHOP,
         "product_id": product_id,
-        "product_updated_at": version,
         "variant_id": f"gid://shopify/ProductVariant/{number}",
         "title": "Default Title",
         "sku": f"SKU-{number}",
@@ -106,11 +99,10 @@ def variant(number: int, product_id: str, version: datetime) -> dict[str, object
     }
 
 
-def option(number: int, product_id: str, version: datetime) -> dict[str, object]:
+def option(number: int, product_id: str) -> dict[str, object]:
     return {
         "shop_id": SHOP,
         "product_id": product_id,
-        "product_updated_at": version,
         "variant_id": f"gid://shopify/ProductVariant/{number}",
         "position": 1,
         "option_name": "Size",
@@ -142,37 +134,10 @@ def item(item_id: str, updated: datetime, cost: str | None) -> dict[str, object]
     }
 
 
-# The case has two versions and was read by the last complete sweep. The strap
-# was read by it too. The third product was last read before it.
 PRODUCTS: Rows = {
-    "products": [
-        product(CASE, at(1), "Case"),
-        product(CASE, at(5), "Case v2"),
-        product(STRAP, at(2), "Strap"),
-        product(GONE, at(1), "Gone"),
-    ],
-    "product_observations": [
-        seen("product_id", CASE, at(5), at(9, 2)),
-        seen("product_id", STRAP, at(2), at(9, 2)),
-        seen("product_id", GONE, at(1), at(3)),
-    ],
-    "product_batch_evidence": [
-        sweep("products", at(8, 2), "complete"),
-        # Neither a later partial sweep nor another entity's sweep counts.
-        sweep("products", at(8, 3), "partial"),
-        sweep("collections", at(8, 4), "complete"),
-    ],
-    "products__variants": [
-        variant(10, CASE, at(1)),
-        variant(11, CASE, at(5)),
-        variant(12, CASE, at(5)),
-        variant(13, GONE, at(1)),
-    ],
-    "products__variants__selected_options": [
-        option(10, CASE, at(1)),
-        option(11, CASE, at(5)),
-        option(13, GONE, at(1)),
-    ],
+    "products": [product(CASE, at(5), "Case"), product(STRAP, at(2), "Strap")],
+    "products__variants": [variant(11, CASE, at(5)), variant(12, CASE, at(5))],
+    "products__variants__selected_options": [option(11, CASE)],
 }
 INVENTORY: Rows = {
     "inventory_items": [
@@ -210,7 +175,7 @@ def build(
     return raw
 
 
-def test_each_record_is_its_current_version_and_deleted_ones_are_left_out(
+def test_products_pass_through_and_items_are_their_current_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = build(tmp_path, monkeypatch, PRODUCTS, INVENTORY)
@@ -221,15 +186,10 @@ def test_each_record_is_its_current_version_and_deleted_ones_are_left_out(
         "select product_id, title, product_type, updated_at "
         "from catalog_staging.stg_shopify_products__products order by product_id",
     ) == [
-        (CASE, "Case v2", "", datetime(2026, 11, 1, 5)),  # noqa: DTZ001  # staging stores UTC instants without a zone
+        (CASE, "Case", "", datetime(2026, 11, 1, 5)),  # noqa: DTZ001  # staging stores UTC instants without a zone
         (STRAP, "Strap", "", datetime(2026, 11, 1, 2)),  # noqa: DTZ001  # staging stores UTC instants without a zone
     ]
-    # Raw keeps the product Shopify no longer has.
-    assert rows(
-        raw, f"select count(*) from raw_products.products where product_id = '{GONE}'"
-    ) == [(1,)]
-    # Only the current version's variants and options, and none of the product
-    # Shopify no longer has; the title stays as read.
+    # Each variant takes its product's currency; the title stays as read.
     assert rows(
         raw,
         "select variant_id, product_id, title, sku, variant_position, price_amount, "
@@ -265,28 +225,14 @@ def test_each_record_is_its_current_version_and_deleted_ones_are_left_out(
     ]
 
 
-def test_nothing_is_left_out_until_a_complete_sweep(
+def test_no_item_is_left_out_until_a_complete_sweep(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Only a sweep that read everything can show a record is gone."""
-    products: Rows = {
-        **PRODUCTS,
-        "product_batch_evidence": [sweep("products", at(8, 3), "partial")],
-    }
+    """Only a sweep that read everything can show an item is gone."""
     inventory: Rows = {**INVENTORY, "inventory_batch_evidence": []}
 
-    raw = build(tmp_path, monkeypatch, products, inventory)
+    raw = build(tmp_path, monkeypatch, PRODUCTS, inventory)
 
-    assert rows(
-        raw,
-        "select product_id from catalog_staging.stg_shopify_products__products "
-        "order by product_id",
-    ) == [(CASE,), (STRAP,), (GONE,)]
-    assert rows(
-        raw,
-        "select variant_id from catalog_staging.stg_shopify_products__variants "
-        "order by variant_id",
-    ) == [(f"gid://shopify/ProductVariant/{number}",) for number in (11, 12, 13)]
     assert rows(
         raw,
         "select inventory_item_id "

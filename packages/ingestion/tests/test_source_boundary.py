@@ -12,6 +12,7 @@ SOURCES = (
     "analytics_ingestion.impact_radius",
     "analytics_ingestion.loop_returns",
     "analytics_ingestion.roster",
+    "analytics_ingestion.shopify.product_source",
 )
 
 

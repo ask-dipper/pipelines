@@ -45,8 +45,11 @@ SNAPSHOT = Table("lists", ("id",), None, "A fake snapshot.")
 
 
 class Recorder:
-    def __init__(self, tables: tuple[Table, ...] = TABLES) -> None:
+    def __init__(
+        self, tables: tuple[Table, ...] = TABLES, first: date | None = FIRST
+    ) -> None:
         self.tables = tables
+        self.first = first
         self.windows: list[tuple[datetime, datetime]] = []
 
     def pipeline(self, env: Mapping[str, str]) -> Pipeline:
@@ -99,7 +102,7 @@ def definitions(
         zone="America/New_York",
     )
     source = WindowedSource(NAME, recorder.tables, recorder.pipeline, recorder.read)
-    plan = Plan(FIRST, Load(JOB, "raw_fake"), schedule)
+    plan = Plan(recorder.first, Load(JOB, "raw_fake"), schedule)
     return partitioned_capture(config, dict(os.environ), source, plan)
 
 
@@ -340,3 +343,18 @@ def test_a_snapshot_source_runs_unpartitioned_and_claims_its_read(
 
     [request] = data.run_requests or []
     assert RANGE_START not in request.tags
+
+
+@pytest.mark.usefixtures("env")
+def test_a_snapshot_source_needs_no_first_day_and_reads_from_the_epoch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    recorder = Recorder((SNAPSHOT,), first=None)
+    defs = definitions(monkeypatch, tmp_path, recorder)
+    with dg.instance_for_test() as instance:
+        assert run(defs, instance, None).success
+
+    [(start, _)] = recorder.windows
+    assert start == datetime(1970, 1, 1, tzinfo=UTC)
+    with pytest.raises(ValueError, match="no first day"):
+        _ = definitions(monkeypatch, tmp_path, Recorder(first=None))

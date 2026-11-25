@@ -70,7 +70,7 @@ STARTABLE_JOBS = {
     "shopify_inventory_dlt_load",
     "shopify_landing_pages_dlt_load",
     "shopify_orders_dlt_load",
-    "shopify_products_dlt_load",
+    "shopify_products_load",
     "shopify_sessions_dlt_load",
     "shopify_store_credit_summaries_dlt_load",
     "shopify_store_credit_transactions_dlt_load",

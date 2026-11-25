@@ -97,6 +97,13 @@ class Scheduled:
 
 
 @dataclass(frozen=True)
+class Refreshed:
+    """A source of snapshot tables: only how often its schedule refreshes."""
+
+    schedule: Refresh | None
+
+
+@dataclass(frozen=True)
 class ShopifyReport:
     """Daily report history uses shop-local date labels, not instants."""
 
@@ -149,7 +156,7 @@ class Sources:
 
     shopify_orders: ShopifyOrders | None
     shopify_customers: ShopifyCustomers | None
-    shopify_products: Scheduled | None
+    shopify_products: Refreshed | None
     shopify_inventory: Scheduled | None
     shopify_sessions: ShopifyReport | None
     shopify_landing_pages: ShopifyReport | None
@@ -308,6 +315,11 @@ def _scheduled(source: Reader, lane: Lane) -> Scheduled:
     return Scheduled(schedule(source, lane))
 
 
+def _refreshed(source: Reader, lane: Lane) -> Refreshed:
+    source.only("schedule")
+    return Refreshed(refresh(source, lane))
+
+
 def _report(source: Reader, lane: Lane) -> ShopifyReport:
     source.only("schedule", "history_start")
     return ShopifyReport(
@@ -339,7 +351,10 @@ def _sources(reader: Reader) -> Sources:
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
-        shopify_products=scheduled("shopify_products"),
+        shopify_products=parsed(
+            "shopify_products",
+            lambda source: _refreshed(source, LANES["shopify_products"]),
+        ),
         shopify_inventory=scheduled("shopify_inventory"),
         shopify_sessions=report("shopify_sessions"),
         shopify_landing_pages=report("shopify_landing_pages"),
@@ -462,6 +477,7 @@ __all__ = [
     "LoopReturns",
     "Pipe",
     "Refresh",
+    "Refreshed",
     "Schedule",
     "Scheduled",
     "ShopifyCustomers",

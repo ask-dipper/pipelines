@@ -70,6 +70,11 @@ def _scheduled(source: str, **more: Schema) -> Schema:
     return _object({"schedule": _schedule(source, start=True), **more}, empty=True)
 
 
+def _refreshed(source: str) -> Schema:
+    """A source of snapshot tables: an optional schedule without a start."""
+    return _object({"schedule": _schedule(source, start=False)}, empty=True)
+
+
 def _report(source: str) -> Schema:
     history = _day("The first shop-local day of report history.")
     return _scheduled(source, history_start=history)
@@ -278,7 +283,7 @@ BLOCKS: dict[str, Schema] = {
         history_start=_instant("Weekly history loads start from this instant's week."),
         lookback={"enum": ["reread", "compare"], "description": "Defaults to reread."},
     ),
-    "sources.shopify_products": _scheduled("shopify_products"),
+    "sources.shopify_products": _refreshed("shopify_products"),
     "sources.shopify_sessions": _report("shopify_sessions"),
     "sources.tiktok_ads": _scheduled("tiktok_ads"),
 }

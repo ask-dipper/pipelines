@@ -76,7 +76,8 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `source` | A run publishes | `complete_until` |
 | --- | --- | --- |
 | `shopify.orders`, `shopify.customers` | On `refresh`; customers also on `sweep` | The window's end less the two-minute lag |
-| `shopify.products`, `shopify.discounts` | On `refresh` and `sweep` | The same, for the entity that is least complete |
+| `shopify.discounts` | On `refresh` and `sweep` | The same, for the entity that is least complete |
+| `shopify_products` | Every run, once every table has been read since | When the oldest of those reads started |
 | `shopify.inventory` | Every run | The sweep's end less the lag, for the entity that is least complete |
 | `shopify.sessions`, `shopify.landing_pages`, `shopify.costs`, `shopify.inventory_history`, `shopify.gift_cards`, `shopify.store_credit_summaries`, `shopify.store_credit_transactions`, `shopify.subscriptions` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
 | `klaviyo` | Every run | When the sweep started |
