@@ -1,12 +1,12 @@
 """Meta Ads breakdowns, hourly delivery, video metrics and the creative
 library, against the offline fake of the Graph API in ``test_meta_ads``."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
 
-from tests.test_meta_ads import TODAY, decoded, fixture, load, rows
+from tests.test_meta_ads import ad, decoded, fixture, load, rows
 
 
 def test_each_breakdown_is_its_own_request_and_table(tmp_path: Path) -> None:
@@ -64,30 +64,46 @@ def test_video_metrics_keep_the_video_view_figure(tmp_path: Path) -> None:
 
 
 def test_hourly_skips_days_older_than_meta_keeps(tmp_path: Path) -> None:
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     old = fixture()
-    _ = load(tmp_path, old, history=date(2020, 1, 1))
+    _ = load(tmp_path, old, (today - timedelta(days=500), today - timedelta(days=400)))
     assert not [q for q in old.query("insights") if "hourly" in str(q)]
     meta = fixture()
-    recent = tmp_path / "recent"
-    recent.mkdir()
-    _ = load(recent, meta, history=TODAY - timedelta(days=400))
-    [hourly] = [
+    _ = load(tmp_path, meta, (today - timedelta(days=400), today))
+    [hourly, *_] = [
         q for q in meta.query("insights") if "hourly" in q.get("breakdowns", [""])[0]
     ]
     since = cast(dict[str, str], decoded(hourly["time_range"][0]))["since"]
-    assert since == (TODAY - timedelta(days=390)).isoformat()
+    assert since == (today.date() - timedelta(days=390)).isoformat()
 
 
 def test_creatives_join_to_the_image_and_video_library(tmp_path: Path) -> None:
     meta = fixture()
     report = load(tmp_path, meta)
-    assert (report["ad_images_rows"], report["ad_videos_rows"]) == (1, 1)
-    # Meta answers a 500-row page of creatives with HTTP 500.
-    assert meta.query("adcreatives")[0]["limit"] == ["50"]
-    assert meta.query("advideos")[0]["limit"] == ["50"]
+    assert (report["ad_creatives_rows"], report["ad_images_rows"]) == (1, 1)
+    assert report["ad_videos_rows"] == 1
+    # Creatives and videos are looked up by id, fifty at most, as Meta allows.
+    assert meta.lookups() == [["c1"], ["v1"]]
+    [images] = meta.query("adimages")
+    assert decoded(images["hashes"][0]) == ["abc"]
     assert rows(
         tmp_path,
         "select c.id, i.name, v.title, v.length from raw_meta_ads.ad_creatives c "
         "join raw_meta_ads.ad_images i on i.hash = c.image_hash "
         "join raw_meta_ads.ad_videos v on v.id = c.video_id",
     ) == [("c1", "blanket.jpg", "Blanket reel", Decimal("15.2"))]
+
+
+def test_lookups_skip_what_meta_will_not_show(tmp_path: Path) -> None:
+    meta = fixture()
+    meta.page_size = 100
+    meta.edges["ads"] = [ad(str(n), creative=f"c{n}") for n in range(1, 61)]
+    meta.objects |= {f"c{n}": {"id": f"c{n}"} for n in range(2, 61)}
+    meta.objects["c20"] = {"id": "c20", "video_id": "gone"}
+
+    report = load(tmp_path, meta)
+
+    assert report["ad_creatives_rows"] == 60
+    assert report["ad_videos_rows"] == 1
+    # One unreadable id fails Meta's whole lookup, so each is asked alone.
+    assert sorted(len(ids) for ids in meta.lookups()) == [1, 1, 2, 10, 50]

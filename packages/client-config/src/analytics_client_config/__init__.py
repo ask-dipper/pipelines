@@ -105,9 +105,10 @@ class ShopifyReport:
 
 
 @dataclass(frozen=True)
-class Ga4:
-    """``history_start`` is the first day of reports, in the GA4 property's
-    time zone."""
+class Dated:
+    """A source whose settings are its first day and a schedule without a
+    start. ``history_start`` is in the time zone the source counts days in:
+    the GA4 property's, Meta's ad account's, the reporting one for Roster."""
 
     history_start: date
     schedule: Refresh | None
@@ -144,14 +145,6 @@ class GoogleSheets:
 
 
 @dataclass(frozen=True)
-class Roster:
-    # The first day of attributions, rewards and clicks, in the reporting
-    # time zone.
-    history_start: date
-    schedule: Refresh | None
-
-
-@dataclass(frozen=True)
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
@@ -171,15 +164,14 @@ class Sources:
     klaviyo: Scheduled | None
     loop_returns: LoopReturns | None
     tiktok_ads: Scheduled | None
-    ga4: Ga4 | None
+    ga4: Dated | None
     google_ads: Scheduled | None
-    # ``schedule.start`` is the first insights day, in the ad account's zone.
-    meta_ads: Scheduled | None
+    meta_ads: Dated | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: GoogleSheets | None
     impact_radius: bool
-    roster: Roster | None
+    roster: Dated | None
 
     @property
     def enabled(self) -> tuple[str, ...]:
@@ -306,12 +298,9 @@ def _loop_returns(source: Reader) -> LoopReturns:
     )
 
 
-# A source whose settings are a first day and a schedule without a start.
-def _dated[T](
-    source: Reader, name: str, kind: Callable[[date, Refresh | None], T]
-) -> T:
+def _dated(source: Reader, name: str) -> Dated:
     source.only("history_start", "schedule")
-    return kind(source.day("history_start"), refresh(source, LANES[name]))
+    return Dated(source.day("history_start"), refresh(source, LANES[name]))
 
 
 def _scheduled(source: Reader, lane: Lane) -> Scheduled:
@@ -335,6 +324,9 @@ def _sources(reader: Reader) -> Sources:
 
     def scheduled(name: str) -> Scheduled | None:
         return parsed(name, lambda source: _scheduled(source, LANES[name]))
+
+    def dated(name: str) -> Dated | None:
+        return parsed(name, lambda source: _dated(source, name))
 
     def report(name: str) -> ShopifyReport | None:
         return parsed(name, lambda source: _report(source, LANES[name]))
@@ -367,13 +359,13 @@ def _sources(reader: Reader) -> Sources:
         klaviyo=scheduled("klaviyo"),
         loop_returns=loop,
         tiktok_ads=scheduled("tiktok_ads"),
-        ga4=parsed("ga4", lambda source: _dated(source, "ga4", Ga4)),
+        ga4=dated("ga4"),
         google_ads=scheduled("google_ads"),
-        meta_ads=scheduled("meta_ads"),
+        meta_ads=dated("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
         impact_radius=listed("impact_radius"),
-        roster=parsed("roster", lambda source: _dated(source, "roster", Roster)),
+        roster=dated("roster"),
     )
 
 
@@ -470,14 +462,13 @@ __all__ = [
     "ClientConfig",
     "ConfigError",
     "Dbt",
-    "Ga4",
+    "Dated",
     "GoogleSheets",
     "Lane",
     "Lookback",
     "LoopReturns",
     "Pipe",
     "Refresh",
-    "Roster",
     "Schedule",
     "Scheduled",
     "ShopifyCustomers",

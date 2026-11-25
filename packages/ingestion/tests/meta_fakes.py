@@ -1,6 +1,7 @@
 """An offline fake of Meta's Graph API v27.0 for the Meta Ads tests."""
 
 import json
+from datetime import datetime
 from typing import cast
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -26,26 +27,70 @@ def decoded(text: str) -> object:
     return value
 
 
+def updated(row: Row) -> int:
+    """A row's ``updated_time``, Meta's spelling, in unix seconds."""
+    stamp = datetime.strptime(str(row["updated_time"]), "%Y-%m-%dT%H:%M:%S%z")
+    return int(stamp.timestamp())
+
+
+def filtered(rows: list[Row], filtering: str) -> list[Row]:
+    """The rows Meta's ``updated_time`` filtering keeps."""
+    kept = rows
+    for rule in cast(list[dict[str, object]], decoded(filtering)):
+        if rule["field"] != "updated_time":
+            continue
+        bound = cast(int, rule["value"])
+        if rule["operator"] == "GREATER_THAN":
+            kept = [row for row in kept if updated(row) > bound]
+        else:
+            kept = [row for row in kept if updated(row) < bound]
+    return kept
+
+
+def unreadable(ids: str) -> str:
+    return json.dumps(
+        {
+            "error": {
+                "message": f"(#100) Some of the aliases do not exist: {ids}",
+                "code": 100,
+            }
+        }
+    )
+
+
 class Meta(requests.Session):
     """Answers Graph API v27.0 reads for one ad account from memory.
 
     Each edge returns ``page_size`` rows per page and links the next page with
-    an ``after`` cursor, as Meta does. Insights rows are filtered to the
-    requested ``time_range``. ``errors`` maps an edge to a response that
+    an ``after`` cursor, as Meta does. Edge rows are filtered on
+    ``updated_time`` and insights rows to the requested ``time_range``;
+    ``adimages`` answers the ``hashes`` asked for. ``objects`` answers lookups
+    by id at the root, failing the whole lookup with code 100 when one id is
+    missing, as Meta does. ``errors`` maps an edge to a response that
     replaces it."""
 
     def __init__(
         self,
         edges: dict[str, list[Row]] | None = None,
         *,
+        objects: dict[str, Row] | None = None,
         page_size: int = 2,
         errors: dict[str, tuple[int, str]] | None = None,
     ) -> None:
         super().__init__()
         self.edges = edges or {}
+        self.objects = objects or {}
         self.page_size = page_size
         self.errors = errors or {}
         self.requests: list[requests.PreparedRequest] = []
+
+    def lookups(self) -> list[list[str]]:
+        """The ids of each lookup at the root, in order."""
+        return [
+            parse_qs(urlsplit(r.url or "").query)["ids"][0].split(",")
+            for r in self.requests
+            if urlsplit(r.url or "").path == "/v27.0/"
+        ]
 
     def query(self, edge: str) -> list[dict[str, list[str]]]:
         return [
@@ -58,6 +103,8 @@ class Meta(requests.Session):
         self.requests.append(request)
         url = urlsplit(request.url or "")
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if url.path == "/v27.0/":
+            return self.lookup(request, query)
         edge = url.path.removeprefix(f"/v27.0/{ACCOUNT}").strip("/")
         if edge in self.errors:
             status, error = self.errors[edge]
@@ -78,6 +125,11 @@ class Meta(requests.Session):
                 ),
             )
         rows = self.edges.get(edge, [])
+        if "filtering" in query and edge != "insights":
+            rows = filtered(rows, query["filtering"])
+        if "hashes" in query:
+            hashes = cast(list[str], decoded(query["hashes"]))
+            rows = [row for row in rows if row["hash"] in hashes]
         if edge == "insights":
             window = cast(dict[str, str], decoded(query["time_range"]))
             split = (
@@ -97,6 +149,14 @@ class Meta(requests.Session):
             )
         page = {"data": rows[start : start + self.page_size], "paging": paging}
         return reply(request, json.dumps(page))
+
+    def lookup(
+        self, request: requests.PreparedRequest, query: dict[str, str]
+    ) -> requests.Response:
+        ids = query["ids"].split(",")
+        if any(found not in self.objects for found in ids):
+            return reply(request, unreadable(query["ids"]), 400)
+        return reply(request, json.dumps({found: self.objects[found] for found in ids}))
 
 
 def reply(

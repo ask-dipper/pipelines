@@ -9,7 +9,7 @@ sources:
     meta: {raw_file: meta_ads/local/meta_ads.duckdb}
   tables:
   - name: ad_accounts
-    description: 'The ad account, merged on id.'
+    description: 'The ad account, replaced on every read.'
     columns:
     - name: id
       config:
@@ -57,7 +57,7 @@ sources:
       description: 'When the ad account was created.'
       data_type: timestamp with time zone
   - name: campaigns
-    description: 'Every campaign, merged on id.'
+    description: 'Campaigns changed in a window, merged on id.'
     columns:
     - name: id
       config:
@@ -145,7 +145,7 @@ sources:
       description: 'When the campaign last changed.'
       data_type: timestamp with time zone
   - name: ad_sets
-    description: 'Every ad set, merged on id.'
+    description: 'Ad sets changed in a window, merged on id.'
     columns:
     - name: id
       config:
@@ -253,7 +253,7 @@ sources:
       description: 'When the ad set last changed.'
       data_type: timestamp with time zone
   - name: ads
-    description: 'Every ad, merged on id.'
+    description: 'Ads changed in a window, merged on id.'
     columns:
     - name: id
       config:
@@ -311,7 +311,7 @@ sources:
       description: 'When the ad last changed.'
       data_type: timestamp with time zone
   - name: ad_creatives
-    description: 'Every ad creative, merged on id.'
+    description: 'Creatives of the ads changed in a window, merged on id.'
     columns:
     - name: id
       config:
@@ -399,7 +399,7 @@ sources:
       description: 'Link to a thumbnail of the creative; Meta may expire it.'
       data_type: text
   - name: ad_images
-    description: 'Every image in the ad account''s library, merged on id.'
+    description: 'Library images those creatives show, merged on id.'
     columns:
     - name: id
       config:
@@ -467,7 +467,7 @@ sources:
       description: 'When the image last changed.'
       data_type: timestamp with time zone
   - name: ad_videos
-    description: 'Every video in the ad account''s library, merged on id.'
+    description: 'Library videos those creatives show, merged on id.'
     columns:
     - name: id
       config:

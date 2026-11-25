@@ -82,6 +82,10 @@ DECLARED: dict[str, Schema] = {
                 table: columns(fields, ("id",))
                 for table, (_, fields, _, _) in meta_ads.OBJECTS.items()
             },
+            **{
+                table: columns(fields, ("id",))
+                for table, (_, fields, _) in meta_ads.ASSETS.items()
+            },
             "ad_insights": columns(meta_ads.INSIGHT, ("ad_id", "date_start")),
             **{
                 f"ad_insights__{name}": columns(meta_ads.ACTION, ("action_type",))

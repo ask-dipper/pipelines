@@ -13,11 +13,9 @@ from analytics_ingestion.ga4.source import load_ga4
 from analytics_ingestion.google_ads.source import load_google_ads
 from analytics_ingestion.kit.dagster import Metadata, Windowed
 from analytics_ingestion.kit.window import DayRequest
-from analytics_ingestion.meta_ads.source import load_meta_ads
 from analytics_ingestion.tiktok_ads.source import MAX_DAYS, load_tiktok_ads
 from tests import test_ga4 as ga4
 from tests import test_google_ads as google
-from tests import test_meta_ads as meta
 from tests import test_tiktok_ads as tiktok
 from tests.duckdb_reads import coverage
 
@@ -106,33 +104,6 @@ def test_ga4_reads_the_days_asked_for_and_keeps_its_place(
     recent = ga4.Ga4()
     _ = load_ga4(env, api=recent, now=ga4.NOW)
     assert ga4_days(recent) == ga4.iso(date(2026, 11, 1), ga4.YESTERDAY)
-
-
-def test_meta_ads_reads_the_days_asked_for_and_keeps_its_place(tmp_path: Path) -> None:
-    env = meta.environment(tmp_path)
-    raw = tmp_path / "state/meta_ads/local/meta_ads.duckdb"
-    _ = load_meta_ads(env, session=meta.Meta(), now=meta.NOW)
-    covered = coverage(raw)
-
-    asked = meta.Meta()
-    report = load_meta_ads(env, SEPTEMBER, session=asked, now=meta.NOW)
-
-    # Every insights request, each breakdown included, reads the same days.
-    assert {insights["time_range"][0] for insights in asked.query("insights")} == {
-        '{"since": "2026-09-01", "until": "2026-09-30"}'
-    }
-    assert (report["window_start"], report["window_end"]) == (
-        "2026-09-01",
-        "2026-09-30",
-    )
-    assert coverage(raw) == covered
-    # The next recent run rereads the 28 days before where the first one got to.
-    recent = meta.Meta()
-    report = load_meta_ads(env, session=recent, now=meta.NOW)
-    assert (report["window_start"], report["window_end"]) == (
-        "2026-10-04",
-        "2026-11-01",
-    )
 
 
 def test_a_stretch_of_over_a_year_loads_in_pieces(

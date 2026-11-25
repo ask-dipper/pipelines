@@ -276,33 +276,46 @@ def breakdown_fields(table: str) -> Fields:
     }
 
 
+# Tables read from an ad account edge by update time: (edge, fields,
+# statuses, description).
 OBJECTS = {
-    # Each table maps to (edge, fields, statuses, description).
     "campaigns": (
         "campaigns",
         CAMPAIGN,
         CAMPAIGN_STATUSES,
-        "Every campaign, merged on id.",
+        "Campaigns changed in a window, merged on id.",
     ),
-    "ad_sets": ("adsets", AD_SET, AD_SET_STATUSES, "Every ad set, merged on id."),
-    "ads": ("ads", AD, AD_STATUSES, "Every ad, merged on id."),
-    "ad_creatives": ("adcreatives", CREATIVE, None, "Every ad creative, merged on id."),
+    "ad_sets": (
+        "adsets",
+        AD_SET,
+        AD_SET_STATUSES,
+        "Ad sets changed in a window, merged on id.",
+    ),
+    "ads": ("ads", AD, AD_STATUSES, "Ads changed in a window, merged on id."),
+}
+# Tables read by id through the table before them: (parent, fields,
+# description).
+ASSETS = {
+    "ad_creatives": (
+        "ads",
+        CREATIVE,
+        "Creatives of the ads changed in a window, merged on id.",
+    ),
     "ad_images": (
-        "adimages",
+        "ad_creatives",
         IMAGE,
-        None,
-        "Every image in the ad account's library, merged on id.",
+        "Library images those creatives show, merged on id.",
     ),
     "ad_videos": (
-        "advideos",
+        "ad_creatives",
         VIDEO_ASSET,
-        None,
-        "Every video in the ad account's library, merged on id.",
+        "Library videos those creatives show, merged on id.",
     ),
 }
 DESCRIPTIONS = {
-    "ad_accounts": "The ad account, merged on id.",
+    "ad_accounts": "The ad account, replaced on every read.",
     **{table: spec[3] for table, spec in OBJECTS.items()},
+    **{table: spec[2] for table, spec in ASSETS.items()},
     "ad_insights": "Daily ad-level delivery and spend, merged on ad_id and date_start.",
     **{f"ad_insights__{name}": text_ for name, text_ in ACTION_LISTS.items()},
     **{table: spec[2] for table, spec in BREAKDOWNS.items()},
