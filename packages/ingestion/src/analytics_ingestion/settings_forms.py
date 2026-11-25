@@ -132,6 +132,17 @@ KLAVIYO = SettingsFile(
             pattern=r"[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
             rule="Klaviyo metric ids separated by commas",
         ),
+        Field(
+            "excluded_list_ids",
+            "Excluded list IDs",
+            "Lists whose members are not loaded, comma-separated, such as a "
+            "list of every subscriber. The lists themselves still load. "
+            "Leave it out to load every list's members.",
+            secret=False,
+            required=False,
+            pattern=r"[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            rule="Klaviyo list ids separated by commas",
+        ),
     ),
 )
 

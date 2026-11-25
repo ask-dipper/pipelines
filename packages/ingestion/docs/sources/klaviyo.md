@@ -59,7 +59,10 @@ instants, so a consumer that loads hourly reads an hour of events.
   lists and ten segments are read at once, each on its own client; a failed
   list fails the load and stops the rest. The lists or segments are read for
   their ids and not stored when only membership is asked for. Klaviyo keeps
-  only the latest `joined_group_at`.
+  only the latest `joined_group_at`. One account on 2026-11-25 had 4.5
+  million list memberships, 2.9 million of them in three catch-all lists,
+  and 52.5 million segment memberships: 13 to 20 hours at the rate limit.
+  `excluded_list_ids` skips lists whose members no one needs.
 - **Events.** A window reads every event whose `datetime` is in it, 1,000 a
   page, with the attributions included; metric and profile ids come in each
   event's relationships. A live account recorded about 300,000 events a day,
@@ -96,13 +99,16 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   serialized on the `klaviyo` exclusive-resource tag. A failed window is
   retried twice. Run monitoring stops a run after four hours.
 - A `schedule` block adds `klaviyo_refresh_schedule`, stopped at first. Each
-  tick reads yesterday and today, and every snapshot, membership included.
+  tick reads yesterday and today, and every snapshot but segment membership.
+  It also adds `klaviyo_weekly_schedule`, stopped at first, which reads
+  segment membership alone early each Sunday, queued behind a running load,
+  with up to a day to finish. Coverage does not wait for it.
 - A first load is a Dagster backfill of the days you want.
 - Coverage (`klaviyo` in `pipelines.coverage`) moves to a window's end once
   every dated table has every earlier day and the snapshots were read since.
 
 Another orchestrator can call the same `load` with its own windows and
-tables, such as membership once a day and events every hour.
+tables, such as segment membership once a week and events every hour.
 
 ## Known limits
 
@@ -134,6 +140,10 @@ metric, one request or more for each other metric. Klaviyo refuses that
 read for an aggregate metric, which keeps only totals and whose events no
 read returns. The metrics API does not say which metrics are aggregates, so
 a metric refused as one is skipped; any other refusal fails the load, with
-Klaviyo's reason in the error. Local runs load
+Klaviyo's reason in the error. `excluded_list_ids`, optional, names lists
+whose members are not loaded, separated by commas, such as a list of every
+subscriber; the lists themselves still load. Choose them by name: a list's
+`updated` changes only when the list itself is edited, not when its members
+do, so it says nothing about whether a list is in use. Local runs load
 `<state root>/klaviyo/local/klaviyo.duckdb`; build staging with
 `scripts/platform local dbt build --select staging.klaviyo`.
