@@ -25,8 +25,8 @@ a snapshot table also runs on its own without days. Coverage counts each
 snapshot table from the start of its last read.
 [Loop Returns](sources/loop-returns.md) is the reference.
 
-The sections below describe the kit the older loaders use. Google
-Sheets, TikTok Ads, Meta Ads and GA4 use all of it.
+The sections below describe the kit the older loaders use. TikTok Ads
+and GA4 use all of it.
 Shopify orders and customers use its target and write policy, and keep their
 own credential files and `client.yaml` options. A snapshot source named
 `<source>` needs:
@@ -34,8 +34,7 @@ own credential files and `client.yaml` options. A snapshot source named
 - A source module that reads its settings with `kit.runtime.read_settings`,
   picks its destination with `kit.runtime.target`, and runs a dlt pipeline from
   `Target.pipeline`, and writes only through `kit.writes.open_writes` (see
-  [Write policy](#write-policy)). Snapshot sources can use `kit.capture.capture`,
-  which appends rows plus one evidence row per capture.
+  [Write policy](#write-policy)).
 - A `defs/<source>.py` that calls `kit.dagster.manual_capture` with the client
   configuration. It builds one asset under `raw/<source>/`, one job with the
   `analytics/exclusive-resource` tag, no automatic retry, and a run time limit.

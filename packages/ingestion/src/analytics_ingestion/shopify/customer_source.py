@@ -76,6 +76,7 @@ from analytics_ingestion.shopify.errors import (
     ContractError,
     QueryRejected,
 )
+from analytics_ingestion.shopify.graphql import follow
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     gid,
@@ -108,7 +109,6 @@ from analytics_ingestion.shopify.windows import (
     READER_LIMITS,
     RootReader,
     WindowRoots,
-    follow,
 )
 
 EXTRACTION_REVISION = 1

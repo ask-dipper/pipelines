@@ -1,24 +1,22 @@
-"""Reads of one root connection by ``updated_at``, shared by the sources that
-page a connection sorted by it (customers, products, collections, discounts).
+"""Reads of one root connection by ``updated_at``, for the load-cycle
+sources that page a connection sorted by it (customers, and the order
+lookback).
 
-``WindowRoots`` reads the root nodes of a window; ``graphql.follow`` reads the
-rest of a nested connection whose first page came with its parent. ``RootReader`` is
-the cycle's reader over ``WindowRoots``; ``StableRootReader`` adds the
-completion of each record with its children as one version.
+``WindowRoots`` reads the root nodes of a window. ``RootReader`` is the
+cycle's reader over ``WindowRoots``.
 """
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from itertools import batched
 
 from analytics_ingestion.shopify.client import ExecutionLimits, ShopifyClient
-from analytics_ingestion.shopify.errors import ContractError, SourceError
+from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.extract import next_cursor
-from analytics_ingestion.shopify.graphql import follow
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
@@ -27,7 +25,6 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
 )
 from analytics_ingestion.shopify.load_cycle import Page, Tally, Window
-from analytics_ingestion.shopify.pipeline import Row
 from analytics_ingestion.shopify.queries import format_instant
 from analytics_ingestion.shopify.rejects import Reject
 
@@ -39,8 +36,6 @@ READER_LIMITS = ExecutionLimits(
 )
 # Longer than any sweep can run (``READER_LIMITS``).
 SWEEP_MARGIN = timedelta(days=1)
-# Reads of one record before a run gives up on a record that keeps changing.
-STABLE_READS = 3
 
 
 def updated_at(node: JsonObject) -> datetime:
@@ -205,86 +200,3 @@ class RootReader(ABC):
     @abstractmethod
     def _complete(self, roots: Sequence[JsonObject]) -> Page:
         """Parsed rows of the ``roots`` read whole; counts the rest."""
-
-
-class StableRootReader(RootReader):
-    """A root reader that completes each record with all of its children as
-    one version, and parses it with ``parse``. A subclass supplies the
-    children (``_children``), reading the rest of each connection with
-    ``_rest``."""
-
-    def __init__(
-        self,
-        client: ShopifyClient,
-        shop_id: str,
-        roots: WindowRoots,
-        page_size: int,
-        by_id: str,
-        parse: Callable[[str, JsonObject], Row],
-    ) -> None:
-        super().__init__(client, shop_id, roots, page_size, by_id)
-        self.parse = parse
-        self._followed = False
-
-    def _complete(self, roots: Sequence[JsonObject]) -> Page:
-        observed_at = datetime.now(UTC)
-        complete: Page = []
-        for root in roots:
-            whole = self._whole(root)
-            if whole is None:
-                self.moved += 1
-                continue
-            try:
-                row = self.parse(self.shop_id, whole)
-            except ContractError as error:
-                self.rejects.append(
-                    Reject(
-                        required_str(whole, "id"),
-                        updated_at(whole),
-                        f"contract: {error}",
-                    )
-                )
-                continue
-            self.records += 1
-            complete.append((row, observed_at))
-        return complete
-
-    def _whole(self, root: JsonObject) -> JsonObject | None:
-        """One version of ``root`` with all of its children, or None if the
-        record vanished or kept changing.
-
-        Children beyond a first page come from later requests. The record is
-        then read again: if it changed meanwhile, the children may belong to
-        two versions, so the new version is completed instead."""
-        for _ in range(STABLE_READS):
-            self._followed = False
-            whole = self._children(root)
-            if whole is None or not self._followed:
-                return whole
-            [current] = self._by_id([required_str(root, "id")])
-            if current is None:
-                return None
-            if updated_at(current) == updated_at(root):
-                return whole
-            root = current
-        return None
-
-    def _rest(
-        self,
-        node_id: str,
-        name: str,
-        parent: JsonObject,
-        document: str,
-        path: str,
-        under: Sequence[str] = (),
-    ) -> list[JsonObject] | None:
-        """Every node of ``parent``'s ``name`` connection (``follow``), noting
-        when it took more than the first page."""
-        page = as_object(as_object(parent.get(name), name).get("pageInfo"), name)
-        self._followed = self._followed or page.get("hasNextPage") is True
-        return follow(self.client, node_id, name, parent, document, path, under)
-
-    @abstractmethod
-    def _children(self, node: JsonObject) -> JsonObject | None:
-        """``node`` with each nested connection replaced by all of its nodes,
-        or None if the record vanished during the read."""

@@ -24,7 +24,7 @@ API changed.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping
 from datetime import datetime
 
 import dlt
@@ -67,11 +67,10 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
 )
 from analytics_ingestion.shopify.pipeline import (
-    SCHEMA_CONTRACT,
-    Column,
     Row,
-    column_hints,
+    nested_columns,
     pipeline,
+    table_resource,
 )
 from analytics_ingestion.shopify.queries import search_window
 from analytics_ingestion.shopify.settings import settings_from_env
@@ -92,10 +91,7 @@ TABLES = (
         ("shop_id", "discount_id"),
         "updated_at",
         TABLE_DESCRIPTIONS[DISCOUNTS_TABLE],
-        nested={
-            "__".join((DISCOUNTS_TABLE, *path)): [(c.name, c.data_type) for c in cols]
-            for path, cols in DISCOUNT_NESTED_TABLES.items()
-        },
+        nested=nested_columns(DISCOUNTS_TABLE, DISCOUNT_NESTED_TABLES),
     ),
     # The discount's updated_at, or the code's created_at for usable ones.
     Table(
@@ -130,42 +126,15 @@ def windowed(
 def discounts(shop: Shop, start: datetime, end: datetime) -> list[DltResource]:
     window = search_window("updated_at", start, end)
     return [
-        _resource(
+        table_resource(
             TABLES[0],
             DISCOUNT_COLUMNS,
             _discounts(shop, window),
             DISCOUNT_NESTED_TABLES,
         ),
-        _resource(TABLES[1], CODE_COLUMNS, _codes(shop, window, start)),
-        _resource(TABLES[2], ID_COLUMNS, _ids(shop)),
+        table_resource(TABLES[1], CODE_COLUMNS, _codes(shop, window, start)),
+        table_resource(TABLES[2], ID_COLUMNS, _ids(shop)),
     ]
-
-
-def _resource(
-    table: Table,
-    columns: Sequence[Column],
-    rows: Iterator[object],
-    nested: Mapping[tuple[str, ...], Sequence[Column]] | None = None,
-) -> DltResource:
-    """``rows`` as ``table``, merged on its key if windowed, else replaced;
-    with none, the table is still created."""
-
-    def created() -> Iterator[object]:
-        yield from rows
-        yield dlt.mark.materialize_table_schema()
-
-    return dlt.resource(
-        created(),
-        name=table.name,
-        write_disposition="merge" if table.windowed else "replace",
-        primary_key=list(table.primary_key),
-        columns=column_hints(columns),
-        nested_hints={
-            path: {"columns": column_hints(declared)}
-            for path, declared in (nested or {}).items()
-        },
-        schema_contract=SCHEMA_CONTRACT,
-    )
 
 
 def _listing(

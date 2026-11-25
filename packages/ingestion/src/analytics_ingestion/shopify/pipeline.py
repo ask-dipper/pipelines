@@ -7,7 +7,7 @@ so state and load packages stay separate.
 
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping, Sequence
+from collections.abc import Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal
@@ -26,6 +26,7 @@ from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.schema import DECIMAL_PRECISION, DECIMAL_SCALE
 from analytics_ingestion.kit.tables import ensure_nested_tables
+from analytics_ingestion.kit.windowed import Table
 from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.settings import Settings
 
@@ -49,6 +50,10 @@ class Column:
     data_type: ColumnType
     nullable: bool = True
     description: str = field(kw_only=True)
+
+
+# A table's declared children: each nested path to its columns.
+Children = Mapping[tuple[str, ...], Sequence[Column]]
 
 
 def column_hints(columns: Sequence[Column]) -> TTableSchemaColumns:
@@ -77,22 +82,48 @@ def pipeline(settings: Settings, name: str) -> Pipeline:
     )
 
 
-def ensure_child_tables(
-    pipeline: Pipeline,
-    root: str,
-    children: Mapping[tuple[str, ...], Sequence[Column]],
-) -> None:
+def nested_columns(root: str, children: Children) -> dict[str, list[tuple[str, str]]]:
+    """Each child of ``root`` by the table name dlt gives it, such as
+    ``products__variants``, with its ``(column, dlt type)`` pairs."""
+    return {
+        "__".join((root, *path)): [(c.name, c.data_type) for c in columns]
+        for path, columns in children.items()
+    }
+
+
+def ensure_child_tables(pipeline: Pipeline, root: str, children: Children) -> None:
     """Create declared child tables of ``root`` that no row has needed yet, so
     consumers can query a store or window with no rows for them, such as
     customer addresses or refund duties. dlt creates a nested table only when a
     row first needs it; a later load finds the table, with the same columns dlt
     would have created, and fills it."""
-    ensure_nested_tables(
-        pipeline,
-        {
-            f"{root}__{'__'.join(path)}": [(c.name, c.data_type) for c in columns]
-            for path, columns in children.items()
+    ensure_nested_tables(pipeline, nested_columns(root, children))
+
+
+def table_resource(
+    table: Table,
+    columns: Sequence[Column],
+    rows: Iterator[object],
+    children: Children | None = None,
+) -> DltResource:
+    """``rows`` as a ``kit.windowed`` table: merged on its key if windowed,
+    else replaced in full. With no rows the table is still created."""
+
+    def created() -> Iterator[object]:
+        yield from rows
+        yield dlt.mark.materialize_table_schema()
+
+    return dlt.resource(
+        created(),
+        name=table.name,
+        write_disposition="merge" if table.windowed else "replace",
+        primary_key=list(table.primary_key),
+        columns=column_hints(columns),
+        nested_hints={
+            path: {"columns": column_hints(declared)}
+            for path, declared in (children or {}).items()
         },
+        schema_contract=SCHEMA_CONTRACT,
     )
 
 

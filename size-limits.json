@@ -2,7 +2,6 @@
   "complexity": {},
   "parameters": {
     "packages/ingestion/src/analytics_ingestion/ga4/source.py": 2,
-    "packages/ingestion/src/analytics_ingestion/kit/capture.py": 3,
     "packages/ingestion/src/analytics_ingestion/kit/coverage.py": 1,
     "packages/ingestion/src/analytics_ingestion/kit/dagster.py": 7,
     "packages/ingestion/src/analytics_ingestion/kit/window.py": 1,
@@ -19,7 +18,7 @@
     "packages/ingestion/src/analytics_ingestion/shopify/report_dagster.py": 1,
     "packages/ingestion/src/analytics_ingestion/shopify/report_source.py": 5,
     "packages/ingestion/src/analytics_ingestion/shopify/source.py": 2,
-    "packages/ingestion/src/analytics_ingestion/shopify/windows.py": 7,
+    "packages/ingestion/src/analytics_ingestion/shopify/windows.py": 3,
     "packages/ingestion/tests/customer_fakes.py": 2,
     "packages/ingestion/tests/discount_fakes.py": 4,
     "packages/ingestion/tests/product_fakes.py": 3,

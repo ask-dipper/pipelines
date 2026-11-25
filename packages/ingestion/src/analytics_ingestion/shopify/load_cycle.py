@@ -1,9 +1,9 @@
-"""The load cycle every Shopify source runs (ADR 0024).
+"""The load cycle the Shopify sources not yet on ADR 0058 run (ADR 0024).
 
-Orders, customers and products load the same way. Each source supplies a ``Reader``, its
-table declarations (``RawTables``) and its evidence rows; this module builds
-the dlt resources, owns the Shopify connection and the shared run report, and
-runs the steps in order:
+Orders, customers and inventory load the same way. Each source supplies a
+``Reader``, its table declarations (``RawTables``) and its evidence rows; this
+module builds the dlt resources, owns the Shopify connection and the shared
+run report, and runs the steps in order:
 
 1. A load package a crashed run left is finished first (``kit.writes``), so
    this run still loads its own window.

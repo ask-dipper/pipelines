@@ -1,7 +1,7 @@
 """Dagster wiring the Shopify load sources share (ADR 0024).
 
 ``build_load_definitions`` registers a load source from its ``LoadSpec``.
-Every name follows the source's client.yaml name, such as ``shopify_products``:
+Every name follows the source's client.yaml name, such as ``shopify_orders``:
 
 * the asset ``raw/shopify/<source>_raw``, computed by the op
   ``raw__shopify__<source>_raw``;
