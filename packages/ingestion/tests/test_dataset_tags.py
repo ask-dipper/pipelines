@@ -45,7 +45,6 @@ def test_a_load_names_the_dataset_its_source_writes(
     found = datasets(load(monkeypatch, tmp_path))
 
     expected = {
-        "klaviyo_activity_load": "raw_klaviyo",
         "klaviyo_load": "raw_klaviyo",
         "meta_ads_load": "raw_meta_ads",
         "google_sheets_capture": "raw_google_sheets",

@@ -1,67 +1,38 @@
-"""Klaviyo assets, jobs and schedules (ADR 0024).
+"""Klaviyo in the reference Dagster consumer, enabled by listing ``klaviyo``
+in client.yaml with its ``history_start`` day.
 
-Two jobs load ``raw_klaviyo``, one Klaviyo run at a time:
-
-* ``klaviyo_load`` sweeps every definition, list and segment membership and
-  the campaign values report (``klaviyo.source``).
-* ``klaviyo_activity_load`` reads events, profiles and daily flow figures for
-  a window of days (``klaviyo.activity``). It takes optional ``start`` and
-  ``end`` days, so Dagster can backfill or rerun any window; without them it
-  reads recent days.
-
-Nothing registers unless client.yaml lists ``klaviyo`` and its settings file
-is readable. Its ``schedule`` block adds a schedule for each job at the
-``schedule.refresh`` cadence, stopped at first (``kit.dagster.manual_capture``).
+One asset per table from the source's manifest (``kit.partitioned``):
+events, attributions, conversion profiles and daily flow figures
+partitioned by day; definitions, list and segment membership and the
+campaign values report snapshots. A ``schedule`` block adds a refresh of
+today and yesterday, with every snapshot, at its ``refresh`` cadence,
+stopped at first.
 """
 
 import os
 from collections.abc import Mapping
+from datetime import timedelta
 
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.kit.dagster import Load, Windowed, manual_capture
-from analytics_ingestion.klaviyo import activity
-from analytics_ingestion.klaviyo.source import (
-    DATASET,
-    DATASET_DESCRIPTION,
-    SOURCE,
-    load,
-)
+from analytics_ingestion.kit.dagster import Load
+from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
+from analytics_ingestion.klaviyo.source import DATASET, KLAVIYO
 
 JOB_NAME = "klaviyo_load"
-ACTIVITY_JOB_NAME = "klaviyo_activity_load"
+# In November 2026 one account's day of events took about 20 minutes and a
+# read of list and segment membership over an hour.
+MAX_RUNTIME = timedelta(hours=4)
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
     options = config.sources.klaviyo
-    schedule = None if options is None else options.schedule
-    sweep = manual_capture(
-        config,
-        env,
-        source=SOURCE,
-        asset="klaviyo_raw",
-        job=Load(JOB_NAME, DATASET),
-        kinds={"dlt", "klaviyo"},
-        description=DATASET_DESCRIPTION,
-        run=load,
-        schedule=schedule,
-    )
-    windowed = manual_capture(
-        config,
-        env,
-        source=SOURCE,
-        asset="klaviyo_activity_raw",
-        job=Load(ACTIVITY_JOB_NAME, DATASET),
-        kinds={"dlt", "klaviyo"},
-        description=(
-            "Klaviyo events with their campaign and flow attributions, updated "
-            "profiles and daily flow performance, for a window of days."
-        ),
-        run=Windowed(activity.load, largest=activity.MAX_DAYS),
-        schedule=schedule,
-    )
-    return dg.Definitions.merge(sweep, windowed)
+    if options is None:
+        return dg.Definitions()
+    job = Load(JOB_NAME, DATASET)
+    plan = Plan(options.history_start, job, options.schedule, max_runtime=MAX_RUNTIME)
+    return partitioned_capture(config, env, KLAVIYO, plan)
 
 
 @dg.definitions

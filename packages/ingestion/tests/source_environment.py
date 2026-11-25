@@ -138,7 +138,10 @@ SOURCES: dict[str, object] = {
         ],
     },
     "impact_radius": None,
-    "klaviyo": {"schedule": scheduled("klaviyo")},
+    "klaviyo": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["klaviyo"]]},
+    },
     "meta_ads": {
         "schedule": {
             "start": "2024-01-01T00:00:00-05:00",

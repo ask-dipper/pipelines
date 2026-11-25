@@ -225,7 +225,17 @@ BLOCKS: dict[str, Schema] = {
     "sources.google_ads": _scheduled("google_ads"),
     "sources.google_sheets": _GOOGLE_SHEETS,
     "sources.impact_radius": _object({}, empty=True),
-    "sources.klaviyo": _scheduled("klaviyo"),
+    "sources.klaviyo": _object(
+        {
+            "history_start": _day(
+                "The first day of events, profiles and flow figures, in the "
+                "reporting time zone."
+            ),
+            "schedule": _schedule("klaviyo", start=False),
+        },
+        ("history_start",),
+        empty=False,
+    ),
     "sources.loop_returns": _LOOP_RETURNS,
     "sources.meta_ads": _scheduled("meta_ads"),
     "sources.roster": _object(

@@ -582,10 +582,6 @@
           {
             "name": "public_api_key",
             "type": "varchar"
-          },
-          {
-            "name": "source_last_seen_at",
-            "type": "timestamp"
           }
         ],
         "stg_klaviyo__campaign_messages": [
@@ -611,10 +607,6 @@
           },
           {
             "name": "updated_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_last_seen_at",
             "type": "timestamp"
           }
         ],
@@ -686,10 +678,6 @@
           {
             "name": "spam_complaints",
             "type": "bigint"
-          },
-          {
-            "name": "source_last_seen_at",
-            "type": "timestamp"
           }
         ],
         "stg_klaviyo__campaigns": [
@@ -716,10 +704,6 @@
           {
             "name": "updated_at",
             "type": "timestamp"
-          },
-          {
-            "name": "source_last_seen_at",
-            "type": "timestamp"
           }
         ],
         "stg_klaviyo__custom_metrics": [
@@ -742,10 +726,6 @@
           {
             "name": "definition",
             "type": "json"
-          },
-          {
-            "name": "source_last_seen_at",
-            "type": "timestamp"
           }
         ],
         "stg_klaviyo__event_attributions": [
@@ -918,10 +898,6 @@
           {
             "name": "updated_at",
             "type": "timestamp"
-          },
-          {
-            "name": "source_last_seen_at",
-            "type": "timestamp"
           }
         ],
         "stg_klaviyo__list_members": [
@@ -935,10 +911,6 @@
           },
           {
             "name": "joined_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_last_seen_at",
             "type": "timestamp"
           }
         ],
@@ -962,10 +934,6 @@
           {
             "name": "updated_at",
             "type": "timestamp"
-          },
-          {
-            "name": "source_last_seen_at",
-            "type": "timestamp"
           }
         ],
         "stg_klaviyo__mapped_metrics": [
@@ -983,10 +951,6 @@
           },
           {
             "name": "updated_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_last_seen_at",
             "type": "timestamp"
           }
         ],
@@ -1018,10 +982,6 @@
           {
             "name": "integration_category",
             "type": "varchar"
-          },
-          {
-            "name": "source_last_seen_at",
-            "type": "timestamp"
           }
         ],
         "stg_klaviyo__profiles": [
@@ -1090,10 +1050,6 @@
           {
             "name": "joined_at",
             "type": "timestamp"
-          },
-          {
-            "name": "source_last_seen_at",
-            "type": "timestamp"
           }
         ],
         "stg_klaviyo__segments": [
@@ -1119,10 +1075,6 @@
           },
           {
             "name": "updated_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_last_seen_at",
             "type": "timestamp"
           }
         ]
@@ -6783,18 +6735,6 @@
         "impact_radius_actions_load": {}
       },
       "klaviyo": {
-        "klaviyo_activity_load": {
-          "raw__klaviyo__klaviyo_activity_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        },
         "klaviyo_load": {}
       },
       "loop_returns": {
@@ -7293,10 +7233,10 @@
       ],
       "sources.impact_radius": [],
       "sources.klaviyo": [
+        "history_start",
         "schedule"
       ],
       "sources.klaviyo.schedule": [
-        "start",
         "refresh"
       ],
       "sources.loop_returns": [
@@ -7726,21 +7666,18 @@
         "properties": {}
       },
       "sources.klaviyo": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of events, profiles and flow figures, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "daily",
@@ -7750,11 +7687,13 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
           }
-        }
+        },
+        "required": [
+          "history_start"
+        ]
       },
       "sources.loop_returns": {
         "type": "object",

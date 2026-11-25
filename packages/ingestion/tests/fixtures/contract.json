@@ -61,18 +61,6 @@
         "impact_radius_actions_load": {}
       },
       "klaviyo": {
-        "klaviyo_activity_load": {
-          "raw__klaviyo__klaviyo_activity_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        },
         "klaviyo_load": {}
       },
       "loop_returns": {

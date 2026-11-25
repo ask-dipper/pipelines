@@ -89,9 +89,8 @@ sources:
   google_sheets:
   impact_radius:
   klaviyo:
-    schedule:
-      start: "2026-11-14T00:00:00Z"
-      refresh: daily
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
   roster:
     history_start: 2024-01-01
     schedule: {refresh: daily}
@@ -171,7 +170,7 @@ cadences the source accepts.
 | `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
 | | | `shopify_gift_cards`, `shopify_store_credit_summaries`, `shopify_subscriptions` | Shopify's daily totals; a refresh rereads yesterday and today |
 | | | `shopify_discounts` | Orders name a discount by its code; a day's lag is enough to join them |
-| | | `klaviyo` | Every run sweeps every entity |
+| | | `klaviyo` | A refresh rereads yesterday's and today's events and every snapshot, membership included, over an hour on a large account |
 | | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
 | | | `ga4` | Reports are per day; each run rereads the last 14 days |

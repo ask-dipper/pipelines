@@ -1,6 +1,6 @@
 sources:
 - name: klaviyo
-  description: Raw Klaviyo records as the REST API returned them. Definitions and membership merge on Klaviyo id, with one evidence row per entity for every completed sweep; events, profiles and flow figures merge per window of days.
+  description: Raw Klaviyo records as the REST API returned them. Definitions, list and segment membership and campaign values are snapshots, replaced in full by every load that reads them; events, their attributions, conversion profiles and flow figures merge on their keys per window.
   # Local only (ADR 0029): read the loader's raw file attached read-only.
   database: '{{ ''raw_klaviyo'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
@@ -14,7 +14,7 @@ sources:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo account id; merge key.'
+      description: 'Klaviyo account id; primary key.'
       data_type: text
     - name: test_account
       config:
@@ -51,18 +51,13 @@ sources:
         meta: {pii: false}
       description: 'Locale for the account''s region and language.'
       data_type: text
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: metrics
     description: 'Event types (metrics), such as Opened Email or Placed Order.'
     columns:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo metric id; merge key.'
+      description: 'Klaviyo metric id; primary key.'
       data_type: text
     - name: name
       config:
@@ -84,18 +79,13 @@ sources:
         meta: {pii: false}
       description: 'The integration that sends the metric''s events, such as Shopify or Klaviyo itself; null for custom API metrics.'
       data_type: json
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: custom_metrics
     description: 'Custom metrics: named combinations of metrics.'
     columns:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo custom-metric id; merge key.'
+      description: 'Klaviyo custom-metric id; primary key.'
       data_type: text
     - name: name
       config:
@@ -117,18 +107,13 @@ sources:
         meta: {pii: false}
       description: 'Aggregation method and metric groups, with their metric ids and filters.'
       data_type: json
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: mapped_metrics
     description: 'Klaviyo''s built-in metric roles, such as revenue, and the metric or custom metric mapped to each.'
     columns:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo mapped-metric id; merge key.'
+      description: 'Klaviyo mapped-metric id; primary key.'
       data_type: text
     - name: updated
       config:
@@ -145,41 +130,13 @@ sources:
         meta: {pii: false}
       description: 'Mapped custom metric id; null if none.'
       data_type: text
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
-  - name: klaviyo_batch_evidence
-    description: 'One row per entity per completed read, in the same load package as its rows.'
-    columns:
-    - name: run_id
-      config:
-        meta: {pii: false}
-      description: 'Load run that read every record of the entity.'
-      data_type: text
-    - name: entity
-      config:
-        meta: {pii: false}
-      description: 'Table the read loaded, such as metrics.'
-      data_type: text
-    - name: seen_at
-      config:
-        meta: {pii: false}
-      description: 'Run start; the _seen_at of every row this read loaded.'
-      data_type: timestamp with time zone
-    - name: row_count
-      config:
-        meta: {pii: false}
-      description: 'Records the read returned.'
-      data_type: bigint
   - name: campaigns
     description: 'Campaigns of every channel, archived ones included.'
     columns:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo campaign id; merge key.'
+      description: 'Klaviyo campaign id; primary key.'
       data_type: text
     - name: created_at
       config:
@@ -196,11 +153,6 @@ sources:
         meta: {pii: false}
       description: 'Name, builder, archived flag, description and send settings, as Klaviyo returns them.'
       data_type: json
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: campaign_messages
     description: 'The messages of each campaign, one per channel and variation.'
     columns:
@@ -212,7 +164,7 @@ sources:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo campaign-message id; merge key.'
+      description: 'Klaviyo campaign-message id; primary key.'
       data_type: text
     - name: created
       config:
@@ -229,18 +181,13 @@ sources:
         meta: {pii: false}
       description: 'Name, status, send and tracking options and A/B test settings, as Klaviyo returns them.'
       data_type: json
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: flows
     description: 'Flows (automations), archived ones included.'
     columns:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo flow id; merge key.'
+      description: 'Klaviyo flow id; primary key.'
       data_type: text
     - name: name
       config:
@@ -272,18 +219,13 @@ sources:
         meta: {pii: false}
       description: 'What starts the flow, such as Metric or Added to List.'
       data_type: text
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: lists
     description: 'Lists: profiles added by sign-up, import or API.'
     columns:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo list id; merge key.'
+      description: 'Klaviyo list id; primary key.'
       data_type: text
     - name: name
       config:
@@ -305,18 +247,13 @@ sources:
         meta: {pii: false}
       description: 'double_opt_in or single_opt_in.'
       data_type: text
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: segments
     description: 'Segments: profiles that match a definition.'
     columns:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo segment id; merge key.'
+      description: 'Klaviyo segment id; primary key.'
       data_type: text
     - name: name
       config:
@@ -353,13 +290,8 @@ sources:
         meta: {pii: false}
       description: 'Whether the segment is starred in Klaviyo.'
       data_type: boolean
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: list_members
-    description: 'Profiles on each list, read in full every sweep.'
+    description: 'Profiles on each list, replaced in full by every load.'
     columns:
     - name: list_id
       config:
@@ -369,20 +301,15 @@ sources:
     - name: profile_id
       config:
         meta: {pii: false}
-      description: 'Klaviyo profile id; merge key.'
+      description: 'Klaviyo profile id; primary key.'
       data_type: text
     - name: joined_group_at
       config:
         meta: {pii: false}
       description: 'When the profile most recently joined the list or segment.'
       data_type: timestamp with time zone
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: segment_members
-    description: 'Profiles in each segment, read in full every sweep.'
+    description: 'Profiles in each segment, replaced in full by every load.'
     columns:
     - name: segment_id
       config:
@@ -392,17 +319,12 @@ sources:
     - name: profile_id
       config:
         meta: {pii: false}
-      description: 'Klaviyo profile id; merge key.'
+      description: 'Klaviyo profile id; primary key.'
       data_type: text
     - name: joined_group_at
       config:
         meta: {pii: false}
       description: 'When the profile most recently joined the list or segment.'
-      data_type: timestamp with time zone
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
       data_type: timestamp with time zone
   - name: campaign_values
     description: 'Campaign performance over the last 365 days, per message and channel.'
@@ -492,18 +414,13 @@ sources:
         meta: {pii: false}
       description: 'Spam complaints.'
       data_type: double
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last sweep that read the message''s figures.'
-      data_type: timestamp with time zone
   - name: events
     description: 'Events, such as Placed Order or Opened Email, by their datetime.'
     columns:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo event id; merge key.'
+      description: 'Klaviyo event id; primary key.'
       data_type: text
     - name: datetime
       config:
@@ -579,7 +496,7 @@ sources:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo profile id; merge key.'
+      description: 'Klaviyo profile id; primary key.'
       data_type: text
     - name: email
       config:

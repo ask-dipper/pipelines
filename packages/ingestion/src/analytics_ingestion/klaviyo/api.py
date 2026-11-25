@@ -8,20 +8,19 @@ ignored until it is declared. dlt's HTTP session retries rate limits and
 server errors and honours ``Retry-After``.
 """
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, cast
+from typing import cast
 
-import dlt
 from dlt.common.data_types.typing import TDataType
 from dlt.common.schema.typing import TColumnSchema, TSchemaContract
-from dlt.extract.hints import TResourceHints
 from dlt.extract.resource import DltResource
 from dlt.sources.helpers.rest_client.auth import APIKeyAuth
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 
+from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings
 from analytics_ingestion.kit.settings_file import text_value
@@ -150,7 +149,7 @@ class Entity:
     fields: tuple[Field, ...]
     relationships: tuple[Relationship, ...] = ()
     parent: Parent | None = None
-    # The column that keeps the record's own id; part of the merge key.
+    # The column that keeps the record's own id; part of the primary key.
     id_column: str = "id"
     params_extra: tuple[tuple[str, str], ...] = ()
 
@@ -173,13 +172,13 @@ class Entity:
                 params[f"fields[{relationship.type}]"] = "id"
         return {**params, **dict(self.params_extra)}
 
-    def columns(self, seen: TColumnSchema | None = None) -> list[TColumnSchema]:
+    def columns(self) -> list[TColumnSchema]:
         identity: TColumnSchema = {
             "name": self.id_column,
             "data_type": "text",
             "nullable": False,
             "primary_key": True,
-            "description": f"Klaviyo {self.type} id; merge key.",
+            "description": f"Klaviyo {self.type} id; primary key.",
         }
         parent: list[TColumnSchema] = []
         if self.parent is not None:
@@ -203,7 +202,6 @@ class Entity:
                 {"name": r.column, "data_type": "text", "description": r.description}
                 for r in self.relationships
             ),
-            *([] if seen is None else [seen]),
         ]
 
     def row(self, item: object, parent_id: str | None = None) -> dict[str, object]:
@@ -251,42 +249,45 @@ def iso(instant: datetime) -> str:
 
 @dataclass(frozen=True)
 class Table:
-    """A raw table a resource writes: its columns, merge key and description."""
+    """A raw table: its columns, key and description, and the field its rows
+    are filtered on. A windowed table merges on its key; a snapshot
+    (``window_field`` None) is replaced in full by every read."""
 
     name: str
     columns: tuple[TColumnSchema, ...]
     key: tuple[str, ...]
     description: str
-    disposition: Literal["merge", "append"] = "merge"
+    window_field: str | None = None
+    # The table whose rows this one is read through.
+    parent: str | None = None
 
-    def hints(self) -> TResourceHints:
-        return dlt.mark.make_hints(
-            table_name=self.name,
-            primary_key=list(self.key) if self.key else None,
-            write_disposition=self.disposition,
-            columns=list(self.columns),
-            additional_table_hints={"description": self.description},
+    @property
+    def manifest(self) -> windowed.Table:
+        return windowed.Table(
+            self.name, self.key, self.window_field, self.description, self.parent
         )
 
-    def mark(self, row: object) -> object:
-        """``row`` for this table, inside a resource that writes several."""
-        return dlt.mark.with_hints(row, self.hints(), create_table_variant=True)
+    def hinted(self, resource: DltResource) -> DltResource:
+        """``resource`` loading this table."""
+        resource.apply_hints(
+            table_name=self.name,
+            primary_key=list(self.key),
+            write_disposition="replace" if self.window_field is None else "merge",
+            columns=list(self.columns),
+            schema_contract=CONTRACT,
+            additional_table_hints={"description": self.description},
+        )
+        return resource
 
 
-def several(
-    name: str, tables: tuple[Table, ...], rows: Callable[[], Iterator[object]]
-) -> DltResource:
-    """One resource writing ``tables``: every table is created even when
-    ``rows`` yields none of its rows. ``rows`` marks each row's table."""
-
-    @dlt.resource(name=name, schema_contract=CONTRACT)
-    def read() -> Iterator[object]:
-        for table in tables:
-            yield dlt.mark.with_hints(
-                dlt.mark.materialize_table_schema(),
-                table.hints(),
-                create_table_variant=True,
-            )
-        yield from rows()
-
-    return read()
+def entity_table(entity: Entity, window_field: str | None = None) -> Table:
+    """``entity``'s table; one read once per parent record names its parent."""
+    parent = entity.parent
+    return Table(
+        entity.table,
+        tuple(entity.columns()),
+        entity.key,
+        entity.description,
+        window_field,
+        None if parent is None or parent.include is not None else parent.table,
+    )

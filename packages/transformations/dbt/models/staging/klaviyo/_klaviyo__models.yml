@@ -1,6 +1,6 @@
 models:
 - name: stg_klaviyo__accounts
-  description: 'The Klaviyo account the API key belongs to. The sender''s contact details stay in raw. A record the latest sweep of its entity did not read is left out; it stays in raw.'
+  description: 'The Klaviyo account the API key belongs to. The sender''s contact details stay in raw.'
   config:
     meta:
       grain: One row per Klaviyo account
@@ -45,17 +45,8 @@ models:
     description: 'Public key (site id) for client-side calls; not a secret.'
     config:
       meta: {pii: false}
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the account started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_klaviyo__metrics
-  description: 'Klaviyo event types (metrics), such as Opened Email or Placed Order. Definitions only; no events or counts. A record the latest sweep of its entity did not read is left out; it stays in raw.'
+  description: 'Klaviyo event types (metrics), such as Opened Email or Placed Order. Definitions only; no events or counts.'
   config:
     meta:
       grain: One row per Klaviyo metric
@@ -108,17 +99,8 @@ models:
     description: 'Klaviyo''s category for that integration, such as eCommerce.'
     config:
       meta: {pii: false}
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the metric started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_klaviyo__custom_metrics
-  description: 'Klaviyo custom metrics: named combinations of metrics. The definition is passed on as Klaviyo''s JSON, not interpreted. A record the latest sweep of its entity did not read is left out; it stays in raw.'
+  description: 'Klaviyo custom metrics: named combinations of metrics. The definition is passed on as Klaviyo''s JSON, not interpreted.'
   config:
     meta:
       grain: One row per Klaviyo custom metric
@@ -161,17 +143,8 @@ models:
     description: 'Aggregation method and metric groups, with their metric ids and filters, as Klaviyo returns them.'
     config:
       meta: {pii: false}
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the custom metric started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_klaviyo__mapped_metrics
-  description: 'Klaviyo''s built-in metric roles, such as revenue, and the metric or custom metric mapped to each. A record the latest sweep of its entity did not read is left out; it stays in raw.'
+  description: 'Klaviyo''s built-in metric roles, such as revenue, and the metric or custom metric mapped to each.'
   config:
     meta:
       grain: One row per Klaviyo built-in metric role
@@ -205,17 +178,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the mapping started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_klaviyo__campaigns
-  description: 'Klaviyo campaigns of every channel, archived ones included. A record the latest sweep of its entity did not read is left out; it stays in raw.'
+  description: 'Klaviyo campaigns of every channel, archived ones included.'
   config:
     meta:
       grain: One row per Klaviyo campaign
@@ -263,17 +227,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the record started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_klaviyo__campaign_messages
-  description: 'The messages of each Klaviyo campaign, one per channel and variation. A record the latest sweep of its entity did not read is left out; it stays in raw.'
+  description: 'The messages of each Klaviyo campaign, one per channel and variation.'
   config:
     meta:
       grain: One row per Klaviyo campaign message
@@ -321,17 +276,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the record started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_klaviyo__flows
-  description: 'Klaviyo flows (automations), archived ones included. A record the latest sweep of its entity did not read is left out; it stays in raw.'
+  description: 'Klaviyo flows (automations), archived ones included.'
   config:
     meta:
       grain: One row per Klaviyo flow
@@ -384,17 +330,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the record started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_klaviyo__lists
-  description: 'Klaviyo lists: profiles added by sign-up, import or API. A record the latest sweep of its entity did not read is left out; it stays in raw.'
+  description: 'Klaviyo lists: profiles added by sign-up, import or API.'
   config:
     meta:
       grain: One row per Klaviyo list
@@ -437,17 +374,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the record started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_klaviyo__segments
-  description: 'Klaviyo segments: profiles that match a definition, which stays in raw. A record the latest sweep of its entity did not read is left out; it stays in raw.'
+  description: 'Klaviyo segments: profiles that match a definition, which stays in raw.'
   config:
     meta:
       grain: One row per Klaviyo segment
@@ -495,17 +423,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the record started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_klaviyo__list_members
-  description: 'Profiles on each Klaviyo list as of the latest sweep. A profile that left is left out; raw keeps its last membership.'
+  description: 'Profiles on each Klaviyo list as of the latest load.'
   config:
     meta:
       grain: One row per Klaviyo list and profile on it
@@ -543,17 +462,8 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the record started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_klaviyo__segment_members
-  description: 'Profiles in each Klaviyo segment as of the latest sweep. A profile that left is left out; raw keeps its last membership.'
+  description: 'Profiles in each Klaviyo segment as of the latest load.'
   config:
     meta:
       grain: One row per Klaviyo segment and profile in it
@@ -585,15 +495,6 @@ models:
   - name: joined_at
     data_type: timestamp
     description: 'UTC instant the profile most recently joined the segment.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the record started.'
     config:
       meta:
         pii: false
@@ -705,15 +606,6 @@ models:
     description: 'Spam complaints.'
     config:
       meta: {pii: false}
-  - name: source_last_seen_at
-    data_type: timestamp
-    description: 'UTC instant the last run that read the record started.'
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_klaviyo__flow_daily
   description: 'Klaviyo flow performance by day, per message and channel, from the flow series report. Conversions count the account''s conversion metric.'
   config:

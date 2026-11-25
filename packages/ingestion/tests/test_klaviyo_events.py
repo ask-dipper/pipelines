@@ -1,0 +1,120 @@
+"""Klaviyo's windowed tables: events and what they bring along, and flow
+figures, against an offline fake."""
+
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+from analytics_ingestion.kit.windowed import load
+from analytics_ingestion.klaviyo.source import KLAVIYO
+from tests.klaviyo_fakes import (
+    ACTIVITY,
+    WINDOW,
+    environment,
+    event,
+    fake,
+    metric,
+    query,
+    rows,
+)
+from tests.source_environment import KLAVIYO_KEY as KEY
+
+
+def test_events_are_read_by_their_datetime_with_what_they_bring_along(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    klaviyo = fake(monkeypatch)
+
+    report = load(KLAVIYO, environment(tmp_path), WINDOW, sorted(ACTIVITY))
+
+    assert report["events_rows"] == 3
+    events = query(klaviyo, "/api/events")
+    assert events["filter"] == [
+        (
+            "and(greater-or-equal(datetime,2026-11-10T07:00:00+00:00),"
+            "less-than(datetime,2026-11-11T07:00:00+00:00))"
+        )
+    ]
+    assert events["include"] == ["attributions"]
+    assert events["page[size]"] == ["1000"]
+    # Only the profiles the window's conversion events are for, by id: P2
+    # opened an email.
+    profiles = query(klaviyo, "/api/profiles")
+    assert profiles["filter"] == ['any(id,["P1"])']
+    assert profiles["additional-fields[profile]"] == ["subscriptions"]
+    assert rows(
+        tmp_path,
+        "select id, metric_id, profile_id, event_properties::json->>'OrderId' "
+        "from raw_klaviyo.events order by id",
+    ) == [
+        ("E1", "PO1", "P1", "1001"),
+        ("E2", "PO1", "P1", "1001"),
+        ("E3", "OE1", "P2", "1001"),
+    ]
+    assert rows(
+        tmp_path,
+        "select event_id, id, flow_id, flow_message_id, campaign_id "
+        "from raw_klaviyo.event_attributions",
+    ) == [("E1", "AT1", "F1", "FM1", None)]
+    assert rows(
+        tmp_path,
+        "select id, email, properties::json->>'Tier' from raw_klaviyo.profiles",
+    ) == [("P1", "a@example.com", "Gold")]
+
+
+def test_flow_figures_cover_the_account_days_the_window_touches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    klaviyo = fake(monkeypatch)
+
+    _ = load(KLAVIYO, environment(tmp_path), WINDOW, ["flow_daily"])
+
+    # 07:00 UTC is midnight in Denver, so the window is one account day.
+    [attributes] = klaviyo.posted()
+    assert attributes["timeframe"] == {
+        "start": "2026-11-10T00:00:00",
+        "end": "2026-11-10T23:59:59",
+    }
+    assert attributes["interval"] == "daily"
+    assert attributes["conversion_metric_id"] == "PO1"
+    assert "flow_message_name" in cast(list[str], attributes["group_by"])
+    assert rows(
+        tmp_path,
+        "select flow_message_name, day::varchar, recipients, conversions "
+        "from raw_klaviyo.flow_daily order by day",
+    ) == [
+        ("Welcome email", "2026-11-10", 10.0, 1.0),
+        ("Welcome email", "2026-11-11", 20.0, 0.0),
+    ]
+
+
+def test_windowed_tables_merge_and_snapshots_replace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = environment(tmp_path)
+    _ = fake(monkeypatch)
+    _ = load(KLAVIYO, env, WINDOW)
+    _ = fake(
+        monkeypatch,
+        metrics=[[metric("M2", "Clicked Email")]],
+        events=[{"data": [event("E1", [])]}],
+    )
+
+    _ = load(KLAVIYO, env, WINDOW)
+
+    assert rows(tmp_path, "select id, name from raw_klaviyo.metrics") == [
+        ("M2", "Clicked Email")
+    ]
+    assert rows(tmp_path, "select count(*) from raw_klaviyo.events") == [(3,)]
+    assert rows(tmp_path, "select count(*) from raw_klaviyo.flow_daily") == [(2,)]
+
+
+def test_tables_without_a_conversion_never_look_for_its_metric(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    klaviyo = fake(monkeypatch)
+    _ = load(
+        KLAVIYO, environment(tmp_path, {"api_key": KEY}), WINDOW, ["events", "lists"]
+    )
+    assert "/api/metrics" not in klaviyo.paths()

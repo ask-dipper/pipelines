@@ -1,43 +1,41 @@
-"""The Klaviyo sweep.
+"""Klaviyo for one window (ADR 0058).
 
-``load`` reads every record of the tables it is asked for, all of
-``SWEPT_TABLES`` by default: the entities in ``klaviyo.entities.ENTITIES`` and
-the campaign values report. The caller picks the tables; list and segment
-membership cost one request per 100 members, so on a large account they take
-far longer than the rest, and a consumer may read them less often. Each
-entity is one table merged on its Klaviyo id, under its parent's id for
-campaign messages and membership. A value that no longer fits its declared
-type fails the run.
+``KLAVIYO`` is the source's public interface: its manifest, ``TABLES``, and
+``kit.windowed.load``. It imports no orchestrator and keeps no cursor.
 
-After an entity's last page, the same load package gets one
-``klaviyo_batch_evidence`` row with the run's ``seen_at`` and row count. A
-sweep of an entity counts only when that row's ``_dlt_load_id`` is in
-``_dlt_loads`` with status 0: a package that failed to load stays pending, and
-the next run finishes it before reading. Every row carries the ``_seen_at`` of
-the last run that read it, so a row whose ``_seen_at`` is older than its
-entity's latest counted sweep is a record Klaviyo no longer returns, such as
-a deleted flow or a profile that left a list. Rows are never deleted.
+``read`` returns one dlt resource per table, each reading Klaviyo's JSON:API
+through dlt's REST client (``klaviyo.api``):
 
-dlt's REST client reads each endpoint, one request after another. One
-resource per top-level entity reads its pages and the children they include
-(campaign messages) and the children read once per record (membership), then
-writes one evidence row per table.
+* **Snapshots**, read in full and replaced by every load that asks for
+  them: the definitions in ``klaviyo.entities.ENTITIES``, list and segment
+  membership, and the campaign values report over the last 365 days. A
+  record Klaviyo no longer returns, such as a deleted flow or a profile that
+  left a list, is gone after the next read. Membership is read once per list
+  and segment, 100 profiles a request, so on a large account it takes far
+  longer than the rest; a consumer reads it less often.
+* **Windowed** tables, merged on their keys: events, their attributions and
+  the profiles behind conversions, by event ``datetime`` in ``[start,
+  end)`` (``klaviyo.events``), and the flow series report for the account's
+  days the window touches (``klaviyo.reports``). Reading a window twice is
+  harmless.
+
+The conversion metric, from ``klaviyo.json`` or the account's one metric
+named Placed Order, is looked up only when a table that needs it is read.
+A value that no longer fits its declared type fails the load.
 """
 
-from collections.abc import Collection, Iterator, Mapping
-from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
-from datetime import UTC, datetime
-from uuid import uuid4
+from collections.abc import Callable, Iterator, Mapping
+from datetime import datetime
+from functools import cache
 
-from dlt.common.schema.typing import TColumnSchema
+import dlt
 from dlt.extract.resource import DltResource
+from dlt.extract.source import DltSource
+from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.client import RESTClient
 
-from analytics_ingestion.kit import coverage
-from analytics_ingestion.kit.dagster import Metadata
+from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.runtime import target
-from analytics_ingestion.kit.writes import open_writes, row_counts
 from analytics_ingestion.klaviyo.api import (
     DATASET,
     SOURCE,
@@ -45,218 +43,170 @@ from analytics_ingestion.klaviyo.api import (
     Settings,
     Table,
     documents,
+    entity_table,
     records,
     resource_object,
     rest_client,
-    several,
 )
 from analytics_ingestion.klaviyo.entities import ENTITIES
+from analytics_ingestion.klaviyo.events import (
+    ATTRIBUTIONS,
+    EVENTS_TABLE,
+    PROFILES_TABLE,
+    attribution_rows,
+    event_rows,
+    pages,
+    profile_rows,
+)
 from analytics_ingestion.klaviyo.reports import (
     CAMPAIGN_VALUES,
+    FLOW_DAILY,
+    account_days,
     campaign_values,
     conversion_metric,
+    flow_daily,
 )
 
-__all__ = [
-    "DATASET",
-    "DATASET_DESCRIPTION",
-    "ENTITIES",
-    "EVIDENCE_COLUMNS",
-    "EVIDENCE_TABLE",
-    "SEEN_AT",
-    "SOURCE",
-    "SWEPT_TABLES",
-    "KlaviyoRun",
-    "load",
-]
+__all__ = ["DATASET", "KLAVIYO", "SOURCE", "TABLES", "pipeline", "read"]
 
-EVIDENCE_TABLE = "klaviyo_batch_evidence"
-DATASET_DESCRIPTION = (
-    "Raw Klaviyo records as the REST API returned them: definitions and "
-    "membership merged on Klaviyo id with one evidence row per entity for every "
-    "completed read, plus events, profiles and performance reports."
+TABLES: tuple[Table, ...] = (
+    *(entity_table(entity) for entity in ENTITIES),
+    CAMPAIGN_VALUES,
+    EVENTS_TABLE,
+    ATTRIBUTIONS,
+    PROFILES_TABLE,
+    FLOW_DAILY,
 )
-SEEN_AT: TColumnSchema = {
-    "name": "_seen_at",
-    "data_type": "timestamp",
-    "nullable": False,
-    "description": (
-        "Start of the last run that read this record. Older than the entity's "
-        "latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it."
-    ),
-}
-EVIDENCE_COLUMNS: tuple[TColumnSchema, ...] = (
-    {"name": "run_id", "data_type": "text", "nullable": False,
-     "description": "Load run that read every record of the entity."},
-    {"name": "entity", "data_type": "text", "nullable": False,
-     "description": "Table the read loaded, such as metrics."},
-    {"name": "seen_at", "data_type": "timestamp", "nullable": False,
-     "description": "Run start; the _seen_at of every row this read loaded."},
-    {"name": "row_count", "data_type": "bigint", "nullable": False,
-     "description": "Records the read returned."},
-)  # fmt: skip
-EVIDENCE_DESCRIPTION = (
-    "One row per entity per completed read, in the same load package as its rows."
-)
+_BY_NAME = {table.name: table for table in TABLES}
+Rows = Iterator[dict[str, object]]
 
 
-@dataclass(frozen=True)
-class KlaviyoRun:
-    """One sweep: its identity and start, the ``_seen_at`` of every row."""
-
-    run_id: str
-    seen_at: datetime
-
-    @classmethod
-    def now(cls) -> "KlaviyoRun":
-        return cls(uuid4().hex, datetime.now(UTC).replace(microsecond=0))
+def _created(rows: Iterator[object]) -> Iterator[object]:
+    """``rows``, after a marker that creates the table when there are none."""
+    yield dlt.mark.materialize_table_schema()
+    yield from rows
 
 
-def _children(entity: Entity) -> tuple[Entity, ...]:
-    return tuple(
-        child
-        for child in ENTITIES
-        if child.parent is not None and child.parent.table == entity.table
-    )
-
-
-def _params(entity: Entity) -> dict[str, str]:
-    """The entity's request, asking for the children its pages include."""
-    params = entity.params()
-    for child in _children(entity):
-        if child.parent is not None and child.parent.include is not None:
-            params["include"] = child.parent.include
-            params[f"fields[{child.type}]"] = ",".join(f.name for f in child.fields)
-    return params
-
-
-def _included(
-    document: Mapping[str, object], children: tuple[Entity, ...]
-) -> Iterator[tuple[Entity, dict[str, object]]]:
-    """The children one page includes, each under the record that lists it."""
-    owner: dict[str, str] = {}
-    for item in records(document):
-        record = resource_object(item)
-        relationships = resource_object(record.get("relationships"))
-        for child in children:
-            assert child.parent is not None and child.parent.include is not None
-            listed = resource_object(relationships.get(child.parent.include))
-            for related in records(listed):
-                owner[str(resource_object(related).get("id"))] = str(record.get("id"))
-    by_type = {child.type: child for child in children}
-    for item in records(document, "included"):
-        found = resource_object(item)
-        child = by_type.get(str(found.get("type")))
-        if child is not None:
-            yield child, child.row(item, owner.get(str(found.get("id"))))
-
-
-def _rows(
-    client: RESTClient, entity: Entity, children: tuple[Entity, ...]
-) -> Iterator[tuple[Entity, dict[str, object]]]:
-    """Every row of ``entity`` and of ``children``, each with its table:
-    children its pages include, then children read once per record."""
-    included = tuple(c for c in children if c.parent and c.parent.include)
-    parents: list[str] = []
-    for document in documents(client, entity.path, _params(entity)):
+def _rows(client: RESTClient, entity: Entity) -> Rows:
+    """Every record of a top-level entity."""
+    for document in documents(client, entity.path, entity.params()):
         for item in records(document):
-            row = entity.row(item)
-            parents.append(str(row[entity.id_column]))
-            yield entity, row
-        yield from _included(document, included)
-    for child in (c for c in children if c not in included):
-        for parent_id in parents:
-            for document in documents(client, child.under(parent_id), _params(child)):
-                for item in records(document):
-                    yield child, child.row(item, parent_id)
+            yield entity.row(item)
 
 
-def _hints(entity: Entity) -> Table:
-    return Table(
-        entity.table,
-        tuple(entity.columns(SEEN_AT)),
-        entity.key,
-        entity.description,
-    )
-
-
-def _sweep(
-    entity: Entity, client: RESTClient, run: KlaviyoRun, selected: AbstractSet[str]
-) -> DltResource | None:
-    """The ``selected`` tables among one top-level entity and its children:
-    their rows, then one evidence row per table; None if none is selected."""
-    children = tuple(c for c in _children(entity) if c.table in selected)
-    tables = (*((entity,) if entity.table in selected else ()), *children)
-    if not tables:
-        return None
-    names = {table.table for table in tables}
-    evidence = Table(
-        EVIDENCE_TABLE, EVIDENCE_COLUMNS, (), EVIDENCE_DESCRIPTION, "append"
-    )
-
-    def read() -> Iterator[object]:
-        counts = dict.fromkeys(names, 0)
-        for table, row in _rows(client, entity, children):
-            if table.table in names:
-                counts[table.table] += 1
-                yield _hints(table).mark({**row, "_seen_at": run.seen_at})
-        for table, count in counts.items():
-            yield evidence.mark(
-                {
-                    "run_id": run.run_id,
-                    "entity": table,
-                    "seen_at": run.seen_at,
-                    "row_count": count,
-                }
-            )
-
-    return several(entity.table, tuple(_hints(t) for t in tables), read)
-
-
-SWEPT_TABLES = (*(entity.table for entity in ENTITIES), CAMPAIGN_VALUES.name)
-
-
-def load(
-    env: Mapping[str, str],
-    run: KlaviyoRun | None = None,
-    tables: Collection[str] = SWEPT_TABLES,
-) -> Metadata:
-    """Sweep ``tables``, every one by default; settings and unknown tables
-    fail before any request. Tests supply ``run``; otherwise the sweep starts
-    now with a new run ID."""
-    unknown = set(tables) - set(SWEPT_TABLES)
-    if unknown:
-        raise ValueError(f"Klaviyo has no swept tables {sorted(unknown)}")
-    run = run or KlaviyoRun.now()
-    destination = target(env, SOURCE)
-    settings = Settings.read(env)
-    client = rest_client(settings.api_key)
-    writes = open_writes(destination.source_pipeline(DATASET))
-    selected = set(tables)
-    resources = [
-        found
-        for entity in ENTITIES
-        if entity.parent is None
-        and (found := _sweep(entity, client, run, selected)) is not None
-    ]
-    metric = None
-    if CAMPAIGN_VALUES.name in selected:
-        metric = conversion_metric(client, settings)
-        resources.append(campaign_values(client, metric, run.seen_at))
-    info = writes.run(resources)
-    if selected == set(SWEPT_TABLES):
-        # Every table was read in full, so raw is as complete as the instant
-        # the sweep started. A partial sweep claims nothing.
-        coverage.publish(writes.pipeline, SOURCE, run.seen_at)
-    counts = row_counts(writes.pipeline)
-    return {
-        "run_id": run.run_id,
-        "seen_at": run.seen_at.isoformat(),
-        **({} if metric is None else {"conversion_metric_id": metric}),
-        **{
-            f"{table}_rows": counts.get(table, 0)
-            for table in SWEPT_TABLES
-            if table in selected
-        },
-        "load_ids": list(info.loads_ids),
+def _included(client: RESTClient, child: Entity) -> Rows:
+    """Every record of a child its parent's pages include
+    (``include=<relationship>``), under the record that lists it."""
+    parent = next(e for e in ENTITIES if child.parent and e.table == child.parent.table)
+    include = child.parent.include if child.parent else None
+    params = {
+        **parent.params(),
+        "include": str(include),
+        f"fields[{child.type}]": ",".join(f.name for f in child.fields),
     }
+    for document in documents(client, parent.path, params):
+        owner: dict[str, str] = {}
+        for item in records(document):
+            found = resource_object(item)
+            listed = resource_object(
+                resource_object(found.get("relationships")).get(str(include))
+            )
+            for related in records(listed):
+                owner[str(resource_object(related).get("id"))] = str(found.get("id"))
+        for item in records(document, "included"):
+            found = resource_object(item)
+            if found.get("type") == child.type:
+                yield child.row(item, owner.get(str(found.get("id"))))
+
+
+def _under(client: RESTClient, child: Entity, parent: Entity) -> Rows:
+    """Every record of ``child`` under each record of ``parent``, which is
+    read for its ids and not stored."""
+    for document in documents(client, parent.path, {f"fields[{parent.type}]": "id"}):
+        for record in records(document):
+            parent_id = str(resource_object(record).get("id"))
+            pages = documents(client, child.under(parent_id), child.params())
+            for page in pages:
+                for item in records(page):
+                    yield child.row(item, parent_id)
+
+
+def _hinted(name: str, resource: DltResource) -> DltResource:
+    return _BY_NAME[name].hinted(resource)
+
+
+def _definitions(client: RESTClient) -> Iterator[DltResource]:
+    """One snapshot resource per entity; membership through its parent."""
+    for entity in ENTITIES:
+        parent = entity.parent
+        if parent is None:
+            rows = _rows(client, entity)
+        elif parent.include is not None:
+            rows = _included(client, entity)
+        else:
+            owner = next(e for e in ENTITIES if e.table == parent.table)
+            rows = _under(client, entity, owner)
+        yield _hinted(entity.table, dlt.resource(_created(rows), name=entity.table))
+
+
+def _activity(
+    client: RESTClient, metric: Callable[[], str], start: datetime, end: datetime
+) -> Iterator[DltResource]:
+    """Events, attributions and conversion profiles from one read of the
+    window's pages of events, and the flow series report."""
+    events = dlt.resource(pages(client, start, end), name="event_pages")
+
+    def step(
+        rows: Callable[[Mapping[str, object]], Rows],
+    ) -> Callable[[Mapping[str, object]], Iterator[object]]:
+        # Every window has a first page, so each table is created.
+        def created(page: Mapping[str, object]) -> Iterator[object]:
+            return _created(rows(page))
+
+        return created
+
+    def conversions(page: Mapping[str, object]) -> Rows:
+        yield from profile_rows(client, page, metric())
+
+    def flows() -> Rows:
+        yield from flow_daily(client, metric(), account_days(client, start, end))
+
+    for name, rows in (
+        (EVENTS_TABLE.name, event_rows),
+        (ATTRIBUTIONS.name, attribution_rows),
+        (PROFILES_TABLE.name, conversions),
+    ):
+        found = dlt.transformer(step(rows), data_from=events, name=name)
+        yield _hinted(name, found)
+    yield _hinted("flow_daily", dlt.resource(_created(flows()), name="flow_daily"))
+
+
+@dlt.source(name=SOURCE, max_table_nesting=0)
+def klaviyo(
+    client: RESTClient, settings: Settings, start: datetime, end: datetime
+) -> Iterator[DltResource]:
+    metric = cache(lambda: conversion_metric(client, settings))
+
+    def values() -> Rows:
+        yield from campaign_values(client, metric())
+
+    yield from _definitions(client)
+    found = dlt.resource(_created(values()), name=CAMPAIGN_VALUES.name)
+    yield _hinted(CAMPAIGN_VALUES.name, found)
+    yield from _activity(client, metric, start, end)
+
+
+def pipeline(env: Mapping[str, str]) -> Pipeline:
+    return target(env, SOURCE).source_pipeline(DATASET)
+
+
+def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+    """Every table: the windowed ones over ``[start, end)``, the snapshots in
+    full. Settings fail before any request."""
+    settings = Settings.read(env)
+    return klaviyo(rest_client(settings.api_key), settings, start, end)
+
+
+KLAVIYO = windowed.WindowedSource(
+    SOURCE, tuple(table.manifest for table in TABLES), pipeline, read
+)

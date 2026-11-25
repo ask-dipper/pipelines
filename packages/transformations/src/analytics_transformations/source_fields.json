@@ -157,7 +157,6 @@
     "view_through_conversions"
   ],
   "source.analytics_toolkit.klaviyo.account": [
-    "_seen_at",
     "contact_information",
     "id",
     "industry",
@@ -168,7 +167,6 @@
     "timezone"
   ],
   "source.analytics_toolkit.klaviyo.campaign_messages": [
-    "_seen_at",
     "campaign_id",
     "created",
     "definition",
@@ -176,7 +174,6 @@
     "updated"
   ],
   "source.analytics_toolkit.klaviyo.campaign_values": [
-    "_seen_at",
     "bounced",
     "campaign_id",
     "campaign_message_id",
@@ -196,14 +193,12 @@
     "unsubscribes"
   ],
   "source.analytics_toolkit.klaviyo.campaigns": [
-    "_seen_at",
     "created_at",
     "definition",
     "id",
     "updated_at"
   ],
   "source.analytics_toolkit.klaviyo.custom_metrics": [
-    "_seen_at",
     "created",
     "definition",
     "id",
@@ -251,7 +246,6 @@
     "unsubscribes"
   ],
   "source.analytics_toolkit.klaviyo.flows": [
-    "_seen_at",
     "archived",
     "created",
     "id",
@@ -260,20 +254,12 @@
     "trigger_type",
     "updated"
   ],
-  "source.analytics_toolkit.klaviyo.klaviyo_batch_evidence": [
-    "entity",
-    "row_count",
-    "run_id",
-    "seen_at"
-  ],
   "source.analytics_toolkit.klaviyo.list_members": [
-    "_seen_at",
     "joined_group_at",
     "list_id",
     "profile_id"
   ],
   "source.analytics_toolkit.klaviyo.lists": [
-    "_seen_at",
     "created",
     "id",
     "name",
@@ -281,14 +267,12 @@
     "updated"
   ],
   "source.analytics_toolkit.klaviyo.mapped_metrics": [
-    "_seen_at",
     "custom_metric_id",
     "id",
     "metric_id",
     "updated"
   ],
   "source.analytics_toolkit.klaviyo.metrics": [
-    "_seen_at",
     "created",
     "id",
     "integration",
@@ -314,13 +298,11 @@
     "updated"
   ],
   "source.analytics_toolkit.klaviyo.segment_members": [
-    "_seen_at",
     "joined_group_at",
     "profile_id",
     "segment_id"
   ],
   "source.analytics_toolkit.klaviyo.segments": [
-    "_seen_at",
     "created",
     "definition",
     "id",

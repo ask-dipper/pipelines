@@ -5,25 +5,24 @@ Both reports count conversions of one metric: ``conversion_metric_id`` in
 account with none, or several, fails the run and names the setting.
 
 * ``campaign_values`` is the campaign values report over Klaviyo's
-  ``last_365_days`` timeframe, read by every sweep: one row per campaign
-  message and channel, merged on them, so a campaign's figures settle as its
-  conversions come in. A campaign older than a year keeps the last figures
-  read.
-* ``flow_daily`` is the flow series report by day for the days a windowed
-  run reads (``klaviyo.activity``): one row per flow message, channel and
+  ``last_365_days`` timeframe, a snapshot: one row per campaign message and
+  channel, replaced by every read, so a campaign's figures settle as its
+  conversions come in and a campaign older than a year drops out.
+* ``flow_daily`` is the flow series report by day for the account's
+  calendar days a window touches: one row per flow message, channel and
   day, merged on them.
 
 Klaviyo reads report timeframes in the account's time zone, ignoring any
-offset, so the days are the account's calendar days. Both reports allow 2
+offset, so ``account_days`` turns a window into the account's days. Both reports allow 2
 requests a minute and 225 a day; dlt's session waits out a rate limit.
 """
 
 from collections.abc import Iterator, Mapping
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import cast
+from zoneinfo import ZoneInfo
 
 from dlt.common.schema.typing import TColumnSchema
-from dlt.extract.resource import DltResource
 from dlt.sources.helpers.rest_client.client import RESTClient
 
 from analytics_ingestion.klaviyo.api import (
@@ -32,7 +31,6 @@ from analytics_ingestion.klaviyo.api import (
     documents,
     records,
     resource_object,
-    several,
 )
 
 CONVERSION_METRIC = "Placed Order"
@@ -86,12 +84,6 @@ CAMPAIGN_VALUES = Table(
         _key("campaign_message_id", "Campaign message the figures describe."),
         _CHANNEL,
         *_STATISTIC_COLUMNS,
-        {
-            "name": "_seen_at",
-            "data_type": "timestamp",
-            "nullable": False,
-            "description": "Start of the last sweep that read the message's figures.",
-        },
     ),
     ("campaign_id", "campaign_message_id", "send_channel"),
     "Campaign performance over the last 365 days, per message and channel.",
@@ -119,6 +111,7 @@ FLOW_DAILY = Table(
     ),
     ("flow_id", "flow_message_id", "send_channel", "day"),
     "Flow performance by day, per message and channel.",
+    "day",
 )
 
 
@@ -169,29 +162,38 @@ def _results(page: object) -> list[dict[str, object]]:
     return [resource_object(item) for item in cast(list[object], results)]
 
 
-def campaign_values(client: RESTClient, metric: str, seen_at: datetime) -> DltResource:
-    """The campaign values report over the last 365 days."""
+def campaign_values(client: RESTClient, metric: str) -> Iterator[dict[str, object]]:
+    """The campaign values report over the last 365 days, as rows of
+    ``CAMPAIGN_VALUES``."""
+    attributes = {
+        "statistics": [name for name, _ in STATISTICS],
+        "timeframe": {"key": "last_365_days"},
+        "conversion_metric_id": metric,
+    }
+    for page in _report(client, "campaign-values-reports", attributes):
+        for result in _results(page):
+            groupings = resource_object(result.get("groupings"))
+            yield {
+                "campaign_id": groupings.get("campaign_id"),
+                "campaign_message_id": groupings.get("campaign_message_id"),
+                "send_channel": groupings.get("send_channel"),
+                **_statistics(resource_object(result.get("statistics")), None),
+            }
 
-    def rows() -> Iterator[object]:
-        attributes = {
-            "statistics": [name for name, _ in STATISTICS],
-            "timeframe": {"key": "last_365_days"},
-            "conversion_metric_id": metric,
-        }
-        for page in _report(client, "campaign-values-reports", attributes):
-            for result in _results(page):
-                groupings = resource_object(result.get("groupings"))
-                yield CAMPAIGN_VALUES.mark(
-                    {
-                        "campaign_id": groupings.get("campaign_id"),
-                        "campaign_message_id": groupings.get("campaign_message_id"),
-                        "send_channel": groupings.get("send_channel"),
-                        **_statistics(resource_object(result.get("statistics")), None),
-                        "_seen_at": seen_at,
-                    }
-                )
 
-    return several(CAMPAIGN_VALUES.name, (CAMPAIGN_VALUES,), rows)
+def account_days(
+    client: RESTClient, start: datetime, end: datetime
+) -> tuple[date, date]:
+    """The account's calendar days that ``[start, end)`` touches, both
+    included, in the time zone ``/accounts`` names."""
+    zone = "UTC"
+    for document in documents(client, "accounts", {"fields[account]": "timezone"}):
+        for item in records(document):
+            found = resource_object(resource_object(item).get("attributes"))
+            zone = str(found.get("timezone") or zone)
+    tz = ZoneInfo(zone)
+    last = end - timedelta(microseconds=1)
+    return start.astimezone(tz).date(), last.astimezone(tz).date()
 
 
 FLOW_GROUPS = (

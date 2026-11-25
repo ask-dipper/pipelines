@@ -580,10 +580,6 @@
         {
           "name": "public_api_key",
           "type": "varchar"
-        },
-        {
-          "name": "source_last_seen_at",
-          "type": "timestamp"
         }
       ],
       "stg_klaviyo__campaign_messages": [
@@ -609,10 +605,6 @@
         },
         {
           "name": "updated_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_last_seen_at",
           "type": "timestamp"
         }
       ],
@@ -684,10 +676,6 @@
         {
           "name": "spam_complaints",
           "type": "bigint"
-        },
-        {
-          "name": "source_last_seen_at",
-          "type": "timestamp"
         }
       ],
       "stg_klaviyo__campaigns": [
@@ -714,10 +702,6 @@
         {
           "name": "updated_at",
           "type": "timestamp"
-        },
-        {
-          "name": "source_last_seen_at",
-          "type": "timestamp"
         }
       ],
       "stg_klaviyo__custom_metrics": [
@@ -740,10 +724,6 @@
         {
           "name": "definition",
           "type": "json"
-        },
-        {
-          "name": "source_last_seen_at",
-          "type": "timestamp"
         }
       ],
       "stg_klaviyo__event_attributions": [
@@ -916,10 +896,6 @@
         {
           "name": "updated_at",
           "type": "timestamp"
-        },
-        {
-          "name": "source_last_seen_at",
-          "type": "timestamp"
         }
       ],
       "stg_klaviyo__list_members": [
@@ -933,10 +909,6 @@
         },
         {
           "name": "joined_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_last_seen_at",
           "type": "timestamp"
         }
       ],
@@ -960,10 +932,6 @@
         {
           "name": "updated_at",
           "type": "timestamp"
-        },
-        {
-          "name": "source_last_seen_at",
-          "type": "timestamp"
         }
       ],
       "stg_klaviyo__mapped_metrics": [
@@ -981,10 +949,6 @@
         },
         {
           "name": "updated_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_last_seen_at",
           "type": "timestamp"
         }
       ],
@@ -1016,10 +980,6 @@
         {
           "name": "integration_category",
           "type": "varchar"
-        },
-        {
-          "name": "source_last_seen_at",
-          "type": "timestamp"
         }
       ],
       "stg_klaviyo__profiles": [
@@ -1088,10 +1048,6 @@
         {
           "name": "joined_at",
           "type": "timestamp"
-        },
-        {
-          "name": "source_last_seen_at",
-          "type": "timestamp"
         }
       ],
       "stg_klaviyo__segments": [
@@ -1117,10 +1073,6 @@
         },
         {
           "name": "updated_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_last_seen_at",
           "type": "timestamp"
         }
       ]

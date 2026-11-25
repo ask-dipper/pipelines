@@ -39,7 +39,8 @@ LANES: Mapping[str, Lane] = {
     "tiktok_ads": "daily",
     # A capture is a few bounded reads of the configured tabs.
     "google_sheets": "sub_hourly",
-    # Every run sweeps every entity.
+    # A refresh rereads yesterday's and today's events, hundreds of thousands
+    # on a large account, and every definition and membership.
     "klaviyo": "daily",
     "shopify_discounts": "daily",
     # A refresh rereads yesterday and today and every contact, a quarter of

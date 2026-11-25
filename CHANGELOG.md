@@ -41,14 +41,15 @@ First toolkit version: the toolkit and its clients are separate.
   consumes with one asset per table (ADR 0058): windowed tables daily
   partitioned, snapshot tables unpartitioned and read in full by every run
   that includes them.
-- Klaviyo sweeps definitions (metrics, campaigns and their messages, flows,
-  lists, segments), list and segment membership and campaign performance
-  (`klaviyo_load`, which takes the tables to sweep), and loads every event
-  with its attributions, the profiles behind conversions, and daily flow
-  performance, named by flow and message, for a window of days
-  (`klaviyo_activity_load`).
-  A `schedule` block in `client.yaml` runs both; `klaviyo.json` may name the
-  `conversion_metric_id` reports count.
+- Klaviyo is on the ADR 0058 interface, enabled by a `history_start` in
+  `client.yaml`. Every event with its attributions, the profiles behind
+  conversions and daily flow performance, named by flow and message, load
+  by day, merged on their keys. Definitions (metrics, campaigns and their
+  messages, flows, lists, segments), list and segment membership and the
+  last 365 days of campaign performance are snapshots replaced by each read.
+  Its assets are `raw/klaviyo/<table>`, loaded by `klaviyo_load`; a
+  `schedule` block refreshes yesterday and today. `klaviyo.json` may name
+  the `conversion_metric_id` reports count.
 - Roster loads attributions, referral rewards and clicks by day, merged on
   Roster's ids, as daily partitions from a `YYYY-MM-DD` `history_start`,
   and contacts as a snapshot replaced by each read; a `schedule` block
@@ -95,9 +96,8 @@ First toolkit version: the toolkit and its clients are separate.
   longer has are left out of staging and stay in raw.
 - Klaviyo's account and metric definitions have staging models:
   `stg_klaviyo__accounts`, `stg_klaviyo__metrics`,
-  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`. Records
-  Klaviyo no longer returns are left out of staging and stay in raw. The account's
-  contact details stay in raw.
+  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`. The
+  account's contact details stay in raw.
 - TikTok Ads has staging models: `stg_tiktok_ads__campaigns`,
   `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads` and
   `stg_tiktok_ads__ad_daily_report`. The loader keeps TikTok's values as

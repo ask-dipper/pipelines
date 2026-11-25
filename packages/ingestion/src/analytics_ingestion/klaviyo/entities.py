@@ -1,4 +1,4 @@
-"""The Klaviyo entities a sweep reads in full, and the columns each keeps.
+"""The Klaviyo entities snapshot tables read in full, and the columns each keeps.
 
 Campaign messages come in the campaigns' own pages. Membership is read once
 per list or segment, the one fan-out left: Klaviyo has no endpoint for it
@@ -204,7 +204,7 @@ ENTITIES: tuple[Entity, ...] = (
         table="list_members",
         path="lists/{parent}/profiles",
         type="profile",
-        description="Profiles on each list, read in full every sweep.",
+        description="Profiles on each list, replaced in full by every load.",
         parent=Parent("lists", "list_id", "List the profile is on."),
         id_column="profile_id",
         fields=(JOINED,),
@@ -214,7 +214,7 @@ ENTITIES: tuple[Entity, ...] = (
         table="segment_members",
         path="segments/{parent}/profiles",
         type="profile",
-        description="Profiles in each segment, read in full every sweep.",
+        description="Profiles in each segment, replaced in full by every load.",
         parent=Parent("segments", "segment_id", "Segment the profile is in."),
         id_column="profile_id",
         fields=(JOINED,),

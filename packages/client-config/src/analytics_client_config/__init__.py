@@ -144,9 +144,9 @@ class GoogleSheets:
 
 
 @dataclass(frozen=True)
-class Roster:
-    # The first day of attributions, rewards and clicks, in the reporting
-    # time zone.
+class Dated:
+    """A windowed source (ADR 0058) from ``history_start``, a reporting day."""
+
     history_start: date
     schedule: Refresh | None
 
@@ -168,7 +168,7 @@ class Sources:
     shopify_subscriptions: ShopifyReport | None
     shopify_inventory_history: ShopifyReport | None
     shopify_discounts: Scheduled | None
-    klaviyo: Scheduled | None
+    klaviyo: Dated | None
     loop_returns: LoopReturns | None
     tiktok_ads: Scheduled | None
     ga4: Ga4 | None
@@ -179,7 +179,7 @@ class Sources:
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: GoogleSheets | None
     impact_radius: bool
-    roster: Roster | None
+    roster: Dated | None
 
     @property
     def enabled(self) -> tuple[str, ...]:
@@ -364,7 +364,7 @@ def _sources(reader: Reader) -> Sources:
         shopify_subscriptions=report("shopify_subscriptions"),
         shopify_inventory_history=report("shopify_inventory_history"),
         shopify_discounts=scheduled("shopify_discounts"),
-        klaviyo=scheduled("klaviyo"),
+        klaviyo=parsed("klaviyo", lambda source: _dated(source, "klaviyo", Dated)),
         loop_returns=loop,
         tiktok_ads=scheduled("tiktok_ads"),
         ga4=parsed("ga4", lambda source: _dated(source, "ga4", Ga4)),
@@ -373,7 +373,7 @@ def _sources(reader: Reader) -> Sources:
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
         impact_radius=listed("impact_radius"),
-        roster=parsed("roster", lambda source: _dated(source, "roster", Roster)),
+        roster=parsed("roster", lambda source: _dated(source, "roster", Dated)),
     )
 
 
@@ -469,6 +469,7 @@ __all__ = [
     "Cadence",
     "ClientConfig",
     "ConfigError",
+    "Dated",
     "Dbt",
     "Ga4",
     "GoogleSheets",
@@ -477,7 +478,6 @@ __all__ = [
     "LoopReturns",
     "Pipe",
     "Refresh",
-    "Roster",
     "Schedule",
     "Scheduled",
     "ShopifyCustomers",

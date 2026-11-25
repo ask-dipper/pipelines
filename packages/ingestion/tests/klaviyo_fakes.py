@@ -18,7 +18,6 @@ from requests.adapters import HTTPAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import write_settings
 
-SEEN = datetime(2026, 11, 13, 12, 0, tzinfo=UTC)
 Resource = dict[str, object]
 
 
@@ -164,3 +163,149 @@ def environment(
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
     return raw_rows(root / "state/klaviyo/local/klaviyo.duckdb", sql)
+
+
+# One account's pages and reports, for tests that read every table.
+START = datetime(2026, 11, 10, 7, tzinfo=UTC)
+END = datetime(2026, 11, 11, 7, tzinfo=UTC)
+WINDOW = (START, END)
+DEFINITIONS = {
+    "account",
+    "metrics",
+    "custom_metrics",
+    "mapped_metrics",
+    "campaigns",
+    "campaign_messages",
+    "flows",
+    "lists",
+    "segments",
+    "list_members",
+    "segment_members",
+    "campaign_values",
+}
+ACTIVITY = {"events", "event_attributions", "profiles", "flow_daily"}
+
+
+def event(
+    identity: str, attributions: list[str], metric: str = "PO1", profile: str = "P1"
+) -> dict[str, object]:
+    found = record(
+        "event",
+        identity,
+        {"metric": metric, "profile": profile},
+        datetime="2026-11-10T12:00:00+00:00",
+        uuid=f"uuid-{identity}",
+        event_properties={"$value": 42.5, "OrderId": "1001"},
+    )
+    relationships = found["relationships"]
+    assert isinstance(relationships, dict)
+    relationships["attributions"] = {
+        "data": [{"type": "attribution", "id": a} for a in attributions]
+    }
+    return found
+
+
+def attribution(identity: str, event_id: str) -> dict[str, object]:
+    return record(
+        "attribution",
+        identity,
+        {
+            "event": event_id,
+            "attributed-event": "E0",
+            "flow": "F1",
+            "flow-message": "FM1",
+            "campaign": None,
+        },
+    )
+
+
+CAMPAIGNS: Page = {
+    "data": [
+        {
+            **record("campaign", "C1", definition={"name": "Launch"}),
+            "relationships": {
+                "campaign-messages": {
+                    "data": [{"type": "campaign-message", "id": "CM1"}]
+                }
+            },
+        }
+    ],
+    "included": [record("campaign-message", "CM1", definition={"name": "Email"})],
+}
+PAGES: dict[str, list[Page]] = {
+    "accounts": [[account()]],
+    "metrics": [[metric("M1"), metric("M2")], [metric("M3")]],
+    "mapped-metrics": [
+        [
+            record("mapped-metric", "revenue", {"metric": "M3"}),
+            record("mapped-metric", "added_to_cart", {"metric": None}),
+        ]
+    ],
+    "campaigns": [CAMPAIGNS],
+    "lists": [[record("list", "L1", name="Newsletter")]],
+    "lists/L1/profiles": [
+        [
+            record("profile", "P1", joined_group_at="2026-01-02T00:00:00Z"),
+            record("profile", "P2", joined_group_at="2026-01-03T00:00:00Z"),
+        ]
+    ],
+    "segments": [[record("segment", "S1", name="VIP", is_active=True)]],
+    "segments/S1/profiles": [[record("profile", "P1")]],
+    "events": [
+        {"data": [event("E1", ["AT1"])], "included": [attribution("AT1", "E1")]},
+        {"data": [event("E2", []), event("E3", [], "OE1", "P2")]},
+    ],
+    "profiles": [
+        [
+            record(
+                "profile",
+                "P1",
+                email="a@example.com",
+                updated="2026-11-10T13:00:00+00:00",
+                properties={"Tier": "Gold"},
+                subscriptions={"email": {"marketing": {"consent": "SUBSCRIBED"}}},
+            )
+        ]
+    ],
+}
+REPORTS: dict[str, dict[str, object]] = {
+    "campaign-values-reports": {
+        "results": [
+            {
+                "groupings": {
+                    "campaign_id": "C1",
+                    "campaign_message_id": "CM1",
+                    "send_channel": "email",
+                },
+                "statistics": {"recipients": 100, "conversion_value": 42.5},
+            }
+        ]
+    },
+    "flow-series-reports": {
+        "date_times": ["2026-11-10T00:00:00-07:00", "2026-11-11T00:00:00-07:00"],
+        "results": [
+            {
+                "groupings": {
+                    "flow_id": "F1",
+                    "flow_message_id": "FM1",
+                    "send_channel": "email",
+                    "flow_name": "Welcome",
+                    "flow_message_name": "Welcome email",
+                },
+                "statistics": {"recipients": [10, 20], "conversions": [1, 0]},
+            }
+        ],
+    },
+}
+
+
+def fake(monkeypatch: pytest.MonkeyPatch, **pages: list[Page]) -> FakeKlaviyo:
+    return FakeKlaviyo({**PAGES, **pages}, reports=REPORTS).install(monkeypatch)
+
+
+def query(klaviyo: FakeKlaviyo, path: str) -> dict[str, list[str]]:
+    return next(
+        parse_qs(urlsplit(r.url or "").query)
+        for r in klaviyo.requests
+        if urlsplit(r.url or "").path == path
+    )

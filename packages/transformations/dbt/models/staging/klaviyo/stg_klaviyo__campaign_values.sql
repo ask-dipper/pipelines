@@ -19,6 +19,5 @@ select
     cast(source.conversion_value as decimal(38, 9)) as conversion_value,
     cast(source.unsubscribes as bigint) as unsubscribes,
     cast(source.unsubscribe_uniques as bigint) as unsubscribe_uniques,
-    cast(source.spam_complaints as bigint) as spam_complaints,
-    {{ utc_timestamp('source._seen_at') }} as source_last_seen_at
+    cast(source.spam_complaints as bigint) as spam_complaints
 from source

@@ -1,17 +1,12 @@
 {
   "account": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "contact_information": {
       "data_type": "json",
       "description": "Sender name and email, organization name, street address and website, as Klaviyo returns them."
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo account id; merge key.",
+      "description": "Klaviyo account id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -41,11 +36,6 @@
     }
   },
   "campaign_messages": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "campaign_id": {
       "data_type": "text",
       "description": "Campaign the message belongs to.",
@@ -62,7 +52,7 @@
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo campaign-message id; merge key.",
+      "description": "Klaviyo campaign-message id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -72,11 +62,6 @@
     }
   },
   "campaign_values": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last sweep that read the message's figures.",
-      "nullable": false
-    },
     "bounced": {
       "data_type": "double",
       "description": "Messages that bounced."
@@ -153,11 +138,6 @@
     }
   },
   "campaigns": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "created_at": {
       "data_type": "timestamp",
       "description": "When the campaign was created."
@@ -168,7 +148,7 @@
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo campaign id; merge key.",
+      "description": "Klaviyo campaign id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -178,11 +158,6 @@
     }
   },
   "custom_metrics": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "created": {
       "data_type": "timestamp",
       "description": "When the record was created in Klaviyo."
@@ -193,7 +168,7 @@
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo custom-metric id; merge key.",
+      "description": "Klaviyo custom-metric id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -255,7 +230,7 @@
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo event id; merge key.",
+      "description": "Klaviyo event id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -363,11 +338,6 @@
     }
   },
   "flows": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "archived": {
       "data_type": "bool",
       "description": "Whether the flow is archived."
@@ -378,7 +348,7 @@
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo flow id; merge key.",
+      "description": "Klaviyo flow id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -399,34 +369,7 @@
       "description": "When Klaviyo last updated the record."
     }
   },
-  "klaviyo_batch_evidence": {
-    "entity": {
-      "data_type": "text",
-      "description": "Table the read loaded, such as metrics.",
-      "nullable": false
-    },
-    "row_count": {
-      "data_type": "bigint",
-      "description": "Records the read returned.",
-      "nullable": false
-    },
-    "run_id": {
-      "data_type": "text",
-      "description": "Load run that read every record of the entity.",
-      "nullable": false
-    },
-    "seen_at": {
-      "data_type": "timestamp",
-      "description": "Run start; the _seen_at of every row this read loaded.",
-      "nullable": false
-    }
-  },
   "list_members": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "joined_group_at": {
       "data_type": "timestamp",
       "description": "When the profile most recently joined the list or segment."
@@ -439,24 +382,19 @@
     },
     "profile_id": {
       "data_type": "text",
-      "description": "Klaviyo profile id; merge key.",
+      "description": "Klaviyo profile id; primary key.",
       "nullable": false,
       "primary_key": true
     }
   },
   "lists": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "created": {
       "data_type": "timestamp",
       "description": "When the record was created in Klaviyo."
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo list id; merge key.",
+      "description": "Klaviyo list id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -474,18 +412,13 @@
     }
   },
   "mapped_metrics": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "custom_metric_id": {
       "data_type": "text",
       "description": "Mapped custom metric id; null if none."
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo mapped-metric id; merge key.",
+      "description": "Klaviyo mapped-metric id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -499,18 +432,13 @@
     }
   },
   "metrics": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "created": {
       "data_type": "timestamp",
       "description": "When the record was created in Klaviyo."
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo metric id; merge key.",
+      "description": "Klaviyo metric id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -546,7 +474,7 @@
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo profile id; merge key.",
+      "description": "Klaviyo profile id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -596,18 +524,13 @@
     }
   },
   "segment_members": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "joined_group_at": {
       "data_type": "timestamp",
       "description": "When the profile most recently joined the list or segment."
     },
     "profile_id": {
       "data_type": "text",
-      "description": "Klaviyo profile id; merge key.",
+      "description": "Klaviyo profile id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -619,11 +542,6 @@
     }
   },
   "segments": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "created": {
       "data_type": "timestamp",
       "description": "When the record was created in Klaviyo."
@@ -634,7 +552,7 @@
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo segment id; merge key.",
+      "description": "Klaviyo segment id; primary key.",
       "nullable": false,
       "primary_key": true
     },
