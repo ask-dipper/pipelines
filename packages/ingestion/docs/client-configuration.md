@@ -37,30 +37,20 @@ sources:
       start: "2026-10-14T15:00:00Z"
       refresh: hourly
   shopify_sessions:
-    schedule:
-      start: "2026-10-14T00:00:00Z"
-      refresh: hourly
-    history_start: "2025-01-01"  # shop-local date; optional daily history job
+    history_start: "2025-01-01"  # first report day, in the reporting time zone
+    schedule: {refresh: hourly}
   shopify_landing_pages:
-    schedule:
-      start: "2026-10-14T00:00:00Z"
-      refresh: daily
     history_start: "2025-01-01"
+    schedule: {refresh: daily}
   shopify_costs:
-    schedule:
-      start: "2026-10-14T00:00:00Z"
-      refresh: hourly
     history_start: "2025-01-01"
+    schedule: {refresh: hourly}
   shopify_store_credit_transactions:  # gift cards, summaries, subscriptions alike
-    schedule:
-      start: "2026-10-14T00:00:00Z"
-      refresh: hourly
     history_start: "2025-01-01"
+    schedule: {refresh: hourly}
   shopify_inventory_history:
-    schedule:
-      start: "2026-10-14T00:00:00Z"
-      refresh: daily
     history_start: "2025-01-01"
+    schedule: {refresh: daily}
   shopify_discounts:
     history_start: "2024-01-01"
     schedule: {refresh: daily}

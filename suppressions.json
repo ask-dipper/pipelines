@@ -16,7 +16,6 @@
   "packages/ingestion/src/analytics_ingestion/shopify/dagster.py": 4,
   "packages/ingestion/src/analytics_ingestion/shopify/jsonvalue.py": 1,
   "packages/ingestion/src/analytics_ingestion/shopify/load_cycle.py": 1,
-  "packages/ingestion/src/analytics_ingestion/shopify/report_dagster.py": 5,
   "packages/ingestion/src/analytics_ingestion/shopify/source.py": 1,
   "packages/ingestion/tests/conftest.py": 1,
   "packages/ingestion/tests/inventory_fakes.py": 2,
@@ -50,6 +49,5 @@
   "packages/transformations/tests/test_shopify_catalog_staging.py": 2,
   "packages/transformations/tests/test_shopify_commercial_staging.py": 2,
   "packages/transformations/tests/test_shopify_payment_staging.py": 2,
-  "packages/transformations/tests/test_shopify_reports_staging.py": 5,
   "scripts/test_ci_docs.py": 1
 }

@@ -1,16 +1,18 @@
 """Independent raw Shopify gift cards definitions."""
 
-import dagster as dg
-from analytics_client_config import ClientConfig
+import os
+from collections.abc import Mapping
 
-from analytics_ingestion.client import client_config
+import dagster as dg
+
+from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.shopify.report_dagster import build_report_definitions
 
 
-def build_definitions(config: ClientConfig) -> dg.Definitions:
-    return build_report_definitions(config, "gift_cards")
+def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
+    return build_report_definitions(config, env, "gift_cards")
 
 
 @dg.definitions
 def defs() -> dg.Definitions:
-    return build_definitions(client_config())
+    return build_definitions(client_config(), os.environ)

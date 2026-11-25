@@ -244,7 +244,7 @@ def test_store_credit_transactions_load_with_their_own_currency(
             "expired_store_credit_value": Decimal(0),
         }
     ]
-    load(tmp_path, kind=kind)
+    _ = load(tmp_path, kind=kind)
 
     assert query(
         tmp_path,
@@ -253,12 +253,6 @@ def test_store_credit_transactions_load_with_their_own_currency(
         "from shopify_store_credit_transactions_raw.store_credit_transactions",
         kind,
     ) == [("7", "gid://shopify/Customer/42", "CAD", Decimal(12), None)]
-    assert query(
-        tmp_path,
-        "select rows_loaded from "
-        "shopify_store_credit_transactions_raw.store_credit_transactions_report_days",
-        kind,
-    ) == [(1,)]
 
 
 @pytest.mark.parametrize(
@@ -268,7 +262,7 @@ def test_finance_totals_create_their_tables_on_an_empty_day(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: ReportKind
 ) -> None:
     SourceReports(kind).install(monkeypatch)
-    load(tmp_path, kind=kind)
+    _ = load(tmp_path, kind=kind)
     assert query(tmp_path, f"select count(*) from shopify_{kind}_raw.{kind}", kind) == [
         (0,)
     ]

@@ -75,20 +75,18 @@ updates of one table; appends never conflict. Read the view, not the records.
 
 | `source` | A run publishes | `complete_until` |
 | --- | --- | --- |
-| `shopify.orders`, `shopify.customers` | On `refresh`; customers also on `sweep` | The window's end less the two-minute lag |
+| `shopify.orders` | On `refresh` | The window's end less the two-minute lag |
 | `shopify_products` | Every run, once every table has been read since | When the oldest of those reads started |
 | `shopify.inventory` | Every run | The sweep's end less the lag, for the entity that is least complete |
-| `shopify.sessions`, `shopify.landing_pages`, `shopify.costs`, `shopify.inventory_history`, `shopify.gift_cards`, `shopify.store_credit_summaries`, `shopify.store_credit_transactions`, `shopify.subscriptions` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
 | `tiktok_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
 | `google_sheets` | Every run once every tab has been read | The start of the oldest tab's last read |
-| `loop_returns`, `meta_ads`, `roster`, `google_ads`, `shopify_customers`, `shopify_discounts`, `bigquery.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
+| `loop_returns`, `meta_ads`, `roster`, `google_ads`, `shopify_customers`, `shopify_discounts`, `shopify_<report>` for each ShopifyQL report, `bigquery.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
 
 The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
 load and a re-extraction reread one window, so they publish nothing. A
 rejected record does not hold the row back: the run read its whole window, and
-the `open_rejects` check warns while a reject is open and fails after 24
-hours. Report days follow `kit.window.complete_until`.
+the `open_rejects` check warns while a reject is open and fails after 24 hours.
 TikTok Ads takes a report day to end in `reporting_time_zone`,
 as its load does for "today".
 
@@ -120,7 +118,7 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 
 | Tagged | Jobs |
 | --- | --- |
-| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
+| Yes | Every source's load: `<source>_dlt_load` for Shopify orders and inventory, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
 | No | `shopify_orders_reconcile_counts`, which marks records; the `*_history` jobs, which need a partition; `scaffold_check` |
 
 A tagged job is a load that is safe to repeat. Every tagged job has a

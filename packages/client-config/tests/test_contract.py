@@ -32,28 +32,28 @@ SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
 EXAMPLE = (
     FULL
     + """  shopify_sessions:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: hourly}
+    schedule: {refresh: hourly}
     history_start: "2024-01-01"
   shopify_landing_pages:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    schedule: {refresh: daily}
     history_start: "2024-01-01"
   shopify_costs:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: hourly}
+    schedule: {refresh: hourly}
     history_start: "2024-01-01"
   shopify_gift_cards:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    schedule: {refresh: daily}
     history_start: "2024-01-01"
   shopify_store_credit_summaries:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    schedule: {refresh: daily}
     history_start: "2024-01-01"
   shopify_store_credit_transactions:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: hourly}
+    schedule: {refresh: hourly}
     history_start: "2024-01-01"
   shopify_subscriptions:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    schedule: {refresh: daily}
     history_start: "2024-01-01"
   shopify_inventory_history:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    schedule: {refresh: daily}
     history_start: "2024-01-01"
 pipes:
   helpdesk:

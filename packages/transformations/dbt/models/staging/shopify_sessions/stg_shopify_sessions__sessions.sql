@@ -5,6 +5,10 @@ with source as (
 select
     shop_id,
     day,
+    shop_time_zone,
+    {{ utc_timestamp('day_start') }} as day_started_at,
+    {{ utc_timestamp('day_end') }} as day_ended_at,
+    is_day_closed,
     {{ utc_timestamp('hour') }} as hour_started_at,
     device_type,
     country_code,
@@ -20,9 +24,5 @@ select
     ) as sessions_that_reached_checkout,
     cast(
         sessions_that_completed_checkout as bigint
-    ) as sessions_that_completed_checkout,
-    _run_id as source_run_id,
-    {{ utc_timestamp('_observed_at') }} as source_observed_at,
-    _api_version as source_api_version,
-    cast(_extraction_revision as bigint) as source_extraction_revision
+    ) as sessions_that_completed_checkout
 from source

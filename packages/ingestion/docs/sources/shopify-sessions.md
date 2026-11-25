@@ -5,7 +5,7 @@ Admin API version and shared destination. They require `read_reports` and the
 store's applicable protected-data access; inventory history also needs
 `read_inventory` and `read_products`. They do not depend on an orders load.
 The queries and boundary parsing adapt Dipper's report readers; this toolkit
-owns loading, configuration and recovery. No new dependencies are required.
+owns loading and configuration.
 
 | Source | Raw table and grain | Counts |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ history and recovery.
   happens.
 - Only product lines carry a cost. A sale with no recorded cost has no row:
   the cost is unknown, not zero. A recorded cost of zero keeps its row.
-- No margin or profit is computed. It publishes coverage as `shopify.costs`.
+- No margin or profit is computed.
 - The query was read against a live shop in Dipper's pipe, which this
   adapts. This toolkit has not yet run it against a live shop.
 
@@ -102,18 +102,66 @@ FROM inventory_by_location
 - Shopify snapshots only items whose inventory it tracks. How far back it
   keeps them is Shopify's to decide; a day before its history loads empty.
 - It runs exactly like the reports above: whole days, each replaced by a
-  complete read, with the same schedule, history and recovery. It publishes
-  coverage as `shopify.inventory_history`.
+  complete read.
 - The query follows Shopify's documented schema. This toolkit has not yet
   run it against a live shop.
 
-## Configuration and schedules
+## How it reads
 
-List any of these sources in `client.yaml` to register its asset and manual job.
-The optional `schedule` uses the standard `start` instant and `refresh`
-[cadence](../client-configuration.md#schedules-and-lanes).
-The optional `history_start` is a quoted `YYYY-MM-DD` shop-local date, unlike
-the order history setting's timestamp.
+Each report is a windowed source
+([ADR 0058](../../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md)):
+`analytics_ingestion.shopify.report_source.windowed(kind)` is a manifest of one
+table, windowed on `day`, and any caller loads it with
+`kit.windowed.load(windowed(kind), env, (start, end))`. It imports no
+orchestrator and keeps no cursor, catch-up or load evidence.
+
+ShopifyQL groups by the shop's own calendar, from the shop's `ianaTimezone`.
+A window `[start, end)` reads every shop-local day it touches, each whole, and
+replaces those days of the shop in the table with one dlt delete-insert merge
+scoped to the shop and days read. Groups Shopify no longer reports go, a day
+with no rows is left empty, and other shops and days stay intact. Reading a
+window twice is harmless. When the reporting time zone differs from the
+shop's, adjacent windows share a shop day and each reads it whole.
+
+`day` stays the shop's calendar date: a shop-local day is not a UTC day, so
+it cannot be converted to one, as with Google Ads and Meta Ads dates. Every
+row also carries `shop_time_zone`, the day's bounds as UTC instants
+(`day_start`, `day_end`) and `is_day_closed`, whether the day had ended when
+it was read; an open day's figures are partial. Every other time, such as a
+session `hour` or a transaction's `occurred_at`, is a UTC instant.
+
+Each query fetches all pages in a stable group order. Duplicate groups,
+partial responses, invalid counts and out-of-day rows fail the load, which
+leaves the days already loaded as they were. Paging a changing Shopify report
+is not a point-in-time snapshot, and Shopify can still revise a closed day, so
+callers reread recent days.
+
+## How it runs
+
+In this repository, the reference Dagster consumer (`kit.partitioned`,
+`shopify/report_dagster.py`) runs each listed report:
+
+- `raw/shopify_<report>/<report>`, such as `raw/shopify_sessions/sessions`, is
+  partitioned by day in the reporting time zone from `history_start`. Today is
+  a partition too, read up to the moment the run starts.
+- `shopify_<report>_load` is startable by hand for any range of days. A failed
+  window is retried twice.
+- A `schedule` block adds `shopify_<report>_refresh_schedule`, stopped at first.
+  Each tick reads yesterday and today.
+- Coverage (`shopify_<report>` in `pipelines.coverage`) moves to a window's end
+  once every day through it has loaded.
+
+Backfill every day from `history_start` before turning on the schedule, and
+reload older days when Shopify revises them.
+
+## Settings
+
+In `client.yaml`, under `sources.shopify_<report>`:
+
+- `history_start`: required; the first day of report history, as `YYYY-MM-DD`
+  in the reporting time zone.
+- `schedule.refresh`: optional; no faster than the fastest refresh below
+  ([cadences](../client-configuration.md#schedules-and-lanes)).
 
 | Source | Fastest refresh | Default raw schema |
 | --- | --- | --- |
@@ -126,84 +174,15 @@ the order history setting's timestamp.
 | `shopify_subscriptions` | `daily` | `SHOPIFY_SUBSCRIPTIONS_RAW` |
 | `shopify_inventory_history` | `hourly` | `SHOPIFY_INVENTORY_HISTORY_RAW` |
 
-Schedules start stopped and tick in `reporting_time_zone`. Extraction days use
-the shop's `ianaTimezone` returned by Shopify, even when it differs from that
-reporting zone. UTC hour values preserve daylight-saving repeated hours.
-
-Each source has its own kit state folder and local DuckDB file, for example
-`shopify_sessions/local/shopify_sessions.duckdb`. Override the schemas with
-`SHOPIFY_SESSIONS_DATASET` or `SHOPIFY_LANDING_PAGES_DATASET`. Warehouse selection
-still comes from `client.yaml`. Each source has a staging model in the transformations package.
-
-A refresh reads yesterday and today, bounded by the calendar date of
-`schedule.start`, then at most one older missing closed day since that seed.
-It checks each day's successful-load evidence, not the latest loaded date, so
-newer successful days cannot hide gaps. Each successful refresh reports
-`missing_closed_days` and `oldest_missing_day` for the backlog still left after
-that run. Large initial histories should use the manual history job rather than
-waiting for one catch-up day per refresh.
-Older days already marked complete are not reread automatically; use history
-reloads to repair revisions outside the two-day refresh window.
-
-## Manual loads and history
-
-Launch `shopify_sessions_dlt_load` with:
-
-```yaml
-ops:
-  raw__shopify__shopify_sessions_raw:
-    config:
-      day: "2026-10-12"
-```
-
-For landing pages, replace `sessions` with `landing_pages` in both names. Supply
-`day` to reload one day, or `start` to run the refresh and catch-up flow from
-that instant's day; not both. With neither, the run refreshes from
-`schedule.start` in `client.yaml`. Without one it is refused: a guessed start
-could publish coverage across days that never loaded.
-`end` defaults to execution time, or accepts an explicit offset-aware cutoff.
-`kind` may be omitted; scheduled refreshes set it to `refresh`, its only value.
-Future shop-local days fail before report extraction.
-
-With `history_start`, `shopify_sessions_history` and
-`shopify_landing_pages_history` register daily partitions. Select date labels
-in Dagster to backfill a range; each run reads the day its partition names and
-needs no run config. The reporting zone
-controls partition availability, not interpretation of the date label. The
-loader still rejects a date that is future in the shop's zone. History uses
-lower queue priority, allowing scheduled loads between days. All jobs retain
-the source writer tag and a 20-minute runtime limit. Do not run loaders outside
-the serialized Dagster path against maintained state.
-
-## Replacement, evidence and recovery
-
-Each query fetches all pages in a stable group order. Duplicate groups, partial
-responses, invalid counts and out-of-day rows fail before that day changes.
-Paging a changing Shopify report is not a point-in-time snapshot; recent days
-are reread to pick up revisions.
-
-Each complete day replaces only its shop/day, in one dlt delete-insert merge.
-Groups that disappear are removed; an empty day clears its old rows. Other
-shops and days stay intact. Only one day's rows are held in memory.
-
-`sessions_report_days` and `landing_pages_report_days` each hold their report's
-latest successful receipt per shop/day: run ID, shop
-time zone, requested UTC bounds, observation time, row count, API version,
-extraction revision and `is_closed`. A closed day has ended at the run cutoff;
-that does not mean Shopify can no longer revise it or that its data is fresh.
-Data rows carry their observation, run, API version and extraction revision.
-
-Pending dlt packages finish before a fresh source read. A receipt is written
-only after the day's rows load. If the process stops between data and receipt,
-rerun that day: replacement is safe and missing evidence leaves it eligible for
-catch-up. Previously successful days stay loaded when a later day fails.
-Completed package payloads are removed by the shared write policy; failed
-packages retain their recovery files. Do not delete pending state to recover.
+`shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds the shop domain and
+Admin API token, as for every Shopify source. `SHOPIFY_<REPORT>_DATASET`
+overrides a raw schema. Local runs load
+`<state root>/shopify_<report>/local/shopify_<report>.duckdb`. Each source has a
+staging model in the transformations package.
 
 Offline checks exercise paging, privacy normalization, empty replacement,
-shop/day isolation, daylight-saving bounds, gap catch-up and interrupted loads
-in DuckDB. Bounded read-only validation on 2026-11-13 compared both reports on
-2026-11-11 and 2025-01-15 with independently grouped daily totals: every selected
-count matched, including a multi-page sessions day. These samples do not prove
-all historical dates or that late revisions are final. DuckLake and Snowflake
-execution, deployment and staged models remain deferred.
+shop/day isolation and daylight-saving bounds in DuckDB. Bounded read-only
+validation on 2026-11-13 compared sessions and landing pages on 2026-11-11
+and 2025-01-15 with independently grouped daily totals: every selected count
+matched, including a multi-page sessions day. These samples do not prove all
+historical dates or that late revisions are final.

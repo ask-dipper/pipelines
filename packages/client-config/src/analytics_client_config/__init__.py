@@ -104,14 +104,6 @@ class Refreshed:
 
 
 @dataclass(frozen=True)
-class ShopifyReport:
-    """Daily report history uses shop-local date labels, not instants."""
-
-    schedule: Schedule | None
-    history_start: date | None
-
-
-@dataclass(frozen=True)
 class Windowed:
     """A source read in daily windows from ``history_start``, its first day:
     in the GA4 property's time zone for GA4, the ad account's for Meta Ads,
@@ -160,14 +152,14 @@ class Sources:
     shopify_customers: ShopifyCustomers | None
     shopify_products: Refreshed | None
     shopify_inventory: Scheduled | None
-    shopify_sessions: ShopifyReport | None
-    shopify_landing_pages: ShopifyReport | None
-    shopify_costs: ShopifyReport | None
-    shopify_gift_cards: ShopifyReport | None
-    shopify_store_credit_summaries: ShopifyReport | None
-    shopify_store_credit_transactions: ShopifyReport | None
-    shopify_subscriptions: ShopifyReport | None
-    shopify_inventory_history: ShopifyReport | None
+    shopify_sessions: Windowed | None
+    shopify_landing_pages: Windowed | None
+    shopify_costs: Windowed | None
+    shopify_gift_cards: Windowed | None
+    shopify_store_credit_summaries: Windowed | None
+    shopify_store_credit_transactions: Windowed | None
+    shopify_subscriptions: Windowed | None
+    shopify_inventory_history: Windowed | None
     shopify_discounts: Windowed | None
     klaviyo: Windowed | None
     loop_returns: LoopReturns | None
@@ -324,14 +316,6 @@ def _shopify_products(source: Reader) -> Refreshed:
     return Refreshed(refresh(source, LANES["shopify_products"]))
 
 
-def _report(source: Reader, lane: Lane) -> ShopifyReport:
-    source.only("schedule", "history_start")
-    return ShopifyReport(
-        schedule(source, lane),
-        source.shop_day("history_start") if source.has("history_start") else None,
-    )
-
-
 def _sources(reader: Reader) -> Sources:
     reader.only(*SOURCE_NAMES)
 
@@ -344,9 +328,6 @@ def _sources(reader: Reader) -> Sources:
     def windowed(name: str) -> Windowed | None:
         return parsed(name, lambda source: _windowed(source, LANES[name]))
 
-    def report(name: str) -> ShopifyReport | None:
-        return parsed(name, lambda source: _report(source, LANES[name]))
-
     # Parsed ahead of the call, which fixes the order errors and settings appear in.
     orders = parsed("shopify_orders", _shopify_orders)
     customers = parsed("shopify_customers", _shopify_customers)
@@ -358,14 +339,14 @@ def _sources(reader: Reader) -> Sources:
         shopify_customers=customers,
         shopify_products=products,
         shopify_inventory=scheduled("shopify_inventory"),
-        shopify_sessions=report("shopify_sessions"),
-        shopify_landing_pages=report("shopify_landing_pages"),
-        shopify_costs=report("shopify_costs"),
-        shopify_gift_cards=report("shopify_gift_cards"),
-        shopify_store_credit_summaries=report("shopify_store_credit_summaries"),
-        shopify_store_credit_transactions=report("shopify_store_credit_transactions"),
-        shopify_subscriptions=report("shopify_subscriptions"),
-        shopify_inventory_history=report("shopify_inventory_history"),
+        shopify_sessions=windowed("shopify_sessions"),
+        shopify_landing_pages=windowed("shopify_landing_pages"),
+        shopify_costs=windowed("shopify_costs"),
+        shopify_gift_cards=windowed("shopify_gift_cards"),
+        shopify_store_credit_summaries=windowed("shopify_store_credit_summaries"),
+        shopify_store_credit_transactions=windowed("shopify_store_credit_transactions"),
+        shopify_subscriptions=windowed("shopify_subscriptions"),
+        shopify_inventory_history=windowed("shopify_inventory_history"),
         shopify_discounts=windowed("shopify_discounts"),
         klaviyo=windowed("klaviyo"),
         loop_returns=loop,
@@ -482,7 +463,6 @@ __all__ = [
     "Scheduled",
     "ShopifyCustomers",
     "ShopifyOrders",
-    "ShopifyReport",
     "SheetTab",
     "SlackAlerts",
     "Sources",

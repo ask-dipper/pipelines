@@ -12,7 +12,6 @@ from analytics_ingestion.defs import (
     shopify_orders,
 )
 from analytics_ingestion.shopify.dagster import ShopifyLoadConfig
-from analytics_ingestion.shopify.report_dagster import ShopifyReportConfig, report_run
 
 SEED = datetime(2026, 10, 14, 15, tzinfo=UTC)
 WINDOW = {"start": "2026-10-01T00:00:00+00:00", "end": "2026-10-01T01:00:00+00:00"}
@@ -86,22 +85,3 @@ def test_a_window_kind_without_a_start_is_refused() -> None:
 
     with pytest.raises(ValueError, match="start"):
         _ = SPECS["shopify_orders"].parse("run", config, client("shopify_orders"))
-
-
-def test_a_report_with_no_settings_refreshes_from_the_schedule_start() -> None:
-    run = report_run("run", ShopifyReportConfig(), SEED)
-
-    assert (run.start, run.day) == (SEED, None)
-    assert recent(run.end)
-
-
-def test_a_report_with_nowhere_to_start_is_refused() -> None:
-    """A guessed start could publish coverage across days never loaded."""
-    with pytest.raises(ValueError, match=r"schedule\.start"):
-        _ = report_run("run", ShopifyReportConfig(), None)
-
-
-def test_a_report_day_is_reloaded_as_given() -> None:
-    run = report_run("run", ShopifyReportConfig(day="2026-10-12"), SEED)
-
-    assert (run.start, str(run.day)) == (None, "2026-10-12")

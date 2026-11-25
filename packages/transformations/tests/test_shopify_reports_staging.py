@@ -1,7 +1,7 @@
 """Sessions, landing pages and sale costs come through staging renamed, typed
 and keyed, with nothing decided for the reader."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -22,13 +22,20 @@ MODELS = (
     "stg_shopify_landing_pages__landing_pages",
     "stg_shopify_costs__sale_costs",
 )
-# What every report row carries besides its own columns.
-METADATA = """
-    'run-1' as _run_id,
-    timestamptz '2026-11-02 09:00:00+00' as _observed_at,
-    '2026-10' as _api_version,
-    cast(1 as bigint) as _extraction_revision
+
+
+def bounds(day: str = "date '2026-11-01'") -> str:
+    """What every report row carries besides its own columns: the shop's
+    time zone and ``day``'s bounds in it."""
+    return f"""
+    'America/New_York' as shop_time_zone,
+    timezone('America/New_York', cast({day} as timestamp)) as day_start,
+    timezone('America/New_York', cast({day} + 1 as timestamp)) as day_end,
+    true as is_day_closed
 """
+
+
+METADATA = bounds()
 RAW = f"""
 create schema raw_sessions;
 create table raw_sessions.sessions as
@@ -51,16 +58,8 @@ select 'gid://shopify/Shop/1' as shop_id, day, 'product' as landing_page_type,
     cast(9 as bigint) as sessions, cast(4 as bigint) as bounces,
     cast(20 as bigint) as pageviews,
     cast(2 as bigint) as sessions_with_cart_additions,
-    cast(1 as bigint) as sessions_that_completed_checkout, {METADATA}
+    cast(1 as bigint) as sessions_that_completed_checkout, {bounds("day")}
 from (values (date '2026-11-01'), (date '2026-11-02')) as rows(day);
-create table raw_landing.landing_pages_report_days as
-select 'gid://shopify/Shop/1' as shop_id, date '2026-11-01' as day,
-    'run-1' as run_id, 'America/New_York' as shop_time_zone,
-    timestamptz '2026-11-01 04:00:00+00' as window_start,
-    timestamptz '2026-11-02 05:00:00+00' as window_end,
-    timestamptz '2026-11-02 09:00:00+00' as observed_at, true as is_closed,
-    cast(1 as bigint) as rows_loaded, '2026-10' as api_version,
-    cast(1 as bigint) as extraction_revision;
 
 create schema raw_costs;
 create table raw_costs.costs as
@@ -69,6 +68,11 @@ select 'gid://shopify/Shop/1' as shop_id, date '2026-11-01' as day,
     cast(amount as decimal(38, 9)) as cost, 'USD' as currency_code, {METADATA}
 from (values (11, 4.5), (12, 0)) as rows(number, amount);
 """
+
+
+def utc(instant: datetime) -> datetime:
+    """Staging stores UTC instants without a zone."""
+    return instant.replace(tzinfo=None)
 
 
 def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,41 +111,53 @@ def test_reports_are_renamed_typed_and_keyed(
         raw,
         "select day, hour_started_at, device_type, marketing_channel, is_bot, "
         "sessions, "
-        "sessions_that_completed_checkout, source_run_id, source_observed_at "
+        "sessions_that_completed_checkout, shop_time_zone, is_day_closed "
         "from reports_staging.stg_shopify_sessions__sessions order by device_type",
     ) == [
         (
             date(2026, 11, 1),
-            datetime(2026, 11, 1, 10),  # noqa: DTZ001  # staging stores UTC instants without a zone
+            utc(datetime(2026, 11, 1, 10, tzinfo=UTC)),
             "desktop",
             None,
             None,
             3,
             0,
-            "run-1",
-            datetime(2026, 11, 2, 9),  # noqa: DTZ001  # staging stores UTC instants without a zone
+            "America/New_York",
+            True,
         ),
         (
             date(2026, 11, 1),
-            datetime(2026, 11, 1, 10),  # noqa: DTZ001  # staging stores UTC instants without a zone
+            utc(datetime(2026, 11, 1, 10, tzinfo=UTC)),
             "mobile",
             None,
             False,
             3,
             0,
-            "run-1",
-            datetime(2026, 11, 2, 9),  # noqa: DTZ001  # staging stores UTC instants without a zone
+            "America/New_York",
+            True,
         ),
     ]
-    # The day's start comes from the day's own load record; a day whose record
-    # has not loaded yet has none. The path keeps its case.
+    # Each shop-local day keeps its bounds as UTC instants: November 1 in New
+    # York is 25 hours long. The path keeps its case.
     assert rows(
         raw,
-        "select day, day_started_at, landing_page_path, sessions, bounces, pageviews "
+        "select day, day_started_at, day_ended_at, landing_page_path, sessions "
         "from reports_staging.stg_shopify_landing_pages__landing_pages order by day",
     ) == [
-        (date(2026, 11, 1), datetime(2026, 11, 1, 4), "/products/Case", 9, 4, 20),  # noqa: DTZ001  # staging stores UTC instants without a zone
-        (date(2026, 11, 2), None, "/products/Case", 9, 4, 20),
+        (
+            date(2026, 11, 1),
+            utc(datetime(2026, 11, 1, 4, tzinfo=UTC)),
+            utc(datetime(2026, 11, 2, 5, tzinfo=UTC)),
+            "/products/Case",
+            9,
+        ),
+        (
+            date(2026, 11, 2),
+            utc(datetime(2026, 11, 2, 5, tzinfo=UTC)),
+            utc(datetime(2026, 11, 3, 5, tzinfo=UTC)),
+            "/products/Case",
+            9,
+        ),
     ]
     # A recorded cost of zero is a cost; staging adds no sale and drops none.
     assert rows(
