@@ -20,6 +20,20 @@ from tests.duckdb_reads import raw_rows
 from tests.source_environment import write_settings
 
 Resource = dict[str, object]
+FAILED = "Klaviyo explains a failed request here."
+Failure = int | tuple[int, str]
+
+
+def _keyed(path: str, query: str) -> str:
+    """Pages and failures under "<path>@<metric id>" answer a filter on
+    that metric."""
+    filtered = parse_qs(query).get("filter", [""])[0]
+    metric = re.search(r'equals\(metric_id,"(\w+)"\)', filtered)
+    return f"{path}@{metric.group(1)}" if metric else path
+
+
+def _failure(failure: Failure) -> tuple[int, str]:
+    return failure if isinstance(failure, tuple) else (failure, FAILED)
 
 
 Page = list[Resource] | dict[str, object]
@@ -30,13 +44,14 @@ class FakeKlaviyo:
     of whole documents (``data`` and ``included``), and ``POST`` reports from
     ``reports``: the ``attributes`` each report path answers.
 
-    ``failures`` maps a path to statuses answered, in order, before its pages.
+    ``failures`` maps a path to statuses answered, in order, before its pages,
+    each alone or with the error detail Klaviyo gives.
     """
 
     def __init__(
         self,
         pages: Mapping[str, Sequence[Page]] | None = None,
-        failures: dict[str, list[int]] | None = None,
+        failures: dict[str, list[Failure]] | None = None,
         reports: Mapping[str, Mapping[str, object]] | None = None,
     ) -> None:
         self.pages = pages or {}
@@ -65,12 +80,15 @@ class FakeKlaviyo:
         url = urlsplit(request.url or "")
         assert url.hostname == "a.klaviyo.com"
         self.requests.append(request)
-        path = url.path.removeprefix("/api/")
+        path = _keyed(url.path.removeprefix("/api/"), url.query)
         failures = self.failures.get(path, [])
         if failures:
-            response.status_code = failures.pop(0)
+            status, detail = _failure(failures.pop(0))
+            response.status_code = status
             response.headers["Retry-After"] = "0"
-            response._content = b'{"errors": []}'  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
+            response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
+                {"errors": [{"status": status, "detail": detail}]}
+            ).encode()
             return response
         response.status_code = 200
         if request.method == "POST":
@@ -94,10 +112,6 @@ class FakeKlaviyo:
     ) -> tuple[Mapping[str, object], str | None]:
         """The page a GET asks for, and the link to the next one."""
         query = parse_qs(query_text)
-        # Pages under "<path>@<metric id>" answer a filter on that metric.
-        metric = re.search(r'equals\(metric_id,"(\w+)"\)', query.get("filter", [""])[0])
-        if metric:
-            path = f"{path}@{metric.group(1)}"
         pages = self.pages.get(path, [])
         page = int(query.get("page[cursor]", ["0"])[0])
         following = None

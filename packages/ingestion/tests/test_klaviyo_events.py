@@ -6,13 +6,18 @@ from typing import cast
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import load
+from analytics_ingestion.klaviyo.events import AGGREGATE
 from analytics_ingestion.klaviyo.source import KLAVIYO
 from tests.client_files import attach_only
 from tests.klaviyo_fakes import (
     ACTIVITY,
+    PAGES,
+    REPORTS,
     WINDOW,
+    FakeKlaviyo,
     Page,
     environment,
     event,
@@ -176,6 +181,37 @@ def test_excluded_metrics_are_never_read(
     ) == [
         ("E1", "M1"),
         ("E3", "M3"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("detail", "loads"),
+    [(f"{AGGREGATE}: M2.", True), ("Something else is wrong.", False)],
+)
+def test_an_aggregate_metric_is_skipped_and_any_other_refusal_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, detail: str, loads: bool
+) -> None:
+    # Klaviyo keeps only totals for an aggregate metric and refuses to list
+    # its events; the metrics API does not say which metrics those are.
+    pages: dict[str, list[Page]] = {
+        **PAGES,
+        "events@M1": [{"data": [event("E1", [], "M1")]}],
+        "events@M3": [{"data": [event("E3", [], "M3")]}],
+    }
+    _ = FakeKlaviyo(
+        pages, failures={"events@M2": [(400, detail)]}, reports=REPORTS
+    ).install(monkeypatch)
+    settings: dict[str, object] = {"api_key": KEY, "excluded_metric_ids": "M9"}
+    env = environment(tmp_path, settings)
+
+    if not loads:
+        with pytest.raises(PipelineStepFailed, match=detail):
+            _ = load(KLAVIYO, env, WINDOW, ["events"])
+        return
+    _ = load(KLAVIYO, env, WINDOW, ["events"])
+    assert rows(tmp_path, "select id from raw_klaviyo.events order by id") == [
+        ("E1",),
+        ("E3",),
     ]
 
 
