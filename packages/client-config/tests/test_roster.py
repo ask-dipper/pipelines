@@ -4,14 +4,14 @@ from datetime import date
 
 import pytest
 
-from analytics_client_config import ConfigError, Refresh, Roster, parse
+from analytics_client_config import ConfigError, Refresh, Windowed, parse
 from tests.test_config import FULL, MINIMAL
 
 
 def test_roster_takes_a_first_day_and_an_optional_refresh_cadence() -> None:
     listed = MINIMAL + "sources:\n  roster: {history_start: 2024-06-01}\n"
-    assert parse(listed).sources.roster == Roster(date(2024, 6, 1), None)
-    assert parse(FULL).sources.roster == Roster(date(2024, 6, 1), Refresh("daily"))
+    assert parse(listed).sources.roster == Windowed(date(2024, 6, 1), None)
+    assert parse(FULL).sources.roster == Windowed(date(2024, 6, 1), Refresh("daily"))
 
 
 @pytest.mark.parametrize(

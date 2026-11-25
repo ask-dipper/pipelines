@@ -112,7 +112,7 @@ The reporting layer stays out of the toolkit under ADR 0039.
   ADR 0039; there is no metrics or dashboard layer. A `dbt_build` job builds
   a client's dbt project, its own models included, and with
   `dbt.build_after_loads` a sensor starts it after loads.
-- Every source except Impact Radius publishes how far its raw data is
+- Every source publishes how far its raw data is
   complete, one row per source in `pipelines.coverage`
   ([ADR 0041](docs/adrs/0041-publish-source-coverage-from-ingestion.md)).
   It is proven on local DuckDB and on DuckLake with a file catalog and with
