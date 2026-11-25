@@ -272,15 +272,9 @@ BLOCKS: dict[str, Schema] = {
     "sources.shopify_inventory_history": _report("shopify_inventory_history"),
     "sources.shopify_inventory": _refreshed("shopify_inventory"),
     "sources.shopify_landing_pages": _report("shopify_landing_pages"),
-    "sources.shopify_orders": _scheduled(
+    "sources.shopify_orders": _windowed(
         "shopify_orders",
-        refresh_workers={
-            "type": "integer",
-            "minimum": 1,
-            "description": "Defaults to 4.",
-        },
-        history_start=_instant("Weekly history loads start from this instant's week."),
-        lookback={"enum": ["reread", "compare"], "description": "Defaults to reread."},
+        "The first day of order updates, in the reporting time zone.",
     ),
     "sources.shopify_products": _refreshed("shopify_products"),
     "sources.shopify_sessions": _report("shopify_sessions"),

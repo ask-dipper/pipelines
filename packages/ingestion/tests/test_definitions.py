@@ -10,12 +10,9 @@ CHECKS = Path(__file__).parent / "client.yaml"
 
 
 def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The check configuration registers every source that needs no files."""
+    """The check configuration loads the jobs that need no source."""
     assert "site-packages" in Path(analytics_ingestion.__file__).parts
     monkeypatch.setenv("ANALYTICS_CLIENT_CONFIG", str(CHECKS))
     loaded = defs()
     Definitions.validate_loadable(loaded)
-    jobs = {job.name for job in loaded.jobs or []}
-    assert "shopify_orders_dlt_load" in jobs
-    schedules = {schedule.name for schedule in loaded.schedules or []}
-    assert "shopify_orders_dlt_refresh_schedule" in schedules
+    assert {job.name for job in loaded.jobs or []} == {"raw_look", "scaffold_check"}

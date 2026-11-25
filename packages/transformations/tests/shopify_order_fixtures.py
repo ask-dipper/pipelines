@@ -71,12 +71,8 @@ ORDER_COLUMNS: dict[str, str] = {
         for kind in ("billing", "shipping")
         for part in ADDRESS
     },
-    "_observed_at": "timestamptz",
-    "_query_version": "varchar",
     "transactions_count": "decimal(19, 0)",
     "transactions_count_precision": "varchar",
-    # dlt stores integer load metadata as NUMBER(19,0) on Snowflake.
-    "_extraction_revision": "decimal(19, 0)",
     **EXTRA_ORDER_COLUMNS,
 }
 TAG_COLUMNS: dict[str, str] = {
@@ -116,23 +112,6 @@ LINE_COLUMNS: dict[str, str] = {
     "non_fulfillable_quantity": "decimal(19, 0)",
     "requires_shipping": "boolean",
 }
-BATCH_COLUMNS: dict[str, str] = {
-    "shop_id": "varchar",
-    "batch_id": "varchar",
-    "kind": "varchar",
-    "window_field": "varchar",
-    "window_start": "timestamptz",
-    "window_end": "timestamptz",
-    "observed_started_at": "timestamptz",
-    "observed_finished_at": "timestamptz",
-    "completed_at": "timestamptz",
-    "status": "varchar",
-    "completeness": "varchar",
-    "exceptions": "decimal(19, 0)",
-    "orders_observed": "decimal(19, 0)",
-    "extraction_revision": "decimal(19, 0)",
-    "query_version": "varchar",
-}
 
 
 def order_row(order_id: str, processed_at: str, **values: object) -> dict[str, object]:
@@ -143,8 +122,6 @@ def order_row(order_id: str, processed_at: str, **values: object) -> dict[str, o
         "created_at": processed_at,
         "processed_at": processed_at,
         "updated_at": processed_at,
-        "_observed_at": processed_at,
-        "_extraction_revision": 4,
         "test": False,
         "display_fulfillment_status": "UNFULFILLED",
         "currency_code": "USD",
@@ -216,11 +193,6 @@ def write_raw(
                 + ", ".join(f'"{name}" {kind}' for name, kind in columns.items())
                 + ")"
             )
-        _ = db.execute(
-            "create table raw.ingestion_batches ("
-            + ", ".join(f'"{name}" {kind}' for name, kind in BATCH_COLUMNS.items())
-            + ")"
-        )
         fill_raw(db, orders, lines, tags, codes)
         create_empty_commercial_tables(db)
         _ = db.execute("checkpoint")
@@ -388,7 +360,6 @@ def _financial_order(order_id: str) -> dict[str, object]:
         order_id,
         "2026-07-01 12:00:00+00",
         presentment_currency_code="USD",
-        _query_version="verified-fixture",
         transactions_count=1,
         transactions_count_precision="EXACT",
     )

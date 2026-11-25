@@ -46,6 +46,7 @@ sources:
   shopify_landing_pages:
     history_start: 2024-01-01
   shopify_orders:
+    history_start: 2024-01-01
   shopify_products:
   shopify_sessions:
     history_start: 2024-01-01

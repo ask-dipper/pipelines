@@ -75,18 +75,14 @@ updates of one table; appends never conflict. Read the view, not the records.
 
 | `source` | A run publishes | `complete_until` |
 | --- | --- | --- |
-| `shopify.orders` | On `refresh` | The window's end less the two-minute lag |
 | `shopify_products`, `shopify_inventory` | Every run, once every table has been read since | When the oldest of those reads started |
 | `tiktok_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
 | `google_sheets` | Every run once every tab has been read | The start of the oldest tab's last read |
-| `loop_returns`, `meta_ads`, `roster`, `google_ads`, `shopify_customers`, `shopify_discounts`, `shopify_<report>` for each ShopifyQL report, `bigquery.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
+| `loop_returns`, `meta_ads`, `roster`, `google_ads`, `shopify_orders`, `shopify_customers`, `shopify_discounts`, `shopify_<report>` for each ShopifyQL report, `bigquery.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
 
-The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
-load and a re-extraction reread one window, so they publish nothing. A
-rejected record does not hold the row back: the run read its whole window, and
-the `open_rejects` check warns while a reject is open and fails after 24 hours.
-TikTok Ads takes a report day to end in `reporting_time_zone`,
+A snapshot that prunes a windowed table, such as `order_ids`, only deletes
+rows, so it does not hold the row back. TikTok Ads takes a report day to end in `reporting_time_zone`,
 as its load does for "today".
 
 On the local target each source loads its own DuckDB file, and each file holds
@@ -117,8 +113,8 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 
 | Tagged | Jobs |
 | --- | --- |
-| Yes | Every source's load: `shopify_orders_dlt_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
-| No | `shopify_orders_reconcile_counts`, which marks records; the `*_history` jobs, which need a partition; `scaffold_check` |
+| Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
+| No | `scaffold_check` |
 
 A tagged job is a load that is safe to repeat. Every tagged job has a
 description, and each of its run settings has one. A source that `client.yaml`

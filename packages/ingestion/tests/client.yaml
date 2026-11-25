@@ -1,14 +1,7 @@
 # The client configuration `dg check defs` and the definitions test load.
-# It lists only sources whose definitions load without credential files:
-# BigQuery connections, ga4, google_ads, google_sheets, impact_radius, klaviyo,
-# meta_ads, roster, tiktok_ads and every Shopify source but orders need their
-# settings file and Slack alerts need SLACK_WEBHOOK_PATH at definition load.
+# It lists no source: every source needs its settings file at definition load,
+# and Slack alerts need SLACK_WEBHOOK_PATH.
 version: 1
 client: toolkit-checks
 reporting_time_zone: UTC
 warehouse: snowflake
-sources:
-  shopify_orders:
-    schedule:
-      start: "2026-01-01T00:00:00Z"
-      refresh: every_5_minutes

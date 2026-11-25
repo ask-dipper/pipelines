@@ -49,7 +49,7 @@ def test_a_load_names_the_dataset_its_source_writes(
         "meta_ads_load": "raw_meta_ads",
         "google_sheets_load": "raw_google_sheets",
         f"bigquery_{CONNECTION}_load": f"raw_{CONNECTION}",
-        "shopify_orders_dlt_load": "SHOPIFY_ORDERS_RAW",
+        "shopify_orders_load": "shopify_orders_raw",
         "shopify_sessions_load": "shopify_sessions_raw",
         "loop_returns_load": "loop_return_headers_raw",
     }
@@ -63,4 +63,4 @@ def test_a_shopify_load_names_the_dataset_its_variable_sets(
 
     found = datasets(load(monkeypatch, tmp_path))
 
-    assert found["shopify_orders_dlt_load"] == "ORDERS_ELSEWHERE"
+    assert found["shopify_orders_load"] == "orders_elsewhere"

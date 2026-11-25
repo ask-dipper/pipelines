@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator, Mapping
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -22,6 +22,7 @@ from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import (
     RANGE_END,
     RANGE_START,
+    READ_FROM,
     Plan,
     partitioned_capture,
 )
@@ -46,10 +47,16 @@ SNAPSHOT = Table("lists", ("id",), None, "A fake snapshot.")
 
 class Recorder:
     def __init__(
-        self, tables: tuple[Table, ...] = TABLES, first: date | None = FIRST
+        self,
+        tables: tuple[Table, ...] = TABLES,
+        first: date | None = FIRST,
+        *,
+        incremental: bool = False,
     ) -> None:
         self.tables = tables
         self.first = first
+        # Plan.incremental for the definitions built on this source.
+        self.incremental = incremental
         self.windows: list[tuple[datetime, datetime]] = []
 
     def pipeline(self, env: Mapping[str, str]) -> Pipeline:
@@ -67,15 +74,19 @@ class Recorder:
         def fake() -> Iterator[object]:
             for table in tables:
                 if table.windowed:
+                    # A table filtered on an instant has one, as kit.prune needs.
+                    at = {"at": start} if table.window_field == "at" else {}
                     yield dlt.resource(
-                        [day],
+                        [{**day, **at}],
                         name=table.name,
                         primary_key="day",
                         write_disposition="merge",
                     )
                 else:
+                    # A pruning snapshot lists the key of what it prunes.
+                    row = {"id": 1, **(day if table.prunes else {})}
                     yield dlt.resource(
-                        [{"id": 1}], name=table.name, write_disposition="replace"
+                        [row], name=table.name, write_disposition="replace"
                     )
 
         return fake()
@@ -102,7 +113,12 @@ def definitions(
         zone="America/New_York",
     )
     source = WindowedSource(NAME, recorder.tables, recorder.pipeline, recorder.read)
-    plan = Plan(recorder.first, Load(JOB, "raw_fake"), schedule)
+    plan = Plan(
+        recorder.first,
+        Load(JOB, "raw_fake"),
+        schedule,
+        incremental=recorder.incremental,
+    )
     return partitioned_capture(config, dict(os.environ), source, plan)
 
 
@@ -112,7 +128,9 @@ def run(
     days: tuple[str, str] | None,
     tables: list[dg.AssetKey] | None = None,
 ) -> dg.ExecuteInProcessResult:
-    tags = {} if days is None else {RANGE_START: days[0], RANGE_END: days[1]}
+    tags: dict[str, str] = {}
+    if days is not None:
+        tags = {RANGE_START: days[0], RANGE_END: days[1]}
     return defs.resolve_job_def(JOB).execute_in_process(
         instance=instance, tags=tags, asset_selection=tables
     )
@@ -368,3 +386,90 @@ def test_a_snapshot_source_needs_no_first_day_and_reads_from_the_epoch(
     assert start == datetime(1970, 1, 1, tzinfo=UTC)
     with pytest.raises(ValueError, match="no first day"):
         _ = definitions(monkeypatch, tmp_path, Recorder(first=None))
+
+
+CHANGES = Table("changes", ("day",), "at", "Fake changes.")
+PRUNING = Table("ids", ("day",), None, "Every fake key.", prunes="changes")
+IDS = dg.AssetKey(["raw", NAME, "ids"])
+CHANGED = dg.AssetKey(["raw", NAME, "changes"])
+
+
+def today() -> str:
+    return datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+
+
+def windows(request: dg.RunRequest) -> dict[str, str]:
+    """The tags of ``request`` that choose what its run reads."""
+    chosen = (RANGE_START, RANGE_END, READ_FROM)
+    return {name: str(value) for name, value in request.tags.items() if name in chosen}
+
+
+def refresh(defs: dg.Definitions, instance: dg.DagsterInstance) -> dg.RunRequest:
+    [schedule] = list(defs.schedules or [])
+    assert isinstance(schedule, dg.ScheduleDefinition)
+    now = datetime.now(UTC) + timedelta(minutes=1)
+    with dg.build_schedule_context(
+        instance=instance, scheduled_execution_time=now
+    ) as context:
+        [request] = schedule.evaluate_tick(context).run_requests or []
+    return request
+
+
+@pytest.mark.usefixtures("env")
+def test_an_incremental_refresh_reads_on_from_the_last_read_of_today(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # From yesterday, so the first refresh leaves no day unread.
+    yesterday = date.fromisoformat(today()) - timedelta(days=1)
+    recorder = Recorder((*TABLES, CHANGES, PRUNING), yesterday, incremental=True)
+    defs = definitions(monkeypatch, tmp_path, recorder, Refresh("every_5_minutes"))
+    with dg.instance_for_test() as instance:
+        # The day's first refresh reads the day before and every table.
+        first = refresh(defs, instance)
+        assert first.asset_selection is None
+        assert READ_FROM not in first.tags
+        assert first.tags[RANGE_END] == today()
+        assert first.tags[RANGE_START] < today()
+        result = defs.resolve_job_def(JOB).execute_in_process(
+            instance=instance, tags=windows(first)
+        )
+        assert result.success
+        # Windowed tables load first, then the snapshot.
+        read = recorder.windows[0][1]
+
+        later = refresh(defs, instance)
+        assert later.asset_selection == [EVENTS, OTHERS, CHANGED]
+        assert (later.tags[RANGE_START], later.tags[RANGE_END]) == (today(), today())
+        since = datetime.fromisoformat(later.tags[READ_FROM])
+        assert since == read - timedelta(minutes=5)
+        result = defs.resolve_job_def(JOB).execute_in_process(
+            instance=instance,
+            tags=windows(later),
+            asset_selection=later.asset_selection,
+        )
+        assert result.success
+        assert recorder.windows[-1][0] == since
+
+    # The ID snapshot only prunes, so coverage does not wait for it.
+    [(source, claim)] = coverage(database(tmp_path)).items()
+    assert (source, claim) == (NAME, recorder.windows[-1][1])
+
+
+@pytest.mark.usefixtures("env")
+def test_an_incremental_refresh_reads_in_full_while_a_table_missed_today(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    defs = definitions(
+        monkeypatch,
+        tmp_path,
+        Recorder((*TABLES, CHANGES, PRUNING), incremental=True),
+        Refresh("every_5_minutes"),
+    )
+    with dg.instance_for_test() as instance:
+        assert run(
+            defs, instance, (today(), today()), [EVENTS, OTHERS, CHANGED]
+        ).success
+        # The ID snapshot was never read, so the refresh reads every table.
+        assert refresh(defs, instance).asset_selection is None
+        assert run(defs, instance, None, [IDS]).success
+        assert refresh(defs, instance).asset_selection == [EVENTS, OTHERS, CHANGED]

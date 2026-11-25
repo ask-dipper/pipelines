@@ -158,8 +158,7 @@ models:
     config:
       meta: {pii: false}
     data_type: boolean
-    description: True when source prices include tax. Null for observations before extraction revision
-      2.
+    description: True when source prices include tax.
   - name: shop_currency_code
     config:
       meta: {pii: false}
@@ -208,8 +207,7 @@ models:
           column: presentment_currency_code
   - name: original_total_price_shop_amount
     data_type: decimal(38, 9)
-    description: 'Shopify originalTotalPriceSet: the order total at creation, before edits. Null for observations
-      before extraction revision 2. In shop currency.'
+    description: 'Shopify originalTotalPriceSet: the order total at creation, before edits. In shop currency.'
     config:
       meta:
         pii: false
@@ -217,8 +215,7 @@ models:
           column: shop_currency_code
   - name: original_total_price_presentment_amount
     data_type: decimal(38, 9)
-    description: 'Shopify originalTotalPriceSet: the order total at creation, before edits. Null for observations
-      before extraction revision 2. In presentment currency.'
+    description: 'Shopify originalTotalPriceSet: the order total at creation, before edits. In presentment currency.'
     config:
       meta:
         pii: false
@@ -278,8 +275,7 @@ models:
           column: presentment_currency_code
   - name: total_tax_shop_amount
     data_type: decimal(38, 9)
-    description: 'Shopify totalTaxSet: tax charged on the order. Null for observations before extraction
-      revision 2. In shop currency.'
+    description: 'Shopify totalTaxSet: tax charged on the order. In shop currency.'
     config:
       meta:
         pii: false
@@ -287,8 +283,7 @@ models:
           column: shop_currency_code
   - name: total_tax_presentment_amount
     data_type: decimal(38, 9)
-    description: 'Shopify totalTaxSet: tax charged on the order. Null for observations before extraction
-      revision 2. In presentment currency.'
+    description: 'Shopify totalTaxSet: tax charged on the order. In presentment currency.'
     config:
       meta:
         pii: false
@@ -312,8 +307,7 @@ models:
           column: presentment_currency_code
   - name: total_shipping_price_shop_amount
     data_type: decimal(38, 9)
-    description: 'Shopify totalShippingPriceSet: shipping charged, after shipping discounts. Null for
-      observations before extraction revision 2. In shop currency.'
+    description: 'Shopify totalShippingPriceSet: shipping charged, after shipping discounts. In shop currency.'
     config:
       meta:
         pii: false
@@ -321,8 +315,7 @@ models:
           column: shop_currency_code
   - name: total_shipping_price_presentment_amount
     data_type: decimal(38, 9)
-    description: 'Shopify totalShippingPriceSet: shipping charged, after shipping discounts. Null for
-      observations before extraction revision 2. In presentment currency.'
+    description: 'Shopify totalShippingPriceSet: shipping charged, after shipping discounts. In presentment currency.'
     config:
       meta:
         pii: false
@@ -476,12 +469,6 @@ models:
       meta: {pii: true}
     data_type: varchar
     description: Shipping address phone number, as most recently recorded on the order.
-  - name: source_query_version
-    data_type: varchar
-    description: Fingerprint of the source GraphQL documents used for this retained order observation.
-    config:
-      meta:
-        pii: false
   - name: transactions_count
     data_type: bigint
     description: Source-reported transaction count for the retained observation; not the loaded child row count.
@@ -494,23 +481,6 @@ models:
     config:
       meta:
         pii: false
-  - name: source_observed_at
-    data_type: timestamp
-    description: When ingestion last observed this order in Shopify, in UTC.
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-          test: shopify_orders_timezones_match
-  - name: extraction_revision
-    config:
-      meta: {pii: false}
-    data_type: bigint
-    description: Ingestion extraction revision of the latest observation.
-    data_tests:
-    - not_null
 - name: stg_shopify_orders__order_lines
   description: Shopify order lines renamed and typed, one row per source line.
   config:

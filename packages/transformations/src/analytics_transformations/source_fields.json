@@ -1193,32 +1193,11 @@
     "shop_id",
     "shop_time_zone"
   ],
-  "source.analytics_toolkit.shopify_orders.ingestion_batches": [
-    "api_version",
-    "batch_id",
-    "completed_at",
-    "completeness",
-    "exceptions",
-    "extraction_revision",
-    "kind",
-    "load_ids",
-    "observed_finished_at",
-    "observed_started_at",
-    "orders_observed",
-    "query_version",
-    "shop_id",
-    "status",
-    "window_end",
-    "window_field",
-    "window_start"
+  "source.analytics_toolkit.shopify_orders.order_ids": [
+    "order_id",
+    "shop_id"
   ],
   "source.analytics_toolkit.shopify_orders.orders": [
-    "_api_version",
-    "_batch_id",
-    "_extraction_kind",
-    "_extraction_revision",
-    "_observed_at",
-    "_query_version",
     "app_id",
     "app_name",
     "billing_address_address1",

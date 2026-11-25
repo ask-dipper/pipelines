@@ -53,10 +53,6 @@ own credential files and `client.yaml` options. A snapshot source named
   while a run of the job is queued, running or canceling.
   Such a source needs its own `client.yaml` options and its lane, with the
   reason for it, in `packages/client-config`.
-  A source with several run kinds, such as refresh and sweep, builds its own
-  asset and job instead and gets its schedules from `kit.dagster.build_schedules`
-  (see [Scheduling](sources/shopify-orders.md#scheduling)) after checking its files with
-  `kit.dagster.require_files`, as the Shopify sources do.
 - A field named after the source in the client configuration's `Sources`, in
   `packages/client-config`; `SOURCE_NAMES` and `Sources.enabled` follow from
   its fields. A source whose only option is `schedule` uses `Scheduled`.
@@ -139,7 +135,7 @@ TikTok Ads requests at most 30 days. A new source uses these instead of writing 
 
 ## Write policy
 
-Every source load and reconciliation writes through `kit.writes.open_writes`,
+Every source load writes through `kit.writes.open_writes`,
 and then through the `Writes.run` it returns, never through dlt's
 `pipeline.run`. One module therefore decides three things for every pipeline:
 
@@ -147,10 +143,8 @@ and then through the `Writes.run` it returns, never through dlt's
   `auto_abort_on_terminal_error=false`, so a failed job leaves its package
   pending and retryable instead of counted as loaded.
 - Pending packages. dlt's `run` loads a pending package and skips the data it
-  was given. A load finishes the package first (`pending="finish"`, the
-  default). A reconciliation refuses to start (`pending="refuse"`), and also
-  refuses a loaded package with failed jobs, so its marks load in the run that
-  decided them. `Writes.run` refuses to write while a package is pending.
+  was given. A load finishes the package first. `Writes.run` refuses to write
+  while a package is pending.
   A package the destination will never accept, such as one whose schema
   change the warehouse refuses, fails every later run before the source is
   read. Discard it by hand with dlt's

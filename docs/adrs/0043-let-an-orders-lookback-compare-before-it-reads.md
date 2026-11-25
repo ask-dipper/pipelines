@@ -4,6 +4,8 @@ Date: 2026-11-17
 
 ## Status
 
+Superseded by [0058](0058-sources-are-orchestrator-agnostic.md): orders
+are read by update window, with no cursor, lookback or reconciliation.
 Accepted by the owner on 2026-11-17.
 
 ## Context

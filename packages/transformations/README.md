@@ -449,20 +449,13 @@ a change cannot affect
 Snowflake connection settings are set. It creates and removes only its own
 disposable schemas. Ordinary checks never connect to Snowflake.
 
-## Raw Shopify evidence
-
-`stg_shopify_orders__ingestion_batches` keeps the window evidence and marks
-verified windows explicitly. Verification requires complete status and
-pagination, zero rejects, a known nonnegative order count, query lineage and
-valid window chronology. A successful zero-order extraction still counts. The
-evidence table must exist; the build fails without it.
-
 ## Shopify customer access
 
 `stg_shopify_customers__customers` has no Shopify order count, spend or
 statistics; order metrics come from orders. A customer deleted in Shopify is
 removed from raw by the next load that lists `customer_ids`
-([source page](../ingestion/docs/sources/shopify-customers.md)).
+([source page](../ingestion/docs/sources/shopify-customers.md)). Orders do the
+same through `order_ids` ([source page](../ingestion/docs/sources/shopify-orders.md)).
 `stg_shopify_customers__field_access` holds each field group's access in the
 latest load, which distinguishes a real null from `access_denied`,
 `unsupported` or `excluded`.

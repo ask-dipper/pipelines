@@ -16,12 +16,9 @@ reporting_time_zone: America/Los_Angeles
 warehouse: snowflake
 sources:
   shopify_orders:
+    history_start: 2023-03-01  # the first day of order updates, reporting time zone
     schedule:
-      start: "2026-10-14T15:00:00Z"  # the first refresh's start
-      refresh: every_5_minutes       # required; no faster than the source's lane
-    refresh_workers: 4
-    lookback: reread  # or compare: list change times, read only what raw lacks
-    history_start: "2023-03-01T00:00:00Z"  # optional; turns on weekly history loads
+      refresh: every_5_minutes  # no faster than the source's lane
   shopify_customers:
     history_start: 2024-01-01  # the first day of customer updates, reporting time zone
     schedule:
@@ -150,7 +147,7 @@ cadences the source accepts.
 
 | Lane | Fastest cadence | Sources | Why |
 | --- | --- | --- | --- |
-| `sub_hourly` | `every_5_minutes` | `shopify_orders` | Incremental reads from a cursor |
+| `sub_hourly` | `every_5_minutes` | `shopify_orders` | Each tick reads the orders changed since the last read; a day's first rereads yesterday and today and lists every order ID |
 | | | `google_sheets` | A load is one read of each configured tab |
 | `hourly` | `hourly` | `shopify_products` | Every run reads the whole catalog |
 | | | `shopify_inventory` | Every run reads every location's inventory levels |
@@ -172,12 +169,6 @@ cadences the source accepts.
 The lanes are estimates from each load's cost and its source's limits, not measurements
 across brands; they live in `LANES` in `packages/client-config`.
 
-Some sources also have schedules the client does not set. A nightly load
-(a lookback or a sweep) runs daily between 01:00 and 01:59. Reconciliation runs
-between 04:00 and 04:59, daily for customers and on Sunday for orders, after
-the nightly load it checks. These are three toolkit-wide hours, not per-source
-times.
-
 The minute of every schedule is a stable offset derived from the schedule's
 name, so schedules at one cadence do not all start together. Dagster shows
 each schedule's cron expression.
@@ -188,8 +179,7 @@ as Dipper can change the cadence without knowing the sources
 `analytics/cadence-setting` names the setting, such as
 `sources.shopify_orders.schedule.refresh`, and `analytics/cadences` lists the
 cadences its lane allows, fastest first, separated by spaces. Klaviyo's two
-schedules follow one setting and both carry it. Nightly and reconciliation
-schedules carry neither.
+schedules follow one setting and both carry it.
 
 Each job a person may start by hand carries `analytics/dataset`, the name of
 the dataset its rows land in, such as `raw_klaviyo` or `SHOPIFY_ORDERS_RAW`,

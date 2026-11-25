@@ -18,6 +18,11 @@ a source knows this module exists.
   runs on its own without days.
 * **Late data.** Each scheduled run reads the current partition and the
   ``rerun_days`` before it; merge makes the rereads harmless.
+* **Incremental refresh.** With ``incremental``, for a source whose windowed
+  tables are filtered on a change time, the first scheduled run of a day
+  reads as above, with every snapshot table. Every later one reads only the
+  windowed tables, from ``OVERLAP`` before the end of today's last read
+  (``READ_FROM``), so a tick reads only what changed since the last.
 * **Retries.** A failed window or snapshot is retried in place.
 * **One step at a time.** The windowed and snapshot steps write one dlt
   pipeline, so a run takes them in turn (``kit.dagster.load_job``).
@@ -29,7 +34,8 @@ a source knows this module exists.
   claims its window's end once every windowed table has every partition
   through it, held back to each snapshot table's last read; a snapshot run
   of a source with no windowed tables claims its read's start, held back
-  the same way.
+  the same way. A snapshot that ``prunes`` a windowed table only removes its
+  deleted rows, so it does not hold the claim back.
 """
 
 import os
@@ -61,6 +67,11 @@ from analytics_ingestion.kit.windowed import Metadata, Table, WindowedSource, lo
 
 RANGE_START = "dagster/asset_partition_range_start"
 RANGE_END = "dagster/asset_partition_range_end"
+# A run tag: windowed tables read their partitions from this instant on.
+READ_FROM = "analytics/read_from"
+# How far before the last read's end an incremental refresh reads again, for
+# changes the source indexed late.
+OVERLAP = timedelta(minutes=5)
 # A failed window or snapshot reads the same again, so retrying it is safe.
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 RETRY = dg.RetryPolicy(max_retries=2, delay=30, backoff=dg.Backoff.EXPONENTIAL)
@@ -81,6 +92,8 @@ class Plan:
     # The settings file's name, when it is not the source's, such as
     # ``shopify`` for every Shopify source.
     settings: str | None = None
+    # Whether scheduled runs after a day's first read on from the last one.
+    incremental: bool = False
 
 
 def table_keys(
@@ -114,6 +127,10 @@ def require_source_files(
 
 def snapshot_keys(source: WindowedSource) -> dict[str, dg.AssetKey]:
     return table_keys(source, (t for t in source.tables if not t.windowed))
+
+
+def windowed_keys(source: WindowedSource) -> dict[str, dg.AssetKey]:
+    return table_keys(source, (t for t in source.tables if t.windowed))
 
 
 def partitioned_capture(
@@ -162,8 +179,11 @@ def windowed_assets(
     source: WindowedSource, daily: dg.DailyPartitionsDefinition
 ) -> dg.AssetsDefinition:
     """``<source>_raw``: the windowed tables, one daily partition each."""
-    keys = table_keys(source, (t for t in source.tables if t.windowed))
-    snapshots = snapshot_keys(source).values()
+    keys = windowed_keys(source)
+    # Snapshots that hold the claim back: a pruning one only deletes rows.
+    snapshots = table_keys(
+        source, (t for t in source.tables if not t.windowed and t.prunes is None)
+    ).values()
 
     @dg.multi_asset(
         name=f"{slug(source)}_raw",
@@ -177,6 +197,8 @@ def windowed_assets(
         started = datetime.now(UTC).replace(microsecond=0)
         window = context.partition_time_window
         start = window.start.astimezone(UTC)
+        if (resumed := context.run.tags.get(READ_FROM)) is not None:
+            start = max(start, datetime.fromisoformat(resumed))
         end = min(window.end.astimezone(UTC), started)
         chosen = [
             name for name, key in keys.items() if key in context.selected_asset_keys
@@ -311,6 +333,22 @@ def refresh_schedule(
         if not keys:
             yield dg.SkipReason("Before the source's first day")
             return
+        today = keys[-1]
+        since = None
+        if plan.incremental:
+            since = read_on_from(context.instance, source, daily, today)
+        if since is not None:
+            yield dg.RunRequest(
+                run_key=run_key,
+                asset_selection=list(windowed_keys(source).values()),
+                tags={
+                    RANGE_START: today,
+                    RANGE_END: today,
+                    READ_FROM: since.isoformat(),
+                    **REFRESH_PRIORITY,
+                },
+            )
+            return
         first = keys[max(0, len(keys) - 1 - plan.rerun_days)]
         yield dg.RunRequest(
             run_key=run_key,
@@ -327,3 +365,41 @@ def refresh_schedule(
         tags=cadence_tags(source.name),
         default_status=dg.DefaultScheduleStatus.STOPPED,
     )
+
+
+def read_on_from(
+    instance: dg.DagsterInstance,
+    source: WindowedSource,
+    daily: dg.DailyPartitionsDefinition,
+    today: str,
+) -> datetime | None:
+    """Where an incremental refresh reads today from: ``OVERLAP`` before the
+    earliest end of each windowed table's last read of ``today``. None, for
+    the day's first full read, while a table has no read of today or a
+    snapshot table was last read before today began."""
+    began = daily.time_window_for_partition_key(today).start.astimezone(UTC)
+    for key in snapshot_keys(source).values():
+        found = last_read(instance, dg.AssetRecordsFilter(asset_key=key))
+        if found is None or found < began:
+            return None
+    ends: list[datetime] = []
+    for key in windowed_keys(source).values():
+        scope = dg.AssetRecordsFilter(asset_key=key, asset_partitions=[today])
+        found = last_read(instance, scope)
+        if found is None:
+            return None
+        ends.append(found)
+    return max(began, min(ends) - OVERLAP)
+
+
+def last_read(
+    instance: dg.DagsterInstance, scope: dg.AssetRecordsFilter
+) -> datetime | None:
+    """The end of the window the latest materialization in ``scope`` read."""
+    records = instance.fetch_materializations(scope, limit=1).records
+    if not records:
+        return None
+    found = records[0].asset_materialization
+    if found is None:
+        return None
+    return datetime.fromisoformat(str(found.metadata["window_end"].value))

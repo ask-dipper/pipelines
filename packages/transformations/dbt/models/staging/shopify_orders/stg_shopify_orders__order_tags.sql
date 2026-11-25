@@ -1,5 +1,4 @@
--- Source order tags. An order observed at extraction revision 2 or later with
--- no rows here has an empty tag list; earlier observations never selected tags.
+-- Source order tags. An order with no rows here has no tags.
 with source as (
     select * from {{ source('shopify_orders', 'orders__tags') }}
 )

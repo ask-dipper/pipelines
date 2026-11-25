@@ -1,7 +1,7 @@
 version: 2
 models:
 - name: stg_shopify_orders__order_attribution
-  description: "Shopify order notes, sales channel and customer journey: first and last visit with landing page, referrer and UTM parameters. Null for orders last read before extraction revision 5."
+  description: "Shopify order notes, sales channel and customer journey: first and last visit with landing page, referrer and UTM parameters."
   config:
     meta:
       grain: One row per (shop_id, order_id)
