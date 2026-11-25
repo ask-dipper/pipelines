@@ -41,6 +41,12 @@ First toolkit version: the toolkit and its clients are separate.
   consumes with one asset per table (ADR 0058): windowed tables daily
   partitioned, snapshot tables unpartitioned and read in full by every run
   that includes them.
+- Impact Radius loads actions by action date, merged on the action, as daily
+  partitions from a `YYYY-MM-DD` `history_start`, which `client.yaml` now
+  requires; a `schedule` block refreshes yesterday and today. Its asset is
+  `raw/impact_radius/actions` and its job `impact_radius_load`, replacing
+  the manual `impact_radius_actions_load`. Outside the local target it loads
+  the warehouse `client.yaml` names, and it publishes coverage.
 - Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
   sweeps them daily.
 - Roster loads attributions, referral rewards, clicks and contacts. Each
@@ -57,7 +63,7 @@ First toolkit version: the toolkit and its clients are separate.
   `every_15_minutes`, `hourly`, `daily` or `weekly`), no faster than the
   source's lane. Cron expressions are no longer accepted. Google Sheets
   accepts a `schedule` block.
-- Every source except Impact Radius records how far its raw data is complete
+- Every source records how far its raw data is complete
   in `pipelines.coverage`, one row per source with `source` and
   `complete_until`, written after each completed load.
 - Each release ships `contract.json`: staging models with columns and types,

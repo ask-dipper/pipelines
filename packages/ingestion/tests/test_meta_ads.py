@@ -562,7 +562,7 @@ def test_settings_are_checked_before_any_request(tmp_path: Path, settings: Row) 
 def definitions(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, options: str | None
 ) -> dg.Definitions:
-    body = "sources:\n  impact_radius:\n"
+    body = "sources:\n  roster:\n"
     if options is not None:
         body += f"  meta_ads: {options}\n"
     return build_definitions(client(monkeypatch, tmp_path, body), environment(tmp_path))

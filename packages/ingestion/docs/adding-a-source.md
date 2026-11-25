@@ -26,7 +26,7 @@ snapshot table from the start of its last read.
 [Loop Returns](sources/loop-returns.md) is the reference.
 
 The sections below describe the kit the older loaders use. BigQuery, Google
-Sheets, Impact Radius, TikTok Ads, Google Ads, Meta Ads and GA4 use all of it.
+Sheets, TikTok Ads, Google Ads, Meta Ads and GA4 use all of it.
 Shopify orders and customers use its target and write policy, and keep their
 own credential files and `client.yaml` options. A snapshot source named
 `<source>` needs:

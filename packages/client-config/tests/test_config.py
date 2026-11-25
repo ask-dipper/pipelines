@@ -8,6 +8,7 @@ from analytics_client_config import (
     BigQueryTable,
     ConfigError,
     Ga4,
+    ImpactRadius,
     LoopReturns,
     Refresh,
     Schedule,
@@ -80,6 +81,8 @@ sources:
     history_start: 2024-02-01
     schedule: {refresh: daily}
   impact_radius:
+    history_start: 2025-03-01
+    schedule: {refresh: hourly}
   google_sheets:
     schedule: {refresh: every_15_minutes}
     sheets:
@@ -176,6 +179,9 @@ def test_full_file_parses_every_setting() -> None:
     assert config.sources.google_ads == Scheduled(Schedule(START, "daily"))
     assert config.sources.meta_ads == Scheduled(Schedule(START, "weekly"))
     assert config.sources.ga4 == Ga4(date(2024, 2, 1), Refresh("daily"))
+    assert config.sources.impact_radius == ImpactRadius(
+        date(2025, 3, 1), Refresh("hourly")
+    )
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
 
@@ -268,7 +274,7 @@ def test_source_without_schedule_registers_none() -> None:
         ),
         (
             "sources:\n  impact_radius: {schedule: {refresh: daily}}\n",
-            r"sources\.impact_radius\.schedule is not a setting",
+            r"sources\.impact_radius\.history_start must be a date",
         ),
         (
             "sources:\n  shopify_orders: {history_start: 2023-03-15}\n",

@@ -134,6 +134,13 @@ class LoopReturns:
 
 
 @dataclass(frozen=True)
+class ImpactRadius:
+    # The first day of actions, in the reporting time zone.
+    history_start: date
+    schedule: Refresh | None
+
+
+@dataclass(frozen=True)
 class BigQueryConnection:
     """One BigQuery dataset, read with its own service account and loaded into
     ``raw_<connection name>``. Tables load by their source names."""
@@ -183,7 +190,7 @@ class Sources:
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: GoogleSheets | None
-    impact_radius: bool
+    impact_radius: ImpactRadius | None
     roster: Roster | None
 
     @property
@@ -338,6 +345,13 @@ def _loop_returns(source: Reader) -> LoopReturns:
     )
 
 
+def _impact_radius(source: Reader) -> ImpactRadius:
+    source.only("history_start", "schedule")
+    return ImpactRadius(
+        source.day("history_start"), _refresh(source, LANES["impact_radius"])
+    )
+
+
 def _ga4(source: Reader) -> Ga4:
     source.only("history_start", "schedule")
     return Ga4(source.day("history_start"), _refresh(source, LANES["ga4"]))
@@ -368,18 +382,13 @@ def _sources(reader: Reader) -> Sources:
     def report(name: str) -> ShopifyReport | None:
         return parsed(name, lambda source: _report(source, LANES[name]))
 
-    def listed(name: str) -> bool:
-        """A source without options; listing it enables it."""
-        if reader.has(name):
-            reader.child(name).only()
-        return reader.has(name)
-
     # Parsed ahead of the call, which fixes the order errors and settings appear in.
     orders = parsed("shopify_orders", _shopify_orders)
     customers = parsed("shopify_customers", _shopify_customers)
     loop = parsed("loop_returns", _loop_returns)
     ga4 = parsed("ga4", _ga4)
     sheets = parsed("google_sheets", _google_sheets)
+    impact = parsed("impact_radius", _impact_radius)
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
@@ -398,7 +407,7 @@ def _sources(reader: Reader) -> Sources:
         meta_ads=scheduled("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
-        impact_radius=listed("impact_radius"),
+        impact_radius=impact,
         roster=_refreshed(reader, "roster", Roster),
     )
 
@@ -500,6 +509,7 @@ __all__ = [
     "GoogleSheets",
     "Lane",
     "Lookback",
+    "ImpactRadius",
     "LoopReturns",
     "Pipe",
     "Refresh",

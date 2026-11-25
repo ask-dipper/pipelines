@@ -1,49 +1,55 @@
-"""Impact Radius Actions through dlt's REST API source, against an offline fake."""
+"""Impact Radius reads one window of action dates and merges it on Id."""
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import dagster as dg
 import pytest
 import requests
 
 from analytics_ingestion.defs.impact_radius import build_definitions
-from analytics_ingestion.impact_radius.source import load_actions
-from tests.client_files import listing
+from analytics_ingestion.impact_radius.source import TABLES, windowed
+from analytics_ingestion.kit.windowed import load
+from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import SID, write_settings
 
-# Impact rejects fractional seconds, so the window drops them.
-NOW = datetime(2026, 11, 2, 12, 0, 0, 123456, tzinfo=UTC)
+HOST = "api.impact.com"
+START = datetime(2026, 11, 1, tzinfo=UTC)
+END = datetime(2026, 11, 2, tzinfo=UTC)
+DATABASE = "state/impact_radius/local/impact_radius.duckdb"
 
 
-class Impact(requests.Session):
-    """Answers ``GET Actions`` from in-memory pages, like Impact's v14 API."""
+class FakeImpact:
+    """Impact's v14 ``GET Actions``, served page by page through dlt's own
+    session, so its retries and timeouts apply."""
 
     def __init__(self, pages: list[list[dict[str, object]]]) -> None:
-        super().__init__()
         self.pages = pages
-        self.requests: list[requests.PreparedRequest] = []
+        self.asked: list[requests.PreparedRequest] = []
 
-    def send(self, request: requests.PreparedRequest, **_: object) -> requests.Response:
-        self.requests.append(request)
-        query = parse_qs(urlsplit(request.url or "").query)
-        page = int(query["Page"][0])
-        response = requests.Response()
-        response.status_code = 200
-        response.request = request
-        response.url = request.url or ""
-        response._content = json.dumps(  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
+    def install(self, adapter: ThrottledAdapter) -> "FakeImpact":
+        _ = adapter(HOST, self.answer)
+        return self
+
+    def answer(self, request: requests.PreparedRequest) -> str:
+        self.asked.append(request)
+        page = int(query(request)["Page"][0])
+        return json.dumps(
             {
                 "@page": str(page),
                 "@numpages": str(len(self.pages)),
-                "@total": str(sum(len(rows) for rows in self.pages)),
                 "Actions": self.pages[page - 1] if self.pages else [],
             }
-        ).encode()
-        return response
+        )
+
+
+def query(request: requests.PreparedRequest) -> dict[str, list[str]]:
+    return parse_qs(urlsplit(request.url or "").query)
 
 
 def action(action_id: str, state: str = "PENDING") -> dict[str, object]:
@@ -59,31 +65,25 @@ def action(action_id: str, state: str = "PENDING") -> dict[str, object]:
     }
 
 
-def environment(
-    root: Path, settings: dict[str, object] | None = None
-) -> dict[str, str]:
-    return write_settings(root, {"impact_radius": settings} if settings else None)
-
-
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / "state/impact_radius/local/impact_radius.duckdb", sql)
+    return raw_rows(root / DATABASE, sql)
 
 
-def test_reads_every_page_of_the_recent_window(tmp_path: Path) -> None:
-    impact = Impact([[action("1"), action("2")], [action("3")]])
+def test_a_window_reads_every_page_of_its_action_dates(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    impact = FakeImpact([[action("1"), action("2")], [action("3")]])
+    _ = impact.install(throttled_adapter)
 
-    report = load_actions(environment(tmp_path), session=impact, now=NOW)
+    report = load(windowed(), write_settings(tmp_path), (START, END))
 
-    assert report["row_count"] == 3
-    assert [parse_qs(urlsplit(r.url or "").query)["Page"] for r in impact.requests] == [
-        ["1"],
-        ["2"],
-    ]
-    first = impact.requests[0]
+    assert report["actions_rows"] == 3
+    assert [query(request)["Page"] for request in impact.asked] == [["1"], ["2"]]
+    first = impact.asked[0]
     assert urlsplit(first.url or "").path == f"/Advertisers/{SID}/Actions"
-    assert parse_qs(urlsplit(first.url or "").query) | {"Page": []} == {
-        "ActionDateStart": ["2026-10-30T12:00:00+00:00"],
-        "ActionDateEnd": ["2026-11-02T12:00:00+00:00"],
+    assert query(first) | {"Page": []} == {
+        "ActionDateStart": ["2026-11-01T00:00:00+00:00"],
+        "ActionDateEnd": ["2026-11-02T00:00:00+00:00"],
         "CampaignId": ["1234"],
         "PageSize": ["20000"],
         "Page": [],
@@ -97,34 +97,54 @@ def test_reads_every_page_of_the_recent_window(tmp_path: Path) -> None:
     ]
 
 
-def test_live_requests_retry_rate_limits_with_a_timeout(
+def test_window_bounds_drop_fractional_seconds(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
-    """Without an injected session, dlt's own session retries and times out."""
+    """Impact rejects fractional seconds; a refresh ends at the run's start."""
+    impact = FakeImpact([]).install(throttled_adapter)
+    end = datetime(2026, 11, 2, 12, 30, 5, 123456, tzinfo=UTC)
+
+    _ = load(windowed(), write_settings(tmp_path), (START, end))
+
+    assert query(impact.asked[0])["ActionDateEnd"] == ["2026-11-02T12:30:05+00:00"]
+
+
+def test_requests_retry_rate_limits_with_a_timeout(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
     timeouts = throttled_adapter(
-        "api.impact.com",
-        json.dumps({"@numpages": "1", "Actions": [action("1")]}),
-        [429, 200],
+        HOST, json.dumps({"@numpages": "1", "Actions": [action("1")]}), [429, 200]
     )
 
-    report = load_actions(environment(tmp_path), now=NOW)
+    report = load(windowed(), write_settings(tmp_path), (START, END))
 
-    assert report["row_count"] == 1
+    assert report["actions_rows"] == 1
     assert len(timeouts) == 2
     assert all(timeout is not None for timeout in timeouts)
 
 
-def test_rerun_updates_actions_by_id(tmp_path: Path) -> None:
-    env = environment(tmp_path)
-    _ = load_actions(env, session=Impact([[action("1"), action("2")]]), now=NOW)
-    _ = load_actions(env, session=Impact([[action("2", "APPROVED")]]), now=NOW)
+def test_an_action_read_again_keeps_one_row_at_its_latest_state(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    impact = FakeImpact([[action("1"), action("2")]]).install(throttled_adapter)
+    env = write_settings(tmp_path)
+    _ = load(windowed(), env, (START, END))
+
+    impact.pages = [[action("2", "APPROVED")]]
+    _ = load(windowed(), env, (START, END))
+
     assert rows(
         tmp_path, "select id, state from raw_impact_radius.actions order by id"
     ) == [("1", "PENDING"), ("2", "APPROVED")]
 
 
-def test_only_approved_fields_are_kept(tmp_path: Path) -> None:
-    _ = load_actions(environment(tmp_path), session=Impact([[action("1")]]), now=NOW)
+def test_only_approved_fields_are_kept(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    _ = FakeImpact([[action("1")]]).install(throttled_adapter)
+
+    _ = load(windowed(), write_settings(tmp_path), (START, END))
+
     columns = {
         name
         for (name,) in rows(
@@ -137,9 +157,15 @@ def test_only_approved_fields_are_kept(tmp_path: Path) -> None:
     assert not {"customer_email", "ip_address"} & columns
 
 
-def test_empty_window_loads_nothing(tmp_path: Path) -> None:
-    report = load_actions(environment(tmp_path), session=Impact([]), now=NOW)
-    assert report["row_count"] == 0
+def test_an_empty_window_loads_nothing(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    impact = FakeImpact([]).install(throttled_adapter)
+
+    report = load(windowed(), write_settings(tmp_path), (START, END))
+
+    assert report["actions_rows"] == 0
+    assert len(impact.asked) == 1
 
 
 @pytest.mark.parametrize(
@@ -152,22 +178,56 @@ def test_empty_window_loads_nothing(tmp_path: Path) -> None:
     ],
 )
 def test_settings_are_checked_before_any_request(
-    tmp_path: Path, settings: dict[str, object]
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, settings: dict[str, object]
 ) -> None:
-    impact = Impact([[action("1")]])
+    impact = FakeImpact([[action("1")]]).install(throttled_adapter)
+    env = write_settings(tmp_path, {"impact_radius": settings})
+
     with pytest.raises(ValueError, match="impact_radius.json"):
-        _ = load_actions(environment(tmp_path, settings), session=impact, now=NOW)
-    assert not impact.requests
+        _ = load(windowed(), env, (START, END))
+    assert not impact.asked
 
 
-def test_job_is_manual_and_local_only(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    config = listing(monkeypatch, tmp_path, "impact_radius")
-    env = environment(tmp_path)
-    definitions = build_definitions(config, env)
-    job = definitions.resolve_job_def("impact_radius_actions_load")
+def test_the_manifest_declares_one_windowed_table_by_action_date() -> None:
+    [table] = TABLES
+    assert (table.name, table.primary_key, table.window_field) == (
+        "actions",
+        ("id",),
+        "event_date",
+    )
+
+
+Definitions = Callable[[str], dg.Definitions]
+
+
+@pytest.fixture
+def definitions(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Definitions:
+    def built(options: str) -> dg.Definitions:
+        body = f"sources:\n  impact_radius: {options}\n"
+        return build_definitions(
+            client(monkeypatch, tmp_path, body), write_settings(tmp_path)
+        )
+
+    return built
+
+
+def test_one_asset_per_table_in_one_startable_job(definitions: Definitions) -> None:
+    loaded = definitions("{history_start: 2026-01-01}")
+
+    job = loaded.resolve_job_def("impact_radius_load")
     assert job.tags["analytics/exclusive-resource"] == "impact-radius"
-    assert definitions.schedules is None
-    with pytest.raises(ValueError, match="local target"):
-        _ = build_definitions(config, env | {"ANALYTICS_ENVIRONMENT": "development"})
+    assert job.tags["analytics/dataset"] == "raw_impact_radius"
+    assert {
+        key.to_user_string()
+        for asset in loaded.assets or []
+        if isinstance(asset, dg.AssetsDefinition)
+        for key in asset.keys
+    } == {"raw/impact_radius/actions"}
+    assert loaded.schedules is None
+
+
+def test_a_schedule_block_adds_a_stopped_refresh(definitions: Definitions) -> None:
+    loaded = definitions("{history_start: 2026-01-01, schedule: {refresh: hourly}}")
+
+    schedule = loaded.resolve_schedule_def("impact_radius_refresh_schedule")
+    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED

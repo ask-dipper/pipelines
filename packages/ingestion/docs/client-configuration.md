@@ -83,6 +83,8 @@ sources:
         inventory_by_item: {mode: snapshot}
   google_sheets:
   impact_radius:
+    history_start: "2024-06-01"
+    schedule: {refresh: hourly}
   klaviyo:
     schedule:
       start: "2026-11-14T00:00:00Z"
@@ -110,7 +112,8 @@ pipes:
   `sources` lists it. A customer load or BigQuery load
   whose source is no longer listed fails before it reads anything.
 - **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
-  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Google Sheets or a BigQuery
+  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Impact Radius,
+  Google Sheets or a BigQuery
   connection, all stopped at first; without one the source has none. Every
   schedule runs in `reporting_time_zone`, the calendar dbt uses for dates.
   See [schedules and lanes](#schedules-and-lanes).
@@ -161,6 +164,7 @@ cadences the source accepts.
 | | | `shopify_sessions` | Hourly rows; a refresh rereads yesterday and today |
 | | | `shopify_costs` | A row per sale; a refresh rereads yesterday and today |
 | | | `loop_returns` | A refresh rereads yesterday's and today's changed returns, a few pages |
+| | | `impact_radius` | A refresh rereads yesterday's and today's actions, a page |
 | `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
 | | | `shopify_discounts` | Orders name a discount by its code; a day's lag is enough to join them |
 | | | `klaviyo` | Every run sweeps every entity |
@@ -169,8 +173,7 @@ cadences the source accepts.
 | | | `ga4` | Reports are per day; each run rereads the last 14 days |
 | | | BigQuery connections | One billed query job per table; snapshots keep every read |
 
-Impact Radius has no lane and runs only by hand. The lanes
-are estimates from each load's cost and its source's limits, not measurements
+The lanes are estimates from each load's cost and its source's limits, not measurements
 across brands; they live in `LANES` in `packages/client-config`.
 
 Some sources also have schedules the client does not set. A nightly load

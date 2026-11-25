@@ -56,7 +56,7 @@ STARTABLE_JOBS = {
     "ga4_reports_load",
     "google_ads_load",
     "google_sheets_capture",
-    "impact_radius_actions_load",
+    "impact_radius_load",
     "klaviyo_load",
     "loop_returns_load",
     "meta_ads_load",
