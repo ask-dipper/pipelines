@@ -98,8 +98,10 @@ DATASET = "analytics/dataset"
 # fastest first and separated by spaces.
 CADENCE_SETTING = "analytics/cadence-setting"
 CADENCES_ALLOWED = "analytics/cadences"
-# The hour, in the reporting time zone, of a daily refresh: once the sources
-# have settled the day before.
+# The hour, in the reporting time zone, of each kind of daily or weekly run:
+# background runs early, and refreshes once the sources have settled the day
+# before.
+NIGHTLY_HOUR = 1
 REFRESH_HOUR = 6
 _STEP_MINUTES: Mapping[Cadence, int] = {"every_5_minutes": 5, "every_15_minutes": 15}
 
@@ -319,6 +321,7 @@ ACTIVE = [
     dg.DagsterRunStatus.CANCELING,
 ]
 REFRESH_PRIORITY = {"dagster/priority": "10"}
+BACKGROUND_PRIORITY = {"dagster/priority": "-5"}
 
 
 def tick(context: dg.ScheduleEvaluationContext) -> datetime:

@@ -438,6 +438,16 @@
             "required": false,
             "pattern": "[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
             "rule": "Klaviyo metric ids separated by commas"
+          },
+          {
+            "name": "excluded_list_ids",
+            "label": "Excluded list IDs",
+            "description": "Lists whose members are not loaded, comma-separated, such as a list of every subscriber. The lists themselves still load. Leave it out to load every list's members.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            "rule": "Klaviyo list ids separated by commas"
           }
         ]
       },

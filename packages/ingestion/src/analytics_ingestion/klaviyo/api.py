@@ -45,25 +45,30 @@ CONTRACT: TSchemaContract = {
 @dataclass(frozen=True)
 class Settings:
     """``klaviyo.json``: the private API key and, optionally, the metric
-    reports count as a conversion and the metrics whose events are skipped."""
+    reports count as a conversion, the metrics whose events are skipped and
+    the lists whose membership is skipped."""
 
     api_key: str
     conversion_metric_id: str | None
     excluded_metric_ids: frozenset[str] = frozenset()
+    excluded_list_ids: frozenset[str] = frozenset()
 
     @classmethod
     def read(cls, env: Mapping[str, str]) -> "Settings":
         """Fails before any request."""
         values = KLAVIYO.parse(read_settings(env, SOURCE))
         metric = values.get("conversion_metric_id")
-        excluded = values.get("excluded_metric_ids")
         return cls(
             text_value(values, "api_key"),
             metric if isinstance(metric, str) else None,
-            frozenset(excluded.split(","))
-            if isinstance(excluded, str)
-            else frozenset(),
+            _ids(values.get("excluded_metric_ids")),
+            _ids(values.get("excluded_list_ids")),
         )
+
+
+def _ids(value: object) -> frozenset[str]:
+    """A comma-separated setting's ids; none when it is left out."""
+    return frozenset(value.split(",")) if isinstance(value, str) else frozenset()
 
 
 HEADERS = {"revision": REVISION, "accept": "application/vnd.api+json"}

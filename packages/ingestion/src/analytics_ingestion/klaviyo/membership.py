@@ -88,11 +88,14 @@ class _Readers:
 
 
 def members(
-    connect: Callable[[], RESTClient], child: Entity, parent: Entity
+    connect: Callable[[], RESTClient],
+    child: Entity,
+    parent: Entity,
+    skipped: frozenset[str] = frozenset(),
 ) -> Iterator[Row]:
     """Every record of ``child`` under each record of ``parent``, which is
-    read for its ids and not stored."""
-    ids = parent_ids(connect(), parent)
+    read for its ids and not stored, except under the ``skipped`` ids."""
+    ids = [i for i in parent_ids(connect(), parent) if i not in skipped]
     readers = _Readers(connect, child)
     pool = ThreadPoolExecutor(WORKERS, thread_name_prefix=child.table)
     for parent_id in ids:

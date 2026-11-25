@@ -12,7 +12,7 @@ import pytest
 
 from analytics_ingestion.defs import shopify_orders
 from analytics_ingestion.defs.shopify_orders import JOB_NAME, build_definitions
-from analytics_ingestion.kit.partitioned import READ_FROM
+from analytics_ingestion.kit.incremental import READ_FROM
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.shopify.order_source import windowed
 from tests.client_files import client, listing
