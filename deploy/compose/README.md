@@ -479,7 +479,7 @@ to 90 more days of insights until it reaches today. It has no dbt models yet.
 Klaviyo reads with the read-only private key in `klaviyo.json`, as the
 [Klaviyo section](../../packages/ingestion/docs/sources/klaviyo.md#klaviyo) describes:
 `klaviyo_load` sweeps definitions, membership and campaign performance, and
-`klaviyo_activity_load` reads conversion events, profiles and flow performance
+`klaviyo_activity_load` reads events, profiles and flow performance
 for a window of days. Start the latter with `start` and `end` days to load history.
 
 Roster loads attributions, referral rewards, clicks and contacts with the API

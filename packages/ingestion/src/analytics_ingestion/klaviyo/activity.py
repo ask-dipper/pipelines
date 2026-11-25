@@ -8,19 +8,19 @@ the last day recent runs covered, through today, at most ``MAX_DAYS`` a run.
 A requested window longer than ``MAX_DAYS`` is cut into pieces, each loaded
 before the next is read.
 
-* ``events``: every event of the conversion metric, and of any
-  ``event_metric_ids`` in ``klaviyo.json``, whose ``datetime`` falls in the
-  window, with its metric and profile ids and its free-form
-  ``event_properties`` as JSON. Opens, clicks and the like are left out: a
-  large account records hundreds of thousands a day, and the campaign and
-  flow reports already count them. Merged on Klaviyo id, so a reread window
-  updates rows and never duplicates them.
+* ``events``: every event whose ``datetime`` falls in the window, with its
+  metric and profile ids and its free-form ``event_properties`` as JSON,
+  1,000 a page. A large account records hundreds of thousands a day, mostly
+  opens and receipts; a consumer keeps each run small with a shorter window.
+  Merged on Klaviyo id, so a reread window updates rows and never duplicates
+  them.
 * ``event_attributions``: the campaign or flow message Klaviyo credits with
   an event, such as a Placed Order, read with the events.
-* ``profiles``: the profiles the window's events are for, with their custom
-  properties and consent (``subscriptions``) as JSON, read 100 ids a request.
-  Not every profile updated in the window: imports and consent syncs update
-  over a hundred thousand a day on a large account. Merged on id, so the
+* ``profiles``: the profiles the window's conversion events are for, with
+  their custom properties and consent (``subscriptions``) as JSON, read 100
+  ids a request. Not every profile updated in the window, nor every profile
+  with an event: imports and consent syncs update over a hundred thousand a
+  day on a large account, and most events are opens and receipts. Merged on id, so the
   newest read wins. Klaviyo does not report deleted or merged
   profiles; their rows stay.
 * ``flow_daily``: the flow series report by day (``klaviyo.reports``).
@@ -181,17 +181,15 @@ def window(days: Days, zone: str) -> tuple[datetime, datetime]:
     return start.astimezone(UTC), end.astimezone(UTC)
 
 
-def _events(span: tuple[datetime, datetime], metric: str) -> dict[str, str]:
-    """One metric's events in the window, with their included attributions,
-    at the largest page."""
+def _events(span: tuple[datetime, datetime]) -> dict[str, str]:
+    """Every event in the window, with its included attributions, at the
+    largest page. Metric and profile ids come in each event's relationships,
+    so those records are not included."""
     start, end = iso(span[0]), iso(span[1])
     return {
-        **EVENTS.params(),
-        "include": "metric,profile,attributions",
-        "filter": (
-            f'and(equals(metric_id,"{metric}"),'
-            f"greater-or-equal(datetime,{start}),less-than(datetime,{end}))"
-        ),
+        "fields[event]": ",".join(f.name for f in EVENTS.fields),
+        "include": "attributions",
+        "filter": f"and(greater-or-equal(datetime,{start}),less-than(datetime,{end}))",
         "sort": "datetime",
         "page[size]": "1000",
     }
@@ -206,12 +204,12 @@ def _profiles(ids: list[str]) -> dict[str, str]:
     return {**PROFILES.params(), "filter": f"any(id,[{listed}])"}
 
 
-def _profile_ids(document: Mapping[str, object]) -> Iterator[str]:
-    """The profiles one page of events is for."""
+def _profile_ids(document: Mapping[str, object], metric: str) -> Iterator[str]:
+    """The profiles one page's events of ``metric`` are for."""
     for item in records(document):
         relationships = resource_object(resource_object(item).get("relationships"))
         identity = related_id(relationships, "profile")
-        if identity is not None:
+        if identity is not None and related_id(relationships, "metric") == metric:
             yield identity
 
 
@@ -270,10 +268,9 @@ def load(
         read.append(days)
         span = window(days, zone)
         profiles: dict[str, None] = {}
-        for metric_id in dict.fromkeys((metric, *settings.event_metric_ids)):
-            for document in documents(client, EVENTS.path, _events(span, metric_id)):
-                profiles.update(dict.fromkeys(_profile_ids(document)))
-                yield from event_rows(document)
+        for document in documents(client, EVENTS.path, _events(span)):
+            profiles.update(dict.fromkeys(_profile_ids(document, metric)))
+            yield from event_rows(document)
         ids = sorted(profiles)
         for at in range(0, len(ids), PROFILE_BATCH):
             batch = ids[at : at + PROFILE_BATCH]

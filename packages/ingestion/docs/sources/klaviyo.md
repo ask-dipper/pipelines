@@ -27,8 +27,7 @@ time:
 | `schedule.start` | Required in a `schedule` block; no tick runs before it, and recent activity windows start no earlier than its day |
 | `schedule.refresh` | [Cadence](../client-configuration.md#schedules-and-lanes) of both jobs, `daily` or `weekly` |
 | `klaviyo.json` `api_key` | A private API key (`pk_...`) with the read scopes below |
-| `klaviyo.json` `conversion_metric_id` | Optional. The metric reports count as a conversion; without it, the account's one metric named Placed Order. None or several fails the run |
-| `klaviyo.json` `event_metric_ids` | Optional. Comma-separated metric ids whose events load alongside the conversion metric's, such as Started Checkout |
+| `klaviyo.json` `conversion_metric_id` | Optional. The metric reports count as a conversion, and whose events' profiles load; without it, the account's one metric named Placed Order. None or several fails the run |
 
 The key needs read access to accounts, metrics, campaigns, flows, lists,
 segments, profiles and events (`accounts:read`, `metrics:read`,
@@ -47,9 +46,9 @@ segments, profiles and events (`accounts:read`, `metrics:read`,
 | `list_members`, `segment_members` | Sweep | Each profile on a list or in a segment, with when it joined. `list_id` or `segment_id`, `profile_id` |
 | `campaign_values` | Sweep | Campaign report over the last 365 days. `campaign_id`, `campaign_message_id`, `send_channel` |
 | `klaviyo_batch_evidence` | Sweep | One row per entity per completed sweep |
-| `events` | Window | Conversion events, and those of `event_metric_ids`, whose `datetime` is in the window; `event_properties` is JSON. `id` |
+| `events` | Window | Every event whose `datetime` is in the window; `event_properties` is JSON. `id` |
 | `event_attributions` | Window | The campaign or flow message Klaviyo credits with an event. `event_id`, `id` |
-| `profiles` | Window | The profiles the window's events are for, with properties and consent as JSON. `id` |
+| `profiles` | Window | The profiles the window's conversion events are for, with properties and consent as JSON. `id` |
 | `flow_daily` | Window | Flow series report by day, with flow and message names. `flow_id`, `flow_message_id`, `send_channel`, `day` |
 
 Every table and column carries a description in the dlt schema, and a value
@@ -78,11 +77,12 @@ that no longer fits its declared type fails the run.
   under Klaviyo's 750 requests a minute. A profile that left drops out of
   staging by the rule above, and raw keeps its last membership. Klaviyo keeps
   only the latest `joined_group_at`.
-- **Events.** A window reads only the conversion metric's events and those of
-  `event_metric_ids`, one metric at a time, 1,000 a page. A live account
-  recorded over 445,000 events a day, mostly opens and receipts that the
-  campaign and flow reports already count, which took over 30 minutes for one
-  day.
+- **Events.** A window reads every event, 1,000 a page, with the
+  attributions included; metric and profile ids come in each event's
+  relationships. A live account recorded over 445,000 events a day, mostly
+  opens and receipts, so a day takes tens of minutes. Klaviyo filters by
+  instant, so a shorter window is a smaller run; the job reads whole days
+  today.
 - **Reports.** Both reports allow 2 requests a minute and 225 a day. The sweep
   makes one campaign values request; a window makes one flow series request
   per 7 days. Klaviyo reads their days in the account's time zone, so keep
@@ -93,10 +93,11 @@ that no longer fits its declared type fails the run.
   requested window longer than 7 days is loaded 7 days at a time
   (`kit.window`). Rows merge on their keys, so rereading a window never
   duplicates.
-- **Profiles.** A window reads the profiles its events are for, 100 ids a
-  request, not every profile updated in it: a live account updated over
-  117,000 in a day through imports and consent syncs. A profile is refreshed
-  whenever a later window has an event for it. Klaviyo does not report
+- **Profiles.** A window reads the profiles its conversion events are for,
+  100 ids a request, not every profile with an event or updated in it: a
+  live account updated over 117,000 in a day through imports and consent
+  syncs. A profile is refreshed whenever a later window has a conversion for
+  it. Klaviyo does not report
   deleted or merged profiles; their rows stay.
 - **Recovery.** A failed read loads nothing. A failed load keeps its package,
   and the next run loads it before reading.
