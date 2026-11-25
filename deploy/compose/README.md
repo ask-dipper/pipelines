@@ -479,8 +479,8 @@ It has no dbt models yet.
 
 Meta Ads reads the ad account in `meta_ads.json`, as the
 [Meta Ads section](../../packages/ingestion/docs/sources/meta-ads.md#meta-ads) describes.
-Its first run starts at `schedule.start` in `client.yaml`, and each run loads up
-to 90 more days of insights until it reaches today. It has no dbt models yet.
+Each table is a daily-partitioned asset from `history_start` in `client.yaml`;
+load history with a Dagster backfill of the days you want.
 
 Klaviyo sweeps the account and metrics with the read-only private key in
 `klaviyo.json`, as the
