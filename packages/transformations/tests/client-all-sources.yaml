@@ -33,18 +33,26 @@ sources:
   roster:
     history_start: 2024-01-01
   shopify_costs:
+    history_start: 2024-01-01
   shopify_customers:
     history_start: 2024-01-01
   shopify_discounts:
     history_start: 2024-01-01
   shopify_gift_cards:
+    history_start: 2024-01-01
   shopify_inventory:
   shopify_inventory_history:
+    history_start: 2024-01-01
   shopify_landing_pages:
+    history_start: 2024-01-01
   shopify_orders:
   shopify_products:
   shopify_sessions:
+    history_start: 2024-01-01
   shopify_store_credit_summaries:
+    history_start: 2024-01-01
   shopify_store_credit_transactions:
+    history_start: 2024-01-01
   shopify_subscriptions:
+    history_start: 2024-01-01
   tiktok_ads:

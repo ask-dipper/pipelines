@@ -25,6 +25,19 @@ _OPTIONS = {
     "roster": "    history_start: 2024-01-01\n",
     "shopify_discounts": "    history_start: 2024-01-01\n",
     "shopify_customers": "    history_start: 2024-01-01\n",
+    **{
+        f"shopify_{report}": "    history_start: 2024-01-01\n"
+        for report in (
+            "costs",
+            "gift_cards",
+            "inventory_history",
+            "landing_pages",
+            "sessions",
+            "store_credit_summaries",
+            "store_credit_transactions",
+            "subscriptions",
+        )
+    },
 }
 
 
