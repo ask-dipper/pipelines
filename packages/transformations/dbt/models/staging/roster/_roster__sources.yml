@@ -9,7 +9,7 @@ sources:
     meta: {raw_file: roster/local/roster.duckdb}
   tables:
   - name: attributions
-    description: 'Orders Roster credits to an ambassador, by update time, merged on attribution_id. An attribution Roster deletes stays; deletions records it.'
+    description: 'Orders Roster credits to an ambassador, by update time, merged on attribution_id. An attribution Roster deletes stays; delete_events records it.'
     columns:
     - name: attribution_id
       config:
@@ -147,7 +147,7 @@ sources:
       description: 'When the last read that returned this row from Roster began.'
       data_type: timestamp with time zone
   - name: referral_rewards
-    description: 'Commission or points an ambassador earned for a referral, by update time, merged on referral_reward_id. A reward Roster deletes stays; deletions records it.'
+    description: 'Commission or points an ambassador earned for a referral, by update time, merged on referral_reward_id. A reward Roster deletes stays; delete_events records it.'
     columns:
     - name: referral_reward_id
       config:
@@ -505,7 +505,7 @@ sources:
         meta: {pii: false}
       description: 'When the last read that returned this row from Roster began.'
       data_type: timestamp with time zone
-  - name: deletions
+  - name: delete_events
     description: 'Attributions and referral rewards Roster deleted, one row per delete event, by delete time, merged on event_id. Roster''s feed starts in 2024, so earlier deletes are not here.'
     columns:
     - name: event_id

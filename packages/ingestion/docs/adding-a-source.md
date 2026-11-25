@@ -149,5 +149,11 @@ and then through the `Writes.run` it returns, never through dlt's
   default). A reconciliation refuses to start (`pending="refuse"`), and also
   refuses a loaded package with failed jobs, so its marks load in the run that
   decided them. `Writes.run` refuses to write while a package is pending.
+  A package the destination will never accept, such as one whose schema
+  change the warehouse refuses, fails every later run before the source is
+  read. Discard it by hand with dlt's
+  `dlt pipeline --pipelines-dir <state root>/<source>/<environment> <name> abort-packages`
+  (`--list-pipelines` names the pipeline), then run again. The next run
+  reads the source again, so nothing is lost.
 - Payload files. A loaded package keeps no job files, because several sources
   hold personal data. Failed and pending packages keep theirs for recovery.
