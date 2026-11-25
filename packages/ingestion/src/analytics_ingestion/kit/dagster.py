@@ -250,7 +250,7 @@ def manual_capture(
 
     resource = listing.replace(".", "-").replace("_", "-")
     tags = {**job_tags(resource, max_runtime), **dataset_tag(job.dataset)}
-    capture = load_job(job.name, materialize, tags)
+    capture = load_job(job.name, [materialize], tags)
     if schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[capture])
     timer = refresh_schedule(
@@ -263,14 +263,14 @@ def manual_capture(
 
 
 def load_job(
-    name: str, asset: dg.AssetsDefinition, tags: Mapping[str, str], about: str = ""
+    name: str, assets: list[dg.AssetsDefinition], tags: dict[str, str], about: str = ""
 ) -> UnresolvedAssetJobDefinition:
-    """A startable job that materializes ``asset``, described as ``about`` or
-    as the asset is, with ``tags`` from ``job_tags``."""
+    """A startable job that materializes ``assets``, described as ``about`` or
+    as the first asset is, with ``tags`` from ``job_tags``."""
     return dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=name,
-        selection=[asset],
-        description=about or asset.descriptions_by_key[asset.key],
+        selection=assets,
+        description=about or assets[0].descriptions_by_key[assets[0].key],
         tags={**tags, **STARTABLE},
     )
 

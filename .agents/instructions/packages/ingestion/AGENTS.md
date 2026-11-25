@@ -30,8 +30,9 @@ lookbacks, reconciliation, checkpoints, backfills, jobs, schedules or
 client-specific code; client settings arrive as arguments.
 
 `kit.partitioned` and `defs/` are the reference Dagster consumer, built only
-on the manifest and `load`: one asset per table, daily partitions, retries
-and schedules. Loop Returns (`loop_returns/source.py`,
+on the manifest and `load`: one asset per table, daily partitions for
+windowed tables, unpartitioned assets for snapshot tables, retries and
+schedules. Loop Returns (`loop_returns/source.py`,
 `defs/loop_returns.py`) is the reference. Sources not yet moved keep their
 loaders; migrate one per pull request and add it to the boundary test.
 

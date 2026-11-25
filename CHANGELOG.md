@@ -38,7 +38,9 @@ First toolkit version: the toolkit and its clients are separate.
   block refreshes yesterday and today. Its asset is
   `raw/loop_returns/returns`. Sources are now orchestrator-agnostic: a
   manifest of tables and one `load` for a window, which the in-repo Dagster
-  consumes with one asset per table (ADR 0058).
+  consumes with one asset per table (ADR 0058): windowed tables daily
+  partitioned, snapshot tables unpartitioned and read in full by every run
+  that includes them.
 - Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
   sweeps them daily.
 - Roster loads attributions, referral rewards, clicks and contacts. Each
