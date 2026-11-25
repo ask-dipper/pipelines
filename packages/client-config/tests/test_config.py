@@ -207,10 +207,7 @@ def test_source_without_schedule_registers_none() -> None:
             r"sources\.tiktok_ads\.schedule\.start must be an instant",
         ),
         (
-            (
-                "sources:\n  tiktok_ads:\n"
-                "    schedule: {start: '2024-01-01T00:00:00'}\n"
-            ),
+            "sources:\n  tiktok_ads:\n    schedule: {start: '2024-01-01T00:00:00'}\n",
             r"start must be an instant with a UTC offset",
         ),
         (
