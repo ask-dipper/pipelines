@@ -238,7 +238,15 @@ BLOCKS: dict[str, Schema] = {
     "sources.loop_returns": _LOOP_RETURNS,
     "sources.meta_ads": _scheduled("meta_ads"),
     "sources.roster": _object(
-        {"schedule": _schedule("roster", start=False)}, empty=True
+        {
+            "history_start": _day(
+                "The first day of attributions, rewards and clicks, in the "
+                "reporting time zone."
+            ),
+            "schedule": _schedule("roster", start=False),
+        },
+        ("history_start",),
+        empty=False,
     ),
     "sources.shopify_costs": _report("shopify_costs"),
     "sources.shopify_gift_cards": _report("shopify_gift_cards"),

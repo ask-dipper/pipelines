@@ -654,7 +654,7 @@ def test_settings_are_checked_before_any_request(
 def test_an_unlisted_source_reads_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = environment(monkeypatch, tmp_path, "sources:\n  roster:\n")
+    env = environment(monkeypatch, tmp_path, "sources:\n  klaviyo:\n")
     google = GoogleAds()
     with pytest.raises(ValueError, match="sources.google_ads"):
         _ = load_google_ads(env, session=google, now=NOW)

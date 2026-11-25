@@ -90,8 +90,7 @@ sources:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
   meta_ads:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: weekly}
-  roster:
-    schedule: {refresh: daily}
+  roster: {history_start: 2024-06-01, schedule: {refresh: daily}}
 """
 
 START = datetime(2024, 1, 1, tzinfo=UTC)

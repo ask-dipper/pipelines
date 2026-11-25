@@ -144,7 +144,10 @@ SOURCES: dict[str, object] = {
             "refresh": FASTEST[LANES["meta_ads"]],
         }
     },
-    "roster": {"schedule": {"refresh": FASTEST[LANES["roster"]]}},
+    "roster": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["roster"]]},
+    },
     "tiktok_ads": {"schedule": scheduled("tiktok_ads")},
 }
 

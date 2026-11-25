@@ -99,7 +99,11 @@ GOOD: list[tuple[str, Block]] = [
         "sources.impact_radius",
         {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
     ),
-    ("sources.roster", {"schedule": {"refresh": "daily"}}),
+    ("sources.roster", {"history_start": "2024-01-01"}),
+    (
+        "sources.roster",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "daily"}},
+    ),
     (
         "sources.loop_returns",
         {"shop_id": "gid://shopify/Shop/1", "history_start": "2024-01-01"},
@@ -153,7 +157,16 @@ BAD: list[tuple[str, Block]] = [
         "sources.impact_radius",
         {"history_start": "2024-01-01", "schedule": {"refresh": "every_5_minutes"}},
     ),
-    ("sources.roster", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
+    ("sources.roster", None),
+    ("sources.roster", {"schedule": {"refresh": "daily"}}),
+    ("sources.roster", {"history_start": INSTANT}),
+    (
+        "sources.roster",
+        {
+            "history_start": "2024-01-01",
+            "schedule": {"start": INSTANT, "refresh": "daily"},
+        },
+    ),
     ("sources.loop_returns", None),
     ("sources.loop_returns", {"history_start": "2024-01-01"}),
     ("sources.loop_returns", {"shop_id": "123", "history_start": "2024-01-01"}),

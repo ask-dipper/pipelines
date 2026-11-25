@@ -28,7 +28,6 @@ from analytics_client_config.schedules import (
     Refresh,
     Schedule,
     refresh,
-    refreshed,
     schedule,
 )
 from analytics_client_config.tables import (
@@ -145,11 +144,6 @@ class GoogleSheets:
 
 
 @dataclass(frozen=True)
-class Roster:
-    schedule: Refresh | None
-
-
-@dataclass(frozen=True)
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
@@ -177,7 +171,7 @@ class Sources:
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: GoogleSheets | None
     impact_radius: Windowed | None
-    roster: Roster | None
+    roster: Windowed | None
 
     @property
     def enabled(self) -> tuple[str, ...]:
@@ -341,9 +335,7 @@ def _sources(reader: Reader) -> Sources:
     orders = parsed("shopify_orders", _shopify_orders)
     customers = parsed("shopify_customers", _shopify_customers)
     loop = parsed("loop_returns", _loop_returns)
-    ga4 = windowed("ga4")
     sheets = parsed("google_sheets", _google_sheets)
-    impact = windowed("impact_radius")
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
@@ -361,13 +353,13 @@ def _sources(reader: Reader) -> Sources:
         klaviyo=scheduled("klaviyo"),
         loop_returns=loop,
         tiktok_ads=scheduled("tiktok_ads"),
-        ga4=ga4,
+        ga4=windowed("ga4"),
         google_ads=scheduled("google_ads"),
         meta_ads=scheduled("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
-        impact_radius=impact,
-        roster=refreshed(reader, "roster", Roster),
+        impact_radius=windowed("impact_radius"),
+        roster=windowed("roster"),
     )
 
 
@@ -470,7 +462,6 @@ __all__ = [
     "LoopReturns",
     "Pipe",
     "Refresh",
-    "Roster",
     "Schedule",
     "Scheduled",
     "ShopifyCustomers",
