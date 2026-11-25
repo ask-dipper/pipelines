@@ -52,11 +52,14 @@ instants, so a consumer that loads hourly reads an hour of events.
   not read: Klaviyo reads them one flow action at a time at 60 requests a
   minute, so `flow_daily` carries each message's name instead.
 - **Membership.** Klaviyo has no membership change feed, so membership reads
-  every list's and segment's profiles, 100 a page. A live account read about
-  4,600 members a minute, so on a large account it takes over an hour; a
-  consumer includes it less often. The lists or segments are read for their
-  ids and not stored when only membership is asked for. Klaviyo keeps only
-  the latest `joined_group_at`.
+  every list's and segment's profiles, 100 a page (`klaviyo/membership.py`).
+  Read one list at a time, a live account on 2026-11-25 passed four hours
+  and 1.3 million members of each kind without finishing, mostly waiting on
+  responses. Klaviyo allows about 700 of these requests a minute, so four
+  lists and four segments are read at once, each on its own client; a failed
+  list fails the load and stops the rest. The lists or segments are read for
+  their ids and not stored when only membership is asked for. Klaviyo keeps
+  only the latest `joined_group_at`.
 - **Events.** A window reads every event whose `datetime` is in it, 1,000 a
   page, with the attributions included; metric and profile ids come in each
   event's relationships. A live account recorded about 300,000 events a day,

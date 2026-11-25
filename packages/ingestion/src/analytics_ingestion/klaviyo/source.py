@@ -10,9 +10,9 @@ through dlt's REST client (``klaviyo.api``):
   them: the definitions in ``klaviyo.entities.ENTITIES``, list and segment
   membership, and the campaign values report over the last 365 days. A
   record Klaviyo no longer returns, such as a deleted flow or a profile that
-  left a list, is gone after the next read. Membership is read once per list
-  and segment, 100 profiles a request, so on a large account it takes far
-  longer than the rest; a consumer reads it less often.
+  left a list, is gone after the next read. Membership is read 100
+  profiles a request, several lists at a time (``klaviyo.membership``); on a
+  large account it takes far longer than the rest.
 * **Windowed** tables, merged on their keys: events, their attributions and
   the profiles behind conversions, by event ``datetime`` in ``[start,
   end)`` (``klaviyo.events``), and the flow series report for the account's
@@ -58,6 +58,7 @@ from analytics_ingestion.klaviyo.events import (
     pages,
     profile_rows,
 )
+from analytics_ingestion.klaviyo.membership import members
 from analytics_ingestion.klaviyo.reports import (
     CAMPAIGN_VALUES,
     FLOW_DAILY,
@@ -119,23 +120,13 @@ def _included(client: RESTClient, child: Entity) -> Rows:
                 yield child.row(item, owner.get(str(found.get("id"))))
 
 
-def _under(client: RESTClient, child: Entity, parent: Entity) -> Rows:
-    """Every record of ``child`` under each record of ``parent``, which is
-    read for its ids and not stored."""
-    for document in documents(client, parent.path, {f"fields[{parent.type}]": "id"}):
-        for record in records(document):
-            parent_id = str(resource_object(record).get("id"))
-            pages = documents(client, child.under(parent_id), child.params())
-            for page in pages:
-                for item in records(page):
-                    yield child.row(item, parent_id)
-
-
 def _hinted(name: str, resource: DltResource) -> DltResource:
     return _BY_NAME[name].hinted(resource)
 
 
-def _definitions(client: RESTClient) -> Iterator[DltResource]:
+def _definitions(
+    client: RESTClient, connect: Callable[[], RESTClient]
+) -> Iterator[DltResource]:
     """One snapshot resource per entity; membership through its parent."""
     for entity in ENTITIES:
         parent = entity.parent
@@ -145,7 +136,7 @@ def _definitions(client: RESTClient) -> Iterator[DltResource]:
             rows = _included(client, entity)
         else:
             owner = next(e for e in ENTITIES if e.table == parent.table)
-            rows = _under(client, entity, owner)
+            rows = members(connect, entity, owner)
         yield _hinted(entity.table, dlt.resource(_created(rows), name=entity.table))
 
 
@@ -183,14 +174,15 @@ def _activity(
 
 @dlt.source(name=SOURCE, max_table_nesting=0)
 def klaviyo(
-    client: RESTClient, settings: Settings, start: datetime, end: datetime
+    settings: Settings, start: datetime, end: datetime
 ) -> Iterator[DltResource]:
+    client = rest_client(settings.api_key)
     metric = cache(lambda: conversion_metric(client, settings))
 
     def values() -> Rows:
         yield from campaign_values(client, metric())
 
-    yield from _definitions(client)
+    yield from _definitions(client, lambda: rest_client(settings.api_key))
     found = dlt.resource(_created(values()), name=CAMPAIGN_VALUES.name)
     yield _hinted(CAMPAIGN_VALUES.name, found)
     yield from _activity(client, metric, start, end)
@@ -204,7 +196,7 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
     """Every table: the windowed ones over ``[start, end)``, the snapshots in
     full. Settings fail before any request."""
     settings = Settings.read(env)
-    return klaviyo(rest_client(settings.api_key), settings, start, end)
+    return klaviyo(settings, start, end)
 
 
 KLAVIYO = windowed.WindowedSource(
