@@ -2498,6 +2498,22 @@
           "type": "date"
         },
         {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
+        },
+        {
           "name": "sale_id",
           "type": "varchar"
         },
@@ -2508,22 +2524,6 @@
         {
           "name": "currency_code",
           "type": "varchar"
-        },
-        {
-          "name": "source_run_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_observed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_api_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_revision",
-          "type": "bigint"
         }
       ]
     },
@@ -3298,6 +3298,22 @@
           "type": "date"
         },
         {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
+        },
+        {
           "name": "currency_code",
           "type": "varchar"
         },
@@ -3339,22 +3355,6 @@
         },
         {
           "name": "gift_cards_disabled",
-          "type": "bigint"
-        },
-        {
-          "name": "source_run_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_observed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_api_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_revision",
           "type": "bigint"
         }
       ]
@@ -4212,6 +4212,22 @@
           "type": "date"
         },
         {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
+        },
+        {
           "name": "inventory_item_id",
           "type": "varchar"
         },
@@ -4226,26 +4242,6 @@
         {
           "name": "ending_units",
           "type": "bigint"
-        },
-        {
-          "name": "source_run_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_observed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_api_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_revision",
-          "type": "bigint"
-        },
-        {
-          "name": "is_day_closed",
-          "type": "boolean"
         }
       ]
     },
@@ -4260,8 +4256,20 @@
           "type": "date"
         },
         {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
           "name": "day_started_at",
           "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
         },
         {
           "name": "landing_page_type",
@@ -4293,22 +4301,6 @@
         },
         {
           "name": "sessions_that_completed_checkout",
-          "type": "bigint"
-        },
-        {
-          "name": "source_run_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_observed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_api_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_revision",
           "type": "bigint"
         }
       ]
@@ -6872,6 +6864,22 @@
           "type": "date"
         },
         {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
+        },
+        {
           "name": "hour_started_at",
           "type": "timestamp"
         },
@@ -6910,22 +6918,6 @@
         {
           "name": "sessions_that_completed_checkout",
           "type": "bigint"
-        },
-        {
-          "name": "source_run_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_observed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_api_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_revision",
-          "type": "bigint"
         }
       ]
     },
@@ -6938,6 +6930,22 @@
         {
           "name": "day",
           "type": "date"
+        },
+        {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
         },
         {
           "name": "currency_code",
@@ -6954,22 +6962,6 @@
         {
           "name": "net_change_amount",
           "type": "decimal(38, 9)"
-        },
-        {
-          "name": "source_run_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_observed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_api_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_revision",
-          "type": "bigint"
         }
       ]
     },
@@ -6982,6 +6974,22 @@
         {
           "name": "day",
           "type": "date"
+        },
+        {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
         },
         {
           "name": "transaction_id",
@@ -7034,22 +7042,6 @@
         {
           "name": "expired_amount",
           "type": "decimal(38, 9)"
-        },
-        {
-          "name": "source_run_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_observed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_api_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_revision",
-          "type": "bigint"
         }
       ]
     },
@@ -7064,6 +7056,22 @@
           "type": "date"
         },
         {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
+        },
+        {
           "name": "active_subscriptions",
           "type": "bigint"
         },
@@ -7073,22 +7081,6 @@
         },
         {
           "name": "subscriptions_canceled",
-          "type": "bigint"
-        },
-        {
-          "name": "source_run_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_observed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_api_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_revision",
           "type": "bigint"
         }
       ]

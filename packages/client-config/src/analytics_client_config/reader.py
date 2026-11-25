@@ -114,15 +114,6 @@ class Reader:
             raise self.error("must be a date, such as 2024-01-01", key)
         return value
 
-    def shop_day(self, key: str) -> date:
-        value = self.raw(key)
-        if isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-            try:
-                return date.fromisoformat(value)
-            except ValueError:
-                pass
-        raise self.error("must be a shop-local date in YYYY-MM-DD form", key)
-
     def cadence(self, key: str, lane: Lane) -> Cadence:
         allowed = in_lane(lane)
         value = self.raw(key)

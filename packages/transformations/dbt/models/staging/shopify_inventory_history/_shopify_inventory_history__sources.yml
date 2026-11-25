@@ -22,6 +22,26 @@ sources:
         meta: {pii: false}
       description: 'Calendar date in the shop''s Shopify time zone.'
       data_type: date
+    - name: shop_time_zone
+      config:
+        meta: {pii: false}
+      description: 'Shopify IANA time zone of the shop, which defines day.'
+      data_type: text
+    - name: day_start
+      config:
+        meta: {pii: false}
+      description: 'UTC instant of the shop-local midnight that starts day.'
+      data_type: timestamp with time zone
+    - name: day_end
+      config:
+        meta: {pii: false}
+      description: 'UTC instant of the shop-local midnight that ends day.'
+      data_type: timestamp with time zone
+    - name: is_day_closed
+      config:
+        meta: {pii: false}
+      description: 'Whether day had ended when it was read; an open day''s figures are partial. Shopify can still revise a closed day.'
+      data_type: bool
     - name: inventory_item_id
       config:
         meta: {pii: false}
@@ -41,82 +61,4 @@ sources:
       config:
         meta: {pii: false}
       description: 'Units of the item at the location at the end of the day, or when the day was read if it had not ended; can be negative. Null when Shopify returned none.'
-      data_type: bigint
-    - name: _run_id
-      config:
-        meta: {pii: false}
-      description: 'Dagster run that last replaced this day.'
-      data_type: text
-    - name: _observed_at
-      config:
-        meta: {pii: false}
-      description: 'UTC instant the complete day finished extraction; not an event time.'
-      data_type: timestamp with time zone
-    - name: _api_version
-      config:
-        meta: {pii: false}
-      description: 'Pinned Shopify Admin API version used for this observation.'
-      data_type: text
-    - name: _extraction_revision
-      config:
-        meta: {pii: false}
-      description: 'Version of the query and parsing contract; currently 1.'
-      data_type: bigint
-  - name: inventory_history_report_days
-    description: 'Last successful inventory history read per shop/day, including empty days; closed days can still be revised by Shopify.'
-    columns:
-    - name: shop_id
-      config:
-        meta: {pii: false}
-      description: 'Shopify global ID of the shop the row was read from.'
-      data_type: text
-    - name: day
-      config:
-        meta: {pii: false}
-      description: 'Calendar date in the shop''s Shopify time zone.'
-      data_type: date
-    - name: run_id
-      config:
-        meta: {pii: false}
-      description: 'Dagster run that last completed this day''s data load.'
-      data_type: text
-    - name: shop_time_zone
-      config:
-        meta: {pii: false}
-      description: 'Shopify IANA time zone used to interpret this day''s bounds.'
-      data_type: text
-    - name: window_start
-      config:
-        meta: {pii: false}
-      description: 'UTC instant of the shop-local midnight starting this day.'
-      data_type: timestamp with time zone
-    - name: window_end
-      config:
-        meta: {pii: false}
-      description: 'Requested day''s end, capped at the run cutoff; not a source freshness guarantee.'
-      data_type: timestamp with time zone
-    - name: observed_at
-      config:
-        meta: {pii: false}
-      description: 'UTC instant this day''s extraction finished.'
-      data_type: timestamp with time zone
-    - name: is_closed
-      config:
-        meta: {pii: false}
-      description: 'Whether the requested day ended before the run cutoff; Shopify can still revise a closed day.'
-      data_type: bool
-    - name: rows_loaded
-      config:
-        meta: {pii: false}
-      description: 'Number of rows loaded for this day, after privacy normalization; zero is a successful empty result.'
-      data_type: bigint
-    - name: api_version
-      config:
-        meta: {pii: false}
-      description: 'Pinned Shopify Admin API version used for this read.'
-      data_type: text
-    - name: extraction_revision
-      config:
-        meta: {pii: false}
-      description: 'Version of the query and parsing contract used for this read.'
       data_type: bigint

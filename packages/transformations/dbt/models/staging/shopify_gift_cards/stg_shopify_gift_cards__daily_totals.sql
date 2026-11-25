@@ -5,6 +5,10 @@ with source as (
 select
     shop_id,
     day,
+    shop_time_zone,
+    {{ utc_timestamp('day_start') }} as day_started_at,
+    {{ utc_timestamp('day_end') }} as day_ended_at,
+    is_day_closed,
     currency_code,
     starting_gift_card_balance as starting_balance_amount,
     issued_gift_card_balance as issued_balance_amount,
@@ -15,9 +19,5 @@ select
     gift_card_balance_net_change as net_change_amount,
     cast(gift_cards_issued as bigint) as gift_cards_issued,
     cast(gift_cards_adjusted as bigint) as gift_cards_adjusted,
-    cast(gift_cards_disabled as bigint) as gift_cards_disabled,
-    _run_id as source_run_id,
-    {{ utc_timestamp('_observed_at') }} as source_observed_at,
-    _api_version as source_api_version,
-    cast(_extraction_revision as bigint) as source_extraction_revision
+    cast(gift_cards_disabled as bigint) as gift_cards_disabled
 from source

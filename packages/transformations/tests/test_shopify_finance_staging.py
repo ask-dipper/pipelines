@@ -20,13 +20,20 @@ pytestmark = pytest.mark.dbt(
 SHOP = "gid://shopify/Shop/1"
 # Staging stores UTC instants without a zone.
 OCCURRED = datetime(2026, 11, 1, 14, 30, 15, tzinfo=UTC).replace(tzinfo=None)
-# What every report row carries besides its own columns.
-METADATA = """
-    'run-1' as _run_id,
-    timestamptz '2026-11-02 09:00:00+00' as _observed_at,
-    '2026-10' as _api_version,
-    cast(1 as bigint) as _extraction_revision
+
+
+def bounds(day: str = "date '2026-11-01'") -> str:
+    """What every report row carries besides its own columns: the shop's
+    time zone and ``day``'s bounds in it."""
+    return f"""
+    'America/New_York' as shop_time_zone,
+    timezone('America/New_York', cast({day} as timestamp)) as day_start,
+    timezone('America/New_York', cast({day} + 1 as timestamp)) as day_end,
+    true as is_day_closed
 """
+
+
+METADATA = bounds()
 RAW = f"""
 create schema raw_gift_cards;
 create table raw_gift_cards.gift_cards as

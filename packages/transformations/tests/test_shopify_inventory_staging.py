@@ -203,40 +203,22 @@ INVENTORY: Rows = {
         )
     ],
 }
-METADATA = {
-    "shop_id": SHOP,
-    "_run_id": "run-1",
-    "_observed_at": at(9, 2),
-    "_api_version": "2026-10",
-    "_extraction_revision": 1,
-}
-# The second day's load record has not loaded yet.
+# The second day was still open when it was read.
 HISTORY: Rows = {
     "inventory_history": [
-        METADATA
-        | {
+        {
+            "shop_id": SHOP,
             "day": date(2026, 11, day),
+            "shop_time_zone": "UTC",
+            "day_start": at(0, day),
+            "day_end": at(0, day + 1),
+            "is_day_closed": day == 1,
             "inventory_item_id": ITEM,
             "location_id": WAREHOUSE,
             "starting_units": start,
             "ending_units": end,
         }
         for day, start, end in ((1, 7, 4), (2, 4, -1))
-    ],
-    "inventory_history_report_days": [
-        {
-            "shop_id": SHOP,
-            "day": date(2026, 11, 1),
-            "run_id": "run-1",
-            "shop_time_zone": "UTC",
-            "window_start": at(0),
-            "window_end": at(0, 2),
-            "observed_at": at(9, 2),
-            "is_closed": True,
-            "rows_loaded": 1,
-            "api_version": "2026-10",
-            "extraction_revision": 1,
-        }
     ],
 }
 
@@ -310,7 +292,7 @@ def test_daily_inventory_history_keeps_every_day_as_read(
 ) -> None:
     raw = build(tmp_path, monkeypatch)
 
-    # A day without a load record yet is not called closed or open.
+    # A day still open when read says so; its ending units are partial.
     assert rows(
         raw,
         "select day, location_id, starting_units, ending_units, is_day_closed "
@@ -318,5 +300,5 @@ def test_daily_inventory_history_keeps_every_day_as_read(
         "order by day",
     ) == [
         (date(2026, 11, 1), WAREHOUSE, 7, 4, True),
-        (date(2026, 11, 2), WAREHOUSE, 4, -1, None),
+        (date(2026, 11, 2), WAREHOUSE, 4, -1, False),
     ]
