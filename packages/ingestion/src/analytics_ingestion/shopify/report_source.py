@@ -22,6 +22,7 @@ from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.shopify import finance_model, report_model
 from analytics_ingestion.shopify.client import (
     ExecutionLimits,
     Transport,
@@ -37,7 +38,7 @@ from analytics_ingestion.shopify.pipeline import (
     source_failures,
 )
 from analytics_ingestion.shopify.queries import API_VERSION
-from analytics_ingestion.shopify.report_model import EVIDENCE_COLUMNS, TABLES
+from analytics_ingestion.shopify.report_model import EVIDENCE_COLUMNS
 from analytics_ingestion.shopify.reports import (
     ReportKind,
     report_rows,
@@ -47,6 +48,7 @@ from analytics_ingestion.shopify.reports import (
 from analytics_ingestion.shopify.settings import Settings
 
 EXTRACTION_REVISION = 1
+TABLES = {**report_model.TABLES, **finance_model.TABLES}
 
 
 @dataclass(frozen=True)
