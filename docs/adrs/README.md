@@ -66,6 +66,7 @@ rules for implementing those choices.
 | 0055 | [Look at a raw dataset through a job](0055-look-at-a-raw-dataset-through-a-job.md) | Accepted |
 | 0056 | [Say why a pipe's run failed](0056-say-why-a-pipes-run-failed.md) | Accepted |
 | 0057 | [Run loads of different sources together where the warehouse allows](0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md) | Accepted |
+| 0058 | [Sources are orchestrator-agnostic: a manifest and a window load](0058-sources-are-orchestrator-agnostic.md) | Accepted |
 
 ## Convention
 

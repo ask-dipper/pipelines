@@ -1,4 +1,4 @@
-"""Loop headers must carry evidence from the same completed load."""
+"""Loop headers stage one row per return with exact money and order GIDs."""
 
 import os
 import subprocess
@@ -16,7 +16,7 @@ pytestmark = pytest.mark.dbt("+stg_loop_returns__headers")
 ROOT = Path(__file__).parents[1]
 
 
-def test_headers_require_matching_completed_load(tmp_path: Path) -> None:
+def test_headers_stage_each_return(tmp_path: Path) -> None:
     raw = tmp_path / "loop.duckdb"
     with duckdb.connect(str(raw)) as db:
         _ = db.execute("create schema raw_loop")
@@ -32,18 +32,8 @@ def test_headers_require_matching_completed_load(tmp_path: Path) -> None:
                 cast(15 as decimal(38,9)) as handling_fee,
                 cast(0 as decimal(38,9)) as gift_card,
                 cast(null as decimal(38,9)) as exchange_total,
-                cast(0 as decimal(38,9)) as upsell,
-                cast(n as varchar) as _dlt_load_id
+                cast(0 as decimal(38,9)) as upsell
             from range(1, 5) as fixture(n);
-            create table raw_loop.return_snapshots as
-            select 'shop' as shop_id, cast(n as varchar) as snapshot_id,
-                timestamptz '2026-07-03 00:00:00+00' as snapshot_end,
-                cast(n as varchar) as _dlt_load_id
-            from range(1, 4) as fixture(n);
-            create table raw_loop._dlt_loads as
-            select cast(n as varchar) as load_id,
-                case when n=2 then 1 else 0 end as status
-            from range(1, 3) as fixture(n);
         """)
     result = subprocess.run(
         [
@@ -79,8 +69,8 @@ def test_headers_require_matching_completed_load(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     with duckdb.connect(str(raw)) as db:
         rows = db.execute(
-            "select return_id, handling_fee_amount, exchange_total_amount, "
-            "is_snapshot_complete from loop_staging.stg_loop_returns__headers "
+            "select return_id, handling_fee_amount, exchange_total_amount "
+            "from loop_staging.stg_loop_returns__headers "
             "order by return_id"
         ).fetchall()
         order_ids = db.execute(
@@ -88,8 +78,8 @@ def test_headers_require_matching_completed_load(tmp_path: Path) -> None:
         ).fetchall()
     assert order_ids == [("gid://shopify/Order/123",)]
     assert rows == [
-        ("1", Decimal("15"), None, True),
-        ("2", Decimal("15"), None, False),
-        ("3", Decimal("15"), None, False),
-        ("4", Decimal("15"), None, False),
+        ("1", Decimal("15"), None),
+        ("2", Decimal("15"), None),
+        ("3", Decimal("15"), None),
+        ("4", Decimal("15"), None),
     ]

@@ -98,14 +98,14 @@ GOOD: list[tuple[str, Block]] = [
     ("sources.roster", {"schedule": {"refresh": "daily"}}),
     (
         "sources.loop_returns",
-        {"shop_id": "gid://shopify/Shop/1", "history_start": INSTANT},
+        {"shop_id": "gid://shopify/Shop/1", "history_start": "2024-01-01"},
     ),
     (
         "sources.loop_returns",
         {
             "shop_id": "gid://shopify/Shop/1",
-            "history_start": "2024-01-01T00:00:00-05:00",
-            "max_removed_rows": 3,
+            "history_start": "2024-01-01",
+            "schedule": {"refresh": "hourly"},
         },
     ),
     ("sources.google_sheets", {"sheets": [SHEET]}),
@@ -145,15 +145,19 @@ BAD: list[tuple[str, Block]] = [
     ("sources.impact_radius", {"schedule": {"refresh": "daily"}}),
     ("sources.roster", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
     ("sources.loop_returns", None),
-    ("sources.loop_returns", {"history_start": INSTANT}),
-    ("sources.loop_returns", {"shop_id": "123", "history_start": INSTANT}),
+    ("sources.loop_returns", {"history_start": "2024-01-01"}),
+    ("sources.loop_returns", {"shop_id": "123", "history_start": "2024-01-01"}),
     ("sources.loop_returns", {"shop_id": "gid://shopify/Shop/1"}),
+    (
+        "sources.loop_returns",
+        {"shop_id": "gid://shopify/Shop/1", "history_start": INSTANT},
+    ),
     (
         "sources.loop_returns",
         {
             "shop_id": "gid://shopify/Shop/1",
-            "history_start": INSTANT,
-            "max_removed_rows": -1,
+            "history_start": "2024-01-01",
+            "schedule": {"refresh": "every_5_minutes"},
         },
     ),
     ("sources.ga4", {"schedule": {"refresh": "daily"}}),
