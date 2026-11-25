@@ -656,5 +656,5 @@ def test_the_reference_consumer_has_one_asset_per_table_and_rereads_late_days(
 def test_an_unlisted_source_registers_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str]
 ) -> None:
-    config = client(monkeypatch, tmp_path, "sources:\n  shopify_discounts:\n")
+    config = client(monkeypatch, tmp_path, "sources:\n  shopify_products:\n")
     assert build_definitions(config, env).assets is None

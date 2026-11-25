@@ -56,6 +56,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, order attribution, custom attributes and metafields, fulfillment orders with their lines and holds, fulfillments with their lines and tracking, ingestion batches |
 | Shopify customers (`shopify_customers`) | `stg_shopify_customers__*`: customers, addresses, tags, metafields, tax exemptions, company contacts, field and profile access evidence |
 | Shopify products (`shopify_products`) | `stg_shopify_products__*`: products with their tags, option values, media, metafields and publications; variants with their options and metafields; collections with their rules, metafields, products and publications; and the shop's publications and their sales channels, each as the latest load read them |
+| Shopify discounts (`shopify_discounts`) | `stg_shopify_discounts__*`: code and automatic discounts with their tags, classes, buyers, items, countries and metafields, and their redeem codes, as the latest load read them, leaving out discounts Shopify no longer has |
 | Shopify inventory (`shopify_inventory`) | `stg_shopify_inventory__*`: inventory items and their country customs codes, locations, inventory levels, transfers with their line items, tags and shipments, and shipments with their line items, each at the record's current version |
 | Shopify inventory history (`shopify_inventory_history`) | `stg_shopify_inventory_history__daily_levels`: each item's units at each location at the start and end of each shop-local day |
 | Shopify sessions (`shopify_sessions`) | `stg_shopify_sessions__sessions` |
@@ -163,6 +164,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `shopify_orders` | `raw_shopify_orders` | `shopify_orders/local/shopify_orders.duckdb` |
 | `shopify_customers` | `raw_shopify_customers` | `shopify_customers/local/shopify_customers.duckdb` |
 | `shopify_products` | `raw_shopify_products` | `shopify_products/local/shopify_products.duckdb` |
+| `shopify_discounts` | `raw_shopify_discounts` | `shopify_discounts/local/shopify_discounts.duckdb` |
 | `shopify_inventory` | `raw_shopify_inventory` | `shopify_inventory/local/shopify_inventory.duckdb` |
 | `shopify_sessions` | `raw_shopify_sessions` | `shopify_sessions/local/shopify_sessions.duckdb` |
 | `shopify_landing_pages` | `raw_shopify_landing_pages` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |

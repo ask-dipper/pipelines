@@ -170,6 +170,7 @@ def test_selection_enables_every_source() -> None:
         "loop_returns",
         "shopify_costs",
         "shopify_customers",
+        "shopify_discounts",
         "shopify_gift_cards",
         "shopify_inventory",
         "shopify_inventory_history",

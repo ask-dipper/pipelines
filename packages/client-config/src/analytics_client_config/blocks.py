@@ -259,7 +259,10 @@ BLOCKS: dict[str, Schema] = {
             "description": "Exact metafields to load.",
         },
     ),
-    "sources.shopify_discounts": _scheduled("shopify_discounts"),
+    "sources.shopify_discounts": _windowed(
+        "shopify_discounts",
+        "The first day of discount updates, in the reporting time zone.",
+    ),
     "sources.shopify_inventory_history": _report("shopify_inventory_history"),
     "sources.shopify_inventory": _scheduled("shopify_inventory"),
     "sources.shopify_landing_pages": _report("shopify_landing_pages"),

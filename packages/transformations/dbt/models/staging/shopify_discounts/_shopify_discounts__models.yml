@@ -1,0 +1,648 @@
+models:
+- name: stg_shopify_discounts__discounts
+  description: 'Shopify code and automatic discounts as the latest load read them, one row per discount, leaving out discounts Shopify no longer has. Values are as Shopify reports them.'
+  config:
+    meta:
+      grain: One row per shop and discount
+      key:
+      - shop_id
+      - discount_id
+  data_tests:
+  - unique_combination:
+      name: shopify_discounts_discounts_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - discount_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: discount_id
+    data_type: varchar
+    description: 'Shopify global ID of the discount: a DiscountCodeNode or DiscountAutomaticNode.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant Shopify last changed the discount.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: method
+    data_type: varchar
+    description: 'code, redeemed with a code, or automatic.'
+    config:
+      meta: {pii: false}
+  - name: discount_type
+    data_type: varchar
+    description: 'Shopify type, such as DiscountCodeBasic, DiscountCodeBxgy (buy X get Y), DiscountCodeFreeShipping or DiscountAutomaticApp.'
+    config:
+      meta: {pii: false}
+  - name: title
+    data_type: varchar
+    description: 'Discount title; for many code discounts, the code itself.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant Shopify created the discount.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: starts_at
+    data_type: timestamp
+    description: 'UTC instant the discount becomes usable.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: ends_at
+    data_type: timestamp
+    description: 'UTC instant the discount stops being usable; null if never.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: combines_with_order_discounts
+    data_type: boolean
+    description: 'Whether the discount can be used with order discounts.'
+    config:
+      meta: {pii: false}
+  - name: combines_with_product_discounts
+    data_type: boolean
+    description: 'Whether the discount can be used with product discounts.'
+    config:
+      meta: {pii: false}
+  - name: combines_with_shipping_discounts
+    data_type: boolean
+    description: 'Whether the discount can be used with shipping discounts.'
+    config:
+      meta: {pii: false}
+  - name: buyer_selection
+    data_type: varchar
+    description: 'Who may use it: DiscountBuyerSelectionAll, DiscountCustomers or DiscountCustomerSegments (see discounts__buyers).'
+    config:
+      meta: {pii: false}
+  - name: applies_once_per_customer
+    data_type: boolean
+    description: 'Whether each customer can use the code once; null for automatic discounts.'
+    config:
+      meta: {pii: false}
+  - name: usage_limit
+    data_type: bigint
+    description: 'Times the discount can be used in total; null when unlimited or automatic.'
+    config:
+      meta: {pii: false}
+  - name: recurring_cycle_limit
+    data_type: bigint
+    description: 'Subscription billing cycles the discount applies to; null for buy X get Y.'
+    config:
+      meta: {pii: false}
+  - name: uses_per_order_limit
+    data_type: bigint
+    description: 'Times a buy X get Y discount applies in one order; null when unlimited.'
+    config:
+      meta: {pii: false}
+  - name: applies_on_one_time_purchase
+    data_type: boolean
+    description: 'Whether it applies to one-time purchases; null when Shopify does not say.'
+    config:
+      meta: {pii: false}
+  - name: applies_on_subscription
+    data_type: boolean
+    description: 'Whether it applies to subscription purchases; null when Shopify does not say.'
+    config:
+      meta: {pii: false}
+  - name: gets_value_type
+    data_type: varchar
+    description: 'Kind of what the customer gets: DiscountPercentage, DiscountAmount or DiscountOnQuantity.'
+    config:
+      meta: {pii: false}
+  - name: gets_percentage
+    data_type: decimal(38, 9)
+    description: 'Share of the price taken off what the customer gets, from 0 to 1; 1 is free.'
+    config:
+      meta: {pii: false}
+  - name: gets_amount
+    data_type: decimal(38, 9)
+    description: 'Fixed amount taken off what the customer gets.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: gets_currency_code
+  - name: gets_currency_code
+    data_type: varchar
+    description: 'Currency of gets_amount.'
+    config:
+      meta: {pii: false}
+  - name: gets_applies_on_each_item
+    data_type: boolean
+    description: 'Whether gets_amount comes off each item rather than once.'
+    config:
+      meta: {pii: false}
+  - name: gets_effect_type
+    data_type: varchar
+    description: 'For DiscountOnQuantity, the kind of reduction on the items the customer gets: DiscountPercentage or DiscountAmount.'
+    config:
+      meta: {pii: false}
+  - name: gets_quantity
+    data_type: bigint
+    description: 'Items the customer gets, for DiscountOnQuantity.'
+    config:
+      meta: {pii: false}
+  - name: gets_items_type
+    data_type: varchar
+    description: 'What the customer gets: AllDiscountItems, DiscountProducts or DiscountCollections (see discounts__items).'
+    config:
+      meta: {pii: false}
+  - name: buys_value_type
+    data_type: varchar
+    description: 'What a buy X get Y customer must buy first: DiscountQuantity or DiscountPurchaseAmount.'
+    config:
+      meta: {pii: false}
+  - name: buys_quantity
+    data_type: bigint
+    description: 'Items the customer must buy, for DiscountQuantity.'
+    config:
+      meta: {pii: false}
+  - name: buys_amount
+    data_type: decimal(38, 9)
+    description: 'Amount the customer must spend, for DiscountPurchaseAmount.'
+    config:
+      meta: {pii: false}
+  - name: buys_is_one_time_purchase
+    data_type: boolean
+    description: 'Whether one-time purchases count as bought.'
+    config:
+      meta: {pii: false}
+  - name: buys_is_subscription
+    data_type: boolean
+    description: 'Whether subscription purchases count as bought.'
+    config:
+      meta: {pii: false}
+  - name: buys_items_type
+    data_type: varchar
+    description: 'What the customer must buy: AllDiscountItems, DiscountProducts or DiscountCollections (see discounts__items).'
+    config:
+      meta: {pii: false}
+  - name: minimum_type
+    data_type: varchar
+    description: 'Minimum purchase: DiscountMinimumQuantity, DiscountMinimumSubtotal, or null for none.'
+    config:
+      meta: {pii: false}
+  - name: minimum_quantity
+    data_type: bigint
+    description: 'Items the order must hold, for DiscountMinimumQuantity.'
+    config:
+      meta: {pii: false}
+  - name: minimum_subtotal_amount
+    data_type: decimal(38, 9)
+    description: 'Subtotal the order must reach, for DiscountMinimumSubtotal.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: minimum_subtotal_currency_code
+  - name: minimum_subtotal_currency_code
+    data_type: varchar
+    description: 'Currency of minimum_subtotal_amount.'
+    config:
+      meta: {pii: false}
+  - name: max_shipping_price_amount
+    data_type: decimal(38, 9)
+    description: 'Highest shipping rate a free-shipping discount covers; null for any rate.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: max_shipping_price_currency_code
+  - name: max_shipping_price_currency_code
+    data_type: varchar
+    description: 'Currency of max_shipping_price_amount.'
+    config:
+      meta: {pii: false}
+  - name: destination_type
+    data_type: varchar
+    description: 'Where free shipping applies: DiscountCountries (see discounts__countries) or DiscountCountryAll.'
+    config:
+      meta: {pii: false}
+  - name: destination_includes_rest_of_world
+    data_type: boolean
+    description: 'Whether free shipping also covers countries not listed.'
+    config:
+      meta: {pii: false}
+  - name: destination_all_countries
+    data_type: boolean
+    description: 'Whether free shipping covers every country.'
+    config:
+      meta: {pii: false}
+  - name: app_id
+    data_type: varchar
+    description: 'Shopify global ID of the app whose function computes the discount.'
+    config:
+      meta: {pii: false}
+  - name: app_title
+    data_type: varchar
+    description: 'Title of that app.'
+    config:
+      meta: {pii: false}
+  - name: app_key
+    data_type: varchar
+    description: 'Client ID of that app.'
+    config:
+      meta: {pii: false}
+  - name: app_function_id
+    data_type: varchar
+    description: 'ID of the app''s discount function.'
+    config:
+      meta: {pii: false}
+  - name: app_discount_title
+    data_type: varchar
+    description: 'Title of the app''s discount type.'
+    config:
+      meta: {pii: false}
+  - name: app_discount_description
+    data_type: varchar
+    description: 'Description of the app''s discount type.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_discounts__discount_tags
+  description: 'The tags of each discount, as entered.'
+  config:
+    meta:
+      grain: One row per shop, discount and tag position
+      key:
+      - shop_id
+      - discount_id
+      - tag_position
+  data_tests:
+  - unique_combination:
+      name: shopify_discounts_discount_tags_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - discount_id
+        - tag_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: discount_id
+    data_type: varchar
+    description: 'Shopify global ID of the discount: a DiscountCodeNode or DiscountAutomaticNode.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: tag_position
+    data_type: bigint
+    description: 'Zero-based position in the source list; not a durable ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: tag
+    data_type: varchar
+    description: 'Discount tag as entered.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_discounts__discount_classes
+  description: 'What each discount reduces: products, the order or shipping.'
+  config:
+    meta:
+      grain: One row per shop, discount and class position
+      key:
+      - shop_id
+      - discount_id
+      - class_position
+  data_tests:
+  - unique_combination:
+      name: shopify_discounts_discount_classes_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - discount_id
+        - class_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: discount_id
+    data_type: varchar
+    description: 'Shopify global ID of the discount: a DiscountCodeNode or DiscountAutomaticNode.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: class_position
+    data_type: bigint
+    description: 'Zero-based position in the source list; not a durable ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: discount_class
+    data_type: varchar
+    description: 'What it reduces: PRODUCT, ORDER or SHIPPING.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_discounts__discount_buyers
+  description: 'The customers or customer segments a discount is limited to.'
+  config:
+    meta:
+      grain: One row per shop, discount and buyer position
+      key:
+      - shop_id
+      - discount_id
+      - buyer_position
+  data_tests:
+  - unique_combination:
+      name: shopify_discounts_discount_buyers_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - discount_id
+        - buyer_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: discount_id
+    data_type: varchar
+    description: 'Shopify global ID of the discount: a DiscountCodeNode or DiscountAutomaticNode.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: buyer_position
+    data_type: bigint
+    description: 'Zero-based position in the source list; not a durable ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: buyer_id
+    data_type: varchar
+    description: 'Shopify global ID of a Customer or Segment that may use the discount.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_discounts__discount_items
+  description: 'The products, variants or collections a discount names, for what the customer gets or must buy.'
+  config:
+    meta:
+      grain: One row per shop, discount, side and item position
+      key:
+      - shop_id
+      - discount_id
+      - side
+      - item_position
+  data_tests:
+  - unique_combination:
+      name: shopify_discounts_discount_items_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - discount_id
+        - side
+        - item_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: discount_id
+    data_type: varchar
+    description: 'Shopify global ID of the discount: a DiscountCodeNode or DiscountAutomaticNode.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: side
+    data_type: varchar
+    description: 'customer_gets: items the discount reduces; customer_buys: items a buy X get Y customer must buy first.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: item_position
+    data_type: bigint
+    description: 'Zero-based position in the source list; not a durable ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: item_id
+    data_type: varchar
+    description: 'Shopify global ID of a Product, ProductVariant or Collection.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_discounts__discount_countries
+  description: 'The countries a free-shipping discount reaches.'
+  config:
+    meta:
+      grain: One row per shop, discount and country position
+      key:
+      - shop_id
+      - discount_id
+      - country_position
+  data_tests:
+  - unique_combination:
+      name: shopify_discounts_discount_countries_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - discount_id
+        - country_position
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: discount_id
+    data_type: varchar
+    description: 'Shopify global ID of the discount: a DiscountCodeNode or DiscountAutomaticNode.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: country_position
+    data_type: bigint
+    description: 'Zero-based position in the source list; not a durable ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: country_code
+    data_type: varchar
+    description: 'Two-letter country code free shipping reaches.'
+    config:
+      meta: {pii: false}
+- name: stg_shopify_discounts__discount_metafields
+  description: 'The metafields of each discount, with values as Shopify serializes them.'
+  config:
+    meta:
+      grain: One row per shop and metafield
+      key:
+      - shop_id
+      - metafield_id
+  data_tests:
+  - unique_combination:
+      name: shopify_discounts_discount_metafields_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - metafield_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: discount_id
+    data_type: varchar
+    description: 'Shopify global ID of the discount: a DiscountCodeNode or DiscountAutomaticNode.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: metafield_id
+    data_type: varchar
+    description: 'Shopify global ID of the metafield.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: metafield_namespace
+    data_type: varchar
+    description: 'Metafield namespace.'
+    config:
+      meta: {pii: false}
+  - name: metafield_key
+    data_type: varchar
+    description: 'Metafield key within its namespace.'
+    config:
+      meta: {pii: false}
+  - name: metafield_type
+    data_type: varchar
+    description: 'Metafield value type, such as single_line_text_field.'
+    config:
+      meta: {pii: false}
+  - name: metafield_value
+    data_type: varchar
+    description: 'Value of the discount metafield as Shopify serializes it.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the metafield was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the metafield last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_shopify_discounts__discount_codes
+  description: 'The redeem codes of code discounts, leaving out codes of discounts Shopify no longer has. After a discount is deleted Shopify lets a new one reuse its codes, so one code can belong to more than one discount; prefer the discount whose starts_at and ends_at cover the order.'
+  config:
+    meta:
+      grain: One row per shop and redeem code
+      key:
+      - shop_id
+      - code_id
+  data_tests:
+  - unique_combination:
+      name: shopify_discounts_discount_codes_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - code_id
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify global ID of the shop the row was read from.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: code_id
+    data_type: varchar
+    description: 'Shopify global ID of the redeem code.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: discount_id
+    data_type: varchar
+    description: 'Shopify global ID of the discount: a DiscountCodeNode or DiscountAutomaticNode.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: code
+    data_type: varchar
+    description: 'Text a customer enters at checkout, as Shopify stores it.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant Shopify created the code.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: created_by_app_id
+    data_type: varchar
+    description: 'Shopify global ID of the app that created the code.'
+    config:
+      meta: {pii: false}

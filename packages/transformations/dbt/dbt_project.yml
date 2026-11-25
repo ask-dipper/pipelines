@@ -38,6 +38,8 @@ models:
         +enabled: "{{ 'shopify_costs' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_customers:
         +enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_discounts:
+        +enabled: "{{ 'shopify_discounts' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_gift_cards:
         +enabled: "{{ 'shopify_gift_cards' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_inventory:
@@ -88,6 +90,8 @@ sources:
         +enabled: "{{ 'shopify_costs' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_customers:
         +enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_discounts:
+        +enabled: "{{ 'shopify_discounts' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_gift_cards:
         +enabled: "{{ 'shopify_gift_cards' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_inventory:

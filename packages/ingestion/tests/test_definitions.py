@@ -36,7 +36,6 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
         "shopify_subscriptions_history",
         "shopify_inventory_history_dlt_load",
         "shopify_inventory_history_history",
-        "shopify_discounts_dlt_load",
     } <= jobs
     assert {schedule.name for schedule in loaded.schedules or []} >= {
         "shopify_orders_dlt_refresh_schedule",
@@ -50,5 +49,4 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
         "shopify_store_credit_transactions_dlt_refresh_schedule",
         "shopify_subscriptions_dlt_refresh_schedule",
         "shopify_inventory_history_dlt_refresh_schedule",
-        "shopify_discounts_dlt_refresh_schedule",
     }

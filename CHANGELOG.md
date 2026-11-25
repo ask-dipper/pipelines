@@ -76,6 +76,20 @@ First toolkit version: the toolkit and its clients are separate.
   collection versions, the observations, evidence and reject tables, and the
   staging `source_*`, `content_hash` and `*_updated_at` version columns are
   gone; `publication_channels` is now `publications__channels`.
+- Shopify discounts are on the ADR 0058 interface: `discounts` and
+  `discount_codes` are daily partitions, by the day a discount was updated,
+  from a `YYYY-MM-DD` `history_start` in the reporting time zone. A load
+  merges each discount updated in its window, as Shopify has it now, and
+  every redeem code of it, plus the codes created in the window of every
+  active or scheduled code discount, since apps add codes without updating
+  the discount. A new unpartitioned `discount_ids` snapshot lists every
+  discount Shopify has, and new `stg_shopify_discounts__*` staging models
+  leave out the discounts it no longer lists. Their assets are `raw/shopify_discounts/<table>`
+  and their job `shopify_discounts_load`, replacing
+  `shopify_discounts_dlt_load` and its refresh schedule; a `schedule` block
+  (`refresh` only) rereads yesterday and today. Discount versions, the
+  observations, evidence and reject tables, the sweep, and the children's
+  `discount_updated_at` and the codes' `updated_at` columns are gone.
 - Breaking: Google Sheets loads each tab in `sources.google_sheets.sheets`
   in full into its own table, replaced by each read, on the ADR 0058
   interface. Each tab names its `table`, `spreadsheet_id` and `tab` title;

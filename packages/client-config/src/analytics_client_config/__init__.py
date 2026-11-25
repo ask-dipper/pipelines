@@ -166,7 +166,7 @@ class Sources:
     shopify_store_credit_transactions: ShopifyReport | None
     shopify_subscriptions: ShopifyReport | None
     shopify_inventory_history: ShopifyReport | None
-    shopify_discounts: Scheduled | None
+    shopify_discounts: Windowed | None
     klaviyo: Windowed | None
     loop_returns: LoopReturns | None
     tiktok_ads: Scheduled | None
@@ -363,7 +363,7 @@ def _sources(reader: Reader) -> Sources:
         shopify_store_credit_transactions=report("shopify_store_credit_transactions"),
         shopify_subscriptions=report("shopify_subscriptions"),
         shopify_inventory_history=report("shopify_inventory_history"),
-        shopify_discounts=scheduled("shopify_discounts"),
+        shopify_discounts=windowed("shopify_discounts"),
         klaviyo=windowed("klaviyo"),
         loop_returns=loop,
         tiktok_ads=scheduled("tiktok_ads"),

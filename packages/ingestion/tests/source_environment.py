@@ -100,7 +100,10 @@ SOURCES: dict[str, object] = {
         "schedule": scheduled("shopify_subscriptions"),
         "history_start": "2025-01-01",
     },
-    "shopify_discounts": {"schedule": scheduled("shopify_discounts")},
+    "shopify_discounts": {
+        "history_start": "2026-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_discounts"]]},
+    },
     "loop_returns": {
         "shop_id": "gid://shopify/Shop/1",
         "history_start": "2026-01-01",

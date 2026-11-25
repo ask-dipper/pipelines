@@ -12,13 +12,11 @@ from analytics_ingestion.shopify.report_source import ReportRun, load_report
 from analytics_ingestion.shopify.reports import ReportKind
 from tests import (
     test_customer_source,
-    test_discount_source,
     test_inventory_source,
     test_report_source,
     test_shopify_source,
 )
 from tests.customer_fakes import FakeCustomerShop, customer
-from tests.discount_fakes import FakeDiscountShop, basic_code, code
 from tests.duckdb_reads import coverage
 from tests.shopify_fakes import FakeShop, at, money, order
 
@@ -78,17 +76,6 @@ def test_an_inventory_sweep_publishes(tmp_path: Path) -> None:
 
     assert coverage(tmp_path / "shopify_inventory.duckdb") == {
         "shopify.inventory": test_inventory_source.END - LAG
-    }
-
-
-def test_a_discounts_refresh_publishes_for_discounts_and_codes(tmp_path: Path) -> None:
-    shop = FakeDiscountShop()
-    shop.add(basic_code(1, codes=[code(1)]))
-
-    _ = test_discount_source.run(tmp_path, shop, kind="refresh")
-
-    assert coverage(tmp_path / "shopify_discounts.duckdb") == {
-        "shopify.discounts": END - LAG
     }
 
 
