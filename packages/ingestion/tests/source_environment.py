@@ -22,6 +22,7 @@ TIKTOK_TOKEN = "fixture-token"
 ACCOUNT = "act_1234"
 SID = "IRfixtureSID"
 KLAVIYO_KEY = "pk_fixture"
+KLAVIYO_CONVERSION = "PO1"
 ROSTER_TOKEN = "fixture-roster-token"
 LOOP_KEY = "loop-fixture-key-not-a-secret"
 
@@ -42,7 +43,7 @@ SETTINGS: dict[str, dict[str, object]] = {
         "auth_token": "token",
         "campaign_id": "1234",
     },
-    "klaviyo": {"api_key": KLAVIYO_KEY},
+    "klaviyo": {"api_key": KLAVIYO_KEY, "conversion_metric_id": KLAVIYO_CONVERSION},
     "loop_returns": {"api_key": LOOP_KEY},
     "meta_ads": {"access_token": "secret-token", "ad_account_id": ACCOUNT},
     "roster": {"api_token": ROSTER_TOKEN},
@@ -141,7 +142,10 @@ SOURCES: dict[str, object] = {
         "history_start": "2026-01-01",
         "schedule": {"refresh": FASTEST[LANES["impact_radius"]]},
     },
-    "klaviyo": {"schedule": scheduled("klaviyo")},
+    "klaviyo": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["klaviyo"]]},
+    },
     "meta_ads": {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["meta_ads"]]},

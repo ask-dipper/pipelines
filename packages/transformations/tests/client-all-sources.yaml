@@ -24,6 +24,7 @@ sources:
   impact_radius:
     history_start: 2024-01-01
   klaviyo:
+    history_start: 2024-01-01
   loop_returns:
     shop_id: gid://shopify/Shop/1
     history_start: 2024-01-01

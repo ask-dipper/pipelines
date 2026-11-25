@@ -12,6 +12,7 @@ SOURCES = (
     "analytics_ingestion.bigquery",
     "analytics_ingestion.google_sheets",
     "analytics_ingestion.impact_radius",
+    "analytics_ingestion.klaviyo",
     "analytics_ingestion.loop_returns",
     "analytics_ingestion.meta_ads",
     "analytics_ingestion.roster",

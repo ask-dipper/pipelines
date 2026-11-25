@@ -167,7 +167,7 @@ class Sources:
     shopify_subscriptions: ShopifyReport | None
     shopify_inventory_history: ShopifyReport | None
     shopify_discounts: Scheduled | None
-    klaviyo: Scheduled | None
+    klaviyo: Windowed | None
     loop_returns: LoopReturns | None
     tiktok_ads: Scheduled | None
     ga4: Windowed | None
@@ -364,7 +364,7 @@ def _sources(reader: Reader) -> Sources:
         shopify_subscriptions=report("shopify_subscriptions"),
         shopify_inventory_history=report("shopify_inventory_history"),
         shopify_discounts=scheduled("shopify_discounts"),
-        klaviyo=scheduled("klaviyo"),
+        klaviyo=windowed("klaviyo"),
         loop_returns=loop,
         tiktok_ads=scheduled("tiktok_ads"),
         ga4=windowed("ga4"),

@@ -90,8 +90,12 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Shopify gift card, store credit and subscription reports, and each store
   credit transaction, load by shop-local day the same way, each with a
   staging model; no live read yet.
-- Klaviyo loads the account and its metric definitions only, each with a
-  staging model. It loads no campaigns, flows, events or profiles yet.
+- Klaviyo, on the ADR 0058 interface, loads every event with its
+  attributions, the profiles behind conversions and daily flow performance
+  by day, and its definitions, list and segment membership and campaign
+  performance as snapshots, each with a staging model. A day of conversion events, profiles and flow figures
+  loaded live in about 8 minutes; the membership sweep of a large account
+  takes over an hour, so a consumer reads it less often.
 - Roster loads attributions, referral rewards and clicks by day and contacts
   as a snapshot, each with a staging model; Roster's delete events leave
   deleted attributions and rewards out of staging. Ported
