@@ -139,12 +139,8 @@ def test_a_requested_window_loads_events_attributions_profiles_and_flows(
     assert events["include"] == ["metric,profile,attributions"]
     assert events["page[size]"] == ["1000"]
     profiles = query(klaviyo, "/api/profiles")
-    assert profiles["filter"] == [
-        (
-            "and(greater-than(updated,2026-11-08T23:59:59+00:00),"
-            "less-than(updated,2026-11-11T00:00:00+00:00))"
-        )
-    ]
+    # Only the profiles the window's events are for, by id.
+    assert profiles["filter"] == ['any(id,["P1"])']
     assert profiles["additional-fields[profile]"] == ["subscriptions"]
     assert rows(
         tmp_path,

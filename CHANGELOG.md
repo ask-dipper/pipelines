@@ -36,10 +36,10 @@ First toolkit version: the toolkit and its clients are separate.
 - Klaviyo sweeps definitions (metrics, campaigns and their messages, flows,
   lists, segments), list and segment membership and campaign performance
   (`klaviyo_load`, which takes the tables to sweep), and loads conversion
-  events with their attributions, updated profiles and daily flow
-  performance, named by flow and message, for a window of days
-  (`klaviyo_activity_load`). A `schedule` block in `client.yaml` runs both; `klaviyo.json` may name the `conversion_metric_id` reports count and
-  more `event_metric_ids` to load.
+  events with their attributions and profiles, and daily flow performance,
+  named by flow and message, for a window of days (`klaviyo_activity_load`).
+  A `schedule` block in `client.yaml` runs both; `klaviyo.json` may name the
+  `conversion_metric_id` reports count and more `event_metric_ids` to load.
 - Roster loads attributions, referral rewards, clicks and contacts. Each
   run rereads the last three days; a weekly reread of 120 days records the
   rows Roster deleted. A `schedule` block in `client.yaml` runs both. Staging

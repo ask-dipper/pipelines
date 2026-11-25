@@ -17,9 +17,11 @@ before the next is read.
   updates rows and never duplicates them.
 * ``event_attributions``: the campaign or flow message Klaviyo credits with
   an event, such as a Placed Order, read with the events.
-* ``profiles``: every profile whose ``updated`` falls in the window, with its
-  custom properties and consent (``subscriptions``) as JSON. Merged on id,
-  so the newest read wins. Klaviyo does not report deleted or merged
+* ``profiles``: the profiles the window's events are for, with their custom
+  properties and consent (``subscriptions``) as JSON, read 100 ids a request.
+  Not every profile updated in the window: imports and consent syncs update
+  over a hundred thousand a day on a large account. Merged on id, so the
+  newest read wins. Klaviyo does not report deleted or merged
   profiles; their rows stay.
 * ``flow_daily``: the flow series report by day (``klaviyo.reports``).
 
@@ -101,7 +103,7 @@ PROFILES = Entity(
     table="profiles",
     path="profiles",
     type="profile",
-    description="Profiles, by when they were last updated. Personal data.",
+    description="Profiles the loaded events are for. Personal data.",
     fields=(
         Field("email", "text", "Email address."),
         Field("phone_number", "text", "Phone number in E.164 format."),
@@ -195,15 +197,22 @@ def _events(span: tuple[datetime, datetime], metric: str) -> dict[str, str]:
     }
 
 
-def _profiles(span: tuple[datetime, datetime]) -> dict[str, str]:
-    """Profiles updated in the window."""
-    # Klaviyo filters profiles by updated with greater-than only; a second
-    # back keeps a profile updated on the window's first instant.
-    after, end = iso(span[0] - timedelta(seconds=1)), iso(span[1])
-    return {
-        **PROFILES.params(),
-        "filter": f"and(greater-than(updated,{after}),less-than(updated,{end}))",
-    }
+PROFILE_BATCH = 100
+
+
+def _profiles(ids: list[str]) -> dict[str, str]:
+    """Up to ``PROFILE_BATCH`` profiles by id."""
+    listed = ",".join(f'"{identity}"' for identity in ids)
+    return {**PROFILES.params(), "filter": f"any(id,[{listed}])"}
+
+
+def _profile_ids(document: Mapping[str, object]) -> Iterator[str]:
+    """The profiles one page of events is for."""
+    for item in records(document):
+        relationships = resource_object(resource_object(item).get("relationships"))
+        identity = related_id(relationships, "profile")
+        if identity is not None:
+            yield identity
 
 
 def event_rows(document: Mapping[str, object]) -> Iterator[object]:
@@ -260,12 +269,17 @@ def load(
             return  # schedule.start is in the future; nothing to read yet.
         read.append(days)
         span = window(days, zone)
+        profiles: dict[str, None] = {}
         for metric_id in dict.fromkeys((metric, *settings.event_metric_ids)):
             for document in documents(client, EVENTS.path, _events(span, metric_id)):
+                profiles.update(dict.fromkeys(_profile_ids(document)))
                 yield from event_rows(document)
-        for document in documents(client, PROFILES.path, _profiles(span)):
-            for item in records(document):
-                yield PROFILES_TABLE.mark(PROFILES.row(item))
+        ids = sorted(profiles)
+        for at in range(0, len(ids), PROFILE_BATCH):
+            batch = ids[at : at + PROFILE_BATCH]
+            for document in documents(client, PROFILES.path, _profiles(batch)):
+                for item in records(document):
+                    yield PROFILES_TABLE.mark(PROFILES.row(item))
         for row in flow_daily(client, metric, (days.start, days.end)):
             yield FLOW_DAILY.mark(row)
         # State loads with the package, so a failed run repeats the window.

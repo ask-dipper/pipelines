@@ -49,7 +49,7 @@ segments, profiles and events (`accounts:read`, `metrics:read`,
 | `klaviyo_batch_evidence` | Sweep | One row per entity per completed sweep |
 | `events` | Window | Conversion events, and those of `event_metric_ids`, whose `datetime` is in the window; `event_properties` is JSON. `id` |
 | `event_attributions` | Window | The campaign or flow message Klaviyo credits with an event. `event_id`, `id` |
-| `profiles` | Window | Profiles whose `updated` is in the window, with properties and consent as JSON. `id` |
+| `profiles` | Window | The profiles the window's events are for, with properties and consent as JSON. `id` |
 | `flow_daily` | Window | Flow series report by day, with flow and message names. `flow_id`, `flow_message_id`, `send_channel`, `day` |
 
 Every table and column carries a description in the dlt schema, and a value
@@ -93,8 +93,10 @@ that no longer fits its declared type fails the run.
   requested window longer than 7 days is loaded 7 days at a time
   (`kit.window`). Rows merge on their keys, so rereading a window never
   duplicates.
-- **Profiles.** A window reads profiles by `updated`, so the first backfill of
-  a long window loads every profile changed in it. Klaviyo does not report
+- **Profiles.** A window reads the profiles its events are for, 100 ids a
+  request, not every profile updated in it: a live account updated over
+  117,000 in a day through imports and consent syncs. A profile is refreshed
+  whenever a later window has an event for it. Klaviyo does not report
   deleted or merged profiles; their rows stay.
 - **Recovery.** A failed read loads nothing. A failed load keeps its package,
   and the next run loads it before reading.

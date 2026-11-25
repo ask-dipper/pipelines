@@ -574,7 +574,7 @@ sources:
       description: 'A/B variation.'
       data_type: text
   - name: profiles
-    description: 'Profiles, by when they were last updated. Personal data.'
+    description: 'Profiles the loaded events are for. Personal data.'
     columns:
     - name: id
       config:
