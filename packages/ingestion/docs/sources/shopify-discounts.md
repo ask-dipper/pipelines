@@ -11,7 +11,8 @@ discounts. The credential needs the `read_discounts` scope.
 | `discount_model` | Table and column declarations |
 | `discount_queries` | Pinned 2026-10 selections, page sizes and the query version |
 | `discount_parse` | Source discount and redeem code to rows |
-| `discount_source` | The readers: item completion of discounts, and appended codes |
+| `discount_source` | The discount reader with item completion, and the run |
+| `discount_codes` | The redeem code reader, appending codes newer than those stored |
 | `defs/shopify_discounts.py` | Asset, one job, one daily refresh schedule (stopped by default) |
 
 | Setting | Meaning |
@@ -42,12 +43,15 @@ Redeem codes are appended rather than versioned. A bulk discount can hold
 hundreds of thousands of codes, so each run adds only codes newer than the
 newest code stored for that discount, and a code is never changed or
 removed. Shopify does not always advance a discount's `updatedAt` when an app
-adds codes, so a refresh reads new codes of every active code discount, not
-only of the discounts it reads.
+adds codes, so a refresh also checks every active code discount whose codes
+are already stored. The listing carries each discount's newest codes, so a
+discount with no new code costs no request. An active discount with no stored
+codes is left to a sweep: the first refresh of a store reads only the codes
+of its window, not every code of the shop.
 
 | Run | Reads |
 | --- | --- |
-| `refresh` | Discounts updated since the cursor (two-minute lag; the first run starts at `schedule.start`), their new codes, and new codes of every active code discount |
+| `refresh` | Discounts updated since the cursor (two-minute lag; the first run starts at `schedule.start`), their new codes, and new codes of active code discounts whose codes are stored |
 | `reextract` | Discounts updated in `[start, end)` and their new codes; the refresh cursor is untouched |
 | `sweep` | Every discount and every new code. Run by hand: the first sweep of a large shop reads every discount once, an estimated one to one and a half hours for one shop with about 460,000 discounts |
 
