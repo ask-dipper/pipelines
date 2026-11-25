@@ -16,7 +16,7 @@ sources:
     history_start: 2026-01-01
 """
 SCHEDULED = LISTED + "    schedule: {refresh: daily}\n"
-DATED = ("attributions", "referral_rewards", "clicks")
+DATED = ("attributions", "referral_rewards", "clicks", "deletions")
 
 
 def definitions(
@@ -73,7 +73,12 @@ def test_a_run_of_one_day_loads_that_day(
     }
     # Roster's bounds are inclusive, so reward 10, stamped at the day's end,
     # is read too; merge keeps one copy when its own day is read.
-    assert counts == {"attributions": 0, "referral_rewards": 2, "clicks": 0}
+    assert counts == {
+        "attributions": 0,
+        "referral_rewards": 2,
+        "clicks": 0,
+        "deletions": 0,
+    }
     [first, *_] = roster.asked("/v2/referral-rewards")
     assert (first["updatedAtMin"], first["updatedAtMax"]) == (
         "2026-01-09T00:00:00.000Z",

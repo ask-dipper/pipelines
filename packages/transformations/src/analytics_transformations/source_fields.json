@@ -423,6 +423,14 @@
     "tiktok_handles",
     "twitter_handles"
   ],
+  "source.analytics_toolkit.roster.deletions": [
+    "_synced_at",
+    "created_at",
+    "event_id",
+    "message",
+    "subject_id",
+    "subject_type"
+  ],
   "source.analytics_toolkit.roster.referral_rewards": [
     "_synced_at",
     "ambassador__contact_id",

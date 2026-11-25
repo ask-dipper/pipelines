@@ -1,5 +1,11 @@
 with source as (
     select * from {{ source('roster', 'attributions') }}
+),
+
+deleted as (
+    select distinct subject_id
+    from {{ source('roster', 'deletions') }}
+    where subject_type = 'attribution'
 )
 
 select
@@ -32,3 +38,6 @@ select
     cast(source.updated_at as timestamp) as updated_at,
     {{ utc_timestamp('source._synced_at') }} as source_last_seen_at
 from source
+-- Roster keeps no deleted row; its delete events name them.
+left join deleted on source.attribution_id = deleted.subject_id
+where deleted.subject_id is null

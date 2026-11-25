@@ -55,6 +55,11 @@ class Table:
     filter: str | None = None
     # Where a response holds its page count; without it, read to an empty page.
     total_path: str | None = None
+    # Query parameters every read sends, beyond the page and the window.
+    params: tuple[tuple[str, str], ...] = ()
+    # Roster ignores the page index, so each request ends at the oldest
+    # ``filter`` time the last one returned (``source.WalkBack``).
+    walks_back: bool = False
 
     @property
     def manifest(self) -> windowed.Table:
@@ -280,6 +285,39 @@ CONTACTS = Table(
         "date_added": ("text", "When the contact was added to Roster."),
     },
 )
+# Roster keeps no deleted row, but its events feed records each delete of an
+# attribution or a referral reward. The feed starts in 2024.
+DELETIONS = Table(
+    name="deletions",
+    path="/v2/events",
+    key="eventId",
+    key_column="event_id",
+    selector="result.data",
+    # Roster answers at most 50 events a request, whatever size is asked for.
+    page_size=50,
+    description=(
+        "Attributions and referral rewards Roster deleted, one row per delete "
+        "event, by delete time, merged on event_id. Roster's feed starts in "
+        "2024, so earlier deletes are not here."
+    ),
+    filter="createdAt",
+    params=(("verb", "deleted"),),
+    walks_back=True,
+    fields={
+        "event_id": ("bigint", "Roster event identity; merge key."),
+        "subject_type": (
+            "text",
+            "What was deleted: attribution or referralReward.",
+        ),
+        "subject_id": (
+            "bigint",
+            "The deleted row's attribution_id or referral_reward_id.",
+        ),
+        "message": ("text", "Roster's description of the event."),
+        "created_at": ("text", "When Roster deleted the row, as UTC text."),
+    },
+)
 TABLES: Mapping[str, Table] = {
-    table.name: table for table in (ATTRIBUTIONS, REFERRAL_REWARDS, CLICKS, CONTACTS)
+    table.name: table
+    for table in (ATTRIBUTIONS, REFERRAL_REWARDS, CLICKS, CONTACTS, DELETIONS)
 }

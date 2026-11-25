@@ -360,6 +360,38 @@
       "nullable": true
     }
   },
+  "deletions": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "When the last read that returned this row from Roster began.",
+      "nullable": false
+    },
+    "created_at": {
+      "data_type": "text",
+      "description": "When Roster deleted the row, as UTC text.",
+      "nullable": true
+    },
+    "event_id": {
+      "data_type": "bigint",
+      "description": "Roster event identity; merge key.",
+      "nullable": false
+    },
+    "message": {
+      "data_type": "text",
+      "description": "Roster's description of the event.",
+      "nullable": true
+    },
+    "subject_id": {
+      "data_type": "bigint",
+      "description": "The deleted row's attribution_id or referral_reward_id.",
+      "nullable": true
+    },
+    "subject_type": {
+      "data_type": "text",
+      "description": "What was deleted: attribution or referralReward.",
+      "nullable": true
+    }
+  },
   "referral_rewards": {
     "_synced_at": {
       "data_type": "timestamp",

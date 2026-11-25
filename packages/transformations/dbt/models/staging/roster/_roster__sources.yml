@@ -1,6 +1,6 @@
 sources:
 - name: roster
-  description: 'Raw Roster attributions, referral rewards and clicks merged on Roster''s ids, and the current contacts.'
+  description: 'Raw Roster attributions, referral rewards and clicks merged on Roster''s ids, the current contacts, and the attributions and rewards Roster deleted.'
   # Local only (ADR 0029): read the loader's raw file attached read-only.
   database: '{{ ''raw_roster'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
@@ -9,7 +9,7 @@ sources:
     meta: {raw_file: roster/local/roster.duckdb}
   tables:
   - name: attributions
-    description: 'Orders Roster credits to an ambassador, by update time, merged on attribution_id. An attribution Roster deletes stays.'
+    description: 'Orders Roster credits to an ambassador, by update time, merged on attribution_id. An attribution Roster deletes stays; deletions records it.'
     columns:
     - name: attribution_id
       config:
@@ -147,7 +147,7 @@ sources:
       description: 'When the last read that returned this row from Roster began.'
       data_type: timestamp with time zone
   - name: referral_rewards
-    description: 'Commission or points an ambassador earned for a referral, by update time, merged on referral_reward_id. A reward Roster deletes stays.'
+    description: 'Commission or points an ambassador earned for a referral, by update time, merged on referral_reward_id. A reward Roster deletes stays; deletions records it.'
     columns:
     - name: referral_reward_id
       config:
@@ -499,6 +499,39 @@ sources:
       config:
         meta: {pii: false}
       description: 'When the contact was added to Roster.'
+      data_type: text
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'When the last read that returned this row from Roster began.'
+      data_type: timestamp with time zone
+  - name: deletions
+    description: 'Attributions and referral rewards Roster deleted, one row per delete event, by delete time, merged on event_id. Roster''s feed starts in 2024, so earlier deletes are not here.'
+    columns:
+    - name: event_id
+      config:
+        meta: {pii: false}
+      description: 'Roster event identity; merge key.'
+      data_type: bigint
+    - name: subject_type
+      config:
+        meta: {pii: false}
+      description: 'What was deleted: attribution or referralReward.'
+      data_type: text
+    - name: subject_id
+      config:
+        meta: {pii: false}
+      description: 'The deleted row''s attribution_id or referral_reward_id.'
+      data_type: bigint
+    - name: message
+      config:
+        meta: {pii: false}
+      description: 'Roster''s description of the event.'
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'When Roster deleted the row, as UTC text.'
       data_type: text
     - name: _synced_at
       config:

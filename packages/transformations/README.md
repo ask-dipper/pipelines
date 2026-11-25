@@ -69,7 +69,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | TikTok Ads (`tiktok_ads`) | `stg_tiktok_ads__campaigns`, `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads`, `stg_tiktok_ads__ad_daily_report`: TikTok's text values given their real types |
 | Google Ads (`google_ads`) | `stg_google_ads__*`: customers, campaigns, ad groups, ads, and daily reports by campaign, ad, shopping product, keyword and country; Google's text values given their real types and micros turned into currency amounts |
 | Meta Ads (`meta_ads`) | `stg_meta_ads__*`: ad accounts, campaigns, ad sets, ads, ad creatives, daily ad insights, and the actions, action values and costs per action of each insights row, one row per action type |
-| Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types |
+| Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster's delete events name, which stay in raw |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers` |
 | GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_captures`, `stg_goodday__inventory_items` |
 
@@ -86,7 +86,8 @@ version.
 Staging leaves out records the source has deleted; raw keeps them. A product,
 collection or inventory record is deleted when it was last read before the
 latest complete full sweep started, a Klaviyo record when the latest sweep of
-its entity did not read it. Until a source's first sweep, nothing is left out.
+its entity did not read it, and a Roster attribution or reward when a delete
+event names it. Until a source's first sweep, nothing is left out.
 
 Staging keeps source identities, exact decimal money with its currency, UTC
 instants and evidence columns such as extraction revision and load identity.

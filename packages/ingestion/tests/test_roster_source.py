@@ -17,6 +17,7 @@ from tests.roster_fakes import (
     attribution,
     contact,
     day,
+    deleted,
     environment,
     reward,
     rows,
@@ -24,7 +25,7 @@ from tests.roster_fakes import (
 from tests.source_environment import ROSTER_TOKEN
 
 REWARDS = "/v2/referral-rewards"
-TABLES = {"attributions", "referral_rewards", "clicks", "contacts"}
+TABLES = {"attributions", "referral_rewards", "clicks", "contacts", "deletions"}
 
 
 def test_a_window_loads_every_page_in_the_declared_shape(
@@ -39,6 +40,7 @@ def test_a_window_loads_every_page_in_the_declared_shape(
         "referral_rewards": 10,
         "clicks": 3,
         "contacts": 5,
+        "deletions": 1,
     }
     assert set(roster.headers) == {f"Bearer {ROSTER_TOKEN}"}
     # Nested fields are columns, numbers keep JSON's spelling and the one
@@ -107,6 +109,51 @@ def test_a_window_read_again_keeps_one_row_at_its_latest_state(
     ) == [(10, 1)]
 
 
+def test_deletions_walk_back_through_a_feed_that_ignores_the_page(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    roster = FakeRoster().install(throttled_adapter)
+    # 120 deletes on 2026-01-05, a second apart, and one the day after.
+    roster.events = [
+        deleted(key, 500 + key, f"2026-01-05T00:{key // 60:02d}:{key % 60:02d}.000Z")
+        for key in range(120)
+    ] + [deleted(200, 9, day(7), kind="referralReward")]
+    window = (START + timedelta(days=4), START + timedelta(days=5))
+
+    report = load(ROSTER, environment(tmp_path), window, ["deletions"])
+
+    asked = roster.asked("/v2/events")
+    # Each request ends at the oldest delete the last one returned.
+    assert [params["createdAtMax"] for params in asked] == [
+        "2026-01-06T00:00:00.000Z",
+        "2026-01-05T00:01:10.000Z",
+        "2026-01-05T00:00:21.000Z",
+    ]
+    assert {params["createdAtMin"] for params in asked} == {"2026-01-05T00:00:00.000Z"}
+    assert report["deletions_rows"] == 122  # Two boundary events, read twice.
+    assert rows(
+        tmp_path,
+        "select count(*), min(subject_id), max(subject_id), "
+        "count(distinct subject_type) from raw_roster.deletions",
+    ) == [(120, 500, 619, 1)]
+    # The deleted row each event carries is not loaded.
+    assert {
+        name
+        for (name,) in rows(
+            tmp_path,
+            "select column_name from information_schema.columns "
+            "where table_name = 'deletions' and column_name not like '_dlt%'",
+        )
+    } == {
+        "event_id",
+        "subject_type",
+        "subject_id",
+        "message",
+        "created_at",
+        "_synced_at",
+    }
+
+
 def test_only_the_tables_asked_for_are_read(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
@@ -140,15 +187,17 @@ def test_an_empty_window_loads_nothing(
 ) -> None:
     roster = FakeRoster().install(throttled_adapter)
     roster.rewards, roster.attributions, roster.clicks, roster.contacts = [], [], [], []
+    roster.events = []
 
     report = load(ROSTER, environment(tmp_path), (START, END))
 
-    assert [report[f"{name}_rows"] for name in sorted(TABLES)] == [0, 0, 0, 0]
+    assert [report[f"{name}_rows"] for name in sorted(TABLES)] == [0] * 5
     assert {path for path, _ in roster.requests} == {
         "/v2/attributions",
         "/v2/referral-rewards",
         "/v2/clicks",
         "/v2/contacts",
+        "/v2/events",
     }
 
 
@@ -217,4 +266,5 @@ def test_the_manifest_declares_three_dated_tables_and_a_contacts_snapshot() -> N
         ("referral_rewards", ("referral_reward_id",), "updated_at"),
         ("clicks", ("click_id",), "created_at"),
         ("contacts", ("contact_id",), None),
+        ("deletions", ("event_id",), "created_at"),
     }
