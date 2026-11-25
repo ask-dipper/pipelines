@@ -20,7 +20,9 @@ from dlt.sources.helpers.rest_client.client import RESTClient
 from analytics_ingestion.klaviyo.api import Entity, documents, records, resource_object
 
 # Per table; list and segment membership read together make twice as many.
-WORKERS = 4
+# One list read alone made about 0.9 requests a second on 2026-11-25, so ten
+# stay under Klaviyo's limit of about 700 a minute for each endpoint.
+WORKERS = 10
 _BUFFER = 32  # pages held at most
 Row = dict[str, object]
 

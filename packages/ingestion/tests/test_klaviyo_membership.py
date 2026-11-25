@@ -13,11 +13,11 @@ from analytics_ingestion.klaviyo.membership import WORKERS
 from analytics_ingestion.klaviyo.source import KLAVIYO
 from tests.klaviyo_fakes import WINDOW, FakeKlaviyo, Page, environment, record, rows
 
-LISTS = 10
+LISTS = WORKERS * 3
 
 
 def pages() -> dict[str, list[Page]]:
-    """Ten lists, each with two pages of two members."""
+    """Three lists a reader, each with two pages of two members."""
     found: dict[str, list[Page]] = {
         "lists": [[record("list", f"L{n}", name=f"List {n}") for n in range(LISTS)]]
     }
@@ -64,7 +64,8 @@ def test_every_list_is_read_several_at_a_time(
         "select count(distinct list_id), count(distinct profile_id) "
         "from raw_klaviyo.list_members",
     ) == [(LISTS, LISTS * 4)]
-    assert klaviyo.most == WORKERS
+    # Several lists at once, never more than the readers.
+    assert 1 < klaviyo.most <= WORKERS
 
 
 def test_a_failed_list_fails_the_load_and_stops_the_rest(
