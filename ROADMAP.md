@@ -92,8 +92,9 @@ The reporting layer stays out of the toolkit under ADR 0039.
   staging model; no live read yet.
 - Klaviyo loads the account and its metric definitions only, each with a
   staging model. It loads no campaigns, flows, events or profiles yet.
-- Roster loads attributions, referral rewards, clicks and contacts, each
-  with a staging model. A weekly reread records what Roster deleted. Ported
+- Roster loads attributions, referral rewards and clicks by day and contacts
+  as a snapshot, each with a staging model; Roster's delete events leave
+  deleted attributions and rewards out of staging. Ported
   from a standalone proof that ran against the live API; the port itself has
   only run against offline fixtures.
 - Shopify sessions and landing pages replace complete shop-local days, with

@@ -93,7 +93,10 @@ def definitions(
     schedule: Refresh | None = None,
 ) -> dg.Definitions:
     config = client(
-        monkeypatch, tmp_path, "sources:\n  roster:\n", zone="America/New_York"
+        monkeypatch,
+        tmp_path,
+        "sources:\n  roster: {history_start: 2026-07-01}\n",
+        zone="America/New_York",
     )
     source = WindowedSource(NAME, recorder.tables, recorder.pipeline, recorder.read)
     plan = Plan(FIRST, Load(JOB, "raw_fake"), schedule)

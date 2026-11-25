@@ -1,80 +1,109 @@
 # Roster
-`analytics_ingestion.roster.source.load(env)` reads Roster's v2 API with dlt's
-declarative REST API source and loads dataset `raw_roster`. It loads to the
-client's warehouse remotely, like the other kit sources. dlt pages, retries,
-keeps the cursor and merges; the code here is what Roster's API needs beyond
-that, each quirk a named setting with the observation behind it.
+`analytics_ingestion.roster` is a windowed source
+([ADR 0058](../../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md)).
+The code location registers it when `client.yaml` lists `roster`.
 
-| Module | Responsibility |
-| --- | --- |
-| `roster/tables.py` | Each table's endpoint, columns and row shape |
-| `roster/source.py` | API settings, the routine run and requested days |
-| `roster/reread.py` | The reread, lookups by ID and recorded deletions |
-| `defs/roster.py` | Asset `raw/roster/roster_raw`, jobs `roster_load` and `roster_reread`, and their schedules (stopped by default) |
+## What it loads
 
-| Setting | Meaning |
-| --- | --- |
-| `sources.roster` in `client.yaml` | Lists the source; without it nothing registers |
-| `schedule.refresh` | Load [cadence](../client-configuration.md#schedules-and-lanes), `daily` or `weekly`. A `schedule` block also adds the weekly reread. It takes no `start`: a run reads from where the last one stopped |
-| `roster.json` | `{"api_token": "..."}`: a Roster API token |
+Dataset `raw_roster`, one table per Roster v2 list:
 
-| Table | Content | Read by |
+| Table | Content | Kind |
 | --- | --- | --- |
-| `attributions` | Orders Roster credits to an ambassador | `updatedAt` |
-| `referral_rewards` | Commission or points earned for a referral | `updatedAt` |
-| `clicks` | Clicks on referral links | `createdAt` |
-| `contacts` | Ambassador profiles | In full, every routine run |
-| `deletions` | Rows a reread confirmed Roster deleted | |
+| `attributions` | Orders Roster credits to an ambassador | Windowed on `updated_at`, merged on `attribution_id` |
+| `referral_rewards` | Commission or points earned for a referral | Windowed on `updated_at`, merged on `referral_reward_id` |
+| `clicks` | Clicks on referral links | Windowed on `created_at`, merged on `click_id` |
+| `contacts` | Ambassador profiles | Snapshot: read in full and replaced |
+| `deletions` | Attributions and referral rewards Roster deleted | Windowed on `created_at`, merged on `event_id` |
 
-- **Routine run.** `roster_load` with no settings reads the three dated
-  tables from three days before the newest time already loaded until the run
-  started, and every contact. Rereading three days on every run replaces
-  proving each read complete: a row a read missed because rows moved between
-  pages is read by the next run. The first run starts three days before it
-  began, and no later run reads from before that.
-- **History.** `roster_load` with a `start` day, and optionally an `end`,
-  reads the dated tables over those UTC days and leaves the cursor where it
-  was. A stretch longer than 30 days is read in pieces, each loaded before
-  the next is read, because Roster slows down as a date window widens.
-- **Reread.** `roster_reread` reads the last `days` days (120 by default) of
-  attributions and rewards again. It picks up fields Roster changes without
-  moving `updatedAt`, such as an order's status. A row in those days that the
-  reread did not return is looked up by ID: one that exists is loaded again,
-  and one Roster answers 404 for goes into `deletions`. The row stays in its
-  table. It is deleted while its `_synced_at` is before its `confirmed_at`
-  in `deletions`; if Roster returns it again, a later read makes it live.
-- **Contract.** Each table keeps only the columns declared in
-  `roster.tables`, named as dlt names nested fields (`order__total_price`).
-  Keys are whole numbers. Every other value stays text in JSON's spelling, so
-  no number or time is reinterpreted at load. A field Roster adds is ignored
-  until it is declared. Every row carries `_synced_at`, the start of the last
-  run that read it.
-- **Keys and repeats.** Rows merge on Roster's ID, so a rerun updates rows and
-  never duplicates them. A short but successful contacts read cannot remove
-  contacts already loaded.
+Each table keeps only the columns declared in `roster.tables`, named as dlt
+names nested fields (`order__total_price`). Keys are whole numbers. Every
+other value stays text in JSON's spelling, so no number or time is
+reinterpreted at load; staging gives each its type. A field Roster adds is
+ignored until it is declared. Every row carries `_synced_at`, when the read
+that last returned it began.
+
+## How it reads
+
+`source.ROSTER` is the source: the manifest above and a dlt `rest_api`
+config. A windowed table is read with Roster's `<field>Min` and `<field>Max`
+set to the window; contacts ignore the window. `deletions` reads
+`/v2/events?verb=deleted`: Roster keeps no deleted attribution or reward,
+but records each delete there, with the deleted row's id as `subject_id` and
+`attribution` or `referralReward` as `subject_type`. The event's copy of the
+deleted row, which holds the ambassador's name and email, is not loaded. Any caller loads it with
+`kit.windowed.load(ROSTER, env, (start, end), tables)`; it imports no
+orchestrator and keeps no cursor. dlt pages, retries and merges.
+
+Roster's quirks, each seen against one account on 2026-11-16 and 17:
+
+- **Inclusive bounds.** A row stamped exactly at a window's end is read by
+  both windows it touches; merge keeps one.
 - **Slow rewards.** Roster can take a second or more per reward row, and its
-  gateway answers 504 at 120 seconds. A read that times out is repeated with
-  the next smaller reward page: 250, 50, then 10. A routine run starts at 50.
-- **Recovery.** A failed read loads nothing and leaves the cursor, so the
-  next run reads the same window again. A failed load keeps its package, and
-  the next run loads it before reading.
-- **Coverage.** A routine run publishes `roster` as complete until the run
-  started. Requested days and a reread publish nothing.
+  gateway answers 504 at 120 seconds. Rewards are read ten a page;
+  attributions 5,000 and the rest 250, the largest Roster accepts.
+- **The events feed ignores the page.** Every page index answers the same
+  newest 50 events in the window, whatever page size is asked for. Each
+  request after the first ends at the oldest `createdAt` the last one
+  returned (`source.WalkBack`); the boundary event is read twice and merge
+  keeps one. Seen 2026-11-25.
+- **No other deletion signal.** `isActive` on attributions is accepted and
+  ignored, a deleted row's lookup by id answers 404, and a reward is never
+  `rejected` in place of being deleted. Seen 2026-11-25.
+- **Wide windows are slow.** Roster slows as a date window widens, so read
+  history a day or a few at a time, as the reference consumer's backfills do.
 
-Known limits, accepted when the pipeline was first built against one account
-on 2026-11-16 and 2026-11-17:
+## How it runs
 
-- A deletion, or a change that does not move `updatedAt`, is not seen until
-  the next reread, and never on rows last updated before the reread's days.
-- A row Roster holds that no read has ever returned cannot be looked up by
-  ID. That was about 1 in 10,000 rows of a 30 day reread.
-- After a long stop, the routine run's one window is wide and may time out.
-  Load the missed days with a `start` first.
-- Contacts are never marked deleted.
+In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
-Staging reads these tables as the `roster` dbt source, and leaves out the
-attributions and rewards that are deleted by this rule. Raw keeps them.
+- `raw/roster/attributions`, `raw/roster/referral_rewards`,
+  `raw/roster/clicks` and `raw/roster/deletions` are daily-partitioned in the client's reporting time
+  zone, from `history_start` through today. Today's partition reads up to
+  the moment its run starts.
+- `raw/roster/contacts` is unpartitioned; every run that includes it reads
+  every contact.
+- `roster_load` is startable by hand for any tables and days, and is
+  serialized on the `roster` exclusive-resource tag. A failed window is
+  retried twice. Run monitoring stops a run after two hours.
+- A `schedule` block adds `roster_refresh_schedule`, stopped at first. Each
+  tick reads yesterday and today, and every contact. It skips while a run of
+  the job is active.
+- A first load is a Dagster backfill of the days you want.
+- Coverage (`roster` in `pipelines.coverage`) moves to a window's end once
+  every dated table has every earlier day and contacts were read since.
 
-Local runs load `<state root>/roster/local/roster.duckdb`. Both jobs carry
-`analytics/exclusive-resource=roster`, so one writes at a time. Run
-monitoring stops a load after two hours and a reread after eight.
+Another orchestrator can call the same `load` with its own windows.
+
+## Known limits
+
+- An attribution or reward Roster deletes stays in its raw table; staging
+  leaves it out once `deletions` has loaded the day it was deleted. Roster's
+  events start in 2024, so a delete before then is not seen. A click Roster
+  deletes stays.
+- A change Roster makes without moving `updatedAt` is seen only when a later
+  read of that row's day picks it up.
+- A failed contacts read leaves the last snapshot; a successful one replaces
+  it, so a contact Roster no longer returns is gone.
+
+## Settings
+
+In `client.yaml`, under `sources.roster`:
+
+- `history_start`: the first day of attributions, rewards and clicks,
+  `YYYY-MM-DD`, in the reporting time zone.
+- `schedule.refresh`: optional; `daily` or `weekly`.
+
+`roster.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds `api_token`, a Roster
+v2 API token ([credentials](../credentials/roster.md)). Local runs load
+`<state root>/roster/local/roster.duckdb`.
+
+## Before the first real run
+
+Offline tests prove the paging, window bounds, merge and snapshot. The
+events feed's paging and the deletion signal were probed live on
+2026-11-25, but no table has been loaded through this source yet: load one
+day and compare its counts with Roster's dashboard. That probe also saw two
+reward pages share a row, so reward paging may skip a row while rewards
+change. The feed's created events are no count of attributions: Roster
+repeated them 15 to 40 times for existing attributions from 2025-08-19 to
+2025-08-25, so attributions are read from their own list.

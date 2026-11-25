@@ -6873,18 +6873,7 @@
         }
       },
       "roster": {
-        "roster_load": {
-          "raw__roster__roster_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "roster_load": {}
       },
       "shopify_costs": {
         "shopify_costs_dlt_load": {
@@ -7384,6 +7373,7 @@
         "refresh"
       ],
       "sources.roster": [
+        "history_start",
         "schedule"
       ],
       "sources.roster.schedule": [
@@ -7893,12 +7883,14 @@
         }
       },
       "sources.roster": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of attributions, rewards and clicks, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
@@ -7915,7 +7907,10 @@
               "refresh"
             ]
           }
-        }
+        },
+        "required": [
+          "history_start"
+        ]
       },
       "sources.shopify_costs": {
         "type": [
