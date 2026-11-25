@@ -556,9 +556,127 @@
           {
             "name": "public_api_key",
             "type": "varchar"
+          }
+        ],
+        "stg_klaviyo__campaign_messages": [
+          {
+            "name": "campaign_message_id",
+            "type": "varchar"
           },
           {
-            "name": "source_last_seen_at",
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "message_name",
+            "type": "varchar"
+          },
+          {
+            "name": "message_status",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_klaviyo__campaign_values": [
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_message_id",
+            "type": "varchar"
+          },
+          {
+            "name": "send_channel",
+            "type": "varchar"
+          },
+          {
+            "name": "recipients",
+            "type": "bigint"
+          },
+          {
+            "name": "delivered",
+            "type": "bigint"
+          },
+          {
+            "name": "bounced",
+            "type": "bigint"
+          },
+          {
+            "name": "failed",
+            "type": "bigint"
+          },
+          {
+            "name": "opens",
+            "type": "bigint"
+          },
+          {
+            "name": "opens_unique",
+            "type": "bigint"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "clicks_unique",
+            "type": "bigint"
+          },
+          {
+            "name": "conversions",
+            "type": "bigint"
+          },
+          {
+            "name": "conversion_uniques",
+            "type": "bigint"
+          },
+          {
+            "name": "conversion_value",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "unsubscribes",
+            "type": "bigint"
+          },
+          {
+            "name": "unsubscribe_uniques",
+            "type": "bigint"
+          },
+          {
+            "name": "spam_complaints",
+            "type": "bigint"
+          }
+        ],
+        "stg_klaviyo__campaigns": [
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_name",
+            "type": "varchar"
+          },
+          {
+            "name": "is_archived",
+            "type": "boolean"
+          },
+          {
+            "name": "builder",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
             "type": "timestamp"
           }
         ],
@@ -582,9 +700,213 @@
           {
             "name": "definition",
             "type": "json"
+          }
+        ],
+        "stg_klaviyo__event_attributions": [
+          {
+            "name": "event_id",
+            "type": "varchar"
           },
           {
-            "name": "source_last_seen_at",
+            "name": "attribution_id",
+            "type": "varchar"
+          },
+          {
+            "name": "attributed_event_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_message_id",
+            "type": "varchar"
+          },
+          {
+            "name": "flow_id",
+            "type": "varchar"
+          },
+          {
+            "name": "flow_message_id",
+            "type": "varchar"
+          },
+          {
+            "name": "flow_message_variation_id",
+            "type": "varchar"
+          }
+        ],
+        "stg_klaviyo__events": [
+          {
+            "name": "event_id",
+            "type": "varchar"
+          },
+          {
+            "name": "metric_id",
+            "type": "varchar"
+          },
+          {
+            "name": "profile_id",
+            "type": "varchar"
+          },
+          {
+            "name": "occurred_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "event_uuid",
+            "type": "varchar"
+          },
+          {
+            "name": "event_properties",
+            "type": "json"
+          }
+        ],
+        "stg_klaviyo__flow_daily": [
+          {
+            "name": "flow_id",
+            "type": "varchar"
+          },
+          {
+            "name": "flow_message_id",
+            "type": "varchar"
+          },
+          {
+            "name": "send_channel",
+            "type": "varchar"
+          },
+          {
+            "name": "flow_name",
+            "type": "varchar"
+          },
+          {
+            "name": "flow_message_name",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "recipients",
+            "type": "bigint"
+          },
+          {
+            "name": "delivered",
+            "type": "bigint"
+          },
+          {
+            "name": "bounced",
+            "type": "bigint"
+          },
+          {
+            "name": "failed",
+            "type": "bigint"
+          },
+          {
+            "name": "opens",
+            "type": "bigint"
+          },
+          {
+            "name": "opens_unique",
+            "type": "bigint"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "clicks_unique",
+            "type": "bigint"
+          },
+          {
+            "name": "conversions",
+            "type": "bigint"
+          },
+          {
+            "name": "conversion_uniques",
+            "type": "bigint"
+          },
+          {
+            "name": "conversion_value",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "unsubscribes",
+            "type": "bigint"
+          },
+          {
+            "name": "unsubscribe_uniques",
+            "type": "bigint"
+          },
+          {
+            "name": "spam_complaints",
+            "type": "bigint"
+          }
+        ],
+        "stg_klaviyo__flows": [
+          {
+            "name": "flow_id",
+            "type": "varchar"
+          },
+          {
+            "name": "flow_name",
+            "type": "varchar"
+          },
+          {
+            "name": "flow_status",
+            "type": "varchar"
+          },
+          {
+            "name": "is_archived",
+            "type": "boolean"
+          },
+          {
+            "name": "trigger_type",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_klaviyo__list_members": [
+          {
+            "name": "list_id",
+            "type": "varchar"
+          },
+          {
+            "name": "profile_id",
+            "type": "varchar"
+          },
+          {
+            "name": "joined_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_klaviyo__lists": [
+          {
+            "name": "list_id",
+            "type": "varchar"
+          },
+          {
+            "name": "list_name",
+            "type": "varchar"
+          },
+          {
+            "name": "opt_in_process",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
             "type": "timestamp"
           }
         ],
@@ -603,10 +925,6 @@
           },
           {
             "name": "updated_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_last_seen_at",
             "type": "timestamp"
           }
         ],
@@ -638,9 +956,99 @@
           {
             "name": "integration_category",
             "type": "varchar"
+          }
+        ],
+        "stg_klaviyo__profiles": [
+          {
+            "name": "profile_id",
+            "type": "varchar"
           },
           {
-            "name": "source_last_seen_at",
+            "name": "email",
+            "type": "varchar"
+          },
+          {
+            "name": "phone_number",
+            "type": "varchar"
+          },
+          {
+            "name": "external_id",
+            "type": "varchar"
+          },
+          {
+            "name": "first_name",
+            "type": "varchar"
+          },
+          {
+            "name": "last_name",
+            "type": "varchar"
+          },
+          {
+            "name": "locale",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "last_event_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "location",
+            "type": "json"
+          },
+          {
+            "name": "properties",
+            "type": "json"
+          },
+          {
+            "name": "subscriptions",
+            "type": "json"
+          }
+        ],
+        "stg_klaviyo__segment_members": [
+          {
+            "name": "segment_id",
+            "type": "varchar"
+          },
+          {
+            "name": "profile_id",
+            "type": "varchar"
+          },
+          {
+            "name": "joined_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_klaviyo__segments": [
+          {
+            "name": "segment_id",
+            "type": "varchar"
+          },
+          {
+            "name": "segment_name",
+            "type": "varchar"
+          },
+          {
+            "name": "is_active",
+            "type": "boolean"
+          },
+          {
+            "name": "is_starred",
+            "type": "boolean"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
             "type": "timestamp"
           }
         ]
@@ -7500,10 +7908,10 @@
         "refresh"
       ],
       "sources.klaviyo": [
+        "history_start",
         "schedule"
       ],
       "sources.klaviyo.schedule": [
-        "start",
         "refresh"
       ],
       "sources.loop_returns": [
@@ -7926,21 +8334,18 @@
         ]
       },
       "sources.klaviyo": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of events, profiles and flow figures, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "daily",
@@ -7950,11 +8355,13 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
           }
-        }
+        },
+        "required": [
+          "history_start"
+        ]
       },
       "sources.loop_returns": {
         "type": "object",
@@ -8749,6 +9156,26 @@
             "required": true,
             "pattern": "pk_.+",
             "rule": "a private API key (pk_...)"
+          },
+          {
+            "name": "conversion_metric_id",
+            "label": "Conversion metric ID",
+            "description": "The metric campaign and flow reports count as a conversion, and whose events' profiles load. Leave it out to use the account's one metric named Placed Order.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[A-Za-z0-9]+",
+            "rule": "a Klaviyo metric id"
+          },
+          {
+            "name": "excluded_metric_ids",
+            "label": "Excluded metric IDs",
+            "description": "Metrics whose events are not loaded, comma-separated, such as a bulk sync. Leave it out to load every event.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            "rule": "Klaviyo metric ids separated by commas"
           }
         ]
       },

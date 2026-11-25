@@ -144,7 +144,6 @@
     "product_item_id"
   ],
   "source.analytics_toolkit.klaviyo.account": [
-    "_seen_at",
     "contact_information",
     "id",
     "industry",
@@ -154,32 +153,149 @@
     "test_account",
     "timezone"
   ],
+  "source.analytics_toolkit.klaviyo.campaign_messages": [
+    "campaign_id",
+    "created",
+    "definition",
+    "id",
+    "updated"
+  ],
+  "source.analytics_toolkit.klaviyo.campaign_values": [
+    "bounced",
+    "campaign_id",
+    "campaign_message_id",
+    "clicks",
+    "clicks_unique",
+    "conversion_uniques",
+    "conversion_value",
+    "conversions",
+    "delivered",
+    "failed",
+    "opens",
+    "opens_unique",
+    "recipients",
+    "send_channel",
+    "spam_complaints",
+    "unsubscribe_uniques",
+    "unsubscribes"
+  ],
+  "source.analytics_toolkit.klaviyo.campaigns": [
+    "created_at",
+    "definition",
+    "id",
+    "updated_at"
+  ],
   "source.analytics_toolkit.klaviyo.custom_metrics": [
-    "_seen_at",
     "created",
     "definition",
     "id",
     "name",
     "updated"
   ],
-  "source.analytics_toolkit.klaviyo.klaviyo_batch_evidence": [
-    "entity",
-    "row_count",
-    "run_id",
-    "seen_at"
+  "source.analytics_toolkit.klaviyo.event_attributions": [
+    "attributed_event_id",
+    "campaign_id",
+    "campaign_message_id",
+    "event_id",
+    "flow_id",
+    "flow_message_id",
+    "flow_message_variation_id",
+    "id"
+  ],
+  "source.analytics_toolkit.klaviyo.events": [
+    "datetime",
+    "event_properties",
+    "id",
+    "metric_id",
+    "profile_id",
+    "uuid"
+  ],
+  "source.analytics_toolkit.klaviyo.flow_daily": [
+    "bounced",
+    "clicks",
+    "clicks_unique",
+    "conversion_uniques",
+    "conversion_value",
+    "conversions",
+    "day",
+    "delivered",
+    "failed",
+    "flow_id",
+    "flow_message_id",
+    "flow_message_name",
+    "flow_name",
+    "opens",
+    "opens_unique",
+    "recipients",
+    "send_channel",
+    "spam_complaints",
+    "unsubscribe_uniques",
+    "unsubscribes"
+  ],
+  "source.analytics_toolkit.klaviyo.flows": [
+    "archived",
+    "created",
+    "id",
+    "name",
+    "status",
+    "trigger_type",
+    "updated"
+  ],
+  "source.analytics_toolkit.klaviyo.list_members": [
+    "joined_group_at",
+    "list_id",
+    "profile_id"
+  ],
+  "source.analytics_toolkit.klaviyo.lists": [
+    "created",
+    "id",
+    "name",
+    "opt_in_process",
+    "updated"
   ],
   "source.analytics_toolkit.klaviyo.mapped_metrics": [
-    "_seen_at",
     "custom_metric_id",
     "id",
     "metric_id",
     "updated"
   ],
   "source.analytics_toolkit.klaviyo.metrics": [
-    "_seen_at",
     "created",
     "id",
     "integration",
+    "name",
+    "updated"
+  ],
+  "source.analytics_toolkit.klaviyo.profiles": [
+    "created",
+    "email",
+    "external_id",
+    "first_name",
+    "id",
+    "image",
+    "last_event_date",
+    "last_name",
+    "locale",
+    "location",
+    "organization",
+    "phone_number",
+    "properties",
+    "subscriptions",
+    "title",
+    "updated"
+  ],
+  "source.analytics_toolkit.klaviyo.segment_members": [
+    "joined_group_at",
+    "profile_id",
+    "segment_id"
+  ],
+  "source.analytics_toolkit.klaviyo.segments": [
+    "created",
+    "definition",
+    "id",
+    "is_active",
+    "is_processing",
+    "is_starred",
     "name",
     "updated"
   ],

@@ -111,6 +111,27 @@ KLAVIYO = SettingsFile(
             pattern=r"pk_.+",
             rule="a private API key (pk_...)",
         ),
+        Field(
+            "conversion_metric_id",
+            "Conversion metric ID",
+            "The metric campaign and flow reports count as a conversion, and "
+            "whose events' profiles load. Leave it out to use the account's one "
+            "metric named Placed Order.",
+            secret=False,
+            required=False,
+            pattern=r"[A-Za-z0-9]+",
+            rule="a Klaviyo metric id",
+        ),
+        Field(
+            "excluded_metric_ids",
+            "Excluded metric IDs",
+            "Metrics whose events are not loaded, comma-separated, such as a "
+            "bulk sync. Leave it out to load every event.",
+            secret=False,
+            required=False,
+            pattern=r"[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            rule="Klaviyo metric ids separated by commas",
+        ),
     ),
 )
 

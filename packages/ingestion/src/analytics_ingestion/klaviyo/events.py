@@ -1,0 +1,214 @@
+"""Klaviyo events for a window, with what they bring along.
+
+* ``events``: every event whose ``datetime`` falls in the window, with its
+  metric and profile ids, which come in each event's relationships, and its
+  free-form ``event_properties`` as JSON, 1,000 a page. A large account
+  records hundreds of thousands a day, mostly opens and receipts; a consumer
+  keeps a run small with a shorter window.
+* ``event_attributions``: the campaign or flow message Klaviyo credits with
+  an event, such as a Placed Order, included in the events' pages.
+* ``profiles``: the profiles the window's conversion events are for, with
+  their custom properties and consent (``subscriptions``) as JSON, read 100
+  ids a request. Not every profile updated in the window, nor every profile
+  with an event: imports and consent syncs update over a hundred thousand a
+  day on a large account, and most events are opens and receipts. Klaviyo
+  does not report deleted or merged profiles; their rows stay.
+
+All three come from the same pages of events, read once a load. Events of
+the metrics ``klaviyo.json`` excludes, such as a bulk sync, are not read.
+"""
+
+from collections.abc import Collection, Iterator, Mapping
+from dataclasses import replace
+from datetime import datetime
+
+from dlt.common.schema.typing import TColumnSchema
+from dlt.sources.helpers.rest_client.client import RESTClient
+
+from analytics_ingestion.klaviyo.api import (
+    Entity,
+    Field,
+    Relationship,
+    Table,
+    documents,
+    entity_table,
+    iso,
+    records,
+    related_id,
+    resource_object,
+)
+
+EVENTS = Entity(
+    table="events",
+    path="events",
+    type="event",
+    description="Events, such as Placed Order or Opened Email, by their datetime.",
+    fields=(
+        Field("datetime", "timestamp", "When the event happened."),
+        Field("uuid", "text", "Klaviyo's unique identifier for the event."),
+        Field(
+            "event_properties",
+            "json",
+            "Free-form properties the sender attached, such as order value and "
+            "items; may hold personal data.",
+        ),
+    ),
+    relationships=(
+        Relationship("metric_id", "metric", "metric", "Metric (event type) id."),
+        Relationship("profile_id", "profile", "profile", "Profile the event is for."),
+    ),
+)
+PROFILES = Entity(
+    table="profiles",
+    path="profiles",
+    type="profile",
+    description=("Profiles the conversion events of a window are for. Personal data."),
+    fields=(
+        Field("email", "text", "Email address."),
+        Field("phone_number", "text", "Phone number in E.164 format."),
+        Field("external_id", "text", "Id the brand's own systems use."),
+        Field("first_name", "text", "First name."),
+        Field("last_name", "text", "Last name."),
+        Field("organization", "text", "Company or organization."),
+        Field("locale", "text", "IETF BCP 47 locale, such as en-US."),
+        Field("title", "text", "Job title."),
+        Field("image", "text", "URL of a profile image."),
+        Field("created", "timestamp", "When the profile was created."),
+        Field("updated", "timestamp", "When the profile was last updated."),
+        Field("last_event_date", "timestamp", "When the profile's last event was."),
+        Field("location", "json", "Address, city, region, country, zip and zone."),
+        Field("properties", "json", "Custom properties, as the brand set them."),
+        Field(
+            "subscriptions",
+            "json",
+            "Email, SMS and push consent, with suppressions, as Klaviyo returns it.",
+        ),
+    ),
+    params_extra=(
+        ("additional-fields[profile]", "subscriptions"),
+        ("page[size]", "100"),
+    ),
+)
+
+
+def _key(name: str, description: str) -> TColumnSchema:
+    return {
+        "name": name,
+        "data_type": "text",
+        "nullable": False,
+        "primary_key": True,
+        "description": description,
+    }
+
+
+def _related(name: str, description: str) -> TColumnSchema:
+    return {"name": name, "data_type": "text", "description": description}
+
+
+ATTRIBUTION_RELATIONSHIPS = (
+    ("attributed_event_id", "attributed-event", "Event credited, such as a click."),
+    ("campaign_id", "campaign", "Campaign credited; null for a flow."),
+    ("campaign_message_id", "campaign-message", "Campaign message credited."),
+    ("flow_id", "flow", "Flow credited; null for a campaign."),
+    ("flow_message_id", "flow-message", "Flow message credited."),
+    ("flow_message_variation_id", "flow-message-variation", "A/B variation."),
+)
+ATTRIBUTIONS = Table(
+    "event_attributions",
+    (
+        _key("event_id", "Event the attribution is for, such as a Placed Order."),
+        _key("id", "Klaviyo attribution id."),
+        *(_related(c, d) for c, _, d in ATTRIBUTION_RELATIONSHIPS),
+    ),
+    ("event_id", "id"),
+    "The campaign or flow message Klaviyo credits with each event, read with "
+    "the events of the window.",
+    "datetime",
+    distinct=True,
+)
+# Klaviyo pages events in datetime order without repeats.
+EVENTS_TABLE = replace(entity_table(EVENTS, "datetime"), distinct=True)
+PROFILES_TABLE = entity_table(PROFILES, "datetime")
+
+
+def _metric_ids(client: RESTClient) -> list[str]:
+    params = {"fields[metric]": "name"}
+    return [
+        str(resource_object(item).get("id"))
+        for document in documents(client, "metrics", params)
+        for item in records(document)
+    ]
+
+
+def pages(
+    client: RESTClient,
+    start: datetime,
+    end: datetime,
+    excluded: Collection[str] = (),
+) -> Iterator[dict[str, object]]:
+    """Every page of the events in ``[start, end)``, with their included
+    attributions. Metric and profile ids come in each event's relationships,
+    so those records are not included.
+
+    Klaviyo filters events by one metric at a time and cannot leave one out,
+    so with ``excluded`` metrics the events are read metric by metric, for
+    every other metric the account has."""
+    window = f"greater-or-equal(datetime,{iso(start)}),less-than(datetime,{iso(end)})"
+    params = {
+        "fields[event]": ",".join(f.name for f in EVENTS.fields),
+        "include": "attributions",
+        "sort": "datetime",
+        "page[size]": "1000",
+    }
+    if not excluded:
+        yield from documents(
+            client, EVENTS.path, {**params, "filter": f"and({window})"}
+        )
+        return
+    for metric in _metric_ids(client):
+        if metric not in excluded:
+            only = f'and(equals(metric_id,"{metric}"),{window})'
+            yield from documents(client, EVENTS.path, {**params, "filter": only})
+
+
+def event_rows(page: Mapping[str, object]) -> Iterator[dict[str, object]]:
+    for item in records(page):
+        yield EVENTS.row(item)
+
+
+def attribution_rows(page: Mapping[str, object]) -> Iterator[dict[str, object]]:
+    for item in records(page, "included"):
+        found = resource_object(item)
+        if found.get("type") != "attribution":
+            continue
+        relationships = resource_object(found.get("relationships"))
+        yield {
+            "event_id": related_id(relationships, "event"),
+            "id": found.get("id"),
+            **{
+                c: related_id(relationships, n) for c, n, _ in ATTRIBUTION_RELATIONSHIPS
+            },
+        }
+
+
+PROFILE_BATCH = 100
+
+
+def profile_rows(
+    client: RESTClient, page: Mapping[str, object], metric: str
+) -> Iterator[dict[str, object]]:
+    """The profiles one page's events of ``metric`` are for, 100 ids a
+    request."""
+    found: dict[str, None] = {}
+    for item in records(page):
+        relationships = resource_object(resource_object(item).get("relationships"))
+        identity = related_id(relationships, "profile")
+        if identity is not None and related_id(relationships, "metric") == metric:
+            found[identity] = None
+    ids = sorted(found)
+    for at in range(0, len(ids), PROFILE_BATCH):
+        listed = ",".join(f'"{identity}"' for identity in ids[at : at + PROFILE_BATCH])
+        params = {**PROFILES.params(), "filter": f"any(id,[{listed}])"}
+        for document in documents(client, PROFILES.path, params):
+            for item in records(document):
+                yield PROFILES.row(item)

@@ -487,10 +487,12 @@ Meta Ads reads the ad account in `meta_ads.json`, as the
 Each table is a daily-partitioned asset from `history_start` in `client.yaml`;
 load history with a Dagster backfill of the days you want.
 
-Klaviyo sweeps the account and metrics with the read-only private key in
-`klaviyo.json`, as the
-[Klaviyo section](../../packages/ingestion/docs/sources/klaviyo.md#klaviyo) describes. No dbt
-models read these tables yet.
+Klaviyo reads with the read-only private key in `klaviyo.json`, as the
+[Klaviyo section](../../packages/ingestion/docs/sources/klaviyo.md#klaviyo) describes:
+one asset per table, `raw/klaviyo/<table>`. Events, profiles and flow
+performance are partitioned by day from `history_start` in `client.yaml`;
+backfill partitions to load history. Definitions, membership and campaign
+performance are snapshots, read in full whenever a run includes them.
 
 Roster loads attributions, referral rewards, clicks and contacts with the API
 token in `roster.json`, as the

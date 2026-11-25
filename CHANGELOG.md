@@ -90,8 +90,6 @@ First toolkit version: the toolkit and its clients are separate.
   (`refresh` only) rereads yesterday and today. Discount versions, the
   observations, evidence and reject tables, the sweep, and the children's
   `discount_updated_at` and the codes' `updated_at` columns are gone.
-- Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
-  sweeps them daily.
 - Breaking: Google Sheets loads each tab in `sources.google_sheets.sheets`
   in full into its own table, replaced by each read, on the ADR 0058
   interface. Each tab names its `table`, `spreadsheet_id` and `tab` title;
@@ -101,6 +99,18 @@ First toolkit version: the toolkit and its clients are separate.
   `google_sheets_capture`, its `<table>_rows` and `<table>_captures` tables
   and the local-only gate. To upgrade, replace each tab's `sheet_id` and
   `columns` with its `tab` title.
+- Breaking: Klaviyo is on the ADR 0058 interface, enabled by a
+  `history_start` in `client.yaml`, which it now requires. Every event with
+  its attributions, the profiles behind conversions and daily flow
+  performance, named by flow and message, load by day, merged on their
+  keys. Definitions (metrics, campaigns and their messages, flows, lists,
+  segments), list and segment membership and the last 365 days of campaign
+  performance are snapshots replaced by each read; membership reads ten
+  lists and ten segments at a time. Its assets are `raw/klaviyo/<table>`,
+  loaded by `klaviyo_load`, replacing `klaviyo_activity_load`; a `schedule`
+  block refreshes yesterday and today. `klaviyo.json` may name the
+  `conversion_metric_id` reports count, and `excluded_metric_ids`, metrics
+  whose events are not loaded.
 - Roster loads attributions, referral rewards and clicks by day, merged on
   Roster's ids, as daily partitions from a `YYYY-MM-DD` `history_start`,
   and contacts as a snapshot replaced by each read; a `schedule` block
@@ -147,9 +157,8 @@ First toolkit version: the toolkit and its clients are separate.
   longer has are left out of staging and stay in raw.
 - Klaviyo's account and metric definitions have staging models:
   `stg_klaviyo__accounts`, `stg_klaviyo__metrics`,
-  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`. Records
-  Klaviyo no longer returns are left out of staging and stay in raw. The account's
-  contact details stay in raw.
+  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`. The
+  account's contact details stay in raw.
 - TikTok Ads has staging models: `stg_tiktok_ads__campaigns`,
   `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads` and
   `stg_tiktok_ads__ad_daily_report`. The loader keeps TikTok's values as

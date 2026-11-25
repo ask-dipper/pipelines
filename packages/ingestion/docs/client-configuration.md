@@ -91,9 +91,8 @@ sources:
     history_start: "2024-06-01"
     schedule: {refresh: hourly}
   klaviyo:
-    schedule:
-      start: "2026-11-14T00:00:00Z"
-      refresh: daily
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
   roster:
     history_start: 2024-01-01
     schedule: {refresh: daily}
@@ -174,7 +173,7 @@ cadences the source accepts.
 | `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
 | | | `shopify_gift_cards`, `shopify_store_credit_summaries`, `shopify_subscriptions` | Shopify's daily totals; a refresh rereads yesterday and today |
 | | | `shopify_discounts` | A refresh rereads yesterday's and today's changed discounts with every code of each |
-| | | `klaviyo` | Every run sweeps every entity |
+| | | `klaviyo` | A refresh rereads yesterday's and today's events and every snapshot, membership included, over an hour on a large account |
 | | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
 | | | `ga4` | Reports are per day; each run rereads the last 14 days |
@@ -193,13 +192,14 @@ The minute of every schedule is a stable offset derived from the schedule's
 name, so schedules at one cadence do not all start together. Dagster shows
 each schedule's cron expression.
 
-The schedule whose cadence `client.yaml` sets carries two tags, so a tool such
+Each schedule whose cadence `client.yaml` sets carries two tags, so a tool such
 as Dipper can change the cadence without knowing the sources
 ([ADR 0046](../../../docs/adrs/0046-tag-the-schedules-client-yaml-times.md)):
 `analytics/cadence-setting` names the setting, such as
 `sources.shopify_orders.schedule.refresh`, and `analytics/cadences` lists the
-cadences its lane allows, fastest first, separated by spaces. Nightly and
-reconciliation schedules carry neither.
+cadences its lane allows, fastest first, separated by spaces. Klaviyo's two
+schedules follow one setting and both carry it. Nightly and reconciliation
+schedules carry neither.
 
 Each job a person may start by hand carries `analytics/dataset`, the name of
 the dataset its rows land in, such as `raw_klaviyo` or `SHOPIFY_ORDERS_RAW`,
