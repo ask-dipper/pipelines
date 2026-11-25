@@ -18,6 +18,7 @@ All three come from the same pages of events, read once a load.
 """
 
 from collections.abc import Iterator, Mapping
+from dataclasses import replace
 from datetime import datetime
 
 from dlt.common.schema.typing import TColumnSchema
@@ -122,8 +123,10 @@ ATTRIBUTIONS = Table(
     "The campaign or flow message Klaviyo credits with each event, read with "
     "the events of the window.",
     "datetime",
+    distinct=True,
 )
-EVENTS_TABLE = entity_table(EVENTS, "datetime")
+# Klaviyo pages events in datetime order without repeats.
+EVENTS_TABLE = replace(entity_table(EVENTS, "datetime"), distinct=True)
 PROFILES_TABLE = entity_table(PROFILES, "datetime")
 
 

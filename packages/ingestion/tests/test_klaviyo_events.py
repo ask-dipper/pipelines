@@ -8,6 +8,7 @@ import pytest
 
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.klaviyo.source import KLAVIYO
+from tests.client_files import attach_only
 from tests.klaviyo_fakes import (
     ACTIVITY,
     WINDOW,
@@ -118,3 +119,24 @@ def test_tables_without_a_conversion_never_look_for_its_metric(
         KLAVIYO, environment(tmp_path, {"api_key": KEY}), WINDOW, ["events", "lists"]
     )
     assert "/api/metrics" not in klaviyo.paths()
+
+
+def test_events_and_attributions_merge_without_deduplicating(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = fake(monkeypatch)
+    _ = load(KLAVIYO, environment(tmp_path), WINDOW, sorted(ACTIVITY))
+
+    # Klaviyo returns each event once a read, and dlt's deduplication of a
+    # day of wide events ran out of memory; profiles repeat across pages.
+    schema = attach_only(tmp_path / "state/klaviyo/local").default_schema
+    deduplicated = {
+        name: schema.tables[name].get("x-stage-data-deduplicated", False)
+        for name in sorted(ACTIVITY)
+    }
+    assert deduplicated == {
+        "event_attributions": True,
+        "events": True,
+        "flow_daily": False,
+        "profiles": False,
+    }

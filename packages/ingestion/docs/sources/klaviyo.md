@@ -61,7 +61,11 @@ instants, so a consumer that loads hourly reads an hour of events.
   page, with the attributions included; metric and profile ids come in each
   event's relationships. A live account recorded about 300,000 events a day,
   mostly opens and receipts, read at about 15,000 a minute, so a day takes
-  about 20 minutes. A shorter window is a smaller run.
+  about 20 minutes; a busier account on 2026-11-23 recorded 1.87 million,
+  read in 80 minutes at about 25,000 a minute. A shorter window is a smaller
+  run. Klaviyo returns each event once a read, so events and attributions
+  merge without dlt's deduplication, which cannot spill to disk and ran out
+  of memory on that day's wide `event_properties`.
 - **Profiles.** A window reads the profiles its conversion events are for,
   100 ids a request, not every profile with an event or updated in it: a
   live account updated over 117,000 in a day through imports and consent

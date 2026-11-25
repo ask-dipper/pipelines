@@ -14,7 +14,11 @@ from datetime import datetime
 from typing import cast
 
 from dlt.common.data_types.typing import TDataType
-from dlt.common.schema.typing import TColumnSchema, TSchemaContract
+from dlt.common.schema.typing import (
+    TColumnSchema,
+    TSchemaContract,
+    TWriteDispositionConfig,
+)
 from dlt.extract.resource import DltResource
 from dlt.sources.helpers.rest_client.auth import APIKeyAuth
 from dlt.sources.helpers.rest_client.client import RESTClient
@@ -260,6 +264,9 @@ class Table:
     window_field: str | None = None
     # The table whose rows this one is read through.
     parent: str | None = None
+    # A read never returns a key twice, so a merge skips dlt's deduplication,
+    # which cannot spill to disk: on a day of wide events it ran out of memory.
+    distinct: bool = False
 
     @property
     def manifest(self) -> windowed.Table:
@@ -272,12 +279,23 @@ class Table:
         resource.apply_hints(
             table_name=self.name,
             primary_key=list(self.key),
-            write_disposition="replace" if self.window_field is None else "merge",
+            write_disposition=self._disposition(),
             columns=list(self.columns),
             schema_contract=CONTRACT,
             additional_table_hints={"description": self.description},
         )
         return resource
+
+    def _disposition(self) -> TWriteDispositionConfig:
+        if self.window_field is None:
+            return "replace"
+        if self.distinct:
+            return {
+                "disposition": "merge",
+                "strategy": "delete-insert",
+                "deduplicated": True,
+            }
+        return "merge"
 
 
 def entity_table(entity: Entity, window_field: str | None = None) -> Table:
