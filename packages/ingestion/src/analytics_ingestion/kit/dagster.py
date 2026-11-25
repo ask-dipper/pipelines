@@ -265,11 +265,11 @@ def manual_capture(
 def load_job(
     name: str, assets: list[dg.AssetsDefinition], tags: dict[str, str], about: str = ""
 ) -> UnresolvedAssetJobDefinition:
-    """A startable job that materializes ``assets``, described as ``about`` or
-    as the first asset is, with ``tags`` from ``job_tags``. Its steps run one
-    at a time in the run's process: they write one dlt pipeline, whose
-    working folder and destination take one writer at a time, as the
-    exclusive-resource tag keeps runs apart."""
+    """A startable job of ``assets``, with ``tags`` from ``job_tags``."""
+    # The description is ``about`` or the first asset's. The steps take turns
+    # in the run's process: they write one dlt pipeline, whose working folder
+    # and destination take one writer at a time, as the exclusive-resource tag
+    # keeps runs apart.
     return dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=name,
         selection=assets,
