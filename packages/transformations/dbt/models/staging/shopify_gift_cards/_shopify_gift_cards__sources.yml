@@ -1,0 +1,99 @@
+sources:
+- name: shopify_gift_cards
+  description: Raw gift card liability totals Shopify reports through ShopifyQL, by shop-local day and currency.
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_shopify_gift_cards'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
+  # lookups match case.
+  schema: '{{ env_var(''SHOPIFY_GIFT_CARDS_DATASET'', ''SHOPIFY_GIFT_CARDS_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_GIFT_CARDS_DATASET'', ''SHOPIFY_GIFT_CARDS_RAW'') }}'
+  config:
+    meta: {raw_file: shopify_gift_cards/local/shopify_gift_cards.duckdb}
+  tables:
+  - name: gift_cards
+    description: 'Shopify''s gift card liability totals by shop, shop-local day and gift card currency: balances, issues, sales, adjustments and disables.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: day
+      config:
+        meta: {pii: false}
+      description: 'Calendar date in the shop''s Shopify time zone.'
+      data_type: date
+    - name: currency_code
+      config:
+        meta: {pii: false}
+      description: 'Currency the row''s totals are grouped by and its amounts are in.'
+      data_type: text
+    - name: starting_gift_card_balance
+      config:
+        meta: {pii: false}
+      description: 'Outstanding gift card liability at the start of the day, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)
+    - name: issued_gift_card_balance
+      config:
+        meta: {pii: false}
+      description: 'Liability added by gift cards issued, not sold, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)
+    - name: sold_gift_card_balance
+      config:
+        meta: {pii: false}
+      description: 'Liability added by gift cards sold, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)
+    - name: adjusted_gift_card_value
+      config:
+        meta: {pii: false}
+      description: 'Net value of gift card adjustments, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)
+    - name: disabled_gift_card_value
+      config:
+        meta: {pii: false}
+      description: 'Value removed by disabling gift cards, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)
+    - name: ending_gift_card_balance
+      config:
+        meta: {pii: false}
+      description: 'Outstanding gift card liability at the day''s end, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)
+    - name: gift_card_balance_net_change
+      config:
+        meta: {pii: false}
+      description: 'Ending minus starting gift card liability for the day, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)
+    - name: gift_cards_issued
+      config:
+        meta: {pii: false}
+      description: 'Number of gift cards issued during the day.'
+      data_type: bigint
+    - name: gift_cards_adjusted
+      config:
+        meta: {pii: false}
+      description: 'Number of gift cards adjusted during the day.'
+      data_type: bigint
+    - name: gift_cards_disabled
+      config:
+        meta: {pii: false}
+      description: 'Number of gift cards disabled during the day.'
+      data_type: bigint
+    - name: _run_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run that last replaced this day.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the complete day finished extraction; not an event time.'
+      data_type: timestamp with time zone
+    - name: _api_version
+      config:
+        meta: {pii: false}
+      description: 'Pinned Shopify Admin API version used for this observation.'
+      data_type: text
+    - name: _extraction_revision
+      config:
+        meta: {pii: false}
+      description: 'Version of the query and parsing contract; currently 1.'
+      data_type: bigint
