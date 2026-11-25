@@ -47,6 +47,10 @@ SETTINGS: dict[str, dict[str, object]] = {
     "loop_returns": {"api_key": LOOP_KEY},
     "meta_ads": {"access_token": "secret-token", "ad_account_id": ACCOUNT},
     "roster": {"api_token": ROSTER_TOKEN},
+    "shopify": {
+        "shop_domain": "fixture.myshopify.com",
+        "access_token": "fixture-token-not-a-secret",
+    },
     "tiktok_ads": {"access_token": TIKTOK_TOKEN, "advertiser_id": ADVERTISER},
     "bigquery_goodday": {"service_account": SERVICE_ACCOUNT},
 }
@@ -62,7 +66,7 @@ def scheduled(source: str) -> dict[str, object]:
 SOURCES: dict[str, object] = {
     "shopify_orders": {"schedule": scheduled("shopify_orders")},
     "shopify_customers": {"schedule": scheduled("shopify_customers")},
-    "shopify_products": {"schedule": scheduled("shopify_products")},
+    "shopify_products": {"schedule": {"refresh": FASTEST[LANES["shopify_products"]]}},
     "shopify_inventory": {"schedule": scheduled("shopify_inventory")},
     "shopify_sessions": {
         "schedule": scheduled("shopify_sessions"),

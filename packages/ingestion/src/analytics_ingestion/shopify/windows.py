@@ -1,8 +1,8 @@
 """Reads of one root connection by ``updated_at``, shared by the sources that
 page a connection sorted by it (customers, products, collections, discounts).
 
-``WindowRoots`` reads the root nodes of a window. ``follow`` reads the rest of
-a nested connection whose first page came with its parent. ``RootReader`` is
+``WindowRoots`` reads the root nodes of a window; ``graphql.follow`` reads the
+rest of a nested connection whose first page came with its parent. ``RootReader`` is
 the cycle's reader over ``WindowRoots``; ``StableRootReader`` adds the
 completion of each record with its children as one version.
 """
@@ -18,6 +18,7 @@ from itertools import batched
 from analytics_ingestion.shopify.client import ExecutionLimits, ShopifyClient
 from analytics_ingestion.shopify.errors import ContractError, SourceError
 from analytics_ingestion.shopify.extract import next_cursor
+from analytics_ingestion.shopify.graphql import follow
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
@@ -138,36 +139,6 @@ class WindowRoots:
             cursor = next_cursor(page, cursors, label)
             if cursor is None:
                 return roots, False
-
-
-def follow(
-    client: ShopifyClient,
-    parent_id: str,
-    name: str,
-    parent: JsonObject,
-    document: str,
-    path: str,
-    under: Sequence[str] = (),
-) -> list[JsonObject] | None:
-    """Every node of ``parent``'s ``name`` connection, or None if the parent
-    vanished. ``document`` takes ``$id`` and ``$after`` and selects the
-    connection under ``node(id: $id)``, inside the objects named by
-    ``under``; ``parent`` is the innermost of those objects."""
-    page = as_object(parent.get(name), name)
-    nodes = objects(page.get("nodes"), name)
-    cursors: set[str] = set()
-    while (cursor := next_cursor(page, cursors, name)) is not None:
-        data = client.query(document, {"id": parent_id, "after": cursor}, path=path)
-        if data.get("node") is None:
-            return None
-        found = as_object(data.get("node"), path)
-        if found.get("id") != parent_id:
-            raise SourceError(f"{name} page returned another identity")
-        for key in under:
-            found = as_object(found.get(key), key)
-        page = as_object(found.get(name), name)
-        nodes.extend(objects(page.get("nodes"), name))
-    return nodes
 
 
 def sweep_end(end: datetime) -> datetime:

@@ -104,9 +104,10 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Shopify sessions and landing pages replace complete shop-local days, with
   independent schedules, daily history loads and bounded gap recovery.
   Schedules start stopped; each has a staging model.
-- Shopify products, variants, variant options and inventory items are
-  staged at their current version, with a flag for records Shopify no longer
-  has.
+- Shopify products, collections and publications load as snapshots, read
+  whole by every run on the ADR 0058 interface, and stage as Shopify has
+  them now. Inventory items are staged at their current version, with a flag
+  for records Shopify no longer has.
 - A Shopify orders lookback can list each order's ID and change time and
   read in full only the orders raw lacks or holds older, with
   `lookback: compare` in `client.yaml`

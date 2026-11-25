@@ -14,23 +14,28 @@ which tables, which window and when.
   resource per table; windowed resources read only rows whose field falls
   in ``[start, end)``, snapshot resources ignore the window. ``load`` keeps
   the tables asked for (``with_resources``) and writes them through
-  ``kit.writes``. There is no cursor, lookback or catch-up: reading a window
+  ``kit.writes``. A table's declared ``nested`` tables, which dlt creates
+  only once a row needs them, are created empty if no row has, so a reader
+  finds them. There is no cursor, lookback or catch-up: reading a window
   twice is harmless.
 
 ``env`` selects the destination and settings files, as for every source
 (``kit.runtime``).
 """
 
-from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.tables import ensure_nested_tables
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
 Metadata = dict[str, str | int | list[str]]
+# A nested table's name to its ``(column, dlt type)`` pairs.
+Nested = Mapping[str, Sequence[tuple[str, str]]]
 
 
 @dataclass(frozen=True)
@@ -42,6 +47,8 @@ class Table:
     window_field: str | None
     description: str
     parent: str | None = None
+    # Tables dlt nests under this one, such as ``products__variants``.
+    nested: Nested = field(default_factory=dict[str, Sequence[tuple[str, str]]])
 
     @property
     def windowed(self) -> bool:
@@ -83,6 +90,13 @@ def load(
     chosen = [source.table(name).name for name in names]
     writes = open_writes(source.pipeline(env))
     info = writes.run(source.read(env, start, end).with_resources(*chosen))
+    nested = {
+        name: columns
+        for table in chosen
+        for name, columns in source.table(table).nested.items()
+    }
+    if nested:
+        ensure_nested_tables(writes.pipeline, nested)
     counts = {
         table: rows
         for table, rows in row_counts(writes.pipeline).items()

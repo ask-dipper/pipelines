@@ -12,7 +12,6 @@ from analytics_ingestion.defs import (
     shopify_discounts,
     shopify_inventory,
     shopify_orders,
-    shopify_products,
 )
 from analytics_ingestion.shopify.dagster import ShopifyLoadConfig
 from analytics_ingestion.shopify.report_dagster import ShopifyReportConfig, report_run
@@ -22,7 +21,6 @@ WINDOW = {"start": "2026-10-01T00:00:00+00:00", "end": "2026-10-01T01:00:00+00:0
 SPECS = {
     "shopify_orders": shopify_orders.SPEC,
     "shopify_customers": shopify_customers.SPEC,
-    "shopify_products": shopify_products.SPEC,
     "shopify_discounts": shopify_discounts.SPEC,
     "shopify_inventory": shopify_inventory.SPEC,
 }
@@ -30,16 +28,13 @@ SPECS = {
 WINDOW_KINDS = {
     "shopify_orders": "lookback",
     "shopify_customers": "reextract",
-    "shopify_products": "reextract",
     "shopify_discounts": "reextract",
     "shopify_inventory": "sweep",
 }
 
 
 def client(source: str, scheduled: bool = True) -> ClientConfig:
-    cadence = (
-        "hourly" if source in ("shopify_products", "shopify_inventory") else "daily"
-    )
+    cadence = "hourly" if source == "shopify_inventory" else "daily"
     schedule = f"{{schedule: {{start: '{SEED.isoformat()}', refresh: {cadence}}}}}"
     return parse(
         "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"

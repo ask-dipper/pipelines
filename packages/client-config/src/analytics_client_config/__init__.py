@@ -95,6 +95,13 @@ class Scheduled:
 
 
 @dataclass(frozen=True)
+class Refreshed:
+    """A source of snapshot tables: only how often its schedule refreshes."""
+
+    schedule: Refresh | None
+
+
+@dataclass(frozen=True)
 class ShopifyReport:
     """Daily report history uses shop-local date labels, not instants."""
 
@@ -149,7 +156,7 @@ class Sources:
 
     shopify_orders: ShopifyOrders | None
     shopify_customers: ShopifyCustomers | None
-    shopify_products: Scheduled | None
+    shopify_products: Refreshed | None
     shopify_inventory: Scheduled | None
     shopify_sessions: ShopifyReport | None
     shopify_landing_pages: ShopifyReport | None
@@ -309,6 +316,11 @@ def _scheduled(source: Reader, lane: Lane) -> Scheduled:
     return Scheduled(schedule(source, lane))
 
 
+def _shopify_products(source: Reader) -> Refreshed:
+    source.only("schedule")
+    return Refreshed(refresh(source, LANES["shopify_products"]))
+
+
 def _report(source: Reader, lane: Lane) -> ShopifyReport:
     source.only("schedule", "history_start")
     return ShopifyReport(
@@ -335,12 +347,13 @@ def _sources(reader: Reader) -> Sources:
     # Parsed ahead of the call, which fixes the order errors and settings appear in.
     orders = parsed("shopify_orders", _shopify_orders)
     customers = parsed("shopify_customers", _shopify_customers)
+    products = parsed("shopify_products", _shopify_products)
     loop = parsed("loop_returns", _loop_returns)
     sheets = parsed("google_sheets", _google_sheets)
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
-        shopify_products=scheduled("shopify_products"),
+        shopify_products=products,
         shopify_inventory=scheduled("shopify_inventory"),
         shopify_sessions=report("shopify_sessions"),
         shopify_landing_pages=report("shopify_landing_pages"),
@@ -461,6 +474,7 @@ __all__ = [
     "LoopReturns",
     "Pipe",
     "Refresh",
+    "Refreshed",
     "Schedule",
     "Scheduled",
     "ShopifyCustomers",
