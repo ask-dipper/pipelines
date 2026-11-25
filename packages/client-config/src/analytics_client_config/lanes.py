@@ -42,8 +42,8 @@ LANES: Mapping[str, Lane] = {
     # Every run sweeps every entity.
     "klaviyo": "daily",
     "shopify_discounts": "daily",
-    # Every run rereads three days and every contact, a quarter of an hour
-    # or more.
+    # A refresh rereads yesterday and today and every contact, a quarter of
+    # an hour or more.
     "roster": "daily",
     # A refresh rereads yesterday's and today's changed returns, a few pages.
     "loop_returns": "hourly",

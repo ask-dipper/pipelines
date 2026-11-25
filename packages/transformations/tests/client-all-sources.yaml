@@ -26,6 +26,7 @@ sources:
     history_start: 2024-01-01
   meta_ads:
   roster:
+    history_start: 2024-01-01
   shopify_costs:
   shopify_customers:
   shopify_discounts:

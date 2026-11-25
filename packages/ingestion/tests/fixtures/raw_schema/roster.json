@@ -2,7 +2,7 @@
   "attributions": {
     "_synced_at": {
       "data_type": "timestamp",
-      "description": "Start of the last run that read this row from Roster. Older than the row's confirmed_at in deletions means Roster has deleted the row.",
+      "description": "When the last read that returned this row from Roster began.",
       "nullable": false
     },
     "ambassador__contact_id": {
@@ -139,7 +139,7 @@
   "clicks": {
     "_synced_at": {
       "data_type": "timestamp",
-      "description": "Start of the last run that read this row from Roster. Older than the row's confirmed_at in deletions means Roster has deleted the row.",
+      "description": "When the last read that returned this row from Roster began.",
       "nullable": false
     },
     "ambassador__contact_id": {
@@ -206,7 +206,7 @@
   "contacts": {
     "_synced_at": {
       "data_type": "timestamp",
-      "description": "Start of the last run that read this row from Roster. Older than the row's confirmed_at in deletions means Roster has deleted the row.",
+      "description": "When the last read that returned this row from Roster began.",
       "nullable": false
     },
     "contact_id": {
@@ -360,27 +360,10 @@
       "nullable": true
     }
   },
-  "deletions": {
-    "confirmed_at": {
-      "data_type": "timestamp",
-      "description": "Start of the reread that confirmed the deletion. A row read again after it has a later _synced_at and is live again.",
-      "nullable": false
-    },
-    "row_key": {
-      "data_type": "bigint",
-      "description": "The deleted row's key in that table.",
-      "nullable": false
-    },
-    "table_name": {
-      "data_type": "text",
-      "description": "Table the deleted row is in, such as attributions.",
-      "nullable": false
-    }
-  },
   "referral_rewards": {
     "_synced_at": {
       "data_type": "timestamp",
-      "description": "Start of the last run that read this row from Roster. Older than the row's confirmed_at in deletions means Roster has deleted the row.",
+      "description": "When the last read that returned this row from Roster began.",
       "nullable": false
     },
     "ambassador__contact_id": {

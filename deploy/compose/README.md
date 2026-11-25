@@ -424,7 +424,7 @@ sharing.
 | Google Ads | `google_ads.json` | `google_ads_load` | `google_ads/local/google_ads.duckdb` |
 | Meta Ads | `meta_ads.json` | `meta_ads_load` | `meta_ads/local/meta_ads.duckdb` |
 | Klaviyo | `klaviyo.json` | `klaviyo_load` | `klaviyo/local/klaviyo.duckdb` |
-| Roster | `roster.json` | `roster_load`, `roster_reread` | `roster/local/roster.duckdb` |
+| Roster | `roster.json` | `roster_load` | `roster/local/roster.duckdb` |
 | GA4 reports | `ga4.json` | `ga4_reports_load` | `ga4/local/ga4.duckdb` |
 
 Adding another source needs no change to these Compose files: list it in

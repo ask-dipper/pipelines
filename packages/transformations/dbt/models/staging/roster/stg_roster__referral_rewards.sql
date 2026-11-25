@@ -1,13 +1,5 @@
 with source as (
     select * from {{ source('roster', 'referral_rewards') }}
-),
-
-deleted as (
-    select
-        row_key,
-        confirmed_at
-    from {{ source('roster', 'deletions') }}
-    where table_name = 'referral_rewards'
 )
 
 select
@@ -42,8 +34,3 @@ select
     cast(source.updated_at as timestamp) as updated_at,
     {{ utc_timestamp('source._synced_at') }} as source_last_seen_at
 from source
-left join deleted on source.referral_reward_id = deleted.row_key
--- A row read again after its deletion was confirmed is live again.
-where
-    deleted.row_key is null
-    or source._synced_at >= deleted.confirmed_at

@@ -2,9 +2,9 @@
 
 ``FakeRoster`` answers through the ``throttled_adapter`` fixture, so requests
 still pass through dlt's paging and retries, and a request to any other host
-fails the test. Every
-list answers two rows a page, whatever page size was asked for, so each
-table needs several pages.
+fails the test. Every list answers two rows a page, whatever page size was
+asked for, so each table needs several pages. A dated list keeps the rows
+whose time falls between its inclusive ``<field>Min`` and ``<field>Max``.
 """
 
 import json
@@ -18,8 +18,9 @@ from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import write_settings
 
-# A run that starts the day after the newest fake row.
-STARTED = datetime(2026, 1, 11, 12, 0, tzinfo=UTC)
+# Every fake row is in the first ten days of January 2026.
+START = datetime(2026, 1, 1, tzinfo=UTC)
+END = datetime(2026, 1, 11, tzinfo=UTC)
 PAGE = 2
 HOST = "api.getroster.com"
 Record = dict[str, object]
@@ -100,7 +101,7 @@ def contact(key: int) -> Record:
 
 
 class FakeRoster:
-    """Roster's four lists and its lookups by id, with every request kept."""
+    """Roster's four lists, with every request kept."""
 
     def __init__(self) -> None:
         self.rewards = [reward(key, day(key)) for key in range(1, 11)]
@@ -109,10 +110,6 @@ class FakeRoster:
         self.contacts = [contact(key) for key in range(1, 6)]
         self.requests: list[tuple[str, dict[str, str]]] = []
         self.headers: list[str] = []
-        # The largest reward page that does not time out; 0 means none does.
-        self.slow_rewards = 0
-        # Rewards the list leaves out although they exist.
-        self.skipped: set[int] = set()
         # Statuses answered, in order, before a path's real answers.
         self.failures: dict[str, list[int]] = {}
 
@@ -144,14 +141,7 @@ class FakeRoster:
         failures = self.failures.get(path, [])
         if failures:
             return failures.pop(0), None
-        if path not in PATHS:
-            return self.lookup(path)
-        if (
-            self.slow_rewards
-            and path == "/v2/referral-rewards"
-            and int(params["pageSize"]) > self.slow_rewards
-        ):
-            return 504, None
+        assert path in PATHS
         rows = self.rows(path, params)
         index = int(params["pageIndex"])
         page: object = rows[(index - 1) * PAGE : index * PAGE]
@@ -172,7 +162,7 @@ class FakeRoster:
         }[name]
 
     def rows(self, path: str, params: dict[str, str]) -> list[Record]:
-        name, key, cursor = PATHS[path]
+        name, _, cursor = PATHS[path]
         rows = self.held(name)
         if cursor is None:
             return rows
@@ -182,15 +172,7 @@ class FakeRoster:
             row
             for row in rows
             if low <= datetime.fromisoformat(str(row[cursor])) <= high
-            and row[key] not in self.skipped
         ]
-
-    def lookup(self, path: str) -> tuple[int, object]:
-        """One row by id: 404 once it is gone."""
-        base, _, wanted = path.rpartition("/")
-        name, key, _ = PATHS[base]
-        found = [row for row in self.held(name) if str(row[key]) == wanted]
-        return (200, found[0]) if found else (404, None)
 
 
 def environment(
@@ -201,16 +183,3 @@ def environment(
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
     return raw_rows(root / "state/roster/local/roster.duckdb", sql)
-
-
-def live_rewards(root: Path) -> list[object]:
-    """Reward ids a reader keeps: every row not deleted since it was read."""
-    found = rows(
-        root,
-        "select r.referral_reward_id from raw_roster.referral_rewards r "
-        "where not exists (select 1 from raw_roster.deletions d "
-        "where d.table_name = 'referral_rewards' "
-        "and d.row_key = r.referral_reward_id "
-        "and r._synced_at < d.confirmed_at) order by 1",
-    )
-    return [key for (key,) in found]

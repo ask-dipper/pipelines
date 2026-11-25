@@ -1,6 +1,5 @@
 """Roster comes through staging renamed, typed and keyed. The loader keeps
-Roster's values as text; staging gives each its real type and leaves out the rows
-Roster deleted."""
+Roster's values as text; staging gives each its real type."""
 
 from decimal import Decimal
 from pathlib import Path
@@ -84,15 +83,6 @@ select cast(7 as bigint) as contact_id, 'Ada' as first_name, 'Fixture' as last_n
     'last week' as last_accessed_portal_date,
     cast(null as varchar) as terms_agreement_date,
     '2025-05-30' as date_added, {READ};
-
--- Attribution 2 was confirmed deleted after it was last read. Attribution 3
--- was too, but a later run read it again.
-create table raw_roster.deletions as
-select 'attributions' as table_name, key as row_key,
-    timestamptz '2026-01-12 00:00:00+00' as confirmed_at
-from (values (cast(2 as bigint)), (3)) as keys(key);
-update raw_roster.attributions
-set _synced_at = timestamptz '2026-01-13 00:00:00+00' where attribution_id = 3;
 """
 
 
@@ -153,22 +143,6 @@ def test_text_becomes_typed_and_keyed(
         (7, "ada@example.com", "3", "UT", "120")
         + ("2025-06-01 00:00:00", "2025-05-30 00:00:00", None, None)
     ]
-
-
-def test_a_row_roster_deleted_is_left_out_until_it_is_read_again(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "roster.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
-
-    assert rows(
-        raw,
-        "select attribution_id from roster_staging.stg_roster__attributions order by 1",
-    ) == [(1,), (3,)]
-    # Raw keeps the deleted row.
-    assert rows(raw, "select count(*) from raw_roster.attributions") == [(3,)]
 
 
 def test_a_repeated_key_fails_the_build(

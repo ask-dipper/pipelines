@@ -1,6 +1,6 @@
 models:
 - name: stg_roster__attributions
-  description: 'Orders Roster credits to an ambassador, as last read. A row a reread confirmed Roster deleted is left out; it stays in raw.'
+  description: 'Orders Roster credits to an ambassador, as last read. An attribution Roster deletes stays until its raw table is reloaded.'
   config:
     meta:
       grain: One row per Roster attribution
@@ -150,7 +150,7 @@ models:
           timezone: UTC
   - name: source_last_seen_at
     data_type: timestamp
-    description: 'UTC instant the last run that read the row started.'
+    description: 'UTC instant the last read that returned the row began.'
     config:
       meta:
         pii: false
@@ -158,7 +158,7 @@ models:
           kind: instant
           timezone: UTC
 - name: stg_roster__referral_rewards
-  description: 'Commission or points an ambassador earned for a referral, as last read. A reward a reread confirmed Roster deleted is left out; it stays in raw.'
+  description: 'Commission or points an ambassador earned for a referral, as last read. A reward Roster deletes stays until its raw table is reloaded.'
   config:
     meta:
       grain: One row per Roster referral reward
@@ -303,7 +303,7 @@ models:
           timezone: UTC
   - name: source_last_seen_at
     data_type: timestamp
-    description: 'UTC instant the last run that read the row started.'
+    description: 'UTC instant the last read that returned the row began.'
     config:
       meta:
         pii: false
@@ -387,7 +387,7 @@ models:
           timezone: UTC
   - name: source_last_seen_at
     data_type: timestamp
-    description: 'UTC instant the last run that read the row started.'
+    description: 'UTC instant the last read that returned the row began.'
     config:
       meta:
         pii: false
@@ -557,7 +557,7 @@ models:
       meta: {pii: false}
   - name: source_last_seen_at
     data_type: timestamp
-    description: 'UTC instant the last run that read the row started.'
+    description: 'UTC instant the last read that returned the row began.'
     config:
       meta:
         pii: false

@@ -7,7 +7,11 @@ import sys
 import pytest
 
 # Sources on the ADR 0058 interface, and the interface itself.
-SOURCES = ("analytics_ingestion.kit.windowed", "analytics_ingestion.loop_returns")
+SOURCES = (
+    "analytics_ingestion.kit.windowed",
+    "analytics_ingestion.loop_returns",
+    "analytics_ingestion.roster",
+)
 
 
 @pytest.mark.parametrize("module", SOURCES)

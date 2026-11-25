@@ -157,6 +157,9 @@ class GoogleSheets:
 
 @dataclass(frozen=True)
 class Roster:
+    # The first day of attributions, rewards and clicks, in the reporting
+    # time zone.
+    history_start: date
     schedule: Refresh | None
 
 
@@ -230,17 +233,6 @@ def _refresh(source: Reader, lane: Lane) -> Refresh | None:
     reader = source.child("schedule")
     reader.only("refresh")
     return Refresh(reader.cadence("refresh", lane))
-
-
-def _refreshed[T](
-    sources: Reader, name: str, kind: Callable[[Refresh | None], T]
-) -> T | None:
-    """A listed source whose only setting is a ``schedule`` without a start."""
-    if not sources.has(name):
-        return None
-    source = sources.child(name)
-    source.only("schedule")
-    return kind(_refresh(source, LANES[name]))
 
 
 def _lookback(reader: Reader) -> Lookback:
@@ -338,6 +330,11 @@ def _loop_returns(source: Reader) -> LoopReturns:
     )
 
 
+def _roster(source: Reader) -> Roster:
+    source.only("history_start", "schedule")
+    return Roster(source.day("history_start"), _refresh(source, LANES["roster"]))
+
+
 def _ga4(source: Reader) -> Ga4:
     source.only("history_start", "schedule")
     return Ga4(source.day("history_start"), _refresh(source, LANES["ga4"]))
@@ -379,6 +376,7 @@ def _sources(reader: Reader) -> Sources:
     customers = parsed("shopify_customers", _shopify_customers)
     loop = parsed("loop_returns", _loop_returns)
     ga4 = parsed("ga4", _ga4)
+    roster = parsed("roster", _roster)
     sheets = parsed("google_sheets", _google_sheets)
     return Sources(
         shopify_orders=orders,
@@ -399,7 +397,7 @@ def _sources(reader: Reader) -> Sources:
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
         impact_radius=listed("impact_radius"),
-        roster=_refreshed(reader, "roster", Roster),
+        roster=roster,
     )
 
 
