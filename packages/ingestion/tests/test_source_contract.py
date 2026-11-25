@@ -8,7 +8,7 @@ import pytest
 from analytics_client_config import LANES
 
 from analytics_ingestion.definitions import defs
-from tests.source_environment import LANELESS, SOURCES, write_environment
+from tests.source_environment import SOURCES, write_environment
 
 ZONE = "America/Denver"
 # The infrastructure diagnostic is no source's load.
@@ -62,7 +62,7 @@ def test_schedules_are_stopped_in_the_reporting_zone_and_loads_are_exclusive(
     assert {(job.tags or {}).get("analytics/run-lane") for job in loads} == {"work"}
 
 
-def test_only_sources_with_a_lane_register_a_schedule(
+def test_every_source_has_a_lane_and_registers_a_schedule(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     schedules = [
@@ -74,10 +74,7 @@ def test_only_sources_with_a_lane_register_a_schedule(
     def scheduling(source: str) -> set[str]:
         return {s.name for s in schedules if source in s.name or source in s.job_name}
 
-    assert set(LANELESS) == set(SOURCES) - set(LANES)
-    assert {source: scheduling(source) for source in LANELESS} == {
-        source: set() for source in LANELESS
-    }
+    assert set(SOURCES) == set(LANES)
     assert {source for source in LANES if not scheduling(source)} == set()
 
 

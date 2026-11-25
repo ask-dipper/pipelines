@@ -287,8 +287,10 @@ CONTACTS = Table(
 )
 # Roster keeps no deleted row, but its events feed records each delete of an
 # attribution or a referral reward. The feed starts in 2024.
-DELETIONS = Table(
-    name="deletions",
+DELETE_EVENTS = Table(
+    # Not ``deletions``: before the move to windows, a reread kept confirmed
+    # deletions under that name in another shape, which no column can join.
+    name="delete_events",
     path="/v2/events",
     key="eventId",
     key_column="event_id",
@@ -319,5 +321,5 @@ DELETIONS = Table(
 )
 TABLES: Mapping[str, Table] = {
     table.name: table
-    for table in (ATTRIBUTIONS, REFERRAL_REWARDS, CLICKS, CONTACTS, DELETIONS)
+    for table in (ATTRIBUTIONS, REFERRAL_REWARDS, CLICKS, CONTACTS, DELETE_EVENTS)
 }

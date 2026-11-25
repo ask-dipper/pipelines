@@ -7,8 +7,6 @@ from analytics_client_config import (
     BigQueryConnection,
     BigQueryTable,
     ConfigError,
-    Dated,
-    Ga4,
     LoopReturns,
     Refresh,
     Schedule,
@@ -16,6 +14,7 @@ from analytics_client_config import (
     ShopifyCustomers,
     ShopifyOrders,
     SlackAlerts,
+    Windowed,
     load,
     parse,
 )
@@ -62,7 +61,8 @@ sources:
   tiktok_ads:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
   google_ads:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    history_start: 2024-03-01
+    schedule: {refresh: daily}
   bigquery:
     goodday:
       project: vendor-project
@@ -77,10 +77,8 @@ sources:
           primary_key: [order_id]
           cursor: updated_at
         customers: {mode: scd2}
-  ga4:
-    history_start: 2024-02-01
-    schedule: {refresh: daily}
-  impact_radius:
+  ga4: {history_start: 2024-02-01, schedule: {refresh: daily}}
+  impact_radius: {history_start: 2025-03-01, schedule: {refresh: hourly}}
   google_sheets:
     schedule: {refresh: every_15_minutes}
     sheets:
@@ -90,8 +88,7 @@ sources:
         columns: {"SKU ": sku, Category: category}
         text_columns: [sku]
   klaviyo: {history_start: 2024-06-01, schedule: {refresh: daily}}
-  meta_ads:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: weekly}
+  meta_ads: {history_start: 2024-03-01, schedule: {refresh: weekly}}
   roster: {history_start: 2024-06-01, schedule: {refresh: daily}}
 """
 
@@ -167,14 +164,15 @@ def test_full_file_parses_every_setting() -> None:
     assert config.sources.shopify_products == Scheduled(Schedule(START, "daily"))
     assert config.sources.shopify_inventory == Scheduled(Schedule(START, "hourly"))
     assert config.sources.shopify_discounts == Scheduled(Schedule(START, "daily"))
-    assert config.sources.klaviyo == Dated(date(2024, 6, 1), Refresh("daily"))
+    assert config.sources.klaviyo == Windowed(date(2024, 6, 1), Refresh("daily"))
     assert config.sources.loop_returns == LoopReturns(
         "gid://shopify/Shop/123", date(2024, 6, 1), Refresh("hourly")
     )
     assert config.sources.tiktok_ads == Scheduled(Schedule(START, "daily"))
-    assert config.sources.google_ads == Scheduled(Schedule(START, "daily"))
-    assert config.sources.meta_ads == Scheduled(Schedule(START, "weekly"))
-    assert config.sources.ga4 == Ga4(date(2024, 2, 1), Refresh("daily"))
+    assert config.sources.google_ads == Windowed(date(2024, 3, 1), Refresh("daily"))
+    assert config.sources.meta_ads == Windowed(date(2024, 3, 1), Refresh("weekly"))
+    assert config.sources.ga4 == Windowed(date(2024, 2, 1), Refresh("daily"))
+    assert config.sources.impact_radius == Windowed(date(2025, 3, 1), Refresh("hourly"))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
 
@@ -185,7 +183,7 @@ def test_ga4_keeps_iso_date_forms_alongside_shopify_reports(value: str) -> None:
         f"  ga4: {{history_start: {value}}}\n"
         "  shopify_sessions: {history_start: 2024-03-10}\n"
     )
-    assert config.sources.ga4 == Ga4(date(2024, 3, 10), None)
+    assert config.sources.ga4 == Windowed(date(2024, 3, 10), None)
     assert config.sources.shopify_sessions is not None
     assert config.sources.shopify_sessions.history_start == date(2024, 3, 10)
 
@@ -193,13 +191,10 @@ def test_ga4_keeps_iso_date_forms_alongside_shopify_reports(value: str) -> None:
 def test_source_without_schedule_registers_none() -> None:
     config = parse(MINIMAL + "sources:\n  shopify_orders: {}\n")
     assert config.sources.shopify_orders == ShopifyOrders(None, 4, None, "reread")
-    config = parse(MINIMAL + "sources:\n  tiktok_ads:\n  meta_ads:\n")
+    config = parse(MINIMAL + "sources:\n  tiktok_ads:\n")
     assert config.sources.tiktok_ads == Scheduled(None)
-    assert config.sources.meta_ads == Scheduled(None)
-    config = parse(MINIMAL + "sources:\n  google_ads:\n")
-    assert config.sources.google_ads == Scheduled(None)
     config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
-    assert config.sources.ga4 == Ga4(date(2024, 1, 1), None)
+    assert config.sources.ga4 == Windowed(date(2024, 1, 1), None)
 
 
 @pytest.mark.parametrize(
@@ -267,7 +262,7 @@ def test_source_without_schedule_registers_none() -> None:
         ),
         (
             "sources:\n  impact_radius: {schedule: {refresh: daily}}\n",
-            r"sources\.impact_radius\.schedule is not a setting",
+            r"sources\.impact_radius\.history_start must be a date",
         ),
         (
             "sources:\n  shopify_orders: {history_start: 2023-03-15}\n",
@@ -365,8 +360,11 @@ def test_source_without_schedule_registers_none() -> None:
             r"sources\.ga4\.schedule\.refresh must be one of daily, weekly",
         ),
         (
-            "sources:\n  meta_ads: {history_start: 2024-01-01}\n",
-            r"meta_ads\.history_start is not a setting",
+            (
+                "sources:\n  meta_ads:\n    history_start: 2024-01-01\n"
+                "    schedule: {start: 2024-01-01T00:00:00Z}\n"
+            ),
+            r"meta_ads\.schedule\.start is not a setting",
         ),
         ("alerts:\n  slack: {dagster_url: dagster}\n", r"dagster_url must match"),
         ("alerts:\n  email: {}\n", r"alerts\.email is not a setting"),

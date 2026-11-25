@@ -67,7 +67,9 @@ select {ACCOUNT}, '1' as campaign_id, {METRICS};
 create table raw_google_ads.ad_daily as
 select {ACCOUNT}, '11' as ad_group_id, '111' as ad_id, {METRICS};
 create table raw_google_ads.shopping_product_daily as
-select {ACCOUNT}, '1' as campaign_id, 'sku-1' as product_item_id, {METRICS};
+select * exclude (view_through_conversions) from (
+    select {ACCOUNT}, '1' as campaign_id, 'sku-1' as product_item_id, {METRICS}
+);
 create table raw_google_ads.keyword_daily as
 select {ACCOUNT}, '11' as ad_group_id, '900' as criterion_id,
     'wool blanket' as keyword_text, 'PHRASE' as match_type, {METRICS};
@@ -121,15 +123,22 @@ def test_text_becomes_typed_and_micros_become_amounts(
     ]
     # Conversions can be fractional; a count Google left out is unknown.
     metrics = (date(2026, 11, 18), 100, 3, Decimal("1.5"), Decimal("1.5"))
-    metrics += (Decimal("42.25"), Decimal(2), Decimal(50), None)
+    metrics += (Decimal("42.25"), Decimal(2), Decimal(50))
     for report in REPORTS:
         assert rows(
             raw,
             "select report_date, impressions, clicks, cost_amount, conversions, "
             "conversions_value_amount, all_conversions, "
-            "all_conversions_value_amount, view_through_conversions "
+            "all_conversions_value_amount "
             f"from google_staging.stg_google_ads__{report}",
         ) == [metrics], report
+    # Google has no view-through conversions for Shopping products.
+    for report in set(REPORTS) - {"shopping_product_daily"}:
+        assert rows(
+            raw,
+            "select view_through_conversions "
+            f"from google_staging.stg_google_ads__{report}",
+        ) == [(None,)], report
     assert rows(
         raw,
         "select ad_group_id, criterion_id, keyword_text, match_type "

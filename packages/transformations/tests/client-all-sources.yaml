@@ -16,16 +16,19 @@ sources:
   ga4:
     history_start: 2024-01-01
   google_ads:
+    history_start: 2024-01-01
   google_sheets:
     sheets:
       - {table: products, spreadsheet_id: fixture, sheet_id: 0, columns: {SKU: sku}}
   impact_radius:
+    history_start: 2024-01-01
   klaviyo:
     history_start: 2024-01-01
   loop_returns:
     shop_id: gid://shopify/Shop/1
     history_start: 2024-01-01
   meta_ads:
+    history_start: 2024-01-01
   roster:
     history_start: 2024-01-01
   shopify_costs:

@@ -17,7 +17,6 @@ from tests.client_files import write_client
 # Values the per-source tests assert against.
 PROPERTY = "123456"
 CUSTOMER = "1234567890"
-DEVELOPER_TOKEN = "fixture-developer-token"
 ADVERTISER = "7000000000000000001"
 TIKTOK_TOKEN = "fixture-token"
 ACCOUNT = "act_1234"
@@ -35,7 +34,6 @@ START = "2026-01-01T00:00:00Z"
 SETTINGS: dict[str, dict[str, object]] = {
     "ga4": {"property_id": PROPERTY, "service_account": {"type": "x"}},
     "google_ads": {
-        "developer_token": DEVELOPER_TOKEN,
         "customer_id": CUSTOMER,
         "service_account": SERVICE_ACCOUNT,
     },
@@ -58,9 +56,6 @@ def scheduled(source: str) -> dict[str, object]:
     """A schedule at the fastest cadence ``source``'s lane allows."""
     return {"start": START, "refresh": FASTEST[LANES[source]]}
 
-
-# Sources with no lane run by hand and take no schedule block (ADR 0040).
-LANELESS = ("impact_radius",)
 
 # client.yaml's sources: every source the ingestion code location knows, each
 # with the schedule its lane offers.
@@ -124,7 +119,10 @@ SOURCES: dict[str, object] = {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["ga4"]]},
     },
-    "google_ads": {"schedule": scheduled("google_ads")},
+    "google_ads": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["google_ads"]]},
+    },
     "google_sheets": {
         "schedule": {"refresh": FASTEST[LANES["google_sheets"]]},
         "sheets": [
@@ -137,16 +135,17 @@ SOURCES: dict[str, object] = {
             }
         ],
     },
-    "impact_radius": None,
+    "impact_radius": {
+        "history_start": "2026-01-01",
+        "schedule": {"refresh": FASTEST[LANES["impact_radius"]]},
+    },
     "klaviyo": {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["klaviyo"]]},
     },
     "meta_ads": {
-        "schedule": {
-            "start": "2024-01-01T00:00:00-05:00",
-            "refresh": FASTEST[LANES["meta_ads"]],
-        }
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["meta_ads"]]},
     },
     "roster": {
         "history_start": "2026-11-01",

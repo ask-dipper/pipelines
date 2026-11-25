@@ -75,9 +75,8 @@ sources:
       start: "2026-01-01T00:00:00Z"
       refresh: daily
   google_ads:
-    schedule:
-      start: "2026-01-01T00:00:00Z"
-      refresh: daily
+    history_start: "2026-01-01"
+    schedule: {refresh: daily}
   bigquery:
     goodday:
       project: vendor-project
@@ -88,6 +87,8 @@ sources:
         inventory_by_item: {mode: snapshot}
   google_sheets:
   impact_radius:
+    history_start: "2024-06-01"
+    schedule: {refresh: hourly}
   klaviyo:
     history_start: 2024-01-01
     schedule: {refresh: daily}
@@ -98,9 +99,8 @@ sources:
     history_start: 2024-01-01
     schedule: {refresh: daily}
   meta_ads:
-    schedule:
-      start: "2026-01-01T00:00:00-05:00"  # its date is the first insights day
-      refresh: daily
+    history_start: 2026-01-01  # the first insights day, in the account's zone
+    schedule: {refresh: daily}
 alerts:
   slack:
     dagster_url: https://dagster.example.com
@@ -115,7 +115,8 @@ pipes:
   `sources` lists it. A customer load or BigQuery load
   whose source is no longer listed fails before it reads anything.
 - **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
-  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Roster, Google Sheets or a BigQuery
+  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Roster, Impact
+  Radius, Google Sheets or a BigQuery
   connection, all stopped at first; without one the source has none. Every
   schedule runs in `reporting_time_zone`, the calendar dbt uses for dates.
   See [schedules and lanes](#schedules-and-lanes).
@@ -167,6 +168,7 @@ cadences the source accepts.
 | | | `shopify_costs` | A row per sale; a refresh rereads yesterday and today |
 | | | `shopify_store_credit_transactions` | A row per transaction; a refresh rereads yesterday and today |
 | | | `loop_returns` | A refresh rereads yesterday's and today's changed returns, a few pages |
+| | | `impact_radius` | A refresh rereads yesterday's and today's actions, a page |
 | `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
 | | | `shopify_gift_cards`, `shopify_store_credit_summaries`, `shopify_subscriptions` | Shopify's daily totals; a refresh rereads yesterday and today |
 | | | `shopify_discounts` | Orders name a discount by its code; a day's lag is enough to join them |
@@ -176,8 +178,7 @@ cadences the source accepts.
 | | | `ga4` | Reports are per day; each run rereads the last 14 days |
 | | | BigQuery connections | One billed query job per table; snapshots keep every read |
 
-Impact Radius has no lane and runs only by hand. The lanes
-are estimates from each load's cost and its source's limits, not measurements
+The lanes are estimates from each load's cost and its source's limits, not measurements
 across brands; they live in `LANES` in `packages/client-config`.
 
 Some sources also have schedules the client does not set. A nightly load

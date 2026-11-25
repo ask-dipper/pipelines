@@ -423,7 +423,7 @@ sharing.
 | Loop Returns headers | `loop_returns.json` | `loop_returns_load` | `loop_returns/local/loop_returns.duckdb` |
 | BigQuery connection `<name>`, such as GoodDay | `bigquery_<name>.json` | `bigquery_<name>_load` | `<name>/local/<name>.duckdb` |
 | Google Sheets | `google_sheets.json` | `google_sheets_capture` | `google_sheets/local/google_sheets.duckdb` |
-| Impact Radius actions | `impact_radius.json` | `impact_radius_actions_load` | `impact_radius/local/impact_radius.duckdb` |
+| Impact Radius actions | `impact_radius.json` | `impact_radius_load` | `impact_radius/local/impact_radius.duckdb` |
 | TikTok Ads | `tiktok_ads.json` | `tiktok_ads_load` | `tiktok_ads/local/tiktok_ads.duckdb` |
 | Google Ads | `google_ads.json` | `google_ads_load` | `google_ads/local/google_ads.duckdb` |
 | Meta Ads | `meta_ads.json` | `meta_ads_load` | `meta_ads/local/meta_ads.duckdb` |
@@ -446,8 +446,13 @@ ops:
 
 Each run container has 2 GB of memory. Local ingestion sets `LOAD__WORKERS=1`,
 so dlt loads one DuckDB insert job at a time; its parallel default runs out of
-memory on a 12-hour window. A failed run leaves its load package, and the next
-run loads it before reading its own window.
+memory on a 12-hour window. DuckDB and DuckLake loads run one DuckDB thread per
+CPU of the run container (DuckDB otherwise counts the host's), keep no
+insertion order, and spill to `duckdb.tmp` in the source's ingestion state.
+dlt's merge removes duplicate keys with a window query that cannot spill, so a
+table with millions of wide rows in one window also declares its rows
+deduplicated. A failed run leaves its load package, and the next run loads it
+before reading its own window.
 
 A BigQuery connection's `bigquery_<name>.json` holds its read-only
 service-account key under `service_account`; `client.yaml` holds the project, dataset and tables, as the
@@ -462,8 +467,9 @@ connection.
 describes. The job asks Google only for the read-only Sheets scope. Each run appends one
 capture per tab. No dbt models read these tables yet.
 
-Impact Radius reads the last three days of actions for the program in
-`impact_radius.json` and has no dbt models yet.
+Impact Radius reads actions by action date, a day per partition from
+`history_start`, for the program in `impact_radius.json`, and has no dbt
+models yet.
 
 TikTok Ads reads campaigns, ad groups, ads and the daily ad report for the
 account in `tiktok_ads.json`, as the
@@ -477,8 +483,8 @@ It has no dbt models yet.
 
 Meta Ads reads the ad account in `meta_ads.json`, as the
 [Meta Ads section](../../packages/ingestion/docs/sources/meta-ads.md#meta-ads) describes.
-Its first run starts at `schedule.start` in `client.yaml`, and each run loads up
-to 90 more days of insights until it reaches today. It has no dbt models yet.
+Each table is a daily-partitioned asset from `history_start` in `client.yaml`;
+load history with a Dagster backfill of the days you want.
 
 Klaviyo reads with the read-only private key in `klaviyo.json`, as the
 [Klaviyo section](../../packages/ingestion/docs/sources/klaviyo.md#klaviyo) describes:

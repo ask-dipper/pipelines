@@ -9,9 +9,12 @@ import pytest
 # Sources on the ADR 0058 interface, and the interface itself.
 SOURCES = (
     "analytics_ingestion.kit.windowed",
+    "analytics_ingestion.impact_radius",
     "analytics_ingestion.klaviyo",
     "analytics_ingestion.loop_returns",
+    "analytics_ingestion.meta_ads",
     "analytics_ingestion.roster",
+    "analytics_ingestion.google_ads",
 )
 
 

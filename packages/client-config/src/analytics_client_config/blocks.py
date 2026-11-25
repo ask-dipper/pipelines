@@ -40,7 +40,7 @@ def _object(
     properties: dict[str, Schema], required: tuple[str, ...] = (), *, empty: bool
 ) -> Schema:
     """A mapping of exactly these settings. ``empty`` also allows no value at
-    all, as ``impact_radius:`` lists a source with nothing set."""
+    all, as ``roster:`` lists a source with nothing set."""
     schema: Schema = {
         "type": ["object", "null"] if empty else "object",
         "additionalProperties": False,
@@ -68,6 +68,15 @@ def _schedule(source: str, *, start: bool) -> Schema:
 def _scheduled(source: str, **more: Schema) -> Schema:
     """A source whose settings are all optional, with a schedule taking a start."""
     return _object({"schedule": _schedule(source, start=True), **more}, empty=True)
+
+
+def _windowed(source: str, first_day: str) -> Schema:
+    """A source set by its first day and a schedule without a start."""
+    return _object(
+        {"history_start": _day(first_day), "schedule": _schedule(source, start=False)},
+        ("history_start",),
+        empty=False,
+    )
 
 
 def _report(source: str) -> Schema:
@@ -214,40 +223,29 @@ _PIPE = _object(
 BLOCKS: dict[str, Schema] = {
     "pipes.<pipe>": _PIPE,
     "sources.bigquery.<connection>": _BIGQUERY,
-    "sources.ga4": _object(
-        {
-            "history_start": _day("The first day of reports, in the property's zone."),
-            "schedule": _schedule("ga4", start=False),
-        },
-        ("history_start",),
-        empty=False,
+    "sources.ga4": _windowed(
+        "ga4", "The first day of reports, in the property's zone."
     ),
-    "sources.google_ads": _scheduled("google_ads"),
+    "sources.google_ads": _windowed(
+        "google_ads", "The first day of reports, in the reporting time zone."
+    ),
     "sources.google_sheets": _GOOGLE_SHEETS,
-    "sources.impact_radius": _object({}, empty=True),
-    "sources.klaviyo": _object(
-        {
-            "history_start": _day(
-                "The first day of events, profiles and flow figures, in the "
-                "reporting time zone."
-            ),
-            "schedule": _schedule("klaviyo", start=False),
-        },
-        ("history_start",),
-        empty=False,
+    "sources.impact_radius": _windowed(
+        "impact_radius", "The first day of actions, in the reporting time zone."
+    ),
+    "sources.klaviyo": _windowed(
+        "klaviyo",
+        "The first day of events, profiles and flow figures, in the reporting "
+        "time zone.",
     ),
     "sources.loop_returns": _LOOP_RETURNS,
-    "sources.meta_ads": _scheduled("meta_ads"),
-    "sources.roster": _object(
-        {
-            "history_start": _day(
-                "The first day of attributions, rewards and clicks, in the "
-                "reporting time zone."
-            ),
-            "schedule": _schedule("roster", start=False),
-        },
-        ("history_start",),
-        empty=False,
+    "sources.meta_ads": _windowed(
+        "meta_ads", "The first day of insights, in the ad account's time zone."
+    ),
+    "sources.roster": _windowed(
+        "roster",
+        "The first day of attributions, rewards and clicks, in the reporting "
+        "time zone.",
     ),
     "sources.shopify_costs": _report("shopify_costs"),
     "sources.shopify_gift_cards": _report("shopify_gift_cards"),

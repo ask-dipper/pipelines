@@ -25,11 +25,19 @@ First toolkit version: the toolkit and its clients are separate.
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
 - TikTok Ads loads campaigns, ad groups, ads and a daily ad report for one
   advertiser account; a `schedule` block in `client.yaml` runs it daily.
-- Google Ads loads the account, campaigns, ad groups, ads and daily reports by
-  campaign, ad, shopping product, keyword and country for one Ads account; a
-  `schedule` block in `client.yaml` runs it daily.
-- Meta Ads loads one ad account's objects and daily ad insights; a `schedule`
-  block in `client.yaml` sets its history start and runs it daily.
+- Google Ads loads the account, campaigns, ad groups and ads as snapshot
+  tables, and daily reports by campaign, ad, shopping product, keyword and
+  country as daily partitions from a `YYYY-MM-DD` `history_start`, for one
+  Ads account (ADR 0058). Its assets are `raw/google_ads/<table>`; a
+  `schedule` block refreshes today and the 30 days before it.
+  `google_ads.json` has no `developer_token`: Google retired them, and the
+  service account's Cloud project now sets API access.
+- Meta Ads loads one ad account on the ADR 0058 interface, as
+  `raw/meta_ads/<table>` assets: campaigns, ad sets and ads changed in each
+  day (Meta's `updated_time`), the creatives, images and videos those ads
+  show, and daily ad insights and their breakdowns, as daily partitions from
+  a `YYYY-MM-DD` `history_start` in the ad account's time zone. The account
+  is a snapshot. A `schedule` block (`refresh` only) rereads the last week.
 - `client.yaml` lists BigQuery tables under `sources.bigquery`, as named
   connections. Each table loads as a retained snapshot, as SCD2 row history,
   or by change timestamp. GoodDay inventory is the connection `goodday`.
@@ -41,6 +49,12 @@ First toolkit version: the toolkit and its clients are separate.
   consumes with one asset per table (ADR 0058): windowed tables daily
   partitioned, snapshot tables unpartitioned and read in full by every run
   that includes them.
+- Impact Radius loads actions by action date, merged on the action, as daily
+  partitions from a `YYYY-MM-DD` `history_start`, which `client.yaml` now
+  requires; a `schedule` block refreshes yesterday and today. Its asset is
+  `raw/impact_radius/actions` and its job `impact_radius_load`, replacing
+  the manual `impact_radius_actions_load`. Outside the local target it loads
+  the warehouse `client.yaml` names, and it publishes coverage.
 - Klaviyo is on the ADR 0058 interface, enabled by a `history_start` in
   `client.yaml`. Every event with its attributions, the profiles behind
   conversions and daily flow performance, named by flow and message, load
@@ -54,7 +68,7 @@ First toolkit version: the toolkit and its clients are separate.
   Roster's ids, as daily partitions from a `YYYY-MM-DD` `history_start`,
   and contacts as a snapshot replaced by each read; a `schedule` block
   refreshes yesterday and today. Its assets are `raw/roster/<table>`, on the
-  ADR 0058 interface. `deletions` loads Roster's delete events, and staging
+  ADR 0058 interface. `delete_events` loads Roster's delete events, and staging
   leaves the deleted attributions and rewards out. Staging models:
   `stg_roster__attributions`, `stg_roster__referral_rewards`,
   `stg_roster__clicks` and `stg_roster__contacts`.
@@ -66,7 +80,7 @@ First toolkit version: the toolkit and its clients are separate.
   `every_15_minutes`, `hourly`, `daily` or `weekly`), no faster than the
   source's lane. Cron expressions are no longer accepted. Google Sheets
   accepts a `schedule` block.
-- Every source except Impact Radius records how far its raw data is complete
+- Every source records how far its raw data is complete
   in `pipelines.coverage`, one row per source with `source` and
   `complete_until`, written after each completed load.
 - Each release ships `contract.json`: staging models with columns and types,
@@ -107,14 +121,23 @@ First toolkit version: the toolkit and its clients are separate.
   ad groups, ads, and daily reports by campaign, ad, shopping product,
   keyword and country. Staging gives Google's text values their real types
   and turns micros into currency amounts. A Google Ads run now creates every
-  table even when the account has nothing to read.
+  table even when the account has nothing to read. Shopping product rows have
+  no view-through conversions, which Google does not report for them.
 - Meta Ads has staging models, `stg_meta_ads__*`: ad accounts, campaigns, ad
   sets, ads, ad creatives and daily ad insights, plus the actions, action
   values and costs per action of each insights row, keyed by ad, day and
   action type with every attribution window as a column. A Meta Ads run now
   creates every table, the nested action tables included, even when it reads
   nothing.
-- The TikTok Ads, Google Ads, Meta Ads and GA4 jobs take optional `start` and
+- Meta Ads also loads each day's ad insights by age and gender, by platform
+  and placement, and by device platform, with actions and action values;
+  hourly ad delivery for the days Meta keeps by hour (13 months); video
+  metrics (plays, ThruPlays, 25 to 100% watched, 30-second views, average
+  watch time); and the ad account's image and video library. Creatives
+  carry `image_hash` and `video_id` to join them to the library. Staging adds
+  `stg_meta_ads__ad_insights_by_*`, `stg_meta_ads__ad_insight_actions_by_*`,
+  `stg_meta_ads__ad_images` and `stg_meta_ads__ad_videos`.
+- The TikTok Ads and GA4 jobs take optional `start` and
   `end` run settings (days as `YYYY-MM-DD`) to load a chosen stretch of any
   length; a long one loads in pieces within the run. With no settings
   they read recent days as before. A requested stretch never moves where

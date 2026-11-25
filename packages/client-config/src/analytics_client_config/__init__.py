@@ -105,9 +105,10 @@ class ShopifyReport:
 
 
 @dataclass(frozen=True)
-class Ga4:
-    """``history_start`` is the first day of reports, in the GA4 property's
-    time zone."""
+class Windowed:
+    """A source read in daily windows from ``history_start``, its first day:
+    in the GA4 property's time zone for GA4, the ad account's for Meta Ads,
+    else the reporting time zone."""
 
     history_start: date
     schedule: Refresh | None
@@ -144,14 +145,6 @@ class GoogleSheets:
 
 
 @dataclass(frozen=True)
-class Dated:
-    """A windowed source (ADR 0058) from ``history_start``, a reporting day."""
-
-    history_start: date
-    schedule: Refresh | None
-
-
-@dataclass(frozen=True)
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
@@ -168,18 +161,18 @@ class Sources:
     shopify_subscriptions: ShopifyReport | None
     shopify_inventory_history: ShopifyReport | None
     shopify_discounts: Scheduled | None
-    klaviyo: Dated | None
+    klaviyo: Windowed | None
     loop_returns: LoopReturns | None
     tiktok_ads: Scheduled | None
-    ga4: Ga4 | None
-    google_ads: Scheduled | None
+    ga4: Windowed | None
+    google_ads: Windowed | None
     # ``schedule.start`` is the first insights day, in the ad account's zone.
-    meta_ads: Scheduled | None
+    meta_ads: Windowed | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: GoogleSheets | None
-    impact_radius: bool
-    roster: Dated | None
+    impact_radius: Windowed | None
+    roster: Windowed | None
 
     @property
     def enabled(self) -> tuple[str, ...]:
@@ -306,12 +299,9 @@ def _loop_returns(source: Reader) -> LoopReturns:
     )
 
 
-# A source whose settings are a first day and a schedule without a start.
-def _dated[T](
-    source: Reader, name: str, kind: Callable[[date, Refresh | None], T]
-) -> T:
+def _windowed(source: Reader, lane: Lane) -> Windowed:
     source.only("history_start", "schedule")
-    return kind(source.day("history_start"), refresh(source, LANES[name]))
+    return Windowed(source.day("history_start"), refresh(source, lane))
 
 
 def _scheduled(source: Reader, lane: Lane) -> Scheduled:
@@ -336,14 +326,11 @@ def _sources(reader: Reader) -> Sources:
     def scheduled(name: str) -> Scheduled | None:
         return parsed(name, lambda source: _scheduled(source, LANES[name]))
 
+    def windowed(name: str) -> Windowed | None:
+        return parsed(name, lambda source: _windowed(source, LANES[name]))
+
     def report(name: str) -> ShopifyReport | None:
         return parsed(name, lambda source: _report(source, LANES[name]))
-
-    def listed(name: str) -> bool:
-        """A source without options; listing it enables it."""
-        if reader.has(name):
-            reader.child(name).only()
-        return reader.has(name)
 
     # Parsed ahead of the call, which fixes the order errors and settings appear in.
     orders = parsed("shopify_orders", _shopify_orders)
@@ -364,16 +351,16 @@ def _sources(reader: Reader) -> Sources:
         shopify_subscriptions=report("shopify_subscriptions"),
         shopify_inventory_history=report("shopify_inventory_history"),
         shopify_discounts=scheduled("shopify_discounts"),
-        klaviyo=parsed("klaviyo", lambda source: _dated(source, "klaviyo", Dated)),
+        klaviyo=windowed("klaviyo"),
         loop_returns=loop,
         tiktok_ads=scheduled("tiktok_ads"),
-        ga4=parsed("ga4", lambda source: _dated(source, "ga4", Ga4)),
-        google_ads=scheduled("google_ads"),
-        meta_ads=scheduled("meta_ads"),
+        ga4=windowed("ga4"),
+        google_ads=windowed("google_ads"),
+        meta_ads=windowed("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
-        impact_radius=listed("impact_radius"),
-        roster=parsed("roster", lambda source: _dated(source, "roster", Dated)),
+        impact_radius=windowed("impact_radius"),
+        roster=windowed("roster"),
     )
 
 
@@ -469,9 +456,7 @@ __all__ = [
     "Cadence",
     "ClientConfig",
     "ConfigError",
-    "Dated",
     "Dbt",
-    "Ga4",
     "GoogleSheets",
     "Lane",
     "Lookback",
@@ -487,6 +472,7 @@ __all__ = [
     "SlackAlerts",
     "Sources",
     "Warehouse",
+    "Windowed",
     "accepted_settings",
     "captures_table",
     "config_path",

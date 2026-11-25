@@ -360,7 +360,7 @@
       "nullable": true
     }
   },
-  "deletions": {
+  "delete_events": {
     "_synced_at": {
       "data_type": "timestamp",
       "description": "When the last read that returned this row from Roster began.",
