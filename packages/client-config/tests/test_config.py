@@ -83,9 +83,7 @@ sources:
     sheets:
       - table: products
         spreadsheet_id: fixture-spreadsheet
-        sheet_id: 7
-        columns: {"SKU ": sku, Category: category}
-        text_columns: [sku]
+        tab: Product catalog
   klaviyo:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
   meta_ads:

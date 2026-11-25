@@ -55,7 +55,7 @@
         }
       },
       "google_sheets": {
-        "google_sheets_capture": {}
+        "google_sheets_load": {}
       },
       "impact_radius": {
         "impact_radius_load": {}

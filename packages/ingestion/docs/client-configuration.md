@@ -87,6 +87,8 @@ sources:
       tables:
         inventory_by_item: {mode: snapshot}
   google_sheets:
+    sheets:
+      - {table: product_catalog, spreadsheet_id: <ID>, tab: Product catalog}
   impact_radius:
     history_start: "2024-06-01"
     schedule: {refresh: hourly}
@@ -164,7 +166,7 @@ cadences the source accepts.
 | Lane | Fastest cadence | Sources | Why |
 | --- | --- | --- | --- |
 | `sub_hourly` | `every_5_minutes` | `shopify_orders`, `shopify_customers` | Incremental reads from a cursor |
-| | | `google_sheets` | A capture is a few bounded reads of the configured tabs |
+| | | `google_sheets` | A load is one read of each configured tab |
 | `hourly` | `hourly` | `shopify_products` | Incremental reads; each change adds a version |
 | | | `shopify_inventory` | Every run sweeps every inventory level |
 | | | `shopify_sessions` | Hourly rows; a refresh rereads yesterday and today |

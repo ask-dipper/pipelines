@@ -6321,7 +6321,7 @@
         }
       },
       "google_sheets": {
-        "google_sheets_capture": {}
+        "google_sheets_load": {}
       },
       "impact_radius": {
         "impact_radius_load": {}
@@ -6820,9 +6820,7 @@
       "sources.google_sheets.sheets[]": [
         "table",
         "spreadsheet_id",
-        "sheet_id",
-        "columns",
-        "text_columns"
+        "tab"
       ],
       "sources.impact_radius": [
         "history_start",
@@ -7189,48 +7187,27 @@
               "required": [
                 "table",
                 "spreadsheet_id",
-                "sheet_id",
-                "columns"
+                "tab"
               ],
               "properties": {
                 "table": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9_]*$",
-                  "description": "Loads <table>_rows and <table>_captures."
+                  "description": "The raw table the tab loads into."
                 },
                 "spreadsheet_id": {
                   "type": "string",
                   "pattern": "^[A-Za-z0-9_-]+$",
                   "description": "The ID in the spreadsheet's URL."
                 },
-                "sheet_id": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "description": "The tab's numeric ID, gid= in its URL, 0 for the first."
-                },
-                "columns": {
-                  "type": "object",
-                  "minProperties": 1,
-                  "propertyNames": {
-                    "minLength": 1
-                  },
-                  "additionalProperties": {
-                    "type": "string",
-                    "pattern": "^[a-z][a-z0-9_]*$"
-                  },
-                  "description": "Each exact source header, and the column it loads as."
-                },
-                "text_columns": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "pattern": "^[a-z][a-z0-9_]*$"
-                  },
-                  "description": "Loaded columns that must hold text, never a number."
+                "tab": {
+                  "type": "string",
+                  "pattern": "\\S",
+                  "description": "The tab's title, as it shows on the tab."
                 }
               }
             },
-            "description": "The tabs to capture, each into its own table."
+            "description": "The tabs to load, each into its own table."
           },
           "schedule": {
             "type": "object",
