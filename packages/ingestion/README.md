@@ -81,19 +81,19 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `shopify.sessions`, `shopify.landing_pages`, `shopify.costs`, `shopify.inventory_history` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
 | `klaviyo` | Every run | When the sweep started |
 | `roster` | A routine `roster_load`, not requested days or a reread | When the run started |
-| `tiktok_ads`, `google_ads`, `meta_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
+| `tiktok_ads`, `meta_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
 | `bigquery.<connection>` | Every run | When the run started |
 | `google_sheets` | Every run | When the run started |
-| `loop_returns` | Every run once every earlier day has loaded | The window's end, never after the run started |
+| `loop_returns`, `google_ads` | Every run once every earlier day has loaded | The window's end, never after the run started |
 
 The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
 load and a re-extraction reread one window, so they publish nothing. A
 rejected record does not hold the row back: the run read its whole window, and
 the `open_rejects` check warns while a reject is open and fails after 24
 hours. Report days follow `kit.window.complete_until`.
-TikTok Ads and Google Ads take a report day to end in `reporting_time_zone`,
-as their loads do for "today".
+TikTok Ads takes a report day to end in `reporting_time_zone`,
+as its load does for "today".
 
 Impact Radius publishes nothing. It runs by hand over the last window before
 the run, so nothing shows that two runs left no gap between them.

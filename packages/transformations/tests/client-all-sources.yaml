@@ -16,6 +16,7 @@ sources:
   ga4:
     history_start: 2024-01-01
   google_ads:
+    history_start: 2024-01-01
   google_sheets:
     sheets:
       - {table: products, spreadsheet_id: fixture, sheet_id: 0, columns: {SKU: sku}}

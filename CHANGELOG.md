@@ -25,9 +25,11 @@ First toolkit version: the toolkit and its clients are separate.
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
 - TikTok Ads loads campaigns, ad groups, ads and a daily ad report for one
   advertiser account; a `schedule` block in `client.yaml` runs it daily.
-- Google Ads loads the account, campaigns, ad groups, ads and daily reports by
-  campaign, ad, shopping product, keyword and country for one Ads account; a
-  `schedule` block in `client.yaml` runs it daily.
+- Google Ads loads the account, campaigns, ad groups and ads as snapshot
+  tables, and daily reports by campaign, ad, shopping product, keyword and
+  country as daily partitions from a `YYYY-MM-DD` `history_start`, for one
+  Ads account (ADR 0058). Its assets are `raw/google_ads/<table>`; a
+  `schedule` block refreshes today and the 30 days before it.
 - Meta Ads loads one ad account's objects and daily ad insights; a `schedule`
   block in `client.yaml` sets its history start and runs it daily.
 - `client.yaml` lists BigQuery tables under `sources.bigquery`, as named
@@ -97,7 +99,7 @@ First toolkit version: the toolkit and its clients are separate.
   action type with every attribution window as a column. A Meta Ads run now
   creates every table, the nested action tables included, even when it reads
   nothing.
-- The TikTok Ads, Google Ads, Meta Ads and GA4 jobs take optional `start` and
+- The TikTok Ads, Meta Ads and GA4 jobs take optional `start` and
   `end` run settings (days as `YYYY-MM-DD`) to load a chosen stretch of any
   length; a long one loads in pieces within the run. With no settings
   they read recent days as before. A requested stretch never moves where

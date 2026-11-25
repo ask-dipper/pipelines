@@ -41,18 +41,7 @@
         }
       },
       "google_ads": {
-        "google_ads_load": {
-          "raw__google_ads__google_ads_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "google_ads_load": {}
       },
       "google_sheets": {
         "google_sheets_capture": {}

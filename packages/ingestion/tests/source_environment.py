@@ -107,7 +107,10 @@ SOURCES: dict[str, object] = {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["ga4"]]},
     },
-    "google_ads": {"schedule": scheduled("google_ads")},
+    "google_ads": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["google_ads"]]},
+    },
     "google_sheets": {
         "schedule": {"refresh": FASTEST[LANES["google_sheets"]]},
         "sheets": [

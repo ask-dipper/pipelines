@@ -45,7 +45,7 @@
   },
   "lines": {
     "packages/client-config/src/analytics_client_config/__init__.py": 16,
-    "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 127,
+    "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 82,
     "packages/ingestion/src/analytics_ingestion/shopify/customer_source.py": 4,
     "packages/ingestion/src/analytics_ingestion/shopify/discount_source.py": 27,
     "packages/ingestion/src/analytics_ingestion/shopify/load_cycle.py": 166,
@@ -53,7 +53,7 @@
     "packages/ingestion/src/analytics_ingestion/shopify/source.py": 162,
     "packages/ingestion/tests/shopify_fakes.py": 66,
     "packages/ingestion/tests/test_ga4.py": 51,
-    "packages/ingestion/tests/test_google_ads.py": 228,
+    "packages/ingestion/tests/test_google_ads.py": 164,
     "packages/ingestion/tests/test_google_sheets.py": 147,
     "packages/ingestion/tests/test_meta_ads.py": 125,
     "packages/ingestion/tests/test_shopify_source.py": 71,

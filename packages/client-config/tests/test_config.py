@@ -7,7 +7,7 @@ from analytics_client_config import (
     BigQueryConnection,
     BigQueryTable,
     ConfigError,
-    Ga4,
+    Dated,
     LoopReturns,
     Refresh,
     Schedule,
@@ -61,7 +61,8 @@ sources:
   tiktok_ads:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
   google_ads:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    history_start: 2024-03-01
+    schedule: {refresh: daily}
   bigquery:
     goodday:
       project: vendor-project
@@ -173,9 +174,9 @@ def test_full_file_parses_every_setting() -> None:
         "gid://shopify/Shop/123", date(2024, 6, 1), Refresh("hourly")
     )
     assert config.sources.tiktok_ads == Scheduled(Schedule(START, "daily"))
-    assert config.sources.google_ads == Scheduled(Schedule(START, "daily"))
+    assert config.sources.google_ads == Dated(date(2024, 3, 1), Refresh("daily"))
     assert config.sources.meta_ads == Scheduled(Schedule(START, "weekly"))
-    assert config.sources.ga4 == Ga4(date(2024, 2, 1), Refresh("daily"))
+    assert config.sources.ga4 == Dated(date(2024, 2, 1), Refresh("daily"))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
 
@@ -186,7 +187,7 @@ def test_ga4_keeps_iso_date_forms_alongside_shopify_reports(value: str) -> None:
         f"  ga4: {{history_start: {value}}}\n"
         "  shopify_sessions: {history_start: 2024-03-10}\n"
     )
-    assert config.sources.ga4 == Ga4(date(2024, 3, 10), None)
+    assert config.sources.ga4 == Dated(date(2024, 3, 10), None)
     assert config.sources.shopify_sessions is not None
     assert config.sources.shopify_sessions.history_start == date(2024, 3, 10)
 
@@ -197,10 +198,8 @@ def test_source_without_schedule_registers_none() -> None:
     config = parse(MINIMAL + "sources:\n  tiktok_ads:\n  meta_ads:\n")
     assert config.sources.tiktok_ads == Scheduled(None)
     assert config.sources.meta_ads == Scheduled(None)
-    config = parse(MINIMAL + "sources:\n  google_ads:\n")
-    assert config.sources.google_ads == Scheduled(None)
     config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
-    assert config.sources.ga4 == Ga4(date(2024, 1, 1), None)
+    assert config.sources.ga4 == Dated(date(2024, 1, 1), None)
 
 
 @pytest.mark.parametrize(

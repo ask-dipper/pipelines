@@ -117,9 +117,8 @@ class ShopifyReport:
 
 
 @dataclass(frozen=True)
-class Ga4:
-    """``history_start`` is the first day of reports, in the GA4 property's
-    time zone."""
+class Dated:
+    """A first day in the reporting zone (GA4: the property's), a startless schedule."""
 
     history_start: date
     schedule: Refresh | None
@@ -176,8 +175,8 @@ class Sources:
     klaviyo: Scheduled | None
     loop_returns: LoopReturns | None
     tiktok_ads: Scheduled | None
-    ga4: Ga4 | None
-    google_ads: Scheduled | None
+    ga4: Dated | None
+    google_ads: Dated | None
     # ``schedule.start`` is the first insights day, in the ad account's zone.
     meta_ads: Scheduled | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
@@ -338,9 +337,9 @@ def _loop_returns(source: Reader) -> LoopReturns:
     )
 
 
-def _ga4(source: Reader) -> Ga4:
+def _dated(source: Reader, lane: Lane) -> Dated:
     source.only("history_start", "schedule")
-    return Ga4(source.day("history_start"), _refresh(source, LANES["ga4"]))
+    return Dated(source.day("history_start"), _refresh(source, lane))
 
 
 def _scheduled(source: Reader, lane: Lane) -> Scheduled:
@@ -378,7 +377,8 @@ def _sources(reader: Reader) -> Sources:
     orders = parsed("shopify_orders", _shopify_orders)
     customers = parsed("shopify_customers", _shopify_customers)
     loop = parsed("loop_returns", _loop_returns)
-    ga4 = parsed("ga4", _ga4)
+    ga4 = parsed("ga4", lambda source: _dated(source, LANES["ga4"]))
+    ads = parsed("google_ads", lambda source: _dated(source, LANES["google_ads"]))
     sheets = parsed("google_sheets", _google_sheets)
     return Sources(
         shopify_orders=orders,
@@ -394,7 +394,7 @@ def _sources(reader: Reader) -> Sources:
         loop_returns=loop,
         tiktok_ads=scheduled("tiktok_ads"),
         ga4=ga4,
-        google_ads=scheduled("google_ads"),
+        google_ads=ads,
         meta_ads=scheduled("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
@@ -495,8 +495,8 @@ __all__ = [
     "Cadence",
     "ClientConfig",
     "ConfigError",
+    "Dated",
     "Dbt",
-    "Ga4",
     "GoogleSheets",
     "Lane",
     "Lookback",

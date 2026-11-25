@@ -70,9 +70,8 @@ sources:
       start: "2026-01-01T00:00:00Z"
       refresh: daily
   google_ads:
-    schedule:
-      start: "2026-01-01T00:00:00Z"
-      refresh: daily
+    history_start: "2026-01-01"
+    schedule: {refresh: daily}
   bigquery:
     goodday:
       project: vendor-project

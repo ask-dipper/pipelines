@@ -1,8 +1,10 @@
-"""Google Ads through dlt's REST client, against an offline fake of REST v26."""
+"""Google Ads reads one window of report days and every snapshot table,
+against an offline fake of REST v26 behind dlt's own HTTP session."""
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import cast
@@ -10,79 +12,115 @@ from urllib.parse import urlsplit
 
 import dagster as dg
 import pytest
-import requests
 from google.oauth2.credentials import Credentials
-from requests.hooks import dispatch_hook
+from requests import PreparedRequest
 
 from analytics_ingestion.defs.google_ads import build_definitions
 from analytics_ingestion.google_ads import source
 from analytics_ingestion.google_ads.source import (
     ENTITIES,
+    LATE_DAYS,
     REPORTS,
+    TABLES,
     GoogleAdsError,
-    load_google_ads,
+    days,
+    windowed,
 )
-from analytics_ingestion.kit.dagster import cron
 from analytics_ingestion.kit.google import (
     service_account_credentials as real_credentials,
 )
-from tests.client_files import attach_only, client, listing, write_client
+from analytics_ingestion.kit.partitioned import RANGE_END, RANGE_START
+from analytics_ingestion.kit.windowed import Metadata, load
+from tests.client_files import attach_only, client
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import coverage, raw_rows
+from tests.duckdb_reads import raw_rows
 from tests.source_environment import (
     CUSTOMER,
     DEVELOPER_TOKEN,
-    write_environment,
+    SETTINGS,
+    write_settings,
 )
 
-NOW = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
+HOST = "googleads.googleapis.com"
+START = datetime(2026, 11, 1, tzinfo=UTC)
+END = datetime(2026, 11, 4, tzinfo=UTC)
 MANAGER = "9876543210"
 ACCESS_TOKEN = "fixture-access-token"
 SEARCH = f"/v26/customers/{CUSTOMER}/googleAds:search"
+DATABASE = "state/google_ads/local/google_ads.duckdb"
 Row = dict[str, object]
 Report = Callable[[str, date, date], list[Row]]
 BETWEEN = re.compile(r"segments\.date BETWEEN '(\S+)' AND '(\S+)'")
 FROM = re.compile(r"\bFROM (\w+)")
+DENIED = {
+    "error": {
+        "code": 403,
+        "message": "The caller does not have permission",
+        "status": "PERMISSION_DENIED",
+        "details": [
+            {
+                "@type": "type.googleapis.com/google.ads.googleads"
+                ".v26.errors.GoogleAdsFailure",
+                "errors": [
+                    {
+                        "errorCode": {
+                            "authorizationError": "DEVELOPER_TOKEN_NOT_APPROVED"
+                        },
+                        "message": "The developer token is only "
+                        "approved for use with test accounts.",
+                    }
+                ],
+                "requestId": "fixture-request",
+            }
+        ],
+    }
+}
 
 
 def nothing(_resource: str, _start: date, _end: date) -> list[Row]:
     return []
 
 
-class GoogleAds(requests.Session):
+@dataclass
+class GoogleAds:
     """Answers v26 ``googleAds:search`` POSTs from in-memory rows, ``page_size``
-    rows a page; ``status`` fails every request with Google's error body."""
+    rows a page; ``statuses`` answer the first requests, then 200. ``denied``
+    fails every request with Google's permission error."""
 
-    def __init__(
-        self,
-        entities: dict[str, list[Row]] | None = None,
-        report: Report | None = None,
-        page_size: int = 2,
-        status: int = 200,
-    ) -> None:
-        super().__init__()
-        self.entities = entities or {}
-        self.report: Report = report or nothing
-        self.page_size = page_size
-        self.status = status
-        self.requests: list[requests.PreparedRequest] = []
+    entities: dict[str, list[Row]] = field(default_factory=dict)
+    report: Report = nothing
+    page_size: int = 2
+    statuses: list[int] = field(default_factory=list)
+    denied: bool = False
+    requests: list[PreparedRequest] = field(default_factory=list)
+    timeouts: list[object] = field(default_factory=list)
 
-    def send(self, request: requests.PreparedRequest, **_: object) -> requests.Response:
+    def install(self, adapter: ThrottledAdapter) -> "GoogleAds":
+        self.timeouts = adapter(HOST, self.answer, self.status)
+        return self
+
+    def status(self, request: PreparedRequest) -> int:
         self.requests.append(request)
+        if self.denied:
+            return 403
+        return self.statuses.pop(0) if self.statuses else 200
+
+    def answer(self, request: PreparedRequest) -> str:
+        if self.denied:
+            return json.dumps(DENIED)
         body = body_of(request)
         query = str(body["query"])
         found = FROM.search(query)
         assert found is not None, query
-        resource = found.group(1)
         window = BETWEEN.search(query)
         rows = (
             self.report(
-                resource,
+                found.group(1),
                 date.fromisoformat(window.group(1)),
                 date.fromisoformat(window.group(2)),
             )
             if window
-            else self.entities.get(resource, [])
+            else self.entities.get(found.group(1), [])
         )
         offset = int(str(body.get("pageToken") or 0))
         page = rows[offset : offset + self.page_size]
@@ -92,39 +130,7 @@ class GoogleAds(requests.Session):
             answer["results"] = page
         if offset + self.page_size < len(rows):
             answer["nextPageToken"] = str(offset + self.page_size)
-        if self.status != 200:
-            answer = {
-                "error": {
-                    "code": self.status,
-                    "message": "The caller does not have permission",
-                    "status": "PERMISSION_DENIED",
-                    "details": [
-                        {
-                            "@type": "type.googleapis.com/google.ads.googleads"
-                            ".v26.errors.GoogleAdsFailure",
-                            "errors": [
-                                {
-                                    "errorCode": {
-                                        "authorizationError": (
-                                            "DEVELOPER_TOKEN_NOT_APPROVED"
-                                        )
-                                    },
-                                    "message": "The developer token is only "
-                                    "approved for use with test accounts.",
-                                }
-                            ],
-                            "requestId": "fixture-request",
-                        }
-                    ],
-                }
-            }
-        response = requests.Response()
-        response.status_code = self.status
-        response.request = request
-        response.url = request.url or ""
-        response._content = json.dumps(answer).encode()  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
-        # requests.Session.send runs response hooks; so does this fake.
-        return dispatch_hook("response", request.hooks, response)
+        return json.dumps(answer)
 
     def queries(self) -> list[str]:
         return [str(body_of(r)["query"]) for r in self.requests]
@@ -139,8 +145,13 @@ class GoogleAds(requests.Session):
                 found.append((window.group(1), window.group(2)))
         return found
 
+    def resources(self) -> set[str]:
+        return {
+            found.group(1) for query in self.queries() if (found := FROM.search(query))
+        }
 
-def body_of(request: requests.PreparedRequest) -> dict[str, object]:
+
+def body_of(request: PreparedRequest) -> dict[str, object]:
     raw = cast(bytes, request.body or b"{}")
     return cast(dict[str, object], json.loads(raw))
 
@@ -190,30 +201,18 @@ def daily(*campaigns: str, cost: str = "1500000") -> Report:
     def report(resource: str, start: date, end: date) -> list[Row]:
         if resource != "campaign":
             return []
-        days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
+        span = [start + timedelta(days=n) for n in range((end - start).days + 1)]
         return [
             {
                 "campaign": {"id": c},
                 "segments": {"date": day.isoformat()},
                 "metrics": metrics(cost),
             }
-            for day in days
+            for day in span
             for c in campaigns
         ]
 
     return report
-
-
-def environment(
-    monkeypatch: pytest.MonkeyPatch,
-    root: Path,
-    body: str = "sources:\n  google_ads:\n",
-    settings: dict[str, object] | None = None,
-) -> dict[str, str]:
-    monkeypatch.setattr(source, "service_account_credentials", fake_credentials)
-    return write_environment(
-        monkeypatch, root, body, {"google_ads": settings} if settings else None
-    )
 
 
 def token() -> Credentials:
@@ -225,19 +224,27 @@ def fake_credentials(*_: object) -> Credentials:
     return token()
 
 
-SCHEDULED = """
-sources:
-  google_ads:
-    schedule: {start: "2026-01-01T00:00:00Z", refresh: daily}
-"""
+@pytest.fixture
+def env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, str]:
+    monkeypatch.setattr(source, "service_account_credentials", fake_credentials)
+    return write_settings(tmp_path)
+
+
+def read(
+    env: dict[str, str],
+    window: tuple[datetime, datetime] = (START, END),
+    tables: Collection[str] | None = None,
+    time_zone: str = "UTC",
+) -> Metadata:
+    return load(windowed(time_zone), env, window, tables)
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / "state/google_ads/local/google_ads.duckdb", sql)
+    return raw_rows(root / DATABASE, sql)
 
 
-def test_reads_every_entity_page_and_the_recent_reports(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_a_window_reads_every_snapshot_table_and_each_reports_days(
+    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
     google = GoogleAds(
         entities={
@@ -255,27 +262,21 @@ def test_reads_every_entity_page_and_the_recent_reports(
             "ad_group_ad": [ad("11", "111")],
         },
         report=daily("1"),
-    )
+    ).install(throttled_adapter)
 
-    report = load_google_ads(
-        environment(monkeypatch, tmp_path), session=google, now=NOW
-    )
+    report = read(env)
 
     assert report["customer_rows"] == 1
     assert report["campaigns_rows"] == 3
     assert report["ad_groups_rows"] == 1
     assert report["ads_rows"] == 1
-    # Without a schedule the first run reads the lookback window up to today.
-    assert (report["campaign_daily_start"], report["campaign_daily_end"]) == (
-        "2026-10-21",
-        "2026-11-20",
-    )
-    assert report["campaign_daily_rows"] == 31
-    for name in REPORTS:
-        assert google.windows(REPORTS[name].resource) == [("2026-10-21", "2026-11-20")]
+    # 1 to 4 November, end excluded, is three days.
+    assert report["campaign_daily_rows"] == 3
+    for query in REPORTS.values():
+        assert google.windows(query.resource) == [("2026-11-01", "2026-11-03")]
     first = google.requests[0]
     assert first.method == "POST"
-    assert urlsplit(first.url or "").hostname == "googleads.googleapis.com"
+    assert urlsplit(first.url or "").hostname == HOST
     assert urlsplit(first.url or "").path == SEARCH
     assert first.headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
     assert first.headers["developer-token"] == DEVELOPER_TOKEN
@@ -294,35 +295,105 @@ def test_reads_every_entity_page_and_the_recent_reports(
         tmp_path,
         "select campaign_id, date, cost_micros, conversions, conversions_value, "
         "all_conversions from raw_google_ads.campaign_daily order by date limit 1",
-    ) == [("1", "2026-10-21", "1500000", "1.5", "42.25", None)]
+    ) == [("1", "2026-11-01", "1500000", "1.5", "42.25", None)]
+
+
+def test_the_manifest_has_snapshot_entities_and_reports_windowed_on_date() -> None:
+    manifest = {table.name: table for table in TABLES}
+    assert set(manifest) == {*ENTITIES, *REPORTS}
+    for name in ENTITIES:
+        assert manifest[name].window_field is None, name
+    for name, query in REPORTS.items():
+        assert manifest[name].window_field == "date", name
+        assert manifest[name].primary_key == query.key
+        assert query.key[-1] == "date"
+    assert manifest["ads"].primary_key == ("ad_group_id", "ad_id")
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "zone", "expected"),
+    [
+        # A day partition in Los Angeles is that one day.
+        (
+            datetime(2026, 11, 20, 8, tzinfo=UTC),
+            datetime(2026, 11, 21, 8, tzinfo=UTC),
+            "America/Los_Angeles",
+            (date(2026, 11, 20), date(2026, 11, 20)),
+        ),
+        # Today, read up to the run's start, is today.
+        (
+            datetime(2026, 11, 20, 8, tzinfo=UTC),
+            datetime(2026, 11, 20, 17, 30, tzinfo=UTC),
+            "America/Los_Angeles",
+            (date(2026, 11, 20), date(2026, 11, 20)),
+        ),
+        # 03:00 UTC on 21 November is still 20 November in Los Angeles.
+        (
+            datetime(2026, 11, 20, 3, tzinfo=UTC),
+            datetime(2026, 11, 21, 3, tzinfo=UTC),
+            "America/Los_Angeles",
+            (date(2026, 11, 19), date(2026, 11, 20)),
+        ),
+    ],
+)
+def test_a_window_reads_the_days_it_touches_in_the_time_zone(
+    start: datetime, end: datetime, zone: str, expected: tuple[date, date]
+) -> None:
+    assert days(start, end, zone) == expected
+
+
+def test_only_the_tables_asked_for_are_read(
+    env: dict[str, str], throttled_adapter: ThrottledAdapter
+) -> None:
+    google = GoogleAds(report=daily("1")).install(throttled_adapter)
+
+    report = read(env, tables=["campaign_daily"])
+
+    assert google.resources() == {"campaign"}
+    assert google.windows("campaign") == [("2026-11-01", "2026-11-03")]
+    assert report["campaign_daily_rows"] == 3
+    assert "campaigns_rows" not in report
+
+
+def test_reading_a_window_again_replaces_its_days_and_the_snapshots(
+    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
+) -> None:
+    google = GoogleAds(
+        entities={"campaign": [campaign("1"), campaign("2")]},
+        report=daily("1", "2"),
+    ).install(throttled_adapter)
+    _ = read(env)
+
+    google.entities = {"campaign": [campaign("1", "PAUSED")]}
+    google.report = daily("1", "2", cost="2000000")
+    _ = read(env)
+
+    assert rows(
+        tmp_path,
+        "select count(*), count(distinct (campaign_id, date)), "
+        "count(*) filter (where cost_micros = '2000000') "
+        "from raw_google_ads.campaign_daily",
+    ) == [(6, 6, 6)]
+    # A snapshot is the account as of the last read.
+    assert rows(
+        tmp_path, "select campaign_id, status from raw_google_ads.campaigns"
+    ) == [("1", "PAUSED")]
 
 
 def test_nested_lists_and_omitted_fields_are_kept_as_text(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
-    google = GoogleAds(entities={"ad_group_ad": [ad("11", "111"), ad("12", "111")]})
-    _ = load_google_ads(environment(monkeypatch, tmp_path), session=google, now=NOW)
+    _ = GoogleAds(entities={"ad_group_ad": [ad("11", "111"), ad("12", "111")]}).install(
+        throttled_adapter
+    )
+    _ = read(env)
     # An ad ID is unique only within its ad group.
+    urls = '["https://example.com/a", "https://example.com/b"]'
     assert rows(
         tmp_path,
         "select ad_group_id, ad_id, final_urls, approval_status, ad_name "
         "from raw_google_ads.ads order by ad_group_id",
-    ) == [
-        (
-            "11",
-            "111",
-            '["https://example.com/a", "https://example.com/b"]',
-            "APPROVED",
-            None,
-        ),
-        (
-            "12",
-            "111",
-            '["https://example.com/a", "https://example.com/b"]',
-            "APPROVED",
-            None,
-        ),
-    ]
+    ) == [("11", "111", urls, "APPROVED", None), ("12", "111", urls, "APPROVED", None)]
     columns = {
         str(name): str(kind)
         for name, kind in rows(
@@ -336,7 +407,7 @@ def test_nested_lists_and_omitted_fields_are_kept_as_text(
 
 
 def test_every_report_selects_its_key_and_metrics(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
     def report(resource: str, start: date, _end: date) -> list[Row]:
         day = {"date": start.isoformat()}
@@ -375,10 +446,8 @@ def test_every_report_selects_its_key_and_metrics(
         }
         return answers.get(resource, [])
 
-    google = GoogleAds(report=report)
-    result = load_google_ads(
-        environment(monkeypatch, tmp_path), session=google, now=NOW
-    )
+    google = GoogleAds(report=report).install(throttled_adapter)
+    result = read(env)
 
     for name in ("ad_daily", "shopping_product_daily", "keyword_daily", "geo_daily"):
         assert result[f"{name}_rows"] == 1, name
@@ -402,57 +471,14 @@ def test_every_report_selects_its_key_and_metrics(
     ) == [("2840", "LOCATION_OF_PRESENCE")]
 
 
-def test_first_scheduled_run_starts_at_schedule_start_and_catches_up(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_a_failed_request_fails_the_load_with_googles_reason(
+    env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
-    env = environment(monkeypatch, tmp_path, SCHEDULED)
+    _ = GoogleAds(denied=True).install(throttled_adapter)
 
-    report = load_google_ads(env, session=GoogleAds(), now=NOW)
-
-    # 180 days from 2026-01-01; the rest waits for the next run.
-    assert (report["campaign_daily_start"], report["campaign_daily_end"]) == (
-        "2026-01-01",
-        "2026-06-29",
-    )
-    report = load_google_ads(env, session=GoogleAds(), now=NOW)
-    assert (report["campaign_daily_start"], report["campaign_daily_end"]) == (
-        "2026-05-30",
-        "2026-11-20",
-    )
-
-
-def test_reruns_update_recent_days_without_duplicates(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    env = environment(monkeypatch, tmp_path)
-    _ = load_google_ads(env, session=GoogleAds(report=daily("1", "2")), now=NOW)
-    later = NOW + timedelta(days=1)
-    report = load_google_ads(
-        env,
-        session=GoogleAds(report=daily("1", "2", cost="2000000")),
-        now=later,
-    )
-    # The next run re-reads the lookback before the last covered day.
-    assert (report["campaign_daily_start"], report["campaign_daily_end"]) == (
-        "2026-10-21",
-        "2026-11-21",
-    )
-    assert rows(
-        tmp_path,
-        "select count(*), count(distinct (campaign_id, date)), "
-        "count(*) filter (where cost_micros = '2000000') "
-        "from raw_google_ads.campaign_daily",
-    ) == [(64, 64, 64)]
-
-
-def test_a_failed_request_fails_the_run_and_the_next_run_repeats_the_window(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    env = environment(monkeypatch, tmp_path)
-    _ = load_google_ads(env, session=GoogleAds(), now=NOW)
-    later = NOW + timedelta(days=3)
     with pytest.raises(Exception, match="PERMISSION_DENIED") as error:
-        _ = load_google_ads(env, session=GoogleAds(status=403), now=later)
+        _ = read(env)
+
     causes: list[BaseException] = []
     cause: BaseException | None = error.value
     while cause is not None:
@@ -465,135 +491,51 @@ def test_a_failed_request_fails_the_run_and_the_next_run_repeats_the_window(
     assert "request fixture-request" in str(error.value)
     assert ACCESS_TOKEN not in str(error.value)
     assert DEVELOPER_TOKEN not in str(error.value)
-    report = load_google_ads(env, session=GoogleAds(), now=later)
-    assert report["campaign_daily_start"] == "2026-10-21"
 
 
-def test_a_row_without_a_key_fails_the_run_before_anything_is_saved(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_a_row_without_a_key_fails_the_load_before_anything_is_saved(
+    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
-    env = environment(monkeypatch, tmp_path)
-    _ = load_google_ads(env, session=GoogleAds(report=daily("1")), now=NOW)
-
     def keyless(resource: str, start: date, end: date) -> list[Row]:
         found = daily("1")(resource, start, end)
         if found:
             del found[-1]["campaign"]
         return found
 
-    later = NOW + timedelta(days=3)
+    google = GoogleAds(report=keyless).install(throttled_adapter)
     with pytest.raises(Exception, match="campaign_daily row has no campaign_id"):
-        _ = load_google_ads(env, session=GoogleAds(report=keyless), now=later)
-    pipeline = attach_only(tmp_path / "state/google_ads/local")
-    # Nothing is left to block the next run, and it repeats the window.
-    assert not pipeline.has_pending_data
-    report = load_google_ads(env, session=GoogleAds(report=daily("1")), now=later)
-    assert report["campaign_daily_start"] == "2026-10-21"
+        _ = read(env)
 
-
-def test_a_failed_load_is_finished_by_the_next_run(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    from dlt.common.destination.exceptions import DestinationTerminalException
-    from dlt.destinations.insert_job_client import InsertValuesLoadJob
-
-    env = environment(monkeypatch, tmp_path)
-    _ = load_google_ads(env, session=GoogleAds(report=daily("1")), now=NOW)
-    original = InsertValuesLoadJob.run
-
-    def fail(job: InsertValuesLoadJob) -> None:
-        if job.load_table_name == "campaign_daily":
-            raise DestinationTerminalException("fixture failed destination job")
-        original(job)
-
-    later = NOW + timedelta(days=3)
-    with monkeypatch.context() as patch:
-        patch.setattr(InsertValuesLoadJob, "run", fail)
-        with pytest.raises(Exception, match="fixture failed destination job|failed"):
-            _ = load_google_ads(
-                env,
-                session=GoogleAds(report=daily("1", cost="2000000")),
-                now=later,
-            )
-    pipeline = attach_only(tmp_path / "state/google_ads/local")
-    assert pipeline.has_pending_data
-
-    google = GoogleAds(report=daily("1", cost="3000000"))
-    report = load_google_ads(env, session=google, now=later)
-
-    # The pending package loaded first, with its covered day, so this run
-    # re-reads the lookback before 2026-11-23 and has every day once.
-    assert report["campaign_daily_start"] == "2026-10-24"
-    assert rows(
-        tmp_path,
-        "select min(date), max(date), count(*), count(distinct date), "
-        "count(*) filter (where cost_micros = '2000000') "
-        "from raw_google_ads.campaign_daily",
-    ) == [("2026-10-21", "2026-11-23", 34, 34, 3)]
-
-
-def test_reports_never_read_before_the_schedule_start(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    recent = SCHEDULED.replace("2026-01-01", "2026-11-10")
-    env = environment(monkeypatch, tmp_path, recent)
-    _ = load_google_ads(env, session=GoogleAds(), now=NOW)
-    google = GoogleAds()
-    report = load_google_ads(env, session=google, now=NOW + timedelta(days=1))
-    assert google.windows("campaign") == [("2026-11-10", "2026-11-21")]
-    assert report["campaign_daily_start"] == "2026-11-10"
-
-
-def test_a_future_schedule_start_reads_no_report_and_keeps_its_start(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    future = SCHEDULED.replace("2026-01-01", "2027-01-01")
-    env = environment(monkeypatch, tmp_path, future)
-    google = GoogleAds()
-    report = load_google_ads(env, session=google, now=NOW)
-    assert google.windows("campaign") == []
-    assert "campaign_daily_start" not in report
-    assert report["customer_rows"] == 0
-    google = GoogleAds()
-    report = load_google_ads(env, session=google, now=datetime(2027, 1, 2, tzinfo=UTC))
-    assert google.windows("campaign") == [("2027-01-01", "2027-01-02")]
+    # Nothing is left to block the next load.
+    assert not attach_only(tmp_path / "state/google_ads/local").has_pending_data
+    google.report = daily("1")
+    assert read(env)["campaign_daily_rows"] == 3
 
 
 def test_a_manager_login_is_sent_when_set(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, throttled_adapter: ThrottledAdapter
 ) -> None:
-    settings: dict[str, object] = {
-        "developer_token": DEVELOPER_TOKEN,
-        "customer_id": CUSTOMER,
-        "login_customer_id": MANAGER,
-        "service_account": {"type": "service_account"},
-    }
-    google = GoogleAds()
-    _ = load_google_ads(
-        environment(monkeypatch, tmp_path, settings=settings),
-        session=google,
-        now=NOW,
-    )
+    monkeypatch.setattr(source, "service_account_credentials", fake_credentials)
+    settings = {**SETTINGS["google_ads"], "login_customer_id": MANAGER}
+    env = write_settings(tmp_path, {"google_ads": settings})
+    google = GoogleAds().install(throttled_adapter)
+
+    _ = read(env)
+
     assert google.requests[0].headers["login-customer-id"] == MANAGER
 
 
-def test_live_requests_retry_rate_limits_with_a_timeout(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    throttled_adapter: ThrottledAdapter,
+def test_rate_limits_are_retried_with_a_timeout(
+    env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
-    """Without an injected session, dlt's own session retries and times out."""
-    env = environment(monkeypatch, tmp_path)
-    timeouts = throttled_adapter(
-        "googleads.googleapis.com", '{"fieldMask": "fixture"}', [429]
-    )
+    google = GoogleAds(statuses=[429]).install(throttled_adapter)
 
-    report = load_google_ads(env, now=NOW)
+    report = read(env)
 
     assert report["campaigns_rows"] == 0
-    # One retry, then four entities and five reports.
-    assert len(timeouts) == 10
-    assert all(timeout is not None for timeout in timeouts)
+    # One retry, then four snapshot tables and five reports.
+    assert len(google.timeouts) == 10
+    assert all(timeout is not None for timeout in google.timeouts)
 
 
 @pytest.mark.parametrize(
@@ -632,99 +574,95 @@ def test_live_requests_retry_rate_limits_with_a_timeout(
     ],
 )
 def test_settings_are_checked_before_any_request(
-    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
     settings: dict[str, object],
     message: str,
 ) -> None:
-    google = GoogleAds()
-    env = environment(monkeypatch, tmp_path, settings=settings)
     # This test reads the service account for real.
-    monkeypatch.setattr(source, "service_account_credentials", real_credentials)
+    assert source.service_account_credentials is real_credentials
+    google = GoogleAds().install(throttled_adapter)
+    env = write_settings(tmp_path, {"google_ads": settings})
+
     with pytest.raises(ValueError, match=rf"google_ads\.json.*{message}") as error:
-        _ = load_google_ads(
-            env,
-            session=google,
-            now=NOW,
-        )
+        _ = read(env)
+
     assert "not a key" not in str(error.value)
     assert not google.requests
 
 
-def test_an_unlisted_source_reads_nothing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_every_table_and_column_is_described_even_when_empty(
+    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
-    env = environment(monkeypatch, tmp_path, "sources:\n  impact_radius:\n")
-    google = GoogleAds()
-    with pytest.raises(ValueError, match="sources.google_ads"):
-        _ = load_google_ads(env, session=google, now=NOW)
-    assert not google.requests
+    _ = GoogleAds(entities={"campaign": [campaign("1")]}).install(throttled_adapter)
 
+    _ = read(env)
 
-def test_job_is_scheduled_only_with_a_schedule_block(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    env = environment(monkeypatch, tmp_path)
-    manual = build_definitions(listing(monkeypatch, tmp_path, "google_ads"), env)
-    job = manual.resolve_job_def("google_ads_load")
-    assert job.tags["analytics/exclusive-resource"] == "google-ads"
-    assert manual.schedules is None
-
-    scheduled = build_definitions(client(monkeypatch, tmp_path, SCHEDULED), env)
-    (timer,) = scheduled.schedules or []
-    assert isinstance(timer, dg.ScheduleDefinition)
-    assert timer.job_name == "google_ads_load"
-    assert timer.cron_schedule == cron("daily", timer.name)
-
-
-def test_every_raw_table_and_column_is_described(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    google = GoogleAds(
-        entities={
-            "customer": [{"customer": {"id": CUSTOMER}}],
-            "campaign": [campaign("1")],
-            "ad_group": [{"adGroup": {"id": "11"}}],
-            "ad_group_ad": [ad("11", "111")],
-        },
-        report=daily("1"),
-    )
-    _ = load_google_ads(environment(monkeypatch, tmp_path), session=google, now=NOW)
-    pipeline = attach_only(tmp_path / "state/google_ads/local")
-    tables = pipeline.default_schema.data_tables()
-    # Reports without rows still have their described table.
-    assert {t.get("name") for t in tables} == {*ENTITIES, *REPORTS}
-    for table in tables:
+    # Tables without rows still exist, so staging can read an empty account.
+    assert rows(
+        tmp_path,
+        "select count(*) from information_schema.tables "
+        "where table_schema = 'raw_google_ads' and table_name not like '_dlt%'",
+    ) == [(len(TABLES),)]
+    tables = attach_only(tmp_path / "state/google_ads/local").default_schema
+    for table in tables.data_tables():
         assert str(table.get("description", "")).strip(), table.get("name")
         for name, column in table.get("columns", {}).items():
             if not name.startswith("_dlt_"):
                 assert str(column.get("description", "")).strip(), name
 
 
-def test_today_is_the_reporting_time_zone_day(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+SCHEDULED = """
+sources:
+  google_ads:
+    history_start: "2026-01-01"
+    schedule: {refresh: daily}
+"""
+
+
+def test_the_reference_consumer_has_one_asset_per_table_and_rereads_late_days(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    env: dict[str, str],
+    throttled_adapter: ThrottledAdapter,
 ) -> None:
-    env = environment(monkeypatch, tmp_path)
-    _ = write_client(
-        monkeypatch, tmp_path, "sources:\n  google_ads:\n", zone="America/Los_Angeles"
-    )
-    # 03:00 UTC on 21 November is still 20 November in Los Angeles.
-    late = datetime(2026, 11, 21, 3, 0, tzinfo=UTC)
-    report = load_google_ads(env, session=GoogleAds(), now=late)
-    assert (report["campaign_daily_start"], report["campaign_daily_end"]) == (
-        "2026-10-21",
-        "2026-11-20",
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    google = GoogleAds(report=daily("1")).install(throttled_adapter)
+    defs = build_definitions(client(monkeypatch, tmp_path, SCHEDULED), env)
+
+    with dg.instance_for_test() as instance:
+        result = defs.resolve_job_def("google_ads_load").execute_in_process(
+            instance=instance,
+            tags={RANGE_START: "2026-11-01", RANGE_END: "2026-11-02"},
+        )
+        loaded = {
+            event.asset_key: event.materialization.metadata["dagster/row_count"].value
+            for event in result.get_asset_materialization_events()
+        }
+        [schedule] = list(defs.schedules or [])
+        assert isinstance(schedule, dg.ScheduleDefinition)
+        with dg.build_schedule_context(
+            instance=instance,
+            scheduled_execution_time=datetime(2026, 11, 20, 1, tzinfo=UTC),
+        ) as context:
+            data = schedule.evaluate_tick(context)
+
+    keys = {dg.AssetKey(["raw", "google_ads", table.name]) for table in TABLES}
+    assert set(loaded) == keys
+    assert loaded[dg.AssetKey(["raw", "google_ads", "campaign_daily"])] == 2
+    assert google.windows("campaign") == [("2026-11-01", "2026-11-02")]
+    assert schedule.name == "google_ads_refresh_schedule"
+    [request] = data.run_requests or []
+    today = date(2026, 11, 20)
+    assert (request.tags[RANGE_START], request.tags[RANGE_END]) == (
+        (today - timedelta(days=LATE_DAYS)).isoformat(),
+        today.isoformat(),
     )
 
 
-def test_a_run_that_reaches_today_is_complete_until_its_read_started(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_an_unlisted_source_registers_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str]
 ) -> None:
-    _ = load_google_ads(
-        environment(monkeypatch, tmp_path),
-        session=GoogleAds(),
-        now=NOW,
-    )
-
-    raw = tmp_path / "state/google_ads/local/google_ads.duckdb"
-    assert coverage(raw) == {"google_ads": NOW}
+    config = client(monkeypatch, tmp_path, "sources:\n  impact_radius:\n")
+    assert build_definitions(config, env).assets is None
