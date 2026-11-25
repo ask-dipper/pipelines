@@ -3,11 +3,9 @@ with source as (
 ),
 
 deleted as (
-    select
-        row_key,
-        confirmed_at
+    select distinct subject_id
     from {{ source('roster', 'deletions') }}
-    where table_name = 'attributions'
+    where subject_type = 'attribution'
 )
 
 select
@@ -40,8 +38,6 @@ select
     cast(source.updated_at as timestamp) as updated_at,
     {{ utc_timestamp('source._synced_at') }} as source_last_seen_at
 from source
-left join deleted on source.attribution_id = deleted.row_key
--- A row read again after its deletion was confirmed is live again.
-where
-    deleted.row_key is null
-    or source._synced_at >= deleted.confirmed_at
+-- Roster keeps no deleted row; its delete events name them.
+left join deleted on source.attribution_id = deleted.subject_id
+where deleted.subject_id is null

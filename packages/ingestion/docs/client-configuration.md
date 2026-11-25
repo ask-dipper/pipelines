@@ -92,7 +92,8 @@ sources:
       start: "2026-11-14T00:00:00Z"
       refresh: daily
   roster:
-    schedule: {refresh: daily}  # also adds the weekly reread
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
   ga4:
     history_start: 2024-01-01
     schedule: {refresh: daily}
@@ -114,7 +115,7 @@ pipes:
   `sources` lists it. A customer load or BigQuery load
   whose source is no longer listed fails before it reads anything.
 - **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
-  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Google Sheets or a BigQuery
+  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Roster, Google Sheets or a BigQuery
   connection, all stopped at first; without one the source has none. Every
   schedule runs in `reporting_time_zone`, the calendar dbt uses for dates.
   See [schedules and lanes](#schedules-and-lanes).
@@ -170,7 +171,7 @@ cadences the source accepts.
 | | | `shopify_gift_cards`, `shopify_store_credit_summaries`, `shopify_subscriptions` | Shopify's daily totals; a refresh rereads yesterday and today |
 | | | `shopify_discounts` | Orders name a discount by its code; a day's lag is enough to join them |
 | | | `klaviyo` | Every run sweeps every entity |
-| | | `roster` | Every run rereads three days and every contact, a quarter of an hour or more |
+| | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
 | | | `ga4` | Reports are per day; each run rereads the last 14 days |
 | | | BigQuery connections | One billed query job per table; snapshots keep every read |

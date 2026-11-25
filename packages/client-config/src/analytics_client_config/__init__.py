@@ -28,7 +28,6 @@ from analytics_client_config.schedules import (
     Refresh,
     Schedule,
     refresh,
-    refreshed,
     schedule,
 )
 from analytics_client_config.tables import (
@@ -144,11 +143,6 @@ class GoogleSheets:
 
 
 @dataclass(frozen=True)
-class Roster:
-    schedule: Refresh | None
-
-
-@dataclass(frozen=True)
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
@@ -176,7 +170,7 @@ class Sources:
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: GoogleSheets | None
     impact_radius: bool
-    roster: Roster | None
+    roster: Dated | None
 
     @property
     def enabled(self) -> tuple[str, ...]:
@@ -303,9 +297,9 @@ def _loop_returns(source: Reader) -> LoopReturns:
     )
 
 
-def _dated(source: Reader, lane: Lane) -> Dated:
+def _dated(source: Reader, name: str) -> Dated:
     source.only("history_start", "schedule")
-    return Dated(source.day("history_start"), refresh(source, lane))
+    return Dated(source.day("history_start"), refresh(source, LANES[name]))
 
 
 def _scheduled(source: Reader, lane: Lane) -> Scheduled:
@@ -343,8 +337,6 @@ def _sources(reader: Reader) -> Sources:
     orders = parsed("shopify_orders", _shopify_orders)
     customers = parsed("shopify_customers", _shopify_customers)
     loop = parsed("loop_returns", _loop_returns)
-    ga4 = parsed("ga4", lambda source: _dated(source, LANES["ga4"]))
-    ads = parsed("google_ads", lambda source: _dated(source, LANES["google_ads"]))
     sheets = parsed("google_sheets", _google_sheets)
     return Sources(
         shopify_orders=orders,
@@ -363,13 +355,13 @@ def _sources(reader: Reader) -> Sources:
         klaviyo=scheduled("klaviyo"),
         loop_returns=loop,
         tiktok_ads=scheduled("tiktok_ads"),
-        ga4=ga4,
-        google_ads=ads,
+        ga4=parsed("ga4", lambda source: _dated(source, "ga4")),
+        google_ads=parsed("google_ads", lambda source: _dated(source, "google_ads")),
         meta_ads=scheduled("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
         impact_radius=listed("impact_radius"),
-        roster=refreshed(reader, "roster", Roster),
+        roster=parsed("roster", lambda source: _dated(source, "roster")),
     )
 
 
@@ -473,7 +465,6 @@ __all__ = [
     "LoopReturns",
     "Pipe",
     "Refresh",
-    "Roster",
     "Schedule",
     "Scheduled",
     "ShopifyCustomers",

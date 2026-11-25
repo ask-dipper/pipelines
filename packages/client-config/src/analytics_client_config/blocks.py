@@ -70,6 +70,15 @@ def _scheduled(source: str, **more: Schema) -> Schema:
     return _object({"schedule": _schedule(source, start=True), **more}, empty=True)
 
 
+def _dated(source: str, first_day: str) -> Schema:
+    """A source set by its first day and a schedule without a start."""
+    return _object(
+        {"history_start": _day(first_day), "schedule": _schedule(source, start=False)},
+        ("history_start",),
+        empty=False,
+    )
+
+
 def _report(source: str) -> Schema:
     history = _day("The first shop-local day of report history.")
     return _scheduled(source, history_start=history)
@@ -214,31 +223,19 @@ _PIPE = _object(
 BLOCKS: dict[str, Schema] = {
     "pipes.<pipe>": _PIPE,
     "sources.bigquery.<connection>": _BIGQUERY,
-    "sources.ga4": _object(
-        {
-            "history_start": _day("The first day of reports, in the property's zone."),
-            "schedule": _schedule("ga4", start=False),
-        },
-        ("history_start",),
-        empty=False,
-    ),
-    "sources.google_ads": _object(
-        {
-            "history_start": _day(
-                "The first day of reports, in the reporting time zone."
-            ),
-            "schedule": _schedule("google_ads", start=False),
-        },
-        ("history_start",),
-        empty=False,
+    "sources.ga4": _dated("ga4", "The first day of reports, in the property's zone."),
+    "sources.google_ads": _dated(
+        "google_ads", "The first day of reports, in the reporting time zone."
     ),
     "sources.google_sheets": _GOOGLE_SHEETS,
     "sources.impact_radius": _object({}, empty=True),
     "sources.klaviyo": _scheduled("klaviyo"),
     "sources.loop_returns": _LOOP_RETURNS,
     "sources.meta_ads": _scheduled("meta_ads"),
-    "sources.roster": _object(
-        {"schedule": _schedule("roster", start=False)}, empty=True
+    "sources.roster": _dated(
+        "roster",
+        "The first day of attributions, rewards and clicks, in the reporting "
+        "time zone.",
     ),
     "sources.shopify_costs": _report("shopify_costs"),
     "sources.shopify_gift_cards": _report("shopify_gift_cards"),

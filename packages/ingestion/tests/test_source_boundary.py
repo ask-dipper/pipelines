@@ -10,6 +10,7 @@ import pytest
 SOURCES = (
     "analytics_ingestion.kit.windowed",
     "analytics_ingestion.loop_returns",
+    "analytics_ingestion.roster",
     "analytics_ingestion.google_ads",
 )
 

@@ -80,12 +80,11 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `shopify.inventory` | Every run | The sweep's end less the lag, for the entity that is least complete |
 | `shopify.sessions`, `shopify.landing_pages`, `shopify.costs`, `shopify.inventory_history`, `shopify.gift_cards`, `shopify.store_credit_summaries`, `shopify.store_credit_transactions`, `shopify.subscriptions` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
 | `klaviyo` | Every run | When the sweep started |
-| `roster` | A routine `roster_load`, not requested days or a reread | When the run started |
 | `tiktok_ads`, `meta_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
 | `bigquery.<connection>` | Every run | When the run started |
 | `google_sheets` | Every run | When the run started |
-| `loop_returns`, `google_ads` | Every run once every earlier day has loaded | The window's end, never after the run started |
+| `loop_returns`, `roster`, `google_ads` | Every run once every table has every earlier day | The window's end, never after the run started |
 
 The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
 load and a re-extraction reread one window, so they publish nothing. A
@@ -126,8 +125,8 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 
 | Tagged | Jobs |
 | --- | --- |
-| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_load`, and each kit source's job, such as `klaviyo_load` or `bigquery_<connection>_load` |
-| No | `shopify_orders_reconcile_counts`, `shopify_customers_reconcile` and `roster_reread`, which mark or purge records; the `*_history` jobs, which need a partition; `scaffold_check` |
+| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_load`, `roster_load`, and each kit source's job, such as `klaviyo_load` or `bigquery_<connection>_load` |
+| No | `shopify_orders_reconcile_counts` and `shopify_customers_reconcile`, which mark or purge records; the `*_history` jobs, which need a partition; `scaffold_check` |
 
 A tagged job is a load that is safe to repeat. Every tagged job has a
 description, and each of its run settings has one. A source that `client.yaml`
