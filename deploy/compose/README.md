@@ -409,7 +409,7 @@ sharing.
 | Source | Settings file | Job | Raw file under the state volume |
 | --- | --- | --- | --- |
 | Shopify orders | `shopify.json` | `shopify_orders_dlt_load`, `shopify_orders_history` with `history_start` | `shopify_orders/local/shopify_orders.duckdb` |
-| Shopify customers | `shopify.json` | `shopify_customers_dlt_load` | `shopify_customers/local/shopify_customers.duckdb` |
+| Shopify customers | `shopify.json` | `shopify_customers_load` | `shopify_customers/local/shopify_customers.duckdb` |
 | Shopify sessions | `shopify.json` | `shopify_sessions_dlt_load`, `shopify_sessions_history` with `history_start` | `shopify_sessions/local/shopify_sessions.duckdb` |
 | Shopify landing pages | `shopify.json` | `shopify_landing_pages_dlt_load`, `shopify_landing_pages_history` with `history_start` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
 | Shopify sale costs | `shopify.json` | `shopify_costs_dlt_load`, `shopify_costs_history` with `history_start` | `shopify_costs/local/shopify_costs.duckdb` |

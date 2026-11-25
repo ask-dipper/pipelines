@@ -1,8 +1,8 @@
-"""Shop identity, order counts and cursor paging shared by source and reconcile."""
+"""Shop identity, order counts and paging shared by the Shopify sources."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -114,3 +114,33 @@ def next_cursor(page: JsonObject, seen: set[str], label: str) -> str | None:
         raise SourceError(f"Nonadvancing {label} cursor")
     seen.add(cursor)
     return cursor
+
+
+def listing(
+    client: ShopifyClient, document: str, label: str, search: str
+) -> Iterator[JsonObject]:
+    """Every node of the ``label`` connection matching ``search``, in ID order;
+    each page is a new search after the last ID read."""
+    last = 0
+    while True:
+        data = client.query(
+            document, {"search": f"{search} id:>{last}".strip()}, path=f"{label}_page"
+        )
+        page = as_object(data.get(label), label)
+        nodes = objects(page.get("nodes"), label)
+        for node in nodes:
+            last = _after(node, last, label)
+            yield node
+        if next_cursor(page, set(), label) is None:
+            return
+        if not nodes:
+            raise SourceError(f"A page of {label} was empty but not the last")
+
+
+def _after(node: JsonObject, last: int, label: str) -> int:
+    """The ID number of ``node``, which must follow ``last``: each page reads
+    after the last ID, so any other order could read forever."""
+    number = required_str(node, "id").rsplit("/", 1)[-1]
+    if not number.isdecimal() or int(number) <= last:
+        raise SourceError(f"{label} did not come in ascending ID order")
+    return int(number)

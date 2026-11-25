@@ -54,7 +54,9 @@ LANES: Mapping[str, Lane] = {
     "impact_radius": "hourly",
     # Incremental reads from a cursor.
     "shopify_orders": "sub_hourly",
-    "shopify_customers": "sub_hourly",
+    # A refresh rereads yesterday's and today's changed customers and lists
+    # every customer's ID, 250 a request.
+    "shopify_customers": "daily",
     # Every run reads the whole catalog.
     "shopify_products": "hourly",
     # Every run sweeps every inventory level.

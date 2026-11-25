@@ -26,7 +26,7 @@
     "meta_ads": "daily",
     "roster": "daily",
     "shopify_costs": "hourly",
-    "shopify_customers": "sub_hourly",
+    "shopify_customers": "daily",
     "shopify_discounts": "daily",
     "shopify_gift_cards": "daily",
     "shopify_inventory": "hourly",
@@ -179,6 +179,7 @@
       "refresh"
     ],
     "sources.shopify_customers": [
+      "history_start",
       "schedule",
       "collect_tax_id",
       "approved_metafields"
@@ -188,7 +189,6 @@
       "key"
     ],
     "sources.shopify_customers.schedule": [
-      "start",
       "refresh"
     ],
     "sources.shopify_discounts": [
@@ -877,26 +877,20 @@
       }
     },
     "sources.shopify_customers": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": "object",
       "additionalProperties": false,
       "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of customer updates, in the reporting time zone. A date, YYYY-MM-DD."
+        },
         "schedule": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
             "refresh": {
               "enum": [
-                "every_5_minutes",
-                "every_15_minutes",
-                "hourly",
                 "daily",
                 "weekly"
               ],
@@ -904,7 +898,6 @@
             }
           },
           "required": [
-            "start",
             "refresh"
           ]
         },
@@ -936,7 +929,10 @@
           },
           "description": "Exact metafields to load."
         }
-      }
+      },
+      "required": [
+        "history_start"
+      ]
     },
     "sources.shopify_discounts": {
       "type": "object",

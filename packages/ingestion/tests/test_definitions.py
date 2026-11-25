@@ -18,7 +18,6 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
     jobs = {job.name for job in loaded.jobs or []}
     assert {
         "shopify_orders_dlt_load",
-        "shopify_customers_dlt_load",
         "shopify_inventory_dlt_load",
         "shopify_sessions_dlt_load",
         "shopify_sessions_history",
@@ -39,7 +38,6 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
     } <= jobs
     assert {schedule.name for schedule in loaded.schedules or []} >= {
         "shopify_orders_dlt_refresh_schedule",
-        "shopify_customers_dlt_refresh_schedule",
         "shopify_inventory_dlt_sweep_schedule",
         "shopify_sessions_dlt_refresh_schedule",
         "shopify_landing_pages_dlt_refresh_schedule",

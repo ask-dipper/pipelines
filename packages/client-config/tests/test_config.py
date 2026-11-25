@@ -45,7 +45,8 @@ sources:
     lookback: compare
     history_start: 2023-03-15T00:00:00Z
   shopify_customers:
-    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: every_15_minutes}
+    history_start: 2024-02-01
+    schedule: {refresh: daily}
     collect_tax_id: true
     approved_metafields:
       - {namespace: custom, key: birthday}
@@ -153,7 +154,8 @@ def test_full_file_parses_every_setting() -> None:
         lookback="compare",
     )
     assert config.sources.shopify_customers == ShopifyCustomers(
-        Schedule(START, "every_15_minutes"),
+        date(2024, 2, 1),
+        Refresh("daily"),
         collect_tax_id=True,
         approved_metafields=frozenset({("custom", "birthday")}),
     )
@@ -281,7 +283,7 @@ def test_source_without_schedule_registers_none() -> None:
         ),
         (
             (
-                "sources:\n  shopify_customers:\n"
+                "sources:\n  shopify_customers:\n    history_start: 2024-01-01\n"
                 "    approved_metafields: [{namespace: custom, key: '*'}]\n"
             ),
             r"approved_metafields\[0\] must name one exact metafield",

@@ -82,7 +82,7 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `tiktok_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
 | `google_sheets` | Every run once every tab has been read | The start of the oldest tab's last read |
-| `loop_returns`, `meta_ads`, `roster`, `google_ads`, `shopify_discounts`, `bigquery.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
+| `loop_returns`, `meta_ads`, `roster`, `google_ads`, `shopify_customers`, `shopify_discounts`, `bigquery.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
 
 The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
 load and a re-extraction reread one window, so they publish nothing. A
@@ -121,7 +121,7 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 | Tagged | Jobs |
 | --- | --- |
 | Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
-| No | `shopify_orders_reconcile_counts` and `shopify_customers_reconcile`, which mark or purge records; the `*_history` jobs, which need a partition; `scaffold_check` |
+| No | `shopify_orders_reconcile_counts`, which marks records; the `*_history` jobs, which need a partition; `scaffold_check` |
 
 A tagged job is a load that is safe to repeat. Every tagged job has a
 description, and each of its run settings has one. A source that `client.yaml`

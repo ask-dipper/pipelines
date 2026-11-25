@@ -90,6 +90,21 @@ First toolkit version: the toolkit and its clients are separate.
   (`refresh` only) rereads yesterday and today. Discount versions, the
   observations, evidence and reject tables, the sweep, and the children's
   `discount_updated_at` and the codes' `updated_at` columns are gone.
+- Breaking: Shopify customers are on the ADR 0058 interface: `customers` is
+  daily partitions, by the day a customer was updated, from a `YYYY-MM-DD`
+  `history_start` in the reporting time zone, merged on its key with its
+  children. Shopify's order count, spend and statistics are no longer read
+  (order metrics come from orders), and staging drops their `shopify_*`
+  columns. A new `customer_ids` snapshot lists every customer each load; a
+  customer it no longer lists is deleted from raw with its children
+  (`Table.prunes`, `kit.prune`), replacing the sweep and the
+  `shopify_customers_reconcile` job. `customer_field_access` is a snapshot of
+  the latest load. Their assets are `raw/shopify_customers/<table>` and their
+  job `shopify_customers_load`, replacing `shopify_customers_dlt_load` and its
+  refresh, sweep and reconcile schedules; `sources.shopify_customers` takes
+  `history_start` and `schedule.refresh` (daily lane). The rejects, evidence,
+  metafield inventory and source status tables, the `_batch_id` and other
+  provenance columns, and the staging `source_*` columns are gone.
 - Breaking: Google Sheets loads each tab in `sources.google_sheets.sheets`
   in full into its own table, replaced by each read, on the ADR 0058
   interface. Each tab names its `table`, `spreadsheet_id` and `tab` title;

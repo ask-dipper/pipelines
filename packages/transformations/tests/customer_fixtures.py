@@ -1,6 +1,5 @@
 """Source-shaped synthetic customer fixtures; no live personal data."""
 
-from decimal import Decimal
 from pathlib import Path
 
 import duckdb
@@ -24,26 +23,14 @@ CUSTOMER_TABLES: dict[str, dict[str, str]] = {
         "email_marketing_source_location_id": "varchar",
         "email_open_tracking_level": "varchar",
         "phone_number": "varchar",
-        "shopify_lifetime_spent_currency_code": "varchar",
-        "shopify_last_order_id": "varchar",
-        "shopify_predicted_spend_tier": "varchar",
-        "shopify_rfm_group": "varchar",
         "tax_id": "varchar",
-        "_batch_id": "varchar",
-        "_extraction_kind": "varchar",
-        "_query_version": "varchar",
-        "_api_version": "varchar",
         "created_at": "timestamptz",
         "updated_at": "timestamptz",
         "email_marketing_updated_at": "timestamptz",
-        "_observed_at": "timestamptz",
         "is_email_verified": "boolean",
         "is_data_sale_opted_out": "boolean",
         "is_tax_exempt": "boolean",
         "is_email_format_valid": "boolean",
-        "shopify_order_count": "bigint",
-        "shopify_lifetime_spent_amount": "decimal(38, 9)",
-        "_extraction_revision": "bigint",
         "sms_marketing_state": "varchar",
         "sms_marketing_opt_in_level": "varchar",
         "sms_marketing_collected_from": "varchar",
@@ -112,12 +99,14 @@ CUSTOMER_TABLES: dict[str, dict[str, str]] = {
         "title": "varchar",
         "_dlt_list_idx": "bigint",
     },
+    "customer_ids": {
+        "shop_id": "varchar",
+        "customer_id": "varchar",
+    },
     "customer_field_access": {
         "shop_id": "varchar",
-        "batch_id": "varchar",
         "field_group": "varchar",
         "status": "varchar",
-        "checked_at": "timestamptz",
     },
 }
 FIELD_GROUPS = (
@@ -127,8 +116,6 @@ FIELD_GROUPS = (
     "phone",
     "whatsapp_consent",
     "addresses",
-    "summaries",
-    "statistics",
     "tags",
     "metafields",
     "tax_id",
@@ -146,10 +133,10 @@ def write_customers(path: Path) -> None:
                 + ", ".join(f'"{name}" {kind}' for name, kind in columns.items())
                 + ")"
             )
-        for shop, customer, count in (
-            ("shop-1", "customer-1", 2),
-            ("shop-1", "customer-2", 0),
-            ("shop-2", "customer-1", 1),
+        for shop, customer in (
+            ("shop-1", "customer-1"),
+            ("shop-1", "customer-2"),
+            ("shop-2", "customer-1"),
         ):
             row: dict[str, object] = {
                 "shop_id": shop,
@@ -161,21 +148,12 @@ def write_customers(path: Path) -> None:
                 "email_address": "fixture@example.com",
                 "created_at": "2026-10-01 00:00:00+00",
                 "updated_at": "2026-10-17 00:00:00+00",
-                "_observed_at": "2026-10-18 00:00:00+00",
-                "_batch_id": "batch-1",
-                "_extraction_kind": "sweep",
-                "_api_version": "2026-10",
-                "_query_version": "customers-v1",
-                "_extraction_revision": 1,
                 "locale": "en-US",
                 "account_state": "ENABLED",
                 "is_email_verified": True,
                 "is_data_sale_opted_out": False,
                 "is_tax_exempt": False,
                 "is_email_format_valid": True,
-                "shopify_order_count": count,
-                "shopify_lifetime_spent_amount": Decimal("12.123456789"),
-                "shopify_lifetime_spent_currency_code": "USD",
                 "default_address_id": "address-1",
             }
             columns = CUSTOMER_TABLES["customers"]
@@ -185,11 +163,15 @@ def write_customers(path: Path) -> None:
                 + ")",
                 [row.get(name) for name in columns],
             )
+            db.execute(
+                "insert into raw_customers.customer_ids values (?, ?)",
+                [shop, customer],
+            )
             for group in FIELD_GROUPS:
                 db.execute(
                     "insert into raw_customers.customer_field_access values (?, ?, "
-                    "?, 'available', '2026-10-18 00:00:00+00')",
-                    [shop, "batch-1", group],
+                    "'available')",
+                    [shop, group],
                 ) if customer == "customer-1" else None
             db.execute(
                 "insert into raw_customers.customers__addresses (shop_id, "

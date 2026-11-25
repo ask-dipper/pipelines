@@ -7,9 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from analytics_ingestion.shopify.customer_source import (
-    build_pipeline as customer_pipeline,
-)
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.pipeline import pipeline
 from analytics_ingestion.shopify.settings import settings_from_env
@@ -85,8 +82,8 @@ def test_pipeline_names_keep_their_destination_state(tmp_path: Path) -> None:
         == "shopify_orders_dlt_local_example"
     )
     assert (
-        customer_pipeline(
-            settings_from_env(env(tmp_path), "shopify_customers")
+        pipeline(
+            settings_from_env(env(tmp_path), "shopify_customers"), "customers"
         ).pipeline_name
         == "shopify_customers_dlt_local_example"
     )

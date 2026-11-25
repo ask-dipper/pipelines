@@ -81,7 +81,9 @@ class ShopifyOrders:
 
 @dataclass(frozen=True)
 class ShopifyCustomers:
-    schedule: Schedule | None
+    # The first day of customer updates, in the reporting time zone.
+    history_start: date
+    schedule: Refresh | None
     collect_tax_id: bool
     # Exact (namespace, key) pairs; empty collects no metafield values.
     approved_metafields: frozenset[tuple[str, str]]
@@ -289,9 +291,10 @@ def _shopify_orders(source: Reader) -> ShopifyOrders:
 
 
 def _shopify_customers(source: Reader) -> ShopifyCustomers:
-    source.only("schedule", "collect_tax_id", "approved_metafields")
+    source.only("history_start", "schedule", "collect_tax_id", "approved_metafields")
     return ShopifyCustomers(
-        schedule(source, LANES["shopify_customers"]),
+        source.day("history_start"),
+        refresh(source, LANES["shopify_customers"]),
         source.boolean("collect_tax_id", False),
         _metafields(source),
     )

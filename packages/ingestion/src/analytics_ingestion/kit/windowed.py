@@ -9,7 +9,9 @@ which tables, which window and when.
   its rows are filtered on (a *windowed* table, merged on its key) or none
   (a *snapshot* table, replaced in full on every load). ``parent`` names
   the table a child is read through: dlt reads the parent when only the
-  child is asked for, without storing it.
+  child is asked for, without storing it. A snapshot that lists every key
+  of a windowed table ``prunes`` it: each load of the snapshot deletes the
+  windowed table's rows it no longer lists (``kit.prune``).
 * **Load.** ``read(env, start, end)`` returns a dlt source with one
   resource per table; windowed resources read only rows whose field falls
   in ``[start, end)``, snapshot resources ignore the window. ``load`` keeps
@@ -25,11 +27,12 @@ which tables, which window and when.
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.prune import prune
 from analytics_ingestion.kit.tables import ensure_nested_tables
 from analytics_ingestion.kit.writes import open_writes, row_counts
 
@@ -49,6 +52,8 @@ class Table:
     parent: str | None = None
     # Tables dlt nests under this one, such as ``products__variants``.
     nested: Nested = field(default_factory=dict[str, Sequence[tuple[str, str]]])
+    # The windowed table whose every key this snapshot lists.
+    prunes: str | None = None
 
     @property
     def windowed(self) -> bool:
@@ -89,6 +94,7 @@ def load(
     names = [table.name for table in source.tables] if tables is None else tables
     chosen = [source.table(name).name for name in names]
     writes = open_writes(source.pipeline(env))
+    began = datetime.now(UTC)
     info = writes.run(source.read(env, start, end).with_resources(*chosen))
     nested = {
         name: columns
@@ -97,6 +103,9 @@ def load(
     }
     if nested:
         ensure_nested_tables(writes.pipeline, nested)
+    for snapshot in chosen:
+        if (pruned := source.table(snapshot).prunes) is not None:
+            prune(writes.pipeline, source.table(pruned), snapshot, began)
     counts = {
         table: rows
         for table, rows in row_counts(writes.pipeline).items()
