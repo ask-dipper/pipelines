@@ -7,7 +7,6 @@ present, so a missing value raises ``ContractError``.
 
 from __future__ import annotations
 
-from datetime import datetime
 from decimal import Decimal
 
 from analytics_ingestion.shopify.jsonvalue import (
@@ -192,12 +191,10 @@ def _seo(node: JsonObject) -> Row:
 
 
 def parse_product(shop_id: str, node: JsonObject) -> Row:
-    """One product version with its children."""
-    updated_at = required_instant(node, "updatedAt")
+    """One product with its children."""
     keys: Row = {
         "shop_id": shop_id,
         "product_id": gid(node.get("id"), "Product", "product.id"),
-        "product_updated_at": updated_at,
     }
     category = optional_object(node, "category")
     prices = optional_object(node, "priceRangeV2")
@@ -206,7 +203,7 @@ def parse_product(shop_id: str, node: JsonObject) -> Row:
     return {
         "shop_id": shop_id,
         "product_id": keys["product_id"],
-        "updated_at": updated_at,
+        "updated_at": required_instant(node, "updatedAt"),
         "legacy_id": required_str(node, "legacyResourceId"),
         "title": required_str(node, "title"),
         "handle": required_str(node, "handle"),
@@ -289,19 +286,17 @@ def _rules(keys: Row, rule_set: JsonObject | None) -> list[Row]:
 
 
 def parse_collection(shop_id: str, node: JsonObject) -> Row:
-    """One collection version with its children."""
-    updated_at = required_instant(node, "updatedAt")
+    """One collection with its children."""
     keys: Row = {
         "shop_id": shop_id,
         "collection_id": gid(node.get("id"), "Collection", "collection.id"),
-        "collection_updated_at": updated_at,
     }
     image = optional_object(node, "image")
     rule_set = optional_object(node, "ruleSet")
     return {
         "shop_id": shop_id,
         "collection_id": keys["collection_id"],
-        "updated_at": updated_at,
+        "updated_at": required_instant(node, "updatedAt"),
         "legacy_id": required_str(node, "legacyResourceId"),
         "title": required_str(node, "title"),
         "handle": required_str(node, "handle"),
@@ -333,13 +328,10 @@ def parse_collection(shop_id: str, node: JsonObject) -> Row:
     }
 
 
-def parse_publication(
-    shop_id: str, batch_id: str, node: JsonObject, observed_at: datetime
-) -> tuple[Row, list[Row]]:
-    """One publication and its sales channels, as seen by one sweep."""
+def parse_publication(shop_id: str, node: JsonObject) -> Row:
+    """One publication with its sales channels."""
     keys: Row = {
         "shop_id": shop_id,
-        "batch_id": batch_id,
         "publication_id": gid(node.get("id"), "Publication", "publication.id"),
     }
     catalog = optional_object(node, "catalog")
@@ -357,7 +349,7 @@ def parse_publication(
                 "app_title": None if app is None else optional_str(app, "title"),
             }
         )
-    row: Row = {
+    return {
         **keys,
         "name": required_str(node, "name"),
         "is_auto_publish": optional_bool(node, "autoPublish"),
@@ -368,6 +360,5 @@ def parse_publication(
         else required_str(catalog, "__typename"),
         "catalog_title": None if catalog is None else optional_str(catalog, "title"),
         "catalog_status": None if catalog is None else optional_str(catalog, "status"),
-        "observed_at": observed_at,
+        "channels": channels,
     }
-    return row, channels

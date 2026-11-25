@@ -1656,25 +1656,9 @@
     "test",
     "transaction_id"
   ],
-  "source.analytics_toolkit.shopify_products.collection_observations": [
-    "_batch_id",
-    "_extraction_kind",
-    "_observed_at",
-    "collection_id",
-    "content_hash",
-    "shop_id",
-    "updated_at"
-  ],
   "source.analytics_toolkit.shopify_products.collections": [
-    "_api_version",
-    "_batch_id",
-    "_extraction_kind",
-    "_extraction_revision",
-    "_observed_at",
-    "_query_version",
     "are_rules_disjunctive",
     "collection_id",
-    "content_hash",
     "created_at",
     "description_html",
     "handle",
@@ -1693,7 +1677,6 @@
   ],
   "source.analytics_toolkit.shopify_products.collections__metafields": [
     "collection_id",
-    "collection_updated_at",
     "created_at",
     "key",
     "metafield_id",
@@ -1705,14 +1688,12 @@
   ],
   "source.analytics_toolkit.shopify_products.collections__products": [
     "collection_id",
-    "collection_updated_at",
     "position",
     "product_id",
     "shop_id"
   ],
   "source.analytics_toolkit.shopify_products.collections__publications": [
     "collection_id",
-    "collection_updated_at",
     "is_published",
     "publication_id",
     "published_at",
@@ -1720,7 +1701,6 @@
   ],
   "source.analytics_toolkit.shopify_products.collections__rules": [
     "collection_id",
-    "collection_updated_at",
     "condition",
     "metafield_definition_id",
     "position",
@@ -1728,49 +1708,12 @@
     "rule_column",
     "shop_id"
   ],
-  "source.analytics_toolkit.shopify_products.product_batch_evidence": [
-    "api_version",
-    "batch_id",
-    "completed_at",
-    "completeness",
-    "entity",
-    "extraction_revision",
-    "is_full_sweep",
-    "kind",
-    "load_ids",
-    "observed_finished_at",
-    "observed_started_at",
-    "pages",
-    "query_version",
-    "records_observed",
-    "rejects",
-    "shop_id",
-    "versions_loaded",
-    "window_end",
-    "window_start"
-  ],
-  "source.analytics_toolkit.shopify_products.product_observations": [
-    "_batch_id",
-    "_extraction_kind",
-    "_observed_at",
-    "content_hash",
-    "product_id",
-    "shop_id",
-    "updated_at"
-  ],
   "source.analytics_toolkit.shopify_products.products": [
-    "_api_version",
-    "_batch_id",
-    "_extraction_kind",
-    "_extraction_revision",
-    "_observed_at",
-    "_query_version",
     "category_full_name",
     "category_id",
     "category_name",
     "combined_listing_role",
     "compare_at_price_currency_code",
-    "content_hash",
     "created_at",
     "description_html",
     "featured_media_id",
@@ -1812,7 +1755,6 @@
     "position",
     "preview_image_url",
     "product_id",
-    "product_updated_at",
     "shop_id",
     "source_url",
     "status",
@@ -1824,7 +1766,6 @@
     "metafield_id",
     "namespace",
     "product_id",
-    "product_updated_at",
     "shop_id",
     "type",
     "updated_at",
@@ -1839,13 +1780,11 @@
     "option_value_id",
     "position",
     "product_id",
-    "product_updated_at",
     "shop_id"
   ],
   "source.analytics_toolkit.shopify_products.products__publications": [
     "is_published",
     "product_id",
-    "product_updated_at",
     "publication_id",
     "published_at",
     "shop_id"
@@ -1853,7 +1792,6 @@
   "source.analytics_toolkit.shopify_products.products__tags": [
     "position",
     "product_id",
-    "product_updated_at",
     "shop_id",
     "tag"
   ],
@@ -1871,7 +1809,6 @@
     "position",
     "price_amount",
     "product_id",
-    "product_updated_at",
     "requires_components",
     "shop_id",
     "shows_unit_price",
@@ -1893,7 +1830,6 @@
     "metafield_id",
     "namespace",
     "product_id",
-    "product_updated_at",
     "shop_id",
     "type",
     "updated_at",
@@ -1906,32 +1842,28 @@
     "option_value_id",
     "position",
     "product_id",
-    "product_updated_at",
     "shop_id",
     "variant_id"
   ],
-  "source.analytics_toolkit.shopify_products.publication_channels": [
-    "app_id",
-    "app_title",
-    "batch_id",
-    "channel_id",
-    "handle",
-    "name",
-    "publication_id",
-    "shop_id"
-  ],
   "source.analytics_toolkit.shopify_products.publications": [
-    "batch_id",
     "catalog_id",
     "catalog_status",
     "catalog_title",
     "catalog_type",
     "is_auto_publish",
     "name",
-    "observed_at",
     "publication_id",
     "shop_id",
     "supports_future_publishing"
+  ],
+  "source.analytics_toolkit.shopify_products.publications__channels": [
+    "app_id",
+    "app_title",
+    "channel_id",
+    "handle",
+    "name",
+    "publication_id",
+    "shop_id"
   ],
   "source.analytics_toolkit.shopify_sessions.sessions": [
     "_api_version",

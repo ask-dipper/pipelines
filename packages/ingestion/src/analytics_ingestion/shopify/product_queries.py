@@ -1,19 +1,17 @@
 """Exact Admin GraphQL documents for the raw product catalog source.
 
-A root page carries the first page of each nested connection; a follow query
-reads the rest by parent ID. Page sizes keep every document under Shopify's
-1,000-point limit for one query. Changing a selection changes
-``PRODUCT_QUERY_VERSION`` automatically.
+A root page, sorted by ID, carries the first page of each nested connection;
+a follow query reads the rest by parent ID. Page sizes keep every document
+under Shopify's 1,000-point limit for one query.
 """
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from analytics_ingestion.shopify.graphql import METAFIELD_FIELDS, MONEY_V2, Nested
-from analytics_ingestion.shopify.queries import API_VERSION, PAGE_INFO
+from analytics_ingestion.shopify.queries import PAGE_INFO
 
 PRODUCT_PAGE_SIZE = 20
 COLLECTION_PAGE_SIZE = 50
@@ -92,17 +90,12 @@ class Entity:
 
     @property
     def page_query(self) -> str:
+        """One page of every node, sorted by ID: a node changed while the
+        read runs keeps its place, so the read sees every node once."""
         return (
-            f"query($search: String, $after: String) {{ {self.connection}("
-            f"first: {self.page_size}, after: $after, query: $search, "
-            f"sortKey: UPDATED_AT) {{ nodes {{ {self.fragment} }} {PAGE_INFO} }} }}"
-        )
-
-    @property
-    def ids_query(self) -> str:
-        return (
-            f"query($ids: [ID!]!) {{ nodes(ids: $ids) {{ ... on {self.kind} "
-            f"{{ {self.fragment} }} }} }}"
+            f"query($after: String) {{ {self.connection}("
+            f"first: {self.page_size}, after: $after, sortKey: ID) "
+            f"{{ nodes {{ {self.fragment} }} {PAGE_INFO} }} }}"
         )
 
 
@@ -137,13 +130,3 @@ COLLECTIONS = Entity(
 )
 # The GraphQL type that owns a nested connection, by its name under an entity.
 NESTED_KINDS = {"variants": "ProductVariant"}
-
-
-def query_version() -> str:
-    material = "|".join(
-        [API_VERSION, PRODUCTS.page_query, COLLECTIONS.page_query, PUBLICATIONS]
-    )
-    return hashlib.sha256(material.encode()).hexdigest()[:12]
-
-
-PRODUCT_QUERY_VERSION = query_version()

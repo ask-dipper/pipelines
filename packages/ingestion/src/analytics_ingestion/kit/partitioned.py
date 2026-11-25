@@ -62,20 +62,25 @@ from analytics_ingestion.kit.windowed import Metadata, Table, WindowedSource, lo
 RANGE_START = "dagster/asset_partition_range_start"
 RANGE_END = "dagster/asset_partition_range_end"
 # A failed window or snapshot reads the same again, so retrying it is safe.
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 RETRY = dg.RetryPolicy(max_retries=2, delay=30, backoff=dg.Backoff.EXPONENTIAL)
 
 
 @dataclass(frozen=True)
 class Plan:
     """How this client runs a source: its first day, its job and the
-    client.yaml ``schedule``."""
+    client.yaml ``schedule``. A source of snapshot tables only has no first
+    day; its reads start at the Unix epoch."""
 
-    first_day: date
+    first_day: date | None
     job: Load
     schedule: Refresh | None
     # Days before the current one that each scheduled run reads again.
     rerun_days: int = 1
     max_runtime: timedelta = DEFAULT_MAX_RUNTIME
+    # The settings file's name, when it is not the source's, such as
+    # ``shopify`` for every Shopify source.
+    settings: str | None = None
 
 
 def table_keys(
@@ -94,15 +99,17 @@ def slug(source: WindowedSource) -> str:
     return source.name.replace(".", "_")
 
 
-def require_source_files(env: Mapping[str, str], source: WindowedSource) -> None:
+def require_source_files(
+    env: Mapping[str, str], source: WindowedSource, settings: str | None = None
+) -> None:
     """Fail definition load without the source's settings file and target
-    credentials: ``<source>.json``, or ``<source>_<connection>.json`` and the
-    connection's own target for one of several connections."""
+    credentials: ``<settings or source>.json``, or ``<source>_<connection>.json``
+    and the connection's own target for one of several connections."""
     listed, _, connection = source.name.partition(".")
     if connection:
         require_files(env, connection, settings=f"{listed}_{connection}")
     else:
-        require_files(env, source.name)
+        require_files(env, source.name, settings=settings)
 
 
 def snapshot_keys(source: WindowedSource) -> dict[str, dg.AssetKey]:
@@ -116,17 +123,21 @@ def partitioned_capture(
     its refresh schedule. Nothing unless client.yaml lists the source."""
     if not config.enabled(source.name):
         return dg.Definitions()
-    require_source_files(env, source)
+    require_source_files(env, source, plan.settings)
     zone = config.reporting_time_zone
     daily = None
     assets: list[dg.AssetsDefinition] = []
     if any(table.windowed for table in source.tables):
+        if plan.first_day is None:
+            raise ValueError(f"{source.name} has windowed tables but no first day")
         daily = dg.DailyPartitionsDefinition(
             start_date=plan.first_day.isoformat(), timezone=zone, end_offset=1
         )
         assets.append(windowed_assets(source, daily))
     if snapshot_keys(source):
-        first = datetime.combine(plan.first_day, time(), ZoneInfo(zone))
+        first = EPOCH
+        if plan.first_day is not None:
+            first = datetime.combine(plan.first_day, time(), ZoneInfo(zone))
         assets.append(snapshot_assets(source, first.astimezone(UTC)))
     tags = {
         **{

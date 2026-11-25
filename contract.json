@@ -5434,10 +5434,6 @@
             "type": "varchar"
           },
           {
-            "name": "collection_updated_at",
-            "type": "timestamp"
-          },
-          {
             "name": "metafield_id",
             "type": "varchar"
           },
@@ -5476,10 +5472,6 @@
             "type": "varchar"
           },
           {
-            "name": "collection_updated_at",
-            "type": "timestamp"
-          },
-          {
             "name": "product_id",
             "type": "varchar"
           },
@@ -5496,10 +5488,6 @@
           {
             "name": "collection_id",
             "type": "varchar"
-          },
-          {
-            "name": "collection_updated_at",
-            "type": "timestamp"
           },
           {
             "name": "publication_id",
@@ -5522,10 +5510,6 @@
           {
             "name": "collection_id",
             "type": "varchar"
-          },
-          {
-            "name": "collection_updated_at",
-            "type": "timestamp"
           },
           {
             "name": "rule_position",
@@ -5616,38 +5600,6 @@
           {
             "name": "created_at",
             "type": "timestamp"
-          },
-          {
-            "name": "source_batch_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_extraction_kind",
-            "type": "varchar"
-          },
-          {
-            "name": "content_hash",
-            "type": "varchar"
-          },
-          {
-            "name": "source_query_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_last_observed_at",
-            "type": "timestamp"
           }
         ],
         "stg_shopify_products__product_media": [
@@ -5658,10 +5610,6 @@
           {
             "name": "product_id",
             "type": "varchar"
-          },
-          {
-            "name": "product_updated_at",
-            "type": "timestamp"
           },
           {
             "name": "media_id",
@@ -5710,10 +5658,6 @@
             "type": "varchar"
           },
           {
-            "name": "product_updated_at",
-            "type": "timestamp"
-          },
-          {
             "name": "metafield_id",
             "type": "varchar"
           },
@@ -5750,10 +5694,6 @@
           {
             "name": "product_id",
             "type": "varchar"
-          },
-          {
-            "name": "product_updated_at",
-            "type": "timestamp"
           },
           {
             "name": "option_id",
@@ -5794,10 +5734,6 @@
             "type": "varchar"
           },
           {
-            "name": "product_updated_at",
-            "type": "timestamp"
-          },
-          {
             "name": "publication_id",
             "type": "varchar"
           },
@@ -5818,10 +5754,6 @@
           {
             "name": "product_id",
             "type": "varchar"
-          },
-          {
-            "name": "product_updated_at",
-            "type": "timestamp"
           },
           {
             "name": "tag_position",
@@ -5980,38 +5912,6 @@
           {
             "name": "featured_media_id",
             "type": "varchar"
-          },
-          {
-            "name": "source_batch_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_extraction_kind",
-            "type": "varchar"
-          },
-          {
-            "name": "content_hash",
-            "type": "varchar"
-          },
-          {
-            "name": "source_query_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_last_observed_at",
-            "type": "timestamp"
           }
         ],
         "stg_shopify_products__publication_channels": [
@@ -6041,10 +5941,6 @@
           },
           {
             "name": "app_title",
-            "type": "varchar"
-          },
-          {
-            "name": "source_batch_id",
             "type": "varchar"
           }
         ],
@@ -6084,14 +5980,6 @@
           {
             "name": "catalog_status",
             "type": "varchar"
-          },
-          {
-            "name": "source_batch_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
           }
         ],
         "stg_shopify_products__variant_metafields": [
@@ -6102,10 +5990,6 @@
           {
             "name": "product_id",
             "type": "varchar"
-          },
-          {
-            "name": "product_updated_at",
-            "type": "timestamp"
           },
           {
             "name": "variant_id",
@@ -6150,10 +6034,6 @@
             "type": "varchar"
           },
           {
-            "name": "product_updated_at",
-            "type": "timestamp"
-          },
-          {
             "name": "variant_id",
             "type": "varchar"
           },
@@ -6182,10 +6062,6 @@
           {
             "name": "product_id",
             "type": "varchar"
-          },
-          {
-            "name": "product_updated_at",
-            "type": "timestamp"
           },
           {
             "name": "variant_id",
@@ -7004,26 +6880,7 @@
         }
       },
       "shopify_products": {
-        "shopify_products_dlt_load": {
-          "raw__shopify__shopify_products_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            },
-            "workers": {
-              "type": "Int",
-              "required": false
-            }
-          }
-        }
+        "shopify_products_load": {}
       },
       "shopify_sessions": {
         "shopify_sessions_dlt_load": {
@@ -7409,7 +7266,6 @@
         "schedule"
       ],
       "sources.shopify_products.schedule": [
-        "start",
         "refresh"
       ],
       "sources.shopify_sessions": [
@@ -8304,11 +8160,6 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "hourly",
@@ -8319,7 +8170,6 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
           }

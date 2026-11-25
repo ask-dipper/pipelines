@@ -31,7 +31,6 @@ sources:
       - {namespace: custom, key: loyalty_tier}
   shopify_products:
     schedule:
-      start: "2026-10-14T15:00:00Z"
       refresh: hourly
   shopify_inventory:
     schedule:
@@ -166,7 +165,7 @@ cadences the source accepts.
 | --- | --- | --- | --- |
 | `sub_hourly` | `every_5_minutes` | `shopify_orders`, `shopify_customers` | Incremental reads from a cursor |
 | | | `google_sheets` | A load is one read of each configured tab |
-| `hourly` | `hourly` | `shopify_products` | Incremental reads; each change adds a version |
+| `hourly` | `hourly` | `shopify_products` | Every run reads the whole catalog |
 | | | `shopify_inventory` | Every run sweeps every inventory level |
 | | | `shopify_sessions` | Hourly rows; a refresh rereads yesterday and today |
 | | | `shopify_costs` | A row per sale; a refresh rereads yesterday and today |

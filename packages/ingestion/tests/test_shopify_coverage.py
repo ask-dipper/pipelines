@@ -14,14 +14,12 @@ from tests import (
     test_customer_source,
     test_discount_source,
     test_inventory_source,
-    test_product_source,
     test_report_source,
     test_shopify_source,
 )
 from tests.customer_fakes import FakeCustomerShop, customer
 from tests.discount_fakes import FakeDiscountShop, basic_code, code
 from tests.duckdb_reads import coverage
-from tests.product_fakes import FakeCatalogShop, collection, product
 from tests.shopify_fakes import FakeShop, at, money, order
 
 END = at("2026-10-01T01:00:00Z")
@@ -72,20 +70,6 @@ def test_a_customers_refresh_publishes(tmp_path: Path) -> None:
 
     assert coverage(tmp_path / "shopify_customers.duckdb") == {
         "shopify.customers": END - LAG
-    }
-
-
-def test_products_publish_once_for_products_and_collections(tmp_path: Path) -> None:
-    shop = FakeCatalogShop()
-    shop.add(product(1))
-    shop.add(collection(7, products=[1]))
-
-    _ = test_product_source.run(tmp_path, shop, kind="reextract")
-    assert coverage(tmp_path / "shopify_products.duckdb") == {}
-
-    _ = test_product_source.run(tmp_path, shop, kind="refresh", run_id="run-2")
-    assert coverage(tmp_path / "shopify_products.duckdb") == {
-        "shopify.products": END - LAG
     }
 
 
