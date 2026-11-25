@@ -93,18 +93,7 @@
         }
       },
       "roster": {
-        "roster_load": {
-          "raw__roster__roster_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "roster_load": {}
       },
       "shopify_costs": {
         "shopify_costs_dlt_load": {

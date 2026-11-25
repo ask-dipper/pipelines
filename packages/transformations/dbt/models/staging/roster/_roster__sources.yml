@@ -1,6 +1,6 @@
 sources:
 - name: roster
-  description: 'Raw Roster attributions, referral rewards, clicks and contacts, merged on Roster''s ids, with the rows Roster has confirmed it deleted.'
+  description: 'Raw Roster attributions, referral rewards and clicks merged on Roster''s ids, the current contacts, and the attributions and rewards Roster deleted.'
   # Local only (ADR 0029): read the loader's raw file attached read-only.
   database: '{{ ''raw_roster'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
@@ -9,7 +9,7 @@ sources:
     meta: {raw_file: roster/local/roster.duckdb}
   tables:
   - name: attributions
-    description: 'Orders Roster credits to an ambassador, merged on attribution_id. Roster deletes attributions; deletions lists those confirmed gone.'
+    description: 'Orders Roster credits to an ambassador, by update time, merged on attribution_id. An attribution Roster deletes stays; deletions records it.'
     columns:
     - name: attribution_id
       config:
@@ -144,10 +144,10 @@ sources:
     - name: _synced_at
       config:
         meta: {pii: false}
-      description: 'Start of the last run that read this row from Roster. Older than the row''s confirmed_at in deletions means Roster has deleted the row.'
+      description: 'When the last read that returned this row from Roster began.'
       data_type: timestamp with time zone
   - name: referral_rewards
-    description: 'Commission or points an ambassador earned for a referral, merged on referral_reward_id. Roster deletes rewards; deletions lists those confirmed gone.'
+    description: 'Commission or points an ambassador earned for a referral, by update time, merged on referral_reward_id. A reward Roster deletes stays; deletions records it.'
     columns:
     - name: referral_reward_id
       config:
@@ -277,10 +277,10 @@ sources:
     - name: _synced_at
       config:
         meta: {pii: false}
-      description: 'Start of the last run that read this row from Roster. Older than the row''s confirmed_at in deletions means Roster has deleted the row.'
+      description: 'When the last read that returned this row from Roster began.'
       data_type: timestamp with time zone
   - name: clicks
-    description: 'Clicks on ambassador referral links, merged on click_id.'
+    description: 'Clicks on ambassador referral links, by click time, merged on click_id.'
     columns:
     - name: click_id
       config:
@@ -345,10 +345,10 @@ sources:
     - name: _synced_at
       config:
         meta: {pii: false}
-      description: 'Start of the last run that read this row from Roster. Older than the row''s confirmed_at in deletions means Roster has deleted the row.'
+      description: 'When the last read that returned this row from Roster began.'
       data_type: timestamp with time zone
   - name: contacts
-    description: 'Ambassador profiles, read in full each run and merged on contact_id. A contact Roster no longer returns stays.'
+    description: 'Every ambassador profile Roster holds, replaced in full by each read.'
     columns:
     - name: contact_id
       config:
@@ -503,23 +503,38 @@ sources:
     - name: _synced_at
       config:
         meta: {pii: false}
-      description: 'Start of the last run that read this row from Roster. Older than the row''s confirmed_at in deletions means Roster has deleted the row.'
+      description: 'When the last read that returned this row from Roster began.'
       data_type: timestamp with time zone
   - name: deletions
-    description: 'Rows a reread looked up by id and Roster answered were gone, merged on table_name and row_key. The rows stay in their tables.'
+    description: 'Attributions and referral rewards Roster deleted, one row per delete event, by delete time, merged on event_id. Roster''s feed starts in 2024, so earlier deletes are not here.'
     columns:
-    - name: table_name
+    - name: event_id
       config:
         meta: {pii: false}
-      description: 'Table the deleted row is in, such as attributions.'
-      data_type: text
-    - name: row_key
-      config:
-        meta: {pii: false}
-      description: 'The deleted row''s key in that table.'
+      description: 'Roster event identity; merge key.'
       data_type: bigint
-    - name: confirmed_at
+    - name: subject_type
       config:
         meta: {pii: false}
-      description: 'Start of the reread that confirmed the deletion. A row read again after it has a later _synced_at and is live again.'
+      description: 'What was deleted: attribution or referralReward.'
+      data_type: text
+    - name: subject_id
+      config:
+        meta: {pii: false}
+      description: 'The deleted row''s attribution_id or referral_reward_id.'
+      data_type: bigint
+    - name: message
+      config:
+        meta: {pii: false}
+      description: 'Roster''s description of the event.'
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'When Roster deleted the row, as UTC text.'
+      data_type: text
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'When the last read that returned this row from Roster began.'
       data_type: timestamp with time zone

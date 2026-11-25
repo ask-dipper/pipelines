@@ -97,8 +97,9 @@ The reporting layer stays out of the toolkit under ADR 0039.
   with a staging model. A day of conversion events, profiles and flow figures
   loaded live in about 8 minutes; the membership sweep of a large account
   takes over an hour, so a consumer reads it less often.
-- Roster loads attributions, referral rewards, clicks and contacts, each
-  with a staging model. A weekly reread records what Roster deleted. Ported
+- Roster loads attributions, referral rewards and clicks by day and contacts
+  as a snapshot, each with a staging model; Roster's delete events leave
+  deleted attributions and rewards out of staging. Ported
   from a standalone proof that ran against the live API; the port itself has
   only run against offline fixtures.
 - Shopify sessions and landing pages replace complete shop-local days, with

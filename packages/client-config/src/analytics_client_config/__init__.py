@@ -28,7 +28,6 @@ from analytics_client_config.schedules import (
     Refresh,
     Schedule,
     refresh,
-    refreshed,
     schedule,
 )
 from analytics_client_config.tables import (
@@ -146,6 +145,9 @@ class GoogleSheets:
 
 @dataclass(frozen=True)
 class Roster:
+    # The first day of attributions, rewards and clicks, in the reporting
+    # time zone.
+    history_start: date
     schedule: Refresh | None
 
 
@@ -304,9 +306,12 @@ def _loop_returns(source: Reader) -> LoopReturns:
     )
 
 
-def _ga4(source: Reader) -> Ga4:
+# A source whose settings are a first day and a schedule without a start.
+def _dated[T](
+    source: Reader, name: str, kind: Callable[[date, Refresh | None], T]
+) -> T:
     source.only("history_start", "schedule")
-    return Ga4(source.day("history_start"), refresh(source, LANES["ga4"]))
+    return kind(source.day("history_start"), refresh(source, LANES[name]))
 
 
 def _scheduled(source: Reader, lane: Lane) -> Scheduled:
@@ -344,7 +349,6 @@ def _sources(reader: Reader) -> Sources:
     orders = parsed("shopify_orders", _shopify_orders)
     customers = parsed("shopify_customers", _shopify_customers)
     loop = parsed("loop_returns", _loop_returns)
-    ga4 = parsed("ga4", _ga4)
     sheets = parsed("google_sheets", _google_sheets)
     return Sources(
         shopify_orders=orders,
@@ -363,13 +367,13 @@ def _sources(reader: Reader) -> Sources:
         klaviyo=scheduled("klaviyo"),
         loop_returns=loop,
         tiktok_ads=scheduled("tiktok_ads"),
-        ga4=ga4,
+        ga4=parsed("ga4", lambda source: _dated(source, "ga4", Ga4)),
         google_ads=scheduled("google_ads"),
         meta_ads=scheduled("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
         impact_radius=listed("impact_radius"),
-        roster=refreshed(reader, "roster", Roster),
+        roster=parsed("roster", lambda source: _dated(source, "roster", Roster)),
     )
 
 

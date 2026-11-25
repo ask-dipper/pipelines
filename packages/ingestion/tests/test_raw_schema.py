@@ -104,10 +104,7 @@ DECLARED: dict[str, Schema] = {
         }
     ),
     roster.SOURCE: schema(
-        {
-            **{table.name: table.columns() for table in roster_tables.TABLES},
-            roster_tables.DELETIONS: roster_tables.DELETION_COLUMNS,
-        }
+        {name: table.columns() for name, table in roster_tables.TABLES.items()}
     ),
     KLAVIYO: schema(
         {
