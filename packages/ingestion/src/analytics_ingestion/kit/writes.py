@@ -18,7 +18,8 @@ Every source load and reconciliation writes through ``open_writes``. It owns:
    hold restricted personal data. Failed and pending packages keep theirs,
    so recovery still works.
 
-Callers serialize each pipeline (one exclusive-resource tag).
+Callers serialize each pipeline: runs with one exclusive-resource tag, the
+steps of a run with ``kit.dagster.load_job``.
 """
 
 import os
