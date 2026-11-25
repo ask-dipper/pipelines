@@ -34,7 +34,6 @@ sources:
       refresh: hourly
   shopify_inventory:
     schedule:
-      start: "2026-10-14T15:00:00Z"
       refresh: hourly
   shopify_sessions:
     history_start: "2025-01-01"  # first report day, in the reporting time zone
@@ -154,7 +153,7 @@ cadences the source accepts.
 | `sub_hourly` | `every_5_minutes` | `shopify_orders` | Incremental reads from a cursor |
 | | | `google_sheets` | A load is one read of each configured tab |
 | `hourly` | `hourly` | `shopify_products` | Every run reads the whole catalog |
-| | | `shopify_inventory` | Every run sweeps every inventory level |
+| | | `shopify_inventory` | Every run reads every location's inventory levels |
 | | | `shopify_sessions` | Hourly rows; a refresh rereads yesterday and today |
 | | | `shopify_costs` | A row per sale; a refresh rereads yesterday and today |
 | | | `shopify_store_credit_transactions` | A row per transaction; a refresh rereads yesterday and today |

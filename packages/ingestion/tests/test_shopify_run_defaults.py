@@ -7,28 +7,22 @@ import pytest
 from analytics_client_config import parse
 
 from analytics_ingestion.client import ClientConfig
-from analytics_ingestion.defs import (
-    shopify_inventory,
-    shopify_orders,
-)
+from analytics_ingestion.defs import shopify_orders
 from analytics_ingestion.shopify.dagster import ShopifyLoadConfig
 
 SEED = datetime(2026, 10, 14, 15, tzinfo=UTC)
 WINDOW = {"start": "2026-10-01T00:00:00+00:00", "end": "2026-10-01T01:00:00+00:00"}
 SPECS = {
     "shopify_orders": shopify_orders.SPEC,
-    "shopify_inventory": shopify_inventory.SPEC,
 }
 # The kind each source uses to reread a given window.
 WINDOW_KINDS = {
     "shopify_orders": "lookback",
-    "shopify_inventory": "sweep",
 }
 
 
 def client(source: str, scheduled: bool = True) -> ClientConfig:
-    cadence = "hourly" if source == "shopify_inventory" else "daily"
-    schedule = f"{{schedule: {{start: '{SEED.isoformat()}', refresh: {cadence}}}}}"
+    schedule = f"{{schedule: {{start: '{SEED.isoformat()}', refresh: daily}}}}"
     return parse(
         "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"
         f"warehouse: ducklake\nsources:\n  {source}: {schedule if scheduled else ''}\n"
@@ -43,27 +37,17 @@ def recent(instant: datetime) -> bool:
 def test_no_settings_refresh_from_the_schedule_start_until_now(source: str) -> None:
     run = SPECS[source].parse("run", ShopifyLoadConfig(), client(source))
 
-    expected = "sweep" if source == "shopify_inventory" else "refresh"
-    assert run.kind == expected
+    assert run.kind == "refresh"
     assert recent(run.end)
-    if expected == "refresh":
-        # Used only by the first refresh; later ones resume from the cursor.
-        assert run.start == SEED
+    # Used only by the first refresh; later ones resume from the cursor.
+    assert run.start == SEED
 
 
-@pytest.mark.parametrize("source", [s for s in SPECS if s != "shopify_inventory"])
+@pytest.mark.parametrize("source", list(SPECS))
 def test_a_first_refresh_with_nowhere_to_start_is_refused(source: str) -> None:
     """Reading all history by default could take hours, so nothing guesses."""
     with pytest.raises(ValueError, match=r"schedule\.start"):
         _ = SPECS[source].parse("run", ShopifyLoadConfig(), client(source, False))
-
-
-def test_an_inventory_sweep_needs_no_start() -> None:
-    spec = SPECS["shopify_inventory"]
-
-    run = spec.parse("run", ShopifyLoadConfig(), client("shopify_inventory", False))
-
-    assert recent(run.end)
 
 
 @pytest.mark.parametrize("source", list(SPECS))
@@ -76,8 +60,7 @@ def test_a_given_window_is_reread_as_given(source: str) -> None:
 
     assert run.kind == WINDOW_KINDS[source]
     assert run.end == datetime(2026, 10, 1, 1, tzinfo=UTC)
-    if source != "shopify_inventory":
-        assert run.start == datetime(2026, 10, 1, tzinfo=UTC)
+    assert run.start == datetime(2026, 10, 1, tzinfo=UTC)
 
 
 def test_a_window_kind_without_a_start_is_refused() -> None:

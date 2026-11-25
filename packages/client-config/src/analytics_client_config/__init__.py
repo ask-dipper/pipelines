@@ -151,7 +151,7 @@ class Sources:
     shopify_orders: ShopifyOrders | None
     shopify_customers: ShopifyCustomers | None
     shopify_products: Refreshed | None
-    shopify_inventory: Scheduled | None
+    shopify_inventory: Refreshed | None
     shopify_sessions: Windowed | None
     shopify_landing_pages: Windowed | None
     shopify_costs: Windowed | None
@@ -311,9 +311,9 @@ def _scheduled(source: Reader, lane: Lane) -> Scheduled:
     return Scheduled(schedule(source, lane))
 
 
-def _shopify_products(source: Reader) -> Refreshed:
+def _refreshed(source: Reader, lane: Lane) -> Refreshed:
     source.only("schedule")
-    return Refreshed(refresh(source, LANES["shopify_products"]))
+    return Refreshed(refresh(source, lane))
 
 
 def _sources(reader: Reader) -> Sources:
@@ -328,17 +328,20 @@ def _sources(reader: Reader) -> Sources:
     def windowed(name: str) -> Windowed | None:
         return parsed(name, lambda source: _windowed(source, LANES[name]))
 
+    def refreshed(name: str) -> Refreshed | None:
+        return parsed(name, lambda source: _refreshed(source, LANES[name]))
+
     # Parsed ahead of the call, which fixes the order errors and settings appear in.
     orders = parsed("shopify_orders", _shopify_orders)
     customers = parsed("shopify_customers", _shopify_customers)
-    products = parsed("shopify_products", _shopify_products)
+    products = refreshed("shopify_products")
     loop = parsed("loop_returns", _loop_returns)
     sheets = parsed("google_sheets", _google_sheets)
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
         shopify_products=products,
-        shopify_inventory=scheduled("shopify_inventory"),
+        shopify_inventory=refreshed("shopify_inventory"),
         shopify_sessions=windowed("shopify_sessions"),
         shopify_landing_pages=windowed("shopify_landing_pages"),
         shopify_costs=windowed("shopify_costs"),

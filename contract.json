@@ -3372,10 +3372,6 @@
             "type": "varchar"
           },
           {
-            "name": "inventory_item_updated_at",
-            "type": "timestamp"
-          },
-          {
             "name": "code_position",
             "type": "bigint"
           },
@@ -3399,10 +3395,6 @@
           },
           {
             "name": "updated_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "shopify_updated_at",
             "type": "timestamp"
           },
           {
@@ -3456,38 +3448,6 @@
           {
             "name": "created_at",
             "type": "timestamp"
-          },
-          {
-            "name": "source_batch_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_extraction_kind",
-            "type": "varchar"
-          },
-          {
-            "name": "content_hash",
-            "type": "varchar"
-          },
-          {
-            "name": "source_query_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_last_observed_at",
-            "type": "timestamp"
           }
         ],
         "stg_shopify_inventory__inventory_levels": [
@@ -3501,10 +3461,6 @@
           },
           {
             "name": "updated_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "shopify_updated_at",
             "type": "timestamp"
           },
           {
@@ -3586,38 +3542,6 @@
           {
             "name": "safety_stock_updated_at",
             "type": "timestamp"
-          },
-          {
-            "name": "source_batch_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_extraction_kind",
-            "type": "varchar"
-          },
-          {
-            "name": "content_hash",
-            "type": "varchar"
-          },
-          {
-            "name": "source_query_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_last_observed_at",
-            "type": "timestamp"
           }
         ],
         "stg_shopify_inventory__locations": [
@@ -3631,10 +3555,6 @@
           },
           {
             "name": "updated_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "shopify_updated_at",
             "type": "timestamp"
           },
           {
@@ -3736,38 +3656,6 @@
           {
             "name": "local_pickup_time",
             "type": "varchar"
-          },
-          {
-            "name": "source_batch_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_extraction_kind",
-            "type": "varchar"
-          },
-          {
-            "name": "content_hash",
-            "type": "varchar"
-          },
-          {
-            "name": "source_query_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_last_observed_at",
-            "type": "timestamp"
           }
         ],
         "stg_shopify_inventory__shipment_line_items": [
@@ -3778,10 +3666,6 @@
           {
             "name": "inventory_shipment_id",
             "type": "varchar"
-          },
-          {
-            "name": "inventory_shipment_updated_at",
-            "type": "timestamp"
           },
           {
             "name": "line_item_id",
@@ -3824,10 +3708,6 @@
           {
             "name": "inventory_shipment_id",
             "type": "varchar"
-          },
-          {
-            "name": "updated_at",
-            "type": "timestamp"
           },
           {
             "name": "name",
@@ -3888,38 +3768,6 @@
           {
             "name": "tracking_arrives_at",
             "type": "timestamp"
-          },
-          {
-            "name": "source_batch_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_extraction_kind",
-            "type": "varchar"
-          },
-          {
-            "name": "content_hash",
-            "type": "varchar"
-          },
-          {
-            "name": "source_query_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_last_observed_at",
-            "type": "timestamp"
           }
         ],
         "stg_shopify_inventory__transfer_line_items": [
@@ -3930,10 +3778,6 @@
           {
             "name": "inventory_transfer_id",
             "type": "varchar"
-          },
-          {
-            "name": "inventory_transfer_updated_at",
-            "type": "timestamp"
           },
           {
             "name": "line_item_id",
@@ -3978,10 +3822,6 @@
             "type": "varchar"
           },
           {
-            "name": "inventory_transfer_updated_at",
-            "type": "timestamp"
-          },
-          {
             "name": "shipment_position",
             "type": "bigint"
           },
@@ -4000,10 +3840,6 @@
             "type": "varchar"
           },
           {
-            "name": "inventory_transfer_updated_at",
-            "type": "timestamp"
-          },
-          {
             "name": "tag_position",
             "type": "bigint"
           },
@@ -4020,10 +3856,6 @@
           {
             "name": "inventory_transfer_id",
             "type": "varchar"
-          },
-          {
-            "name": "updated_at",
-            "type": "timestamp"
           },
           {
             "name": "name",
@@ -4168,38 +4000,6 @@
           {
             "name": "destination_longitude",
             "type": "decimal(38, 9)"
-          },
-          {
-            "name": "source_batch_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_observed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "source_extraction_kind",
-            "type": "varchar"
-          },
-          {
-            "name": "content_hash",
-            "type": "varchar"
-          },
-          {
-            "name": "source_query_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_extraction_revision",
-            "type": "bigint"
-          },
-          {
-            "name": "source_api_version",
-            "type": "varchar"
-          },
-          {
-            "name": "source_last_observed_at",
-            "type": "timestamp"
           }
         ]
       },
@@ -7402,26 +7202,7 @@
         "shopify_gift_cards_load": {}
       },
       "shopify_inventory": {
-        "shopify_inventory_dlt_load": {
-          "raw__shopify__shopify_inventory_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            },
-            "workers": {
-              "type": "Int",
-              "required": false
-            }
-          }
-        }
+        "shopify_inventory_load": {}
       },
       "shopify_inventory_history": {
         "shopify_inventory_history_load": {}
@@ -7727,7 +7508,6 @@
         "schedule"
       ],
       "sources.shopify_inventory.schedule": [
-        "start",
         "refresh"
       ],
       "sources.shopify_inventory_history": [
@@ -8487,11 +8267,6 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "hourly",
@@ -8502,7 +8277,6 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
           }
