@@ -159,10 +159,10 @@
       "refresh"
     ],
     "sources.meta_ads": [
+      "history_start",
       "schedule"
     ],
     "sources.meta_ads.schedule": [
-      "start",
       "refresh"
     ],
     "sources.roster": [
@@ -667,21 +667,18 @@
       ]
     },
     "sources.meta_ads": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": "object",
       "additionalProperties": false,
       "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of insights, in the ad account's time zone. A date, YYYY-MM-DD."
+        },
         "schedule": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
             "refresh": {
               "enum": [
                 "daily",
@@ -691,11 +688,13 @@
             }
           },
           "required": [
-            "start",
             "refresh"
           ]
         }
-      }
+      },
+      "required": [
+        "history_start"
+      ]
     },
     "sources.roster": {
       "type": "object",

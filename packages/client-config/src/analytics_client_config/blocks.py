@@ -235,7 +235,9 @@ BLOCKS: dict[str, Schema] = {
     ),
     "sources.klaviyo": _scheduled("klaviyo"),
     "sources.loop_returns": _LOOP_RETURNS,
-    "sources.meta_ads": _scheduled("meta_ads"),
+    "sources.meta_ads": _windowed(
+        "meta_ads", "The first day of insights, in the ad account's time zone."
+    ),
     "sources.roster": _windowed(
         "roster",
         "The first day of attributions, rewards and clicks, in the reporting "

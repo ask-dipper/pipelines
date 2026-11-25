@@ -19,6 +19,7 @@ _OPTIONS = {
     "loop_returns": (
         "    shop_id: gid://shopify/Shop/1\n    history_start: 2024-01-01\n"
     ),
+    "meta_ads": "    history_start: 2024-01-01\n",
     "roster": "    history_start: 2024-01-01\n",
 }
 

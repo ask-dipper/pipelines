@@ -5,6 +5,8 @@ credited to the ad, their values and the spend per action. dlt loads each list
 as a nested table of ``ad_insights``.
 """
 
+from collections.abc import Iterable
+
 from dlt.common.data_types.typing import TDataType
 from dlt.pipeline.pipeline import Pipeline
 
@@ -26,11 +28,8 @@ ACTION: dict[str, tuple[TDataType, str]] = {
 }
 
 
-def ensure_action_tables(pipeline: Pipeline) -> None:
-    """Create each action table that no insights row has needed yet. dlt
-    creates one only when a row first carries that kind of action."""
+def ensure_action_tables(pipeline: Pipeline, tables: Iterable[str]) -> None:
+    """Create each of the action ``tables`` that no insights row has needed
+    yet. dlt creates one only when a row first carries that kind of action."""
     columns = [(name, data_type) for name, (data_type, _) in ACTION.items()]
-    ensure_nested_tables(
-        pipeline,
-        dict.fromkeys((f"ad_insights__{name}" for name in ACTION_LISTS), columns),
-    )
+    ensure_nested_tables(pipeline, dict.fromkeys(tables, columns))

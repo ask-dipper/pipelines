@@ -56,18 +56,7 @@
         "loop_returns_load": {}
       },
       "meta_ads": {
-        "meta_ads_load": {
-          "raw__meta_ads__meta_ads_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "meta_ads_load": {}
       },
       "roster": {
         "roster_load": {}
