@@ -52,6 +52,11 @@ sources:
       start: "2026-10-14T00:00:00Z"
       refresh: hourly
     history_start: "2025-01-01"
+  shopify_store_credit_transactions:  # gift cards, summaries, subscriptions alike
+    schedule:
+      start: "2026-10-14T00:00:00Z"
+      refresh: hourly
+    history_start: "2025-01-01"
   shopify_inventory_history:
     schedule:
       start: "2026-10-14T00:00:00Z"
@@ -161,8 +166,10 @@ cadences the source accepts.
 | | | `shopify_inventory` | Every run sweeps every inventory level |
 | | | `shopify_sessions` | Hourly rows; a refresh rereads yesterday and today |
 | | | `shopify_costs` | A row per sale; a refresh rereads yesterday and today |
+| | | `shopify_store_credit_transactions` | A row per transaction; a refresh rereads yesterday and today |
 | | | `loop_returns` | A refresh rereads yesterday's and today's changed returns, a few pages |
 | `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
+| | | `shopify_gift_cards`, `shopify_store_credit_summaries`, `shopify_subscriptions` | Shopify's daily totals; a refresh rereads yesterday and today |
 | | | `shopify_discounts` | Orders name a discount by its code; a day's lag is enough to join them |
 | | | `klaviyo` | Every run sweeps every entity |
 | | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |

@@ -84,6 +84,22 @@ SOURCES: dict[str, object] = {
         "schedule": scheduled("shopify_costs"),
         "history_start": "2025-01-01",
     },
+    "shopify_gift_cards": {
+        "schedule": scheduled("shopify_gift_cards"),
+        "history_start": "2025-01-01",
+    },
+    "shopify_store_credit_summaries": {
+        "schedule": scheduled("shopify_store_credit_summaries"),
+        "history_start": "2025-01-01",
+    },
+    "shopify_store_credit_transactions": {
+        "schedule": scheduled("shopify_store_credit_transactions"),
+        "history_start": "2025-01-01",
+    },
+    "shopify_subscriptions": {
+        "schedule": scheduled("shopify_subscriptions"),
+        "history_start": "2025-01-01",
+    },
     "shopify_discounts": {"schedule": scheduled("shopify_discounts")},
     "loop_returns": {
         "shop_id": "gid://shopify/Shop/1",

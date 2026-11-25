@@ -87,6 +87,9 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Shopify sale costs, the cost of goods recorded for each sale when it sold,
   load by shop-local day like sessions and have a staging model; no live
   read yet.
+- Shopify gift card, store credit and subscription reports, and each store
+  credit transaction, load by shop-local day the same way, each with a
+  staging model; no live read yet.
 - Klaviyo loads the account and its metric definitions only, each with a
   staging model. It loads no campaigns, flows, events or profiles yet.
 - Roster loads attributions, referral rewards and clicks by day and contacts

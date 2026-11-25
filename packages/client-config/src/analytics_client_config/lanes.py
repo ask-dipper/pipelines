@@ -59,6 +59,12 @@ LANES: Mapping[str, Lane] = {
     "shopify_landing_pages": "daily",
     # A refresh rereads yesterday and today, a page or two of sales a day.
     "shopify_costs": "hourly",
+    # A refresh rereads yesterday and today: a few total rows a day, or a
+    # page of store credit transactions.
+    "shopify_gift_cards": "daily",
+    "shopify_store_credit_summaries": "daily",
+    "shopify_store_credit_transactions": "hourly",
+    "shopify_subscriptions": "daily",
     # A refresh rereads yesterday and today, a few pages of item stock per
     # location a day.
     "shopify_inventory_history": "hourly",

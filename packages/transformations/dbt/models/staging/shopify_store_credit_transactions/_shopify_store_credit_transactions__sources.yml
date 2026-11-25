@@ -1,0 +1,109 @@
+sources:
+- name: shopify_store_credit_transactions
+  description: Raw store credit transactions read through ShopifyQL by shop-local day.
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_shopify_store_credit_transactions'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
+  # lookups match case.
+  schema: '{{ env_var(''SHOPIFY_STORE_CREDIT_TRANSACTIONS_DATASET'', ''SHOPIFY_STORE_CREDIT_TRANSACTIONS_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_STORE_CREDIT_TRANSACTIONS_DATASET'', ''SHOPIFY_STORE_CREDIT_TRANSACTIONS_RAW'') }}'
+  config:
+    meta: {raw_file: shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb}
+  tables:
+  - name: store_credit_transactions
+    description: 'Each store credit credit, debit or expiry by shop and shop-local day, with the customer, order and company it belongs to.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: day
+      config:
+        meta: {pii: false}
+      description: 'Calendar date in the shop''s Shopify time zone.'
+      data_type: date
+    - name: store_credit_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify''s number for the store credit transaction, unique per shop.'
+      data_type: text
+    - name: occurred_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant of the transaction, to the second.'
+      data_type: timestamp with time zone
+    - name: store_credit_event
+      config:
+        meta: {pii: false}
+      description: 'What caused the movement, such as Adjustment, Order payment or Order refund.'
+      data_type: text
+    - name: store_credit_source
+      config:
+        meta: {pii: true}
+      description: 'Who made the movement: Shopify, an app''s name or a staff member''s name.'
+      data_type: text
+    - name: currency_code
+      config:
+        meta: {pii: false}
+      description: 'Currency Shopify reports the row''s amounts in; null when Shopify gives none.'
+      data_type: text
+    - name: store_credit_expires_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the credited amount expires; null when it does not.'
+      data_type: timestamp with time zone
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the customer whose credit moved.'
+      data_type: text
+    - name: order_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the order the movement belongs to.'
+      data_type: text
+    - name: company_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the B2B company, if any.'
+      data_type: text
+    - name: company_location_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the B2B company location, if any.'
+      data_type: text
+    - name: credited_store_credit_value
+      config:
+        meta: {pii: false}
+      description: 'Store credit added by this transaction, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)
+    - name: debited_store_credit_value
+      config:
+        meta: {pii: false}
+      description: 'Store credit spent by this transaction, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)
+    - name: expired_store_credit_value
+      config:
+        meta: {pii: false}
+      description: 'Store credit expired by this transaction, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)
+    - name: _run_id
+      config:
+        meta: {pii: false}
+      description: 'Dagster run that last replaced this day.'
+      data_type: text
+    - name: _observed_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the complete day finished extraction; not an event time.'
+      data_type: timestamp with time zone
+    - name: _api_version
+      config:
+        meta: {pii: false}
+      description: 'Pinned Shopify Admin API version used for this observation.'
+      data_type: text
+    - name: _extraction_revision
+      config:
+        meta: {pii: false}
+      description: 'Version of the query and parsing contract; currently 1.'
+      data_type: bigint

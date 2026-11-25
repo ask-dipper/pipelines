@@ -240,6 +240,12 @@ BLOCKS: dict[str, Schema] = {
         empty=False,
     ),
     "sources.shopify_costs": _report("shopify_costs"),
+    "sources.shopify_gift_cards": _report("shopify_gift_cards"),
+    "sources.shopify_store_credit_summaries": _report("shopify_store_credit_summaries"),
+    "sources.shopify_store_credit_transactions": _report(
+        "shopify_store_credit_transactions"
+    ),
+    "sources.shopify_subscriptions": _report("shopify_subscriptions"),
     "sources.shopify_customers": _scheduled(
         "shopify_customers",
         collect_tax_id={"type": "boolean", "description": "Load tax IDs."},

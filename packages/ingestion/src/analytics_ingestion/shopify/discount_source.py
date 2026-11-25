@@ -8,17 +8,17 @@ Discounts keep versions (``RejectLedger.seen``) like the product catalog: a
 discount loads when its content differs from the content last read.
 
 Redeem codes are appended: each run adds only codes newer than the newest code
-stored for their discount, so a discount with hundreds of thousands of codes
-costs a run one read. Shopify does not always advance a discount's
-``updatedAt`` when an app adds codes, so a refresh reads the codes of every
-active code discount as well as those of the discounts it reads.
+stored for their discount; the listing carries a discount's newest codes, so
+one with none new costs no request. Shopify does not always advance a
+discount's ``updatedAt`` when an app adds codes, so a refresh also reads new codes of
+active code discounts whose codes are stored; the rest are a sweep's.
 
 Run kinds:
 
 * ``refresh``: dlt cursor on the discount's ``updated_at`` with a two-minute
   lag; the first run starts at the seed. Codes of discounts updated since the
   cursor or since the end of the last finished code read, whichever is
-  earlier, and of every active code discount.
+  earlier, and new codes of active code discounts already stored.
 * ``reextract``: an explicit ``[start, end)`` window by ``updated_at``, for
   discounts and their codes; the refresh cursor is untouched.
 * ``sweep``: every discount and every code. It finds codes added to a
@@ -31,7 +31,7 @@ Run kinds:
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar, Literal
@@ -43,6 +43,11 @@ from analytics_ingestion.shopify.client import (
     ExecutionLimits,
     ShopifyClient,
     Transport,
+)
+from analytics_ingestion.shopify.discount_codes import (
+    CodeRead,
+    CodeReader,
+    stored_codes,
 )
 from analytics_ingestion.shopify.discount_model import (
     CODE_COLUMNS,
@@ -61,12 +66,9 @@ from analytics_ingestion.shopify.discount_model import (
 )
 from analytics_ingestion.shopify.discount_parse import (
     discount_updated_at,
-    parse_code,
     parse_discount,
 )
 from analytics_ingestion.shopify.discount_queries import (
-    CODE_DISCOUNTS,
-    CODES_AFTER,
     DISCOUNT_PAGE_SIZE,
     DISCOUNT_QUERY_VERSION,
     DISCOUNTS,
@@ -76,11 +78,10 @@ from analytics_ingestion.shopify.discount_queries import (
     METAFIELDS_FOLLOW,
     SIDES,
 )
-from analytics_ingestion.shopify.errors import ContractError, SourceError
+from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
-    objects,
     required_str,
 )
 from analytics_ingestion.shopify.load_cycle import (
@@ -88,19 +89,15 @@ from analytics_ingestion.shopify.load_cycle import (
     CycleReport,
     EntityEvidence,
     MetaValue,
-    Page,
     RawTables,
     ReadMode,
     Run,
-    Tally,
-    Window,
     connect,
     publish_coverage,
     run_load_cycle,
 )
 from analytics_ingestion.shopify.pipeline import (
     LAG_SECONDS,
-    Row,
     pipeline,
 )
 from analytics_ingestion.shopify.rejects import RejectLedger
@@ -109,7 +106,6 @@ from analytics_ingestion.shopify.windows import (
     READER_LIMITS,
     StableRootReader,
     WindowRoots,
-    sweep_end,
 )
 
 EXTRACTION_REVISION = 1
@@ -124,7 +120,6 @@ READ_MODES: dict[DiscountKind, ReadMode] = {
 }
 DISCOUNT_ENTITY = "discounts"
 CODE_ENTITY = "discount_codes"
-_CODE_PREFIX = "gid://shopify/DiscountRedeemCode/"
 
 DISCOUNT_TABLES = RawTables(
     RejectLedger(
@@ -215,159 +210,6 @@ class DiscountReader(StableRootReader):
         return {**node, "metafields": metafields, "discount": discount}
 
 
-@dataclass(frozen=True)
-class CodeRead:
-    """One read of code discounts: ``search`` terms, and the ``updated_at``
-    start (None for all time)."""
-
-    search: str
-    start: datetime | None
-
-
-class CodeReader:
-    """Reads the codes of code discounts newer than those stored.
-
-    A discount's codes come in ascending ID order, so ``stored`` (discount ID
-    to the number of its newest stored code) says where its new codes start.
-    A discount read twice in one run is read once."""
-
-    def __init__(
-        self,
-        client: ShopifyClient,
-        shop_id: str,
-        reads: Sequence[CodeRead],
-        stored: dict[str, int],
-    ) -> None:
-        self.client = client
-        self.shop_id = shop_id
-        self.reads = reads
-        self.stored = stored
-        self.roots: list[WindowRoots] = []
-        self.records = 0
-        self.pages = 0
-        self.moved = 0
-        self._done: set[str] = set()
-
-    def read(self, window: Window) -> Iterator[Page]:
-        for planned in self.reads:
-            roots = WindowRoots(
-                self.client,
-                "codeDiscountNodes",
-                CODE_DISCOUNTS,
-                stamp=discount_updated_at,
-                search=planned.search,
-            )
-            self.roots.append(roots)
-            end = window.end if planned.start else sweep_end(window.end)
-            for kept in roots.read(Window(window.field, planned.start, end)):
-                observed_at = datetime.now(UTC)
-                page: list[tuple[Row, datetime]] = []
-                for node in kept:
-                    page.extend((row, observed_at) for row in self._codes(node))
-                yield page
-
-    def read_ids(self, ids: Sequence[str]) -> Iterator[Page]:
-        """Never called: a code that breaks the contract fails the run, so
-        no code reject is ever open."""
-        raise SourceError(f"Codes cannot be read again by ID: {len(ids)} asked")
-
-    def tally(self) -> Tally:
-        return Tally(
-            records=self.records,
-            pages=self.pages + sum(r.pages for r in self.roots),
-            moved=self.moved,
-            outside_window=sum(r.outside_window for r in self.roots),
-            rejects=[],
-        )
-
-    def _codes(self, node: JsonObject) -> list[Row]:
-        discount_id = required_str(node, "id")
-        if discount_id in self._done:
-            return []
-        self._done.add(discount_id)
-        updated = discount_updated_at(node)
-        newest = self.stored.get(discount_id, 0)
-        listed = as_object(
-            as_object(node.get("discount"), "discount").get("codes"), "codes"
-        )
-        found = self._ascending(objects(listed.get("nodes"), "codes"), 0)
-        more = as_object(listed.get("pageInfo"), "pageInfo").get("hasNextPage") is True
-        last = max([newest, *(number for number, _ in found)])
-        while more:
-            data = self.client.query(
-                CODES_AFTER,
-                {"id": discount_id, "search": f"id:>{last}"},
-                path="discount_codes",
-            )
-            self.pages += 1
-            if data.get("node") is None:
-                self.moved += 1
-                return []
-            discount = as_object(
-                as_object(data["node"], "node").get("discount"), "discount"
-            )
-            page = as_object(discount.get("codes"), "codes")
-            batch = self._ascending(objects(page.get("nodes"), "codes"), last)
-            found += batch
-            more = (
-                as_object(page.get("pageInfo"), "pageInfo").get("hasNextPage") is True
-            )
-            if batch:
-                last = batch[-1][0]
-            elif more:
-                raise SourceError("A page of codes was empty but not the last")
-        rows: list[Row] = []
-        for number, code in found:
-            if number <= newest:
-                continue
-            try:
-                rows.append(parse_code(self.shop_id, discount_id, updated, code))
-            except ContractError as error:
-                raise ContractError(f"Redeem code {code.get('id')}: {error}") from error
-        if found:
-            self.stored[discount_id] = max(newest, found[-1][0])
-        self.records += len(rows)
-        return rows
-
-    @staticmethod
-    def _ascending(codes: list[JsonObject], after: int) -> list[tuple[int, JsonObject]]:
-        """Each code with its ID number. Reading after an ID relies on
-        ascending order, so any other order fails the run."""
-        numbered: list[tuple[int, JsonObject]] = []
-        for code in codes:
-            identity = required_str(code, "id")
-            if not identity.startswith(_CODE_PREFIX):
-                raise ContractError(f"Expected DiscountRedeemCode ID: {identity}")
-            number = int(identity.removeprefix(_CODE_PREFIX))
-            if number <= after:
-                raise SourceError("Codes did not come in ascending ID order")
-            numbered.append((number, code))
-            after = number
-        return numbered
-
-
-def stored_codes(destination: Pipeline, shop_id: str) -> dict[str, int]:
-    """Discount ID to the ID number of its newest stored code; empty before
-    the first codes load."""
-    start = len(_CODE_PREFIX) + 1
-    with destination.sql_client() as client:
-        codes = client.make_qualified_table_name(CODES_TABLE)
-        try:
-            rows: Sequence[Sequence[object]] | None = client.execute_sql(
-                f"select discount_id, max(cast(substr(code_id, {start}) as bigint)) "
-                f"from {codes} where shop_id = %s group by discount_id",
-                shop_id,
-            )
-        except DestinationUndefinedEntity:
-            return {}
-    result: dict[str, int] = {}
-    for discount_id, newest in rows or []:
-        if not isinstance(newest, int):
-            raise SourceError("Stored codes returned a non-integer ID")
-        result[str(discount_id)] = newest
-    return result
-
-
 def codes_start(destination: Pipeline, shop_id: str, start: datetime) -> datetime:
     """Where a refresh's code read starts: ``start``, or earlier if the last
     finished code read ended before it, less the refresh lag.
@@ -456,15 +298,17 @@ def load_discounts(
         reader=lambda: DiscountReader(connection.client(), shop_id),
     )
 
-    # Codes of the discounts this run read; a refresh adds those of every
-    # active discount and of discounts an earlier failed run left unread.
+    # Codes of the discounts this run read; a refresh adds new codes of
+    # active discounts already stored and of discounts an earlier failed run
+    # left unread.
     start = None if run.kind == "sweep" else result.discounts.window_start or run.start
     if run.kind == "refresh" and start is not None:
         start = codes_start(destination, shop_id, start)
-    reads = [CodeRead("", start)]
-    if run.kind == "refresh":
-        reads.append(CodeRead("status:active", None))
     stored = stored_codes(destination, shop_id)
+    reads = [CodeRead("", start)]
+    # Only a sweep stores the codes of discounts no refresh has read.
+    if run.kind == "refresh" and stored:
+        reads.append(CodeRead("status:active", None, known_only=True))
     run_load_cycle(
         destination,
         connection,
