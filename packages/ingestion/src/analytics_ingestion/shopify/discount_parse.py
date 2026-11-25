@@ -10,7 +10,6 @@ missing value raises ``ContractError``.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
 from decimal import Decimal
 
 from analytics_ingestion.shopify.discount_queries import (
@@ -237,11 +236,6 @@ def _app(discount: JsonObject) -> Row:
     }
 
 
-def discount_updated_at(node: JsonObject) -> datetime:
-    """``updatedAt`` of a discount node's ``discount``."""
-    return required_instant(as_object(node.get("discount"), "discount"), "updatedAt")
-
-
 def parse_discount(shop_id: str, node: JsonObject) -> Row:
     discount = as_object(node.get("discount"), "discount")
     kind = required_str(discount, "__typename")
@@ -252,12 +246,7 @@ def parse_discount(shop_id: str, node: JsonObject) -> Row:
     else:
         raise ContractError(f"Unknown discount type: {kind}")
     discount_id = gid(node.get("id"), node_kind, "id")
-    updated = required_instant(discount, "updatedAt")
-    keys: Row = {
-        "shop_id": shop_id,
-        "discount_id": discount_id,
-        "discount_updated_at": updated,
-    }
+    keys: Row = {"shop_id": shop_id, "discount_id": discount_id}
     combines = as_object(discount.get("combinesWith"), "combinesWith")
     buyer_selection, buyers = _buyers(keys, discount)
     gets, gets_items = _gets(keys, discount)
@@ -269,7 +258,7 @@ def parse_discount(shop_id: str, node: JsonObject) -> Row:
     return {
         "shop_id": shop_id,
         "discount_id": discount_id,
-        "updated_at": updated,
+        "updated_at": required_instant(discount, "updatedAt"),
         "method": method,
         "discount_type": kind,
         "title": required_str(discount, "title"),
@@ -311,15 +300,12 @@ def parse_discount(shop_id: str, node: JsonObject) -> Row:
     }
 
 
-def parse_code(
-    shop_id: str, discount_id: str, updated: datetime, node: JsonObject
-) -> Row:
-    """A redeem code of ``discount_id``, read when it was at ``updated``."""
+def parse_code(shop_id: str, discount_id: str, node: JsonObject) -> Row:
+    """A redeem code of ``discount_id``."""
     return {
         "shop_id": shop_id,
         "code_id": gid(node.get("id"), "DiscountRedeemCode", "code.id"),
         "discount_id": discount_id,
-        "updated_at": updated,
         "code": required_str(node, "code"),
         "created_at": optional_instant(node, "createdAt"),
         "created_by_app_id": optional_ref(node, "createdBy", "App"),

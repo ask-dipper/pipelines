@@ -1,64 +1,36 @@
-"""Job and schedule for the dlt-native discount source (ADR 0024).
+"""Shopify discounts in the reference Dagster consumer, enabled by listing
+``shopify_discounts`` in client.yaml with its ``history_start`` day.
 
-The load job reads an explicit ``[start, end)`` window (or a full sweep) of
-discounts, and their redeem codes, into the discount dataset. Nothing
-registers unless client.yaml lists ``shopify_discounts``; its ``schedule``
-block adds the refresh schedule. A sweep, which finds codes added to ended
-discounts and shows deletions, runs only by hand: its first run reads every
-discount the shop ever had.
+One asset per table from the source's manifest (``kit.partitioned``):
+discounts and their redeem codes, partitioned by the day discounts were
+updated. A ``schedule`` block adds a refresh of today and yesterday at its
+``refresh`` cadence, stopped at first.
 """
 
 import os
+from collections.abc import Mapping
 
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.shopify.dagster import (
-    LoadSpec,
-    build_load_definitions,
-    rejects,
-)
-from analytics_ingestion.shopify.discount_source import (
-    DiscountKind,
-    DiscountsRun,
-    RunReport,
-    load_discounts,
-)
-from analytics_ingestion.shopify.settings import settings_from_env
+from analytics_ingestion.kit.dagster import Load
+from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
+from analytics_ingestion.shopify.discount_source import SOURCE, windowed
+from analytics_ingestion.shopify.settings import SETTINGS_NAME, dataset_name
 
-SOURCE = "shopify_discounts"
+JOB_NAME = "shopify_discounts_load"
 
 
-class ShopifyDiscountsDltResource(dg.ConfigurableResource):  # pyright: ignore[reportMissingTypeArgument]  # Dagster's ConfigurableResource is generic with no type argument to give.
-    """Loads one run with settings from the runtime environment."""
-
-    def load(self, run: DiscountsRun) -> RunReport:
-        return load_discounts(settings_from_env(os.environ, SOURCE), run)
-
-
-SPEC: LoadSpec[DiscountKind, DiscountsRun, RunReport] = LoadSpec(
-    source=SOURCE,
-    description=(
-        "Raw Shopify code and automatic discounts from the dlt source, with a "
-        "version for each change of content, and every redeem code."
-    ),
-    job_description="Load one window or a full sweep with the discounts source "
-    "(manual).",
-    resource=ShopifyDiscountsDltResource,
-    kinds=("refresh", "reextract", "sweep"),
-    window_kind="reextract",
-    run=lambda request: DiscountsRun(
-        request.run_id, request.kind, request.start, request.end
-    ),
-    checks={"open_discount_rejects": rejects(lambda report: report.discounts)},
-    options=lambda sources: sources.shopify_discounts,
-)
-
-
-def build_definitions(config: ClientConfig) -> dg.Definitions:
-    return build_load_definitions(SPEC, config)
+def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
+    options = config.sources.shopify_discounts
+    if options is None:
+        return dg.Definitions()
+    # The load writes the dataset's name in lowercase.
+    job = Load(JOB_NAME, dataset_name(env, SOURCE).lower())
+    plan = Plan(options.history_start, job, options.schedule, settings=SETTINGS_NAME)
+    return partitioned_capture(config, env, windowed(), plan)
 
 
 @dg.definitions
 def defs() -> dg.Definitions:
-    return build_definitions(client_config())
+    return build_definitions(client_config(), os.environ)

@@ -245,6 +245,7 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
         "SHOPIFY_LANDING_PAGES_DATASET": "LANDING_RAW",
         "SHOPIFY_COSTS_DATASET": "COSTS_RAW",
         "SHOPIFY_PRODUCTS_DATASET": "PRODUCTS_RAW",
+        "SHOPIFY_DISCOUNTS_DATASET": "DISCOUNTS_RAW",
         "SHOPIFY_INVENTORY_DATASET": "INVENTORY_RAW",
         "SHOPIFY_INVENTORY_HISTORY_DATASET": "INVENTORY_HISTORY_RAW",
         "GOODDAY_DATASET": "GOODDAY_RAW",
@@ -331,6 +332,12 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_shopify_inventory_history",
             "inventory_history_raw",
             "shopify_inventory_history/local/shopify_inventory_history.duckdb",
+        ),
+        (
+            "shopify_discounts",
+            "raw_shopify_discounts",
+            "discounts_raw",
+            "shopify_discounts/local/shopify_discounts.duckdb",
         ),
         (
             "shopify_products",

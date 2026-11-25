@@ -9,7 +9,6 @@ from analytics_client_config import parse
 from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.defs import (
     shopify_customers,
-    shopify_discounts,
     shopify_inventory,
     shopify_orders,
 )
@@ -21,14 +20,12 @@ WINDOW = {"start": "2026-10-01T00:00:00+00:00", "end": "2026-10-01T01:00:00+00:0
 SPECS = {
     "shopify_orders": shopify_orders.SPEC,
     "shopify_customers": shopify_customers.SPEC,
-    "shopify_discounts": shopify_discounts.SPEC,
     "shopify_inventory": shopify_inventory.SPEC,
 }
 # The kind each source uses to reread a given window.
 WINDOW_KINDS = {
     "shopify_orders": "lookback",
     "shopify_customers": "reextract",
-    "shopify_discounts": "reextract",
     "shopify_inventory": "sweep",
 }
 

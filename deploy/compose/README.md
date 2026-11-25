@@ -420,7 +420,7 @@ sharing.
 | Shopify inventory history | `shopify.json` | `shopify_inventory_history_dlt_load`, `shopify_inventory_history_history` with `history_start` | `shopify_inventory_history/local/shopify_inventory_history.duckdb` |
 | Shopify products | `shopify.json` | `shopify_products_load` | `shopify_products/local/shopify_products.duckdb` |
 | Shopify inventory | `shopify.json` | `shopify_inventory_dlt_load` | `shopify_inventory/local/shopify_inventory.duckdb` |
-| Shopify discounts | `shopify.json` | `shopify_discounts_dlt_load` | `shopify_discounts/local/shopify_discounts.duckdb` |
+| Shopify discounts | `shopify.json` | `shopify_discounts_load` | `shopify_discounts/local/shopify_discounts.duckdb` |
 | Loop Returns headers | `loop_returns.json` | `loop_returns_load` | `loop_returns/local/loop_returns.duckdb` |
 | BigQuery connection `<name>`, such as GoodDay | `bigquery_<name>.json` | `bigquery_<name>_load` | `<name>/local/<name>.duckdb` |
 | Google Sheets | `google_sheets.json` | `google_sheets_load` | `google_sheets/local/google_sheets.duckdb` |

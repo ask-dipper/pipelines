@@ -21,7 +21,6 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import datetime
-from functools import cached_property
 
 import dlt
 from dlt.extract.resource import DltResource
@@ -30,13 +29,12 @@ from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.shopify.client import (
-    Budget,
     ExecutionLimits,
     ShopifyClient,
     Transport,
 )
 from analytics_ingestion.shopify.errors import SourceError
-from analytics_ingestion.shopify.extract import next_cursor, shop_identity
+from analytics_ingestion.shopify.extract import Shop, next_cursor
 from analytics_ingestion.shopify.graphql import Nested, follow, follow_query
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -75,7 +73,7 @@ from analytics_ingestion.shopify.product_queries import (
     PUBLICATIONS,
     Entity,
 )
-from analytics_ingestion.shopify.settings import Settings, settings_from_env
+from analytics_ingestion.shopify.settings import settings_from_env
 
 SOURCE = "shopify_products"
 REQUIRED_SCOPES = frozenset({"read_products", "read_publications"})
@@ -109,35 +107,6 @@ TABLES = (
 )
 
 
-class Shop:
-    """The configured shop: one client, and the shop's ID once the credential
-    is checked to reach it with the catalog scopes."""
-
-    def __init__(
-        self,
-        settings: Settings,
-        transport: Transport | None,
-        sleeper: Callable[[float], None],
-    ) -> None:
-        self.settings = settings
-        self._transport = transport
-        self._sleeper = sleeper
-
-    @cached_property
-    def client(self) -> ShopifyClient:
-        credentials = self.settings.credentials
-        return ShopifyClient(
-            credentials.shop_domain,
-            credentials.access_token,
-            Budget(LIMITS, sleeper=self._sleeper),
-            self._transport,
-        )
-
-    @cached_property
-    def shop_id(self) -> str:
-        return shop_identity(self.client, REQUIRED_SCOPES)
-
-
 def windowed(
     transport: Transport | None = None,
     sleeper: Callable[[float], None] = time.sleep,
@@ -150,7 +119,8 @@ def windowed(
 
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         del start, end  # Every table is a snapshot.
-        return catalog(Shop(settings_from_env(env, SOURCE), transport, sleeper))
+        settings = settings_from_env(env, SOURCE)
+        return catalog(Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper))
 
     return WindowedSource(SOURCE, TABLES, opened, read)
 
