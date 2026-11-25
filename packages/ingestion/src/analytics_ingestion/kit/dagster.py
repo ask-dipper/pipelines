@@ -266,12 +266,16 @@ def load_job(
     name: str, assets: list[dg.AssetsDefinition], tags: dict[str, str], about: str = ""
 ) -> UnresolvedAssetJobDefinition:
     """A startable job that materializes ``assets``, described as ``about`` or
-    as the first asset is, with ``tags`` from ``job_tags``."""
+    as the first asset is, with ``tags`` from ``job_tags``. Its steps run one
+    at a time in the run's process: they write one dlt pipeline, whose
+    working folder and destination take one writer at a time, as the
+    exclusive-resource tag keeps runs apart."""
     return dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
         name=name,
         selection=assets,
         description=about or assets[0].descriptions_by_key[assets[0].key],
         tags={**tags, **STARTABLE},
+        executor_def=dg.in_process_executor,
     )
 
 

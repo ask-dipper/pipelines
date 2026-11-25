@@ -215,7 +215,8 @@ class Target:
         *,
         replace_strategy: TLoaderReplaceStrategy | None = None,
     ) -> Pipeline:
-        """Callers serialize runs of this pipeline (one exclusive-resource tag).
+        """Callers serialize runs of this pipeline (one exclusive-resource tag)
+        and the steps within a run (``kit.dagster.load_job``).
 
         ``replace_strategy`` sets how ``replace`` tables load; dlt's default
         applies when it is unset."""
