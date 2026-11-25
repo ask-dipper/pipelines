@@ -43,12 +43,14 @@ First toolkit version: the toolkit and its clients are separate.
   that includes them.
 - Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
   sweeps them daily.
-- Roster loads attributions, referral rewards, clicks and contacts. Each
-  run rereads the last three days; a weekly reread of 120 days records the
-  rows Roster deleted. A `schedule` block in `client.yaml` runs both. Staging
-  models: `stg_roster__attributions`, `stg_roster__referral_rewards`,
-  `stg_roster__clicks` and `stg_roster__contacts`. Attributions and
-  rewards leave out the rows Roster deleted; raw keeps them.
+- Roster loads attributions, referral rewards and clicks by day, merged on
+  Roster's ids, as daily partitions from a `YYYY-MM-DD` `history_start`,
+  and contacts as a snapshot replaced by each read; a `schedule` block
+  refreshes yesterday and today. Its assets are `raw/roster/<table>`, on the
+  ADR 0058 interface. `deletions` loads Roster's delete events, and staging
+  leaves the deleted attributions and rewards out. Staging models:
+  `stg_roster__attributions`, `stg_roster__referral_rewards`,
+  `stg_roster__clicks` and `stg_roster__contacts`.
 - GA4 loads fixed daily reports for one property, rereading the last 14
   days; a `schedule` block in `client.yaml` runs it daily.
 - The toolkit sets no source's schedule
