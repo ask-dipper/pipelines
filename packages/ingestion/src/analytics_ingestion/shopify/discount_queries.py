@@ -1,11 +1,13 @@
 """Exact Admin GraphQL documents for the raw discount source.
 
-``discountNodes`` lists code and automatic discounts updated in a window,
-sorted by ID. Each page is its own search after the last ID read
-(``id:>N``), as are a discount's redeem codes, so no read relies on a cursor
-past Shopify's 25,000-node limit. A listed ID names a ``DiscountCodeNode`` or
-a ``DiscountAutomaticNode``; the item-list follow-ups select both, aliasing
-each one's discount as ``discount``.
+``discountNodes`` lists code and automatic discounts, whole for a window or
+by ID alone for every discount; ``codeDiscountNodes`` lists code discounts
+with their newest redeem codes. Every listing is sorted by ID and each page is
+its own search after the last ID read (``id:>N``), as are the rest of a
+discount's codes (``id:>N`` going up, ``id:<N`` going down), so no read relies
+on a cursor past Shopify's 25,000-node limit. A listed ID names a
+``DiscountCodeNode`` or a ``DiscountAutomaticNode``; the item-list follow-ups
+select both, aliasing each one's discount as ``discount``.
 
 Usage counts (``asyncUsageCount``, ``codesCount``, ``totalSales``),
 ``status`` (it follows ``startsAt`` and ``endsAt``), ``summary``,
@@ -32,11 +34,14 @@ from analytics_ingestion.shopify.graphql import (
 from analytics_ingestion.shopify.queries import PAGE_INFO
 
 DISCOUNT_PAGE_SIZE = 40
+ID_PAGE_SIZE = 250
+CODE_DISCOUNT_PAGE_SIZE = 100
 # The first page of each product, variant or collection list of a discount,
 # and of the rest read by discount ID.
 ITEM_FIRST = 5
 ITEM_MORE = 250
-# Codes per read.
+# Codes listed with their discount, newest first, and per read of the rest.
+CODE_FIRST = 10
 CODE_PAGE_SIZE = 250
 METAFIELDS = Nested(METAFIELD_FIELDS, 10, 100)
 
@@ -169,6 +174,12 @@ DISCOUNTS = (
     f"{{ nodes {{ {_NODE} discount {{ __typename "
     f"{_members(list(TYPE_FIELDS), _WHOLE)} }} }} {PAGE_INFO} }} }}"
 )
+# The ID of every discount: ``$search`` is ``id:>N``.
+DISCOUNT_IDS = (
+    "query($search: String!) { discountNodes("
+    f"first: {ID_PAGE_SIZE}, query: $search, sortKey: ID) "
+    f"{{ nodes {{ id }} {PAGE_INFO} }} }}"
+)
 METAFIELDS_FOLLOW = follow_query("HasMetafields", "metafields", METAFIELDS)
 
 
@@ -189,17 +200,36 @@ ITEMS_FOLLOW = {
     (side, name): items_follow(side, name) for side in SIDES for name in ITEM_LISTS
 }
 CODE_FIELDS = "id code createdAt createdBy { id }"
-# A code discount's codes after an ID: ``$search`` is ``id:>N``.
-CODES_AFTER = (
-    "query($id: ID!, $search: String!) { node(id: $id) { id "
-    "... on DiscountCodeNode { discount: codeDiscount { __typename "
-    + _members(
-        CODE_TYPES,
-        dict.fromkeys(
-            CODE_TYPES,
-            f"codes(first: {CODE_PAGE_SIZE}, query: $search, sortKey: ID) "
-            f"{{ nodes {{ {CODE_FIELDS} }} {PAGE_INFO} }}",
-        ),
+
+
+def _codes(first: int, order: str) -> str:
+    """Each code discount type's ``codes`` connection, ``discount: codeDiscount``."""
+    page = f"codes(first: {first}, {order}) {{ nodes {{ {CODE_FIELDS} }} {PAGE_INFO} }}"
+    return (
+        "discount: codeDiscount { __typename "
+        + _members(CODE_TYPES, dict.fromkeys(CODE_TYPES, page))
+        + " }"
     )
-    + " } } } }"
+
+
+# Code discounts, each with its newest codes: ``$search`` ends in ``id:>N``.
+CODE_DISCOUNTS = (
+    "query($search: String!) { codeDiscountNodes("
+    f"first: {CODE_DISCOUNT_PAGE_SIZE}, query: $search, sortKey: ID) "
+    f"{{ nodes {{ id {_codes(CODE_FIRST, 'sortKey: ID, reverse: true')} }} "
+    f"{PAGE_INFO} }} }}"
 )
+
+
+def _codes_by(order: str) -> str:
+    """A code discount's codes past an ID in ``order``: ``$search`` is
+    ``id:>N`` going up or ``id:<N`` going down."""
+    return (
+        "query($id: ID!, $search: String!) { node(id: $id) { id "
+        "... on DiscountCodeNode { "
+        f"{_codes(CODE_PAGE_SIZE, f'query: $search, {order}')} }} }} }}"
+    )
+
+
+CODES_AFTER = _codes_by("sortKey: ID")
+CODES_BEFORE = _codes_by("sortKey: ID, reverse: true")

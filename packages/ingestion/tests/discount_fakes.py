@@ -25,11 +25,13 @@ SIDES = ("customerGets", "customerBuys")
 ITEM_LISTS = ("products", "productVariants", "collections")
 
 
-def code(number: int, text: str | None = None) -> JsonObject:
+def code(
+    number: int, text: str | None = None, created: str = "2026-10-01T00:10:00Z"
+) -> JsonObject:
     return {
         "id": f"gid://shopify/DiscountRedeemCode/{number}",
         "code": text or f"CODE{number}",
-        "createdAt": "2026-10-01T00:10:00Z",
+        "createdAt": created,
         "createdBy": {"id": "gid://shopify/App/9"},
     }
 
@@ -241,6 +243,19 @@ class FakeDiscountShop:
                 if _number(n["id"]) > int(match[1]) and _matches(n, search)
             ]
             return {"discountNodes": nodes_page(matching, 0, self.page_size)}
+        if "{ codeDiscountNodes(first" in query:
+            self.calls.append("codeDiscountNodes_page")
+            search = str(variables["search"])
+            match = re.search(r"id:>(\d+)", search)
+            assert match is not None
+            listed = [
+                _codes_shape(n, self.code_size)
+                for n in sorted(self.discounts.values(), key=lambda n: _number(n["id"]))
+                if "codes" in n
+                and _number(n["id"]) > int(match[1])
+                and _matches(n, search)
+            ]
+            return {"codeDiscountNodes": nodes_page(listed, 0, self.page_size)}
         raise AssertionError(f"unrouted query: {query[:60]}")
 
     def _follow(self, query: str, variables: JsonObject) -> JsonObject:
@@ -253,10 +268,14 @@ class FakeDiscountShop:
             return {"node": None}
         if "codes(first" in query:
             self.calls.append("codes")
-            match = re.fullmatch(r"id:>(\d+)", str(variables["search"]))
+            match = re.fullmatch(r"id:([<>])(\d+)", str(variables["search"]))
             assert match is not None
-            after = [c for c in objs(data["codes"]) if _number(c["id"]) > int(match[1])]
-            page = nodes_page(after, 0, self.code_size)
+            at, codes = int(match[2]), objs(data["codes"])
+            if match[1] == "<":
+                codes = [c for c in codes[::-1] if _number(c["id"]) < at]
+            else:
+                codes = [c for c in codes if _number(c["id"]) > at]
+            page = nodes_page(codes, 0, self.code_size)
             discount = {"__typename": _discount(data)["__typename"], "codes": page}
             return {"node": {"id": identity, "discount": discount}}
         start = int(str(variables["after"]))
@@ -306,6 +325,18 @@ class FakeDiscountShop:
         }
 
 
+def _codes_shape(data: JsonObject, size: int) -> JsonObject:
+    """A code discount as its listing serves it, with its newest codes first."""
+    discount = _discount(data)
+    return {
+        "id": data["id"],
+        "discount": {
+            "__typename": discount["__typename"],
+            "codes": nodes_page(objs(data["codes"])[::-1], 0, size),
+        },
+    }
+
+
 def _discount(data: JsonObject) -> JsonObject:
     return as_object(data["discount"], "discount")
 
@@ -315,4 +346,6 @@ def _updated(data: JsonObject) -> str:
 
 
 def _matches(data: JsonObject, search: str) -> bool:
-    return matches_window(_updated(data), search)
+    # The fake's discounts with an end date have ended.
+    usable = "status:active" not in search or _discount(data)["endsAt"] is None
+    return usable and matches_window(_updated(data), search)

@@ -1,5 +1,5 @@
 """Discounts in the reference Dagster consumer: one asset per table,
-partitioned by the day discounts were updated."""
+discounts and codes partitioned by the day discounts were updated."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from tests.source_environment import write_settings
 
 LISTED = "sources:\n  shopify_discounts:\n    history_start: 2026-09-01\n"
 SCHEDULED = LISTED + "    schedule: {refresh: daily}\n"
-TABLES = ("discounts", "discount_codes")
+DATED = ("discounts", "discount_codes")
 
 
 def definitions(
@@ -37,14 +37,17 @@ def key(table: str) -> dg.AssetKey:
     return dg.AssetKey(["raw", "shopify_discounts", table])
 
 
-def test_each_table_is_a_daily_partitioned_asset_of_one_job(
+def test_each_table_is_an_asset_of_one_job_and_the_ids_a_snapshot(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     loaded = definitions(monkeypatch, tmp_path)
     graph = loaded.resolve_asset_graph()
 
-    assert set(graph.get_all_asset_keys()) == {key(name) for name in TABLES}
-    assert all(graph.get(key(name)).is_partitioned for name in TABLES)
+    assert set(graph.get_all_asset_keys()) == {
+        key(name) for name in (*DATED, "discount_ids")
+    }
+    assert all(graph.get(key(name)).is_partitioned for name in DATED)
+    assert not graph.get(key("discount_ids")).is_partitioned
     job = loaded.resolve_job_def(JOB_NAME)
     assert job.tags["analytics/exclusive-resource"] == "shopify-discounts"
     assert job.tags["analytics/dataset"] == "shopify_discounts_raw"
@@ -75,7 +78,7 @@ def test_a_run_of_one_day_loads_the_discounts_updated_that_day(
             event.materialization for event in result.get_asset_materialization_events()
         )
     }
-    assert counts == {"discounts": 1, "discount_codes": 2}
+    assert counts == {"discounts": 1, "discount_codes": 2, "discount_ids": 2}
     database = tmp_path / "state/shopify_discounts/local/shopify_discounts.duckdb"
     assert raw_rows(
         database, "select discount_id from shopify_discounts_raw.discounts"

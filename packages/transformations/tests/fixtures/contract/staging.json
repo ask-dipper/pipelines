@@ -2593,6 +2593,360 @@
         }
       ]
     },
+    "shopify_discounts": {
+      "stg_shopify_discounts__discount_buyers": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "buyer_position",
+          "type": "bigint"
+        },
+        {
+          "name": "buyer_id",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_discounts__discount_classes": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "class_position",
+          "type": "bigint"
+        },
+        {
+          "name": "discount_class",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_discounts__discount_codes": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "code_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "code",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "created_by_app_id",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_discounts__discount_countries": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "country_position",
+          "type": "bigint"
+        },
+        {
+          "name": "country_code",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_discounts__discount_items": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "side",
+          "type": "varchar"
+        },
+        {
+          "name": "item_position",
+          "type": "bigint"
+        },
+        {
+          "name": "item_id",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_discounts__discount_metafields": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_namespace",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_key",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_type",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_value",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_shopify_discounts__discount_tags": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "tag_position",
+          "type": "bigint"
+        },
+        {
+          "name": "tag",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_discounts__discounts": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "method",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_type",
+          "type": "varchar"
+        },
+        {
+          "name": "title",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "starts_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "ends_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "combines_with_order_discounts",
+          "type": "boolean"
+        },
+        {
+          "name": "combines_with_product_discounts",
+          "type": "boolean"
+        },
+        {
+          "name": "combines_with_shipping_discounts",
+          "type": "boolean"
+        },
+        {
+          "name": "buyer_selection",
+          "type": "varchar"
+        },
+        {
+          "name": "applies_once_per_customer",
+          "type": "boolean"
+        },
+        {
+          "name": "usage_limit",
+          "type": "bigint"
+        },
+        {
+          "name": "recurring_cycle_limit",
+          "type": "bigint"
+        },
+        {
+          "name": "uses_per_order_limit",
+          "type": "bigint"
+        },
+        {
+          "name": "applies_on_one_time_purchase",
+          "type": "boolean"
+        },
+        {
+          "name": "applies_on_subscription",
+          "type": "boolean"
+        },
+        {
+          "name": "gets_value_type",
+          "type": "varchar"
+        },
+        {
+          "name": "gets_percentage",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "gets_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "gets_currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "gets_applies_on_each_item",
+          "type": "boolean"
+        },
+        {
+          "name": "gets_effect_type",
+          "type": "varchar"
+        },
+        {
+          "name": "gets_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "gets_items_type",
+          "type": "varchar"
+        },
+        {
+          "name": "buys_value_type",
+          "type": "varchar"
+        },
+        {
+          "name": "buys_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "buys_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "buys_is_one_time_purchase",
+          "type": "boolean"
+        },
+        {
+          "name": "buys_is_subscription",
+          "type": "boolean"
+        },
+        {
+          "name": "buys_items_type",
+          "type": "varchar"
+        },
+        {
+          "name": "minimum_type",
+          "type": "varchar"
+        },
+        {
+          "name": "minimum_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "minimum_subtotal_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "minimum_subtotal_currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "max_shipping_price_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "max_shipping_price_currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_type",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_includes_rest_of_world",
+          "type": "boolean"
+        },
+        {
+          "name": "destination_all_countries",
+          "type": "boolean"
+        },
+        {
+          "name": "app_id",
+          "type": "varchar"
+        },
+        {
+          "name": "app_title",
+          "type": "varchar"
+        },
+        {
+          "name": "app_key",
+          "type": "varchar"
+        },
+        {
+          "name": "app_function_id",
+          "type": "varchar"
+        },
+        {
+          "name": "app_discount_title",
+          "type": "varchar"
+        },
+        {
+          "name": "app_discount_description",
+          "type": "varchar"
+        }
+      ]
+    },
     "shopify_gift_cards": {
       "stg_shopify_gift_cards__daily_totals": [
         {

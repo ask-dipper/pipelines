@@ -48,6 +48,7 @@ COVERED = {
     "shopify_inventory_history": "shopify_reports",
     "shopify_products": "shopify_products",
     "shopify_inventory": "shopify_inventory",
+    "shopify_discounts": "shopify_discounts",
 }
 # dbt source name -> why ingestion has no static column declaration for it.
 NOT_COVERED = {

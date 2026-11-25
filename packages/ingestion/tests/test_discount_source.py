@@ -58,10 +58,11 @@ def codes(root: Path) -> list[object]:
     ]
 
 
-def test_the_manifest_is_discounts_and_their_codes() -> None:
-    assert [(t.name, t.primary_key, t.window_field, t.parent) for t in TABLES] == [
-        ("discounts", ("shop_id", "discount_id"), "updated_at", None),
-        ("discount_codes", ("shop_id", "code_id"), "updated_at", "discounts"),
+def test_the_manifest_is_discounts_their_codes_and_a_snapshot_of_ids() -> None:
+    assert [(t.name, t.primary_key, t.window_field) for t in TABLES] == [
+        ("discounts", ("shop_id", "discount_id"), "updated_at"),
+        ("discount_codes", ("shop_id", "code_id"), "updated_at"),
+        ("discount_ids", ("shop_id", "discount_id"), None),
     ]
 
 
@@ -86,7 +87,11 @@ def test_a_load_keeps_each_discount_type_with_every_child(tmp_path: Path) -> Non
 
     report = run(tmp_path, shop)
 
-    assert (report["discounts_rows"], report["discount_codes_rows"]) == (4, 6)
+    assert (
+        report["discounts_rows"],
+        report["discount_codes_rows"],
+        report["discount_ids_rows"],
+    ) == (4, 6, 5)
     assert query(
         tmp_path,
         "select method, discount_type, title, updated_at, gets_value_type,"
@@ -199,35 +204,69 @@ def test_a_window_with_no_discounts_still_has_every_table(tmp_path: Path) -> Non
     shop = FakeDiscountShop()
     shop.add(app_automatic(1, updated="2026-09-01T00:00:00Z"))
 
-    report = run(tmp_path, shop)
+    report = run(tmp_path, shop, ["discounts", "discount_codes"])
 
     assert (report["discounts_rows"], report["discount_codes_rows"]) == (0, 0)
-    for table in TABLES:
+    for table in TABLES[:2]:
         assert count(tmp_path, table.name) == 0
         for nested in table.nested:
             assert count(tmp_path, nested) == 0
 
 
-def test_codes_alone_read_the_discounts_without_storing_them(
+def test_the_snapshot_of_ids_shows_a_deleted_discount_is_gone(
     tmp_path: Path,
 ) -> None:
-    shop = FakeDiscountShop()
-    shop.add(basic_code(1, codes=[code(1)]))
-    shop.add(app_automatic(2))
+    shop = FakeDiscountShop(page_size=1)
+    shop.add(basic_code(1))
+    shop.add(app_automatic(2, updated="2025-01-01T00:00:00Z"))
+    _ = run(tmp_path, shop)
 
-    report = run(tmp_path, shop, ["discount_codes"])
+    del shop.discounts[BASIC]
+    _ = run(tmp_path, shop, ["discount_ids"])
 
-    assert report["discount_codes_rows"] == 1
-    assert "discounts_rows" not in report
-    assert codes(tmp_path) == ["CODE1"]
-    assert "discounts" not in [
-        name
-        for (name,) in query(
-            tmp_path,
-            "select table_name from information_schema.tables"
-            " where table_schema = 'shopify_discounts_raw'",
+    # The window's discount stays in raw; the snapshot no longer lists it.
+    assert count(tmp_path, "discounts") == 1
+    assert query(
+        tmp_path, "select discount_id from shopify_discounts_raw.discount_ids"
+    ) == [("gid://shopify/DiscountAutomaticNode/2",)]
+
+
+def test_codes_an_app_adds_without_an_update_load_by_their_creation(
+    tmp_path: Path,
+) -> None:
+    old, new = "2026-09-01T00:00:00Z", "2026-10-01T00:20:00Z"
+    shop = FakeDiscountShop(code_size=2)
+    # Usable discounts last updated long before the window.
+    shop.add(
+        basic_code(
+            1,
+            updated=old,
+            codes=[*[code(n, created=old) for n in range(1, 6)], code(6, created=new)],
         )
+    )
+    shop.add(
+        basic_code(
+            2,
+            updated=old,
+            codes=[*[code(n, created=new) for n in range(20, 25)]],
+        )
+    )
+    # An ended discount cannot be used, so its new codes do not matter.
+    shop.add(basic_code(3, updated=old, ends=old, codes=[code(30, created=new)]))
+
+    _ = run(tmp_path, shop, ["discount_codes"])
+
+    assert codes(tmp_path) == [
+        "CODE20",
+        "CODE21",
+        "CODE22",
+        "CODE23",
+        "CODE24",
+        "CODE6",
     ]
+    # Discount 1's listing reaches an older code; discount 2's needs two more
+    # pages, read newest first.
+    assert shop.calls.count("codes") == 2
 
 
 def test_a_bulk_discount_reads_its_codes_page_after_page(tmp_path: Path) -> None:

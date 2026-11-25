@@ -13,17 +13,17 @@ Table                               Content
 ``discounts__countries``            Countries free shipping reaches
 ``discounts__metafields``           Metafield values
 ``discount_codes``                  One row per redeem code
+``discount_ids``                    One row per discount Shopify has now
 ==================================  ==========================================
 
 ``discounts`` is merged on its key: a load writes each discount updated in
 its window as Shopify has it now, with its children. ``discount_codes`` holds
-every code of those discounts, merged on the code's key. Every child row
+the codes of those discounts, and the codes created in the window of every
+active or scheduled code discount, merged on the code's key. Every child row
 carries the keys of its record; consumers never need dlt's ``_dlt_*`` keys.
 
-To find what an order's code meant, match ``discount_codes.code``. After a
-discount is deleted Shopify lets a new discount reuse its codes, so a code
-can belong to more than one discount; prefer the one whose ``starts_at`` and
-``ends_at`` cover the order.
+``discount_ids`` is a snapshot, replaced by each load: a discount missing
+from it has been deleted in Shopify, and staging leaves it and its codes out.
 """
 
 from __future__ import annotations
@@ -44,6 +44,7 @@ from analytics_ingestion.shopify.pipeline import Column
 
 DISCOUNTS_TABLE = "discounts"
 CODES_TABLE = "discount_codes"
+IDS_TABLE = "discount_ids"
 
 DISCOUNT_ID = text(
     "discount_id",
@@ -254,15 +255,19 @@ CODE_COLUMNS = [
     text("created_by_app_id", "Shopify global ID of the app that created the code."),
 ]
 
+ID_COLUMNS = [SHOP_ID, DISCOUNT_ID]
+
 TABLES: Tables = {
     DISCOUNTS_TABLE: DISCOUNT_COLUMNS,
     **nested(DISCOUNTS_TABLE, DISCOUNT_NESTED_TABLES),
     CODES_TABLE: CODE_COLUMNS,
+    IDS_TABLE: ID_COLUMNS,
 }
 
 DATASET_DESCRIPTION = (
     "Raw Shopify discounts: each code and automatic discount as Shopify last "
-    "had it when read, and every redeem code."
+    "had it when read, their redeem codes, and the IDs of the discounts "
+    "Shopify has now."
 )
 # Physical table -> meaning. Columns are described where they are declared.
 TABLE_DESCRIPTIONS = {
@@ -272,12 +277,16 @@ TABLE_DESCRIPTIONS = {
     ),
     "discounts__tags": "One row per tag of a discount, by position.",
     "discounts__classes": "One row per discount class of a discount.",
-    "discounts__buyers": ("One row per customer or segment a discount is limited to."),
+    "discounts__buyers": "One row per customer or segment a discount is limited to.",
     "discounts__items": (
         "One row per product, variant or collection a discount names, "
         "for what the customer gets or must buy."
     ),
-    "discounts__countries": ("One row per country a free-shipping discount reaches."),
+    "discounts__countries": "One row per country a free-shipping discount reaches.",
     "discounts__metafields": "One row per metafield of a discount.",
-    CODES_TABLE: ("One row per (shop_id, code_id): a redeem code of a code discount."),
+    CODES_TABLE: "One row per (shop_id, code_id): a redeem code of a code discount.",
+    IDS_TABLE: (
+        "One row per (shop_id, discount_id): each discount Shopify has now, "
+        "replaced by each load."
+    ),
 }

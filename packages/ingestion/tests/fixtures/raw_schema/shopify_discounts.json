@@ -25,6 +25,16 @@
       "nullable": false
     }
   },
+  "discount_ids": {
+    "discount_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    }
+  },
   "discounts": {
     "app_discount_description": {
       "data_type": "text",
