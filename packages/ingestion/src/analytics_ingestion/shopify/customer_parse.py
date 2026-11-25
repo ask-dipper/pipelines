@@ -27,7 +27,6 @@ from analytics_ingestion.shopify.jsonvalue import (
     optional_object,
     optional_ref,
     optional_str,
-    parse_decimal,
     required_instant,
     required_str,
     selected_value,
@@ -199,33 +198,6 @@ def _phone(node: JsonObject, groups: frozenset[str]) -> Row:
     return fields
 
 
-def _summaries(node: JsonObject) -> Row:
-    count = optional_str(node, "numberOfOrders")
-    if count is not None and not count.isdigit():
-        raise ContractError("Expected unsigned integer: numberOfOrders")
-    fields: Row = {"shopify_order_count": None if count is None else int(count)}
-    spent = optional_object(node, "amountSpent")
-    if spent is not None:
-        fields["shopify_lifetime_spent_amount"] = parse_decimal(
-            spent.get("amount"), "amountSpent.amount"
-        )
-        fields["shopify_lifetime_spent_currency_code"] = required_str(
-            spent, "currencyCode"
-        )
-    fields["shopify_last_order_id"] = optional_ref(node, "lastOrder", "Order")
-    return fields
-
-
-def _statistics(node: JsonObject) -> Row:
-    stats = optional_object(node, "statistics")
-    if stats is None:
-        return {}
-    return {
-        "shopify_predicted_spend_tier": optional_str(stats, "predictedSpendTier"),
-        "shopify_rfm_group": optional_str(stats, "rfmGroup"),
-    }
-
-
 def _tax_id(node: JsonObject) -> Row:
     settings = optional_object(node, "taxSettings")
     if settings is None:
@@ -354,20 +326,9 @@ def parse_customer(
     return row
 
 
-def parse_summary(shop_id: str, node: JsonObject, groups: frozenset[str]) -> Row:
-    """Shopify's summaries of one customer; NULL for a group not granted."""
-    row: Row = {
+def parse_id(shop_id: str, node: JsonObject) -> Row:
+    """One customer Shopify has now."""
+    return {
         "shop_id": shop_id,
         "customer_id": gid(node.get("id"), "Customer", "customer.id"),
-        "shopify_order_count": None,
-        "shopify_lifetime_spent_amount": None,
-        "shopify_lifetime_spent_currency_code": None,
-        "shopify_last_order_id": None,
-        "shopify_predicted_spend_tier": None,
-        "shopify_rfm_group": None,
     }
-    if "summaries" in groups:
-        row.update(_summaries(node))
-    if "statistics" in groups:
-        row.update(_statistics(node))
-    return row

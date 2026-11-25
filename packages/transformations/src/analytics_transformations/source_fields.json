@@ -770,15 +770,9 @@
     "shop_id",
     "status"
   ],
-  "source.analytics_toolkit.shopify_customers.customer_summaries": [
+  "source.analytics_toolkit.shopify_customers.customer_ids": [
     "customer_id",
-    "shop_id",
-    "shopify_last_order_id",
-    "shopify_lifetime_spent_amount",
-    "shopify_lifetime_spent_currency_code",
-    "shopify_order_count",
-    "shopify_predicted_spend_tier",
-    "shopify_rfm_group"
+    "shop_id"
   ],
   "source.analytics_toolkit.shopify_customers.customers": [
     "account_state",

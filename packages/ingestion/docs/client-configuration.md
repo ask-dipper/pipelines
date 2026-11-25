@@ -173,7 +173,7 @@ cadences the source accepts.
 | `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
 | | | `shopify_gift_cards`, `shopify_store_credit_summaries`, `shopify_subscriptions` | Shopify's daily totals; a refresh rereads yesterday and today |
 | | | `shopify_discounts` | A refresh rereads yesterday's and today's changed discounts with every code of each |
-| | | `shopify_customers` | A refresh rereads yesterday's and today's changed customers and lists every customer with Shopify's summaries, about 200 a request |
+| | | `shopify_customers` | A refresh rereads yesterday's and today's changed customers and lists every customer's ID, 250 a request |
 | | | `klaviyo` | A refresh rereads yesterday's and today's events and every snapshot, membership included, over an hour on a large account |
 | | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |

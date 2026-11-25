@@ -125,30 +125,6 @@ models:
     data_type: varchar
     description: Current source phone number, as reported by Shopify; no platform
       enrichment.
-  - name: shopify_lifetime_spent_currency_code
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Currency of the lifetime spending amount reported by Shopify.
-  - name: shopify_last_order_id
-    data_type: varchar
-    description: Current source shopify last order id, as reported by Shopify; no
-      platform enrichment.
-    config:
-      meta:
-        pii: false
-  - name: shopify_predicted_spend_tier
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Current source shopify predicted spend tier, as reported by Shopify;
-      no platform enrichment.
-  - name: shopify_rfm_group
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Current source shopify rfm group, as reported by Shopify; no platform
-      enrichment.
   - name: tax_id
     config:
       meta: {pii: true}
@@ -206,21 +182,6 @@ models:
     data_type: boolean
     description: Current source is email format valid, as reported by Shopify; no
       platform enrichment.
-  - name: shopify_order_count
-    config:
-      meta: {pii: false}
-    data_type: bigint
-    description: Order count reported by Shopify, without platform eligibility filters;
-      not a governed platform metric.
-  - name: shopify_lifetime_spent_amount
-    data_type: decimal(38, 9)
-    description: Lifetime spending reported by Shopify, without platform revenue adjustments;
-      not governed lifetime value.
-    config:
-      meta:
-        pii: false
-        currency:
-          column: shopify_lifetime_spent_currency_code
   - name: sms_marketing_state
     config:
       meta: {pii: false}
@@ -849,18 +810,6 @@ models:
       meta: {pii: false}
     data_type: varchar
     description: 'Access result for addresses: available, access_denied, unsupported,
-      or excluded. Missing evidence remains unknown downstream.'
-  - name: summaries_access_status
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: 'Access result for summaries: available, access_denied, unsupported,
-      or excluded. Missing evidence remains unknown downstream.'
-  - name: statistics_access_status
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: 'Access result for statistics: available, access_denied, unsupported,
       or excluded. Missing evidence remains unknown downstream.'
   - name: tags_access_status
     config:

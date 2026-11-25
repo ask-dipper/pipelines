@@ -2724,22 +2724,6 @@
             "type": "varchar"
           },
           {
-            "name": "shopify_lifetime_spent_currency_code",
-            "type": "varchar"
-          },
-          {
-            "name": "shopify_last_order_id",
-            "type": "varchar"
-          },
-          {
-            "name": "shopify_predicted_spend_tier",
-            "type": "varchar"
-          },
-          {
-            "name": "shopify_rfm_group",
-            "type": "varchar"
-          },
-          {
             "name": "tax_id",
             "type": "varchar"
           },
@@ -2770,14 +2754,6 @@
           {
             "name": "is_email_format_valid",
             "type": "boolean"
-          },
-          {
-            "name": "shopify_order_count",
-            "type": "bigint"
-          },
-          {
-            "name": "shopify_lifetime_spent_amount",
-            "type": "decimal(38, 9)"
           },
           {
             "name": "sms_marketing_state",
@@ -2899,14 +2875,6 @@
           },
           {
             "name": "addresses_access_status",
-            "type": "varchar"
-          },
-          {
-            "name": "summaries_access_status",
-            "type": "varchar"
-          },
-          {
-            "name": "statistics_access_status",
             "type": "varchar"
           },
           {

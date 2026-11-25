@@ -11,7 +11,7 @@ Table                                   Content
 ``customers__tags``                     Tags, original values
 ``customers__metafields``               Approved metafield values
 ``customers__company_contacts``         B2B contact/location links
-``customer_summaries``                  One row per customer Shopify has now
+``customer_ids``                        One row per customer Shopify has now
 ``customer_field_access``               Access result per field group
 ======================================  =====================================
 
@@ -19,9 +19,8 @@ Table                                   Content
 its window as Shopify has it now, with its children. Every child row carries
 ``shop_id`` and ``customer_id``; consumers never need dlt's ``_dlt_*`` keys.
 
-``customer_summaries`` and ``customer_field_access`` are snapshots, replaced
-by each load. Shopify's order count, spend and statistics change without
-``updated_at``, so the summaries list them for every customer; a customer
+``customer_ids`` and ``customer_field_access`` are snapshots, replaced by
+each load. ``customer_ids`` lists every customer Shopify has; a customer
 missing from it has been deleted in Shopify, and the load deletes it and its
 children from ``customers``. Columns of a field group Shopify denied are
 NULL; ``customer_field_access`` distinguishes that from a source NULL.
@@ -35,7 +34,6 @@ from analytics_ingestion.shopify.columns import (
     Tables,
     boolean,
     decimal,
-    integer,
     metafield_columns,
     nested,
     text,
@@ -45,7 +43,7 @@ from analytics_ingestion.shopify.parse import metafield_excluded
 from analytics_ingestion.shopify.pipeline import Column
 
 ROOT_TABLE = "customers"
-SUMMARIES_TABLE = "customer_summaries"
+IDS_TABLE = "customer_ids"
 ACCESS_TABLE = "customer_field_access"
 
 # Field groups whose access is checked on every load. ``profile`` is required.
@@ -55,8 +53,6 @@ FIELD_GROUPS = (
     "email",
     "phone",
     "addresses",
-    "summaries",
-    "statistics",
     "tags",
     "metafields",
     "tax_id",
@@ -231,34 +227,7 @@ NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
     ],
 }
 
-SUMMARY_COLUMNS = [
-    SHOP_ID,
-    CUSTOMER_ID,
-    integer(
-        "shopify_order_count",
-        _group("Shopify's count of the customer's orders.", "summaries"),
-    ),
-    decimal(
-        "shopify_lifetime_spent_amount",
-        _group("Shopify's lifetime spend in the customer's currency.", "summaries"),
-    ),
-    text(
-        "shopify_lifetime_spent_currency_code",
-        _group("Currency of shopify_lifetime_spent_amount.", "summaries"),
-    ),
-    text(
-        "shopify_last_order_id",
-        _group("Shopify global ID of the customer's latest order.", "summaries"),
-    ),
-    text(
-        "shopify_predicted_spend_tier",
-        _group("Shopify's predicted spend tier, such as HIGH.", "statistics"),
-    ),
-    text(
-        "shopify_rfm_group",
-        _group("Shopify's recency-frequency-monetary segment.", "statistics"),
-    ),
-]
+ID_COLUMNS = [SHOP_ID, CUSTOMER_ID]
 ACCESS_COLUMNS = [
     SHOP_ID,
     text("field_group", "Customer field group, such as email or addresses.", False),
@@ -272,14 +241,13 @@ ACCESS_COLUMNS = [
 TABLES: Tables = {
     ROOT_TABLE: CUSTOMER_COLUMNS,
     **nested(ROOT_TABLE, NESTED_TABLES),
-    SUMMARIES_TABLE: SUMMARY_COLUMNS,
+    IDS_TABLE: ID_COLUMNS,
     ACCESS_TABLE: ACCESS_COLUMNS,
 }
 
 DATASET_DESCRIPTION = (
     "Raw current Shopify customer profiles and complete child collections, "
-    "Shopify's summaries of every customer, and field access. Restricted "
-    "personal data."
+    "the ID of every customer, and field access. Restricted personal data."
 )
 # Physical table -> meaning. Columns are described where they are declared.
 TABLE_DESCRIPTIONS = {
@@ -293,10 +261,7 @@ TABLE_DESCRIPTIONS = {
     "customers__company_contacts": (
         "One row per (B2B company contact, location) assignment."
     ),
-    SUMMARIES_TABLE: (
-        "One row per customer Shopify has now, with Shopify's order count, spend "
-        "and statistics; replaced by each load."
-    ),
+    IDS_TABLE: "One row per customer Shopify has now; replaced by each load.",
     ACCESS_TABLE: (
         "One row per field group: whether Shopify granted it to the latest load."
     ),

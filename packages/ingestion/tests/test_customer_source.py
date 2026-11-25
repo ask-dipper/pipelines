@@ -1,4 +1,4 @@
-"""Customers read by update window, every customer's summaries, and deleted
+"""Customers read by update window, every customer's ID, and deleted
 customers pruned from raw, against the offline Admin GraphQL fake."""
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def count(root: Path, table: str) -> int:
 def test_the_manifest_is_customers_and_two_snapshots() -> None:
     assert [(t.name, t.primary_key, t.window_field, t.prunes) for t in TABLES] == [
         ("customers", ("shop_id", "customer_id"), "updated_at", None),
-        ("customer_summaries", ("shop_id", "customer_id"), None, "customers"),
+        ("customer_ids", ("shop_id", "customer_id"), None, "customers"),
         ("customer_field_access", ("shop_id", "field_group"), None, None),
     ]
 
@@ -80,14 +80,14 @@ def test_a_load_keeps_each_profile_with_every_child(tmp_path: Path) -> None:
     )
     shop.add(customer(2, addresses=[]))
     shop.add(customer(3))
-    # Updated before the window: summarised, not read.
+    # Updated before the window: listed, not read.
     shop.add(customer(4, updated="2020-01-01T00:00:00Z"))
 
     report = run(tmp_path, shop)
 
     assert (
         report["customers_rows"],
-        report["customer_summaries_rows"],
+        report["customer_ids_rows"],
         report["customer_field_access_rows"],
     ) == (3, 4, len(FIELD_GROUPS) + 1)
     [row] = query(
@@ -99,13 +99,6 @@ def test_a_load_keeps_each_profile_with_every_child(tmp_path: Path) -> None:
     )
     # A missing channel object is never an explicit state.
     assert row == ("Ada", "ada1@example.invalid", True, "SUBSCRIBED", None, "TAX-1")
-    assert query(
-        tmp_path,
-        "select shopify_order_count, shopify_lifetime_spent_amount::varchar,"
-        " shopify_last_order_id, shopify_rfm_group"
-        " from shopify_customers_raw.customer_summaries where customer_id = ?",
-        FIRST,
-    ) == [(3, "123.456789012", "gid://shopify/Order/9", "CHAMPIONS")]
     assert query(
         tmp_path,
         "select count(*), sum(case when is_default_address then 1 else 0 end)"
@@ -154,14 +147,14 @@ def test_a_deleted_customer_leaves_raw_with_its_children(tmp_path: Path) -> None
     _ = run(tmp_path, shop)
 
     del shop.customers[FIRST]
-    _ = run(tmp_path, shop, ["customer_summaries"])
+    _ = run(tmp_path, shop, ["customer_ids"])
 
     assert ids(tmp_path) == [("gid://shopify/Customer/2",)]
     assert query(tmp_path, "select tag from shopify_customers_raw.customers__tags") == [
         ("new",)
     ]
     assert count(tmp_path, "customers__addresses") == 1
-    assert count(tmp_path, "customer_summaries") == 1
+    assert count(tmp_path, "customer_ids") == 1
 
 
 def test_a_customer_changed_after_the_listing_began_is_kept(tmp_path: Path) -> None:
@@ -171,7 +164,7 @@ def test_a_customer_changed_after_the_listing_began_is_kept(tmp_path: Path) -> N
     _ = run(tmp_path, shop, window=(START, at("3000-01-01T00:00:00Z")))
     shop.hidden = {FIRST}
 
-    _ = run(tmp_path, shop, ["customer_summaries"])
+    _ = run(tmp_path, shop, ["customer_ids"])
 
     assert count(tmp_path, "customers") == 1
 
@@ -193,7 +186,7 @@ def test_a_customer_deleted_during_the_read_is_left_out(tmp_path: Path) -> None:
 
 def test_a_denied_group_is_null_and_recorded(tmp_path: Path) -> None:
     shop = FakeCustomerShop()
-    shop.denied = {"names", "email", "statistics"}
+    shop.denied = {"names", "email"}
     shop.unsupported = {"tax_id", "whatsapp_consent"}
     shop.add(customer(1))
 
@@ -204,11 +197,6 @@ def test_a_denied_group_is_null_and_recorded(tmp_path: Path) -> None:
         "select first_name, email_address, phone_number, tax_id"
         " from shopify_customers_raw.customers",
     ) == [(None, None, "+15550100", None)]
-    assert query(
-        tmp_path,
-        "select shopify_order_count, shopify_rfm_group"
-        " from shopify_customers_raw.customer_summaries",
-    ) == [(3, None)]
     statuses = {
         str(group): str(status)
         for group, status in query(

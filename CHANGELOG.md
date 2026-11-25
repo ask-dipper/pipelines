@@ -93,10 +93,10 @@ First toolkit version: the toolkit and its clients are separate.
 - Breaking: Shopify customers are on the ADR 0058 interface: `customers` is
   daily partitions, by the day a customer was updated, from a `YYYY-MM-DD`
   `history_start` in the reporting time zone, merged on its key with its
-  children. Shopify's order count, spend and statistics move to a new
-  `customer_summaries` snapshot that lists every customer each load, since
-  they change without `updated_at`; staging joins them back. A customer the
-  snapshot no longer lists is deleted from raw with its children
+  children. Shopify's order count, spend and statistics are no longer read
+  (order metrics come from orders), and staging drops their `shopify_*`
+  columns. A new `customer_ids` snapshot lists every customer each load; a
+  customer it no longer lists is deleted from raw with its children
   (`Table.prunes`, `kit.prune`), replacing the sweep and the
   `shopify_customers_reconcile` job. `customer_field_access` is a snapshot of
   the latest load. Their assets are `raw/shopify_customers/<table>` and their

@@ -9,11 +9,11 @@
   customer Shopify's ``updated_at`` search puts in its window, follows each
   nested connection to its last page, and merges the customer on its key as
   Shopify has it now.
-* ``customer_summaries`` lists every customer Shopify has now, with Shopify's
-  order count, spend and statistics, which change without ``updated_at``.
-  Replaced by each load, it prunes ``customers``: a customer it no longer
-  lists has been deleted in Shopify, and the load deletes its profile and
-  children (``kit.prune``).
+* ``customer_ids`` lists every customer Shopify has now. Replaced by each
+  load, it prunes ``customers``: a customer it no longer lists has been
+  deleted in Shopify, and the load deletes its profile and children
+  (``kit.prune``). Shopify's own order count, spend and statistics are not
+  read; they come from orders.
 * ``customer_field_access`` is each field group's access, replaced by each
   load. Each load probes every group with a one-customer query and reads
   only the ones Shopify grants, so a denied group is NULL, never a failure.
@@ -43,23 +43,23 @@ from analytics_ingestion.shopify.customer_model import (
     ACCESS_TABLE,
     CUSTOMER_COLUMNS,
     EXCLUDED_GROUPS,
+    ID_COLUMNS,
+    IDS_TABLE,
     NESTED_TABLES,
     ROOT_TABLE,
-    SUMMARIES_TABLE,
-    SUMMARY_COLUMNS,
     TABLE_DESCRIPTIONS,
     ApprovedMetafields,
 )
-from analytics_ingestion.shopify.customer_parse import parse_customer, parse_summary
+from analytics_ingestion.shopify.customer_parse import parse_customer, parse_id
 from analytics_ingestion.shopify.customer_queries import (
     ALL_RECORDED_GROUPS,
     PROBED_GROUPS,
     address_page_query,
     customers_page_query,
+    ids_page_query,
     metafield_page_query,
     probe_query,
     role_page_query,
-    summaries_page_query,
 )
 from analytics_ingestion.shopify.errors import AccessDenied, QueryRejected
 from analytics_ingestion.shopify.extract import Shop, listing
@@ -90,10 +90,10 @@ TABLES = (
         },
     ),
     Table(
-        SUMMARIES_TABLE,
+        IDS_TABLE,
         KEY,
         None,
-        TABLE_DESCRIPTIONS[SUMMARIES_TABLE],
+        TABLE_DESCRIPTIONS[IDS_TABLE],
         prunes=ROOT_TABLE,
     ),
     Table(
@@ -168,11 +168,10 @@ class Reader:
             if row is not None:
                 yield row
 
-    def summaries(self) -> Iterator[Row]:
-        """Every customer Shopify has now, with its granted summaries."""
-        document = summaries_page_query(self.groups)
-        for node in listing(self.shop.client, document, "customers", ""):
-            yield parse_summary(self.shop.shop_id, node, self.groups)
+    def ids(self) -> Iterator[Row]:
+        """Every customer Shopify has now."""
+        for node in listing(self.shop.client, ids_page_query(), "customers", ""):
+            yield parse_id(self.shop.shop_id, node)
 
     def field_access(self) -> Iterator[Row]:
         shop_id = self.shop.shop_id
@@ -229,6 +228,6 @@ def customers(reader: Reader, start: datetime, end: datetime) -> list[DltResourc
         table_resource(
             TABLES[0], CUSTOMER_COLUMNS, reader.customers(window), NESTED_TABLES
         ),
-        table_resource(TABLES[1], SUMMARY_COLUMNS, reader.summaries()),
+        table_resource(TABLES[1], ID_COLUMNS, reader.ids()),
         table_resource(TABLES[2], ACCESS_COLUMNS, reader.field_access()),
     ]

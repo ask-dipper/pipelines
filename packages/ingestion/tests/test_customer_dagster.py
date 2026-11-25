@@ -24,7 +24,7 @@ LISTED = (
     "    approved_metafields: [{namespace: custom, key: birthday}]\n"
 )
 SCHEDULED = LISTED + "    schedule: {refresh: daily}\n"
-SNAPSHOTS = ("customer_summaries", "customer_field_access")
+SNAPSHOTS = ("customer_ids", "customer_field_access")
 
 
 def definitions(
@@ -90,7 +90,7 @@ def test_a_run_of_one_day_loads_that_days_customers_with_approved_metafields(
         )
     }
     assert counts["customers"] == 1
-    assert counts["customer_summaries"] == 2
+    assert counts["customer_ids"] == 2
     database = tmp_path / "state/shopify_customers/local/shopify_customers.duckdb"
     assert raw_rows(
         database, "select key from shopify_customers_raw.customers__metafields"

@@ -8,12 +8,12 @@ group. Every listing is sorted by ID and takes a ``$search`` that ends in
 from __future__ import annotations
 
 from analytics_ingestion.shopify.customer_model import FIELD_GROUPS
-from analytics_ingestion.shopify.graphql import METAFIELD_FIELDS, MONEY_V2
+from analytics_ingestion.shopify.graphql import METAFIELD_FIELDS
 from analytics_ingestion.shopify.queries import PAGE_INFO
 
 CUSTOMER_PAGE_SIZE = 50
-# Four objects a customer at most, under the 1,000-point request limit.
-SUMMARY_PAGE_SIZE = 200
+# Shopify's largest page; an ID costs one point a node.
+ID_PAGE_SIZE = 250
 ADDRESS_FIRST_PAGE = 10
 ADDRESS_FOLLOW_PAGE = 50
 METAFIELD_FIRST_PAGE = 25
@@ -52,8 +52,6 @@ GROUP_FRAGMENTS: dict[str, str] = {
         f"addressesV2(first: {ADDRESS_FIRST_PAGE}) {{ nodes {{ {ADDRESS_FIELDS} }} "
         f"{PAGE_INFO} }}"
     ),
-    "summaries": f"numberOfOrders amountSpent {MONEY_V2} lastOrder {{ id }}",
-    "statistics": "statistics { predictedSpendTier rfmGroup }",
     "tags": "tags",
     "metafields": (
         f"metafields(first: {METAFIELD_FIRST_PAGE}) {{ nodes {{ {METAFIELD_FIELDS} }} "
@@ -70,15 +68,13 @@ GROUP_FRAGMENTS: dict[str, str] = {
 # merges into ``defaultPhoneNumber``.
 PROBED_GROUPS = tuple(GROUP_FRAGMENTS)
 ALL_RECORDED_GROUPS = (*FIELD_GROUPS, "whatsapp_consent")
-# Groups read for every customer in ``customer_summaries``, not with profiles.
-SUMMARY_GROUPS = ("summaries", "statistics")
 
 
 def customer_fragment(groups: frozenset[str]) -> str:
     parts = [PROFILE_FRAGMENT]
     phone = [g for g in ("phone", "whatsapp_consent") if g in groups]
     for name, fragment in GROUP_FRAGMENTS.items():
-        if name in ("phone", "whatsapp_consent", *SUMMARY_GROUPS):
+        if name in ("phone", "whatsapp_consent"):
             continue
         if name in groups:
             parts.append(fragment)
@@ -96,12 +92,9 @@ def customers_page_query(groups: frozenset[str]) -> str:
     return _listing(CUSTOMER_PAGE_SIZE, customer_fragment(groups))
 
 
-def summaries_page_query(groups: frozenset[str]) -> str:
-    """Every customer's ID with the summary groups ``groups`` grants."""
-    return _listing(
-        SUMMARY_PAGE_SIZE,
-        " ".join(["id", *(GROUP_FRAGMENTS[g] for g in SUMMARY_GROUPS if g in groups)]),
-    )
+def ids_page_query() -> str:
+    """Every customer's ID."""
+    return _listing(ID_PAGE_SIZE, "id")
 
 
 def _listing(size: int, fragment: str) -> str:

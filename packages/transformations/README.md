@@ -54,7 +54,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Source (`client.yaml` name) | Models |
 | --- | --- |
 | Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, order attribution, custom attributes and metafields, fulfillment orders with their lines and holds, fulfillments with their lines and tracking, ingestion batches |
-| Shopify customers (`shopify_customers`) | `stg_shopify_customers__*`: customers, addresses, tags, metafields, tax exemptions, company contacts, Shopify's summaries of each customer, and field and profile access |
+| Shopify customers (`shopify_customers`) | `stg_shopify_customers__*`: customers, addresses, tags, metafields, tax exemptions, company contacts, and field and profile access |
 | Shopify products (`shopify_products`) | `stg_shopify_products__*`: products with their tags, option values, media, metafields and publications; variants with their options and metafields; collections with their rules, metafields, products and publications; and the shop's publications and their sales channels, each as the latest load read them |
 | Shopify discounts (`shopify_discounts`) | `stg_shopify_discounts__*`: code and automatic discounts with their tags, classes, buyers, items, countries and metafields, and their redeem codes, as the latest load read them, leaving out discounts Shopify no longer has |
 | Shopify inventory (`shopify_inventory`) | `stg_shopify_inventory__*`: inventory items and their country customs codes, locations, inventory levels, transfers with their line items, tags and shipments, and shipments with their line items, each at the record's current version |
@@ -461,10 +461,9 @@ evidence table must exist; the build fails without it.
 
 ## Shopify customer access
 
-`stg_shopify_customers__customers` takes Shopify's order count, spend and
-statistics from `customer_summaries`, which each load lists for every
-customer, since they change without advancing `updatedAt`. A customer deleted
-in Shopify is removed from raw by the next load
+`stg_shopify_customers__customers` has no Shopify order count, spend or
+statistics; order metrics come from orders. A customer deleted in Shopify is
+removed from raw by the next load that lists `customer_ids`
 ([source page](../ingestion/docs/sources/shopify-customers.md)).
 `stg_shopify_customers__field_access` holds each field group's access in the
 latest load, which distinguishes a real null from `access_denied`,

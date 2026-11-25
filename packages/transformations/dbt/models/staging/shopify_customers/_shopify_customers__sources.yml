@@ -1,7 +1,7 @@
 sources:
 - name: shopify_customers
-  description: Raw current customer profiles and complete child collections, and Shopify's summaries of every
-    customer. Restricted personal data.
+  description: Raw current customer profiles and complete child collections, and the ID of every customer.
+    Restricted personal data.
   # Local only (ADR 0029): read the loader's raw file attached read-only.
   database: '{{ ''raw_shopify_customers'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
@@ -472,9 +472,8 @@ sources:
         meta: {pii: false}
       description: 'Access result: available, access_denied, unsupported or excluded.'
       data_type: text
-  - name: customer_summaries
-    description: Every customer Shopify has now, with Shopify's order count, spend and statistics, replaced
-      by each load.
+  - name: customer_ids
+    description: Every customer Shopify has now, replaced by each load.
     columns:
     - name: shop_id
       config:
@@ -485,40 +484,4 @@ sources:
       config:
         meta: {pii: false}
       description: Shopify global ID of the customer.
-      data_type: text
-    - name: shopify_order_count
-      config:
-        meta: {pii: false}
-      description: Shopify's count of the customer's orders. Null unless the summaries field group was
-        available.
-      data_type: bigint
-    - name: shopify_lifetime_spent_amount
-      config:
-        meta: {pii: false}
-      description: Shopify's lifetime spend in the customer's currency. Null unless the summaries field
-        group was available.
-      data_type: decimal(38, 9)
-    - name: shopify_lifetime_spent_currency_code
-      config:
-        meta: {pii: false}
-      description: Currency of shopify_lifetime_spent_amount. Null unless the summaries field group was
-        available.
-      data_type: text
-    - name: shopify_last_order_id
-      config:
-        meta: {pii: false}
-      description: Shopify global ID of the customer's latest order. Null unless the summaries field group
-        was available.
-      data_type: text
-    - name: shopify_predicted_spend_tier
-      config:
-        meta: {pii: false}
-      description: Shopify's predicted spend tier, such as HIGH. Null unless the statistics field group
-        was available.
-      data_type: text
-    - name: shopify_rfm_group
-      config:
-        meta: {pii: false}
-      description: Shopify's recency-frequency-monetary segment. Null unless the statistics field group
-        was available.
       data_type: text

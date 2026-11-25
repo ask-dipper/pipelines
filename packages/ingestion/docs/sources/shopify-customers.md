@@ -5,8 +5,8 @@ that loads raw Shopify customer profiles into their own dlt pipeline, dataset
 and state. The code location registers it when `client.yaml` lists
 `shopify_customers`. The credential needs `read_customers` and, for names,
 email, phone, addresses and notes, Shopify's protected customer data approval;
-it never needs order scopes. The source does not calculate customer behavior:
-Shopify's summaries are kept as read.
+it never needs order scopes. Shopify's own order count, spend and statistics
+are not read: order metrics come from orders.
 
 ## What it loads
 
@@ -15,7 +15,7 @@ Dataset `SHOPIFY_CUSTOMERS_RAW`, three tables:
 | Table | Nested tables | Kind |
 | --- | --- | --- |
 | `customers` | `__tax_exemptions`, `__addresses`, `__tags`, `__metafields`, `__company_contacts` | Windowed on `updated_at`, merged on `(shop_id, customer_id)` |
-| `customer_summaries` | none | Snapshot of every customer Shopify has, replaced by each load; prunes `customers` |
+| `customer_ids` | none | Snapshot of every customer ID Shopify has, replaced by each load; prunes `customers` |
 | `customer_field_access` | none | Snapshot of each field group's access, replaced by each load |
 
 `customers` holds identity, names, locale, account state, consent for email,
@@ -29,12 +29,9 @@ child disappears. `customers__addresses.is_default_address` compares with
 when the contact has no role assignment. `tests/fixtures/raw_schema/shopify_customers.json`
 lists every column with its type.
 
-`customer_summaries` holds Shopify's `numberOfOrders`, `amountSpent`,
-`lastOrder` and statistics (`predictedSpendTier`, `rfmGroup`). Shopify can
-change them without advancing a customer's `updatedAt`, so every load lists
-them for every customer. That listing is also how deletions are found:
-Shopify has no deletion feed for customers. When a load replaces
-`customer_summaries`, it deletes from `customers` and its nested tables every
+`customer_ids` lists every customer Shopify has, which is how deletions are
+found: Shopify has no deletion feed for customers. When a load replaces
+`customer_ids`, it deletes from `customers` and its nested tables every
 customer the list no longer names (`kit.prune`). A customer whose `updated_at`
 is at or after the moment the load started is kept, since it may have been
 created after the listing passed it. Deleting a customer purges its profile
@@ -66,8 +63,6 @@ valid for the pinned API version) and `excluded`.
 | `phone` | `defaultPhoneNumber.phoneNumber` and SMS consent |
 | `whatsapp_consent` | WhatsApp consent |
 | `addresses`, `tags`, `metafields` | Complete connections, read to the last page |
-| `summaries` | `numberOfOrders`, `amountSpent`, `lastOrder.id`, in `customer_summaries` |
-| `statistics` | `predictedSpendTier`, `rfmGroup`, in `customer_summaries` |
 | `tax_id` | Conditional: `taxSettings.taxId`, only with `collect_tax_id: true` after a reporting purpose is approved; otherwise `excluded` |
 | `company_contacts` | Conditional B2B: contact, company and role-assignment locations |
 | `external_identities` | `excluded`: Multipass and identity-provider identifiers have no demonstrated linking need |
@@ -85,8 +80,8 @@ change, reload every day from `history_start` to replace existing child rows.
 above and one dlt source with a resource per table. A load of `[start, end)`
 searches `customers` for customers whose `updated_at` falls in the window, 50
 a request, follows each one's addresses, metafields and role assignments to
-their last page, and merges it as Shopify has it now. `customer_summaries`
-lists every customer, 200 a request, whatever the window. Any caller loads it
+their last page, and merges it as Shopify has it now. `customer_ids` lists
+every customer's ID, 250 a request, whatever the window. Any caller loads it
 with `kit.windowed.load(windowed(...), env, (start, end), tables)`; it imports
 no orchestrator and keeps no cursor, version or evidence.
 
@@ -102,7 +97,7 @@ and retries throttled and failed requests.
 | --- | --- |
 | `customer_model` | Table and column declarations |
 | `customer_queries` | Pinned selections per field group and page sizes |
-| `customer_parse` | Source customer and summaries to rows; NULLs for groups not read |
+| `customer_parse` | Source customer to rows; NULLs for groups not read |
 | `customer_source` | The manifest, the probes, the reads and the dlt resources |
 | `defs/shopify_customers.py` | The reference Dagster consumer |
 
@@ -112,7 +107,7 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
 - `raw/shopify_customers/customers` is partitioned by day in the reporting
   time zone, from `history_start`. Today is a partition too, read up to the
-  moment the run starts. `raw/shopify_customers/customer_summaries` and
+  moment the run starts. `raw/shopify_customers/customer_ids` and
   `raw/shopify_customers/customer_field_access` are unpartitioned; every run
   that selects them reads them in full.
 - `shopify_customers_load` is startable by hand for any table and range of
@@ -120,7 +115,7 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   A failed window is retried twice.
 - A `schedule` block adds `shopify_customers_refresh_schedule`, stopped at
   first. Each tick reads yesterday and today and lists every customer, so the
-  lane is daily: on a 300,000-customer store the listing is about 1,500
+  lane is daily: on a 300,000-customer store the listing is about 1,200
   requests.
 - Coverage (`shopify_customers` in `pipelines.coverage`) moves to a window's
   end once `customers` has every day through it.

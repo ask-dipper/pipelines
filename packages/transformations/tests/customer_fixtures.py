@@ -1,6 +1,5 @@
 """Source-shaped synthetic customer fixtures; no live personal data."""
 
-from decimal import Decimal
 from pathlib import Path
 
 import duckdb
@@ -100,15 +99,9 @@ CUSTOMER_TABLES: dict[str, dict[str, str]] = {
         "title": "varchar",
         "_dlt_list_idx": "bigint",
     },
-    "customer_summaries": {
+    "customer_ids": {
         "shop_id": "varchar",
         "customer_id": "varchar",
-        "shopify_order_count": "bigint",
-        "shopify_lifetime_spent_amount": "decimal(38, 9)",
-        "shopify_lifetime_spent_currency_code": "varchar",
-        "shopify_last_order_id": "varchar",
-        "shopify_predicted_spend_tier": "varchar",
-        "shopify_rfm_group": "varchar",
     },
     "customer_field_access": {
         "shop_id": "varchar",
@@ -123,8 +116,6 @@ FIELD_GROUPS = (
     "phone",
     "whatsapp_consent",
     "addresses",
-    "summaries",
-    "statistics",
     "tags",
     "metafields",
     "tax_id",
@@ -142,10 +133,10 @@ def write_customers(path: Path) -> None:
                 + ", ".join(f'"{name}" {kind}' for name, kind in columns.items())
                 + ")"
             )
-        for shop, customer, count in (
-            ("shop-1", "customer-1", 2),
-            ("shop-1", "customer-2", 0),
-            ("shop-2", "customer-1", 1),
+        for shop, customer in (
+            ("shop-1", "customer-1"),
+            ("shop-1", "customer-2"),
+            ("shop-2", "customer-1"),
         ):
             row: dict[str, object] = {
                 "shop_id": shop,
@@ -173,9 +164,8 @@ def write_customers(path: Path) -> None:
                 [row.get(name) for name in columns],
             )
             db.execute(
-                "insert into raw_customers.customer_summaries values (?, ?, ?, ?, "
-                "'USD', null, null, null)",
-                [shop, customer, count, Decimal("12.123456789")],
+                "insert into raw_customers.customer_ids values (?, ?)",
+                [shop, customer],
             )
             for group in FIELD_GROUPS:
                 db.execute(

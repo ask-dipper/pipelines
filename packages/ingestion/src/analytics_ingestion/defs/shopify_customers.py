@@ -2,7 +2,7 @@
 ``shopify_customers`` in client.yaml with its ``history_start`` day.
 
 One asset per table from the source's manifest (``kit.partitioned``):
-customers partitioned by the day they were updated, and the summaries and
+customers partitioned by the day they were updated, and the customer ID and
 field access snapshots, which every run reads in full. The client's
 ``collect_tax_id`` and ``approved_metafields`` options apply to every load.
 A ``schedule`` block adds a refresh of today and yesterday at its

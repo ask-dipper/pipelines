@@ -12,10 +12,6 @@ select
         as whatsapp_consent_access_status,
     max(case when field_group = 'addresses' then status end)
         as addresses_access_status,
-    max(case when field_group = 'summaries' then status end)
-        as summaries_access_status,
-    max(case when field_group = 'statistics' then status end)
-        as statistics_access_status,
     max(case when field_group = 'tags' then status end)
         as tags_access_status,
     max(case when field_group = 'metafields' then status end)

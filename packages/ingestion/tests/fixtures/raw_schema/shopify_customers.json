@@ -13,7 +13,7 @@
       "nullable": false
     }
   },
-  "customer_summaries": {
+  "customer_ids": {
     "customer_id": {
       "data_type": "text",
       "nullable": false
@@ -21,32 +21,6 @@
     "shop_id": {
       "data_type": "text",
       "nullable": false
-    },
-    "shopify_last_order_id": {
-      "data_type": "text",
-      "nullable": true
-    },
-    "shopify_lifetime_spent_amount": {
-      "data_type": "decimal",
-      "nullable": true,
-      "precision": 38,
-      "scale": 9
-    },
-    "shopify_lifetime_spent_currency_code": {
-      "data_type": "text",
-      "nullable": true
-    },
-    "shopify_order_count": {
-      "data_type": "bigint",
-      "nullable": true
-    },
-    "shopify_predicted_spend_tier": {
-      "data_type": "text",
-      "nullable": true
-    },
-    "shopify_rfm_group": {
-      "data_type": "text",
-      "nullable": true
     }
   },
   "customers": {
