@@ -73,8 +73,9 @@ decides what or when.**
   the partitions a person wants.
 - A windowed table cannot see a row deleted upstream. A source where
   deletions matter keeps a snapshot table for it, or rebuilds its partitions
-  periodically. The reference consumer does not yet run snapshot tables;
-  snapshot sources stay on `kit.dagster.manual_capture` until it does.
+  periodically. The reference consumer runs each snapshot table as an
+  unpartitioned asset in the source's one job, read in full by every run
+  that includes it.
 - The reference consumer lives in the ingestion package beside the sources.
   Moving it into a package of its own is mechanical once the boundary test
   covers every source.
