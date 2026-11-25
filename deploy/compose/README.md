@@ -412,11 +412,15 @@ sharing.
 | Shopify sessions | `shopify.json` | `shopify_sessions_dlt_load`, `shopify_sessions_history` with `history_start` | `shopify_sessions/local/shopify_sessions.duckdb` |
 | Shopify landing pages | `shopify.json` | `shopify_landing_pages_dlt_load`, `shopify_landing_pages_history` with `history_start` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
 | Shopify sale costs | `shopify.json` | `shopify_costs_dlt_load`, `shopify_costs_history` with `history_start` | `shopify_costs/local/shopify_costs.duckdb` |
+| Shopify gift cards | `shopify.json` | `shopify_gift_cards_dlt_load`, `shopify_gift_cards_history` with `history_start` | `shopify_gift_cards/local/shopify_gift_cards.duckdb` |
+| Shopify store credit summaries | `shopify.json` | `shopify_store_credit_summaries_dlt_load`, `shopify_store_credit_summaries_history` with `history_start` | `shopify_store_credit_summaries/local/shopify_store_credit_summaries.duckdb` |
+| Shopify store credit transactions | `shopify.json` | `shopify_store_credit_transactions_dlt_load`, `shopify_store_credit_transactions_history` with `history_start` | `shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb` |
+| Shopify subscriptions | `shopify.json` | `shopify_subscriptions_dlt_load`, `shopify_subscriptions_history` with `history_start` | `shopify_subscriptions/local/shopify_subscriptions.duckdb` |
 | Shopify inventory history | `shopify.json` | `shopify_inventory_history_dlt_load`, `shopify_inventory_history_history` with `history_start` | `shopify_inventory_history/local/shopify_inventory_history.duckdb` |
 | Shopify products | `shopify.json` | `shopify_products_dlt_load` | `shopify_products/local/shopify_products.duckdb` |
 | Shopify inventory | `shopify.json` | `shopify_inventory_dlt_load` | `shopify_inventory/local/shopify_inventory.duckdb` |
 | Shopify discounts | `shopify.json` | `shopify_discounts_dlt_load` | `shopify_discounts/local/shopify_discounts.duckdb` |
-| Loop Returns headers | `loop_returns.json` | `loop_returns_dlt_snapshot` | `loop_returns/local/loop_returns.duckdb` |
+| Loop Returns headers | `loop_returns.json` | `loop_returns_load` | `loop_returns/local/loop_returns.duckdb` |
 | BigQuery connection `<name>`, such as GoodDay | `bigquery_<name>.json` | `bigquery_<name>_load` | `<name>/local/<name>.duckdb` |
 | Google Sheets | `google_sheets.json` | `google_sheets_capture` | `google_sheets/local/google_sheets.duckdb` |
 | Impact Radius actions | `impact_radius.json` | `impact_radius_actions_load` | `impact_radius/local/impact_radius.duckdb` |

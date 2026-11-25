@@ -28,7 +28,7 @@ from analytics_client_config.blocks import BLOCKS
 from tests.test_config import FULL
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
-# FULL lists every source but the four Shopify reports.
+# FULL lists every source but the Shopify reports.
 EXAMPLE = (
     FULL
     + """  shopify_sessions:
@@ -39,6 +39,18 @@ EXAMPLE = (
     history_start: "2024-01-01"
   shopify_costs:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: hourly}
+    history_start: "2024-01-01"
+  shopify_gift_cards:
+    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    history_start: "2024-01-01"
+  shopify_store_credit_summaries:
+    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    history_start: "2024-01-01"
+  shopify_store_credit_transactions:
+    schedule: {start: "2024-01-01T00:00:00Z", refresh: hourly}
+    history_start: "2024-01-01"
+  shopify_subscriptions:
+    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
     history_start: "2024-01-01"
   shopify_inventory_history:
     schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}

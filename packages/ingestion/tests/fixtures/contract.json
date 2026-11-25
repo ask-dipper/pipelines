@@ -76,14 +76,7 @@
         "klaviyo_load": {}
       },
       "loop_returns": {
-        "loop_returns_dlt_snapshot": {
-          "raw__loop_returns__loop_returns_raw": {
-            "restart_candidate": {
-              "type": "Bool",
-              "required": false
-            }
-          }
-        }
+        "loop_returns_load": {}
       },
       "meta_ads": {
         "meta_ads_load": {
@@ -174,6 +167,28 @@
             },
             "workers": {
               "type": "Int",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_gift_cards": {
+        "shopify_gift_cards_dlt_load": {
+          "raw__shopify__shopify_gift_cards_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
               "required": false
             }
           }
@@ -292,6 +307,72 @@
       "shopify_sessions": {
         "shopify_sessions_dlt_load": {
           "raw__shopify__shopify_sessions_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_store_credit_summaries": {
+        "shopify_store_credit_summaries_dlt_load": {
+          "raw__shopify__shopify_store_credit_summaries_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_store_credit_transactions": {
+        "shopify_store_credit_transactions_dlt_load": {
+          "raw__shopify__shopify_store_credit_transactions_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_subscriptions": {
+        "shopify_subscriptions_dlt_load": {
+          "raw__shopify__shopify_subscriptions_raw": {
             "start": {
               "type": "String",
               "required": false
@@ -475,12 +556,16 @@
       "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
       "shopify_discounts": "shopify.json",
+      "shopify_gift_cards": "shopify.json",
       "shopify_inventory": "shopify.json",
       "shopify_inventory_history": "shopify.json",
       "shopify_landing_pages": "shopify.json",
       "shopify_orders": "shopify.json",
       "shopify_products": "shopify.json",
       "shopify_sessions": "shopify.json",
+      "shopify_store_credit_summaries": "shopify.json",
+      "shopify_store_credit_transactions": "shopify.json",
+      "shopify_subscriptions": "shopify.json",
       "tiktok_ads": "tiktok_ads.json"
     },
     "forms": {

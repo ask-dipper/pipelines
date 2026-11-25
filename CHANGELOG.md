@@ -33,11 +33,20 @@ First toolkit version: the toolkit and its clients are separate.
 - `client.yaml` lists BigQuery tables under `sources.bigquery`, as named
   connections. Each table loads as a retained snapshot, as SCD2 row history,
   or by change timestamp. GoodDay inventory is the connection `goodday`.
+- Loop Returns loads return headers by update time, merged on the return,
+  as daily partitions from a `YYYY-MM-DD` `history_start`; a `schedule`
+  block refreshes yesterday and today. Its asset is
+  `raw/loop_returns/returns`. Sources are now orchestrator-agnostic: a
+  manifest of tables and one `load` for a window, which the in-repo Dagster
+  consumes with one asset per table (ADR 0058): windowed tables daily
+  partitioned, snapshot tables unpartitioned and read in full by every run
+  that includes them.
 - Klaviyo sweeps definitions (metrics, campaigns and their messages, flows,
   lists, segments), list and segment membership and campaign performance
   (`klaviyo_load`, which takes the tables to sweep), and loads every event
-  with its attributions, the profiles behind conversions, and daily flow performance,
-  named by flow and message, for a window of days (`klaviyo_activity_load`).
+  with its attributions, the profiles behind conversions, and daily flow
+  performance, named by flow and message, for a window of days
+  (`klaviyo_activity_load`).
   A `schedule` block in `client.yaml` runs both; `klaviyo.json` may name the
   `conversion_metric_id` reports count.
 - Roster loads attributions, referral rewards, clicks and contacts. Each
@@ -70,6 +79,15 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_shopify_sessions__sessions`,
   `stg_shopify_landing_pages__landing_pages` and
   `stg_shopify_costs__sale_costs`.
+- Shopify gift cards, store credit and subscriptions load as four ShopifyQL
+  sources on the same report machinery: `shopify_gift_cards`,
+  `shopify_store_credit_summaries` and `shopify_subscriptions` hold
+  Shopify's own daily totals, and `shopify_store_credit_transactions` holds
+  each store credit credit, debit and expiry with its customer and order.
+  Each has a staging model: `stg_shopify_gift_cards__daily_totals`,
+  `stg_shopify_store_credit_summaries__daily_balances`,
+  `stg_shopify_store_credit_transactions__transactions` and
+  `stg_shopify_subscriptions__daily_counts`.
 - Shopify products, variants, variant options and inventory items have
   staging models at each record's current version. Records Shopify no
   longer has are left out of staging and stay in raw.

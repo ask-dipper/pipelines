@@ -24,8 +24,19 @@ are enforced in review.
 [ADR 0017](docs/adrs/0017-ingest-data-with-dlt.md); use the
 [dlt skill](.agents/skills/using-dlt/SKILL.md).
 
-- Each source declares its keys, cursor, update and deletion behavior, and
-  replay guarantees, and lands source-shaped raw data with load metadata.
+- Sources are orchestrator-agnostic
+  ([ADR 0058](docs/adrs/0058-sources-are-orchestrator-agnostic.md)): a
+  manifest of tables (key, and filter field or snapshot) and one entry point,
+  `kit.windowed.load(source, env, (start, end), tables)`. The consumer picks
+  the tables, window and time; the source imports no orchestrator and holds
+  no client-specific code.
+- Sources keep no progress of their own: no stored cursor, lookback,
+  reconciliation, checkpoint or backfill code. dlt `incremental` takes its
+  `initial_value` and `end_value` from the window. The in-repo Dagster
+  (`kit.partitioned`) is a reference consumer: one asset per table,
+  partitions, backfills, retries, late-data rereads and schedules.
+- Each source declares its keys, filter field, update and deletion behavior,
+  and lands source-shaped raw data with load metadata.
 - Tests cover complete pagination, nested resources, and recovery from a failed
   load before incremental continuity is relied on.
 - Pipeline state and datasets are isolated per environment. Runs that share a

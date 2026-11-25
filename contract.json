@@ -1180,52 +1180,6 @@
           {
             "name": "upsell_amount",
             "type": "decimal(38, 9)"
-          },
-          {
-            "name": "snapshot_id",
-            "type": "varchar"
-          },
-          {
-            "name": "snapshot_ended_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "is_snapshot_complete",
-            "type": "boolean"
-          }
-        ],
-        "stg_loop_returns__snapshots": [
-          {
-            "name": "shop_id",
-            "type": "varchar"
-          },
-          {
-            "name": "snapshot_id",
-            "type": "varchar"
-          },
-          {
-            "name": "snapshot_load_id",
-            "type": "varchar"
-          },
-          {
-            "name": "snapshot_ended_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "extraction_completed_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "expected_return_count",
-            "type": "bigint"
-          },
-          {
-            "name": "current_return_count",
-            "type": "bigint"
-          },
-          {
-            "name": "is_snapshot_complete",
-            "type": "boolean"
           }
         ]
       },
@@ -2594,6 +2548,78 @@
           {
             "name": "code",
             "type": "varchar"
+          }
+        ]
+      },
+      "shopify_gift_cards": {
+        "stg_shopify_gift_cards__daily_totals": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "day",
+            "type": "date"
+          },
+          {
+            "name": "currency_code",
+            "type": "varchar"
+          },
+          {
+            "name": "starting_balance_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "issued_balance_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "sold_balance_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "adjusted_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "disabled_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "ending_balance_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "net_change_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "gift_cards_issued",
+            "type": "bigint"
+          },
+          {
+            "name": "gift_cards_adjusted",
+            "type": "bigint"
+          },
+          {
+            "name": "gift_cards_disabled",
+            "type": "bigint"
+          },
+          {
+            "name": "source_run_id",
+            "type": "varchar"
+          },
+          {
+            "name": "source_observed_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_api_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_extraction_revision",
+            "type": "bigint"
           }
         ]
       },
@@ -6291,6 +6317,170 @@
           }
         ]
       },
+      "shopify_store_credit_summaries": {
+        "stg_shopify_store_credit_summaries__daily_balances": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "day",
+            "type": "date"
+          },
+          {
+            "name": "currency_code",
+            "type": "varchar"
+          },
+          {
+            "name": "starting_balance_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "ending_balance_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "net_change_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "source_run_id",
+            "type": "varchar"
+          },
+          {
+            "name": "source_observed_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_api_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_extraction_revision",
+            "type": "bigint"
+          }
+        ]
+      },
+      "shopify_store_credit_transactions": {
+        "stg_shopify_store_credit_transactions__transactions": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "day",
+            "type": "date"
+          },
+          {
+            "name": "transaction_id",
+            "type": "varchar"
+          },
+          {
+            "name": "occurred_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "event_type",
+            "type": "varchar"
+          },
+          {
+            "name": "made_by",
+            "type": "varchar"
+          },
+          {
+            "name": "currency_code",
+            "type": "varchar"
+          },
+          {
+            "name": "expires_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "company_id",
+            "type": "varchar"
+          },
+          {
+            "name": "company_location_id",
+            "type": "varchar"
+          },
+          {
+            "name": "credited_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "debited_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "expired_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "source_run_id",
+            "type": "varchar"
+          },
+          {
+            "name": "source_observed_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_api_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_extraction_revision",
+            "type": "bigint"
+          }
+        ]
+      },
+      "shopify_subscriptions": {
+        "stg_shopify_subscriptions__daily_counts": [
+          {
+            "name": "shop_id",
+            "type": "varchar"
+          },
+          {
+            "name": "day",
+            "type": "date"
+          },
+          {
+            "name": "active_subscriptions",
+            "type": "bigint"
+          },
+          {
+            "name": "subscriptions_added",
+            "type": "bigint"
+          },
+          {
+            "name": "subscriptions_canceled",
+            "type": "bigint"
+          },
+          {
+            "name": "source_run_id",
+            "type": "varchar"
+          },
+          {
+            "name": "source_observed_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "source_api_version",
+            "type": "varchar"
+          },
+          {
+            "name": "source_extraction_revision",
+            "type": "bigint"
+          }
+        ]
+      },
       "tiktok_ads": {
         "stg_tiktok_ads__ad_daily_report": [
           {
@@ -6608,14 +6798,7 @@
         "klaviyo_load": {}
       },
       "loop_returns": {
-        "loop_returns_dlt_snapshot": {
-          "raw__loop_returns__loop_returns_raw": {
-            "restart_candidate": {
-              "type": "Bool",
-              "required": false
-            }
-          }
-        }
+        "loop_returns_load": {}
       },
       "meta_ads": {
         "meta_ads_load": {
@@ -6706,6 +6889,28 @@
             },
             "workers": {
               "type": "Int",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_gift_cards": {
+        "shopify_gift_cards_dlt_load": {
+          "raw__shopify__shopify_gift_cards_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
               "required": false
             }
           }
@@ -6843,6 +7048,72 @@
           }
         }
       },
+      "shopify_store_credit_summaries": {
+        "shopify_store_credit_summaries_dlt_load": {
+          "raw__shopify__shopify_store_credit_summaries_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_store_credit_transactions": {
+        "shopify_store_credit_transactions_dlt_load": {
+          "raw__shopify__shopify_store_credit_transactions_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
+      "shopify_subscriptions": {
+        "shopify_subscriptions_dlt_load": {
+          "raw__shopify__shopify_subscriptions_raw": {
+            "start": {
+              "type": "String",
+              "required": false
+            },
+            "day": {
+              "type": "String",
+              "required": false
+            },
+            "end": {
+              "type": "String",
+              "required": false
+            },
+            "kind": {
+              "type": "String",
+              "required": false
+            }
+          }
+        }
+      },
       "tiktok_ads": {
         "tiktok_ads_load": {
           "raw__tiktok_ads__tiktok_ads_raw": {
@@ -6917,17 +7188,22 @@
       "google_ads": "daily",
       "google_sheets": "sub_hourly",
       "klaviyo": "daily",
+      "loop_returns": "hourly",
       "meta_ads": "daily",
       "roster": "daily",
       "shopify_costs": "hourly",
       "shopify_customers": "sub_hourly",
       "shopify_discounts": "daily",
+      "shopify_gift_cards": "daily",
       "shopify_inventory": "hourly",
       "shopify_inventory_history": "hourly",
       "shopify_landing_pages": "daily",
       "shopify_orders": "sub_hourly",
       "shopify_products": "hourly",
       "shopify_sessions": "hourly",
+      "shopify_store_credit_summaries": "daily",
+      "shopify_store_credit_transactions": "hourly",
+      "shopify_subscriptions": "daily",
       "tiktok_ads": "daily"
     },
     "settings": {
@@ -6969,12 +7245,16 @@
         "shopify_costs",
         "shopify_customers",
         "shopify_discounts",
+        "shopify_gift_cards",
         "shopify_inventory",
         "shopify_inventory_history",
         "shopify_landing_pages",
         "shopify_orders",
         "shopify_products",
         "shopify_sessions",
+        "shopify_store_credit_summaries",
+        "shopify_store_credit_transactions",
+        "shopify_subscriptions",
         "tiktok_ads"
       ],
       "sources.bigquery.<connection>": [
@@ -7033,7 +7313,10 @@
       "sources.loop_returns": [
         "shop_id",
         "history_start",
-        "max_removed_rows"
+        "schedule"
+      ],
+      "sources.loop_returns.schedule": [
+        "refresh"
       ],
       "sources.meta_ads": [
         "schedule"
@@ -7073,6 +7356,14 @@
         "schedule"
       ],
       "sources.shopify_discounts.schedule": [
+        "start",
+        "refresh"
+      ],
+      "sources.shopify_gift_cards": [
+        "schedule",
+        "history_start"
+      ],
+      "sources.shopify_gift_cards.schedule": [
         "start",
         "refresh"
       ],
@@ -7121,6 +7412,30 @@
         "history_start"
       ],
       "sources.shopify_sessions.schedule": [
+        "start",
+        "refresh"
+      ],
+      "sources.shopify_store_credit_summaries": [
+        "schedule",
+        "history_start"
+      ],
+      "sources.shopify_store_credit_summaries.schedule": [
+        "start",
+        "refresh"
+      ],
+      "sources.shopify_store_credit_transactions": [
+        "schedule",
+        "history_start"
+      ],
+      "sources.shopify_store_credit_transactions.schedule": [
+        "start",
+        "refresh"
+      ],
+      "sources.shopify_subscriptions": [
+        "schedule",
+        "history_start"
+      ],
+      "sources.shopify_subscriptions.schedule": [
         "start",
         "refresh"
       ],
@@ -7462,13 +7777,25 @@
           },
           "history_start": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-            "description": "The first instant of return history to read. An instant with a UTC offset."
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of return history, in the reporting time zone. A date, YYYY-MM-DD."
           },
-          "max_removed_rows": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "How many stored returns a snapshot may find gone before it stops. Defaults to 0."
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "hourly",
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "refresh"
+            ]
           }
         },
         "required": [
@@ -7551,6 +7878,151 @@
               "refresh": {
                 "enum": [
                   "hourly",
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "start",
+              "refresh"
+            ]
+          },
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
+          }
+        }
+      },
+      "sources.shopify_gift_cards": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "start": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
+              },
+              "refresh": {
+                "enum": [
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "start",
+              "refresh"
+            ]
+          },
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
+          }
+        }
+      },
+      "sources.shopify_store_credit_summaries": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "start": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
+              },
+              "refresh": {
+                "enum": [
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "start",
+              "refresh"
+            ]
+          },
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
+          }
+        }
+      },
+      "sources.shopify_store_credit_transactions": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "start": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
+              },
+              "refresh": {
+                "enum": [
+                  "hourly",
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "start",
+              "refresh"
+            ]
+          },
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
+          }
+        }
+      },
+      "sources.shopify_subscriptions": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "start": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
+              },
+              "refresh": {
+                "enum": [
                   "daily",
                   "weekly"
                 ],
@@ -7936,12 +8408,16 @@
       "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
       "shopify_discounts": "shopify.json",
+      "shopify_gift_cards": "shopify.json",
       "shopify_inventory": "shopify.json",
       "shopify_inventory_history": "shopify.json",
       "shopify_landing_pages": "shopify.json",
       "shopify_orders": "shopify.json",
       "shopify_products": "shopify.json",
       "shopify_sessions": "shopify.json",
+      "shopify_store_credit_summaries": "shopify.json",
+      "shopify_store_credit_transactions": "shopify.json",
+      "shopify_subscriptions": "shopify.json",
       "tiktok_ads": "tiktok_ads.json"
     },
     "forms": {

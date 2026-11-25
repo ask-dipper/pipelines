@@ -1,4 +1,4 @@
-# Shopify sessions, landing pages, sale costs and inventory history
+# Shopify sessions, landing pages, sale costs, inventory history and finance reports
 
 These independent ShopifyQL sources use the existing `shopify.json` credential,
 Admin API version and shared destination. They require `read_reports` and the
@@ -48,6 +48,36 @@ history and recovery.
 - The query was read against a live shop in Dipper's pipe, which this
   adapts. This toolkit has not yet run it against a live shop.
 
+## Gift cards, store credit and subscriptions
+
+Four sources read ShopifyQL's finance schemas, one shop-local day at a time,
+on the same machinery as the reports above. Three are Shopify's own daily
+totals with no card, customer or subscription identity; store credit
+transactions are one row per movement.
+
+| Source | Raw table and grain | Values |
+| --- | --- | --- |
+| `shopify_gift_cards` | `gift_cards`: shop, shop-local day and gift card currency | Starting, issued, sold, adjusted, disabled, ending and net-change liability; cards issued, adjusted and disabled |
+| `shopify_store_credit_summaries` | `store_credit_summaries`: shop, shop-local day and store credit currency | Starting, ending and net-change store credit balance |
+| `shopify_store_credit_transactions` | `store_credit_transactions`: shop and transaction (`store_credit_id`) | Credited, debited and expired value; event, source, expiry, customer, order and B2B company |
+| `shopify_subscriptions` | `subscriptions`: shop and shop-local day | Active subscriptions at the day's last measurement, subscriptions added and canceled |
+
+- Amounts are exact decimals in `currency_code` with Shopify's signs. A null
+  amount is one Shopify did not give, not zero.
+- On a day with no activity Shopify returns an empty group without a currency;
+  it gets no row. A group without a currency that has values fails the day.
+- Transaction times come from ShopifyQL's `second` dimension, read in the
+  shop's time zone when Shopify gives no offset, and stored in UTC.
+  Customer, order and company numbers become Admin API global IDs. Customer
+  names and emails are not read; `store_credit_source` can be a staff
+  member's name and is marked personal data in staging.
+- `subscriptions` counts Shopify subscription contracts, made by whichever
+  subscription app the shop uses. It is not app billing.
+- ShopifyQL has no `usage_events` schema in API version 2026-10, so nothing
+  reads one.
+- The queries follow Shopify's published 2026-10 schemas. This toolkit has
+  not yet run them against a live shop.
+
 ## Inventory history
 
 `shopify_inventory_history` loads Shopify's own daily stock snapshots, which
@@ -79,7 +109,7 @@ FROM inventory_by_location
 
 ## Configuration and schedules
 
-List any of the four sources in `client.yaml` to register its asset and manual job.
+List any of these sources in `client.yaml` to register its asset and manual job.
 The optional `schedule` uses the standard `start` instant and `refresh`
 [cadence](../client-configuration.md#schedules-and-lanes).
 The optional `history_start` is a quoted `YYYY-MM-DD` shop-local date, unlike
@@ -90,6 +120,10 @@ the order history setting's timestamp.
 | `shopify_sessions` | `hourly` | `SHOPIFY_SESSIONS_RAW` |
 | `shopify_landing_pages` | `daily` | `SHOPIFY_LANDING_PAGES_RAW` |
 | `shopify_costs` | `hourly` | `SHOPIFY_COSTS_RAW` |
+| `shopify_gift_cards` | `daily` | `SHOPIFY_GIFT_CARDS_RAW` |
+| `shopify_store_credit_summaries` | `daily` | `SHOPIFY_STORE_CREDIT_SUMMARIES_RAW` |
+| `shopify_store_credit_transactions` | `hourly` | `SHOPIFY_STORE_CREDIT_TRANSACTIONS_RAW` |
+| `shopify_subscriptions` | `daily` | `SHOPIFY_SUBSCRIPTIONS_RAW` |
 | `shopify_inventory_history` | `hourly` | `SHOPIFY_INVENTORY_HISTORY_RAW` |
 
 Schedules start stopped and tick in `reporting_time_zone`. Extraction days use
@@ -99,7 +133,7 @@ reporting zone. UTC hour values preserve daylight-saving repeated hours.
 Each source has its own kit state folder and local DuckDB file, for example
 `shopify_sessions/local/shopify_sessions.duckdb`. Override the schemas with
 `SHOPIFY_SESSIONS_DATASET` or `SHOPIFY_LANDING_PAGES_DATASET`. Warehouse selection
-still comes from `client.yaml`. Each of the four has a staging model in the transformations package.
+still comes from `client.yaml`. Each source has a staging model in the transformations package.
 
 A refresh reads yesterday and today, bounded by the calendar date of
 `schedule.start`, then at most one older missing closed day since that seed.
