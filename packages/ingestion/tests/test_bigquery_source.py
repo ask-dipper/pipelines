@@ -1,0 +1,234 @@
+"""A BigQuery connection for one window: SQLite stands in for BigQuery and
+local DuckDB is the destination, with no credentials or paid queries."""
+
+import json
+from dataclasses import replace
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import cast
+
+import pytest
+import sqlalchemy as sa
+from analytics_client_config import BigQueryTable
+
+from analytics_ingestion.bigquery.source import bounds, connect, engine_from_info
+from analytics_ingestion.kit.windowed import load
+from tests.bigquery_fakes import (
+    CONNECTION,
+    FakeBigQuery,
+    environment,
+    goodday,
+    raw_file,
+)
+from tests.duckdb_reads import raw_rows
+
+START = datetime(2026, 1, 5, tzinfo=UTC)
+END = datetime(2026, 1, 6, tzinfo=UTC)
+
+
+def test_engine_uses_only_the_supplied_account_and_billing_project(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from google.auth.credentials import AnonymousCredentials
+    from google.cloud import bigquery
+    from google.oauth2 import service_account
+
+    seen: list[object] = []
+
+    def credentials(info: object, **_: object) -> AnonymousCredentials:
+        seen.append(info)
+        return AnonymousCredentials()
+
+    monkeypatch.setattr(
+        service_account.Credentials, "from_service_account_info", credentials
+    )
+    info: dict[str, object] = {"type": "service_account"}
+    engine = engine_from_info("billing-project", "US", info)
+    with engine.connect() as connection:
+        raw = connection.connection.dbapi_connection
+        client = cast(object, raw._client)  # pyright: ignore[reportOptionalMemberAccess]  # DB-API holds the supplied client.
+    assert seen == [info]
+    assert isinstance(client, bigquery.Client)
+    assert client.project == "billing-project"
+    assert client.location == "US"
+    config = client.default_query_job_config
+    assert isinstance(config, bigquery.QueryJobConfig)
+    assert config.use_query_cache is False  # pyright: ignore[reportUnknownMemberType]  # SDK property is untyped.
+    table = sa.Table(
+        "inventory_by_item", sa.MetaData(), schema="source-project.merchant"
+    )
+    assert "`source-project.merchant`.`inventory_by_item`" in str(
+        sa.select(sa.literal(1)).select_from(table).compile(dialect=engine.dialect)
+    )
+
+
+def test_invalid_credential_error_hides_its_contents() -> None:
+    with pytest.raises(ValueError, match="credential is invalid") as error:
+        engine_from_info("billing", "US", {"private_key": "secret-marker"})
+    assert "secret-marker" not in str(error.value)
+    assert error.value.__cause__ is None
+
+
+def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
+    return raw_rows(raw_file(root), sql)
+
+
+def test_the_manifest_lists_each_configured_table() -> None:
+    found = goodday()
+
+    assert found.name == "bigquery.goodday"
+    [snapshot, orders] = found.tables
+    assert (snapshot.name, snapshot.window_field, snapshot.primary_key) == (
+        "inventory_by_item",
+        None,
+        (),
+    )
+    assert (orders.name, orders.window_field, orders.primary_key) == (
+        "orders",
+        "updated_at",
+        ("order_id",),
+    )
+    assert "source-project.merchant_fixture.orders" in orders.description
+
+
+def test_a_windowed_table_reads_only_rows_in_the_window(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    # SQLite compares text, so times are written as SQLAlchemy writes its bounds.
+    fake.run(
+        "insert into orders values (1, 'open', '2026-01-04 23:59:59.000000'),"
+        " (2, 'open', '2026-01-05 00:00:00.000000'),"
+        " (3, 'paid', '2026-01-05 12:00:00.000000'),"
+        " (4, 'open', '2026-01-06 00:00:00.000000')"
+    )
+
+    report = load(goodday(), environment(tmp_path), (START, END), ["orders"])
+
+    assert report["orders_rows"] == 2
+    assert rows(tmp_path, "select order_id from raw_goodday.orders order by 1") == [
+        (2,),
+        (3,),
+    ]
+
+
+def test_a_window_read_again_keeps_one_row_at_its_latest_state(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    fake.run("insert into orders values (1, 'open', '2026-01-05 01:00:00.000000')")
+    env = environment(tmp_path)
+    _ = load(goodday(), env, (START, END), ["orders"])
+    fake.run(
+        "update orders set status = 'paid', updated_at = '2026-01-05 02:00:00.000000'"
+    )
+
+    _ = load(goodday(), env, (START, END), ["orders"])
+
+    assert rows(tmp_path, "select order_id, status from raw_goodday.orders") == [
+        (1, "paid")
+    ]
+
+
+def test_a_snapshot_is_read_in_full_and_replaced(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    fake.run("insert into inventory_by_item values (1, 12.5), (2, null)")
+    env = environment(tmp_path)
+    _ = load(goodday(), env, (START, END), ["inventory_by_item"])
+    fake.run("delete from inventory_by_item where item_id = 1")
+
+    report = load(goodday(), env, (START, END), ["inventory_by_item"])
+
+    assert report["inventory_by_item_rows"] == 1
+    assert rows(tmp_path, "select item_id from raw_goodday.inventory_by_item") == [(2,)]
+
+
+def test_columns_keep_their_reflected_types(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    fake.run(
+        "insert into inventory_by_item values (1, 12.5)",
+        "insert into orders values (1, 'open', '2026-01-05 01:00:00.000000')",
+    )
+
+    _ = load(goodday(), environment(tmp_path), (START, END))
+
+    assert rows(
+        tmp_path,
+        "select data_type from information_schema.columns where table_schema = "
+        "'raw_goodday' and column_name in ('on_hand', 'updated_at') order by 1",
+    ) == [("DECIMAL(38,9)",), ("TIMESTAMP WITH TIME ZONE",)]
+    assert rows(tmp_path, "select on_hand from raw_goodday.inventory_by_item") == [
+        (Decimal("12.5"),)
+    ]
+
+
+def test_only_the_tables_asked_for_are_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    # A table that does not exist fails only a load that asks for it.
+    tables = {**CONNECTION.tables, "missing": BigQueryTable()}
+    found = goodday(replace(CONNECTION, tables=tables))
+    fake.run("insert into inventory_by_item values (1, 1)")
+
+    report = load(found, environment(tmp_path), (START, END), ["inventory_by_item"])
+
+    assert report["inventory_by_item_rows"] == 1
+    with pytest.raises(Exception, match="missing"):
+        _ = load(found, environment(tmp_path), (START, END), ["missing"])
+
+
+def test_a_window_column_the_table_lacks_fails_the_load(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _ = FakeBigQuery(tmp_path).install(monkeypatch)
+    tables = {"orders": BigQueryTable("changed_at", ("order_id",))}
+    found = goodday(replace(CONNECTION, tables=tables))
+
+    with pytest.raises(Exception, match="has no column changed_at"):
+        _ = load(found, environment(tmp_path), (START, END))
+
+
+def test_window_bounds_take_the_window_columns_type() -> None:
+    start = datetime(2026, 1, 5, tzinfo=UTC)
+    now = datetime(2026, 1, 6, 9, 30, tzinfo=UTC)
+
+    assert bounds(sa.TIMESTAMP(), start, now) == (start, now)
+    # DATETIME has no time zone: the bounds are UTC wall-clock times.
+    assert bounds(sa.DATETIME(), start, now) == (
+        start.replace(tzinfo=None),
+        now.replace(tzinfo=None),
+    )
+    # A day is in the window when its midnight is.
+    assert bounds(sa.DATE(), start, now) == (date(2026, 1, 5), date(2026, 1, 7))
+    assert bounds(sa.DATE(), start, start.replace(day=6)) == (
+        date(2026, 1, 5),
+        date(2026, 1, 6),
+    )
+    with pytest.raises(ValueError, match="DATE, DATETIME or TIMESTAMP"):
+        _ = bounds(sa.String(), start, now)
+
+
+def test_settings_are_checked_before_any_query(tmp_path: Path) -> None:
+    env = environment(tmp_path)
+    key = tmp_path / "secrets" / "bigquery_goodday.json"
+    key.write_text(json.dumps({"type": "service_account"}))
+    with pytest.raises(ValueError, match="bigquery_goodday.json must set"):
+        _ = connect(env, "goodday", CONNECTION)
+    key.unlink()
+    with pytest.raises(ValueError, match="bigquery_goodday.json"):
+        _ = connect(env, "goodday", CONNECTION)
+
+
+def test_pipeline_state_is_kept_apart_per_project_and_dataset(tmp_path: Path) -> None:
+    env = environment(tmp_path)
+    other = replace(CONNECTION, dataset="another")
+
+    names = {goodday(c).pipeline(env).pipeline_name for c in (CONNECTION, other)}
+
+    assert len(names) == 2

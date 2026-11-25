@@ -84,8 +84,9 @@ sources:
       dataset: merchant_export
       billing_project: my-billing
       location: US
+      history_start: 2024-01-01
       tables:
-        inventory_by_item: {mode: snapshot}
+        inventory_by_item:
   google_sheets:
   impact_radius:
     history_start: "2024-06-01"
@@ -179,7 +180,7 @@ cadences the source accepts.
 | | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
 | | | `ga4` | Reports are per day; each run rereads the last 14 days |
-| | | BigQuery connections | One billed query job per table; snapshots keep every read |
+| | | BigQuery connections | One billed query job per table; a refresh rereads yesterday and today and every snapshot |
 
 The lanes are estimates from each load's cost and its source's limits, not measurements
 across brands; they live in `LANES` in `packages/client-config`.

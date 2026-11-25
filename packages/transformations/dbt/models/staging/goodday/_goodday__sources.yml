@@ -1,8 +1,8 @@
 version: 2
 sources:
 - name: goodday
-  description: Retained GoodDay inventory observations and completion evidence from
-    dlt.
+  description: GoodDay inventory as of the last read, which replaces the table in
+    full.
   # Local only (ADR 0029): read the loader's raw file attached read-only.
   database: '{{ ''raw_goodday'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
@@ -12,23 +12,18 @@ sources:
     meta: {raw_file: goodday/local/goodday.duckdb}
   tables:
   - name: inventory_by_item
-    description: Source inventory rows per capture, not current membership.
+    description: Every row of the vendor's inventory view at the last read.
     columns:
-    - name: _capture_id
+    - name: _dlt_id
       data_type: text
       config:
         meta: {pii: false}
-      description: Extraction attempt identity.
+      description: dlt row identity, unique in this table; not a source business identity.
     - name: _dlt_load_id
       data_type: text
       config:
         meta: {pii: false}
-      description: dlt load identity for this row.
-    - name: _row_number
-      data_type: bigint
-      config:
-        meta: {pii: false}
-      description: One-based position in a capture; not a source business identity.
+      description: dlt load identity of the read that wrote this row.
     - name: merchant_id
       data_type: bigint
       config:
@@ -167,51 +162,3 @@ sources:
       config:
         meta: {pii: false}
       description: Source row update instant, not evidence of a complete source refresh.
-  - name: inventory_by_item_captures
-    description: Completed extraction evidence including successful empty results;
-      load success is required.
-    columns:
-    - name: capture_id
-      data_type: text
-      config:
-        meta: {pii: false}
-      description: Extraction attempt identity shared by evidence and rows.
-    - name: _dlt_load_id
-      data_type: text
-      config:
-        meta: {pii: false}
-      description: dlt load identity that successfully committed the capture.
-    - name: source_relation
-      data_type: text
-      config:
-        meta: {pii: false}
-      description: Explicit vendor project, dataset and relation observed.
-    - name: row_count
-      data_type: bigint
-      config:
-        meta: {pii: false}
-      description: Expected rows in the completed result, including zero.
-    - name: captured_at
-      data_type: timestamp with time zone
-      config:
-        meta: {pii: false}
-      description: UTC extraction start; not vendor freshness.
-    - name: observed_at
-      data_type: timestamp with time zone
-      config:
-        meta: {pii: false}
-      description: UTC time the source read started; not vendor
-        refresh time.
-  - name: _dlt_loads
-    description: dlt load completion records; status zero denotes successful loading.
-    columns:
-    - name: load_id
-      data_type: text
-      config:
-        meta: {pii: false}
-      description: dlt load identity used by rows and evidence.
-    - name: status
-      data_type: bigint
-      config:
-        meta: {pii: false}
-      description: Zero indicates successfully committed load completion.

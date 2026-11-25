@@ -52,7 +52,9 @@ class Table:
 class WindowedSource:
     """A source's manifest and the two functions behind ``load``: ``pipeline``
     opens the dlt pipeline it writes, ``read`` returns its resources for one
-    window, both bounds UTC."""
+    window, both bounds UTC. ``name`` is as client.yaml lists the source:
+    ``<source>.<connection>`` for one of several connections, such as
+    ``bigquery.goodday``."""
 
     name: str
     tables: tuple[Table, ...]

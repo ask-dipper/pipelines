@@ -205,26 +205,14 @@ def manual_capture(
     local_only: bool = False,
     max_runtime: timedelta = DEFAULT_MAX_RUNTIME,
     schedule: Schedule | Refresh | None = None,
-    connection: str | None = None,
 ) -> dg.Definitions:
     """``run`` receives the process environment and returns run metadata.
     A source of daily reports wraps its loader in ``Windowed``: its job takes
     optional ``start`` and ``end`` settings (``DaysConfig``). ``job`` names the
-    job and the dataset its rows land in.
-
-    A ``connection`` is one of several a source lists, such as BigQuery's: it
-    is listed as ``<source>.<connection>``, keeps its settings in
-    ``<source>_<connection>.json``, loads the ``<connection>`` target and is
-    serialized on its own."""
-    listing = source if connection is None else f"{source}.{connection}"
-    if not config.enabled(listing):
+    job and the dataset its rows land in."""
+    if not config.enabled(source):
         return dg.Definitions()
-    if connection is None:
-        require_files(env, source, local_only=local_only)
-    else:
-        require_files(
-            env, connection, local_only=local_only, settings=f"{source}_{connection}"
-        )
+    require_files(env, source, local_only=local_only)
 
     decorate = dg.asset(
         name=asset,
@@ -248,14 +236,16 @@ def manual_capture(
         def materialize() -> dg.MaterializeResult[None]:
             return dg.MaterializeResult(value=None, metadata=whole(os.environ))
 
-    resource = listing.replace(".", "-").replace("_", "-")
-    tags = {**job_tags(resource, max_runtime), **dataset_tag(job.dataset)}
+    tags = {
+        **job_tags(source.replace("_", "-"), max_runtime),
+        **dataset_tag(job.dataset),
+    }
     capture = load_job(job.name, [materialize], tags)
     if schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[capture])
     timer = refresh_schedule(
         job.name,
-        tags=cadence_tags(listing),
+        tags=cadence_tags(source),
         schedule=schedule,
         time_zone=config.reporting_time_zone,
     )

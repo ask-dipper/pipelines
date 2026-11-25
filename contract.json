@@ -4,44 +4,14 @@
     "schema": "<DBT_NAMESPACE>_staging",
     "by_source": {
       "goodday": {
-        "stg_goodday__inventory_captures": [
-          {
-            "name": "inventory_capture_id",
-            "type": "varchar"
-          },
-          {
-            "name": "inventory_load_id",
-            "type": "varchar"
-          },
-          {
-            "name": "source_relation",
-            "type": "varchar"
-          },
-          {
-            "name": "inventory_row_count",
-            "type": "bigint"
-          },
-          {
-            "name": "captured_at",
-            "type": "timestamp"
-          },
-          {
-            "name": "observed_at",
-            "type": "timestamp"
-          }
-        ],
         "stg_goodday__inventory_items": [
           {
-            "name": "inventory_capture_id",
+            "name": "inventory_row_id",
             "type": "varchar"
           },
           {
             "name": "inventory_load_id",
             "type": "varchar"
-          },
-          {
-            "name": "inventory_row_number",
-            "type": "bigint"
           },
           {
             "name": "merchant_id",
@@ -6784,17 +6754,16 @@
         "dataset",
         "billing_project",
         "location",
+        "history_start",
         "schedule",
         "tables"
       ],
       "sources.bigquery.<connection>.schedule": [
-        "start",
         "refresh"
       ],
       "sources.bigquery.<connection>.tables.<table>": [
-        "mode",
-        "primary_key",
-        "cursor"
+        "window_column",
+        "primary_key"
       ],
       "sources.ga4": [
         "history_start",
@@ -7027,15 +6996,15 @@
             "pattern": "^[A-Za-z0-9-]+$",
             "description": "The dataset's location, such as US."
           },
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day windowed tables load, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "daily",
@@ -7045,7 +7014,6 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
           },
@@ -7056,53 +7024,35 @@
               "pattern": "^[a-z][a-z0-9_]*$"
             },
             "additionalProperties": {
-              "oneOf": [
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "mode": {
-                      "enum": [
-                        "snapshot",
-                        "scd2"
-                      ],
-                      "description": "snapshot keeps every complete read, scd2 keeps row history, change_timestamp reads rows past cursor and merges them on primary_key."
-                    }
-                  },
-                  "required": [
-                    "mode"
-                  ]
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "window_column": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "description": "The DATE, DATETIME or TIMESTAMP column a load's window filters. Leave the table empty to read it in full and replace it."
                 },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "mode": {
-                      "const": "change_timestamp",
-                      "description": "snapshot keeps every complete read, scd2 keeps row history, change_timestamp reads rows past cursor and merges them on primary_key."
-                    },
-                    "primary_key": {
-                      "type": "array",
-                      "minItems": 1,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-                      },
-                      "description": "The columns that name a row."
-                    },
-                    "cursor": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-                      "description": "The column rows change at."
-                    }
+                "primary_key": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
                   },
-                  "required": [
-                    "mode",
-                    "primary_key",
-                    "cursor"
-                  ]
+                  "description": "The columns that name a row; windowed rows merge on them."
                 }
-              ]
+              },
+              "dependentRequired": {
+                "window_column": [
+                  "primary_key"
+                ],
+                "primary_key": [
+                  "window_column"
+                ]
+              }
             },
             "description": "Each table or view to load, by its source name."
           }
@@ -7112,6 +7062,7 @@
           "dataset",
           "billing_project",
           "location",
+          "history_start",
           "tables"
         ]
       },

@@ -24,7 +24,8 @@ CONNECTION = {
     "dataset": "d",
     "billing_project": "b",
     "location": "US",
-    "tables": {"t": {"mode": "snapshot"}},
+    "history_start": "2024-01-01",
+    "tables": {"t": None},
 }
 
 
@@ -129,13 +130,10 @@ GOOD: list[tuple[str, Block]] = [
         "sources.bigquery.<connection>",
         CONNECTION
         | {
-            "schedule": {"start": INSTANT, "refresh": "daily"},
+            "schedule": {"refresh": "daily"},
             "tables": {
-                "orders": {
-                    "mode": "change_timestamp",
-                    "primary_key": ["id"],
-                    "cursor": "updated_at",
-                }
+                "inventory": {},
+                "orders": {"window_column": "updated_at", "primary_key": ["id"]},
             },
         },
     ),
@@ -203,13 +201,21 @@ BAD: list[tuple[str, Block]] = [
     ("sources.bigquery.<connection>", CONNECTION | {"tables": {"t": {"mode": "x"}}}),
     (
         "sources.bigquery.<connection>",
-        CONNECTION | {"tables": {"t": {"mode": "change_timestamp"}}},
+        CONNECTION | {"tables": {"t": {"window_column": "updated_at"}}},
     ),
     (
         "sources.bigquery.<connection>",
-        CONNECTION | {"tables": {"t": {"mode": "scd2", "cursor": "updated_at"}}},
+        CONNECTION | {"tables": {"t": {"primary_key": ["id"]}}},
     ),
-    ("sources.bigquery.<connection>", CONNECTION | {"tables": {"T": {"mode": "scd2"}}}),
+    ("sources.bigquery.<connection>", CONNECTION | {"tables": {"T": None}}),
+    (
+        "sources.bigquery.<connection>",
+        {key: value for key, value in CONNECTION.items() if key != "history_start"},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION | {"schedule": {"start": INSTANT, "refresh": "daily"}},
+    ),
     ("sources.shopify_sessions", {"history_start": INSTANT}),
     ("sources.shopify_orders", {"lookback": "all"}),
     ("sources.shopify_orders", {"refresh_workers": 0}),

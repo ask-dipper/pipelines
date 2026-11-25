@@ -1,7 +1,6 @@
 select
-    _capture_id as inventory_capture_id,
+    _dlt_id as inventory_row_id,
     _dlt_load_id as inventory_load_id,
-    cast(_row_number as bigint) as inventory_row_number,
     cast(merchant_id as bigint) as merchant_id,
     cast(item_id as bigint) as item_id,
     cast(channel_id as bigint) as channel_id,

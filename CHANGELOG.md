@@ -31,8 +31,18 @@ First toolkit version: the toolkit and its clients are separate.
 - Meta Ads loads one ad account's objects and daily ad insights; a `schedule`
   block in `client.yaml` sets its history start and runs it daily.
 - `client.yaml` lists BigQuery tables under `sources.bigquery`, as named
-  connections. Each table loads as a retained snapshot, as SCD2 row history,
-  or by change timestamp. GoodDay inventory is the connection `goodday`.
+  connections, on the ADR 0058 interface. A table with a `window_column`
+  and a `primary_key` loads the rows whose column falls in each window,
+  merged on the key, as daily partitions from the connection's
+  `YYYY-MM-DD` `history_start`, which is now required; a table with
+  neither is a snapshot, read in full and replaced by each read. The
+  `mode` setting, its `snapshot` captures and evidence tables, `scd2` and
+  `change_timestamp` are gone, and `schedule` takes only `refresh`. Its
+  assets are `raw/bigquery/<connection>/<table>`; the job is still
+  `bigquery_<connection>_load`. GoodDay inventory is the connection
+  `goodday`; `stg_goodday__inventory_items` is the last read and
+  `stg_goodday__inventory_captures` is gone. Delete an existing GoodDay raw
+  file or schema before its first load.
 - Loop Returns loads return headers by update time, merged on the return,
   as daily partitions from a `YYYY-MM-DD` `history_start`; a `schedule`
   block refreshes yesterday and today. Its asset is

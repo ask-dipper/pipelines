@@ -13,7 +13,7 @@ _OPTIONS = {
     "bigquery": (
         "    goodday:\n      project: vendor-project\n      dataset: exports\n"
         "      billing_project: billing-project\n      location: US\n"
-        "      tables: {inventory_by_item: {mode: snapshot}}\n"
+        "      history_start: 2024-01-01\n      tables: {inventory_by_item: {}}\n"
     ),
     "loop_returns": (
         "    shop_id: gid://shopify/Shop/1\n    history_start: 2024-01-01\n"
