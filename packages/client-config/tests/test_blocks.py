@@ -18,13 +18,14 @@ type Json = str | int | float | bool | Mapping[str, Json] | Sequence[Json] | Non
 type Block = Mapping[str, Json] | None
 
 INSTANT = "2024-01-01T00:00:00Z"
-SHEET = {"table": "t", "spreadsheet_id": "s", "sheet_id": 0, "columns": {"A": "a"}}
+SHEET = {"table": "t", "spreadsheet_id": "s", "tab": "Sheet1"}
 CONNECTION = {
     "project": "p",
     "dataset": "d",
     "billing_project": "b",
     "location": "US",
-    "tables": {"t": {"mode": "snapshot"}},
+    "history_start": "2024-01-01",
+    "tables": {"t": None},
 }
 
 
@@ -120,7 +121,7 @@ GOOD: list[tuple[str, Block]] = [
     (
         "sources.google_sheets",
         {
-            "sheets": [SHEET | {"text_columns": ["a"]}],
+            "sheets": [SHEET | {"tab": "Product catalog (2026)"}],
             "schedule": {"refresh": "every_5_minutes"},
         },
     ),
@@ -129,13 +130,11 @@ GOOD: list[tuple[str, Block]] = [
         "sources.bigquery.<connection>",
         CONNECTION
         | {
-            "schedule": {"start": INSTANT, "refresh": "daily"},
+            "schedule": {"refresh": "daily"},
             "tables": {
-                "orders": {
-                    "mode": "change_timestamp",
-                    "primary_key": ["id"],
-                    "cursor": "updated_at",
-                }
+                "inventory": {},
+                "stock": {"keep_history": True},
+                "orders": {"window_column": "updated_at", "primary_key": ["id"]},
             },
         },
     ),
@@ -187,12 +186,10 @@ BAD: list[tuple[str, Block]] = [
     ("sources.google_sheets", None),
     ("sources.google_sheets", {"sheets": []}),
     ("sources.google_sheets", {"sheets": [SHEET | {"table": "T"}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"sheet_id": -1}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"sheet_id": "7"}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"tab": " "}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"tab": 7}]}),
     ("sources.google_sheets", {"sheets": [SHEET | {"spreadsheet_id": "../x"}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"columns": {}}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"columns": {"A": "_a"}}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"title": "Tab"}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"sheet_id": 0}]}),
     ("sources.google_sheets", {"sheets": [{"table": "t"}]}),
     ("sources.bigquery.<connection>", CONNECTION | {"tables": {}}),
     ("sources.bigquery.<connection>", CONNECTION | {"project": "my project"}),
@@ -203,13 +200,38 @@ BAD: list[tuple[str, Block]] = [
     ("sources.bigquery.<connection>", CONNECTION | {"tables": {"t": {"mode": "x"}}}),
     (
         "sources.bigquery.<connection>",
-        CONNECTION | {"tables": {"t": {"mode": "change_timestamp"}}},
+        CONNECTION | {"tables": {"t": {"window_column": "updated_at"}}},
     ),
     (
         "sources.bigquery.<connection>",
-        CONNECTION | {"tables": {"t": {"mode": "scd2", "cursor": "updated_at"}}},
+        CONNECTION | {"tables": {"t": {"primary_key": ["id"]}}},
     ),
-    ("sources.bigquery.<connection>", CONNECTION | {"tables": {"T": {"mode": "scd2"}}}),
+    ("sources.bigquery.<connection>", CONNECTION | {"tables": {"T": None}}),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION | {"tables": {"t": {"keep_history": "yes"}}},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION
+        | {
+            "tables": {
+                "t": {
+                    "window_column": "at",
+                    "primary_key": ["id"],
+                    "keep_history": True,
+                }
+            }
+        },
+    ),
+    (
+        "sources.bigquery.<connection>",
+        {key: value for key, value in CONNECTION.items() if key != "history_start"},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION | {"schedule": {"start": INSTANT, "refresh": "daily"}},
+    ),
     ("sources.shopify_sessions", {"history_start": INSTANT}),
     ("sources.shopify_orders", {"lookback": "all"}),
     ("sources.shopify_orders", {"refresh_workers": 0}),

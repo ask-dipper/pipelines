@@ -1,9 +1,12 @@
-"""One job per client.yaml BigQuery connection, with an optional schedule.
+"""BigQuery in the reference Dagster consumer: each client.yaml connection
+under ``sources.bigquery`` is a source of its own.
 
-Each connection registers asset ``raw/bigquery/<name>`` for all its tables,
-job ``bigquery_<name>_load`` and, with a ``schedule`` block, the stopped
-schedule ``bigquery_<name>_refresh_schedule`` at the ``schedule.refresh``
-cadence (``kit.dagster.manual_capture``).
+One asset per table from the connection's manifest (``kit.partitioned``),
+``raw/bigquery/<connection>/<table>``: windowed tables partitioned by day
+from the connection's ``history_start``, snapshot tables unpartitioned. The
+job is ``bigquery_<connection>_load``; a ``schedule`` block adds
+``bigquery_<connection>_refresh_schedule`` at its ``refresh`` cadence,
+stopped at first.
 """
 
 import os
@@ -11,47 +14,19 @@ from collections.abc import Mapping
 
 import dagster as dg
 
-from analytics_ingestion.bigquery.runtime import dataset_name, load_connection
+from analytics_ingestion.bigquery.source import dataset_name, source
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.kit.dagster import Load, Metadata, manual_capture
-
-SOURCE = "bigquery"
-
-
-def _connection(
-    config: ClientConfig, env: Mapping[str, str], name: str
-) -> dg.Definitions:
-    connection = config.sources.bigquery[name]
-    tables = ", ".join(f"{t} ({s.mode})" for t, s in connection.tables.items())
-
-    def run(run_env: Mapping[str, str]) -> Metadata:
-        metadata: Metadata = {}
-        for report in load_connection(run_env, name):
-            metadata[f"{report.table}_rows"] = report.row_count
-            metadata[f"{report.table}_load_ids"] = list(report.load_ids)
-        return metadata
-
-    return manual_capture(
-        config,
-        env,
-        source=SOURCE,
-        connection=name,
-        asset=name,
-        job=Load(f"bigquery_{name}_load", dataset_name(name)),
-        kinds={"dlt", "bigquery"},
-        description=(
-            f"BigQuery {connection.project}.{connection.dataset} tables loaded "
-            f"into raw_{name}: {tables}."
-        ),
-        run=run,
-        schedule=connection.schedule,
-    )
+from analytics_ingestion.kit.dagster import Load
+from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
-    return dg.Definitions.merge(
-        *(_connection(config, env, name) for name in config.sources.bigquery)
-    )
+    found: list[dg.Definitions] = []
+    for name, connection in config.sources.bigquery.items():
+        job = Load(f"bigquery_{name}_load", dataset_name(name))
+        plan = Plan(connection.history_start, job, connection.schedule)
+        found.append(partitioned_capture(config, env, source(name, connection), plan))
+    return dg.Definitions.merge(*found)
 
 
 @dg.definitions

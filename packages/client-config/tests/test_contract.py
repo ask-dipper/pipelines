@@ -89,10 +89,10 @@ def test_the_example_reaches_every_source() -> None:
     }
 
 
-def test_a_table_accepts_the_settings_of_every_mode() -> None:
+def test_a_table_accepts_the_settings_of_a_windowed_table() -> None:
     table = settings()["sources.bigquery.<connection>.tables.<table>"]
 
-    assert table == ["mode", "primary_key", "cursor"]
+    assert table == ["window_column", "primary_key", "keep_history"]
 
 
 def test_the_contract_record_matches_the_code() -> None:

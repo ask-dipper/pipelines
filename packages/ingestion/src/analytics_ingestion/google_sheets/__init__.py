@@ -1,1 +1,1 @@
-"""Google Sheets tab captures of the tabs client.yaml lists."""
+"""Google Sheets tabs, each loaded in full into its own table."""

@@ -1,12 +1,8 @@
 {
-  "source.analytics_toolkit.goodday._dlt_loads": [
-    "load_id",
-    "status"
-  ],
   "source.analytics_toolkit.goodday.inventory_by_item": [
-    "_capture_id",
+    "_dlt_id",
     "_dlt_load_id",
-    "_row_number",
+    "_snapshot_at",
     "ats",
     "available",
     "channel_id",
@@ -32,14 +28,6 @@
     "sku",
     "transfer_in_transit",
     "updated_at"
-  ],
-  "source.analytics_toolkit.goodday.inventory_by_item_captures": [
-    "_dlt_load_id",
-    "capture_id",
-    "captured_at",
-    "observed_at",
-    "row_count",
-    "source_relation"
   ],
   "source.analytics_toolkit.google_ads.ad_daily": [
     "ad_group_id",

@@ -82,9 +82,12 @@ sources:
       dataset: merchant_export
       billing_project: my-billing
       location: US
+      history_start: 2024-01-01
       tables:
-        inventory_by_item: {mode: snapshot}
+        inventory_by_item: {keep_history: true}
   google_sheets:
+    sheets:
+      - {table: product_catalog, spreadsheet_id: <ID>, tab: Product catalog}
   impact_radius:
     history_start: "2024-06-01"
     schedule: {refresh: hourly}
@@ -161,7 +164,7 @@ cadences the source accepts.
 | Lane | Fastest cadence | Sources | Why |
 | --- | --- | --- | --- |
 | `sub_hourly` | `every_5_minutes` | `shopify_orders`, `shopify_customers` | Incremental reads from a cursor |
-| | | `google_sheets` | A capture is a few bounded reads of the configured tabs |
+| | | `google_sheets` | A load is one read of each configured tab |
 | `hourly` | `hourly` | `shopify_products` | Every run reads the whole catalog |
 | | | `shopify_inventory` | Every run sweeps every inventory level |
 | | | `shopify_sessions` | Hourly rows; a refresh rereads yesterday and today |
@@ -176,7 +179,7 @@ cadences the source accepts.
 | | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
 | | | `ga4` | Reports are per day; each run rereads the last 14 days |
-| | | BigQuery connections | One billed query job per table; snapshots keep every read |
+| | | BigQuery connections | One billed query job per table; a refresh rereads yesterday and today and every snapshot |
 
 The lanes are estimates from each load's cost and its source's limits, not measurements
 across brands; they live in `LANES` in `packages/client-config`.

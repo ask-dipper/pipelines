@@ -70,14 +70,11 @@ sources:
       dataset: exports
       billing_project: billing-project
       location: US
-      schedule: {start: "2024-01-01T00:00:00Z", refresh: weekly}
+      history_start: 2024-01-01
+      schedule: {refresh: weekly}
       tables:
-        inventory_by_item: {mode: snapshot}
-        orders:
-          mode: change_timestamp
-          primary_key: [order_id]
-          cursor: updated_at
-        customers: {mode: scd2}
+        inventory_by_item: {keep_history: true}
+        orders: {window_column: updated_at, primary_key: [order_id]}
   ga4: {history_start: 2024-02-01, schedule: {refresh: daily}}
   impact_radius: {history_start: 2025-03-01, schedule: {refresh: hourly}}
   google_sheets:
@@ -85,9 +82,7 @@ sources:
     sheets:
       - table: products
         spreadsheet_id: fixture-spreadsheet
-        sheet_id: 7
-        columns: {"SKU ": sku, Category: category}
-        text_columns: [sku]
+        tab: Product catalog
   klaviyo:
     schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
   meta_ads: {history_start: 2024-03-01, schedule: {refresh: weekly}}
@@ -102,6 +97,7 @@ CONNECTION = """sources:
       dataset: d
       billing_project: b
       location: US
+      history_start: 2024-01-01
 """
 
 
@@ -142,13 +138,11 @@ def test_full_file_parses_every_setting() -> None:
             dataset="exports",
             billing_project="billing-project",
             location="US",
-            schedule=Schedule(START, "weekly"),
+            history_start=date(2024, 1, 1),
+            schedule=Refresh("weekly"),
             tables={
-                "inventory_by_item": BigQueryTable("snapshot"),
-                "orders": BigQueryTable(
-                    "change_timestamp", ("order_id",), "updated_at"
-                ),
-                "customers": BigQueryTable("scd2"),
+                "inventory_by_item": BigQueryTable(keep_history=True),
+                "orders": BigQueryTable("updated_at", ("order_id",)),
             },
         )
     }
@@ -306,38 +300,44 @@ def test_source_without_schedule_registers_none() -> None:
             r"bigquery\.vendor\.tables must be a nonempty mapping",
         ),
         (
-            CONNECTION + "      tables: {t: {mode: append}}\n",
-            r"tables\.t\.mode must be one of snapshot, scd2, change_timestamp",
+            CONNECTION + "      tables: {t: {mode: snapshot}}\n",
+            r"tables\.t\.mode is not a setting",
         ),
         (
-            CONNECTION + "      tables: {t: {mode: change_timestamp}}\n",
+            CONNECTION + "      tables: {t: {window_column: updated_at}}\n",
             r"tables\.t\.primary_key must be a nonempty list",
         ),
         (
-            CONNECTION
-            + "      tables: {t: {mode: change_timestamp, primary_key: [id]}}\n",
-            r"tables\.t\.cursor must be nonempty text",
+            CONNECTION + "      tables: {t: {primary_key: [id]}}\n",
+            r"tables\.t\.window_column must be nonempty text",
         ),
         (
-            CONNECTION + "      tables: {t: {mode: snapshot, cursor: at}}\n",
-            r"tables\.t\.cursor is not a setting",
+            CONNECTION + "      tables: {t: {window_column: at, primary_key: []}}\n",
+            r"tables\.t\.primary_key must be a nonempty list",
         ),
         (
-            CONNECTION + "      tables: {t: {mode: scd2, primary_key: [id]}}\n",
-            r"tables\.t\.primary_key is not a setting",
+            CONNECTION + "      tables: {t: {window_column: at, primary_key: [id], "
+            "keep_history: true}}\n",
+            r"tables\.t\.window_column is not a setting",
         ),
         (
-            CONNECTION
-            + "      tables: {t: {mode: snapshot}, t_captures: {mode: scd2}}\n",
-            r"tables\.t_captures conflicts with the capture table of t",
-        ),
-        (
-            CONNECTION + "      tables: {T: {mode: snapshot}}\n",
+            CONNECTION + "      tables: {T: {}}\n",
             r"tables\.T must match",
         ),
         (
+            CONNECTION.replace("      history_start: 2024-01-01\n", "")
+            + "      tables: {t: {}}\n",
+            r"bigquery\.vendor\.history_start must be a date",
+        ),
+        (
+            CONNECTION
+            + "      schedule: {start: '2024-01-01T00:00:00Z', refresh: daily}"
+            "\n      tables: {t: {}}\n",
+            r"bigquery\.vendor\.schedule\.start is not a setting",
+        ),
+        (
             CONNECTION.replace("project: p", "project: 'bad`p'")
-            + "      tables: {t: {mode: scd2}}\n",
+            + "      tables: {t: {}}\n",
             r"bigquery\.vendor\.project must match",
         ),
         ("sources:\n  ga4: {}\n", r"sources\.ga4\.history_start must be a date"),
