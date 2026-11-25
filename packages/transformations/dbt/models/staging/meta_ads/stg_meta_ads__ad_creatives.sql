@@ -15,5 +15,9 @@ select
     source.url_tags,
     source.effective_object_story_id,
     source.object_story_spec,
-    source.asset_feed_spec
+    source.asset_feed_spec,
+    source.image_hash,
+    source.image_url,
+    source.video_id,
+    source.thumbnail_url
 from source

@@ -446,8 +446,13 @@ ops:
 
 Each run container has 2 GB of memory. Local ingestion sets `LOAD__WORKERS=1`,
 so dlt loads one DuckDB insert job at a time; its parallel default runs out of
-memory on a 12-hour window. A failed run leaves its load package, and the next
-run loads it before reading its own window.
+memory on a 12-hour window. DuckDB and DuckLake loads run one DuckDB thread per
+CPU of the run container (DuckDB otherwise counts the host's), keep no
+insertion order, and spill to `duckdb.tmp` in the source's ingestion state.
+dlt's merge removes duplicate keys with a window query that cannot spill, so a
+table with millions of wide rows in one window also declares its rows
+deduplicated. A failed run leaves its load package, and the next run loads it
+before reading its own window.
 
 A BigQuery connection's `bigquery_<name>.json` holds its read-only
 service-account key under `service_account`; `client.yaml` holds the project, dataset and tables, as the
@@ -478,8 +483,8 @@ It has no dbt models yet.
 
 Meta Ads reads the ad account in `meta_ads.json`, as the
 [Meta Ads section](../../packages/ingestion/docs/sources/meta-ads.md#meta-ads) describes.
-Its first run starts at `schedule.start` in `client.yaml`, and each run loads up
-to 90 more days of insights until it reaches today. It has no dbt models yet.
+Each table is a daily-partitioned asset from `history_start` in `client.yaml`;
+load history with a Dagster backfill of the days you want.
 
 Klaviyo sweeps the account and metrics with the read-only private key in
 `klaviyo.json`, as the

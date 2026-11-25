@@ -219,6 +219,16 @@ def test_the_job_is_startable_serialized_and_may_retry(
 
 
 @pytest.mark.usefixtures("env")
+def test_the_jobs_steps_take_turns_on_the_one_pipeline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # The windowed and snapshot steps write one dlt pipeline and destination;
+    # run at once, one step's load moved the other's package files.
+    defs = definitions(monkeypatch, tmp_path, Recorder((*TABLES, SNAPSHOT)))
+    assert defs.resolve_job_def(JOB).executor_def is dg.in_process_executor
+
+
+@pytest.mark.usefixtures("env")
 def test_a_refresh_reads_today_and_the_days_before_it_again(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

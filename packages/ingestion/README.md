@@ -81,19 +81,19 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `shopify.inventory` | Every run | The sweep's end less the lag, for the entity that is least complete |
 | `shopify.sessions`, `shopify.landing_pages`, `shopify.costs`, `shopify.inventory_history`, `shopify.gift_cards`, `shopify.store_credit_summaries`, `shopify.store_credit_transactions`, `shopify.subscriptions` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
 | `klaviyo` | Every run | When the sweep started |
-| `tiktok_ads`, `google_ads`, `meta_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
+| `tiktok_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
 | `bigquery.<connection>` | Every run | When the run started |
 | `google_sheets` | Every run | When the run started |
-| `loop_returns`, `roster` | Every run once every table has every earlier day | The window's end, never after the run started |
+| `loop_returns`, `meta_ads`, `roster`, `google_ads` | Every run once every table has every earlier day | The window's end, never after the run started |
 
 The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
 load and a re-extraction reread one window, so they publish nothing. A
 rejected record does not hold the row back: the run read its whole window, and
 the `open_rejects` check warns while a reject is open and fails after 24
 hours. Report days follow `kit.window.complete_until`.
-TikTok Ads and Google Ads take a report day to end in `reporting_time_zone`,
-as their loads do for "today".
+TikTok Ads takes a report day to end in `reporting_time_zone`,
+as its load does for "today".
 
 On the local target each source loads its own DuckDB file, and each file holds
 its own `pipelines.coverage` with that source's rows.

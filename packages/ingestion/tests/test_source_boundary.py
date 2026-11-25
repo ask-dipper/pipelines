@@ -11,8 +11,10 @@ SOURCES = (
     "analytics_ingestion.kit.windowed",
     "analytics_ingestion.impact_radius",
     "analytics_ingestion.loop_returns",
+    "analytics_ingestion.meta_ads",
     "analytics_ingestion.roster",
     "analytics_ingestion.shopify.product_source",
+    "analytics_ingestion.google_ads",
 )
 
 

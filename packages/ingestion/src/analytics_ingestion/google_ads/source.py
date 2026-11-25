@@ -1,52 +1,51 @@
-"""Google Ads through dlt's REST client, for one Ads account.
+"""Google Ads for one Ads account, one window of report days (ADR 0058).
 
-Contract: Google Ads API v26 over REST. Every read is one GAQL query sent to
-``customers/{id}/googleAds:search``, which returns up to 10,000 rows a page and
-a ``nextPageToken`` until the last page. A service account that is a user on
-the Ads account authorizes the reads, with a developer token; a manager
-account's ``login_customer_id`` is sent when set. Google retires v26 in about
-October 2027, so the version needs an upgrade before then.
+``windowed(time_zone)`` is the source's public interface: its manifest,
+``TABLES``, for ``kit.windowed.load``. It imports no orchestrator.
 
-* ``customer``, ``campaigns``, ``ad_groups`` and ``ads`` are read in full on
-  every run, including removed ones, and merge on their Google ID. An ad ID is
-  unique only within its ad group, so ads merge on both. Nothing is deleted.
-* The daily reports in ``REPORTS`` merge on their resource IDs, every selected
-  segment and ``date``, a day in the Ads account's time zone; "today" is the
-  day in client.yaml's ``reporting_time_zone``. Google keeps attributing
-  conversions to past days for the conversion window, 30 days by default, so
-  every run re-reads the ``LOOKBACK_DAYS`` days before the last day the report
-  covered (``kit.window``). The first run starts at the day of
-  ``schedule.start`` in client.yaml, or ``LOOKBACK_DAYS`` days back without a
-  schedule; no read starts before ``schedule.start``, and a start after today
-  reads no report. After missed runs the next run catches up from the last
-  covered day, at most ``MAX_DAYS`` per run. A row
-  Google stops returning is not removed. ``ad_daily`` does not add up to
-  ``campaign_daily``: Performance Max campaigns have no ad rows.
+Contract: Google Ads API v26 over REST, read through dlt's REST client. Every
+read is one GAQL query sent to ``customers/{id}/googleAds:search``, which
+returns up to 10,000 rows a page and a ``nextPageToken`` until the last page.
+A service account that is a user on the Ads account authorizes the reads,
+with no developer token (Google retired them; the service account's Cloud
+project sets API access); a manager's ``login_customer_id`` is sent when set.
+Google retires v26 in about October 2027; upgrade the version before then.
+
+* ``customer``, ``campaigns``, ``ad_groups`` and ``ads`` are snapshot tables:
+  a load reads each in full, including removed ones, and replaces it.
+* The daily reports in ``REPORTS`` are windowed on ``date`` (GAQL
+  ``segments.date``), a day in the Ads account's time zone. A window
+  ``[start, end)`` reads every day it touches in ``time_zone``, the caller's
+  reporting time zone, which should be the account's. Rows merge on their
+  resource IDs, every selected segment and ``date``, so reading a day again
+  replaces it. Google keeps attributing conversions to past days for the
+  conversion window, 30 days by default, so a caller rereads the
+  ``LATE_DAYS`` before today to see them. A row Google stops returning is
+  not removed. ``ad_daily`` does not add up to ``campaign_daily``:
+  Performance Max campaigns have no ad rows.
 
 Google answers failures with an HTTP error and a JSON ``error``; those fail the
-run with Google's error codes, messages and request ID, and the next run
-repeats the window. A row without one of its table's keys also fails the run
-before anything is saved. dlt's session retries rate limits (HTTP 429,
-``RESOURCE_EXHAUSTED``) and server errors. A load that fails after the read
-keeps its package, with the new covered day, and the next run loads it before
-it reads again. Only the fields below are
-kept, all as source text: Google sends 64-bit integers, such as
-``cost_micros``, as strings, and other numbers and lists are kept as their
-JSON text.
+load with Google's error codes, messages and request ID. A row without one of
+its table's keys also fails the load before anything is saved. dlt's session
+retries rate limits (HTTP 429, ``RESOURCE_EXHAUSTED``) and server errors.
+Only the fields below are kept, all as source text: Google sends 64-bit
+integers, such as ``cost_micros``, as strings, and other numbers and lists
+are kept as their JSON text.
 """
 
 import json
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import date, datetime, timedelta
 from typing import cast
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 import dlt
 import requests
-from analytics_client_config import load
 from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.extract.resource import DltResource
+from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import JSONResponseCursorPaginator
@@ -55,23 +54,11 @@ from google.auth.credentials import Credentials
 from google.auth.transport.requests import Request
 from requests.auth import AuthBase
 
-from analytics_ingestion.client import not_listed
-from analytics_ingestion.kit import coverage
-from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.settings_file import json_value, text_value
-from analytics_ingestion.kit.window import (
-    DayRequest,
-    Days,
-    Reread,
-    covered_day,
-    covered_through,
-    local_day,
-    window_metadata,
-)
-from analytics_ingestion.kit.writes import open_writes, row_counts
+from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.settings_forms import GOOGLE_ADS
 
 SOURCE = "google_ads"
@@ -79,25 +66,26 @@ DATASET = "raw_google_ads"
 VERSION = "v26"
 BASE_URL = f"https://googleads.googleapis.com/{VERSION}/"
 SCOPE = "https://www.googleapis.com/auth/adwords"
-LOOKBACK_DAYS = 30
-MAX_DAYS = 180
-REREAD = Reread(lookback=LOOKBACK_DAYS, max_days=MAX_DAYS)
+WINDOW_FIELD = "date"
+# Google's default conversion window: how far back a report day still changes.
+LATE_DAYS = 30
 
 # Column -> (GAQL field, description); a column is the field's loaded name.
 Fields = dict[str, tuple[str, str]]
-Rows = Callable[[], Iterator[list[dict[str, object]]]]
 
 
 @dataclass(frozen=True)
-class Table:
+class Query:
+    """One table's GAQL resource and fields, and its key columns."""
+
     resource: str
     fields: Fields
     key: tuple[str, ...]
     description: str
 
 
-ENTITIES: dict[str, Table] = {
-    "customer": Table(
+ENTITIES: dict[str, Query] = {
+    "customer": Query(
         "customer",
         {
             "customer_id": ("customer.id", "Google Ads account identity; merge key."),
@@ -118,9 +106,9 @@ ENTITIES: dict[str, Table] = {
             "test_account": ("customer.test_account", "Whether it is a test account."),
         },
         ("customer_id",),
-        "The Google Ads account, read in full each run and merged on its ID.",
+        "The Google Ads account, read in full by each load.",
     ),
-    "campaigns": Table(
+    "campaigns": Query(
         "campaign",
         {
             "campaign_id": ("campaign.id", "Google Ads campaign identity; merge key."),
@@ -163,9 +151,9 @@ ENTITIES: dict[str, Table] = {
             ),
         },
         ("campaign_id",),
-        "Google Ads campaigns, including removed ones, merged on campaign_id.",
+        "Google Ads campaigns, including removed ones, read in full by each load.",
     ),
-    "ad_groups": Table(
+    "ad_groups": Query(
         "ad_group",
         {
             "ad_group_id": ("ad_group.id", "Google Ads ad group identity; merge key."),
@@ -182,9 +170,9 @@ ENTITIES: dict[str, Table] = {
             ),
         },
         ("ad_group_id",),
-        "Google Ads ad groups, including removed ones, merged on ad_group_id.",
+        "Google Ads ad groups, including removed ones, read in full by each load.",
     ),
-    "ads": Table(
+    "ads": Query(
         "ad_group_ad",
         {
             "ad_group_id": ("ad_group.id", "Ad group that contains the ad; merge key."),
@@ -215,7 +203,7 @@ ENTITIES: dict[str, Table] = {
             ),
         },
         ("ad_group_id", "ad_id"),
-        "Google Ads ads, including removed ones, merged on ad_group_id and ad_id.",
+        "Google Ads ads, including removed ones, read in full by each load.",
     ),
 }
 
@@ -255,24 +243,23 @@ METRICS: Fields = {
 }
 
 
-def _report(resource: str, keys: Fields, description: str) -> Table:
-    return Table(
-        resource,
-        {**keys, **DATE, **METRICS},
-        (*keys, "date"),
-        description,
-    )
+def _report(
+    resource: str, keys: Fields, description: str, without: tuple[str, ...] = ()
+) -> Query:
+    """A daily report of ``resource``: every metric except ``without``."""
+    kept = {name: field for name, field in METRICS.items() if name not in without}
+    return Query(resource, {**keys, **DATE, **kept}, (*keys, "date"), description)
 
 
 CAMPAIGN_KEY: Fields = {
     "campaign_id": ("campaign.id", "Campaign of the row; merge key."),
 }
-REPORTS: dict[str, Table] = {
+REPORTS: dict[str, Query] = {
     "campaign_daily": _report(
         "campaign",
         CAMPAIGN_KEY,
         "Daily performance by campaign, the only report with all Performance Max "
-        "spend; recent days are re-read each run.",
+        "spend.",
     ),
     "ad_daily": _report(
         "ad_group_ad",
@@ -281,7 +268,7 @@ REPORTS: dict[str, Table] = {
             "ad_id": ("ad_group_ad.ad.id", "Ad of the row; merge key."),
         },
         "Daily performance by ad; Performance Max has no ad rows, so it does not "
-        "add up to campaign_daily. Recent days are re-read each run.",
+        "add up to campaign_daily.",
     ),
     "shopping_product_daily": _report(
         "shopping_performance_view",
@@ -292,8 +279,10 @@ REPORTS: dict[str, Table] = {
                 "Merchant Center product item ID; merge key.",
             ),
         },
-        "Daily Shopping and Performance Max performance by campaign and product; "
-        "recent days are re-read each run.",
+        "Daily Shopping and Performance Max performance by campaign and product.",
+        # Google refuses view-through conversions on this view
+        # (PROHIBITED_METRIC_IN_SELECT_OR_WHERE_CLAUSE).
+        without=("view_through_conversions",),
     ),
     "keyword_daily": _report(
         "keyword_view",
@@ -312,7 +301,7 @@ REPORTS: dict[str, Table] = {
                 "Keyword match type: EXACT, PHRASE or BROAD.",
             ),
         },
-        "Daily performance by keyword; recent days are re-read each run.",
+        "Daily performance by keyword.",
     ),
     "geo_daily": _report(
         "geographic_view",
@@ -333,7 +322,7 @@ REPORTS: dict[str, Table] = {
                 ),
             ),
         },
-        "Daily performance by campaign and country; recent days are re-read each run.",
+        "Daily performance by campaign and country.",
     ),
 }
 
@@ -418,11 +407,11 @@ def check(response: requests.Response, *_: object, **__: object) -> None:
     )
 
 
-def columns(table: Table) -> TTableSchemaColumns:
+def columns(table: Query) -> TTableSchemaColumns:
     return text_columns({name: d for name, (_, d) in table.fields.items()}, table.key)
 
 
-def query(table: Table, where: str = "") -> str:
+def query(table: Query, where: str = "") -> str:
     selected = ", ".join(field for field, _ in table.fields.values())
     return f"SELECT {selected} FROM {table.resource} {where}".strip()
 
@@ -444,11 +433,11 @@ def value(row: Mapping[str, object], field: str) -> str | None:
     return json.dumps(found)
 
 
-def _row(name: str, table: Table, row: Mapping[str, object]) -> dict[str, str | None]:
+def _row(name: str, table: Query, row: Mapping[str, object]) -> dict[str, str | None]:
     """The row's fields as text; a row without one of the table's keys fails."""
     kept = {column: value(row, field) for column, (field, _) in table.fields.items()}
-    # A missing key would fail only at normalize, after the state
-    # was saved, leaving a package no later run could load.
+    # A missing key would fail only at normalize, leaving an extracted
+    # package behind that the next load would trip over.
     for column in table.key:
         if kept[column] is None:
             raise ValueError(
@@ -457,46 +446,59 @@ def _row(name: str, table: Table, row: Mapping[str, object]) -> dict[str, str | 
     return kept
 
 
-def _resource(name: str, table: Table, rows: Rows) -> DltResource:
-    made = dlt.resource(
-        with_table(rows),
-        name=name,
-        primary_key=table.key,
-        write_disposition="merge",
-        columns={**CUSTOMER_COLUMN, **columns(table)},
-    )
-    made.apply_hints(additional_table_hints={"description": table.description})
-    return made
+# The manifest: what this source can load, for any orchestrator.
+TABLES = (
+    *(Table(name, spec.key, None, spec.description) for name, spec in ENTITIES.items()),
+    *(
+        Table(name, spec.key, WINDOW_FIELD, spec.description)
+        for name, spec in REPORTS.items()
+    ),
+)
+
+CUSTOMER_COLUMN: TTableSchemaColumns = {
+    "customer_id": {
+        "data_type": "text",
+        "nullable": False,
+        "description": "Google Ads account the row belongs to.",
+    }
+}
 
 
-def load_google_ads(
-    env: Mapping[str, str],
-    request: DayRequest | None = None,
-    *,
-    session: requests.Session | None = None,
-    now: datetime | None = None,
-) -> Metadata:
-    """One run: every entity plus each report's days, recent or the
-    ``request``. Tests supply ``session``."""
-    destination = target(env, SOURCE)
+def windowed(time_zone: str) -> WindowedSource:
+    """Google Ads behind the ``kit.windowed`` interface; a window's days are
+    the days it touches in ``time_zone``."""
+
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+        return read(env, days(start, end, time_zone))
+
+    return WindowedSource(SOURCE, TABLES, pipeline, window)
+
+
+def days(start: datetime, end: datetime, time_zone: str) -> tuple[date, date]:
+    """The first and last day ``[start, end)`` touches in ``time_zone``."""
+    zone = ZoneInfo(time_zone)
+    last = end - timedelta(microseconds=1)
+    return start.astimezone(zone).date(), last.astimezone(zone).date()
+
+
+def pipeline(env: Mapping[str, str]) -> Pipeline:
+    """The account's pipeline; its state belongs to the account and destination."""
+    customer = text_value(GOOGLE_ADS.read(env), "customer_id")
+    return target(env, SOURCE).source_pipeline(DATASET, scope=customer)
+
+
+def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:
+    """Every snapshot table in full, and each report's days ``between``, both
+    included. Settings are checked before any request."""
     settings = GOOGLE_ADS.read(env)
-    headers = {"developer-token": text_value(settings, "developer_token")}
+    headers: dict[str, str] = {}
     customer = text_value(settings, "customer_id")
     if "login_customer_id" in settings:
         headers["login-customer-id"] = text_value(settings, "login_customer_id")
-    info = json_value(settings, "service_account")
     credentials = service_account_credentials(
-        info, SCOPE, f"{SOURCE}.json service_account"
-    )
-    config = load(env)
-    options = config.sources.google_ads
-    if options is None:
-        raise ValueError(not_listed(SOURCE, env))
-    zone = config.reporting_time_zone
-    started = now or datetime.now(UTC)
-    today = local_day(started, zone)
-    first = (
-        None if options.schedule is None else local_day(options.schedule.start, zone)
+        json_value(settings, "service_account"),
+        SCOPE,
+        f"{SOURCE}.json service_account",
     )
     client = RESTClient(
         base_url=BASE_URL,
@@ -506,86 +508,39 @@ def load_google_ads(
             cursor_path="nextPageToken", cursor_body_path="pageToken"
         ),
         data_selector="results",
-        # Live runs keep dlt's default session, which retries and times out.
-        session=cast(requests.Session, session),
     )
     hooks: Hooks = {"response": [check]}
     path = f"customers/{customer}/googleAds:search"
+    first, last = between
+    window = f"WHERE segments.date BETWEEN '{first}' AND '{last}'"
 
-    def pages(
-        name: str, table: Table, where: str = ""
-    ) -> Iterator[list[dict[str, object]]]:
-        body = {"query": query(table, where)}
-        for page in client.paginate(path, method="POST", json=body, hooks=hooks):
-            rows = cast(list[Mapping[str, object]], page)
-            yield [{"customer_id": customer, **_row(name, table, row)} for row in rows]
+    def resource(name: str, table: Query, where: str = "") -> DltResource:
+        def pages() -> Iterator[list[dict[str, object]]]:
+            body = {"query": query(table, where)}
+            for page in client.paginate(path, method="POST", json=body, hooks=hooks):
+                found = cast(list[Mapping[str, object]], page)
+                yield [
+                    {"customer_id": customer, **_row(name, table, row)} for row in found
+                ]
 
-    def entity(name: str) -> DltResource:
-        table = ENTITIES[name]
-        return _resource(name, table, lambda: pages(name, table))
+        made = dlt.resource(
+            with_table(pages),
+            name=name,
+            primary_key=table.key,
+            write_disposition="merge" if where else "replace",
+            columns={**CUSTOMER_COLUMN, **columns(table)},
+        )
+        made.apply_hints(additional_table_hints={"description": table.description})
+        return made
 
-    read: dict[str, Days] = {}
-
-    def report(name: str) -> DltResource:
-        table = REPORTS[name]
-
-        def rows() -> Iterator[list[dict[str, object]]]:
-            state = dlt.current.resource_state()
-            covered = covered_through(state, SOURCE)
-            days = REREAD.days(request, first, covered, today)
-            if days is None:
-                return
-            read[name] = days
-            where = f"WHERE segments.date BETWEEN '{days.start}' AND '{days.end}'"
-            yield from pages(name, table, where)
-            # The state saves with this package: a failed read saves nothing
-            # and the next run repeats the window; a failed load keeps the
-            # package, which the next run loads before it reads again.
-            days.save(state)
-
-        return _resource(name, table, rows)
-
-    resources = [
-        *(entity(name) for name in ENTITIES),
-        *(report(name) for name in REPORTS),
-    ]
-    pipeline = destination.source_pipeline(DATASET, scope=customer)
-    writes = open_writes(pipeline)
-    info_ = writes.run(resources)
-    _publish_coverage(pipeline, read, started, zone)
-    return _metadata(row_counts(pipeline), read, list(info_.loads_ids))
+    return google_ads(
+        [
+            *(resource(name, table) for name, table in ENTITIES.items()),
+            *(resource(name, table, window) for name, table in REPORTS.items()),
+        ]
+    )
 
 
-def _metadata(
-    counts: Mapping[str, int], read: Mapping[str, Days], load_ids: list[str]
-) -> Metadata:
-    """Rows per table, each report's days, and the load IDs."""
-    metadata: Metadata = {
-        f"{name}_rows": counts.get(name, 0) for name in (*ENTITIES, *REPORTS)
-    }
-    for name, days in read.items():
-        metadata.update(window_metadata(days, prefix=name))
-    metadata["load_ids"] = load_ids
-    return metadata
-
-
-def _publish_coverage(
-    pipeline: Pipeline,
-    read: Mapping[str, Days],
-    started: datetime,
-    zone: str,
-) -> None:
-    """Complete as far as the report that has caught up least; nothing while
-    any report has no day to read yet, or after a requested run."""
-    ends = [day for days in read.values() if (day := covered_day(days))]
-    covered = min(ends) if len(ends) == len(REPORTS) else None
-    coverage.publish_days(pipeline, SOURCE, covered, zone, started=started)
-
-
-CUSTOMER_COLUMN: TTableSchemaColumns = {
-    "customer_id": {
-        "data_type": "text",
-        "nullable": False,
-        "description": "Google Ads account the row belongs to.",
-    }
-}
+@dlt.source(name=SOURCE, max_table_nesting=0)
+def google_ads(resources: list[DltResource]) -> list[DltResource]:
+    return resources
