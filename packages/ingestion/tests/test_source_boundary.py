@@ -9,6 +9,7 @@ import pytest
 # Sources on the ADR 0058 interface, and the interface itself.
 SOURCES = (
     "analytics_ingestion.kit.windowed",
+    "analytics_ingestion.bigquery",
     "analytics_ingestion.google_sheets",
     "analytics_ingestion.impact_radius",
     "analytics_ingestion.loop_returns",

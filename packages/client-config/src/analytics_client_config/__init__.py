@@ -31,8 +31,6 @@ from analytics_client_config.schedules import (
     schedule,
 )
 from analytics_client_config.tables import (
-    BIGQUERY_MODES,
-    BigQueryMode,
     BigQueryTable,
     SheetTab,
     bigquery_table,
@@ -125,13 +123,15 @@ class LoopReturns:
 @dataclass(frozen=True)
 class BigQueryConnection:
     """One BigQuery dataset, read with its own service account and loaded into
-    ``raw_<connection name>``. Tables load by their source names."""
+    ``raw_<connection name>``. Tables load by their source names; windowed
+    ones from ``history_start``, a day in the reporting time zone."""
 
     project: str
     dataset: str
     billing_project: str
     location: str
-    schedule: Schedule | None
+    history_start: date
+    schedule: Refresh | None
     tables: Mapping[str, BigQueryTable]
 
 
@@ -237,7 +237,13 @@ def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
             raise reader.error("must not reuse a source name", name)
         source = reader.child(name)
         source.only(
-            "project", "dataset", "billing_project", "location", "schedule", "tables"
+            "project",
+            "dataset",
+            "billing_project",
+            "location",
+            "history_start",
+            "schedule",
+            "tables",
         )
         tables = source.child("tables")
         if not tables.values:
@@ -248,18 +254,13 @@ def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
             if not _NAME.fullmatch(table):
                 raise tables.error(f"must match {_NAME.pattern}", table)
             parsed[table] = bigquery_table(tables.child(table))
-        for table, spec in parsed.items():
-            if spec.mode == "snapshot" and captures_table(table) in parsed:
-                raise tables.error(
-                    f"conflicts with the capture table of {table}",
-                    captures_table(table),
-                )
         connections[name] = BigQueryConnection(
             project=source.text("project", _PROJECT),
             dataset=source.text("dataset", _COLUMN),
             billing_project=source.text("billing_project", _PROJECT),
             location=source.text("location", _LOCATION),
-            schedule=schedule(source, LANES["bigquery"]),
+            history_start=source.day("history_start"),
+            schedule=refresh(source, LANES["bigquery"]),
             tables=parsed,
         )
     return connections
@@ -448,9 +449,7 @@ __all__ = [
     "SOURCE_NAMES",
     "WAREHOUSES",
     "Alerts",
-    "BIGQUERY_MODES",
     "BigQueryConnection",
-    "BigQueryMode",
     "BigQueryTable",
     "Cadence",
     "ClientConfig",

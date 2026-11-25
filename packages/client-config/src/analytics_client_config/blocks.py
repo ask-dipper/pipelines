@@ -84,32 +84,32 @@ def _report(source: str) -> Schema:
     return _scheduled(source, history_start=history)
 
 
-_MODES = (
-    "snapshot keeps every complete read, scd2 keeps row history, "
-    "change_timestamp reads rows past cursor and merges them on primary_key."
-)
 _TABLE: Schema = {
-    "oneOf": [
-        _object(
-            {"mode": {"enum": ["snapshot", "scd2"], "description": _MODES}},
-            ("mode",),
-            empty=False,
+    "type": ["object", "null"],
+    "additionalProperties": False,
+    "properties": {
+        "window_column": _text(
+            _COLUMN,
+            "The DATE, DATETIME or TIMESTAMP column a load's window filters. "
+            "Leave the table empty to read it in full and replace it.",
         ),
-        _object(
-            {
-                "mode": {"const": "change_timestamp", "description": _MODES},
-                "primary_key": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {"type": "string", "pattern": _COLUMN},
-                    "description": "The columns that name a row.",
-                },
-                "cursor": _text(_COLUMN, "The column rows change at."),
-            },
-            ("mode", "primary_key", "cursor"),
-            empty=False,
-        ),
-    ]
+        "primary_key": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "pattern": _COLUMN},
+            "description": "The columns that name a row; windowed rows merge on them.",
+        },
+        "keep_history": {
+            "type": "boolean",
+            "description": "Keep every read of a snapshot, each stamped with "
+            "_snapshot_at, instead of replacing the last.",
+        },
+    },
+    "dependentRequired": {
+        "window_column": ["primary_key"],
+        "primary_key": ["window_column"],
+    },
+    "not": {"type": "object", "required": ["window_column", "keep_history"]},
 }
 
 _BIGQUERY = _object(
@@ -122,7 +122,10 @@ _BIGQUERY = _object(
             r"^[A-Za-z0-9][A-Za-z0-9_-]*$", "The project queries are billed to."
         ),
         "location": _text(r"^[A-Za-z0-9-]+$", "The dataset's location, such as US."),
-        "schedule": _schedule("bigquery", start=True),
+        "history_start": _day(
+            "The first day windowed tables load, in the reporting time zone."
+        ),
+        "schedule": _schedule("bigquery", start=False),
         "tables": {
             "type": "object",
             "minProperties": 1,
@@ -131,7 +134,7 @@ _BIGQUERY = _object(
             "description": "Each table or view to load, by its source name.",
         },
     },
-    ("project", "dataset", "billing_project", "location", "tables"),
+    ("project", "dataset", "billing_project", "location", "history_start", "tables"),
     empty=False,
 )
 

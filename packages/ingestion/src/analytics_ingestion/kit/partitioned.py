@@ -4,10 +4,11 @@ Built only on a source's public interface, ``kit.windowed``: its manifest
 and ``load``. Another orchestrator could call the same ``load``; nothing in
 a source knows this module exists.
 
-* **One asset per table**, ``raw/<source>/<table>``, in two subsettable
-  multi-assets, one for windowed tables and one for snapshot tables, and one
-  job for both: choosing tables is choosing assets, in a run, a job or a
-  backfill.
+* **One asset per table**, ``raw/<source>/<table>``
+  (``raw/bigquery/<connection>/<table>`` for one of several connections), in
+  two subsettable multi-assets, one for windowed tables and one for snapshot
+  tables, and one job for both: choosing tables is choosing assets, in a
+  run, a job or a backfill.
 * **Partitions.** Windowed tables are partitioned daily, in the client's
   reporting time zone, from the client's first day. Today is a partition
   too, read up to the moment the run starts. A run of a range of days reads
@@ -32,6 +33,7 @@ a source knows this module exists.
 """
 
 import os
+import re
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -81,9 +83,26 @@ def table_keys(
 ) -> dict[str, dg.AssetKey]:
     """Each table's asset key, for ``tables`` or all of the source's."""
     return {
-        table.name: dg.AssetKey(["raw", source.name, table.name])
+        table.name: dg.AssetKey(["raw", *source.name.split("."), table.name])
         for table in (source.tables if tables is None else tables)
     }
+
+
+def slug(source: WindowedSource) -> str:
+    """The source's name as Dagster names an op: ``bigquery_goodday`` for
+    connection ``bigquery.goodday``."""
+    return source.name.replace(".", "_")
+
+
+def require_source_files(env: Mapping[str, str], source: WindowedSource) -> None:
+    """Fail definition load without the source's settings file and target
+    credentials: ``<source>.json``, or ``<source>_<connection>.json`` and the
+    connection's own target for one of several connections."""
+    listed, _, connection = source.name.partition(".")
+    if connection:
+        require_files(env, connection, settings=f"{listed}_{connection}")
+    else:
+        require_files(env, source.name)
 
 
 def snapshot_keys(source: WindowedSource) -> dict[str, dg.AssetKey]:
@@ -97,7 +116,7 @@ def partitioned_capture(
     its refresh schedule. Nothing unless client.yaml lists the source."""
     if not config.enabled(source.name):
         return dg.Definitions()
-    require_files(env, source.name)
+    require_source_files(env, source)
     zone = config.reporting_time_zone
     daily = None
     assets: list[dg.AssetsDefinition] = []
@@ -113,7 +132,7 @@ def partitioned_capture(
         **{
             name: value
             for name, value in job_tags(
-                source.name.replace("_", "-"), plan.max_runtime
+                re.sub(r"[._]", "-", source.name), plan.max_runtime
             ).items()
             # Windows and snapshots are idempotent, so Dagster may retry them.
             if name != "dagster/retry_on_asset_or_op_failure"
@@ -136,7 +155,7 @@ def windowed_assets(
     snapshots = snapshot_keys(source).values()
 
     @dg.multi_asset(
-        name=f"{source.name}_raw",
+        name=f"{slug(source)}_raw",
         specs=[spec(source.table(name), key, daily) for name, key in keys.items()],
         can_subset=True,
         retry_policy=RETRY,
@@ -167,7 +186,7 @@ def snapshot_assets(source: WindowedSource, first: datetime) -> dg.AssetsDefinit
     only_snapshots = len(keys) == len(source.tables)
 
     @dg.multi_asset(
-        name=f"{source.name}_snapshot",
+        name=f"{slug(source)}_snapshot",
         specs=[spec(source.table(name), key) for name, key in keys.items()],
         can_subset=True,
         retry_policy=RETRY,
