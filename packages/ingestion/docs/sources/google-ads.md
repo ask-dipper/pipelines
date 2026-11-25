@@ -51,7 +51,8 @@ the reads behind it. Any caller loads it with `kit.windowed.load(source, env,
   Performance Max has no ad groups.
 - **Errors.** Google answers errors with an HTTP status and a JSON `error`.
   The load fails with that status and message, each Google Ads error code and
-  message, such as `authorizationError=DEVELOPER_TOKEN_NOT_APPROVED`, and the
+  message, such as
+  `authorizationError=CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`, and the
   request ID, never the token. A row that lacks one of its table's keys also
   fails the load, naming the table and key, before anything is saved. dlt's
   default session retries rate limits (HTTP 429) and server errors and gives
@@ -95,15 +96,19 @@ In `client.yaml`, under `sources.google_ads`:
 
 `google_ads.json` holds:
 
-- `developer_token`: the Google Ads API developer token, from the API Center
-  of a Google Ads manager account. Live reads need Explorer or Basic access,
-  which Google approves by hand.
 - `customer_id`: the 10-digit Ads account ID, without dashes.
 - `login_customer_id` (optional): the 10-digit manager account ID, when the
   service account reaches the Ads account through a manager account.
 - `service_account`: the service account's JSON key, as an object. Enable the
   Google Ads API in its Google Cloud project, and add the service account's
   email as a read-only user on the Ads account.
+
+There is no developer token: Google retired them on 9 September 2026, and its
+API now takes access from the Cloud project that owns the service account
+([developer token](https://developers.google.com/google-ads/api/docs/api-policy/developer-token)).
+Enabling the API gives that project Test access, which reads only test
+accounts; reading a real account needs Explorer or Basic access. A
+`developer_token` left in an older `google_ads.json` is ignored.
 
 A load writes `raw_google_ads` in
 `<state root>/google_ads/<environment>/google_ads.duckdb` locally, or the

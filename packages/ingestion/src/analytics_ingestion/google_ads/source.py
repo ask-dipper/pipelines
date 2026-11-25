@@ -7,9 +7,9 @@ Contract: Google Ads API v26 over REST, read through dlt's REST client. Every
 read is one GAQL query sent to ``customers/{id}/googleAds:search``, which
 returns up to 10,000 rows a page and a ``nextPageToken`` until the last page.
 A service account that is a user on the Ads account authorizes the reads,
-with a developer token; a manager account's ``login_customer_id`` is sent when
-set. Google retires v26 in about October 2027, so the version needs an
-upgrade before then.
+with no developer token (Google retired them; the service account's Cloud
+project sets API access); a manager's ``login_customer_id`` is sent when set.
+Google retires v26 in about October 2027; upgrade the version before then.
 
 * ``customer``, ``campaigns``, ``ad_groups`` and ``ads`` are snapshot tables:
   a load reads each in full, including removed ones, and replaces it.
@@ -489,7 +489,7 @@ def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:
     """Every snapshot table in full, and each report's days ``between``, both
     included. Settings are checked before any request."""
     settings = GOOGLE_ADS.read(env)
-    headers = {"developer-token": text_value(settings, "developer_token")}
+    headers: dict[str, str] = {}
     customer = text_value(settings, "customer_id")
     if "login_customer_id" in settings:
         headers["login-customer-id"] = text_value(settings, "login_customer_id")

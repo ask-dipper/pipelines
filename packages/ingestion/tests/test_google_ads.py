@@ -36,12 +36,12 @@ from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import (
     CUSTOMER,
-    DEVELOPER_TOKEN,
     SETTINGS,
     write_settings,
 )
 
 HOST = "googleads.googleapis.com"
+NOT_APPROVED = "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION"
 START = datetime(2026, 11, 1, tzinfo=UTC)
 END = datetime(2026, 11, 4, tzinfo=UTC)
 MANAGER = "9876543210"
@@ -63,11 +63,8 @@ DENIED = {
                 ".v26.errors.GoogleAdsFailure",
                 "errors": [
                     {
-                        "errorCode": {
-                            "authorizationError": "DEVELOPER_TOKEN_NOT_APPROVED"
-                        },
-                        "message": "The developer token is only "
-                        "approved for use with test accounts.",
+                        "errorCode": {"authorizationError": NOT_APPROVED},
+                        "message": "The Cloud project only has Test access.",
                     }
                 ],
                 "requestId": "fixture-request",
@@ -279,7 +276,8 @@ def test_a_window_reads_every_snapshot_table_and_each_reports_days(
     assert urlsplit(first.url or "").hostname == HOST
     assert urlsplit(first.url or "").path == SEARCH
     assert first.headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
-    assert first.headers["developer-token"] == DEVELOPER_TOKEN
+    # Google retired developer tokens; access comes from the Cloud project.
+    assert "developer-token" not in first.headers
     assert "login-customer-id" not in first.headers
     # Removed campaigns load with their status; three rows span two pages.
     assert rows(
@@ -486,11 +484,10 @@ def test_a_failed_request_fails_the_load_with_googles_reason(
         cause = cause.__cause__ or cause.__context__
     assert any(isinstance(c, GoogleAdsError) for c in causes)
     # Google's detail names the cause the top-level message hides.
-    assert "authorizationError=DEVELOPER_TOKEN_NOT_APPROVED" in str(error.value)
-    assert "only approved for use with test accounts" in str(error.value)
+    assert f"authorizationError={NOT_APPROVED}" in str(error.value)
+    assert "only has Test access" in str(error.value)
     assert "request fixture-request" in str(error.value)
     assert ACCESS_TOKEN not in str(error.value)
-    assert DEVELOPER_TOKEN not in str(error.value)
 
 
 def test_a_row_without_a_key_fails_the_load_before_anything_is_saved(
@@ -541,10 +538,8 @@ def test_rate_limits_are_retried_with_a_timeout(
 @pytest.mark.parametrize(
     ("settings", "message"),
     [
-        ({"customer_id": CUSTOMER, "service_account": {}}, "developer_token"),
         (
             {
-                "developer_token": DEVELOPER_TOKEN,
                 "customer_id": "123-456-7890",
                 "service_account": {},
             },
@@ -552,7 +547,6 @@ def test_rate_limits_are_retried_with_a_timeout(
         ),
         (
             {
-                "developer_token": DEVELOPER_TOKEN,
                 "customer_id": CUSTOMER,
                 "login_customer_id": "manager",
                 "service_account": {},
@@ -560,12 +554,11 @@ def test_rate_limits_are_retried_with_a_timeout(
             "login_customer_id",
         ),
         (
-            {"developer_token": DEVELOPER_TOKEN, "customer_id": CUSTOMER},
+            {"customer_id": CUSTOMER},
             "service_account",
         ),
         (
             {
-                "developer_token": DEVELOPER_TOKEN,
                 "customer_id": CUSTOMER,
                 "service_account": {"private_key": "not a key"},
             },

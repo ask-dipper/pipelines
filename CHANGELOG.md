@@ -30,6 +30,8 @@ First toolkit version: the toolkit and its clients are separate.
   country as daily partitions from a `YYYY-MM-DD` `history_start`, for one
   Ads account (ADR 0058). Its assets are `raw/google_ads/<table>`; a
   `schedule` block refreshes today and the 30 days before it.
+  `google_ads.json` has no `developer_token`: Google retired them, and the
+  service account's Cloud project now sets API access.
 - Meta Ads loads one ad account's objects and daily ad insights; a `schedule`
   block in `client.yaml` sets its history start and runs it daily.
 - `client.yaml` lists BigQuery tables under `sources.bigquery`, as named

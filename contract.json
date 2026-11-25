@@ -7990,14 +7990,6 @@
         ],
         "fields": [
           {
-            "name": "developer_token",
-            "label": "Developer token",
-            "description": "The Google Ads API developer token, from the manager account's API Center.",
-            "secret": true,
-            "kind": "text",
-            "required": true
-          },
-          {
             "name": "customer_id",
             "label": "Account ID",
             "description": "The Ads account to load, 10 digits without dashes.",
