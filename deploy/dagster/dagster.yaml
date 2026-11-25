@@ -25,9 +25,9 @@ run_coordinator:
   class: QueuedRunCoordinator
   config:
     # One run at a time where runs share DuckDB files, and four where the
-    # warehouse takes concurrent writers, so loads of different sources, a
-    # build and a check run together (ADR 0004, ADR 0057). Compose sets it
-    # for the target's warehouse.
+    # warehouse takes concurrent writers (DuckLake and Snowflake), so loads of
+    # different sources, a build and a check run together (ADR 0004, ADR 0057,
+    # ADR 0059). Compose sets it for the target's warehouse.
     max_concurrent_runs:
       env: ANALYTICS_MAX_CONCURRENT_RUNS
     tag_concurrency_limits:
