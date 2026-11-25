@@ -47,7 +47,7 @@ def test_a_load_names_the_dataset_its_source_writes(
     expected = {
         "klaviyo_load": "raw_klaviyo",
         "meta_ads_load": "raw_meta_ads",
-        "google_sheets_capture": "raw_google_sheets",
+        "google_sheets_load": "raw_google_sheets",
         f"bigquery_{CONNECTION}_load": f"raw_{CONNECTION}",
         "shopify_orders_dlt_load": "SHOPIFY_ORDERS_RAW",
         "shopify_sessions_dlt_load": "SHOPIFY_SESSIONS_RAW",

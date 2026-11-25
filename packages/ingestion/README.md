@@ -42,7 +42,7 @@ Each source has a page of its own in `docs/sources/`:
 - [Google Ads](docs/sources/google-ads.md)
 - [Meta Ads](docs/sources/meta-ads.md)
 - [BigQuery tables](docs/sources/bigquery.md)
-- [Google Sheets captures](docs/sources/google-sheets.md)
+- [Google Sheets](docs/sources/google-sheets.md)
 
 ## Published coverage
 
@@ -81,9 +81,8 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `shopify.sessions`, `shopify.landing_pages`, `shopify.costs`, `shopify.inventory_history`, `shopify.gift_cards`, `shopify.store_credit_summaries`, `shopify.store_credit_transactions`, `shopify.subscriptions` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
 | `tiktok_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
-| `bigquery.<connection>` | Every run | When the run started |
-| `google_sheets` | Every run | When the run started |
-| `loop_returns`, `meta_ads`, `roster`, `google_ads`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
+| `google_sheets` | Every run once every tab has been read | The start of the oldest tab's last read |
+| `loop_returns`, `meta_ads`, `roster`, `google_ads`, `bigquery.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
 
 The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
 load and a re-extraction reread one window, so they publish nothing. A
@@ -121,7 +120,7 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 
 | Tagged | Jobs |
 | --- | --- |
-| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_load`, `roster_load`, and each kit source's job, such as `klaviyo_load` or `bigquery_<connection>_load` |
+| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
 | No | `shopify_orders_reconcile_counts` and `shopify_customers_reconcile`, which mark or purge records; the `*_history` jobs, which need a partition; `scaffold_check` |
 
 A tagged job is a load that is safe to repeat. Every tagged job has a

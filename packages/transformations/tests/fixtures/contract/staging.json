@@ -2,44 +2,22 @@
   "schema": "<DBT_NAMESPACE>_staging",
   "by_source": {
     "goodday": {
-      "stg_goodday__inventory_captures": [
+      "stg_goodday__inventory_daily": [
         {
-          "name": "inventory_capture_id",
+          "name": "inventory_date",
+          "type": "date"
+        },
+        {
+          "name": "snapshot_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "inventory_row_id",
           "type": "varchar"
         },
         {
           "name": "inventory_load_id",
           "type": "varchar"
-        },
-        {
-          "name": "source_relation",
-          "type": "varchar"
-        },
-        {
-          "name": "inventory_row_count",
-          "type": "bigint"
-        },
-        {
-          "name": "captured_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "observed_at",
-          "type": "timestamp"
-        }
-      ],
-      "stg_goodday__inventory_items": [
-        {
-          "name": "inventory_capture_id",
-          "type": "varchar"
-        },
-        {
-          "name": "inventory_load_id",
-          "type": "varchar"
-        },
-        {
-          "name": "inventory_row_number",
-          "type": "bigint"
         },
         {
           "name": "merchant_id",

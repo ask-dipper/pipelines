@@ -108,10 +108,11 @@ SOURCES: dict[str, object] = {
             "dataset": "merchant_fixture",
             "billing_project": "billing-project",
             "location": "US",
-            "schedule": scheduled("bigquery"),
+            "history_start": "2026-01-01",
+            "schedule": {"refresh": FASTEST[LANES["bigquery"]]},
             "tables": {
-                "inventory_by_item": {"mode": "snapshot"},
-                "items": {"mode": "scd2"},
+                "inventory_by_item": None,
+                "items": {"window_column": "updated_at", "primary_key": ["id"]},
             },
         }
     },
@@ -129,9 +130,7 @@ SOURCES: dict[str, object] = {
             {
                 "table": "products",
                 "spreadsheet_id": "fixture-spreadsheet",
-                "sheet_id": 7,
-                "columns": {"SKU": "sku", "Category": "category"},
-                "text_columns": ["sku"],
+                "tab": "Products",
             }
         ],
     },

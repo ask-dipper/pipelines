@@ -96,17 +96,17 @@
       "dataset",
       "billing_project",
       "location",
+      "history_start",
       "schedule",
       "tables"
     ],
     "sources.bigquery.<connection>.schedule": [
-      "start",
       "refresh"
     ],
     "sources.bigquery.<connection>.tables.<table>": [
-      "mode",
+      "window_column",
       "primary_key",
-      "cursor"
+      "keep_history"
     ],
     "sources.ga4": [
       "history_start",
@@ -132,9 +132,7 @@
     "sources.google_sheets.sheets[]": [
       "table",
       "spreadsheet_id",
-      "sheet_id",
-      "columns",
-      "text_columns"
+      "tab"
     ],
     "sources.impact_radius": [
       "history_start",
@@ -339,15 +337,15 @@
           "pattern": "^[A-Za-z0-9-]+$",
           "description": "The dataset's location, such as US."
         },
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day windowed tables load, in the reporting time zone. A date, YYYY-MM-DD."
+        },
         "schedule": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
             "refresh": {
               "enum": [
                 "daily",
@@ -357,7 +355,6 @@
             }
           },
           "required": [
-            "start",
             "refresh"
           ]
         },
@@ -368,53 +365,46 @@
             "pattern": "^[a-z][a-z0-9_]*$"
           },
           "additionalProperties": {
-            "oneOf": [
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "mode": {
-                    "enum": [
-                      "snapshot",
-                      "scd2"
-                    ],
-                    "description": "snapshot keeps every complete read, scd2 keeps row history, change_timestamp reads rows past cursor and merges them on primary_key."
-                  }
-                },
-                "required": [
-                  "mode"
-                ]
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "window_column": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "description": "The DATE, DATETIME or TIMESTAMP column a load's window filters. Leave the table empty to read it in full and replace it."
               },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "mode": {
-                    "const": "change_timestamp",
-                    "description": "snapshot keeps every complete read, scd2 keeps row history, change_timestamp reads rows past cursor and merges them on primary_key."
-                  },
-                  "primary_key": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-                    },
-                    "description": "The columns that name a row."
-                  },
-                  "cursor": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-                    "description": "The column rows change at."
-                  }
+              "primary_key": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
                 },
-                "required": [
-                  "mode",
-                  "primary_key",
-                  "cursor"
-                ]
+                "description": "The columns that name a row; windowed rows merge on them."
+              },
+              "keep_history": {
+                "type": "boolean",
+                "description": "Keep every read of a snapshot, each stamped with _snapshot_at, instead of replacing the last."
               }
-            ]
+            },
+            "dependentRequired": {
+              "window_column": [
+                "primary_key"
+              ],
+              "primary_key": [
+                "window_column"
+              ]
+            },
+            "not": {
+              "type": "object",
+              "required": [
+                "window_column",
+                "keep_history"
+              ]
+            }
           },
           "description": "Each table or view to load, by its source name."
         }
@@ -424,6 +414,7 @@
         "dataset",
         "billing_project",
         "location",
+        "history_start",
         "tables"
       ]
     },
@@ -500,48 +491,27 @@
             "required": [
               "table",
               "spreadsheet_id",
-              "sheet_id",
-              "columns"
+              "tab"
             ],
             "properties": {
               "table": {
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9_]*$",
-                "description": "Loads <table>_rows and <table>_captures."
+                "description": "The raw table the tab loads into."
               },
               "spreadsheet_id": {
                 "type": "string",
                 "pattern": "^[A-Za-z0-9_-]+$",
                 "description": "The ID in the spreadsheet's URL."
               },
-              "sheet_id": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "The tab's numeric ID, gid= in its URL, 0 for the first."
-              },
-              "columns": {
-                "type": "object",
-                "minProperties": 1,
-                "propertyNames": {
-                  "minLength": 1
-                },
-                "additionalProperties": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9_]*$"
-                },
-                "description": "Each exact source header, and the column it loads as."
-              },
-              "text_columns": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9_]*$"
-                },
-                "description": "Loaded columns that must hold text, never a number."
+              "tab": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "The tab's title, as it shows on the tab."
               }
             }
           },
-          "description": "The tabs to capture, each into its own table."
+          "description": "The tabs to load, each into its own table."
         },
         "schedule": {
           "type": "object",
