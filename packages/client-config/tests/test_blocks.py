@@ -108,6 +108,8 @@ GOOD: list[tuple[str, Block]] = [
         "sources.roster",
         {"history_start": "2024-01-01", "schedule": {"refresh": "daily"}},
     ),
+    ("sources.okendo", None),
+    ("sources.okendo", {"schedule": {"refresh": "daily"}}),
     (
         "sources.loop_returns",
         {"shop_id": "gid://shopify/Shop/1", "history_start": "2024-01-01"},
@@ -176,6 +178,9 @@ BAD: list[tuple[str, Block]] = [
             "schedule": {"start": INSTANT, "refresh": "daily"},
         },
     ),
+    ("sources.okendo", {"history_start": "2024-01-01"}),
+    ("sources.okendo", {"schedule": {"refresh": "hourly"}}),
+    ("sources.okendo", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
     ("sources.loop_returns", None),
     ("sources.loop_returns", {"history_start": "2024-01-01"}),
     ("sources.loop_returns", {"shop_id": "123", "history_start": "2024-01-01"}),
