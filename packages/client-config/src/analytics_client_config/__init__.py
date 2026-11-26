@@ -157,6 +157,7 @@ class Sources:
     impact_radius: Windowed | None
     roster: Windowed | None
     okendo: Refreshed | None
+    veracore: Windowed | None
 
     @property
     def enabled(self) -> tuple[str, ...]:
@@ -328,6 +329,7 @@ def _sources(reader: Reader) -> Sources:
         impact_radius=windowed("impact_radius"),
         roster=windowed("roster"),
         okendo=refreshed("okendo"),
+        veracore=windowed("veracore"),
     )
 
 

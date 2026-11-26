@@ -1,0 +1,164 @@
+"""VeraCore reads one window through dlt's REST source, against an offline fake."""
+
+from pathlib import Path
+
+import pytest
+from dlt.pipeline.exceptions import PipelineStepFailed
+
+from analytics_ingestion.kit.windowed import load
+from analytics_ingestion.veracore.source import VERACORE
+from tests.conftest import ThrottledAdapter
+from tests.source_environment import SETTINGS
+from tests.veracore_fakes import (
+    END,
+    START,
+    TOKEN,
+    FakeVeraCore,
+    day,
+    environment,
+    package,
+    rows,
+)
+
+TABLES = ("warehouse_orders", "packages", "canceled_orders", "offers", "inventory")
+
+
+def test_a_window_signs_in_once_and_loads_every_table(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    veracore = FakeVeraCore().install(throttled_adapter)
+
+    report = load(VERACORE, environment(tmp_path), (START, END))
+
+    assert {name: report[f"{name}_rows"] for name in TABLES} == {
+        "warehouse_orders": 3,
+        "packages": 5,
+        "canceled_orders": 1,
+        "offers": 2,
+        "inventory": 2,
+    }
+    assert veracore.logins == [
+        {
+            "userName": "fixture-user",
+            "password": "fixture-password",
+            "systemId": "FIXOMS",
+        }
+    ]
+    assert set(veracore.headers) == {f"Bearer {TOKEN}"}
+    # Bounds are UTC whole seconds; both are inclusive.
+    assert veracore.asked("api/GetWarehouseOrders") == [
+        {"startDate": "2026-01-01T00:00:00", "endDate": "2026-01-11T00:00:00"}
+    ]
+    # Packages page until a page comes back empty.
+    assert [ask["request.page"] for ask in veracore.asked("api/GetPackages")] == [
+        "1",
+        "2",
+        "3",
+        "4",
+    ]
+
+
+def test_nested_lists_hang_off_the_root_and_times_stay_text(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    _ = FakeVeraCore().install(throttled_adapter)
+
+    _ = load(VERACORE, environment(tmp_path), (START, END))
+
+    assert rows(
+        tmp_path,
+        "select warehouse_order_id, order__order_id, facility__id, "
+        "warehouse_order_utc_created_date, order__purchase_order "
+        "from raw_veracore.warehouse_orders order by 1",
+    ) == [
+        ("501", "1", "WHEAST", "2026-01-01T12:00:00.5", None),
+        ("502", "2", "WHEAST", "2026-01-02T12:00:00.5Z", None),
+        ("503", "3", "WHEAST", "2026-01-03T12:00:00.5", None),
+    ]
+    assert rows(
+        tmp_path,
+        "select count(*), sum(quantity_to_ship) "
+        "from raw_veracore.warehouse_orders__items",
+    ) == [(3, 1 * 3)]
+    assert rows(
+        tmp_path,
+        "select p.shipping_unit_id, p.shipping__freight__actual_freight, "
+        "i.shipping_unit_quantity from raw_veracore.packages p "
+        "join raw_veracore.packages__items i on i._dlt_parent_id = p._dlt_id "
+        "order by 1 limit 1",
+    ) == [("701", pytest.approx(7.25), 1)]
+    assert rows(
+        tmp_path,
+        "select count(*) from raw_veracore.inventory__warehouse_balances",
+    ) == [(4,)]
+    # Offers keep their lists as JSON in one column.
+    assert rows(
+        tmp_path,
+        "select category_paths is not null from raw_veracore.offers limit 1",
+    ) == [(True,)]
+
+
+def test_declared_columns_exist_before_any_row_fills_them(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    veracore = FakeVeraCore().install(throttled_adapter)
+    veracore.held["api/GetCanceledOrders"] = []
+
+    _ = load(VERACORE, environment(tmp_path), (START, END))
+
+    columns = {
+        name
+        for (name,) in rows(
+            tmp_path,
+            "select column_name from information_schema.columns "
+            "where table_name = 'canceled_orders__items'",
+        )
+    }
+    assert {"canceled_quantity", "shipped_quantity", "id"} <= columns
+    packages = {
+        name
+        for (name,) in rows(
+            tmp_path,
+            "select column_name from information_schema.columns "
+            "where table_name = 'packages'",
+        )
+    }
+    assert "utc_void_date" in packages
+    # Undeclared fields, such as the ship-to name, never load.
+    assert "shipping__ship_to__country" in packages
+    assert "shipping__ship_to__full_name" not in packages
+
+
+def test_a_reread_window_merges_a_voided_package_in_place(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    veracore = FakeVeraCore().install(throttled_adapter)
+    env = environment(tmp_path)
+    _ = load(VERACORE, env, (START, END), ["packages"])
+    veracore.held["api/GetPackages"][0] = package(1, day(1), voided=True)
+
+    _ = load(VERACORE, env, (START, END), ["packages"])
+
+    assert rows(
+        tmp_path,
+        "select count(*), count(*) filter (where void_indicator = '1'), "
+        "(select count(*) from raw_veracore.packages__items) "
+        "from raw_veracore.packages",
+    ) == [(5, 1, 5)]
+
+
+def test_an_error_answer_fails_the_read(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    veracore = FakeVeraCore().install(throttled_adapter)
+    veracore.errors["api/GetCanceledOrders"] = ["Access denied"]
+
+    with pytest.raises(PipelineStepFailed, match="Access denied"):
+        _ = load(VERACORE, environment(tmp_path), (START, END), ["canceled_orders"])
+
+
+def test_a_bad_host_fails_before_any_request(tmp_path: Path) -> None:
+    settings = {**SETTINGS["veracore"], "host": "example.com"}
+
+    with pytest.raises(ValueError, match=r"veracore.json host must be"):
+        _ = load(VERACORE, environment(tmp_path, settings), (START, END))

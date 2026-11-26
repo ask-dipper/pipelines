@@ -248,6 +248,36 @@ TIKTOK_ADS = SettingsFile(
     ),
 )
 
+VERACORE = SettingsFile(
+    "veracore",
+    ("{host}",),
+    (
+        Field(
+            "host",
+            "VeraCore host",
+            "The VeraCore system's host name, such as rhu123.veracore.com.",
+            secret=False,
+            pattern=r"[a-z0-9][a-z0-9-]*\.veracore\.com",
+            rule="<system>.veracore.com",
+        ),
+        Field(
+            "username",
+            "Web service user",
+            "A VeraCore web service user, from PMA Web Service User Setup.",
+            secret=False,
+        ),
+        Field("password", "Password", "The web service user's password."),
+        Field(
+            "system_id",
+            "OMS system ID",
+            "The six-character ID of the OMS the user signs in to.",
+            secret=False,
+            pattern=r"[A-Za-z0-9]{6}",
+            rule="a six-character system ID",
+        ),
+    ),
+)
+
 # Every form, by settings file name.
 FORMS: dict[str, SettingsFile] = {
     form.name: form
@@ -264,5 +294,6 @@ FORMS: dict[str, SettingsFile] = {
         ROSTER,
         SHOPIFY,
         TIKTOK_ADS,
+        VERACORE,
     )
 }

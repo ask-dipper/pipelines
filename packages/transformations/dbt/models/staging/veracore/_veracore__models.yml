@@ -1,0 +1,560 @@
+models:
+- name: stg_veracore__warehouse_orders
+  description: 'Shipping orders VeraCore sent to a warehouse, as last read. An order VeraCore later canceled in full keeps its rows, marked is_canceled.'
+  config:
+    meta:
+      grain: One row per VeraCore shipping order
+      key:
+      - warehouse_order_id
+  columns:
+  - name: warehouse_order_id
+    data_type: varchar
+    description: 'VeraCore shipping order ID (not the order or pick slip ID).'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: pick_slip_id
+    data_type: varchar
+    description: 'Pick slip ID; packages carry it too.'
+    config:
+      meta: {pii: false}
+  - name: order_id
+    data_type: varchar
+    description: 'VeraCore order ID.'
+    config:
+      meta: {pii: false}
+  - name: reference_number
+    data_type: varchar
+    description: 'The order''s reference number, usually the store''s order name.'
+    config:
+      meta: {pii: false}
+  - name: purchase_order
+    data_type: varchar
+    description: 'The order''s purchase order number.'
+    config:
+      meta: {pii: false}
+  - name: warehouse_system_id
+    data_type: varchar
+    description: 'Six-character ID of the warehouse system the order went to.'
+    config:
+      meta: {pii: false}
+  - name: warehouse_name
+    data_type: varchar
+    description: 'Name of that warehouse.'
+    config:
+      meta: {pii: false}
+  - name: order_status_when_read
+    data_type: varchar
+    description: 'The order''s status when the shipping order was last read; it may have moved on since.'
+    config:
+      meta: {pii: false}
+  - name: order_processing_stream
+    data_type: varchar
+    description: 'The order processing stream.'
+    config:
+      meta: {pii: false}
+  - name: order_source
+    data_type: varchar
+    description: 'The order''s source.'
+    config:
+      meta: {pii: false}
+  - name: order_source_type
+    data_type: varchar
+    description: 'The order''s source type.'
+    config:
+      meta: {pii: false}
+  - name: canceled_at
+    data_type: timestamp
+    description: 'When the order was canceled, UTC; null if it was not.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'When the shipping order was created, UTC.'
+    config:
+      meta: {pii: false}
+  - name: ordered_at
+    data_type: timestamp
+    description: 'When the order was placed, UTC.'
+    config:
+      meta: {pii: false}
+  - name: uploaded_at
+    data_type: timestamp
+    description: 'When the order reached VeraCore, UTC.'
+    config:
+      meta: {pii: false}
+  - name: released_at
+    data_type: timestamp
+    description: 'When the order was released to the warehouse, UTC.'
+    config:
+      meta: {pii: false}
+  - name: is_drop_ship
+    data_type: boolean
+    description: 'Whether the shipping order is a drop shipment.'
+    config:
+      meta: {pii: false}
+  - name: is_rush_order
+    data_type: boolean
+    description: 'Whether the order is a rush order.'
+    config:
+      meta: {pii: false}
+  - name: is_canceled
+    data_type: boolean
+    description: 'Whether VeraCore canceled the order in full, from stg_veracore__canceled_orders.'
+    config:
+      meta: {pii: false}
+- name: stg_veracore__warehouse_order_items
+  description: 'The offers each shipping order ships, one row per order line.'
+  config:
+    meta:
+      grain: One row per VeraCore shipping order and order line
+      key:
+      - warehouse_order_id
+      - order_line_number
+  data_tests:
+  - unique_combination:
+      name: veracore__warehouse_order_items_unique_key
+      arguments:
+        columns:
+        - warehouse_order_id
+        - order_line_number
+  columns:
+  - name: warehouse_order_id
+    data_type: varchar
+    description: 'Shipping order the line belongs to.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_line_number
+    data_type: bigint
+    description: 'Line number on the order.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_id
+    data_type: varchar
+    description: 'VeraCore order ID.'
+    config:
+      meta: {pii: false}
+  - name: offer_id
+    data_type: varchar
+    description: 'Offer ID; matches offer_id in stg_veracore__offers.'
+    config:
+      meta: {pii: false}
+  - name: offer_title
+    data_type: varchar
+    description: 'Offer description.'
+    config:
+      meta: {pii: false}
+  - name: quantity_ordered
+    data_type: bigint
+    description: 'Quantity ordered on the line.'
+    config:
+      meta: {pii: false}
+  - name: quantity_to_ship
+    data_type: bigint
+    description: 'Quantity this shipping order ships.'
+    config:
+      meta: {pii: false}
+- name: stg_veracore__packages
+  description: 'Packages VeraCore recorded as shipped, as last read. A voided package is left out; raw keeps it.'
+  config:
+    meta:
+      grain: One row per VeraCore package (shipping unit)
+      key:
+      - package_id
+  columns:
+  - name: package_id
+    data_type: varchar
+    description: 'VeraCore package (shipping unit) ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: pick_slip_id
+    data_type: varchar
+    description: 'Pick slip ID of the shipping order; matches stg_veracore__warehouse_orders.'
+    config:
+      meta: {pii: false}
+  - name: order_id
+    data_type: varchar
+    description: 'VeraCore order ID.'
+    config:
+      meta: {pii: false}
+  - name: reference_number
+    data_type: varchar
+    description: 'The order''s reference number, usually the store''s order name.'
+    config:
+      meta: {pii: false}
+  - name: store_id
+    data_type: varchar
+    description: 'Store ID from the order.'
+    config:
+      meta: {pii: false}
+  - name: warehouse_system_id
+    data_type: varchar
+    description: 'Six-character ID of the warehouse system that shipped it.'
+    config:
+      meta: {pii: false}
+  - name: recorded_as_shipped_at
+    data_type: timestamp
+    description: 'When the package was recorded as shipped, UTC.'
+    config:
+      meta: {pii: false}
+  - name: shipped_at
+    data_type: timestamp
+    description: 'The ship date entered for the package, UTC.'
+    config:
+      meta: {pii: false}
+  - name: carrier
+    data_type: varchar
+    description: 'Carrier name, such as UPS.'
+    config:
+      meta: {pii: false}
+  - name: carrier_service
+    data_type: varchar
+    description: 'Carrier service.'
+    config:
+      meta: {pii: false}
+  - name: carrier_code
+    data_type: varchar
+    description: 'VeraCore carrier code, such as U11.'
+    config:
+      meta: {pii: false}
+  - name: tracking_number
+    data_type: varchar
+    description: 'Tracking number.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_city
+    data_type: varchar
+    description: 'Ship-to city.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_state
+    data_type: varchar
+    description: 'Ship-to state or province.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_postal_code
+    data_type: varchar
+    description: 'Ship-to postal code.'
+    config:
+      meta: {pii: false}
+  - name: ship_to_country
+    data_type: varchar
+    description: 'Ship-to country.'
+    config:
+      meta: {pii: false}
+  - name: actual_freight_amount
+    data_type: decimal(38, 9)
+    description: 'Negotiated freight cost.'
+    config:
+      meta: {pii: false}
+  - name: published_freight_amount
+    data_type: decimal(38, 9)
+    description: 'Published freight cost.'
+    config:
+      meta: {pii: false}
+  - name: marked_up_freight_amount
+    data_type: decimal(38, 9)
+    description: 'Marked-up freight charge.'
+    config:
+      meta: {pii: false}
+  - name: package_type
+    data_type: varchar
+    description: 'Package type.'
+    config:
+      meta: {pii: false}
+  - name: package_weight
+    data_type: decimal(38, 9)
+    description: 'Package weight, in package_weight_unit.'
+    config:
+      meta: {pii: false}
+  - name: package_weight_unit
+    data_type: varchar
+    description: 'Weight unit, such as LBS.'
+    config:
+      meta: {pii: false}
+- name: stg_veracore__package_items
+  description: 'The offers in each shipped package, one row per order line. Lines of voided packages are left out.'
+  config:
+    meta:
+      grain: One row per VeraCore package and order line
+      key:
+      - package_id
+      - order_line_number
+  data_tests:
+  - unique_combination:
+      name: veracore__package_items_unique_key
+      arguments:
+        columns:
+        - package_id
+        - order_line_number
+  columns:
+  - name: package_id
+    data_type: varchar
+    description: 'Package the line is in.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_line_number
+    data_type: bigint
+    description: 'Line number on the order.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_id
+    data_type: varchar
+    description: 'VeraCore order ID.'
+    config:
+      meta: {pii: false}
+  - name: offer_id
+    data_type: varchar
+    description: 'Offer ID; matches offer_id in stg_veracore__offers.'
+    config:
+      meta: {pii: false}
+  - name: offer_title
+    data_type: varchar
+    description: 'Offer description.'
+    config:
+      meta: {pii: false}
+  - name: quantity_ordered
+    data_type: bigint
+    description: 'Quantity ordered on the line.'
+    config:
+      meta: {pii: false}
+  - name: quantity_in_package
+    data_type: bigint
+    description: 'Quantity of the line in this package.'
+    config:
+      meta: {pii: false}
+- name: stg_veracore__canceled_orders
+  description: 'Orders VeraCore canceled in full.'
+  config:
+    meta:
+      grain: One row per canceled VeraCore order
+      key:
+      - order_id
+  columns:
+  - name: order_id
+    data_type: varchar
+    description: 'VeraCore order ID.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: reference_number
+    data_type: varchar
+    description: 'The order''s reference number, usually the store''s order name.'
+    config:
+      meta: {pii: false}
+  - name: purchase_order
+    data_type: varchar
+    description: 'The order''s purchase order number.'
+    config:
+      meta: {pii: false}
+  - name: ordered_at
+    data_type: timestamp
+    description: 'When the order was placed, UTC.'
+    config:
+      meta: {pii: false}
+  - name: canceled_at
+    data_type: timestamp
+    description: 'When the order was canceled, UTC.'
+    config:
+      meta: {pii: false}
+  - name: order_processing_stream
+    data_type: varchar
+    description: 'The order processing stream.'
+    config:
+      meta: {pii: false}
+  - name: order_source
+    data_type: varchar
+    description: 'The order''s source.'
+    config:
+      meta: {pii: false}
+  - name: order_source_type
+    data_type: varchar
+    description: 'The order''s source type.'
+    config:
+      meta: {pii: false}
+- name: stg_veracore__canceled_order_items
+  description: 'The lines of each order VeraCore canceled in full.'
+  config:
+    meta:
+      grain: One row per canceled VeraCore order and order line
+      key:
+      - order_id
+      - order_line_number
+  data_tests:
+  - unique_combination:
+      name: veracore__canceled_order_items_unique_key
+      arguments:
+        columns:
+        - order_id
+        - order_line_number
+  columns:
+  - name: order_id
+    data_type: varchar
+    description: 'Canceled order the line belongs to.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: order_line_number
+    data_type: bigint
+    description: 'Line number on the order.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: offer_id
+    data_type: varchar
+    description: 'Offer ID; matches offer_id in stg_veracore__offers.'
+    config:
+      meta: {pii: false}
+  - name: offer_title
+    data_type: varchar
+    description: 'Offer description.'
+    config:
+      meta: {pii: false}
+  - name: quantity_ordered
+    data_type: bigint
+    description: 'Quantity ordered on the line.'
+    config:
+      meta: {pii: false}
+  - name: quantity_canceled
+    data_type: bigint
+    description: 'Quantity canceled.'
+    config:
+      meta: {pii: false}
+  - name: quantity_shipped
+    data_type: bigint
+    description: 'Quantity shipped before the cancellation.'
+    config:
+      meta: {pii: false}
+- name: stg_veracore__offers
+  description: 'Every offer in the OMS as of the last read; a deleted offer is gone.'
+  config:
+    meta:
+      grain: One row per VeraCore offer
+      key:
+      - offer_id
+  columns:
+  - name: offer_id
+    data_type: varchar
+    description: 'VeraCore offer ID, what an order line orders.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: offer_title
+    data_type: varchar
+    description: 'Offer description.'
+    config:
+      meta: {pii: false}
+  - name: unit_of_measure
+    data_type: varchar
+    description: 'Unit of measure, such as Each.'
+    config:
+      meta: {pii: false}
+  - name: bill_of_materials_type
+    data_type: varchar
+    description: 'Product List, Custom Assembly, Drop Ship or E-Delivery.'
+    config:
+      meta: {pii: false}
+  - name: category_paths
+    data_type: json
+    description: 'The offer''s sort categories, as VeraCore lists them.'
+    config:
+      meta: {pii: false}
+  - name: custom_categories
+    data_type: json
+    description: 'The offer''s custom categories and options.'
+    config:
+      meta: {pii: false}
+  - name: orderable_from
+    data_type: timestamp
+    description: 'First orderable date.'
+    config:
+      meta: {pii: false}
+  - name: orderable_until
+    data_type: timestamp
+    description: 'Last orderable date; null if open-ended.'
+    config:
+      meta: {pii: false}
+  - name: created_at_server_time
+    data_type: timestamp
+    description: 'When the offer was created, in the VeraCore server''s time, not UTC.'
+    config:
+      meta: {pii: false}
+  - name: is_inactive
+    data_type: boolean
+    description: 'Whether the offer is inactive.'
+    config:
+      meta: {pii: false}
+- name: stg_veracore__inventory
+  description: 'Each offer''s available stock in each warehouse, as of the last read.'
+  config:
+    meta:
+      grain: One row per VeraCore offer and warehouse
+      key:
+      - offer_id
+      - warehouse_system_id
+  data_tests:
+  - unique_combination:
+      name: veracore__inventory_unique_key
+      arguments:
+        columns:
+        - offer_id
+        - warehouse_system_id
+  columns:
+  - name: offer_id
+    data_type: varchar
+    description: 'Offer ID; matches offer_id in stg_veracore__offers.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: warehouse_system_id
+    data_type: varchar
+    description: 'Six-character ID of the warehouse system.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: warehouse_name
+    data_type: varchar
+    description: 'Name of the warehouse.'
+    config:
+      meta: {pii: false}
+  - name: offer_title
+    data_type: varchar
+    description: 'Offer description.'
+    config:
+      meta: {pii: false}
+  - name: unit_of_measure
+    data_type: varchar
+    description: 'Unit of measure.'
+    config:
+      meta: {pii: false}
+  - name: available_quantity
+    data_type: bigint
+    description: 'On hand less pieces marked for orders and unavailable pieces.'
+    config:
+      meta: {pii: false}
+  - name: available_with_reserved_quantity
+    data_type: bigint
+    description: 'On hand less unavailable pieces, so it counts pieces marked for orders.'
+    config:
+      meta: {pii: false}

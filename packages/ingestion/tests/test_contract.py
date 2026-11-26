@@ -77,6 +77,7 @@ STARTABLE_JOBS = {
     "shopify_store_credit_transactions_load",
     "shopify_subscriptions_load",
     "tiktok_ads_load",
+    "veracore_load",
 }
 
 

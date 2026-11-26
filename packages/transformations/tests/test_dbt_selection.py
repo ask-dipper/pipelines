@@ -182,6 +182,7 @@ def test_selection_enables_every_source() -> None:
         "shopify_store_credit_summaries",
         "shopify_store_credit_transactions",
         "shopify_subscriptions",
+        "veracore",
     }
     enabled = dbt_selection.ENV["ANALYTICS_ENABLED_SOURCES"].split(",")
     assert enabled == sorted(
