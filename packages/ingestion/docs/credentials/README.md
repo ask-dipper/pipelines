@@ -14,6 +14,7 @@ fields of each file are in `contract.json` under `secrets_folder.forms`.
 | GA4 | `ga4.json` | [GA4](ga4.md) |
 | Google Ads | `google_ads.json` | [Google Ads](google-ads.md) |
 | Google Sheets | `google_sheets.json` | [Google Sheets](google-sheets.md) |
+| Gorgias | `gorgias.json` | [Gorgias](gorgias.md) |
 | BigQuery, one file per connection | `bigquery_<connection>.json` | [BigQuery](bigquery.md) |
 | Impact | `impact_radius.json` | [Impact](impact.md) |
 | Roster | `roster.json` | [Roster](roster.md) |

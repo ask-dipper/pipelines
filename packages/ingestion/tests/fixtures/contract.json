@@ -49,6 +49,9 @@
       "google_sheets": {
         "google_sheets_load": {}
       },
+      "gorgias": {
+        "gorgias_load": {}
+      },
       "impact_radius": {
         "impact_radius_load": {}
       },
@@ -266,6 +269,7 @@
       "ga4": "ga4.json",
       "google_ads": "google_ads.json",
       "google_sheets": "google_sheets.json",
+      "gorgias": "gorgias.json",
       "impact_radius": "impact_radius.json",
       "klaviyo": "klaviyo.json",
       "loop_returns": "loop_returns.json",
@@ -394,6 +398,39 @@
             "description": "The JSON key of a Google service account that may read the spreadsheets, shared with its email address.",
             "secret": true,
             "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "gorgias.json": {
+        "hosts": [
+          "{domain}"
+        ],
+        "fields": [
+          {
+            "name": "domain",
+            "label": "Helpdesk domain",
+            "description": "The helpdesk's gorgias.com domain, such as example.gorgias.com.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[a-z0-9][a-z0-9-]*\\.gorgias\\.com",
+            "rule": "<account>.gorgias.com"
+          },
+          {
+            "name": "email",
+            "label": "Account email",
+            "description": "The email address of the Gorgias user the API key belongs to.",
+            "secret": false,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "A REST API key, from Settings > REST API in Gorgias.",
+            "secret": true,
+            "kind": "text",
             "required": true
           }
         ]

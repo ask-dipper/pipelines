@@ -19,7 +19,7 @@ First toolkit version: the toolkit and its clients are separate.
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
   `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`,
-  `okendo.json`, `veracore.json`, `tiktok_ads.json`,
+  `okendo.json`, `veracore.json`, `gorgias.json`, `tiktok_ads.json`,
   `google_ads.json`, `ga4.json` and `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
@@ -213,6 +213,18 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_veracore__canceled_order_items`, `stg_veracore__offers` and
   `stg_veracore__inventory`. Item models are keyed by their place in
   VeraCore's list, since VeraCore often leaves the line number empty.
+- Gorgias loads tickets, messages, customers, its event log and
+  satisfaction surveys by day, merged on Gorgias's ids, as daily partitions
+  from a `YYYY-MM-DD` `history_start`, and users, teams and tags as
+  snapshots; a `schedule` block refreshes yesterday and today. Its assets
+  are `raw/gorgias/<table>`, on the ADR 0058 interface. Staging resolves
+  Gorgias's merges, its only deletes: it leaves out merged-away tickets and
+  customers and moves their messages, surveys and tickets to the record they
+  merged into. Surveys take their later send and answer from events. Staging
+  models: `stg_gorgias__tickets`, `stg_gorgias__messages`,
+  `stg_gorgias__customers`, `stg_gorgias__events`, `stg_gorgias__merges`,
+  `stg_gorgias__satisfaction_surveys`, `stg_gorgias__users`,
+  `stg_gorgias__teams` and `stg_gorgias__tags`.
 - GA4 loads fixed daily reports for one property, rereading the last 14
   days; a `schedule` block in `client.yaml` runs it daily.
 - The toolkit sets no source's schedule

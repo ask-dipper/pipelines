@@ -401,4 +401,11 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_veracore",
             "veracore/local/veracore.duckdb",
         ),
+        # So does the Gorgias loader.
+        (
+            "gorgias",
+            "raw_gorgias",
+            "raw_gorgias",
+            "gorgias/local/gorgias.duckdb",
+        ),
     }

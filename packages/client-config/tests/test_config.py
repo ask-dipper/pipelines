@@ -86,6 +86,7 @@ sources:
   fairing: {history_start: 2024-06-01, schedule: {refresh: daily}}
   okendo: {schedule: {refresh: daily}}
   veracore: {history_start: 2025-01-01, schedule: {refresh: daily}}
+  gorgias: {history_start: 2024-06-01, schedule: {refresh: daily}}
 """
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
@@ -116,6 +117,7 @@ def test_full_file_parses_every_setting() -> None:
         "ga4",
         "google_ads",
         "google_sheets",
+        "gorgias",
         "impact_radius",
         "klaviyo",
         "loop_returns",
