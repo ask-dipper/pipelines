@@ -12,7 +12,7 @@
     },
     "order_classification__rush_order": {
       "data_type": "text",
-      "description": "Whether the order is a rush order, 1 or true.",
+      "description": "Whether the order is a rush order, 0 or 1.",
       "nullable": true
     },
     "order_classification__source": {
@@ -197,7 +197,7 @@
     },
     "order__order_classification__rush_order": {
       "data_type": "text",
-      "description": "Whether the order is a rush order, 1 or true.",
+      "description": "Whether the order is a rush order, 0 or 1.",
       "nullable": true
     },
     "order__order_classification__source": {
@@ -343,11 +343,6 @@
       "description": "The ship date on the package.",
       "nullable": true
     },
-    "shipping_unit_id": {
-      "data_type": "text",
-      "description": "VeraCore package ID; merge key.",
-      "nullable": false
-    },
     "store_id": {
       "data_type": "text",
       "description": "Store ID from the order.",
@@ -360,7 +355,7 @@
     },
     "void_indicator": {
       "data_type": "text",
-      "description": "Whether the package was voided, 1 or true.",
+      "description": "Whether the package was voided, 0 or 1.",
       "nullable": true
     }
   },
@@ -394,7 +389,7 @@
   "warehouse_orders": {
     "drop_ship__indicator": {
       "data_type": "text",
-      "description": "Whether it is a drop shipment, 1 or true.",
+      "description": "Whether it is a drop shipment, 0 or 1.",
       "nullable": true
     },
     "facility__id": {
@@ -419,7 +414,7 @@
     },
     "order__order_classification__rush_order": {
       "data_type": "text",
-      "description": "Whether the order is a rush order, 1 or true.",
+      "description": "Whether the order is a rush order, 0 or 1.",
       "nullable": true
     },
     "order__order_classification__source": {

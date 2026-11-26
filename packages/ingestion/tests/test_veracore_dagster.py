@@ -64,10 +64,11 @@ def test_a_run_of_one_day_loads_that_day(
         )
 
     assert result.success
-    assert veracore.asked("api/GetPackages")[0]["startDate"] == "2026-01-02T00:00:00"
+    packages = veracore.asked("api/GetPackages")
+    assert packages[0]["request.startDate"] == "2026-01-02T00:00:00"
     assert veracore.asked("api/GetInventoryDetails") == []
-    assert rows(tmp_path, "select shipping_unit_id from raw_veracore.packages") == [
-        ("702",)
+    assert rows(tmp_path, "select pick_slip_id from raw_veracore.packages") == [
+        ("902",)
     ]
 
 

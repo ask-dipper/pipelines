@@ -200,8 +200,9 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_okendo__reviews`.
 - VeraCore loads warehouse orders by creation time, packages by the time
   they were recorded as shipped and fully canceled orders by cancellation
-  time, merged on their keys as daily partitions from a `YYYY-MM-DD`
-  `history_start`, and offers and per-warehouse stock as snapshots; a
+  time as daily partitions from a `YYYY-MM-DD` `history_start` (orders
+  merged on their keys; packages, which VeraCore sends without an ID,
+  replaced per reread window), and offers and per-warehouse stock as snapshots; a
   `schedule` block refreshes yesterday and today daily. Its assets are
   `raw/veracore/<table>`, on the ADR 0058 interface, signed in with the web
   service user in `veracore.json`. Only declared columns load, so no names or
@@ -210,7 +211,8 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_veracore__packages` and `stg_veracore__package_items` (voided packages
   left out), `stg_veracore__canceled_orders`,
   `stg_veracore__canceled_order_items`, `stg_veracore__offers` and
-  `stg_veracore__inventory`.
+  `stg_veracore__inventory`. Item models are keyed by their place in
+  VeraCore's list, since VeraCore often leaves the line number empty.
 - GA4 loads fixed daily reports for one property, rereading the last 14
   days; a `schedule` block in `client.yaml` runs it daily.
 - The toolkit sets no source's schedule

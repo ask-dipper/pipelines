@@ -2208,7 +2208,6 @@
     "shipping__tracking_number",
     "shipping__utc_recorded_as_shipped",
     "shipping__utc_shipped_date_time",
-    "shipping_unit_id",
     "store_id",
     "utc_void_date",
     "void_indicator"

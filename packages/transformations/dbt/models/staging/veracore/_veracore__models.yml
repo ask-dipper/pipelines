@@ -106,20 +106,20 @@ models:
     config:
       meta: {pii: false}
 - name: stg_veracore__warehouse_order_items
-  description: 'The offers each shipping order ships, one row per order line.'
+  description: 'The offers each shipping order ships, one row per item VeraCore lists.'
   config:
     meta:
-      grain: One row per VeraCore shipping order and order line
+      grain: One row per VeraCore shipping order and item in its list
       key:
       - warehouse_order_id
-      - order_line_number
+      - item_index
   data_tests:
   - unique_combination:
       name: veracore__warehouse_order_items_unique_key
       arguments:
         columns:
         - warehouse_order_id
-        - order_line_number
+        - item_index
   columns:
   - name: warehouse_order_id
     data_type: varchar
@@ -128,13 +128,18 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-  - name: order_line_number
+  - name: item_index
     data_type: bigint
-    description: 'Line number on the order.'
+    description: 'Position of the line in VeraCore''s list, from 0; with warehouse_order_id it is the key, since VeraCore often leaves order_line_number empty.'
     config:
       meta: {pii: false}
     data_tests:
     - not_null
+  - name: order_line_number
+    data_type: bigint
+    description: 'Line number on the order, when VeraCore fills it (often empty).'
+    config:
+      meta: {pii: false}
   - name: order_id
     data_type: varchar
     description: 'VeraCore order ID.'
@@ -164,13 +169,13 @@ models:
   description: 'Packages VeraCore recorded as shipped, as last read. A voided package is left out; raw keeps it.'
   config:
     meta:
-      grain: One row per VeraCore package (shipping unit)
+      grain: One row per VeraCore package (box); identical boxes of one shipment are separate rows
       key:
       - package_id
   columns:
   - name: package_id
     data_type: varchar
-    description: 'VeraCore package (shipping unit) ID.'
+    description: 'dlt''s row ID for the package, since VeraCore sends no package ID. It changes when the package''s day is read again; join package items on it, and use pick_slip_id and tracking_number to match a package across reads.'
     config:
       meta: {pii: false}
     data_tests:
@@ -282,35 +287,40 @@ models:
     config:
       meta: {pii: false}
 - name: stg_veracore__package_items
-  description: 'The offers in each shipped package, one row per order line. Lines of voided packages are left out.'
+  description: 'The offers in each shipped package, one row per item VeraCore lists. Lines of voided packages are left out.'
   config:
     meta:
-      grain: One row per VeraCore package and order line
+      grain: One row per VeraCore package and item in its list
       key:
       - package_id
-      - order_line_number
+      - item_index
   data_tests:
   - unique_combination:
       name: veracore__package_items_unique_key
       arguments:
         columns:
         - package_id
-        - order_line_number
+        - item_index
   columns:
   - name: package_id
     data_type: varchar
-    description: 'Package the line is in.'
+    description: 'Package the line is in; package_id in stg_veracore__packages.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: item_index
+    data_type: bigint
+    description: 'Position of the line in VeraCore''s list, from 0; with package_id it is the key, since VeraCore often leaves order_line_number empty.'
     config:
       meta: {pii: false}
     data_tests:
     - not_null
   - name: order_line_number
     data_type: bigint
-    description: 'Line number on the order.'
+    description: 'Line number on the order, when VeraCore fills it (often empty).'
     config:
       meta: {pii: false}
-    data_tests:
-    - not_null
   - name: order_id
     data_type: varchar
     description: 'VeraCore order ID.'
@@ -391,17 +401,17 @@ models:
   description: 'The lines of each order VeraCore canceled in full.'
   config:
     meta:
-      grain: One row per canceled VeraCore order and order line
+      grain: One row per canceled VeraCore order and item in its list
       key:
       - order_id
-      - order_line_number
+      - item_index
   data_tests:
   - unique_combination:
       name: veracore__canceled_order_items_unique_key
       arguments:
         columns:
         - order_id
-        - order_line_number
+        - item_index
   columns:
   - name: order_id
     data_type: varchar
@@ -410,13 +420,18 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-  - name: order_line_number
+  - name: item_index
     data_type: bigint
-    description: 'Line number on the order.'
+    description: 'Position of the line in VeraCore''s list, from 0; with order_id it is the key, since VeraCore often leaves order_line_number empty.'
     config:
       meta: {pii: false}
     data_tests:
     - not_null
+  - name: order_line_number
+    data_type: bigint
+    description: 'Line number on the order, when VeraCore fills it (often empty).'
+    config:
+      meta: {pii: false}
   - name: offer_id
     data_type: varchar
     description: 'Offer ID; matches offer_id in stg_veracore__offers.'

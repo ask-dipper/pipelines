@@ -1,5 +1,6 @@
 """VeraCore reads one window through dlt's REST source, against an offline fake."""
 
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -32,7 +33,7 @@ def test_a_window_signs_in_once_and_loads_every_table(
 
     assert {name: report[f"{name}_rows"] for name in TABLES} == {
         "warehouse_orders": 3,
-        "packages": 5,
+        "packages": 6,
         "canceled_orders": 1,
         "offers": 2,
         "inventory": 2,
@@ -45,17 +46,15 @@ def test_a_window_signs_in_once_and_loads_every_table(
         }
     ]
     assert set(veracore.headers) == {f"Bearer {TOKEN}"}
-    # Bounds are UTC whole seconds; both are inclusive.
+    # Bounds are UTC whole seconds, [start, end).
     assert veracore.asked("api/GetWarehouseOrders") == [
         {"startDate": "2026-01-01T00:00:00", "endDate": "2026-01-11T00:00:00"}
     ]
-    # Packages page until a page comes back empty.
-    assert [ask["request.page"] for ask in veracore.asked("api/GetPackages")] == [
-        "1",
-        "2",
-        "3",
-        "4",
-    ]
+    # Packages page until a page comes back empty, with the window under
+    # the names a paged request takes.
+    packages = veracore.asked("api/GetPackages")
+    assert [ask["request.page"] for ask in packages] == ["1", "2", "3", "4"]
+    assert {ask["request.startDate"] for ask in packages} == {"2026-01-01T00:00:00"}
 
 
 def test_nested_lists_hang_off_the_root_and_times_stay_text(
@@ -82,11 +81,11 @@ def test_nested_lists_hang_off_the_root_and_times_stay_text(
     ) == [(3, 1 * 3)]
     assert rows(
         tmp_path,
-        "select p.shipping_unit_id, p.shipping__freight__actual_freight, "
+        "select p.pick_slip_id, p.shipping__freight__actual_freight, "
         "i.shipping_unit_quantity from raw_veracore.packages p "
         "join raw_veracore.packages__items i on i._dlt_parent_id = p._dlt_id "
         "order by 1 limit 1",
-    ) == [("701", pytest.approx(7.25), 1)]
+    ) == [("901", pytest.approx(7.25), 1)]
     assert rows(
         tmp_path,
         "select count(*) from raw_veracore.inventory__warehouse_balances",
@@ -129,7 +128,7 @@ def test_declared_columns_exist_before_any_row_fills_them(
     assert "shipping__ship_to__full_name" not in packages
 
 
-def test_a_reread_window_merges_a_voided_package_in_place(
+def test_a_reread_window_replaces_its_packages(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     veracore = FakeVeraCore().install(throttled_adapter)
@@ -139,12 +138,42 @@ def test_a_reread_window_merges_a_voided_package_in_place(
 
     _ = load(VERACORE, env, (START, END), ["packages"])
 
+    # The void replaces package 1, and the identical boxes stay two rows.
     assert rows(
         tmp_path,
         "select count(*), count(*) filter (where void_indicator = '1'), "
+        "count(*) filter (where pick_slip_id = '905'), "
         "(select count(*) from raw_veracore.packages__items) "
         "from raw_veracore.packages",
-    ) == [(5, 1, 5)]
+    ) == [(6, 1, 2, 6)]
+
+
+def test_a_narrower_window_replaces_only_its_own_packages(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    veracore = FakeVeraCore().install(throttled_adapter)
+    env = environment(tmp_path)
+    _ = load(VERACORE, env, (START, END), ["packages"])
+    veracore.held["api/GetPackages"] = [package(2, day(2), voided=True)]
+
+    _ = load(
+        VERACORE,
+        env,
+        (START + timedelta(days=1), START + timedelta(days=2)),
+        ["packages"],
+    )
+
+    assert rows(
+        tmp_path,
+        "select pick_slip_id, void_indicator from raw_veracore.packages order by 1",
+    ) == [
+        ("901", "0"),
+        ("902", "1"),
+        ("903", "0"),
+        ("904", "0"),
+        ("905", "0"),
+        ("905", "0"),
+    ]
 
 
 def test_an_error_answer_fails_the_read(

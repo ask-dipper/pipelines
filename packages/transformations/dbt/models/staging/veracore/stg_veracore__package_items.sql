@@ -7,7 +7,8 @@ packages as (
 )
 
 select
-    packages.shipping_unit_id as package_id,
+    packages._dlt_id as package_id,
+    items._dlt_list_idx as item_index,
     items.order_line_number,
     packages.order__order_id as order_id,
     items.id as offer_id,

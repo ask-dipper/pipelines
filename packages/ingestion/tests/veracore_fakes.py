@@ -3,9 +3,11 @@
 ``FakeVeraCore`` answers through the ``throttled_adapter`` fixture, so requests
 still pass through dlt's paging and retries, and a request to any other host
 fails the test. ``api/Login`` hands out ``TOKEN``. A dated list keeps the rows
-whose time falls between its inclusive ``startDate`` and ``endDate``, read as
-UTC. Packages answer ``PAGE`` rows a page, whatever page size was asked for,
-and an empty page past the end.
+whose time falls in ``[startDate, endDate)``, read as UTC, as VeraCore does.
+Packages answer ``PAGE`` rows a page, whatever page size was asked for, and
+an empty page past the end; like VeraCore, a paged request takes its window
+only as ``request.startDate`` and ``request.endDate``, and answers 400
+otherwise. Packages carry no ``ShippingUnitId``, as VeraCore's do not.
 """
 
 import json
@@ -72,7 +74,7 @@ def warehouse_order(key: int, created: str) -> Record:
 def package(key: int, shipped: str, voided: bool = False) -> Record:
     return {
         "StoreId": None,
-        "ShippingUnitId": 700 + key,
+        "ShippingUnitId": None,
         "PickSlipId": str(900 + key),
         "Order": order(key, "Fulfilled"),
         "Shipping": {
@@ -150,14 +152,28 @@ def stock(key: str) -> Record:
     }
 
 
-# Each list: its response key and the time a dated one filters on.
+# Each list: its response key, the time a dated one filters on, and the
+# names of its window's bounds.
+DATES = ("startDate", "endDate")
 LISTS = {
-    "api/GetWarehouseOrders": ("WarehouseOrders", "WarehouseOrderUTCCreatedDate"),
-    "api/GetPackages": ("ShippingUnits", "Shipping.UTCRecordedAsShipped"),
-    "api/GetCanceledOrders": ("CanceledOrders", "OrderDates.UTCCompleteDate"),
-    "api/Offers": ("Offers", None),
-    "api/GetInventoryDetails": ("Inventory", None),
+    "api/GetWarehouseOrders": (
+        "WarehouseOrders",
+        "WarehouseOrderUTCCreatedDate",
+        DATES,
+    ),
+    "api/GetPackages": (
+        "ShippingUnits",
+        "Shipping.UTCRecordedAsShipped",
+        ("request.startDate", "request.endDate"),
+    ),
+    "api/GetCanceledOrders": ("CanceledOrders", "OrderDates.UTCCompleteDate", DATES),
+    "api/Offers": ("Offers", None, DATES),
+    "api/GetInventoryDetails": ("Inventory", None, DATES),
 }
+MISSING_START = (
+    "You must provide one of these: StartDate, PickSlipsIds, ShippingUnitsIds "
+    "or OrdersIds"
+)
 
 
 class FakeVeraCore:
@@ -169,7 +185,8 @@ class FakeVeraCore:
                 warehouse_order(key, day(key, offset=key % 2 == 0))
                 for key in range(1, 4)
             ],
-            "api/GetPackages": [package(key, day(key)) for key in range(1, 6)],
+            # The last two are identical boxes of one shipment.
+            "api/GetPackages": [package(key, day(key)) for key in (1, 2, 3, 4, 5, 5)],
             "api/GetCanceledOrders": [canceled(3, day(4))],
             "api/Offers": [offer("BLANKET-1"), offer("THROW-2")],
             "api/GetInventoryDetails": [stock("BLANKET-1"), stock("THROW-2")],
@@ -210,12 +227,14 @@ class FakeVeraCore:
         self.headers.append(str(request.headers.get("Authorization")))
         if self.errors.get(path):
             return 200, json.dumps({"Error": self.errors[path].pop(0)})
-        selector, field = LISTS[path]
+        selector, field, (start, end) = LISTS[path]
         rows = self.held[path]
         if field is not None:
-            low = _utc(params["startDate"])
-            high = _utc(params["endDate"])
-            rows = [row for row in rows if low <= _time(row, field) <= high]
+            if start not in params:
+                return 400, json.dumps({"Message": MISSING_START})
+            low = _utc(params[start])
+            high = _utc(params[end])
+            rows = [row for row in rows if low <= _time(row, field) < high]
         if path == "api/GetPackages":
             index = int(params["request.page"])
             rows = rows[(index - 1) * PAGE : index * PAGE]
