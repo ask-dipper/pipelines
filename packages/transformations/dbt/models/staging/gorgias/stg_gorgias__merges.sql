@@ -3,9 +3,11 @@
 with recursive merged as (
     select
         object_type,
-        coalesce(data__source_ticket__id, data__source_customer_id) as merged_id,
         object_id as survivor_id,
-        created_datetime
+        created_datetime,
+        coalesce(
+            data__source_ticket__id, data__source_customer_id
+        ) as merged_id
     from {{ source('gorgias', 'events') }}
     where
         type in ('ticket-merged', 'customer-merged')
@@ -19,7 +21,7 @@ chains as (
         merged_id,
         survivor_id,
         created_datetime,
-        1 as depth
+        1 as chain_length
     from merged
     union all
     select
@@ -27,13 +29,13 @@ chains as (
         chains.merged_id,
         merged.survivor_id,
         chains.created_datetime,
-        chains.depth + 1 as depth
+        chains.chain_length + 1 as chain_length
     from chains
     inner join merged
         on
             chains.object_type = merged.object_type
             and chains.survivor_id = merged.merged_id
-    where chains.depth < 50
+    where chains.chain_length < 50
 )
 
 select
@@ -45,5 +47,5 @@ from chains
 qualify
     row_number() over (
         partition by object_type, merged_id
-        order by depth desc
+        order by chain_length desc
     ) = 1

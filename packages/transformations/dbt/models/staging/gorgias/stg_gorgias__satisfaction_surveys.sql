@@ -44,8 +44,9 @@ select
     {{ utc_timestamp('source.should_send_datetime') }} as send_due_at,
     {{ utc_timestamp('coalesce(sent.sent_datetime, source.sent_datetime)') }}
         as sent_at,
-    {{ utc_timestamp('coalesce(answered.scored_datetime, source.scored_datetime)') }}
-        as scored_at,
+    {{ utc_timestamp(
+        'coalesce(answered.scored_datetime, source.scored_datetime)'
+    ) }} as scored_at,
     {{ utc_timestamp('source._synced_at') }} as source_last_seen_at
 from source
 left join sent on source.id = sent.object_id
