@@ -12,7 +12,7 @@ VeraCore's REST Public.Api:
 | Table | Endpoint | Kind | Key |
 | --- | --- | --- | --- |
 | `warehouse_orders`, `warehouse_orders__items` | `GetWarehouseOrders` | Windowed on `warehouse_order_utc_created_date`, when the shipping order was created | `warehouse_order_id` |
-| `packages`, `packages__items` | `GetPackages` | Windowed on `shipping__utc_recorded_as_shipped`, when the package was recorded as shipped | `shipping_unit_id` |
+| `packages`, `packages__items` | `GetPackages` | Windowed on `shipping__utc_recorded_as_shipped`, when the package was recorded as shipped | None (see below) |
 | `canceled_orders`, `canceled_orders__items` | `GetCanceledOrders` | Windowed on `order_dates__utc_complete_date`, when the order was canceled in full | `order_id` |
 | `offers` | `Offers` | Snapshot | `id` |
 | `inventory`, `inventory__warehouse_balances` | `GetInventoryDetails` | Snapshot: available stock per offer and warehouse | `id` |
@@ -21,7 +21,7 @@ Only the columns declared in `veracore.tables` load. Every other field is
 dropped before dlt sees it, including the ship-to and ordered-by names,
 street addresses, phones and emails; a package keeps its ship-to city, state,
 postal code and country. Identities, times and flags stay VeraCore's text
-(a flag may be `1` or `True`); quantities are whole numbers and freight and
+(a flag is `0` or `1`); quantities are whole numbers and freight and
 weights exact decimals. Staging gives each its type.
 
 ## How it reads
@@ -30,15 +30,27 @@ weights exact decimals. Staging gives each its type.
 config. Each read first signs in with the web service user
 (`POST api/Login`) and sends the token it gets as a bearer token. Windowed
 tables send the window as VeraCore's `startDate` and `endDate`, in UTC whole
-seconds; both bounds are inclusive, so a row stamped at a window's end is read
-by both windows and merge keeps one. Packages page 1,000 at a time until a
-page comes back empty; the other lists answer a window in one response. A
+seconds. VeraCore reads them as `[start, end)`, so back-to-back windows
+neither overlap nor leave a gap. Packages page 1,000 at a time until a page
+comes back empty, and a paged request takes its window only as
+`request.startDate` and `request.endDate` (VeraCore answers 400 to plain
+`startDate` once `request.page` is sent). The other lists answer a window
+in one response. A
 response whose `Error` is set fails the read rather than loading nothing.
 Any caller loads it with `kit.windowed.load`; it imports no orchestrator and
 keeps no dlt state of its own.
 
-Windowed tables merge on their key, with their nested rows, so a reread
-window replaces each row with its latest state. Offers and inventory are
+Warehouse and canceled orders merge on their key, with their nested rows,
+so a reread window replaces each row with its latest state. Packages have no
+key: VeraCore leaves `ShippingUnitId` empty, and the boxes of one shipment
+can share a tracking number or be identical. So a reread window replaces
+every package stamped with a time it lists, with its items (dlt's
+`delete-insert` on `shipping__utc_recorded_as_shipped`), and identical boxes
+stay separate rows. Staging keys a package on dlt's row ID, which changes
+when its day is read again.
+
+Item lists are keyed by their place in VeraCore's list (`_dlt_list_idx`),
+not by `order_line_number`, which VeraCore often leaves empty. Offers and inventory are
 replaced in full by every read that includes them.
 
 ## Changes after a row's window

@@ -39,7 +39,7 @@ sources:
     - name: drop_ship__indicator
       config:
         meta: {pii: false}
-      description: 'Whether it is a drop shipment, 1 or true.'
+      description: 'Whether it is a drop shipment, 0 or 1.'
       data_type: text
     - name: order__order_id
       config:
@@ -99,7 +99,7 @@ sources:
     - name: order__order_classification__rush_order
       config:
         meta: {pii: false}
-      description: 'Whether the order is a rush order, 1 or true.'
+      description: 'Whether the order is a rush order, 0 or 1.'
       data_type: text
     - name: _dlt_id
       config:
@@ -145,13 +145,8 @@ sources:
       description: 'Position of the entry in VeraCore''s list.'
       data_type: bigint
   - name: packages
-    description: 'Packages recorded as shipped, by that time, merged on shipping_unit_id.'
+    description: 'Packages recorded as shipped, by that time. VeraCore gives no package ID, so rereading a window replaces the rows stamped with the times it lists; identical boxes of one shipment stay separate rows.'
     columns:
-    - name: shipping_unit_id
-      config:
-        meta: {pii: false}
-      description: 'VeraCore package ID; merge key.'
-      data_type: text
     - name: pick_slip_id
       config:
         meta: {pii: false}
@@ -165,7 +160,7 @@ sources:
     - name: void_indicator
       config:
         meta: {pii: false}
-      description: 'Whether the package was voided, 1 or true.'
+      description: 'Whether the package was voided, 0 or 1.'
       data_type: text
     - name: utc_void_date
       config:
@@ -315,7 +310,7 @@ sources:
     - name: order__order_classification__rush_order
       config:
         meta: {pii: false}
-      description: 'Whether the order is a rush order, 1 or true.'
+      description: 'Whether the order is a rush order, 0 or 1.'
       data_type: text
     - name: _dlt_id
       config:
@@ -421,7 +416,7 @@ sources:
     - name: order_classification__rush_order
       config:
         meta: {pii: false}
-      description: 'Whether the order is a rush order, 1 or true.'
+      description: 'Whether the order is a rush order, 0 or 1.'
       data_type: text
     - name: _dlt_id
       config:

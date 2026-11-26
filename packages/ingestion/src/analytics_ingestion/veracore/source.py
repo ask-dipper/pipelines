@@ -8,10 +8,11 @@ then a dlt ``rest_api`` config for VeraCore's Public.Api lists:
 
 * Warehouse orders by creation time, packages by the time they were
   recorded as shipped and fully canceled orders by cancellation time, each
-  with VeraCore's ``startDate`` and ``endDate`` set to the window and merged
-  on its key, so reading a window twice is harmless. VeraCore's bounds are
-  inclusive and in whole seconds; merge keeps one copy of a row stamped at
-  the window's end.
+  with VeraCore's start and end dates set to the window, ``[start, end)`` in
+  UTC whole seconds, as VeraCore reads them. Orders merge on their key.
+  Packages have none, so a reread window replaces every package stamped
+  with a time it lists (dlt's delete-insert on that time). Reading a window
+  twice is harmless.
 * Offers and per-warehouse inventory have no time to filter by, so they are
   snapshots, read in full and replaced.
 
@@ -127,7 +128,6 @@ def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
         params["request.pageSize"] = PAGE_SIZE
     found: EndpointResource = {
         "name": table.name,
-        "primary_key": table.key,
         "write_disposition": "replace" if table.window_field is None else "merge",
         "columns": table.columns(),
         "schema_contract": CONTRACT,
@@ -144,6 +144,14 @@ def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
         },
         "processing_steps": [{"map": _shape(table)}],
     }
+    if table.key is not None:
+        found["primary_key"] = table.key
+    elif table.window_field is not None:
+        found["write_disposition"] = {
+            "disposition": "merge",
+            "strategy": "delete-insert",
+        }
+        found["merge_key"] = table.window_field
     if table.flat:
         found["max_table_nesting"] = 0
     return found

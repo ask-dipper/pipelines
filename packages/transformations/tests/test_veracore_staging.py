@@ -37,7 +37,7 @@ def _order(prefix: str, key: str, complete: str = NULL) -> str:
         f"'Default' as {prefix}order_classification__order_processing_stream, "
         f"'Shopify' as {prefix}order_classification__source, "
         f"'Web' as {prefix}order_classification__source_type, "
-        f"'False' as {prefix}order_classification__rush_order"
+        f"'0' as {prefix}order_classification__rush_order"
     )
 
 
@@ -52,13 +52,16 @@ from (values ('501'), ('502')) as keys(key);
 update raw_veracore.warehouse_orders set order__order_id = '2'
 where warehouse_order_id = '502';
 
+-- VeraCore often leaves an item's line number empty; its place in the
+-- list keys it.
 create table raw_veracore.warehouse_orders__items as
-select 'BLANKET-1' as id, 'Blanket' as title, cast(1 as bigint) as order_line_number,
+select id, 'Blanket' as title, cast(null as bigint) as order_line_number,
     cast(2 as bigint) as order_quantity, cast(2 as bigint) as quantity_to_ship,
-    'w501' as _dlt_parent_id, cast(0 as bigint) as _dlt_list_idx;
+    'w501' as _dlt_parent_id, index as _dlt_list_idx
+from (values ('BLANKET-1', cast(0 as bigint)), ('THROW-2', 1)) as items(id, index);
 
 create table raw_veracore.packages as
-select key as shipping_unit_id, '90501' as pick_slip_id, {NULL} as store_id,
+select '90501' as pick_slip_id, {NULL} as store_id,
     void as void_indicator, {NULL} as utc_void_date,
     '2026-01-03T15:00:00Z' as shipping__utc_recorded_as_shipped,
     '2026-01-03T00:00:00' as shipping__utc_shipped_date_time,
@@ -95,7 +98,7 @@ select 'BLANKET-1' as id, 'Blanket' as title,
     '2016-06-20T14:09:55.67' as offer_created_server_date_time,
     'Each' as unit_of_measure, 'Product List' as bill_of_materials_type,
     '2016-06-20T00:00:00' as status__start_date, {NULL} as status__end_date,
-    'True' as status__inactive__indicator,
+    '1' as status__inactive__indicator,
     cast('[{{"Branch": 1}}]' as json) as category_paths,
     cast('[]' as json) as custom_categories;
 
@@ -139,9 +142,10 @@ def test_text_becomes_typed_and_keyed(
     ]
     assert rows(
         raw,
-        "select warehouse_order_id, order_line_number, offer_id, quantity_to_ship "
-        "from veracore_staging.stg_veracore__warehouse_order_items",
-    ) == [("501", 1, "BLANKET-1", 2)]
+        "select warehouse_order_id, item_index, order_line_number, offer_id, "
+        "quantity_to_ship from veracore_staging.stg_veracore__warehouse_order_items "
+        "order by 2",
+    ) == [("501", 0, None, "BLANKET-1", 2), ("501", 1, None, "THROW-2", 2)]
     assert rows(
         raw,
         "select is_inactive, offer_id, cast(created_at_server_time as varchar) "
@@ -170,12 +174,12 @@ def test_a_voided_package_is_left_out(
         raw,
         "select package_id, actual_freight_amount, cast(recorded_as_shipped_at "
         "as varchar) from veracore_staging.stg_veracore__packages",
-    ) == [("701", Decimal("7.25"), "2026-01-03 15:00:00")]
+    ) == [("p701", Decimal("7.25"), "2026-01-03 15:00:00")]
     assert rows(
         raw,
-        "select package_id, quantity_in_package "
+        "select package_id, item_index, quantity_in_package "
         "from veracore_staging.stg_veracore__package_items",
-    ) == [("701", 1)]
+    ) == [("p701", 0, 1)]
     # Raw keeps the voided package.
     assert rows(raw, "select count(*) from raw_veracore.packages") == [(2,)]
 
