@@ -39,6 +39,7 @@ Each source has a page of its own in `docs/sources/`:
 - [TikTok Ads](docs/sources/tiktok-ads.md)
 - [Klaviyo](docs/sources/klaviyo.md)
 - [Roster](docs/sources/roster.md)
+- [Okendo reviews](docs/sources/okendo.md)
 - [Google Ads](docs/sources/google-ads.md)
 - [Meta Ads](docs/sources/meta-ads.md)
 - [BigQuery tables](docs/sources/bigquery.md)
