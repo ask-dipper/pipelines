@@ -23,8 +23,6 @@ where
     or staged.order_date is distinct from {{ local_date(
         'staged.ordered_at', reporting_time_zone()
     ) }}
-    or staged.source_observed_at
-    is distinct from {{ utc_timestamp('original._observed_at') }}
     {% for name in instants %}
         or staged.{{ name }}
         is distinct from {{ utc_timestamp('original.' ~ name) }}

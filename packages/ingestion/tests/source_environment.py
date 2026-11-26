@@ -17,13 +17,21 @@ from tests.client_files import write_client
 # Values the per-source tests assert against.
 PROPERTY = "123456"
 CUSTOMER = "1234567890"
-DEVELOPER_TOKEN = "fixture-developer-token"
 ADVERTISER = "7000000000000000001"
 TIKTOK_TOKEN = "fixture-token"
 ACCOUNT = "act_1234"
 SID = "IRfixtureSID"
 KLAVIYO_KEY = "pk_fixture"
+KLAVIYO_CONVERSION = "PO1"
 ROSTER_TOKEN = "fixture-roster-token"
+OKENDO_USER = "123e4567-e89b-12d3-a456-426614174000"
+OKENDO_KEY = "okendo-fixture-key-not-a-secret"
+LOOP_KEY = "loop-fixture-key-not-a-secret"
+FAIRING_KEY = "fairing-fixture-key"
+VERACORE_HOST = "rhu000.veracore.com"
+GORGIAS_DOMAIN = "fixture.gorgias.com"
+GORGIAS_EMAIL = "api@example.com"
+GORGIAS_KEY = "gorgias-fixture-key-not-a-secret"
 
 SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
 START = "2026-01-01T00:00:00Z"
@@ -31,23 +39,40 @@ START = "2026-01-01T00:00:00Z"
 # Each settings file by its name under ANALYTICS_SOURCE_SECRETS_ROOT, without
 # the .json suffix.
 SETTINGS: dict[str, dict[str, object]] = {
+    "fairing": {"api_key": FAIRING_KEY},
     "ga4": {"property_id": PROPERTY, "service_account": {"type": "x"}},
     "google_ads": {
-        "developer_token": DEVELOPER_TOKEN,
         "customer_id": CUSTOMER,
         "service_account": SERVICE_ACCOUNT,
     },
     "google_sheets": {"service_account": SERVICE_ACCOUNT},
+    "gorgias": {
+        "domain": GORGIAS_DOMAIN,
+        "email": GORGIAS_EMAIL,
+        "api_key": GORGIAS_KEY,
+    },
     "impact_radius": {
         "account_sid": SID,
         "auth_token": "token",
         "campaign_id": "1234",
     },
-    "klaviyo": {"api_key": KLAVIYO_KEY},
+    "klaviyo": {"api_key": KLAVIYO_KEY, "conversion_metric_id": KLAVIYO_CONVERSION},
+    "loop_returns": {"api_key": LOOP_KEY},
     "meta_ads": {"access_token": "secret-token", "ad_account_id": ACCOUNT},
+    "okendo": {"user_id": OKENDO_USER, "api_key": OKENDO_KEY},
     "roster": {"api_token": ROSTER_TOKEN},
+    "shopify": {
+        "shop_domain": "fixture.myshopify.com",
+        "access_token": "fixture-token-not-a-secret",
+    },
     "tiktok_ads": {"access_token": TIKTOK_TOKEN, "advertiser_id": ADVERTISER},
     "bigquery_goodday": {"service_account": SERVICE_ACCOUNT},
+    "veracore": {
+        "host": VERACORE_HOST,
+        "username": "fixture-user",
+        "password": "fixture-password",
+        "system_id": "FIXOMS",
+    },
 }
 
 
@@ -56,32 +81,59 @@ def scheduled(source: str) -> dict[str, object]:
     return {"start": START, "refresh": FASTEST[LANES[source]]}
 
 
-# Sources with no lane run by hand and take no schedule block (ADR 0040).
-LANELESS = ("loop_returns", "impact_radius")
-
 # client.yaml's sources: every source the ingestion code location knows, each
 # with the schedule its lane offers.
 SOURCES: dict[str, object] = {
-    "shopify_orders": {"schedule": scheduled("shopify_orders")},
-    "shopify_customers": {"schedule": scheduled("shopify_customers")},
-    "shopify_products": {"schedule": scheduled("shopify_products")},
-    "shopify_inventory": {"schedule": scheduled("shopify_inventory")},
+    "shopify_orders": {
+        "history_start": "2026-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_orders"]]},
+    },
+    "shopify_customers": {
+        "history_start": "2026-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_customers"]]},
+    },
+    "shopify_products": {"schedule": {"refresh": FASTEST[LANES["shopify_products"]]}},
+    "shopify_inventory": {"schedule": {"refresh": FASTEST[LANES["shopify_inventory"]]}},
     "shopify_sessions": {
-        "schedule": scheduled("shopify_sessions"),
         "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_sessions"]]},
     },
     "shopify_landing_pages": {
-        "schedule": scheduled("shopify_landing_pages"),
         "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_landing_pages"]]},
+    },
+    "shopify_inventory_history": {
+        "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_inventory_history"]]},
     },
     "shopify_costs": {
-        "schedule": scheduled("shopify_costs"),
         "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_costs"]]},
     },
-    "shopify_discounts": {"schedule": scheduled("shopify_discounts")},
+    "shopify_gift_cards": {
+        "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_gift_cards"]]},
+    },
+    "shopify_store_credit_summaries": {
+        "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_store_credit_summaries"]]},
+    },
+    "shopify_store_credit_transactions": {
+        "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_store_credit_transactions"]]},
+    },
+    "shopify_subscriptions": {
+        "history_start": "2025-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_subscriptions"]]},
+    },
+    "shopify_discounts": {
+        "history_start": "2026-01-01",
+        "schedule": {"refresh": FASTEST[LANES["shopify_discounts"]]},
+    },
     "loop_returns": {
         "shop_id": "gid://shopify/Shop/1",
-        "history_start": "2026-01-01T00:00:00Z",
+        "history_start": "2026-01-01",
+        "schedule": {"refresh": FASTEST[LANES["loop_returns"]]},
     },
     "bigquery": {
         "goodday": {
@@ -89,40 +141,62 @@ SOURCES: dict[str, object] = {
             "dataset": "merchant_fixture",
             "billing_project": "billing-project",
             "location": "US",
-            "schedule": scheduled("bigquery"),
+            "history_start": "2026-01-01",
+            "schedule": {"refresh": FASTEST[LANES["bigquery"]]},
             "tables": {
-                "inventory_by_item": {"mode": "snapshot"},
-                "items": {"mode": "scd2"},
+                "inventory_by_item": None,
+                "items": {"window_column": "updated_at", "primary_key": ["id"]},
             },
         }
+    },
+    "fairing": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["fairing"]]},
     },
     "ga4": {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["ga4"]]},
     },
-    "google_ads": {"schedule": scheduled("google_ads")},
+    "google_ads": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["google_ads"]]},
+    },
     "google_sheets": {
         "schedule": {"refresh": FASTEST[LANES["google_sheets"]]},
         "sheets": [
             {
                 "table": "products",
                 "spreadsheet_id": "fixture-spreadsheet",
-                "sheet_id": 7,
-                "columns": {"SKU": "sku", "Category": "category"},
-                "text_columns": ["sku"],
+                "tab": "Products",
             }
         ],
     },
-    "impact_radius": None,
-    "klaviyo": {"schedule": scheduled("klaviyo")},
-    "meta_ads": {
-        "schedule": {
-            "start": "2024-01-01T00:00:00-05:00",
-            "refresh": FASTEST[LANES["meta_ads"]],
-        }
+    "gorgias": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["gorgias"]]},
     },
-    "roster": {"schedule": {"refresh": FASTEST[LANES["roster"]]}},
+    "impact_radius": {
+        "history_start": "2026-01-01",
+        "schedule": {"refresh": FASTEST[LANES["impact_radius"]]},
+    },
+    "klaviyo": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["klaviyo"]]},
+    },
+    "meta_ads": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["meta_ads"]]},
+    },
+    "roster": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["roster"]]},
+    },
+    "okendo": {"schedule": {"refresh": FASTEST[LANES["okendo"]]}},
     "tiktok_ads": {"schedule": scheduled("tiktok_ads")},
+    "veracore": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["veracore"]]},
+    },
 }
 
 

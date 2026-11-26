@@ -8,6 +8,7 @@ from analytics_ingestion.client import ConfigError, not_listed
 from analytics_ingestion.definitions import defs
 from analytics_ingestion.defs.shopify_orders import defs as orders
 from tests.client_files import write_client
+from tests.source_environment import write_settings
 
 
 def test_only_listed_sources_register(
@@ -17,13 +18,14 @@ def test_only_listed_sources_register(
         sources:
           loop_returns:
             shop_id: gid://shopify/Shop/1
-            history_start: 2026-01-01T00:00:00Z
+            history_start: 2026-01-01
         """
     _ = write_client(monkeypatch, tmp_path, loop)
+    for name, value in write_settings(tmp_path).items():
+        monkeypatch.setenv(name, value)
     loaded = defs()
     assert {job.name for job in loaded.jobs or []} == {
-        "loop_returns_dlt_snapshot",
-        "loop_returns_dlt_recovery_trial",
+        "loop_returns_load",
         "raw_look",
         "scaffold_check",
     }
@@ -42,9 +44,9 @@ def test_invalid_configuration_names_the_file_and_field(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     path = write_client(
-        monkeypatch, tmp_path, "sources:\n  shopify_orders:\n    refresh_workers: 0\n"
+        monkeypatch, tmp_path, "sources:\n  shopify_orders:\n    history_start: soon\n"
     )
-    field = "sources.shopify_orders.refresh_workers"
+    field = "sources.shopify_orders.history_start"
     with pytest.raises(ConfigError, match=field) as error:
         _ = orders()
     assert str(path) in str(error.value)

@@ -60,7 +60,7 @@ models:
           kind: instant
           timezone: UTC
 - name: stg_meta_ads__campaigns
-  description: 'Meta campaigns, including archived and deleted ones, as last read.'
+  description: 'Meta campaigns, including archived ones, as last read. Meta does not list deleted ones.'
   config:
     meta:
       grain: One row per Meta campaign
@@ -172,7 +172,7 @@ models:
           kind: instant
           timezone: UTC
 - name: stg_meta_ads__ad_sets
-  description: 'Meta ad sets, including archived and deleted ones, as last read.'
+  description: 'Meta ad sets, including archived ones, as last read. Meta does not list deleted ones.'
   config:
     meta:
       grain: One row per Meta ad set
@@ -304,7 +304,7 @@ models:
           kind: instant
           timezone: UTC
 - name: stg_meta_ads__ads
-  description: 'Meta ads, including archived and deleted ones, as last read.'
+  description: 'Meta ads, including archived ones, as last read. Meta does not list deleted ones.'
   config:
     meta:
       grain: One row per Meta ad
@@ -453,6 +453,26 @@ models:
     description: 'Dynamic creative assets: texts, images and links, as Meta''s JSON.'
     config:
       meta: {pii: false}
+  - name: image_hash
+    data_type: varchar
+    description: 'Library image the creative shows; matches image_hash in stg_meta_ads__ad_images.'
+    config:
+      meta: {pii: false}
+  - name: image_url
+    data_type: varchar
+    description: 'Link to the creative''s image when last read; Meta may expire it.'
+    config:
+      meta: {pii: false}
+  - name: video_id
+    data_type: varchar
+    description: 'Library video the creative shows; matches video_id in stg_meta_ads__ad_videos.'
+    config:
+      meta: {pii: false}
+  - name: thumbnail_url
+    data_type: varchar
+    description: 'Link to a thumbnail of the creative when last read; Meta may expire it.'
+    config:
+      meta: {pii: false}
 - name: stg_meta_ads__ad_insights
   description: 'Daily ad-level delivery and spend. Recent days change as Meta revises conversions.'
   config:
@@ -559,6 +579,51 @@ models:
   - name: cpp_amount
     data_type: decimal(38, 9)
     description: 'Spend per 1,000 people reached, as Meta reports it, in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: video_plays
+    data_type: bigint
+    description: 'Times the video started playing, replays included.'
+    config:
+      meta: {pii: false}
+  - name: video_thruplays
+    data_type: bigint
+    description: 'ThruPlays: plays to the end, or of at least 15 seconds.'
+    config:
+      meta: {pii: false}
+  - name: video_p25_watched
+    data_type: bigint
+    description: 'Plays that reached 25% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p50_watched
+    data_type: bigint
+    description: 'Plays that reached 50% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p75_watched
+    data_type: bigint
+    description: 'Plays that reached 75% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p95_watched
+    data_type: bigint
+    description: 'Plays that reached 95% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p100_watched
+    data_type: bigint
+    description: 'Plays that reached the video''s end.'
+    config:
+      meta: {pii: false}
+  - name: video_30s_watched
+    data_type: bigint
+    description: 'Plays of at least 30 seconds, or to the end of a shorter video.'
+    config:
+      meta: {pii: false}
+  - name: video_avg_watch_seconds
+    data_type: decimal(38, 9)
+    description: 'Average seconds watched per play, as Meta reports it; not additive.'
     config:
       meta: {pii: false}
 - name: stg_meta_ads__ad_insight_actions
@@ -747,3 +812,828 @@ models:
     description: 'The cost per action for actions within 1 day of a view.'
     config:
       meta: {pii: false}
+- name: stg_meta_ads__ad_insights_by_age_gender
+  description: 'Daily ad-level delivery, spend and video metrics by age and gender. Sums across the age and gender rows match stg_meta_ads__ad_insights.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day and age and gender
+      key:
+      - ad_id
+      - report_date
+      - age
+      - gender
+  data_tests:
+  - unique_combination:
+      name: meta_ads_ad_insights_by_age_gender_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - age
+        - gender
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the row measures; matches ad_id in stg_meta_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: age
+    data_type: varchar
+    description: 'Age range of the people reached, such as 25-34.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: gender
+    data_type: varchar
+    description: 'Gender of the people reached: female, male or unknown.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: ad_set_id
+    data_type: varchar
+    description: 'Ad set that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: account_currency
+    data_type: varchar
+    description: 'ISO currency code of the money values.'
+    config:
+      meta: {pii: false}
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was on screen.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'All clicks on the ad.'
+    config:
+      meta: {pii: false}
+  - name: inline_link_clicks
+    data_type: bigint
+    description: 'Clicks on links that lead to destinations.'
+    config:
+      meta: {pii: false}
+  - name: video_plays
+    data_type: bigint
+    description: 'Times the video started playing, replays included.'
+    config:
+      meta: {pii: false}
+  - name: video_thruplays
+    data_type: bigint
+    description: 'ThruPlays: plays to the end, or of at least 15 seconds.'
+    config:
+      meta: {pii: false}
+  - name: video_p25_watched
+    data_type: bigint
+    description: 'Plays that reached 25% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p50_watched
+    data_type: bigint
+    description: 'Plays that reached 50% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p75_watched
+    data_type: bigint
+    description: 'Plays that reached 75% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p95_watched
+    data_type: bigint
+    description: 'Plays that reached 95% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p100_watched
+    data_type: bigint
+    description: 'Plays that reached the video''s end.'
+    config:
+      meta: {pii: false}
+  - name: video_30s_watched
+    data_type: bigint
+    description: 'Plays of at least 30 seconds, or to the end of a shorter video.'
+    config:
+      meta: {pii: false}
+  - name: video_avg_watch_seconds
+    data_type: decimal(38, 9)
+    description: 'Average seconds watched per play, as Meta reports it; not additive.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads__ad_insight_actions_by_age_gender
+  description: 'Actions and their value credited to an ad on a day by age and gender, one row per action type, under the ad set''s attribution setting.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day, age and gender and action type
+      key:
+      - ad_id
+      - report_date
+      - age
+      - gender
+      - action_type
+  data_tests:
+  - unique_combination:
+      name: meta_ads_ad_insight_actions_by_age_gender_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - age
+        - gender
+        - action_type
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the row measures; matches ad_id in stg_meta_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: age
+    data_type: varchar
+    description: 'Age range of the people reached, such as 25-34.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: gender
+    data_type: varchar
+    description: 'Gender of the people reached: female, male or unknown.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: action_type
+    data_type: varchar
+    description: 'Action type, such as purchase or link_click.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: action_quantity
+    data_type: decimal(38, 9)
+    description: 'Meta''s headline count for the action type; null when Meta reported only a value.'
+    config:
+      meta: {pii: false}
+  - name: action_value_amount
+    data_type: decimal(38, 9)
+    description: 'Meta''s headline value for the action type in the account currency; null when Meta reports no value.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads__ad_insights_by_placement
+  description: 'Daily ad-level delivery, spend and video metrics by platform and placement. Sums across the platform and placement rows match stg_meta_ads__ad_insights.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day and platform and placement
+      key:
+      - ad_id
+      - report_date
+      - publisher_platform
+      - platform_position
+  data_tests:
+  - unique_combination:
+      name: meta_ads_ad_insights_by_placement_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - publisher_platform
+        - platform_position
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the row measures; matches ad_id in stg_meta_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: publisher_platform
+    data_type: varchar
+    description: 'Where the ad ran, such as facebook, instagram or audience_network.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: platform_position
+    data_type: varchar
+    description: 'Placement on that platform, such as feed, story or instagram_reels.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: ad_set_id
+    data_type: varchar
+    description: 'Ad set that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: account_currency
+    data_type: varchar
+    description: 'ISO currency code of the money values.'
+    config:
+      meta: {pii: false}
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was on screen.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'All clicks on the ad.'
+    config:
+      meta: {pii: false}
+  - name: inline_link_clicks
+    data_type: bigint
+    description: 'Clicks on links that lead to destinations.'
+    config:
+      meta: {pii: false}
+  - name: video_plays
+    data_type: bigint
+    description: 'Times the video started playing, replays included.'
+    config:
+      meta: {pii: false}
+  - name: video_thruplays
+    data_type: bigint
+    description: 'ThruPlays: plays to the end, or of at least 15 seconds.'
+    config:
+      meta: {pii: false}
+  - name: video_p25_watched
+    data_type: bigint
+    description: 'Plays that reached 25% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p50_watched
+    data_type: bigint
+    description: 'Plays that reached 50% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p75_watched
+    data_type: bigint
+    description: 'Plays that reached 75% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p95_watched
+    data_type: bigint
+    description: 'Plays that reached 95% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p100_watched
+    data_type: bigint
+    description: 'Plays that reached the video''s end.'
+    config:
+      meta: {pii: false}
+  - name: video_30s_watched
+    data_type: bigint
+    description: 'Plays of at least 30 seconds, or to the end of a shorter video.'
+    config:
+      meta: {pii: false}
+  - name: video_avg_watch_seconds
+    data_type: decimal(38, 9)
+    description: 'Average seconds watched per play, as Meta reports it; not additive.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads__ad_insight_actions_by_placement
+  description: 'Actions and their value credited to an ad on a day by platform and placement, one row per action type, under the ad set''s attribution setting.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day, platform and placement and action type
+      key:
+      - ad_id
+      - report_date
+      - publisher_platform
+      - platform_position
+      - action_type
+  data_tests:
+  - unique_combination:
+      name: meta_ads_ad_insight_actions_by_placement_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - publisher_platform
+        - platform_position
+        - action_type
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the row measures; matches ad_id in stg_meta_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: publisher_platform
+    data_type: varchar
+    description: 'Where the ad ran, such as facebook, instagram or audience_network.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: platform_position
+    data_type: varchar
+    description: 'Placement on that platform, such as feed, story or instagram_reels.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: action_type
+    data_type: varchar
+    description: 'Action type, such as purchase or link_click.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: action_quantity
+    data_type: decimal(38, 9)
+    description: 'Meta''s headline count for the action type; null when Meta reported only a value.'
+    config:
+      meta: {pii: false}
+  - name: action_value_amount
+    data_type: decimal(38, 9)
+    description: 'Meta''s headline value for the action type in the account currency; null when Meta reports no value.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads__ad_insights_by_device
+  description: 'Daily ad-level delivery, spend and video metrics by device platform. Sums across the device platform rows match stg_meta_ads__ad_insights.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day and device platform
+      key:
+      - ad_id
+      - report_date
+      - device_platform
+  data_tests:
+  - unique_combination:
+      name: meta_ads_ad_insights_by_device_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - device_platform
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the row measures; matches ad_id in stg_meta_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: device_platform
+    data_type: varchar
+    description: 'Device the ad was seen on: mobile_app, mobile_web or desktop.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: ad_set_id
+    data_type: varchar
+    description: 'Ad set that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: account_currency
+    data_type: varchar
+    description: 'ISO currency code of the money values.'
+    config:
+      meta: {pii: false}
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was on screen.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'All clicks on the ad.'
+    config:
+      meta: {pii: false}
+  - name: inline_link_clicks
+    data_type: bigint
+    description: 'Clicks on links that lead to destinations.'
+    config:
+      meta: {pii: false}
+  - name: video_plays
+    data_type: bigint
+    description: 'Times the video started playing, replays included.'
+    config:
+      meta: {pii: false}
+  - name: video_thruplays
+    data_type: bigint
+    description: 'ThruPlays: plays to the end, or of at least 15 seconds.'
+    config:
+      meta: {pii: false}
+  - name: video_p25_watched
+    data_type: bigint
+    description: 'Plays that reached 25% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p50_watched
+    data_type: bigint
+    description: 'Plays that reached 50% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p75_watched
+    data_type: bigint
+    description: 'Plays that reached 75% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p95_watched
+    data_type: bigint
+    description: 'Plays that reached 95% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p100_watched
+    data_type: bigint
+    description: 'Plays that reached the video''s end.'
+    config:
+      meta: {pii: false}
+  - name: video_30s_watched
+    data_type: bigint
+    description: 'Plays of at least 30 seconds, or to the end of a shorter video.'
+    config:
+      meta: {pii: false}
+  - name: video_avg_watch_seconds
+    data_type: decimal(38, 9)
+    description: 'Average seconds watched per play, as Meta reports it; not additive.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads__ad_insight_actions_by_device
+  description: 'Actions and their value credited to an ad on a day by device platform, one row per action type, under the ad set''s attribution setting.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day, device platform and action type
+      key:
+      - ad_id
+      - report_date
+      - device_platform
+      - action_type
+  data_tests:
+  - unique_combination:
+      name: meta_ads_ad_insight_actions_by_device_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - device_platform
+        - action_type
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the row measures; matches ad_id in stg_meta_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: device_platform
+    data_type: varchar
+    description: 'Device the ad was seen on: mobile_app, mobile_web or desktop.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: action_type
+    data_type: varchar
+    description: 'Action type, such as purchase or link_click.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: action_quantity
+    data_type: decimal(38, 9)
+    description: 'Meta''s headline count for the action type; null when Meta reported only a value.'
+    config:
+      meta: {pii: false}
+  - name: action_value_amount
+    data_type: decimal(38, 9)
+    description: 'Meta''s headline value for the action type in the account currency; null when Meta reports no value.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads__ad_insights_by_hour
+  description: 'Hourly ad-level delivery and spend, in the ad account''s time zone. Meta keeps 13 months of hourly data and reports no conversions or video metrics by hour.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day and hour
+      key:
+      - ad_id
+      - report_date
+      - report_hour
+  data_tests:
+  - unique_combination:
+      name: meta_ads_ad_insights_by_hour_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - report_hour
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the row measures; matches ad_id in stg_meta_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: report_hour
+    data_type: bigint
+    description: 'Hour of the day in the ad account''s time zone, 0 to 23.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: ad_set_id
+    data_type: varchar
+    description: 'Ad set that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: account_currency
+    data_type: varchar
+    description: 'ISO currency code of the money values.'
+    config:
+      meta: {pii: false}
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was on screen.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'All clicks on the ad.'
+    config:
+      meta: {pii: false}
+  - name: inline_link_clicks
+    data_type: bigint
+    description: 'Clicks on links that lead to destinations.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads__ad_images
+  description: 'Images in the Meta ad account''s library, as last read. Creatives name an image by its hash.'
+  config:
+    meta:
+      grain: One row per Meta ad library image
+      key:
+      - ad_image_id
+  columns:
+  - name: ad_image_id
+    data_type: varchar
+    description: 'Image identity: the account number and the image hash.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: image_hash
+    data_type: varchar
+    description: 'Image hash; matches image_hash in stg_meta_ads__ad_creatives.'
+    config:
+      meta: {pii: false}
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: image_name
+    data_type: varchar
+    description: 'Image file name at upload.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Image status, such as ACTIVE or DELETED.'
+    config:
+      meta: {pii: false}
+  - name: width
+    data_type: bigint
+    description: 'Width in pixels as Meta serves it.'
+    config:
+      meta: {pii: false}
+  - name: height
+    data_type: bigint
+    description: 'Height in pixels as Meta serves it.'
+    config:
+      meta: {pii: false}
+  - name: original_width
+    data_type: bigint
+    description: 'Width in pixels as uploaded.'
+    config:
+      meta: {pii: false}
+  - name: original_height
+    data_type: bigint
+    description: 'Height in pixels as uploaded.'
+    config:
+      meta: {pii: false}
+  - name: permalink_url
+    data_type: varchar
+    description: 'Lasting link to the image.'
+    config:
+      meta: {pii: false}
+  - name: image_url
+    data_type: varchar
+    description: 'Link to the image file when last read; Meta may expire it.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the image was uploaded.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the image last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_meta_ads__ad_videos
+  description: 'Videos in the Meta ad account''s library, as last read.'
+  config:
+    meta:
+      grain: One row per Meta ad library video
+      key:
+      - video_id
+  columns:
+  - name: video_id
+    data_type: varchar
+    description: 'Video identity; matches video_id in stg_meta_ads__ad_creatives.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: video_title
+    data_type: varchar
+    description: 'Video title.'
+    config:
+      meta: {pii: false}
+  - name: video_description
+    data_type: varchar
+    description: 'Video description.'
+    config:
+      meta: {pii: false}
+  - name: length_seconds
+    data_type: decimal(38, 9)
+    description: 'Video length in seconds.'
+    config:
+      meta: {pii: false}
+  - name: permalink_url
+    data_type: varchar
+    description: 'Path of the video on Facebook, after facebook.com.'
+    config:
+      meta: {pii: false}
+  - name: thumbnail_url
+    data_type: varchar
+    description: 'Link to a thumbnail of the video when last read; Meta may expire it.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the video was uploaded.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the video last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC

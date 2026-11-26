@@ -29,7 +29,7 @@ def tagged(loaded: dg.Definitions) -> dict[str, dict[str, str]]:
     return found
 
 
-def test_each_source_with_a_lane_tags_one_schedule_with_its_setting_and_cadences(
+def test_each_source_with_a_lane_tags_its_schedules_with_its_setting_and_cadences(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     found = tagged(load(monkeypatch, tmp_path))
@@ -45,4 +45,3 @@ def test_each_source_with_a_lane_tags_one_schedule_with_its_setting_and_cadences
     assert {
         tags[CADENCE_SETTING]: tags[CADENCES_ALLOWED] for tags in found.values()
     } == expected
-    assert len(found) == len(expected)

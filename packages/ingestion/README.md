@@ -22,13 +22,16 @@ without a Docker socket.
 | [A client's own pipes](docs/pipes.md) | Pipes a client keeps in its repository: checks, loads, Python resources |
 | [Adding a source](docs/adding-a-source.md) | Everything a new source needs, in order |
 
+[Getting source credentials](docs/credentials/README.md) says where each
+settings file goes and how to get what goes in it.
+
 Each source has a page of its own in `docs/sources/`:
 
 - [Shopify orders](docs/sources/shopify-orders.md)
 - [Shopify customers](docs/sources/shopify-customers.md)
 - [Shopify products](docs/sources/shopify-products.md)
 - [Shopify inventory](docs/sources/shopify-inventory.md)
-- [Shopify sessions, landing pages and sale costs](docs/sources/shopify-sessions.md)
+- [Shopify sessions, landing pages, sale costs, inventory history, gift cards, store credit and subscriptions](docs/sources/shopify-sessions.md)
 - [Shopify discounts](docs/sources/shopify-discounts.md)
 - [Loop Returns headers](docs/sources/loop-returns.md)
 - [GA4 reports](docs/sources/ga4.md)
@@ -36,10 +39,14 @@ Each source has a page of its own in `docs/sources/`:
 - [TikTok Ads](docs/sources/tiktok-ads.md)
 - [Klaviyo](docs/sources/klaviyo.md)
 - [Roster](docs/sources/roster.md)
+- [Fairing](docs/sources/fairing.md)
+- [Okendo reviews](docs/sources/okendo.md)
+- [VeraCore](docs/sources/veracore.md)
+- [Gorgias](docs/sources/gorgias.md)
 - [Google Ads](docs/sources/google-ads.md)
 - [Meta Ads](docs/sources/meta-ads.md)
 - [BigQuery tables](docs/sources/bigquery.md)
-- [Google Sheets captures](docs/sources/google-sheets.md)
+- [Google Sheets](docs/sources/google-sheets.md)
 
 ## Published coverage
 
@@ -72,28 +79,15 @@ updates of one table; appends never conflict. Read the view, not the records.
 
 | `source` | A run publishes | `complete_until` |
 | --- | --- | --- |
-| `shopify.orders`, `shopify.customers` | On `refresh`; customers also on `sweep` | The window's end less the two-minute lag |
-| `shopify.products`, `shopify.discounts` | On `refresh` and `sweep` | The same, for the entity that is least complete |
-| `shopify.inventory` | Every run | The sweep's end less the lag, for the entity that is least complete |
-| `shopify.sessions`, `shopify.landing_pages`, `shopify.costs` | On a refresh, not a single day | The run's end, or the start of the oldest closed day still missing |
-| `klaviyo` | Every run | When the sweep started |
-| `roster` | A routine `roster_load`, not requested days or a reread | When the run started |
-| `tiktok_ads`, `google_ads`, `meta_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
+| `shopify_products`, `shopify_inventory` | Every run, once every table has been read since | When the oldest of those reads started |
+| `tiktok_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
-| `bigquery.<connection>` | Every run | When the run started |
-| `google_sheets` | Every run | When the run started |
-| `loop_returns` | Every published snapshot | The snapshot's end |
+| `google_sheets` | Every run once every tab has been read | The start of the oldest tab's last read |
+| `loop_returns`, `meta_ads`, `roster`, `veracore`, `gorgias`, `google_ads`, `shopify_orders`, `shopify_customers`, `shopify_discounts`, `shopify_<report>` for each ShopifyQL report, `bigquery.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
 
-The Shopify rules live once, in `shopify.load_cycle`. A lookback, a history
-load and a re-extraction reread one window, so they publish nothing. A
-rejected record does not hold the row back: the run read its whole window, and
-the `open_rejects` check warns while a reject is open and fails after 24
-hours. Report days follow `kit.window.complete_until`.
-TikTok Ads and Google Ads take a report day to end in `reporting_time_zone`,
-as their loads do for "today".
-
-Impact Radius publishes nothing. It runs by hand over the last window before
-the run, so nothing shows that two runs left no gap between them.
+A snapshot that prunes a windowed table, such as `order_ids`, only deletes
+rows, so it does not hold the row back. TikTok Ads takes a report day to end in `reporting_time_zone`,
+as its load does for "today".
 
 On the local target each source loads its own DuckDB file, and each file holds
 its own `pipelines.coverage` with that source's rows.
@@ -123,8 +117,8 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 
 | Tagged | Jobs |
 | --- | --- |
-| Yes | Every source's load: `<source>_dlt_load` for Shopify, `loop_returns_dlt_snapshot`, and each kit source's job, such as `klaviyo_load` or `bigquery_<connection>_load` |
-| No | `shopify_orders_reconcile_counts`, `shopify_customers_reconcile` and `roster_reread`, which mark or purge records; the `*_history` jobs, which need a partition; `loop_returns_dlt_recovery_trial`; `scaffold_check` |
+| Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
+| No | `scaffold_check` |
 
 A tagged job is a load that is safe to repeat. Every tagged job has a
 description, and each of its run settings has one. A source that `client.yaml`
@@ -174,7 +168,9 @@ declares, the names must match exactly, apart from dlt's `_dlt_*` columns, so
 add or remove a raw column on both sides in one change. It covers the
 `shopify_orders`, `shopify_customers`, `shopify_products`,
 `shopify_inventory`, `shopify_sessions`, `shopify_landing_pages`,
-`shopify_costs` and `loop_return_headers` dbt sources.
+`shopify_costs`, `shopify_inventory_history`, `shopify_gift_cards`,
+`shopify_store_credit_summaries`, `shopify_store_credit_transactions`,
+`shopify_subscriptions` and `loop_return_headers` dbt sources.
 GoodDay is not covered: its BigQuery tables keep the columns read at run time,
 so ingestion declares none. A new dbt source fails the check until it is mapped
 to a snapshot or listed as not covered in the script.

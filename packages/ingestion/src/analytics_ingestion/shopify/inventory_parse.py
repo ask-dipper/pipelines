@@ -1,15 +1,13 @@
 """Parse complete inventory nodes into raw rows.
 
 A node reaches the parser with every nested connection already read to its
-last page and replaced by the list of its nodes. ``read_at`` is the version
-key: the instant the run read the node's page. A selected field
-must be present, so a missing value raises ``ContractError``.
+last page and replaced by the list of its nodes. A selected field must be
+present, so a missing value raises ``ContractError``.
 """
 
 from __future__ import annotations
 
 import re
-from datetime import datetime
 
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.inventory_queries import QUANTITY_NAMES
@@ -66,14 +64,13 @@ def _address(node: JsonObject | None, prefix: str = "") -> Row:
     return row
 
 
-def parse_location(shop_id: str, node: JsonObject, read_at: datetime) -> Row:
+def parse_location(shop_id: str, node: JsonObject) -> Row:
     service = optional_object(node, "fulfillmentService")
     pickup = optional_object(node, "localPickupSettingsV2")
     return {
         "shop_id": shop_id,
         "location_id": gid(node.get("id"), "Location", "location.id"),
-        "updated_at": read_at,
-        "shopify_updated_at": required_instant(node, "updatedAt"),
+        "updated_at": required_instant(node, "updatedAt"),
         "legacy_id": optional_str(node, "legacyResourceId"),
         "name": required_str(node, "name"),
         "is_active": required_bool(node, "isActive"),
@@ -102,7 +99,7 @@ def parse_location(shop_id: str, node: JsonObject, read_at: datetime) -> Row:
     }
 
 
-def parse_item(shop_id: str, node: JsonObject, read_at: datetime) -> Row:
+def parse_item(shop_id: str, node: JsonObject) -> Row:
     item_id = gid(node.get("id"), "InventoryItem", "inventoryItem.id")
     variants = as_object(node.get("variants"), "variants")
     if as_object(variants.get("pageInfo"), "variants").get("hasNextPage") is True:
@@ -116,13 +113,11 @@ def parse_item(shop_id: str, node: JsonObject, read_at: datetime) -> Row:
     keys: Row = {
         "shop_id": shop_id,
         "inventory_item_id": item_id,
-        "inventory_item_updated_at": read_at,
     }
     return {
         "shop_id": shop_id,
         "inventory_item_id": item_id,
-        "updated_at": read_at,
-        "shopify_updated_at": required_instant(node, "updatedAt"),
+        "updated_at": required_instant(node, "updatedAt"),
         "legacy_id": optional_str(node, "legacyResourceId"),
         "variant_id": variant_id,
         "sku": optional_str(node, "sku"),
@@ -153,7 +148,7 @@ def parse_item(shop_id: str, node: JsonObject, read_at: datetime) -> Row:
     }
 
 
-def parse_level(shop_id: str, node: JsonObject, read_at: datetime) -> Row:
+def parse_level(shop_id: str, node: JsonObject) -> Row:
     level_id = required_str(node, "id")
     if not _LEVEL_ID.fullmatch(level_id):
         raise ContractError("Expected InventoryLevel ID: inventoryLevel.id")
@@ -168,8 +163,7 @@ def parse_level(shop_id: str, node: JsonObject, read_at: datetime) -> Row:
     row: Row = {
         "shop_id": shop_id,
         "inventory_level_id": level_id,
-        "updated_at": read_at,
-        "shopify_updated_at": required_instant(node, "updatedAt"),
+        "updated_at": required_instant(node, "updatedAt"),
         "inventory_item_id": gid(
             as_object(node.get("item"), "item").get("id"), "InventoryItem", "item.id"
         ),
@@ -201,17 +195,15 @@ def _snapshot(node: JsonObject, end: str) -> Row:
     }
 
 
-def parse_transfer(shop_id: str, node: JsonObject, read_at: datetime) -> Row:
+def parse_transfer(shop_id: str, node: JsonObject) -> Row:
     transfer_id = gid(node.get("id"), "InventoryTransfer", "transfer.id")
     keys: Row = {
         "shop_id": shop_id,
         "inventory_transfer_id": transfer_id,
-        "inventory_transfer_updated_at": read_at,
     }
     return {
         "shop_id": shop_id,
         "inventory_transfer_id": transfer_id,
-        "updated_at": read_at,
         "name": required_str(node, "name"),
         "reference_name": optional_str(node, "referenceName"),
         "status": required_str(node, "status"),
@@ -258,18 +250,16 @@ def parse_transfer(shop_id: str, node: JsonObject, read_at: datetime) -> Row:
     }
 
 
-def parse_shipment(shop_id: str, node: JsonObject, read_at: datetime) -> Row:
+def parse_shipment(shop_id: str, node: JsonObject) -> Row:
     shipment_id = gid(node.get("id"), "InventoryShipment", "shipment.id")
     tracking = optional_object(node, "tracking")
     keys: Row = {
         "shop_id": shop_id,
         "inventory_shipment_id": shipment_id,
-        "inventory_shipment_updated_at": read_at,
     }
     return {
         "shop_id": shop_id,
         "inventory_shipment_id": shipment_id,
-        "updated_at": read_at,
         "name": required_str(node, "name"),
         "barcode": optional_str(node, "barcode"),
         "status": required_str(node, "status"),

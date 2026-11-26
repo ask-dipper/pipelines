@@ -18,29 +18,213 @@ First toolkit version: the toolkit and its clients are separate.
 - Every source reads its credentials and settings from one folder of JSON
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
-  `impact_radius.json`, `klaviyo.json`, `roster.json`, `tiktok_ads.json`,
+  `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`,
+  `okendo.json`, `veracore.json`, `gorgias.json`, `tiktok_ads.json`,
   `google_ads.json`, `ga4.json` and `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
 - TikTok Ads loads campaigns, ad groups, ads and a daily ad report for one
   advertiser account; a `schedule` block in `client.yaml` runs it daily.
-- Google Ads loads the account, campaigns, ad groups, ads and daily reports by
-  campaign, ad, shopping product, keyword and country for one Ads account; a
-  `schedule` block in `client.yaml` runs it daily.
-- Meta Ads loads one ad account's objects and daily ad insights; a `schedule`
-  block in `client.yaml` sets its history start and runs it daily.
+- Google Ads loads the account, campaigns, ad groups and ads as snapshot
+  tables, and daily reports by campaign, ad, shopping product, keyword and
+  country as daily partitions from a `YYYY-MM-DD` `history_start`, for one
+  Ads account (ADR 0058). Its assets are `raw/google_ads/<table>`; a
+  `schedule` block refreshes today and the 30 days before it.
+  `google_ads.json` has no `developer_token`: Google retired them, and the
+  service account's Cloud project now sets API access.
+- Meta Ads loads one ad account on the ADR 0058 interface, as
+  `raw/meta_ads/<table>` assets: campaigns, ad sets and ads changed in each
+  day (Meta's `updated_time`), the creatives, images and videos those ads
+  show, and daily ad insights and their breakdowns, as daily partitions from
+  a `YYYY-MM-DD` `history_start` in the ad account's time zone. The account
+  is a snapshot. A `schedule` block (`refresh` only) rereads the last week.
 - `client.yaml` lists BigQuery tables under `sources.bigquery`, as named
-  connections. Each table loads as a retained snapshot, as SCD2 row history,
-  or by change timestamp. GoodDay inventory is the connection `goodday`.
-- Klaviyo loads the account and metrics; a `schedule` block in `client.yaml`
-  sweeps them daily.
-- Roster loads attributions, referral rewards, clicks and contacts. Each
-  run rereads the last three days; a weekly reread of 120 days records the
-  rows Roster deleted. A `schedule` block in `client.yaml` runs both. Staging
-  models: `stg_roster__attributions`, `stg_roster__referral_rewards`,
-  `stg_roster__clicks` and `stg_roster__contacts`. Attributions and
-  rewards leave out the rows Roster deleted; raw keeps them.
+  connections, on the ADR 0058 interface. A table with a `window_column`
+  and a `primary_key` loads the rows whose column falls in each window,
+  merged on the key, as daily partitions from the connection's
+  `YYYY-MM-DD` `history_start`, which is now required; a table with
+  neither is a snapshot, read in full and replaced by each read, or kept
+  beside earlier reads with `keep_history: true`. The
+  `mode` setting, its `snapshot` captures and evidence tables, `scd2` and
+  `change_timestamp` are gone, and `schedule` takes only `refresh`. Its
+  assets are `raw/bigquery/<connection>/<table>`; the job is still
+  `bigquery_<connection>_load`. GoodDay inventory is the connection
+  `goodday`, with `inventory_by_item: {keep_history: true}`;
+  `stg_goodday__inventory_daily`, each reporting day's last read, replaces
+  `stg_goodday__inventory_items` and `stg_goodday__inventory_captures`. Delete an existing GoodDay raw
+  file or schema before its first load.
+- Loop Returns loads return headers by update time, merged on the return,
+  as daily partitions from a `YYYY-MM-DD` `history_start`; a `schedule`
+  block refreshes yesterday and today. Its asset is
+  `raw/loop_returns/returns`. Sources are now orchestrator-agnostic: a
+  manifest of tables and one `load` for a window, which the in-repo Dagster
+  consumes with one asset per table (ADR 0058): windowed tables daily
+  partitioned, snapshot tables unpartitioned and read in full by every run
+  that includes them. A failed load is retried in place; a cancelled run, or
+  one stopped at its max runtime, is not.
+- Impact Radius loads actions by action date, merged on the action, as daily
+  partitions from a `YYYY-MM-DD` `history_start`, which `client.yaml` now
+  requires; a `schedule` block refreshes yesterday and today. Its asset is
+  `raw/impact_radius/actions` and its job `impact_radius_load`, replacing
+  the manual `impact_radius_actions_load`. Outside the local target it loads
+  the warehouse `client.yaml` names, and it publishes coverage.
+- Shopify products, collections and publications are snapshot tables on the
+  ADR 0058 interface: every run reads the whole catalog and replaces them, so
+  the raw tables hold what Shopify has now. Their assets are
+  `raw/shopify_products/<table>` and their job `shopify_products_load`,
+  replacing `shopify_products_dlt_load` and its refresh and sweep schedules.
+  `sources.shopify_products.schedule` takes only `refresh`. Product and
+  collection versions, the observations, evidence and reject tables, and the
+  staging `source_*`, `content_hash` and `*_updated_at` version columns are
+  gone; `publication_channels` is now `publications__channels`.
+- Shopify discounts are on the ADR 0058 interface: `discounts` and
+  `discount_codes` are daily partitions, by the day a discount was updated,
+  from a `YYYY-MM-DD` `history_start` in the reporting time zone. A load
+  merges each discount updated in its window, as Shopify has it now, and
+  every redeem code of it, plus the codes created in the window of every
+  active or scheduled code discount, since apps add codes without updating
+  the discount. A new unpartitioned `discount_ids` snapshot lists every
+  discount Shopify has, and new `stg_shopify_discounts__*` staging models
+  leave out the discounts it no longer lists. Their assets are `raw/shopify_discounts/<table>`
+  and their job `shopify_discounts_load`, replacing
+  `shopify_discounts_dlt_load` and its refresh schedule; a `schedule` block
+  (`refresh` only) rereads yesterday and today. Discount versions, the
+  observations, evidence and reject tables, the sweep, and the children's
+  `discount_updated_at` and the codes' `updated_at` columns are gone.
+- Breaking: Shopify inventory is on the ADR 0058 interface. Locations,
+  inventory items, inventory levels, transfers and shipments are snapshot
+  tables, `raw/shopify_inventory/<table>`, each read whole and replaced by
+  every load, so raw holds current stock only; daily stock history comes
+  from `shopify_inventory_history`. Their job is `shopify_inventory_load`,
+  replacing `shopify_inventory_dlt_load` and its sweep schedule;
+  `sources.shopify_inventory` takes only `schedule.refresh`. Versions, the
+  observations, evidence and reject tables, the source metadata columns and
+  the children's `<record>_updated_at` keys are gone, with the staging
+  `source_*`, `content_hash` and `shopify_updated_at` columns. `updated_at`
+  is now Shopify's own, and transfers and shipments have none. Coverage is
+  published as `shopify_inventory`.
+- Breaking: the eight ShopifyQL report sources (`shopify_sessions`,
+  `shopify_landing_pages`, `shopify_costs`, `shopify_inventory_history`,
+  `shopify_gift_cards`, `shopify_store_credit_summaries`,
+  `shopify_store_credit_transactions`, `shopify_subscriptions`) are on the
+  ADR 0058 interface. Each is one table, `raw/shopify_<report>/<report>`,
+  in daily partitions in the reporting time zone from a required
+  `history_start`; a window reads every shop-local day it touches and
+  replaces those days. Their job is `shopify_<report>_load`, replacing
+  `shopify_<report>_dlt_load` and `shopify_<report>_history`;
+  `schedule.start` is gone and a refresh rereads yesterday and today, with
+  no catch-up of missing days: backfill partitions instead. The
+  `<report>_report_days` tables and the `_run_id`, `_observed_at`,
+  `_api_version` and `_extraction_revision` columns are gone, with the
+  staging `source_*` columns. Every row carries `shop_time_zone`,
+  `day_start` and `day_end` (UTC) and `is_day_closed`; staging exposes them
+  as `shop_time_zone`, `day_started_at`, `day_ended_at` and
+  `is_day_closed`.
+- Breaking: Shopify customers are on the ADR 0058 interface: `customers` is
+  daily partitions, by the day a customer was updated, from a `YYYY-MM-DD`
+  `history_start` in the reporting time zone, merged on its key with its
+  children. Shopify's order count, spend and statistics are no longer read
+  (order metrics come from orders), and staging drops their `shopify_*`
+  columns. A new `customer_ids` snapshot lists every customer each load; a
+  customer it no longer lists is deleted from raw with its children
+  (`Table.prunes`, `kit.prune`), replacing the sweep and the
+  `shopify_customers_reconcile` job. `customer_field_access` is a snapshot of
+  the latest load. Their assets are `raw/shopify_customers/<table>` and their
+  job `shopify_customers_load`, replacing `shopify_customers_dlt_load` and its
+  refresh, sweep and reconcile schedules; `sources.shopify_customers` takes
+  `history_start` and `schedule.refresh` (daily lane). The rejects, evidence,
+  metafield inventory and source status tables, the `_batch_id` and other
+  provenance columns, and the staging `source_*` columns are gone.
+- Breaking: Shopify orders are on the ADR 0058 interface: `orders` is daily
+  partitions, by the day an order was updated, from a `YYYY-MM-DD`
+  `history_start` in the reporting time zone, merged on its key with every
+  child. A new `order_ids` snapshot lists every order; an order it no longer
+  lists is deleted from raw with its children (`Table.prunes`), replacing
+  the weekly reconciliation. Their assets are `raw/shopify_orders/<table>`
+  and their job `shopify_orders_load`, replacing `shopify_orders_dlt_load`,
+  `shopify_orders_history`, `shopify_orders_reconcile_counts`, the source
+  status asset and its checks, and the refresh, nightly lookback and
+  reconcile schedules. `sources.shopify_orders` takes `history_start` and
+  `schedule.refresh` (sub-hourly lane); `schedule.start`, `lookback` and
+  `refresh_workers` are gone. The refresh's first tick each day rereads
+  yesterday and today and lists every order ID; each later tick reads only
+  the orders changed since the last read. The `ingestion_batches`, rejects
+  and source status tables, the provenance columns and
+  `stg_shopify_orders__ingestion_batches` are gone, as are the
+  `source_observed_at`, `source_query_version` and `extraction_revision`
+  columns of `stg_shopify_orders__orders`. To upgrade, replace
+  `schedule.start` with `history_start` and backfill `orders` from it.
+- Breaking: Google Sheets loads each tab in `sources.google_sheets.sheets`
+  in full into its own table, replaced by each read, on the ADR 0058
+  interface. Each tab names its `table`, `spreadsheet_id` and `tab` title;
+  `sheet_id`, `columns` and `text_columns` are gone, and the first row names
+  the columns, every cell loaded as displayed text. Its assets are
+  `raw/google_sheets/<table>` and its job `google_sheets_load`, replacing
+  `google_sheets_capture`, its `<table>_rows` and `<table>_captures` tables
+  and the local-only gate. To upgrade, replace each tab's `sheet_id` and
+  `columns` with its `tab` title.
+- Breaking: Klaviyo is on the ADR 0058 interface, enabled by a
+  `history_start` in `client.yaml`, which it now requires. Every event with
+  its attributions, the profiles behind conversions and daily flow
+  performance, named by flow and message, load by day, merged on their
+  keys. Definitions (metrics, campaigns and their messages, flows, lists,
+  segments), list and segment membership and the last 365 days of campaign
+  performance are snapshots replaced by each read; membership reads ten
+  lists and ten segments at a time. Its assets are `raw/klaviyo/<table>`,
+  loaded by `klaviyo_load`, replacing `klaviyo_activity_load`; a `schedule`
+  block refreshes yesterday and today with every snapshot but segment
+  membership, which `klaviyo_weekly_schedule` reads alone early each Sunday.
+  `klaviyo.json` may name the `conversion_metric_id` reports count,
+  `excluded_metric_ids`, metrics whose events are not loaded (aggregate
+  metrics, which have no events, are skipped), and `excluded_list_ids`,
+  lists whose members are not loaded.
+- Roster loads attributions, referral rewards and clicks by day, merged on
+  Roster's ids, as daily partitions from a `YYYY-MM-DD` `history_start`,
+  and contacts as a snapshot replaced by each read; a `schedule` block
+  refreshes yesterday and today. Its assets are `raw/roster/<table>`, on the
+  ADR 0058 interface. `delete_events` loads Roster's delete events, and staging
+  leaves the deleted attributions and rewards out. Staging models:
+  `stg_roster__attributions`, `stg_roster__referral_rewards`,
+  `stg_roster__clicks` and `stg_roster__contacts`.
+- Fairing loads post-purchase survey responses by update time, merged on
+  their id, as daily partitions from a `YYYY-MM-DD` `history_start`, and the
+  questions as a snapshot. `response_ids` lists every response Fairing has
+  and deletes the ones it no longer lists from raw. Its assets are
+  `raw/fairing/<table>`, on the ADR 0058 interface; a `schedule` block
+  refreshes yesterday and today. Staging models: `stg_fairing__responses`
+  and `stg_fairing__questions`.
+- Okendo loads every product review of every moderation status as one
+  snapshot table, `raw/okendo/reviews`, replaced by each read so a deleted
+  review leaves; a `schedule` block refreshes it daily. Staging model:
+  `stg_okendo__reviews`.
+- VeraCore loads warehouse orders by creation time, packages by the time
+  they were recorded as shipped and fully canceled orders by cancellation
+  time as daily partitions from a `YYYY-MM-DD` `history_start` (orders
+  merged on their keys; packages, which VeraCore sends without an ID,
+  replaced per reread window), and offers and per-warehouse stock as snapshots; a
+  `schedule` block refreshes yesterday and today daily. Its assets are
+  `raw/veracore/<table>`, on the ADR 0058 interface, signed in with the web
+  service user in `veracore.json`. Only declared columns load, so no names or
+  street addresses. Staging models: `stg_veracore__warehouse_orders` (marked
+  `is_canceled`), `stg_veracore__warehouse_order_items`,
+  `stg_veracore__packages` and `stg_veracore__package_items` (voided packages
+  left out), `stg_veracore__canceled_orders`,
+  `stg_veracore__canceled_order_items`, `stg_veracore__offers` and
+  `stg_veracore__inventory`. Item models are keyed by their place in
+  VeraCore's list, since VeraCore often leaves the line number empty.
+- Gorgias loads tickets, messages, customers, its event log and
+  satisfaction surveys by day, merged on Gorgias's ids, as daily partitions
+  from a `YYYY-MM-DD` `history_start`, and users, teams and tags as
+  snapshots; a `schedule` block refreshes yesterday and today. Its assets
+  are `raw/gorgias/<table>`, on the ADR 0058 interface. Staging resolves
+  Gorgias's merges, its only deletes: it leaves out merged-away tickets and
+  customers and moves their messages, surveys and tickets to the record they
+  merged into. Surveys take their later send and answer from events. Staging
+  models: `stg_gorgias__tickets`, `stg_gorgias__messages`,
+  `stg_gorgias__customers`, `stg_gorgias__events`, `stg_gorgias__merges`,
+  `stg_gorgias__satisfaction_surveys`, `stg_gorgias__users`,
+  `stg_gorgias__teams` and `stg_gorgias__tags`.
 - GA4 loads fixed daily reports for one property, rereading the last 14
   days; a `schedule` block in `client.yaml` runs it daily.
 - The toolkit sets no source's schedule
@@ -49,7 +233,7 @@ First toolkit version: the toolkit and its clients are separate.
   `every_15_minutes`, `hourly`, `daily` or `weekly`), no faster than the
   source's lane. Cron expressions are no longer accepted. Google Sheets
   accepts a `schedule` block.
-- Every source except Impact Radius records how far its raw data is complete
+- Every source records how far its raw data is complete
   in `pipelines.coverage`, one row per source with `source` and
   `complete_until`, written after each completed load.
 - Each release ships `contract.json`: staging models with columns and types,
@@ -65,14 +249,22 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_shopify_sessions__sessions`,
   `stg_shopify_landing_pages__landing_pages` and
   `stg_shopify_costs__sale_costs`.
+- Shopify gift cards, store credit and subscriptions load as four ShopifyQL
+  sources on the same report machinery: `shopify_gift_cards`,
+  `shopify_store_credit_summaries` and `shopify_subscriptions` hold
+  Shopify's own daily totals, and `shopify_store_credit_transactions` holds
+  each store credit credit, debit and expiry with its customer and order.
+  Each has a staging model: `stg_shopify_gift_cards__daily_totals`,
+  `stg_shopify_store_credit_summaries__daily_balances`,
+  `stg_shopify_store_credit_transactions__transactions` and
+  `stg_shopify_subscriptions__daily_counts`.
 - Shopify products, variants, variant options and inventory items have
   staging models at each record's current version. Records Shopify no
   longer has are left out of staging and stay in raw.
 - Klaviyo's account and metric definitions have staging models:
   `stg_klaviyo__accounts`, `stg_klaviyo__metrics`,
-  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`. Records
-  Klaviyo no longer returns are left out of staging and stay in raw. The account's
-  contact details stay in raw.
+  `stg_klaviyo__custom_metrics` and `stg_klaviyo__mapped_metrics`. The
+  account's contact details stay in raw.
 - TikTok Ads has staging models: `stg_tiktok_ads__campaigns`,
   `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads` and
   `stg_tiktok_ads__ad_daily_report`. The loader keeps TikTok's values as
@@ -82,14 +274,23 @@ First toolkit version: the toolkit and its clients are separate.
   ad groups, ads, and daily reports by campaign, ad, shopping product,
   keyword and country. Staging gives Google's text values their real types
   and turns micros into currency amounts. A Google Ads run now creates every
-  table even when the account has nothing to read.
+  table even when the account has nothing to read. Shopping product rows have
+  no view-through conversions, which Google does not report for them.
 - Meta Ads has staging models, `stg_meta_ads__*`: ad accounts, campaigns, ad
   sets, ads, ad creatives and daily ad insights, plus the actions, action
   values and costs per action of each insights row, keyed by ad, day and
   action type with every attribution window as a column. A Meta Ads run now
   creates every table, the nested action tables included, even when it reads
   nothing.
-- The TikTok Ads, Google Ads, Meta Ads and GA4 jobs take optional `start` and
+- Meta Ads also loads each day's ad insights by age and gender, by platform
+  and placement, and by device platform, with actions and action values;
+  hourly ad delivery for the days Meta keeps by hour (13 months); video
+  metrics (plays, ThruPlays, 25 to 100% watched, 30-second views, average
+  watch time); and the ad account's image and video library. Creatives
+  carry `image_hash` and `video_id` to join them to the library. Staging adds
+  `stg_meta_ads__ad_insights_by_*`, `stg_meta_ads__ad_insight_actions_by_*`,
+  `stg_meta_ads__ad_images` and `stg_meta_ads__ad_videos`.
+- The TikTok Ads and GA4 jobs take optional `start` and
   `end` run settings (days as `YYYY-MM-DD`) to load a chosen stretch of any
   length; a long one loads in pieces within the run. With no settings
   they read recent days as before. A requested stretch never moves where
@@ -98,6 +299,14 @@ First toolkit version: the toolkit and its clients are separate.
   `lookback: compare` in `client.yaml`, it lists each order's ID and change
   time and reads in full only the orders raw lacks or holds at an older one.
   The default, `reread`, is unchanged.
+- Shopify orders also load each order's fulfillment orders (with lines and
+  holds), fulfillments (with lines and tracking numbers), metafields, custom
+  attributes, note, sales channel and app, and customer journey (first and
+  last visit with landing page, referrer and UTM parameters). Nine new
+  `stg_shopify_orders__*` staging models expose them. Upgrade: the Shopify
+  token needs `read_merchant_managed_fulfillment_orders` and
+  `read_third_party_fulfillment_orders`, or the orders load fails before
+  reading; run the history job over the weeks that need the new data.
 - The `dbt_build` job builds the client's dbt project: the staging its
   sources enable, its own models and every test. With
   `dbt.build_after_loads: true` in `client.yaml`, a sensor starts it once
@@ -153,3 +362,11 @@ First toolkit version: the toolkit and its clients are separate.
   up to 5 of its rows, as run metadata. It loads nothing and refuses any
   dataset no load names. `contract.json` describes it under `raw_look`
   ([ADR 0055](docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)).
+- Shopify inventory history loads as its own source,
+  `shopify_inventory_history`: each tracked item's units at each location at
+  the start and end of each shop-local day, read through ShopifyQL's
+  `inventory_by_location`, with coverage published as
+  `shopify.inventory_history`.
+- Staging covers every Shopify inventory table: locations, inventory levels,
+  item customs codes, transfers and shipments with their children, and
+  `stg_shopify_inventory_history__daily_levels`.

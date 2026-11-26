@@ -1,76 +1,119 @@
 # Shopify discounts
+`analytics_ingestion.shopify.discount_source` is a windowed source
+([ADR 0058](../../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md))
+that lets an order's discount code be joined to the deal it stood for. The
+code location registers it when `client.yaml` lists `shopify_discounts`. The
+credential needs the `read_discounts` scope.
 
-Discounts are a fifth Shopify source with their own pipeline, dataset and
-state. They let an order's discount code be joined to the deal it stood for.
-The source loads two entities with the shared load cycle: code and automatic
-discounts with their item lists and metafields, then the redeem codes of code
-discounts. The credential needs the `read_discounts` scope.
+## What it loads
+
+Dataset `SHOPIFY_DISCOUNTS_RAW`, three tables:
+
+| Table | Nested tables | Kind |
+| --- | --- | --- |
+| `discounts` | `__tags`, `__classes`, `__buyers`, `__items`, `__countries`, `__metafields` | Windowed on `updated_at`, merged on `(shop_id, discount_id)` |
+| `discount_codes` | none | Windowed, merged on `(shop_id, code_id)` |
+| `discount_ids` | none | Snapshot of every discount's ID, replaced by each load |
+
+`discounts` holds code and automatic discounts: type, title, value, minimum,
+limits, combining rules, `starts_at` and `ends_at`. Status and usage counts
+are not read; `starts_at` and `ends_at` say when a discount applies. Every
+child row carries its discount's keys, so no reader needs dlt's `_dlt_*`
+keys. A nested table no row has needed yet is created empty, so a reader
+finds it. Metafield values are collected unless the namespace can hold
+credentials (`secret`, `$app:`, `multipass`, `password`, `token`).
+
+`discount_ids` lists every discount Shopify has now. Shopify does not list
+deleted discounts, so the staging models
+(`stg_shopify_discounts__*`) keep only the discounts, children and codes
+whose discount is in it: a discount deleted in Shopify drops out of staging
+at the next load of `discount_ids`, while raw keeps it as last read.
+
+To find what an order's code meant, match `discount_codes.code`. After a
+discount is deleted, Shopify lets a new discount reuse its codes, so one code
+can belong to more than one discount; prefer the discount whose `starts_at`
+and `ends_at` cover the order.
+
+## How it reads
+
+`windowed()` is the source: the manifest above and one dlt source with a
+resource per table. A load of `[start, end)` searches `discountNodes` for
+discounts whose `updated_at` falls in the window, sorted by ID, reads each
+one's metafields and item lists to their last page, and merges it as Shopify
+has it now; its nested rows are replaced with it. `discount_codes` reads
+every redeem code of each code discount updated in the window. An app can
+add codes without advancing the discount's `updated_at`, so it then lists
+every active or scheduled code discount and reads each one's codes newest
+first, down to the first created before the window's start. The listing
+carries each discount's ten newest codes, so a discount with no new code
+costs no request of its own. `discount_ids` lists every discount's ID, 250
+to a request, whatever the window. Any caller loads it with
+`kit.windowed.load(windowed(), env, (start, end), tables)`; it imports no
+orchestrator and keeps no cursor, version or evidence.
+
+Each page of discounts, and of a discount's codes, is a new search past the
+last ID read (`id:>N`, or `id:<N` newest first), so no read relies on a cursor past Shopify's
+25,000-node limit. The source reads GraphQL with the Shopify client every
+Shopify source shares (`shopify.client`), which spends Shopify's query cost
+and retries throttled and failed requests, rather than with dlt's
+`rest_api`: a discount's item lists and metafields are nested connections
+that each need their own pages.
 
 | Module | Responsibility |
 | --- | --- |
 | `discount_model` | Table and column declarations |
-| `discount_queries` | Pinned 2026-10 selections, page sizes and the query version |
+| `discount_queries` | Pinned selections and page sizes |
 | `discount_parse` | Source discount and redeem code to rows |
-| `discount_source` | The readers: item completion of discounts, and appended codes |
-| `defs/shopify_discounts.py` | Asset, one job, one daily refresh schedule (stopped by default) |
+| `discount_source` | The manifest, the reads and the dlt resources |
+| `defs/shopify_discounts.py` | The reference Dagster consumer |
 
-| Setting | Meaning |
-| --- | --- |
-| `sources.shopify_discounts` in `client.yaml` | Lists the source; without it nothing registers |
-| `schedule.start` | First refresh start (instant with offset, whole seconds). No `schedule` block means no schedule |
-| `schedule.refresh` | Refresh [cadence](../client-configuration.md#schedules-and-lanes), `daily` or `weekly`. Required in a `schedule` block |
-| `SHOPIFY_DISCOUNTS_DATASET` | Raw schema (default `SHOPIFY_DISCOUNTS_RAW`) |
+## How it runs
 
-Local runs load `<state root>/shopify_discounts/local/shopify_discounts.duckdb`.
-The job `shopify_discounts_dlt_load` carries
-`analytics/exclusive-resource=shopify-discounts`. Launch it by hand with
-`ops.raw__shopify__shopify_discounts_raw.config` set to `start`, `end` and
-`kind` (`refresh`, `reextract` or `sweep`, default `reextract`). No dbt model
-reads the dataset yet.
+In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
-Discounts keep versions like products: the key is the discount ID and
-`updated_at`, and a version loads only when its content hash differs from the
-last read. Status and usage counts are not read, so a sale or an expiry adds
-no version; `starts_at` and `ends_at` say when a version applies.
+- `raw/shopify_discounts/discounts` and `raw/shopify_discounts/discount_codes`
+  are partitioned by day in the reporting time zone, from `history_start`.
+  Today is a partition too, read up to the moment the run starts.
+  `raw/shopify_discounts/discount_ids` is unpartitioned; a run that selects it
+  replaces the snapshot.
+- `shopify_discounts_load` is startable by hand for either table and any
+  range of days, and is serialized on the `shopify-discounts`
+  exclusive-resource tag. A failed window is retried twice.
+- A `schedule` block adds `shopify_discounts_refresh_schedule`, stopped at
+  first. Each tick reads yesterday and today, and skips while a run of the
+  job is active.
+- Coverage (`shopify_discounts` in `pipelines.coverage`) moves to a window's
+  end once both windowed tables have every day through it.
 
-Redeem codes are appended rather than versioned. A bulk discount can hold
-hundreds of thousands of codes, so each run adds only codes newer than the
-newest code stored for that discount, and a code is never changed or
-removed. Shopify does not always advance a discount's `updatedAt` when an app
-adds codes, so a refresh reads new codes of every active code discount, not
-only of the discounts it reads.
+Backfill every day from `history_start` before turning on the schedule: orders
+often use codes of discounts last changed long ago.
 
-| Run | Reads |
-| --- | --- |
-| `refresh` | Discounts updated since the cursor (two-minute lag; the first run starts at `schedule.start`), their new codes, and new codes of every active code discount |
-| `reextract` | Discounts updated in `[start, end)` and their new codes; the refresh cursor is untouched |
-| `sweep` | Every discount and every new code. Run by hand: the first sweep of a large shop reads every discount once, an estimated one to one and a half hours for one shop with about 460,000 discounts |
+## Known limits
 
-A refresh reads only discounts changed since `schedule.start`, but orders
-often use codes of older discounts. Run one `sweep` by hand before turning on
-the refresh schedule, so every existing discount and code is stored.
+- A discount deleted in Shopify stays in raw as it was last read; staging
+  leaves it out once `discount_ids` no longer lists it.
+- Codes an app adds to an expired code discount are not read until the
+  discount changes; an expired discount cannot be redeemed.
+- A code removed from a discount that is still in Shopify stays in
+  `discount_codes`.
+- A load reads every code of each code discount updated in its window. A bulk
+  discount can hold hundreds of thousands of codes, about one request per
+  250.
+- A discount deleted while its children are read is left out of that load.
+- A field missing from a node Shopify returns fails the load, since it means
+  the API changed.
 
-Discounts and codes commit separately. A refresh reads codes of discounts
-changed since the end of the last finished code read, less the two-minute
-lag, even if a failed run already moved the discount cursor past them.
+## Settings
 
-| Tables | Content |
-| --- | --- |
-| `discounts` | A discount version: type, title, value, minimum, limits, combining rules, `starts_at`, `ends_at` |
-| `discounts__tags`, `discounts__classes`, `discounts__buyers`, `discounts__items`, `discounts__countries`, `discounts__metafields` | The children of a discount version |
-| `discount_codes` | One row per redeem code: its discount, code text and creation time |
-| `discount_observations` | One row per discount: the last read |
-| `discount_batch_evidence` | One row per entity each time its records load; a run whose codes fail still leaves its discounts row |
-| `shopify_discount_rejects` | Discount versions that failed the field contract |
-| `shopify_discount_code_rejects` | Always empty: a code that fails the contract fails the run, because a code cannot be read again by its own ID |
+In `client.yaml`, under `sources.shopify_discounts`:
 
-To find what an order's code meant, match `discount_codes.code`, then take the
-discount version whose `updated_at` is the latest at or before the order.
-After a discount is deleted, Shopify lets a new discount reuse its codes, so
-one code can belong to more than one discount. Prefer the discount whose
-`starts_at` and `ends_at` cover the order.
+- `history_start`: required; the first day of discount updates, as
+  `YYYY-MM-DD` in the reporting time zone.
+- `schedule.refresh`: optional; `daily` or slower
+  ([cadences](../client-configuration.md#schedules-and-lanes)).
 
-The asset has one reject check, `open_discount_rejects`. Deleted discounts
-follow the product rule: a discount whose `_observed_at` is before the latest
-complete sweep with `entity = 'discounts'` no longer exists in Shopify. Only a
-sweep finds codes added to a discount after it ended.
+`shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds the shop domain and
+Admin API token, as for every Shopify source. `SHOPIFY_DISCOUNTS_DATASET`
+names the raw schema (default `SHOPIFY_DISCOUNTS_RAW`). Local runs load
+`<state root>/shopify_discounts/local/shopify_discounts.duckdb`; the pipeline
+is `shopify_discounts_dlt_<environment>_<shop>`.

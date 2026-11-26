@@ -1,7 +1,8 @@
 # The sample client's settings, read by the toolkit's images
 # (ANALYTICS_CLIENT_CONFIG). Shopify orders has no schedule, so Dagster
-# starts no extraction for it; history_start adds the manual weekly history
-# job from the week holding that instant.
+# starts no extraction for it; its load job reads the days from
+# history_start that a person starts. Outside CI, the ingestion code
+# location needs shopify.json in the settings folder.
 version: 1
 client: sample-client
 reporting_time_zone: America/New_York
@@ -11,7 +12,8 @@ dbt:
   build_after_loads: true
 sources:
   shopify_orders:
-    history_start: "2026-01-01T00:00:00-05:00"
+    history_start: 2026-01-01
   # Meta Ads needs meta_ads.json in the settings folder before it is listed.
   # meta_ads:
-  #   schedule: {start: "2025-01-01T00:00:00-05:00", refresh: daily}
+  #   history_start: 2025-01-01
+  #   schedule: {refresh: daily}

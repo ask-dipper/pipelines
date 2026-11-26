@@ -1,0 +1,103 @@
+models:
+- name: stg_shopify_store_credit_summaries__daily_balances
+  description: 'Shopify''s store credit balance totals by shop-local day and currency. Totals only; per-customer movements are in stg_shopify_store_credit_transactions__transactions.'
+  config:
+    meta:
+      grain: One row per shop, shop-local day and store credit currency
+      key:
+      - shop_id
+      - day
+      - currency_code
+  data_tests:
+  - unique_combination:
+      name: shopify_store_credit_summaries_daily_balances_unique_key
+      arguments:
+        columns:
+        - shop_id
+        - day
+        - currency_code
+  columns:
+  - name: shop_id
+    data_type: varchar
+    description: 'Shopify shop identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: day
+    data_type: date
+    description: 'Calendar date in the shop''s Shopify time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: shop_time_zone
+    data_type: varchar
+    description: Shopify IANA time zone of the shop, which defines day.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: day_started_at
+    data_type: timestamp
+    description: UTC instant of the shop-local midnight that starts the day.
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+    data_tests:
+    - not_null
+  - name: day_ended_at
+    data_type: timestamp
+    description: UTC instant of the shop-local midnight that ends the day.
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+    data_tests:
+    - not_null
+  - name: is_day_closed
+    data_type: boolean
+    description: Whether the day had ended when it was last read; an open day's figures are partial. Shopify can still revise a closed day.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: currency_code
+    data_type: varchar
+    description: 'Currency the row''s totals are grouped by and its amounts are in.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: starting_balance_amount
+    data_type: decimal(38, 9)
+    description: 'Outstanding store credit across customers at the start of the day, in currency_code; null when Shopify gives none.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: currency_code
+  - name: ending_balance_amount
+    data_type: decimal(38, 9)
+    description: 'Outstanding store credit across customers at the day''s end, in currency_code; null when Shopify gives none.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: currency_code
+  - name: net_change_amount
+    data_type: decimal(38, 9)
+    description: 'Ending minus starting store credit balance for the day, in currency_code; null when Shopify gives none.'
+    config:
+      meta:
+        pii: false
+        currency:
+          column: currency_code

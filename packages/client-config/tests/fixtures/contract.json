@@ -17,21 +17,32 @@
   ],
   "lanes": {
     "bigquery": "daily",
+    "fairing": "daily",
     "ga4": "daily",
     "google_ads": "daily",
     "google_sheets": "sub_hourly",
+    "gorgias": "daily",
+    "impact_radius": "hourly",
     "klaviyo": "daily",
+    "loop_returns": "hourly",
     "meta_ads": "daily",
+    "okendo": "daily",
     "roster": "daily",
     "shopify_costs": "hourly",
-    "shopify_customers": "sub_hourly",
+    "shopify_customers": "daily",
     "shopify_discounts": "daily",
+    "shopify_gift_cards": "daily",
     "shopify_inventory": "hourly",
+    "shopify_inventory_history": "hourly",
     "shopify_landing_pages": "daily",
     "shopify_orders": "sub_hourly",
     "shopify_products": "hourly",
     "shopify_sessions": "hourly",
-    "tiktok_ads": "daily"
+    "shopify_store_credit_summaries": "daily",
+    "shopify_store_credit_transactions": "hourly",
+    "shopify_subscriptions": "daily",
+    "tiktok_ads": "daily",
+    "veracore": "daily"
   },
   "settings": {
     "": [
@@ -61,40 +72,56 @@
     ],
     "sources": [
       "bigquery",
+      "fairing",
       "ga4",
       "google_ads",
       "google_sheets",
+      "gorgias",
       "impact_radius",
       "klaviyo",
       "loop_returns",
       "meta_ads",
+      "okendo",
       "roster",
       "shopify_costs",
       "shopify_customers",
       "shopify_discounts",
+      "shopify_gift_cards",
       "shopify_inventory",
+      "shopify_inventory_history",
       "shopify_landing_pages",
       "shopify_orders",
       "shopify_products",
       "shopify_sessions",
-      "tiktok_ads"
+      "shopify_store_credit_summaries",
+      "shopify_store_credit_transactions",
+      "shopify_subscriptions",
+      "tiktok_ads",
+      "veracore"
     ],
     "sources.bigquery.<connection>": [
       "project",
       "dataset",
       "billing_project",
       "location",
+      "history_start",
       "schedule",
       "tables"
     ],
     "sources.bigquery.<connection>.schedule": [
-      "start",
       "refresh"
     ],
     "sources.bigquery.<connection>.tables.<table>": [
-      "mode",
+      "window_column",
       "primary_key",
-      "cursor"
+      "keep_history"
+    ],
+    "sources.fairing": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.fairing.schedule": [
+      "refresh"
     ],
     "sources.ga4": [
       "history_start",
@@ -104,10 +131,10 @@
       "refresh"
     ],
     "sources.google_ads": [
+      "history_start",
       "schedule"
     ],
     "sources.google_ads.schedule": [
-      "start",
       "refresh"
     ],
     "sources.google_sheets": [
@@ -120,45 +147,66 @@
     "sources.google_sheets.sheets[]": [
       "table",
       "spreadsheet_id",
-      "sheet_id",
-      "columns",
-      "text_columns"
+      "tab"
     ],
-    "sources.impact_radius": [],
+    "sources.gorgias": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.gorgias.schedule": [
+      "refresh"
+    ],
+    "sources.impact_radius": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.impact_radius.schedule": [
+      "refresh"
+    ],
     "sources.klaviyo": [
+      "history_start",
       "schedule"
     ],
     "sources.klaviyo.schedule": [
-      "start",
       "refresh"
     ],
     "sources.loop_returns": [
       "shop_id",
       "history_start",
-      "max_removed_rows"
+      "schedule"
+    ],
+    "sources.loop_returns.schedule": [
+      "refresh"
     ],
     "sources.meta_ads": [
+      "history_start",
       "schedule"
     ],
     "sources.meta_ads.schedule": [
-      "start",
+      "refresh"
+    ],
+    "sources.okendo": [
+      "schedule"
+    ],
+    "sources.okendo.schedule": [
       "refresh"
     ],
     "sources.roster": [
+      "history_start",
       "schedule"
     ],
     "sources.roster.schedule": [
       "refresh"
     ],
     "sources.shopify_costs": [
-      "schedule",
-      "history_start"
+      "history_start",
+      "schedule"
     ],
     "sources.shopify_costs.schedule": [
-      "start",
       "refresh"
     ],
     "sources.shopify_customers": [
+      "history_start",
       "schedule",
       "collect_tax_id",
       "approved_metafields"
@@ -168,54 +216,81 @@
       "key"
     ],
     "sources.shopify_customers.schedule": [
-      "start",
       "refresh"
     ],
     "sources.shopify_discounts": [
+      "history_start",
       "schedule"
     ],
     "sources.shopify_discounts.schedule": [
-      "start",
+      "refresh"
+    ],
+    "sources.shopify_gift_cards": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.shopify_gift_cards.schedule": [
       "refresh"
     ],
     "sources.shopify_inventory": [
       "schedule"
     ],
     "sources.shopify_inventory.schedule": [
-      "start",
+      "refresh"
+    ],
+    "sources.shopify_inventory_history": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.shopify_inventory_history.schedule": [
       "refresh"
     ],
     "sources.shopify_landing_pages": [
-      "schedule",
-      "history_start"
+      "history_start",
+      "schedule"
     ],
     "sources.shopify_landing_pages.schedule": [
-      "start",
       "refresh"
     ],
     "sources.shopify_orders": [
-      "schedule",
-      "refresh_workers",
       "history_start",
-      "lookback"
+      "schedule"
     ],
     "sources.shopify_orders.schedule": [
-      "start",
       "refresh"
     ],
     "sources.shopify_products": [
       "schedule"
     ],
     "sources.shopify_products.schedule": [
-      "start",
       "refresh"
     ],
     "sources.shopify_sessions": [
-      "schedule",
-      "history_start"
+      "history_start",
+      "schedule"
     ],
     "sources.shopify_sessions.schedule": [
-      "start",
+      "refresh"
+    ],
+    "sources.shopify_store_credit_summaries": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.shopify_store_credit_summaries.schedule": [
+      "refresh"
+    ],
+    "sources.shopify_store_credit_transactions": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.shopify_store_credit_transactions.schedule": [
+      "refresh"
+    ],
+    "sources.shopify_subscriptions": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.shopify_subscriptions.schedule": [
       "refresh"
     ],
     "sources.tiktok_ads": [
@@ -223,6 +298,13 @@
     ],
     "sources.tiktok_ads.schedule": [
       "start",
+      "refresh"
+    ],
+    "sources.veracore": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.veracore.schedule": [
       "refresh"
     ]
   },
@@ -277,15 +359,15 @@
           "pattern": "^[A-Za-z0-9-]+$",
           "description": "The dataset's location, such as US."
         },
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day windowed tables load, in the reporting time zone. A date, YYYY-MM-DD."
+        },
         "schedule": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
             "refresh": {
               "enum": [
                 "daily",
@@ -295,7 +377,6 @@
             }
           },
           "required": [
-            "start",
             "refresh"
           ]
         },
@@ -306,53 +387,46 @@
             "pattern": "^[a-z][a-z0-9_]*$"
           },
           "additionalProperties": {
-            "oneOf": [
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "mode": {
-                    "enum": [
-                      "snapshot",
-                      "scd2"
-                    ],
-                    "description": "snapshot keeps every complete read, scd2 keeps row history, change_timestamp reads rows past cursor and merges them on primary_key."
-                  }
-                },
-                "required": [
-                  "mode"
-                ]
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "window_column": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "description": "The DATE, DATETIME or TIMESTAMP column a load's window filters. Leave the table empty to read it in full and replace it."
               },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "mode": {
-                    "const": "change_timestamp",
-                    "description": "snapshot keeps every complete read, scd2 keeps row history, change_timestamp reads rows past cursor and merges them on primary_key."
-                  },
-                  "primary_key": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-                    },
-                    "description": "The columns that name a row."
-                  },
-                  "cursor": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-                    "description": "The column rows change at."
-                  }
+              "primary_key": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
                 },
-                "required": [
-                  "mode",
-                  "primary_key",
-                  "cursor"
-                ]
+                "description": "The columns that name a row; windowed rows merge on them."
+              },
+              "keep_history": {
+                "type": "boolean",
+                "description": "Keep every read of a snapshot, each stamped with _snapshot_at, instead of replacing the last."
               }
-            ]
+            },
+            "dependentRequired": {
+              "window_column": [
+                "primary_key"
+              ],
+              "primary_key": [
+                "window_column"
+              ]
+            },
+            "not": {
+              "type": "object",
+              "required": [
+                "window_column",
+                "keep_history"
+              ]
+            }
           },
           "description": "Each table or view to load, by its source name."
         }
@@ -362,6 +436,7 @@
         "dataset",
         "billing_project",
         "location",
+        "history_start",
         "tables"
       ]
     },
@@ -396,21 +471,18 @@
       ]
     },
     "sources.google_ads": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": "object",
       "additionalProperties": false,
       "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of reports, in the reporting time zone. A date, YYYY-MM-DD."
+        },
         "schedule": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
             "refresh": {
               "enum": [
                 "daily",
@@ -420,11 +492,43 @@
             }
           },
           "required": [
-            "start",
             "refresh"
           ]
         }
-      }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.fairing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of survey responses, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
     },
     "sources.google_sheets": {
       "type": "object",
@@ -439,48 +543,27 @@
             "required": [
               "table",
               "spreadsheet_id",
-              "sheet_id",
-              "columns"
+              "tab"
             ],
             "properties": {
               "table": {
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9_]*$",
-                "description": "Loads <table>_rows and <table>_captures."
+                "description": "The raw table the tab loads into."
               },
               "spreadsheet_id": {
                 "type": "string",
                 "pattern": "^[A-Za-z0-9_-]+$",
                 "description": "The ID in the spreadsheet's URL."
               },
-              "sheet_id": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "The tab's numeric ID, gid= in its URL, 0 for the first."
-              },
-              "columns": {
-                "type": "object",
-                "minProperties": 1,
-                "propertyNames": {
-                  "minLength": 1
-                },
-                "additionalProperties": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9_]*$"
-                },
-                "description": "Each exact source header, and the column it loads as."
-              },
-              "text_columns": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9_]*$"
-                },
-                "description": "Loaded columns that must hold text, never a number."
+              "tab": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "The tab's title, as it shows on the tab."
               }
             }
           },
-          "description": "The tabs to capture, each into its own table."
+          "description": "The tabs to load, each into its own table."
         },
         "schedule": {
           "type": "object",
@@ -507,29 +590,49 @@
       ]
     },
     "sources.impact_radius": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "additionalProperties": false,
-      "properties": {}
-    },
-    "sources.klaviyo": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": "object",
       "additionalProperties": false,
       "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of actions, in the reporting time zone. A date, YYYY-MM-DD."
+        },
         "schedule": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
+            "refresh": {
+              "enum": [
+                "hourly",
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.klaviyo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of events, profiles and flow figures, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
             "refresh": {
               "enum": [
                 "daily",
@@ -539,11 +642,13 @@
             }
           },
           "required": [
-            "start",
             "refresh"
           ]
         }
-      }
+      },
+      "required": [
+        "history_start"
+      ]
     },
     "sources.loop_returns": {
       "type": "object",
@@ -556,13 +661,25 @@
         },
         "history_start": {
           "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-          "description": "The first instant of return history to read. An instant with a UTC offset."
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of return history, in the reporting time zone. A date, YYYY-MM-DD."
         },
-        "max_removed_rows": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "How many stored returns a snapshot may find gone before it stops. Defaults to 0."
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "hourly",
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
         }
       },
       "required": [
@@ -571,99 +688,36 @@
       ]
     },
     "sources.meta_ads": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": "object",
       "additionalProperties": false,
       "properties": {
-        "schedule": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
-            "refresh": {
-              "enum": [
-                "daily",
-                "weekly"
-              ],
-              "description": "How often the load runs, no faster than the source's lane."
-            }
-          },
-          "required": [
-            "start",
-            "refresh"
-          ]
-        }
-      }
-    },
-    "sources.roster": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "schedule": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "refresh": {
-              "enum": [
-                "daily",
-                "weekly"
-              ],
-              "description": "How often the load runs, no faster than the source's lane."
-            }
-          },
-          "required": [
-            "refresh"
-          ]
-        }
-      }
-    },
-    "sources.shopify_costs": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "schedule": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
-            "refresh": {
-              "enum": [
-                "hourly",
-                "daily",
-                "weekly"
-              ],
-              "description": "How often the load runs, no faster than the source's lane."
-            }
-          },
-          "required": [
-            "start",
-            "refresh"
-          ]
-        },
         "history_start": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
+          "description": "The first day of insights, in the ad account's time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
         }
-      }
+      },
+      "required": [
+        "history_start"
+      ]
     },
-    "sources.shopify_customers": {
+    "sources.okendo": {
       "type": [
         "object",
         "null"
@@ -674,15 +728,125 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
             "refresh": {
               "enum": [
-                "every_5_minutes",
-                "every_15_minutes",
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      }
+    },
+    "sources.gorgias": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of tickets, messages, customers, events and surveys, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.roster": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of attributions, rewards and clicks, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.veracore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of warehouse orders, packages and cancellations, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.shopify_costs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
                 "hourly",
                 "daily",
                 "weekly"
@@ -691,7 +855,157 @@
             }
           },
           "required": [
-            "start",
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.shopify_gift_cards": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.shopify_store_credit_summaries": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.shopify_store_credit_transactions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "hourly",
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.shopify_subscriptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.shopify_customers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of customer updates, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
             "refresh"
           ]
         },
@@ -723,24 +1037,24 @@
           },
           "description": "Exact metafields to load."
         }
-      }
+      },
+      "required": [
+        "history_start"
+      ]
     },
     "sources.shopify_discounts": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": "object",
       "additionalProperties": false,
       "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of discount updates, in the reporting time zone. A date, YYYY-MM-DD."
+        },
         "schedule": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
             "refresh": {
               "enum": [
                 "daily",
@@ -750,11 +1064,44 @@
             }
           },
           "required": [
-            "start",
             "refresh"
           ]
         }
-      }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.shopify_inventory_history": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "hourly",
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
     },
     "sources.shopify_inventory": {
       "type": [
@@ -767,11 +1114,6 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
             "refresh": {
               "enum": [
                 "hourly",
@@ -782,28 +1124,24 @@
             }
           },
           "required": [
-            "start",
             "refresh"
           ]
         }
       }
     },
     "sources.shopify_landing_pages": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": "object",
       "additionalProperties": false,
       "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+        },
         "schedule": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
             "refresh": {
               "enum": [
                 "daily",
@@ -813,33 +1151,27 @@
             }
           },
           "required": [
-            "start",
             "refresh"
           ]
-        },
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.shopify_orders": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
         "history_start": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
-        }
-      }
-    },
-    "sources.shopify_orders": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "additionalProperties": false,
-      "properties": {
+          "description": "The first day of order updates, in the reporting time zone. A date, YYYY-MM-DD."
+        },
         "schedule": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
             "refresh": {
               "enum": [
                 "every_5_minutes",
@@ -852,28 +1184,13 @@
             }
           },
           "required": [
-            "start",
             "refresh"
           ]
-        },
-        "refresh_workers": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Defaults to 4."
-        },
-        "history_start": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-          "description": "Weekly history loads start from this instant's week. An instant with a UTC offset."
-        },
-        "lookback": {
-          "enum": [
-            "reread",
-            "compare"
-          ],
-          "description": "Defaults to reread."
         }
-      }
+      },
+      "required": [
+        "history_start"
+      ]
     },
     "sources.shopify_products": {
       "type": [
@@ -886,11 +1203,6 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
             "refresh": {
               "enum": [
                 "hourly",
@@ -901,28 +1213,24 @@
             }
           },
           "required": [
-            "start",
             "refresh"
           ]
         }
       }
     },
     "sources.shopify_sessions": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": "object",
       "additionalProperties": false,
       "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of report history, in the reporting time zone. A date, YYYY-MM-DD."
+        },
         "schedule": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "start": {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-              "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-            },
             "refresh": {
               "enum": [
                 "hourly",
@@ -933,16 +1241,13 @@
             }
           },
           "required": [
-            "start",
             "refresh"
           ]
-        },
-        "history_start": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "The first shop-local day of report history. A date, YYYY-MM-DD."
         }
-      }
+      },
+      "required": [
+        "history_start"
+      ]
     },
     "sources.tiktok_ads": {
       "type": [

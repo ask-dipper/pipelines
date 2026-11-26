@@ -22,27 +22,21 @@ import pytest
 from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 
 import analytics_ingestion.shopify
+from analytics_ingestion.fairing import source as fairing
 from analytics_ingestion.google_ads import source as google_ads
+from analytics_ingestion.gorgias import source as gorgias
+from analytics_ingestion.gorgias import tables as gorgias_tables
 from analytics_ingestion.kit.schema import columns, text_columns
-from analytics_ingestion.klaviyo.source import (
-    ENTITIES,
-    EVIDENCE_COLUMNS,
-    EVIDENCE_TABLE,
-)
-from analytics_ingestion.klaviyo.source import SOURCE as KLAVIYO
-from analytics_ingestion.loop_returns.contract import RETURN_COLUMNS
-from analytics_ingestion.loop_returns.dlt_load import (
-    RETURNS_TABLE,
-    SNAPSHOT_COLUMNS,
-    SNAPSHOTS_TABLE,
-    SOURCE_NAME,
-)
-from analytics_ingestion.loop_returns.dlt_load import column_hints as loop_hints
+from analytics_ingestion.klaviyo import source as klaviyo
+from analytics_ingestion.loop_returns import source as loop_returns
 from analytics_ingestion.meta_ads import source as meta_ads
+from analytics_ingestion.okendo import source as okendo
 from analytics_ingestion.roster import source as roster
 from analytics_ingestion.roster import tables as roster_tables
 from analytics_ingestion.shopify.pipeline import column_hints
 from analytics_ingestion.tiktok_ads import source as tiktok_ads
+from analytics_ingestion.veracore import source as veracore
+from analytics_ingestion.veracore import tables as veracore_tables
 from tests.shopify_models import CONTRACTS
 
 SNAPSHOTS = Path(__file__).parent / "fixtures" / "raw_schema"
@@ -75,12 +69,7 @@ DECLARED: dict[str, Schema] = {
         )
         for contract in CONTRACTS
     },
-    SOURCE_NAME: schema(
-        {
-            RETURNS_TABLE: loop_hints(RETURN_COLUMNS),
-            SNAPSHOTS_TABLE: loop_hints(SNAPSHOT_COLUMNS),
-        }
-    ),
+    "loop_returns": schema({loop_returns.RETURNS_TABLE: loop_returns.column_hints()}),
     google_ads.SOURCE: schema(
         {
             name: {**google_ads.CUSTOMER_COLUMN, **google_ads.columns(table)}
@@ -94,10 +83,26 @@ DECLARED: dict[str, Schema] = {
                 table: columns(fields, ("id",))
                 for table, (_, fields, _, _) in meta_ads.OBJECTS.items()
             },
+            **{
+                table: columns(fields, ("id",))
+                for table, (_, fields, _) in meta_ads.ASSETS.items()
+            },
             "ad_insights": columns(meta_ads.INSIGHT, ("ad_id", "date_start")),
             **{
                 f"ad_insights__{name}": columns(meta_ads.ACTION, ("action_type",))
                 for name in meta_ads.ACTION_LISTS
+            },
+            **{
+                table: columns(
+                    meta_ads.breakdown_fields(table), ("ad_id", "date_start", *keys)
+                )
+                for table, (keys, _, _) in meta_ads.BREAKDOWNS.items()
+            },
+            **{
+                f"{table}__{name}": columns(meta_ads.ACTION, ("action_type",))
+                for table, (_, rich, _) in meta_ads.BREAKDOWNS.items()
+                if rich
+                for name in meta_ads.BREAKDOWN_ACTIONS
             },
         }
     ),
@@ -113,17 +118,32 @@ DECLARED: dict[str, Schema] = {
         }
     ),
     roster.SOURCE: schema(
+        {name: table.columns() for name, table in roster_tables.TABLES.items()}
+    ),
+    veracore.SOURCE: schema(
         {
-            **{table.name: table.columns() for table in roster_tables.TABLES},
-            roster_tables.DELETIONS: roster_tables.DELETION_COLUMNS,
+            **{name: table.columns() for name, table in veracore_tables.TABLES.items()},
+            **{
+                f"{name}__{child}": columns(fields)
+                for name, table in veracore_tables.TABLES.items()
+                for child, fields in table.nested.items()
+            },
         }
     ),
-    KLAVIYO: schema(
+    gorgias.SOURCE: schema(
+        {name: table.columns() for name, table in gorgias_tables.TABLES.items()}
+    ),
+    klaviyo.SOURCE: schema(
+        {table.name: named(table.columns) for table in klaviyo.TABLES}
+    ),
+    fairing.SOURCE: schema(
         {
-            **{entity.table: named(entity.columns()) for entity in ENTITIES},
-            EVIDENCE_TABLE: named(EVIDENCE_COLUMNS),
+            fairing.RESPONSES: columns(fairing.RESPONSE_FIELDS, fairing.KEY),
+            fairing.RESPONSE_IDS: columns(fairing.RESPONSE_ID_FIELDS, fairing.KEY),
+            fairing.QUESTIONS: columns(fairing.QUESTION_FIELDS, fairing.KEY),
         }
     ),
+    okendo.SOURCE: schema({okendo.REVIEWS: okendo.COLUMNS}),
 }
 
 
@@ -136,6 +156,22 @@ def test_raw_schema_matches_the_snapshot(source: str) -> None:
     assert json.loads(snapshot.read_text()) == current, (
         "Raw schema changed: review it and rerun with UPDATE_RAW_SCHEMA_SNAPSHOT=1"
     )
+
+
+# DuckLake gives every table a virtual row_id column, so a load that writes one
+# fails there.
+DUCKLAKE_RESERVED = {"row_id"}
+
+
+@pytest.mark.parametrize("source", sorted(DECLARED))
+def test_raw_columns_avoid_ducklake_reserved_names(source: str) -> None:
+    clashes = {
+        f"{table}.{column}"
+        for table, columns in DECLARED[source].items()
+        for column in columns
+        if column in DUCKLAKE_RESERVED
+    }
+    assert not clashes
 
 
 def test_every_snapshot_belongs_to_a_source() -> None:

@@ -1,0 +1,281 @@
+sources:
+- name: fairing
+  description: 'Raw Fairing survey responses merged on their id by update time, every response id Fairing has now, and the questions.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_fairing'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_fairing
+  config:
+    meta: {raw_file: fairing/local/fairing.duckdb}
+  tables:
+  - name: responses
+    description: 'Fairing responses by update time, each at its latest state. A response Fairing deletes is deleted by the next load of response_ids.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Fairing response identity; merge key.'
+      data_type: text
+    - name: response_id
+      config:
+        meta: {pii: false}
+      description: 'Identity of the chosen answer option.'
+      data_type: text
+    - name: question_id
+      config:
+        meta: {pii: false}
+      description: 'Identity of the question answered.'
+      data_type: text
+    - name: question
+      config:
+        meta: {pii: false}
+      description: 'The question''s prompt when answered.'
+      data_type: text
+    - name: question_type
+      config:
+        meta: {pii: false}
+      description: 'Question type, such as single_response or nps.'
+      data_type: text
+    - name: response
+      config:
+        meta: {pii: false}
+      description: 'The chosen answer; null for a free-text answer.'
+      data_type: text
+    - name: other
+      config:
+        meta: {pii: false}
+      description: 'Whether the customer chose Other: true or false.'
+      data_type: text
+    - name: other_response
+      config:
+        meta: {pii: false}
+      description: 'The customer''s own text for Other.'
+      data_type: text
+    - name: available_responses
+      config:
+        meta: {pii: false}
+      description: 'The answer options shown, as JSON text.'
+      data_type: text
+    - name: response_position
+      config:
+        meta: {pii: false}
+      description: 'Position of the chosen option as shown.'
+      data_type: text
+    - name: submit_delta
+      config:
+        meta: {pii: false}
+      description: 'Milliseconds from display to answer.'
+      data_type: text
+    - name: clarification_question
+      config:
+        meta: {pii: false}
+      description: 'Whether the question was a follow-up to another answer: true or false.'
+      data_type: text
+    - name: referring_question
+      config:
+        meta: {pii: false}
+      description: 'The question this follow-up clarifies.'
+      data_type: text
+    - name: referring_question_id
+      config:
+        meta: {pii: false}
+      description: 'Identity of that question.'
+      data_type: text
+    - name: referring_question_response
+      config:
+        meta: {pii: false}
+      description: 'The answer this follow-up clarifies.'
+      data_type: text
+    - name: referring_question_response_id
+      config:
+        meta: {pii: false}
+      description: 'Identity of that answer.'
+      data_type: text
+    - name: original_response
+      config:
+        meta: {pii: false}
+      description: 'The answer before Fairing recategorized it.'
+      data_type: text
+    - name: inserted_at
+      config:
+        meta: {pii: false}
+      description: 'When Fairing recorded the response.'
+      data_type: timestamp with time zone
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'When Fairing last changed the response; the window.'
+      data_type: timestamp with time zone
+    - name: response_provided_at
+      config:
+        meta: {pii: false}
+      description: 'When the customer answered.'
+      data_type: timestamp with time zone
+    - name: customer_id
+      config:
+        meta: {pii: true}
+      description: 'The order platform''s customer identity.'
+      data_type: text
+    - name: customer_order_count
+      config:
+        meta: {pii: false}
+      description: 'The customer''s order count at the order.'
+      data_type: text
+    - name: email
+      config:
+        meta: {pii: true}
+      description: 'The customer''s email address.'
+      data_type: text
+    - name: order_id
+      config:
+        meta: {pii: false}
+      description: 'The order platform''s order identity.'
+      data_type: text
+    - name: order_number
+      config:
+        meta: {pii: false}
+      description: 'The order''s name or number.'
+      data_type: text
+    - name: order_platform
+      config:
+        meta: {pii: false}
+      description: 'Order platform, such as shopify.'
+      data_type: text
+    - name: order_source
+      config:
+        meta: {pii: false}
+      description: 'Where the order was placed, such as shopify_checkout.'
+      data_type: text
+    - name: order_total
+      config:
+        meta: {pii: false}
+      description: 'Order total in the order''s currency.'
+      data_type: text
+    - name: order_total_usd
+      config:
+        meta: {pii: false}
+      description: 'Order total in US dollars.'
+      data_type: text
+    - name: order_currency_code
+      config:
+        meta: {pii: false}
+      description: 'The order''s currency.'
+      data_type: text
+    - name: coupon_code
+      config:
+        meta: {pii: false}
+      description: 'Discount code used on the order.'
+      data_type: text
+    - name: coupon_amount
+      config:
+        meta: {pii: false}
+      description: 'The discount''s amount.'
+      data_type: text
+    - name: coupon_type
+      config:
+        meta: {pii: false}
+      description: 'The discount''s type.'
+      data_type: text
+    - name: landing_page_path
+      config:
+        meta: {pii: false}
+      description: 'The customer''s landing page path.'
+      data_type: text
+    - name: referring_site
+      config:
+        meta: {pii: false}
+      description: 'The site that referred the customer.'
+      data_type: text
+    - name: utm_campaign
+      config:
+        meta: {pii: false}
+      description: 'UTM campaign of the visit.'
+      data_type: text
+    - name: utm_content
+      config:
+        meta: {pii: false}
+      description: 'UTM content of the visit.'
+      data_type: text
+    - name: utm_medium
+      config:
+        meta: {pii: false}
+      description: 'UTM medium of the visit.'
+      data_type: text
+    - name: utm_source
+      config:
+        meta: {pii: false}
+      description: 'UTM source of the visit.'
+      data_type: text
+    - name: utm_term
+      config:
+        meta: {pii: false}
+      description: 'UTM term of the visit.'
+      data_type: text
+  - name: questions
+    description: 'Fairing''s survey questions with their answer options, as they are now.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Fairing question identity.'
+      data_type: text
+    - name: prompt
+      config:
+        meta: {pii: false}
+      description: 'The question as customers see it.'
+      data_type: text
+    - name: type
+      config:
+        meta: {pii: false}
+      description: 'Question type, such as single_response or open_ended.'
+      data_type: text
+    - name: customer_type
+      config:
+        meta: {pii: false}
+      description: 'Who is asked: everyone, new or returning.'
+      data_type: text
+    - name: frequency_type
+      config:
+        meta: {pii: false}
+      description: 'How often a customer is asked: always or once.'
+      data_type: text
+    - name: allow_other
+      config:
+        meta: {pii: false}
+      description: 'Whether Other is offered: true or false.'
+      data_type: text
+    - name: other_placeholder
+      config:
+        meta: {pii: false}
+      description: 'Placeholder text of the Other field.'
+      data_type: text
+    - name: randomize_responses
+      config:
+        meta: {pii: false}
+      description: 'Whether options are shuffled: true or false.'
+      data_type: text
+    - name: submit_text
+      config:
+        meta: {pii: false}
+      description: 'The submit button''s text.'
+      data_type: text
+    - name: responses
+      config:
+        meta: {pii: false}
+      description: 'The answer options with their follow-ups, as JSON text.'
+      data_type: text
+    - name: inserted_at
+      config:
+        meta: {pii: false}
+      description: 'When the question was created.'
+      data_type: timestamp with time zone
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'When the question last changed.'
+      data_type: timestamp with time zone
+    - name: published_at
+      config:
+        meta: {pii: false}
+      description: 'When the question was published; null if not.'
+      data_type: timestamp with time zone

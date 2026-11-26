@@ -26,6 +26,9 @@
       "bigquery": {
         "bigquery_<connection>_load": {}
       },
+      "fairing": {
+        "fairing_load": {}
+      },
       "ga4": {
         "ga4_reports_load": {
           "raw__ga4__ga4_reports_raw": {
@@ -41,241 +44,70 @@
         }
       },
       "google_ads": {
-        "google_ads_load": {
-          "raw__google_ads__google_ads_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "google_ads_load": {}
       },
       "google_sheets": {
-        "google_sheets_capture": {}
+        "google_sheets_load": {}
+      },
+      "gorgias": {
+        "gorgias_load": {}
       },
       "impact_radius": {
-        "impact_radius_actions_load": {}
+        "impact_radius_load": {}
       },
       "klaviyo": {
         "klaviyo_load": {}
       },
       "loop_returns": {
-        "loop_returns_dlt_snapshot": {
-          "raw__loop_returns__loop_returns_raw": {
-            "restart_candidate": {
-              "type": "Bool",
-              "required": false
-            }
-          }
-        }
+        "loop_returns_load": {}
       },
       "meta_ads": {
-        "meta_ads_load": {
-          "raw__meta_ads__meta_ads_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "meta_ads_load": {}
+      },
+      "okendo": {
+        "okendo_load": {}
       },
       "roster": {
-        "roster_load": {
-          "raw__roster__roster_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "roster_load": {}
       },
       "shopify_costs": {
-        "shopify_costs_dlt_load": {
-          "raw__shopify__shopify_costs_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "day": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "shopify_costs_load": {}
       },
       "shopify_customers": {
-        "shopify_customers_dlt_load": {
-          "raw__shopify__shopify_customers_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            },
-            "workers": {
-              "type": "Int",
-              "required": false
-            }
-          }
-        }
+        "shopify_customers_load": {}
       },
       "shopify_discounts": {
-        "shopify_discounts_dlt_load": {
-          "raw__shopify__shopify_discounts_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            },
-            "workers": {
-              "type": "Int",
-              "required": false
-            }
-          }
-        }
+        "shopify_discounts_load": {}
+      },
+      "shopify_gift_cards": {
+        "shopify_gift_cards_load": {}
       },
       "shopify_inventory": {
-        "shopify_inventory_dlt_load": {
-          "raw__shopify__shopify_inventory_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            },
-            "workers": {
-              "type": "Int",
-              "required": false
-            }
-          }
-        }
+        "shopify_inventory_load": {}
+      },
+      "shopify_inventory_history": {
+        "shopify_inventory_history_load": {}
       },
       "shopify_landing_pages": {
-        "shopify_landing_pages_dlt_load": {
-          "raw__shopify__shopify_landing_pages_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "day": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "shopify_landing_pages_load": {}
       },
       "shopify_orders": {
-        "shopify_orders_dlt_load": {
-          "raw__shopify__shopify_orders_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            },
-            "workers": {
-              "type": "Int",
-              "required": false
-            }
-          }
-        }
+        "shopify_orders_load": {}
       },
       "shopify_products": {
-        "shopify_products_dlt_load": {
-          "raw__shopify__shopify_products_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            },
-            "workers": {
-              "type": "Int",
-              "required": false
-            }
-          }
-        }
+        "shopify_products_load": {}
       },
       "shopify_sessions": {
-        "shopify_sessions_dlt_load": {
-          "raw__shopify__shopify_sessions_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "day": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            },
-            "kind": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "shopify_sessions_load": {}
+      },
+      "shopify_store_credit_summaries": {
+        "shopify_store_credit_summaries_load": {}
+      },
+      "shopify_store_credit_transactions": {
+        "shopify_store_credit_transactions_load": {}
+      },
+      "shopify_subscriptions": {
+        "shopify_subscriptions_load": {}
       },
       "tiktok_ads": {
         "tiktok_ads_load": {
@@ -290,6 +122,9 @@
             }
           }
         }
+      },
+      "veracore": {
+        "veracore_load": {}
       }
     }
   },
@@ -430,23 +265,32 @@
     "default": "/run/secrets/sources",
     "files": {
       "bigquery": "bigquery_<connection>.json",
+      "fairing": "fairing.json",
       "ga4": "ga4.json",
       "google_ads": "google_ads.json",
       "google_sheets": "google_sheets.json",
+      "gorgias": "gorgias.json",
       "impact_radius": "impact_radius.json",
       "klaviyo": "klaviyo.json",
       "loop_returns": "loop_returns.json",
       "meta_ads": "meta_ads.json",
+      "okendo": "okendo.json",
       "roster": "roster.json",
       "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
       "shopify_discounts": "shopify.json",
+      "shopify_gift_cards": "shopify.json",
       "shopify_inventory": "shopify.json",
+      "shopify_inventory_history": "shopify.json",
       "shopify_landing_pages": "shopify.json",
       "shopify_orders": "shopify.json",
       "shopify_products": "shopify.json",
       "shopify_sessions": "shopify.json",
-      "tiktok_ads": "tiktok_ads.json"
+      "shopify_store_credit_summaries": "shopify.json",
+      "shopify_store_credit_transactions": "shopify.json",
+      "shopify_subscriptions": "shopify.json",
+      "tiktok_ads": "tiktok_ads.json",
+      "veracore": "veracore.json"
     },
     "forms": {
       "bigquery_<connection>.json": {
@@ -461,6 +305,21 @@
             "description": "The JSON key of a Google service account that may read the connection's dataset and run query jobs.",
             "secret": true,
             "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "fairing.json": {
+        "hosts": [
+          "app.fairing.co"
+        ],
+        "fields": [
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "A Fairing API key, from Settings > API.",
+            "secret": true,
+            "kind": "text",
             "required": true
           }
         ]
@@ -497,14 +356,6 @@
           "oauth2.googleapis.com"
         ],
         "fields": [
-          {
-            "name": "developer_token",
-            "label": "Developer token",
-            "description": "The Google Ads API developer token, from the manager account's API Center.",
-            "secret": true,
-            "kind": "text",
-            "required": true
-          },
           {
             "name": "customer_id",
             "label": "Account ID",
@@ -547,6 +398,39 @@
             "description": "The JSON key of a Google service account that may read the spreadsheets, shared with its email address.",
             "secret": true,
             "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "gorgias.json": {
+        "hosts": [
+          "{domain}"
+        ],
+        "fields": [
+          {
+            "name": "domain",
+            "label": "Helpdesk domain",
+            "description": "The helpdesk's gorgias.com domain, such as example.gorgias.com.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[a-z0-9][a-z0-9-]*\\.gorgias\\.com",
+            "rule": "<account>.gorgias.com"
+          },
+          {
+            "name": "email",
+            "label": "Account email",
+            "description": "The email address of the Gorgias user the API key belongs to.",
+            "secret": false,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "A REST API key, from Settings > REST API in Gorgias.",
+            "secret": true,
+            "kind": "text",
             "required": true
           }
         ]
@@ -598,6 +482,36 @@
             "required": true,
             "pattern": "pk_.+",
             "rule": "a private API key (pk_...)"
+          },
+          {
+            "name": "conversion_metric_id",
+            "label": "Conversion metric ID",
+            "description": "The metric campaign and flow reports count as a conversion, and whose events' profiles load. Leave it out to use the account's one metric named Placed Order.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[A-Za-z0-9]+",
+            "rule": "a Klaviyo metric id"
+          },
+          {
+            "name": "excluded_metric_ids",
+            "label": "Excluded metric IDs",
+            "description": "Metrics whose events are not loaded, comma-separated, such as a bulk sync. Leave it out to load every event.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            "rule": "Klaviyo metric ids separated by commas"
+          },
+          {
+            "name": "excluded_list_ids",
+            "label": "Excluded list IDs",
+            "description": "Lists whose members are not loaded, comma-separated, such as a list of every subscriber. The lists themselves still load. Leave it out to load every list's members.",
+            "secret": false,
+            "kind": "text",
+            "required": false,
+            "pattern": "[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            "rule": "Klaviyo list ids separated by commas"
           }
         ]
       },
@@ -638,6 +552,31 @@
             "required": true,
             "pattern": "act_[0-9]+",
             "rule": "an ad account ID like act_1234"
+          }
+        ]
+      },
+      "okendo.json": {
+        "hosts": [
+          "api.okendo.io"
+        ],
+        "fields": [
+          {
+            "name": "user_id",
+            "label": "Okendo user ID",
+            "description": "The store's Okendo user ID, from Settings > Integrations > API in Okendo.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            "rule": "a UUID such as 123e4567-e89b-12d3-a456-426614174000"
+          },
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "The 32-character Merchant REST API key from the same page.",
+            "secret": true,
+            "kind": "text",
+            "required": true
           }
         ]
       },
@@ -705,6 +644,49 @@
             "required": true,
             "pattern": "[0-9]+",
             "rule": "a numeric string"
+          }
+        ]
+      },
+      "veracore.json": {
+        "hosts": [
+          "{host}"
+        ],
+        "fields": [
+          {
+            "name": "host",
+            "label": "VeraCore host",
+            "description": "The VeraCore system's host name, such as rhu123.veracore.com.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[a-z0-9][a-z0-9-]*\\.veracore\\.com",
+            "rule": "<system>.veracore.com"
+          },
+          {
+            "name": "username",
+            "label": "Web service user",
+            "description": "A VeraCore web service user, from PMA Web Service User Setup.",
+            "secret": false,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "password",
+            "label": "Password",
+            "description": "The web service user's password.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "system_id",
+            "label": "OMS system ID",
+            "description": "The six-character ID of the OMS the user signs in to.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[A-Za-z0-9]{6}",
+            "rule": "a six-character system ID"
           }
         ]
       }

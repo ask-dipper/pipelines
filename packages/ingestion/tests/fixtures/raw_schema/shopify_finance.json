@@ -1,0 +1,256 @@
+{
+  "gift_cards": {
+    "adjusted_gift_card_value": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "currency_code": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "day": {
+      "data_type": "date",
+      "nullable": false
+    },
+    "day_end": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "day_start": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "disabled_gift_card_value": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "ending_gift_card_balance": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "gift_card_balance_net_change": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "gift_cards_adjusted": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "gift_cards_disabled": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "gift_cards_issued": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "is_day_closed": {
+      "data_type": "bool",
+      "nullable": false
+    },
+    "issued_gift_card_balance": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_time_zone": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "sold_gift_card_balance": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "starting_gift_card_balance": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "store_credit_summaries": {
+    "currency_code": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "day": {
+      "data_type": "date",
+      "nullable": false
+    },
+    "day_end": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "day_start": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "ending_store_credit_balance": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "is_day_closed": {
+      "data_type": "bool",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_time_zone": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "starting_store_credit_balance": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "store_credit_balance_net_change": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "store_credit_transactions": {
+    "company_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "company_location_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "credited_store_credit_value": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "currency_code": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "customer_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "day": {
+      "data_type": "date",
+      "nullable": false
+    },
+    "day_end": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "day_start": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "debited_store_credit_value": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "expired_store_credit_value": {
+      "data_type": "decimal",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "is_day_closed": {
+      "data_type": "bool",
+      "nullable": false
+    },
+    "occurred_at": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "order_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_time_zone": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "store_credit_event": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "store_credit_expires_at": {
+      "data_type": "timestamp",
+      "nullable": true
+    },
+    "store_credit_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "store_credit_source": {
+      "data_type": "text",
+      "nullable": true
+    }
+  },
+  "subscriptions": {
+    "active_subscriptions": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "day": {
+      "data_type": "date",
+      "nullable": false
+    },
+    "day_end": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "day_start": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "is_day_closed": {
+      "data_type": "bool",
+      "nullable": false
+    },
+    "shop_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "shop_time_zone": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "subscriptions_added": {
+      "data_type": "bigint",
+      "nullable": false
+    },
+    "subscriptions_canceled": {
+      "data_type": "bigint",
+      "nullable": false
+    }
+  }
+}

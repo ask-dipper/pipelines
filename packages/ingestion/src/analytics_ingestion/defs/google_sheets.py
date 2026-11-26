@@ -1,44 +1,35 @@
-"""Live local Google Sheets captures (ADR 0029).
+"""Google Sheets in the reference Dagster consumer, enabled by listing
+``google_sheets`` in client.yaml with the tabs to load.
 
-One asset represents a completed capture of every configured tab. List
-``google_sheets`` in client.yaml to enable it. A ``schedule`` block adds a
-schedule at its ``refresh`` cadence, stopped at first. Without one, the job
-runs only by hand.
+One unpartitioned asset per tab, ``raw/google_sheets/<table>``, from the
+source's manifest (``kit.partitioned``); each run reads the tabs it selects
+in full. A ``schedule`` block adds a refresh of every tab at its ``refresh``
+cadence, stopped at first.
 """
 
 import os
 from collections.abc import Mapping
-from datetime import timedelta
+from datetime import date
 
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.google_sheets.runtime import DATASET, load_google_sheets
-from analytics_ingestion.google_sheets.spec import SOURCE
-from analytics_ingestion.kit.dagster import Load, manual_capture
+from analytics_ingestion.google_sheets.source import DATASET, snapshot
+from analytics_ingestion.kit.dagster import Load
+from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 
-# Run monitoring stops a run that outlives its bounded reads and load.
-MAX_RUNTIME = timedelta(minutes=10)
+JOB_NAME = "google_sheets_load"
+# A sheet keeps no history: each read is in full, so its window is a label
+# and starts at the epoch.
+EPOCH = date(1970, 1, 1)
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
     options = config.sources.google_sheets
-    return manual_capture(
-        config,
-        env,
-        source=SOURCE,
-        asset="google_sheets_raw",
-        job=Load("google_sheets_capture", DATASET),
-        kinds={"dlt", "googlesheets"},
-        description="Retained Google Sheets captures with matching load evidence.",
-        run=lambda run_env: {
-            f"{table}_capture_id": capture_id
-            for table, capture_id in load_google_sheets(run_env).items()
-        },
-        local_only=True,
-        max_runtime=MAX_RUNTIME,
-        schedule=None if options is None else options.schedule,
-    )
+    if options is None:
+        return dg.Definitions()
+    plan = Plan(EPOCH, Load(JOB_NAME, DATASET), options.schedule)
+    return partitioned_capture(config, env, snapshot(options.sheets), plan)
 
 
 @dg.definitions

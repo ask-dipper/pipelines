@@ -47,11 +47,11 @@ def test_a_load_names_the_dataset_its_source_writes(
     expected = {
         "klaviyo_load": "raw_klaviyo",
         "meta_ads_load": "raw_meta_ads",
-        "google_sheets_capture": "raw_google_sheets",
+        "google_sheets_load": "raw_google_sheets",
         f"bigquery_{CONNECTION}_load": f"raw_{CONNECTION}",
-        "shopify_orders_dlt_load": "SHOPIFY_ORDERS_RAW",
-        "shopify_sessions_dlt_load": "SHOPIFY_SESSIONS_RAW",
-        "loop_returns_dlt_snapshot": "loop_return_headers_raw",
+        "shopify_orders_load": "shopify_orders_raw",
+        "shopify_sessions_load": "shopify_sessions_raw",
+        "loop_returns_load": "loop_return_headers_raw",
     }
     assert {job: found.get(job) for job in expected} == expected
 
@@ -63,5 +63,4 @@ def test_a_shopify_load_names_the_dataset_its_variable_sets(
 
     found = datasets(load(monkeypatch, tmp_path))
 
-    assert found["shopify_orders_dlt_load"] == "ORDERS_ELSEWHERE"
-    assert found["shopify_customers_dlt_load"] == "SHOPIFY_CUSTOMERS_RAW"
+    assert found["shopify_orders_load"] == "orders_elsewhere"

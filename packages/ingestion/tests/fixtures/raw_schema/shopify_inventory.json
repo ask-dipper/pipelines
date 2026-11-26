@@ -1,141 +1,5 @@
 {
-  "inventory_batch_evidence": {
-    "api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "completed_at": {
-      "data_type": "timestamp",
-      "nullable": true
-    },
-    "completeness": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "entity": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "extraction_revision": {
-      "data_type": "bigint",
-      "nullable": true
-    },
-    "is_full_sweep": {
-      "data_type": "bool",
-      "nullable": false
-    },
-    "kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "load_ids": {
-      "data_type": "text",
-      "nullable": true
-    },
-    "observed_finished_at": {
-      "data_type": "timestamp",
-      "nullable": true
-    },
-    "observed_started_at": {
-      "data_type": "timestamp",
-      "nullable": true
-    },
-    "pages": {
-      "data_type": "bigint",
-      "nullable": true
-    },
-    "query_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "records_observed": {
-      "data_type": "bigint",
-      "nullable": true
-    },
-    "rejects": {
-      "data_type": "bigint",
-      "nullable": true
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "versions_loaded": {
-      "data_type": "bigint",
-      "nullable": true
-    },
-    "window_end": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "window_start": {
-      "data_type": "timestamp",
-      "nullable": false
-    }
-  },
-  "inventory_item_observations": {
-    "_batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "content_hash": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "inventory_item_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    }
-  },
   "inventory_items": {
-    "_api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_revision": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "_query_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "content_hash": {
-      "data_type": "text",
-      "nullable": false
-    },
     "country_code_of_origin": {
       "data_type": "text",
       "nullable": true
@@ -166,10 +30,6 @@
     },
     "shop_id": {
       "data_type": "text",
-      "nullable": false
-    },
-    "shopify_updated_at": {
-      "data_type": "timestamp",
       "nullable": false
     },
     "sku": {
@@ -222,10 +82,6 @@
       "data_type": "text",
       "nullable": false
     },
-    "inventory_item_updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
     "position": {
       "data_type": "bigint",
       "nullable": false
@@ -235,61 +91,7 @@
       "nullable": false
     }
   },
-  "inventory_level_observations": {
-    "_batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "content_hash": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "inventory_level_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    }
-  },
   "inventory_levels": {
-    "_api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_revision": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "_query_version": {
-      "data_type": "text",
-      "nullable": false
-    },
     "available_quantity": {
       "data_type": "bigint",
       "nullable": false
@@ -305,10 +107,6 @@
     "committed_updated_at": {
       "data_type": "timestamp",
       "nullable": true
-    },
-    "content_hash": {
-      "data_type": "text",
-      "nullable": false
     },
     "created_at": {
       "data_type": "timestamp",
@@ -382,77 +180,15 @@
       "data_type": "text",
       "nullable": false
     },
-    "shopify_updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    }
-  },
-  "inventory_shipment_observations": {
-    "_batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "content_hash": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "inventory_shipment_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
     "updated_at": {
       "data_type": "timestamp",
       "nullable": false
     }
   },
   "inventory_shipments": {
-    "_api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_revision": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "_query_version": {
-      "data_type": "text",
-      "nullable": false
-    },
     "barcode": {
       "data_type": "text",
       "nullable": true
-    },
-    "content_hash": {
-      "data_type": "text",
-      "nullable": false
     },
     "created_at": {
       "data_type": "timestamp",
@@ -517,10 +253,6 @@
     "tracking_url": {
       "data_type": "text",
       "nullable": true
-    },
-    "updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
     }
   },
   "inventory_shipments__line_items": {
@@ -544,10 +276,6 @@
       "data_type": "text",
       "nullable": false
     },
-    "inventory_shipment_updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
     "line_item_id": {
       "data_type": "text",
       "nullable": false
@@ -569,65 +297,7 @@
       "nullable": false
     }
   },
-  "inventory_transfer_observations": {
-    "_batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "content_hash": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "inventory_transfer_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    }
-  },
   "inventory_transfers": {
-    "_api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_revision": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "_query_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "content_hash": {
-      "data_type": "text",
-      "nullable": false
-    },
     "created_at": {
       "data_type": "timestamp",
       "nullable": true
@@ -787,10 +457,6 @@
     "total_quantity": {
       "data_type": "bigint",
       "nullable": false
-    },
-    "updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
     }
   },
   "inventory_transfers__line_items": {
@@ -800,10 +466,6 @@
     },
     "inventory_transfer_id": {
       "data_type": "text",
-      "nullable": false
-    },
-    "inventory_transfer_updated_at": {
-      "data_type": "timestamp",
       "nullable": false
     },
     "line_item_id": {
@@ -848,10 +510,6 @@
       "data_type": "text",
       "nullable": false
     },
-    "inventory_transfer_updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
     "position": {
       "data_type": "bigint",
       "nullable": false
@@ -864,10 +522,6 @@
   "inventory_transfers__tags": {
     "inventory_transfer_id": {
       "data_type": "text",
-      "nullable": false
-    },
-    "inventory_transfer_updated_at": {
-      "data_type": "timestamp",
       "nullable": false
     },
     "position": {
@@ -883,61 +537,7 @@
       "nullable": false
     }
   },
-  "location_observations": {
-    "_batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "content_hash": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "location_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    }
-  },
   "locations": {
-    "_api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_batch_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_kind": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_revision": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "_query_version": {
-      "data_type": "text",
-      "nullable": false
-    },
     "address1": {
       "data_type": "text",
       "nullable": true
@@ -953,10 +553,6 @@
     "city": {
       "data_type": "text",
       "nullable": true
-    },
-    "content_hash": {
-      "data_type": "text",
-      "nullable": false
     },
     "country": {
       "data_type": "text",
@@ -1050,10 +646,6 @@
       "data_type": "text",
       "nullable": false
     },
-    "shopify_updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
     "updated_at": {
       "data_type": "timestamp",
       "nullable": false
@@ -1061,136 +653,6 @@
     "zip": {
       "data_type": "text",
       "nullable": true
-    }
-  },
-  "shopify_inventory_item_rejects": {
-    "error": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "inventory_item_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "rejected_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "run_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    }
-  },
-  "shopify_inventory_level_rejects": {
-    "error": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "inventory_level_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "rejected_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "run_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    }
-  },
-  "shopify_inventory_shipment_rejects": {
-    "error": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "inventory_shipment_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "rejected_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "run_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    }
-  },
-  "shopify_inventory_transfer_rejects": {
-    "error": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "inventory_transfer_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "rejected_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "run_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    }
-  },
-  "shopify_location_rejects": {
-    "error": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "location_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "rejected_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "run_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "updated_at": {
-      "data_type": "timestamp",
-      "nullable": false
     }
   }
 }

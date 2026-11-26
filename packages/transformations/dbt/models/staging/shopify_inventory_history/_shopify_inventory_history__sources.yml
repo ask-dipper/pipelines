@@ -1,0 +1,64 @@
+sources:
+- name: shopify_inventory_history
+  description: 'Raw daily stock of each Shopify inventory item at each location, read through ShopifyQL by shop-local day.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_shopify_inventory_history'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
+  # lookups match case.
+  schema: '{{ env_var(''SHOPIFY_INVENTORY_HISTORY_DATASET'', ''SHOPIFY_INVENTORY_HISTORY_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_INVENTORY_HISTORY_DATASET'', ''SHOPIFY_INVENTORY_HISTORY_RAW'') }}'
+  config:
+    meta: {raw_file: shopify_inventory_history/local/shopify_inventory_history.duckdb}
+  tables:
+  - name: inventory_history
+    description: 'Units of each tracked inventory item at each location at the start and end of a shop-local day, from Shopify''s own daily snapshots.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: day
+      config:
+        meta: {pii: false}
+      description: 'Calendar date in the shop''s Shopify time zone.'
+      data_type: date
+    - name: shop_time_zone
+      config:
+        meta: {pii: false}
+      description: 'Shopify IANA time zone of the shop, which defines day.'
+      data_type: text
+    - name: day_start
+      config:
+        meta: {pii: false}
+      description: 'UTC instant of the shop-local midnight that starts day.'
+      data_type: timestamp with time zone
+    - name: day_end
+      config:
+        meta: {pii: false}
+      description: 'UTC instant of the shop-local midnight that ends day.'
+      data_type: timestamp with time zone
+    - name: is_day_closed
+      config:
+        meta: {pii: false}
+      description: 'Whether day had ended when it was read; an open day''s figures are partial. Shopify can still revise a closed day.'
+      data_type: bool
+    - name: inventory_item_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the inventory item: inventory_item_id in the inventory source''s inventory_items.'
+      data_type: text
+    - name: location_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the location: location_id in the inventory source''s locations.'
+      data_type: text
+    - name: starting_units
+      config:
+        meta: {pii: false}
+      description: 'Units of the item at the location at the start of the day; can be negative. Null when Shopify returned none.'
+      data_type: bigint
+    - name: ending_units
+      config:
+        meta: {pii: false}
+      description: 'Units of the item at the location at the end of the day, or when the day was read if it had not ended; can be negative. Null when Shopify returned none.'
+      data_type: bigint

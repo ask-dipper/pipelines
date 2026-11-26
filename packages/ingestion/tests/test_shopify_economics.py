@@ -13,6 +13,7 @@ from analytics_ingestion.shopify.model import (
     RefundChildren,
     parse_order,
 )
+from tests.extras_fakes import rich_extras
 from tests.shopify_fakes import (
     SHOP,
     FakeShop,
@@ -338,6 +339,7 @@ def test_parsed_rows_fill_exactly_the_declared_columns() -> None:
             "totalTaxSet": money("0.00"),
         }
     ]
+    shop.orders["gid://shopify/Order/1"].update(rich_extras())
     parsed = parse(shop)
     seen: set[tuple[str, ...]] = set()
 

@@ -1,129 +1,35 @@
-"""Meta Ads through dlt's REST client, against an offline fake of the Graph API."""
+"""Meta Ads reads one window through dlt's REST client, against an offline
+fake of the Graph API."""
 
 import json
-import shutil
-from collections.abc import Mapping
-from datetime import UTC, date, datetime, timedelta
+from collections.abc import Collection
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import urlsplit
 
-import dagster as dg
 import pytest
 import requests
-from analytics_client_config import Cadence
-from dlt.common.destination.exceptions import DestinationTerminalException
-from dlt.destinations.insert_job_client import InsertValuesLoadJob
 from dlt.pipeline.exceptions import PipelineStepFailed
-from requests.hooks import dispatch_hook
 
-from analytics_ingestion.defs import meta_ads as meta_ads_defs
-from analytics_ingestion.defs.meta_ads import build_definitions
-from analytics_ingestion.kit.dagster import Metadata, cron
-from analytics_ingestion.kit.window import DayRequest
+from analytics_ingestion.kit import windowed
 from analytics_ingestion.meta_ads.source import (
     AD_STATUSES,
+    META_ADS,
     MetaApiError,
-    load_meta_ads,
+    windowed_source,
 )
-from tests.client_files import attach_only, client
+from tests.client_files import attach_only
 from tests.conftest import ThrottledAdapter
-from tests.duckdb_reads import coverage, raw_rows
+from tests.duckdb_reads import raw_rows
+from tests.meta_fakes import Meta, Row, decoded
 from tests.source_environment import ACCOUNT, write_settings
 
-# 05:00 UTC is still 1 November in the account's Los Angeles time zone.
-NOW = datetime(2026, 11, 2, 5, 0, tzinfo=UTC)
-TODAY = date(2026, 11, 1)
-HISTORY = date(2026, 10, 1)
-Row = dict[str, object]
-
-
-def decoded(text: str) -> object:
-    value: object = json.loads(text)  # pyright: ignore[reportAny] Test JSON; asserts check its shape.
-    return value
-
-
-class Meta(requests.Session):
-    """Answers Graph API v27.0 reads for one ad account from memory.
-
-    Each edge returns ``page_size`` rows per page and links the next page with
-    an ``after`` cursor, as Meta does. Insights rows are filtered to the
-    requested ``time_range``. ``errors`` maps an edge to a response that
-    replaces it."""
-
-    def __init__(
-        self,
-        edges: dict[str, list[Row]] | None = None,
-        *,
-        page_size: int = 2,
-        errors: dict[str, tuple[int, str]] | None = None,
-    ) -> None:
-        super().__init__()
-        self.edges = edges or {}
-        self.page_size = page_size
-        self.errors = errors or {}
-        self.requests: list[requests.PreparedRequest] = []
-
-    def query(self, edge: str) -> list[dict[str, list[str]]]:
-        return [
-            parse_qs(urlsplit(r.url or "").query)
-            for r in self.requests
-            if urlsplit(r.url or "").path == f"/v27.0/{ACCOUNT}/{edge}"
-        ]
-
-    def send(self, request: requests.PreparedRequest, **_: object) -> requests.Response:
-        self.requests.append(request)
-        url = urlsplit(request.url or "")
-        query = {k: v[0] for k, v in parse_qs(url.query).items()}
-        edge = url.path.removeprefix(f"/v27.0/{ACCOUNT}").strip("/")
-        if edge in self.errors:
-            status, error = self.errors[edge]
-            return reply(request, error, status)
-        if not edge:
-            return reply(
-                request,
-                json.dumps(
-                    {
-                        "id": ACCOUNT,
-                        "account_id": "1234",
-                        "name": "Fixture account",
-                        "currency": "USD",
-                        "timezone_name": "America/Los_Angeles",
-                        "account_status": 1,
-                        "owner": "not requested",
-                    }
-                ),
-            )
-        rows = self.edges.get(edge, [])
-        if edge == "insights":
-            window = cast(dict[str, str], decoded(query["time_range"]))
-            rows = [
-                r
-                for r in rows
-                if window["since"] <= str(r["date_start"]) <= window["until"]
-            ]
-        start = int(query.get("after", "0"))
-        paging: dict[str, str] = {}
-        if start + self.page_size < len(rows):
-            following = {**query, "after": str(start + self.page_size)}
-            paging["next"] = (
-                f"https://graph.facebook.com{url.path}?{urlencode(following)}"
-            )
-        page = {"data": rows[start : start + self.page_size], "paging": paging}
-        return reply(request, json.dumps(page))
-
-
-def reply(
-    request: requests.PreparedRequest, body: str, status: int = 200
-) -> requests.Response:
-    response = requests.Response()
-    response.status_code = status
-    response.request = request
-    response.url = request.url or ""
-    response._content = body.encode()  # pyright: ignore[reportPrivateUsage]  # requests has no public setter for a response body.
-    # A real session runs the request's response hooks inside send.
-    return dispatch_hook("response", request.hooks, response)
+# The account's Los Angeles days 29 to 31 October.
+START = datetime(2026, 10, 30, tzinfo=UTC)
+END = datetime(2026, 11, 1, tzinfo=UTC)
+IN_WINDOW = "2026-10-30T10:00:00-0700"
 
 
 def meta_error(raised: BaseException) -> MetaApiError:
@@ -135,7 +41,7 @@ def meta_error(raised: BaseException) -> MetaApiError:
     return error
 
 
-def campaign(campaign_id: str, status: str = "ACTIVE") -> Row:
+def campaign(campaign_id: str, status: str = "ACTIVE", at: str = IN_WINDOW) -> Row:
     return {
         "id": campaign_id,
         "account_id": "1234",
@@ -144,11 +50,11 @@ def campaign(campaign_id: str, status: str = "ACTIVE") -> Row:
         "effective_status": status,
         "daily_budget": "5000",
         "special_ad_categories": [],
-        "updated_time": "2026-10-01T10:00:00-0700",
+        "updated_time": at,
     }
 
 
-def ad(ad_id: str, status: str = "ACTIVE") -> Row:
+def ad(ad_id: str, status: str = "ACTIVE", creative: str = "c1") -> Row:
     return {
         "id": ad_id,
         "campaign_id": "1",
@@ -156,7 +62,8 @@ def ad(ad_id: str, status: str = "ACTIVE") -> Row:
         "name": f"Ad {ad_id}",
         "status": status,
         "effective_status": status,
-        "creative": {"id": "c1"},
+        "creative": {"id": creative},
+        "updated_time": IN_WINDOW,
     }
 
 
@@ -186,6 +93,13 @@ def insight(ad_id: str, day: str, spend: str = "12.34", purchases: str = "2") ->
         "action_values": [
             {"action_type": "purchase", "value": "150.5", "7d_click": "150.5"}
         ],
+        "video_p25_watched_actions": [{"action_type": "video_view", "value": "40"}],
+        "video_thruplay_watched_actions": [
+            {"action_type": "video_view", "value": "12"}
+        ],
+        "video_avg_time_watched_actions": [
+            {"action_type": "video_view", "value": "4.5"}
+        ],
     }
 
 
@@ -195,74 +109,77 @@ def fixture() -> Meta:
             "campaigns": [
                 campaign("1"),
                 campaign("2", "ARCHIVED"),
-                campaign("3", "DELETED"),
+                campaign("3", "PAUSED"),
+                campaign("4", at="2026-10-29T16:59:59-0700"),
             ],
             "adsets": [
                 {
                     "id": "11",
                     "campaign_id": "1",
                     "targeting": {"geo_locations": {"countries": ["US"]}},
+                    "updated_time": IN_WINDOW,
                 }
             ],
-            "ads": [ad("101"), ad("102", "DELETED")],
-            "adcreatives": [{"id": "c1", "object_story_spec": {"page_id": "9"}}],
+            "ads": [ad("101"), ad("102", "ARCHIVED")],
+            "adimages": [
+                {"id": "1234:abc", "hash": "abc", "name": "blanket.jpg", "width": 1080},
+                {"id": "1234:old", "hash": "old", "name": "unused.jpg"},
+            ],
             "insights": [
                 insight("101", "2026-10-30"),
                 insight("102", "2026-10-30", "0.50"),
                 insight("101", "2026-10-31"),
+                insight("101", "2026-11-01"),
             ],
-        }
+        },
+        objects={
+            "c1": {
+                "id": "c1",
+                "object_story_spec": {"page_id": "9"},
+                "image_hash": "abc",
+                "video_id": "v1",
+            },
+            "v1": {"id": "v1", "title": "Blanket reel", "length": 15.2},
+        },
     )
 
 
-def environment(
-    root: Path, settings: Row | None = None, history: date | None = HISTORY
-) -> dict[str, str]:
-    """Settings and a client.yaml whose schedule starts on ``history``, a day
-    in the account's time zone; None leaves the schedule out."""
-    env = write_settings(root, {"meta_ads": settings} if settings else None)
-    start = "" if history is None else f"{history}T12:00:00Z"
-    options = f"{{schedule: {{start: '{start}', refresh: daily}}}}" if start else "{}"
-    path = root / "client.yaml"
-    _ = path.write_text(
-        "version: 1\nclient: fixture\nreporting_time_zone: UTC\n"
-        f"warehouse: snowflake\nsources:\n  meta_ads: {options}\n"
-    )
-    return {**env, "ANALYTICS_CLIENT_CONFIG": str(path)}
+def environment(root: Path, settings: Row | None = None) -> dict[str, str]:
+    return write_settings(root, {"meta_ads": settings} if settings else None)
 
 
 def load(
-    root: Path, meta: Meta, now: datetime = NOW, history: date = HISTORY
-) -> Metadata:
-    return load_meta_ads(environment(root, history=history), session=meta, now=now)
+    root: Path,
+    meta: Meta,
+    window: tuple[datetime, datetime] = (START, END),
+    tables: Collection[str] | None = None,
+) -> windowed.Metadata:
+    return windowed.load(
+        windowed_source(lambda: meta), environment(root), window, tables
+    )
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
     return raw_rows(root / "state/meta_ads/local/meta_ads.duckdb", sql)
 
 
-def test_reads_every_page_of_every_table(tmp_path: Path) -> None:
+def test_reads_every_page_of_the_objects_changed_in_the_window(
+    tmp_path: Path,
+) -> None:
     meta = fixture()
 
     report = load(tmp_path, meta)
 
     assert report["ad_accounts_rows"] == 1
     assert report["campaigns_rows"] == 3
-    assert report["ad_insights_rows"] == 3
     assert [q.get("after") for q in meta.query("campaigns")] == [None, ["2"]]
+    # Campaign 4 changed a second before the window.
     assert rows(
         tmp_path, "select id, status from raw_meta_ads.campaigns order by id"
-    ) == [
-        ("1", "ACTIVE"),
-        ("2", "ARCHIVED"),
-        ("3", "DELETED"),
-    ]
+    ) == [("1", "ACTIVE"), ("2", "ARCHIVED"), ("3", "PAUSED")]
     assert rows(
         tmp_path, "select id, creative_id from raw_meta_ads.ads order by id"
-    ) == [
-        ("101", "c1"),
-        ("102", "c1"),
-    ]
+    ) == [("101", "c1"), ("102", "c1")]
     assert rows(
         tmp_path, "select currency, timezone_name from raw_meta_ads.ad_accounts"
     ) == [("USD", "America/Los_Angeles")]
@@ -271,19 +188,41 @@ def test_reads_every_page_of_every_table(tmp_path: Path) -> None:
     assert "secret-token" not in (first.url or "")
 
 
-def test_requests_archived_and_deleted_objects(tmp_path: Path) -> None:
+def test_objects_are_filtered_on_updated_time_and_archived_ones_kept(
+    tmp_path: Path,
+) -> None:
     meta = fixture()
     _ = load(tmp_path, meta)
+    for edge in ("campaigns", "adsets", "ads"):
+        query = meta.query(edge)[0]
+        assert decoded(query["filtering"][0]) == [
+            {"field": "updated_time", "operator": "GREATER_THAN", "value": 1793318399},
+            {"field": "updated_time", "operator": "LESS_THAN", "value": 1793491200},
+        ]
+        statuses = cast(list[str], decoded(query["effective_status"][0]))
+        # Meta rejects DELETED as a status filter.
+        assert "ARCHIVED" in statuses
+        assert "DELETED" not in statuses
     [ads] = meta.query("ads")[:1]
-    assert "DELETED" in cast(list[str], decoded(ads["effective_status"][0]))
-    assert "ARCHIVED" in cast(list[str], decoded(ads["effective_status"][0]))
     assert "creative{id}" in ads["fields"][0].split(",")
-    assert ads["limit"] == ["500"]
+    # Meta answers a 500-row page of ads with HTTP 500.
+    assert ads["limit"] == ["50"]
+    assert START.timestamp() - 1 == 1793318399
+    assert END.timestamp() == 1793491200
+
+
+def test_insights_read_the_account_days_the_window_touches(tmp_path: Path) -> None:
+    meta = fixture()
+    report = load(tmp_path, meta)
+    assert report["ad_insights_rows"] == 3
+    # Every insights request, each breakdown included, reads the same days.
+    assert {q["time_range"][0] for q in meta.query("insights")} == {
+        '{"since": "2026-10-29", "until": "2026-10-31"}'
+    }
     [insights] = meta.query("insights")[:1]
     assert decoded(insights["filtering"][0]) == [
         {"field": "ad.effective_status", "operator": "IN", "value": AD_STATUSES}
     ]
-    assert "DELETED" in AD_STATUSES
     assert insights["level"] == ["ad"]
     assert insights["time_increment"] == ["1"]
     assert json.loads(insights["action_attribution_windows"][0]) == [
@@ -291,7 +230,6 @@ def test_requests_archived_and_deleted_objects(tmp_path: Path) -> None:
         "7d_click",
         "1d_view",
     ]
-    assert "effective_status" not in meta.query("adcreatives")[0]
 
 
 def test_insights_keep_exact_money_and_nest_actions_by_window(tmp_path: Path) -> None:
@@ -317,7 +255,7 @@ def test_insights_keep_exact_money_and_nest_actions_by_window(tmp_path: Path) ->
     ) == [(3,)]
 
 
-def test_rerun_updates_rows_in_place(tmp_path: Path) -> None:
+def test_reading_a_window_again_updates_rows_in_place(tmp_path: Path) -> None:
     _ = load(tmp_path, fixture())
     meta = fixture()
     meta.edges["campaigns"] = [campaign("1", "PAUSED")]
@@ -327,11 +265,7 @@ def test_rerun_updates_rows_in_place(tmp_path: Path) -> None:
 
     assert rows(
         tmp_path, "select id, status from raw_meta_ads.campaigns order by id"
-    ) == [
-        ("1", "PAUSED"),
-        ("2", "ARCHIVED"),
-        ("3", "DELETED"),
-    ]
+    ) == [("1", "PAUSED"), ("2", "ARCHIVED"), ("3", "PAUSED")]
     assert rows(
         tmp_path,
         "select ad_id, date_start, spend from raw_meta_ads.ad_insights order by 1, 2",
@@ -350,102 +284,26 @@ def test_rerun_updates_rows_in_place(tmp_path: Path) -> None:
     assert purchases == [(5,)]
 
 
-def test_window_starts_at_history_and_reads_at_most_90_days(tmp_path: Path) -> None:
+def test_one_table_reads_its_parents_without_storing_them(tmp_path: Path) -> None:
     meta = fixture()
-    report = load(tmp_path, meta, history=date(2026, 1, 1))
-    assert (report["window_start"], report["window_end"]) == (
-        "2026-01-01",
-        "2026-03-31",
-    )
-    assert json.loads(meta.query("insights")[0]["time_range"][0]) == {
-        "since": "2026-01-01",
-        "until": "2026-03-31",
-    }
-    # The next run rereads the 28 days before the last covered day.
-    report = load(tmp_path, fixture(), history=date(2026, 1, 1))
-    assert (report["window_start"], report["window_end"]) == (
-        "2026-03-03",
-        "2026-05-31",
-    )
 
+    report = load(tmp_path, meta, tables=["ad_images"])
 
-def test_lost_local_state_resumes_from_the_warehouse(tmp_path: Path) -> None:
-    history = date(2026, 1, 1)
-    _ = load(tmp_path, fixture(), history=history)
-    _ = load(tmp_path, fixture(), history=history)
-    state = tmp_path / "state/meta_ads/local"
-    [folder] = [path for path in state.iterdir() if path.is_dir()]
-    shutil.rmtree(folder)
-
-    report = load(tmp_path, fixture(), history=history)
-
-    assert (report["window_start"], report["window_end"]) == (
-        "2026-05-03",
-        "2026-07-31",
-    )
-
-
-def test_failed_load_finishes_before_the_next_window(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    original = InsertValuesLoadJob.run
-
-    def fail(job: InsertValuesLoadJob) -> None:
-        if job.load_table_name == "ad_insights":
-            raise DestinationTerminalException("fixture failed destination job")
-        original(job)
-
-    history = date(2026, 1, 1)
-    first = fixture()
-    first.edges["insights"] = [insight("101", "2026-01-05")]
-    with monkeypatch.context() as patch:
-        patch.setattr(InsertValuesLoadJob, "run", fail)
-        with pytest.raises(
-            Exception, match="fixture failed destination job|failed jobs"
-        ):
-            _ = load(tmp_path, first, history=history)
-
-    report = load(tmp_path, fixture(), history=history)
-
-    assert report["window_start"] == "2026-03-03"
-    assert rows(tmp_path, "select ad_id, date_start from raw_meta_ads.ad_insights") == [
-        ("101", date(2026, 1, 5))
-    ]
-
-
-def test_future_history_loads_objects_and_no_insights(tmp_path: Path) -> None:
-    meta = fixture()
-    report = load(tmp_path, meta, history=TODAY + timedelta(days=1))
-    assert report["campaigns_rows"] == 3
+    assert report["ad_images_rows"] == 1
+    assert meta.query("ads")
+    assert not meta.query("campaigns")
     assert not meta.query("insights")
-    assert "window_start" not in report
-    assert load(tmp_path, fixture())["window_start"] == HISTORY.isoformat()
+    assert (
+        rows(
+            tmp_path,
+            "select table_name from information_schema.tables where table_schema = "
+            "'raw_meta_ads' and table_name in ('ads', 'ad_creatives')",
+        )
+        == []
+    )
 
 
-def test_caught_up_runs_reread_28_days(tmp_path: Path) -> None:
-    first = load(tmp_path, fixture())
-    assert (first["window_start"], first["window_end"]) == ("2026-10-01", "2026-11-01")
-    again = load(tmp_path, fixture())
-    assert (again["window_start"], again["window_end"]) == ("2026-10-04", "2026-11-01")
-
-
-def test_a_history_older_than_meta_keeps_starts_inside_the_retention(
-    tmp_path: Path,
-) -> None:
-    report = load(tmp_path, fixture(), history=date(2020, 1, 1))
-    assert report["window_start"] == (TODAY - timedelta(days=1080)).isoformat()
-
-
-def test_empty_account_loads_and_advances(tmp_path: Path) -> None:
-    report = load(tmp_path, Meta())
-    assert report["ad_insights_rows"] == 0
-    assert report["campaigns_rows"] == 0
-    assert report["window_end"] == TODAY.isoformat()
-
-
-def test_throttled_run_fails_with_meta_message_and_skips_no_days(
-    tmp_path: Path,
-) -> None:
+def test_throttled_window_fails_with_meta_message(tmp_path: Path) -> None:
     throttled = fixture()
     throttled.errors["insights"] = (
         400,
@@ -462,14 +320,11 @@ def test_throttled_run_fails_with_meta_message_and_skips_no_days(
         ),
     )
     with pytest.raises(PipelineStepFailed) as raised:
-        _ = load(tmp_path, throttled, history=date(2026, 1, 1))
+        _ = load(tmp_path, throttled)
     message = str(meta_error(raised.value))
     assert "User request limit reached" in message
     assert "throttling" in message
     assert "secret-token" not in message
-
-    report = load(tmp_path, fixture(), history=date(2026, 1, 1))
-    assert report["window_start"] == "2026-01-01"
 
 
 def test_live_requests_retry_server_errors_with_a_timeout(
@@ -494,7 +349,7 @@ def test_live_requests_retry_server_errors_with_a_timeout(
 
     timeouts = throttled_adapter("graph.facebook.com", body, status)
 
-    report = load_meta_ads(environment(tmp_path), now=NOW)
+    report = windowed.load(META_ADS, environment(tmp_path), (START, END))
 
     assert report["campaigns_rows"] == 0
     assert not statuses["campaigns"]
@@ -515,6 +370,15 @@ def test_rejected_account_read_fails_before_loading(tmp_path: Path) -> None:
         _ = load(tmp_path, Meta(errors={"": (400, json.dumps(error))}))
 
 
+def action_lists(table: str) -> tuple[str, ...]:
+    """The action tables nested under ``table``."""
+    if table == "ad_insights":
+        return ("actions", "action_values", "cost_per_action_type")
+    if table in {f"ad_insights_{n}" for n in ("age_gender", "placement", "device")}:
+        return ("actions", "action_values")
+    return ()
+
+
 def test_every_raw_table_and_column_is_described(tmp_path: Path) -> None:
     _ = load(tmp_path, fixture())
     state = tmp_path / "state/meta_ads/local"
@@ -531,17 +395,22 @@ def test_every_raw_table_and_column_is_described(tmp_path: Path) -> None:
         ]
     ]
     assert problems == []
-    assert set(tables) == {
-        "ad_accounts",
-        "campaigns",
-        "ad_sets",
-        "ads",
-        "ad_creatives",
-        "ad_insights",
-        "ad_insights__actions",
-        "ad_insights__action_values",
-        "ad_insights__cost_per_action_type",
-    }
+    nested = {f"{t.name}__{n}" for t in META_ADS.tables for n in action_lists(t.name)}
+    assert set(tables) == {table.name for table in META_ADS.tables} | nested
+
+
+def test_the_manifest_windows_objects_on_updated_time_and_insights_on_days() -> None:
+    fields = {table.name: table.window_field for table in META_ADS.tables}
+    assert fields["ad_accounts"] is None
+    assert {fields[n] for n in ("campaigns", "ad_sets", "ads")} == {"updated_time"}
+    assert META_ADS.table("ad_videos").parent == "ad_creatives"
+    assert META_ADS.table("ad_creatives").parent == "ads"
+    assert fields["ad_insights_hourly"] == "date_start"
+    assert META_ADS.table("ad_insights_device").primary_key == (
+        "ad_id",
+        "date_start",
+        "device_platform",
+    )
 
 
 @pytest.mark.parametrize(
@@ -555,70 +424,7 @@ def test_every_raw_table_and_column_is_described(tmp_path: Path) -> None:
 def test_settings_are_checked_before_any_request(tmp_path: Path, settings: Row) -> None:
     meta = fixture()
     with pytest.raises(ValueError, match="meta_ads.json"):
-        _ = load_meta_ads(environment(tmp_path, settings), session=meta, now=NOW)
+        _ = windowed.load(
+            windowed_source(lambda: meta), environment(tmp_path, settings), (START, END)
+        )
     assert not meta.requests
-
-
-def definitions(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, options: str | None
-) -> dg.Definitions:
-    body = "sources:\n  impact_radius:\n"
-    if options is not None:
-        body += f"  meta_ads: {options}\n"
-    return build_definitions(client(monkeypatch, tmp_path, body), environment(tmp_path))
-
-
-def test_job_registers_only_when_listed(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    listed = definitions(monkeypatch, tmp_path, "{}")
-    job = listed.resolve_job_def("meta_ads_load")
-    assert job.tags["analytics/exclusive-resource"] == "meta-ads"
-    assert listed.schedules is None
-
-
-@pytest.mark.parametrize("refresh", ["daily", "weekly"])
-def test_schedule_comes_from_client_yaml(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, refresh: Cadence
-) -> None:
-    listed = definitions(
-        monkeypatch,
-        tmp_path,
-        f"{{schedule: {{start: '2024-01-01T00:00:00-05:00', refresh: {refresh}}}}}",
-    )
-    [timer] = list(listed.schedules or [])
-    assert isinstance(timer, dg.ScheduleDefinition)
-    assert timer.name == "meta_ads_refresh_schedule"
-    assert timer.job_name == "meta_ads_load"
-    assert timer.cron_schedule == cron(refresh, timer.name)
-
-
-def test_job_reads_recent_days_with_no_settings(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    asked: list[DayRequest | None] = []
-
-    def fake(_env: Mapping[str, str], request: DayRequest | None) -> Metadata:
-        asked.append(request)
-        return {}
-
-    monkeypatch.setattr(meta_ads_defs, "load_meta_ads", fake)
-    job = definitions(monkeypatch, tmp_path, "{}").resolve_job_def("meta_ads_load")
-    with dg.instance_for_test() as instance:
-        assert job.execute_in_process(instance=instance).success
-    assert asked == [None]
-
-
-def test_without_a_schedule_the_first_run_reads_28_days(tmp_path: Path) -> None:
-    meta = fixture()
-    report = load_meta_ads(environment(tmp_path, history=None), session=meta, now=NOW)
-    assert report["window_start"] == (TODAY - timedelta(days=28)).isoformat()
-
-
-def test_a_run_that_reaches_today_is_complete_until_its_read_started(
-    tmp_path: Path,
-) -> None:
-    _ = load(tmp_path, fixture())
-
-    raw = tmp_path / "state/meta_ads/local/meta_ads.duckdb"
-    assert coverage(raw) == {"meta_ads": NOW}

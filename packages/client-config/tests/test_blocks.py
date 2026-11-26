@@ -18,13 +18,14 @@ type Json = str | int | float | bool | Mapping[str, Json] | Sequence[Json] | Non
 type Block = Mapping[str, Json] | None
 
 INSTANT = "2024-01-01T00:00:00Z"
-SHEET = {"table": "t", "spreadsheet_id": "s", "sheet_id": 0, "columns": {"A": "a"}}
+SHEET = {"table": "t", "spreadsheet_id": "s", "tab": "Sheet1"}
 CONNECTION = {
     "project": "p",
     "dataset": "d",
     "billing_project": "b",
     "location": "US",
-    "tables": {"t": {"mode": "snapshot"}},
+    "history_start": "2024-01-01",
+    "tables": {"t": None},
 }
 
 
@@ -92,27 +93,42 @@ def test_the_example_blocks_are_valid() -> None:
 
 
 GOOD: list[tuple[str, Block]] = [
-    ("sources.klaviyo", None),
-    ("sources.klaviyo", {"schedule": {"start": INSTANT, "refresh": "weekly"}}),
-    ("sources.impact_radius", None),
-    ("sources.roster", {"schedule": {"refresh": "daily"}}),
+    ("sources.klaviyo", {"history_start": "2024-01-01"}),
+    (
+        "sources.klaviyo",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "weekly"}},
+    ),
+    ("sources.impact_radius", {"history_start": "2024-01-01"}),
+    (
+        "sources.impact_radius",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
+    ),
+    ("sources.gorgias", {"history_start": "2024-01-01"}),
+    ("sources.roster", {"history_start": "2024-01-01"}),
+    ("sources.fairing", {"history_start": "2024-01-01"}),
+    (
+        "sources.roster",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "daily"}},
+    ),
+    ("sources.okendo", None),
+    ("sources.okendo", {"schedule": {"refresh": "daily"}}),
     (
         "sources.loop_returns",
-        {"shop_id": "gid://shopify/Shop/1", "history_start": INSTANT},
+        {"shop_id": "gid://shopify/Shop/1", "history_start": "2024-01-01"},
     ),
     (
         "sources.loop_returns",
         {
             "shop_id": "gid://shopify/Shop/1",
-            "history_start": "2024-01-01T00:00:00-05:00",
-            "max_removed_rows": 3,
+            "history_start": "2024-01-01",
+            "schedule": {"refresh": "hourly"},
         },
     ),
     ("sources.google_sheets", {"sheets": [SHEET]}),
     (
         "sources.google_sheets",
         {
-            "sheets": [SHEET | {"text_columns": ["a"]}],
+            "sheets": [SHEET | {"tab": "Product catalog (2026)"}],
             "schedule": {"refresh": "every_5_minutes"},
         },
     ),
@@ -121,13 +137,11 @@ GOOD: list[tuple[str, Block]] = [
         "sources.bigquery.<connection>",
         CONNECTION
         | {
-            "schedule": {"start": INSTANT, "refresh": "daily"},
+            "schedule": {"refresh": "daily"},
             "tables": {
-                "orders": {
-                    "mode": "change_timestamp",
-                    "primary_key": ["id"],
-                    "cursor": "updated_at",
-                }
+                "inventory": {},
+                "stock": {"keep_history": True},
+                "orders": {"window_column": "updated_at", "primary_key": ["id"]},
             },
         },
     ),
@@ -138,34 +152,68 @@ GOOD: list[tuple[str, Block]] = [
 ]
 
 BAD: list[tuple[str, Block]] = [
-    ("sources.klaviyo", {"schedule": {"start": INSTANT, "refresh": "hourly"}}),
-    ("sources.klaviyo", {"schedule": {"start": "2024-01-01", "refresh": "daily"}}),
+    ("sources.klaviyo", None),
+    (
+        "sources.klaviyo",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
+    ),
     ("sources.klaviyo", {"schedule": {"refresh": "daily"}}),
-    ("sources.klaviyo", {"api_key": "x"}),
+    (
+        "sources.klaviyo",
+        {"history_start": "2024-01-01", "schedule": {"start": INSTANT}},
+    ),
+    ("sources.klaviyo", {"history_start": "2024-01-01", "api_key": "x"}),
+    ("sources.impact_radius", None),
     ("sources.impact_radius", {"schedule": {"refresh": "daily"}}),
-    ("sources.roster", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
+    ("sources.impact_radius", {"history_start": INSTANT}),
+    (
+        "sources.impact_radius",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "every_5_minutes"}},
+    ),
+    ("sources.gorgias", None),
+    ("sources.gorgias", {"schedule": {"refresh": "daily"}}),
+    ("sources.roster", None),
+    ("sources.fairing", {"schedule": {"refresh": "daily"}}),
+    (
+        "sources.fairing",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
+    ),
+    ("sources.roster", {"schedule": {"refresh": "daily"}}),
+    ("sources.roster", {"history_start": INSTANT}),
+    (
+        "sources.roster",
+        {
+            "history_start": "2024-01-01",
+            "schedule": {"start": INSTANT, "refresh": "daily"},
+        },
+    ),
+    ("sources.okendo", {"history_start": "2024-01-01"}),
+    ("sources.okendo", {"schedule": {"refresh": "hourly"}}),
+    ("sources.okendo", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
     ("sources.loop_returns", None),
-    ("sources.loop_returns", {"history_start": INSTANT}),
-    ("sources.loop_returns", {"shop_id": "123", "history_start": INSTANT}),
+    ("sources.loop_returns", {"history_start": "2024-01-01"}),
+    ("sources.loop_returns", {"shop_id": "123", "history_start": "2024-01-01"}),
     ("sources.loop_returns", {"shop_id": "gid://shopify/Shop/1"}),
+    (
+        "sources.loop_returns",
+        {"shop_id": "gid://shopify/Shop/1", "history_start": INSTANT},
+    ),
     (
         "sources.loop_returns",
         {
             "shop_id": "gid://shopify/Shop/1",
-            "history_start": INSTANT,
-            "max_removed_rows": -1,
+            "history_start": "2024-01-01",
+            "schedule": {"refresh": "every_5_minutes"},
         },
     ),
     ("sources.ga4", {"schedule": {"refresh": "daily"}}),
     ("sources.google_sheets", None),
     ("sources.google_sheets", {"sheets": []}),
     ("sources.google_sheets", {"sheets": [SHEET | {"table": "T"}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"sheet_id": -1}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"sheet_id": "7"}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"tab": " "}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"tab": 7}]}),
     ("sources.google_sheets", {"sheets": [SHEET | {"spreadsheet_id": "../x"}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"columns": {}}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"columns": {"A": "_a"}}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"title": "Tab"}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"sheet_id": 0}]}),
     ("sources.google_sheets", {"sheets": [{"table": "t"}]}),
     ("sources.bigquery.<connection>", CONNECTION | {"tables": {}}),
     ("sources.bigquery.<connection>", CONNECTION | {"project": "my project"}),
@@ -176,16 +224,40 @@ BAD: list[tuple[str, Block]] = [
     ("sources.bigquery.<connection>", CONNECTION | {"tables": {"t": {"mode": "x"}}}),
     (
         "sources.bigquery.<connection>",
-        CONNECTION | {"tables": {"t": {"mode": "change_timestamp"}}},
+        CONNECTION | {"tables": {"t": {"window_column": "updated_at"}}},
     ),
     (
         "sources.bigquery.<connection>",
-        CONNECTION | {"tables": {"t": {"mode": "scd2", "cursor": "updated_at"}}},
+        CONNECTION | {"tables": {"t": {"primary_key": ["id"]}}},
     ),
-    ("sources.bigquery.<connection>", CONNECTION | {"tables": {"T": {"mode": "scd2"}}}),
+    ("sources.bigquery.<connection>", CONNECTION | {"tables": {"T": None}}),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION | {"tables": {"t": {"keep_history": "yes"}}},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION
+        | {
+            "tables": {
+                "t": {
+                    "window_column": "at",
+                    "primary_key": ["id"],
+                    "keep_history": True,
+                }
+            }
+        },
+    ),
+    (
+        "sources.bigquery.<connection>",
+        {key: value for key, value in CONNECTION.items() if key != "history_start"},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION | {"schedule": {"start": INSTANT, "refresh": "daily"}},
+    ),
     ("sources.shopify_sessions", {"history_start": INSTANT}),
-    ("sources.shopify_orders", {"lookback": "all"}),
-    ("sources.shopify_orders", {"refresh_workers": 0}),
+    ("sources.shopify_orders", {"history_start": INSTANT}),
     ("pipes.<pipe>", {"schedule": {"refresh": "every_15_minutes"}}),
     ("pipes.<pipe>", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
     ("pipes.<pipe>", {"schedule": None}),

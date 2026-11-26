@@ -40,7 +40,7 @@ def _object(
     properties: dict[str, Schema], required: tuple[str, ...] = (), *, empty: bool
 ) -> Schema:
     """A mapping of exactly these settings. ``empty`` also allows no value at
-    all, as ``impact_radius:`` lists a source with nothing set."""
+    all, as ``roster:`` lists a source with nothing set."""
     schema: Schema = {
         "type": ["object", "null"] if empty else "object",
         "additionalProperties": False,
@@ -70,37 +70,56 @@ def _scheduled(source: str, **more: Schema) -> Schema:
     return _object({"schedule": _schedule(source, start=True), **more}, empty=True)
 
 
+def _refreshed(source: str) -> Schema:
+    """A source of snapshot tables: an optional schedule without a start."""
+    return _object({"schedule": _schedule(source, start=False)}, empty=True)
+
+
+def _windowed(source: str, first_day: str, **more: Schema) -> Schema:
+    """A source set by its first day and a schedule without a start."""
+    return _object(
+        {
+            "history_start": _day(first_day),
+            "schedule": _schedule(source, start=False),
+            **more,
+        },
+        ("history_start",),
+        empty=False,
+    )
+
+
 def _report(source: str) -> Schema:
-    history = _day("The first shop-local day of report history.")
-    return _scheduled(source, history_start=history)
+    return _windowed(
+        source, "The first day of report history, in the reporting time zone."
+    )
 
 
-_MODES = (
-    "snapshot keeps every complete read, scd2 keeps row history, "
-    "change_timestamp reads rows past cursor and merges them on primary_key."
-)
 _TABLE: Schema = {
-    "oneOf": [
-        _object(
-            {"mode": {"enum": ["snapshot", "scd2"], "description": _MODES}},
-            ("mode",),
-            empty=False,
+    "type": ["object", "null"],
+    "additionalProperties": False,
+    "properties": {
+        "window_column": _text(
+            _COLUMN,
+            "The DATE, DATETIME or TIMESTAMP column a load's window filters. "
+            "Leave the table empty to read it in full and replace it.",
         ),
-        _object(
-            {
-                "mode": {"const": "change_timestamp", "description": _MODES},
-                "primary_key": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {"type": "string", "pattern": _COLUMN},
-                    "description": "The columns that name a row.",
-                },
-                "cursor": _text(_COLUMN, "The column rows change at."),
-            },
-            ("mode", "primary_key", "cursor"),
-            empty=False,
-        ),
-    ]
+        "primary_key": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "pattern": _COLUMN},
+            "description": "The columns that name a row; windowed rows merge on them.",
+        },
+        "keep_history": {
+            "type": "boolean",
+            "description": "Keep every read of a snapshot, each stamped with "
+            "_snapshot_at, instead of replacing the last.",
+        },
+    },
+    "dependentRequired": {
+        "window_column": ["primary_key"],
+        "primary_key": ["window_column"],
+    },
+    "not": {"type": "object", "required": ["window_column", "keep_history"]},
 }
 
 _BIGQUERY = _object(
@@ -113,7 +132,10 @@ _BIGQUERY = _object(
             r"^[A-Za-z0-9][A-Za-z0-9_-]*$", "The project queries are billed to."
         ),
         "location": _text(r"^[A-Za-z0-9-]+$", "The dataset's location, such as US."),
-        "schedule": _schedule("bigquery", start=True),
+        "history_start": _day(
+            "The first day windowed tables load, in the reporting time zone."
+        ),
+        "schedule": _schedule("bigquery", start=False),
         "tables": {
             "type": "object",
             "minProperties": 1,
@@ -122,35 +144,23 @@ _BIGQUERY = _object(
             "description": "Each table or view to load, by its source name.",
         },
     },
-    ("project", "dataset", "billing_project", "location", "tables"),
+    ("project", "dataset", "billing_project", "location", "history_start", "tables"),
     empty=False,
 )
 
 _SHEET: Schema = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["table", "spreadsheet_id", "sheet_id", "columns"],
+    "required": ["table", "spreadsheet_id", "tab"],
     "properties": {
-        "table": _text(_NAME, "Loads <table>_rows and <table>_captures."),
+        "table": _text(_NAME, "The raw table the tab loads into."),
         "spreadsheet_id": _text(
             r"^[A-Za-z0-9_-]+$", "The ID in the spreadsheet's URL."
         ),
-        "sheet_id": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "The tab's numeric ID, gid= in its URL, 0 for the first.",
-        },
-        "columns": {
-            "type": "object",
-            "minProperties": 1,
-            "propertyNames": {"minLength": 1},
-            "additionalProperties": {"type": "string", "pattern": _NAME},
-            "description": "Each exact source header, and the column it loads as.",
-        },
-        "text_columns": {
-            "type": "array",
-            "items": {"type": "string", "pattern": _NAME},
-            "description": "Loaded columns that must hold text, never a number.",
+        "tab": {
+            "type": "string",
+            "pattern": r"\S",
+            "description": "The tab's title, as it shows on the tab.",
         },
     },
 }
@@ -161,7 +171,7 @@ _GOOGLE_SHEETS = _object(
             "type": "array",
             "minItems": 1,
             "items": _SHEET,
-            "description": "The tabs to capture, each into its own table.",
+            "description": "The tabs to load, each into its own table.",
         },
         "schedule": _schedule("google_sheets", start=False),
     },
@@ -175,13 +185,10 @@ _LOOP_RETURNS = _object(
             r"^gid://shopify/Shop/[0-9]+$",
             "The Shopify store the returns belong to, such as gid://shopify/Shop/123.",
         ),
-        "history_start": _instant("The first instant of return history to read."),
-        "max_removed_rows": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "How many stored returns a snapshot may find gone "
-            "before it stops. Defaults to 0.",
-        },
+        "history_start": _day(
+            "The first day of return history, in the reporting time zone."
+        ),
+        "schedule": _schedule("loop_returns", start=False),
     },
     ("shop_id", "history_start"),
     empty=False,
@@ -217,26 +224,54 @@ _PIPE = _object(
 BLOCKS: dict[str, Schema] = {
     "pipes.<pipe>": _PIPE,
     "sources.bigquery.<connection>": _BIGQUERY,
-    "sources.ga4": _object(
-        {
-            "history_start": _day("The first day of reports, in the property's zone."),
-            "schedule": _schedule("ga4", start=False),
-        },
-        ("history_start",),
-        empty=False,
+    "sources.ga4": _windowed(
+        "ga4", "The first day of reports, in the property's zone."
     ),
-    "sources.google_ads": _scheduled("google_ads"),
+    "sources.google_ads": _windowed(
+        "google_ads", "The first day of reports, in the reporting time zone."
+    ),
+    "sources.fairing": _windowed(
+        "fairing", "The first day of survey responses, in the reporting time zone."
+    ),
     "sources.google_sheets": _GOOGLE_SHEETS,
-    "sources.impact_radius": _object({}, empty=True),
-    "sources.klaviyo": _scheduled("klaviyo"),
+    "sources.impact_radius": _windowed(
+        "impact_radius", "The first day of actions, in the reporting time zone."
+    ),
+    "sources.klaviyo": _windowed(
+        "klaviyo",
+        "The first day of events, profiles and flow figures, in the reporting "
+        "time zone.",
+    ),
     "sources.loop_returns": _LOOP_RETURNS,
-    "sources.meta_ads": _scheduled("meta_ads"),
-    "sources.roster": _object(
-        {"schedule": _schedule("roster", start=False)}, empty=True
+    "sources.meta_ads": _windowed(
+        "meta_ads", "The first day of insights, in the ad account's time zone."
+    ),
+    "sources.okendo": _refreshed("okendo"),
+    "sources.gorgias": _windowed(
+        "gorgias",
+        "The first day of tickets, messages, customers, events and surveys, "
+        "in the reporting time zone.",
+    ),
+    "sources.roster": _windowed(
+        "roster",
+        "The first day of attributions, rewards and clicks, in the reporting "
+        "time zone.",
+    ),
+    "sources.veracore": _windowed(
+        "veracore",
+        "The first day of warehouse orders, packages and cancellations, in the "
+        "reporting time zone.",
     ),
     "sources.shopify_costs": _report("shopify_costs"),
-    "sources.shopify_customers": _scheduled(
+    "sources.shopify_gift_cards": _report("shopify_gift_cards"),
+    "sources.shopify_store_credit_summaries": _report("shopify_store_credit_summaries"),
+    "sources.shopify_store_credit_transactions": _report(
+        "shopify_store_credit_transactions"
+    ),
+    "sources.shopify_subscriptions": _report("shopify_subscriptions"),
+    "sources.shopify_customers": _windowed(
         "shopify_customers",
+        "The first day of customer updates, in the reporting time zone.",
         collect_tax_id={"type": "boolean", "description": "Load tax IDs."},
         approved_metafields={
             "type": "array",
@@ -244,20 +279,18 @@ BLOCKS: dict[str, Schema] = {
             "description": "Exact metafields to load.",
         },
     ),
-    "sources.shopify_discounts": _scheduled("shopify_discounts"),
-    "sources.shopify_inventory": _scheduled("shopify_inventory"),
-    "sources.shopify_landing_pages": _report("shopify_landing_pages"),
-    "sources.shopify_orders": _scheduled(
-        "shopify_orders",
-        refresh_workers={
-            "type": "integer",
-            "minimum": 1,
-            "description": "Defaults to 4.",
-        },
-        history_start=_instant("Weekly history loads start from this instant's week."),
-        lookback={"enum": ["reread", "compare"], "description": "Defaults to reread."},
+    "sources.shopify_discounts": _windowed(
+        "shopify_discounts",
+        "The first day of discount updates, in the reporting time zone.",
     ),
-    "sources.shopify_products": _scheduled("shopify_products"),
+    "sources.shopify_inventory_history": _report("shopify_inventory_history"),
+    "sources.shopify_inventory": _refreshed("shopify_inventory"),
+    "sources.shopify_landing_pages": _report("shopify_landing_pages"),
+    "sources.shopify_orders": _windowed(
+        "shopify_orders",
+        "The first day of order updates, in the reporting time zone.",
+    ),
+    "sources.shopify_products": _refreshed("shopify_products"),
     "sources.shopify_sessions": _report("shopify_sessions"),
     "sources.tiktok_ads": _scheduled("tiktok_ads"),
 }

@@ -52,11 +52,12 @@ Rendering uses an owner-only temporary file and removes it after the command.
 
 ## Run concurrency
 
-Dagster runs one run at a time on DuckDB and DuckLake targets, which protects
-shared DuckDB files, and four on a Snowflake target, where loads of different
-sources, a build and a check of a draft run together.
-`ANALYTICS_MAX_CONCURRENT_RUNS` sets the number: `compose.yaml` gives 1 and
-`snowflake.yaml` gives 4. Increasing it requires a measured, reviewed change.
+Dagster runs one run at a time on a DuckDB target, which protects its shared
+DuckDB file, and four on DuckLake and Snowflake targets, where loads of
+different sources, a build and a check of a draft run together.
+`ANALYTICS_MAX_CONCURRENT_RUNS` sets the number: `compose.yaml` gives 1, and
+`ducklake.yaml` and `snowflake.yaml` give 4
+([ADR 0059](../../docs/adrs/0059-run-ducklake-loads-together.md)). Increasing it requires a measured, reviewed change.
 Each run also queues in a lane: `work` takes at most three places and `check`
 one, so a check never waits behind loads alone
 ([ADR 0057](../../docs/adrs/0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md)).
@@ -367,8 +368,8 @@ start a source's schedule there.
 
 Every source reads its credentials and settings from one folder of JSON
 files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `bigquery_<connection>.json` (one per BigQuery connection),
-`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `roster.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`. The
-[ingestion guide](../../packages/ingestion/README.md) lists each file's keys.
+`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`, `okendo.json`, `veracore.json`, `gorgias.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`. [Getting source credentials](../../packages/ingestion/docs/credentials/README.md)
+lists each file's keys and how to get them.
 
 Keep the folder outside the checkout, readable only by you. Put each file in
 place yourself: write it by hand, or render it from your own password manager
@@ -401,48 +402,56 @@ the empty `no-source-settings` folder, and each source's job fails before it
 reads anything. A source registers its job only when `client.yaml` lists it;
 a listed source without its settings file stops the ingestion code location
 from loading. The `ci` target does not use `host.yaml`, so CI
-never receives live credentials. The settings folder and its files
+never receives live credentials; its definitions load without settings
+files, and every load refuses the `ci` target. The settings folder and its files
 must be readable by the run containers' user (UID 10001) through Docker's file
 sharing.
 
 | Source | Settings file | Job | Raw file under the state volume |
 | --- | --- | --- | --- |
-| Shopify orders | `shopify.json` | `shopify_orders_dlt_load`, `shopify_orders_history` with `history_start` | `shopify_orders/local/shopify_orders.duckdb` |
-| Shopify customers | `shopify.json` | `shopify_customers_dlt_load` | `shopify_customers/local/shopify_customers.duckdb` |
-| Shopify sessions | `shopify.json` | `shopify_sessions_dlt_load`, `shopify_sessions_history` with `history_start` | `shopify_sessions/local/shopify_sessions.duckdb` |
-| Shopify landing pages | `shopify.json` | `shopify_landing_pages_dlt_load`, `shopify_landing_pages_history` with `history_start` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
-| Shopify sale costs | `shopify.json` | `shopify_costs_dlt_load`, `shopify_costs_history` with `history_start` | `shopify_costs/local/shopify_costs.duckdb` |
-| Shopify products | `shopify.json` | `shopify_products_dlt_load` | `shopify_products/local/shopify_products.duckdb` |
-| Shopify inventory | `shopify.json` | `shopify_inventory_dlt_load` | `shopify_inventory/local/shopify_inventory.duckdb` |
-| Shopify discounts | `shopify.json` | `shopify_discounts_dlt_load` | `shopify_discounts/local/shopify_discounts.duckdb` |
-| Loop Returns headers | `loop_returns.json` | `loop_returns_dlt_snapshot` | `loop_returns/local/loop_returns.duckdb` |
+| Shopify orders | `shopify.json` | `shopify_orders_load` | `shopify_orders/local/shopify_orders.duckdb` |
+| Shopify customers | `shopify.json` | `shopify_customers_load` | `shopify_customers/local/shopify_customers.duckdb` |
+| Shopify sessions | `shopify.json` | `shopify_sessions_load` | `shopify_sessions/local/shopify_sessions.duckdb` |
+| Shopify landing pages | `shopify.json` | `shopify_landing_pages_load` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
+| Shopify sale costs | `shopify.json` | `shopify_costs_load` | `shopify_costs/local/shopify_costs.duckdb` |
+| Shopify gift cards | `shopify.json` | `shopify_gift_cards_load` | `shopify_gift_cards/local/shopify_gift_cards.duckdb` |
+| Shopify store credit summaries | `shopify.json` | `shopify_store_credit_summaries_load` | `shopify_store_credit_summaries/local/shopify_store_credit_summaries.duckdb` |
+| Shopify store credit transactions | `shopify.json` | `shopify_store_credit_transactions_load` | `shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb` |
+| Shopify subscriptions | `shopify.json` | `shopify_subscriptions_load` | `shopify_subscriptions/local/shopify_subscriptions.duckdb` |
+| Shopify inventory history | `shopify.json` | `shopify_inventory_history_load` | `shopify_inventory_history/local/shopify_inventory_history.duckdb` |
+| Shopify products | `shopify.json` | `shopify_products_load` | `shopify_products/local/shopify_products.duckdb` |
+| Shopify inventory | `shopify.json` | `shopify_inventory_load` | `shopify_inventory/local/shopify_inventory.duckdb` |
+| Shopify discounts | `shopify.json` | `shopify_discounts_load` | `shopify_discounts/local/shopify_discounts.duckdb` |
+| Loop Returns headers | `loop_returns.json` | `loop_returns_load` | `loop_returns/local/loop_returns.duckdb` |
 | BigQuery connection `<name>`, such as GoodDay | `bigquery_<name>.json` | `bigquery_<name>_load` | `<name>/local/<name>.duckdb` |
-| Google Sheets | `google_sheets.json` | `google_sheets_capture` | `google_sheets/local/google_sheets.duckdb` |
-| Impact Radius actions | `impact_radius.json` | `impact_radius_actions_load` | `impact_radius/local/impact_radius.duckdb` |
+| Google Sheets | `google_sheets.json` | `google_sheets_load` | `google_sheets/local/google_sheets.duckdb` |
+| Impact Radius actions | `impact_radius.json` | `impact_radius_load` | `impact_radius/local/impact_radius.duckdb` |
 | TikTok Ads | `tiktok_ads.json` | `tiktok_ads_load` | `tiktok_ads/local/tiktok_ads.duckdb` |
 | Google Ads | `google_ads.json` | `google_ads_load` | `google_ads/local/google_ads.duckdb` |
 | Meta Ads | `meta_ads.json` | `meta_ads_load` | `meta_ads/local/meta_ads.duckdb` |
 | Klaviyo | `klaviyo.json` | `klaviyo_load` | `klaviyo/local/klaviyo.duckdb` |
-| Roster | `roster.json` | `roster_load`, `roster_reread` | `roster/local/roster.duckdb` |
+| Roster | `roster.json` | `roster_load` | `roster/local/roster.duckdb` |
+| Fairing | `fairing.json` | `fairing_load` | `fairing/local/fairing.duckdb` |
+| Okendo reviews | `okendo.json` | `okendo_load` | `okendo/local/okendo.duckdb` |
+| VeraCore | `veracore.json` | `veracore_load` | `veracore/local/veracore.duckdb` |
+| Gorgias | `gorgias.json` | `gorgias_load` | `gorgias/local/gorgias.duckdb` |
 | GA4 reports | `ga4.json` | `ga4_reports_load` | `ga4/local/ga4.duckdb` |
 
 Adding another source needs no change to these Compose files: list it in
 `client.yaml` and add its settings file.
 
-Shopify orders read only the window you give the run, selected by each order's
-last update. One run stops after an hour, so size the window to your store's
-order volume. A busy store may need windows of about 12 hours, for example:
-
-```yaml
-ops:
-  raw__shopify__shopify_orders_raw:
-    config: {kind: lookback, start: "2026-11-01T12:00:00+00:00", end: "2026-11-02T00:00:00+00:00"}
-```
+Shopify orders load one day per run, selected by each order's last update;
+launch a backfill of `raw/shopify_orders/orders` over the days to load.
 
 Each run container has 2 GB of memory. Local ingestion sets `LOAD__WORKERS=1`,
 so dlt loads one DuckDB insert job at a time; its parallel default runs out of
-memory on a 12-hour window. A failed run leaves its load package, and the next
-run loads it before reading its own window.
+memory on a 12-hour window. DuckDB and DuckLake loads run one DuckDB thread per
+CPU of the run container (DuckDB otherwise counts the host's), keep no
+insertion order, and spill to `duckdb.tmp` in the source's ingestion state.
+dlt's merge removes duplicate keys with a window query that cannot spill, so a
+table with millions of wide rows in one window also declares its rows
+deduplicated. A failed run leaves its load package, and the next run loads it
+before reading its own window.
 
 A BigQuery connection's `bigquery_<name>.json` holds its read-only
 service-account key under `service_account`; `client.yaml` holds the project, dataset and tables, as the
@@ -452,13 +461,15 @@ builds the GoodDay inventory models when `client.yaml` lists the `goodday`
 connection.
 
 `google_sheets.json` holds a service-account credential under
-`service_account`; `client.yaml` lists the tabs to capture, as the
-[Google Sheets configuration](../../packages/ingestion/docs/sources/google-sheets.md#google-sheets-captures)
-describes. The job asks Google only for the read-only Sheets scope. Each run appends one
-capture per tab. No dbt models read these tables yet.
+`service_account`; `client.yaml` lists the tabs to load, as the
+[Google Sheets settings](../../packages/ingestion/docs/sources/google-sheets.md#settings)
+describe. The job asks Google only for the read-only Sheets scope. Each run
+replaces each tab's table with the tab as read. No dbt models read these
+tables yet.
 
-Impact Radius reads the last three days of actions for the program in
-`impact_radius.json` and has no dbt models yet.
+Impact Radius reads actions by action date, a day per partition from
+`history_start`, for the program in `impact_radius.json`, and has no dbt
+models yet.
 
 TikTok Ads reads campaigns, ad groups, ads and the daily ad report for the
 account in `tiktok_ads.json`, as the
@@ -472,19 +483,28 @@ It has no dbt models yet.
 
 Meta Ads reads the ad account in `meta_ads.json`, as the
 [Meta Ads section](../../packages/ingestion/docs/sources/meta-ads.md#meta-ads) describes.
-Its first run starts at `schedule.start` in `client.yaml`, and each run loads up
-to 90 more days of insights until it reaches today. It has no dbt models yet.
+Each table is a daily-partitioned asset from `history_start` in `client.yaml`;
+load history with a Dagster backfill of the days you want.
 
-Klaviyo sweeps the account and metrics with the read-only private key in
-`klaviyo.json`, as the
-[Klaviyo section](../../packages/ingestion/docs/sources/klaviyo.md#klaviyo) describes. No dbt
-models read these tables yet.
+Klaviyo reads with the read-only private key in `klaviyo.json`, as the
+[Klaviyo section](../../packages/ingestion/docs/sources/klaviyo.md#klaviyo) describes:
+one asset per table, `raw/klaviyo/<table>`. Events, profiles and flow
+performance are partitioned by day from `history_start` in `client.yaml`;
+backfill partitions to load history. Definitions, membership and campaign
+performance are snapshots, read in full whenever a run includes them.
 
 Roster loads attributions, referral rewards, clicks and contacts with the API
 token in `roster.json`, as the
 [Roster section](../../packages/ingestion/docs/sources/roster.md#roster) describes. Its
 first run reads the last three days; load earlier history by starting
 `roster_load` with a `start` day.
+
+VeraCore loads warehouse orders, packages, fully canceled orders, offers and
+stock by warehouse with the web service user in `veracore.json`, as the
+[VeraCore section](../../packages/ingestion/docs/sources/veracore.md#veracore) describes:
+one asset per table, `raw/veracore/<table>`. Warehouse orders, packages and
+cancellations are partitioned by day from `history_start`; backfill
+partitions to load history. Offers and stock are snapshots.
 
 GA4 rereads the last 14 days of its daily reports for the property in
 `ga4.json`, up to 90 days per run, and has no dbt models yet. List `ga4` with

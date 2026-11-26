@@ -1,34 +1,4 @@
 {
-  "return_snapshots": {
-    "completed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "removed_count": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "row_count": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "snapshot_end": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "snapshot_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "window_count": {
-      "data_type": "bigint",
-      "nullable": false
-    }
-  },
   "returns": {
     "created_at": {
       "data_type": "timestamp",

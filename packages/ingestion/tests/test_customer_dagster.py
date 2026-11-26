@@ -1,339 +1,122 @@
-"""Dagster assets, jobs and schedules for the customers source."""
+"""Customers in the reference Dagster consumer: one asset per table,
+customers partitioned by the day they were updated."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import dagster as dg
 import pytest
 
-import analytics_ingestion.defs.shopify_customers as customers_defs
-from analytics_ingestion.client import ClientConfig
-from analytics_ingestion.defs.shopify_customers import (
-    RECONCILE_JOB_NAME,
-    SPEC,
-    ShopifyCustomersDltResource,
-    ShopifyCustomersReconcileConfig,
-    access_check,
-    build_definitions,
-)
-from analytics_ingestion.shopify.customer_reconcile import (
-    CustomerReconcileReport,
-    reconcile_customers,
-)
-from analytics_ingestion.shopify.customer_source import (
-    CustomersRun,
-    RunReport,
-    load_customers,
-)
-from analytics_ingestion.shopify.dagster import reject_check
-from analytics_ingestion.shopify.errors import ConfigurationError
-from tests.client_files import client, write_client
-from tests.customer_fakes import FakeCustomerShop, customer, customer_settings
-from tests.dagster_runs import (
-    WINDOW,
-    Shops,
-    listed,
-    shop_for,
-    tick,
-)
-from tests.dagster_runs import (
-    launch as launch_job,
-)
+from analytics_ingestion.defs import shopify_customers
+from analytics_ingestion.defs.shopify_customers import JOB_NAME, build_definitions
+from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.shopify.customer_model import ApprovedMetafields
+from analytics_ingestion.shopify.customer_source import windowed
+from tests.client_files import client, listing
+from tests.customer_fakes import FakeCustomerShop, customer, metafield
+from tests.duckdb_reads import raw_rows
 from tests.no_sleep import no_sleep
+from tests.source_environment import write_settings
 
-LISTED = listed(SPEC.source)
-CAPS: list[int] = []
+LISTED = (
+    "sources:\n  shopify_customers:\n    history_start: 2026-09-01\n"
+    "    approved_metafields: [{namespace: custom, key: birthday}]\n"
+)
+SCHEDULED = LISTED + "    schedule: {refresh: daily}\n"
+SNAPSHOTS = ("customer_ids", "customer_field_access")
 
 
-class FakeDltCustomers(ShopifyCustomersDltResource):
-    root: str
+def definitions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str = LISTED
+) -> dg.Definitions:
+    """The customers' definitions, with the process environment a run reads."""
+    env = write_settings(tmp_path)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    return build_definitions(client(monkeypatch, tmp_path, body), env)
 
-    def load(self, run: CustomersRun) -> RunReport:
-        return load_customers(
-            customer_settings(Path(self.root)),
-            run,
-            transport=shop_for(self.root),
-            sleeper=no_sleep,
+
+def key(table: str) -> dg.AssetKey:
+    return dg.AssetKey(["raw", "shopify_customers", table])
+
+
+def test_each_table_is_an_asset_of_one_job_and_the_snapshots_unpartitioned(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded = definitions(monkeypatch, tmp_path)
+    graph = loaded.resolve_asset_graph()
+
+    assert set(graph.get_all_asset_keys()) == {
+        key(name) for name in ("customers", *SNAPSHOTS)
+    }
+    assert graph.get(key("customers")).is_partitioned
+    assert not any(graph.get(key(name)).is_partitioned for name in SNAPSHOTS)
+    job = loaded.resolve_job_def(JOB_NAME)
+    assert job.tags["analytics/exclusive-resource"] == "shopify-customers"
+    assert job.tags["analytics/dataset"] == "shopify_customers_raw"
+    assert job.tags.get("analytics/startable") == "true"
+    assert not loaded.schedules
+
+
+def test_a_run_of_one_day_loads_that_days_customers_with_approved_metafields(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    shop = FakeCustomerShop()
+    shop.add(customer(1, metafields=[metafield(1), metafield(2, key="secret")]))
+    shop.add(customer(2, updated="2026-10-02T00:30:00Z"))
+    passed: list[tuple[bool, ApprovedMetafields]] = []
+
+    def fake(
+        collect_tax_id: bool, approved_metafields: ApprovedMetafields
+    ) -> WindowedSource:
+        passed.append((collect_tax_id, approved_metafields))
+        return windowed(
+            collect_tax_id, approved_metafields, transport=shop, sleeper=no_sleep
         )
 
-    def reconcile(
-        self, run_id: str, max_candidates: int = 500
-    ) -> CustomerReconcileReport:
-        CAPS.append(max_candidates)
-        return reconcile_customers(
-            customer_settings(Path(self.root)),
-            run_id,
-            shop_for(self.root),
-            sleeper=no_sleep,
-            max_candidates=max_candidates,
+    monkeypatch.setattr(shopify_customers, "windowed", fake)
+    job = definitions(monkeypatch, tmp_path).resolve_job_def(JOB_NAME)
+
+    with dg.instance_for_test() as instance:
+        result = job.execute_in_process(instance=instance, partition_key="2026-10-01")
+
+    assert result.success
+    assert passed == [(False, frozenset({("custom", "birthday")}))]
+    counts = {
+        found.asset_key.path[-1]: found.metadata["dagster/row_count"].value
+        for found in (
+            event.materialization for event in result.get_asset_materialization_events()
         )
+    }
+    assert counts["customers"] == 1
+    assert counts["customer_ids"] == 2
+    database = tmp_path / "state/shopify_customers/local/shopify_customers.duckdb"
+    assert raw_rows(
+        database, "select key from shopify_customers_raw.customers__metafields"
+    ) == [("birthday",)]
 
 
-def launch(
-    root: Path, config: dict[str, object], name: str = SPEC.job_name
-) -> dg.ExecuteInProcessResult:
-    return launch_job(
-        build_definitions(LISTED),
-        name,
-        {SPEC.source: FakeDltCustomers(root=str(root))},
-        config,
+def test_a_schedule_block_adds_a_daily_refresh(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    schedules = {
+        schedule.name: schedule
+        for schedule in definitions(monkeypatch, tmp_path, SCHEDULED).schedules or []
+        if isinstance(schedule, dg.ScheduleDefinition)
+    }
+
+    assert list(schedules) == ["shopify_customers_refresh_schedule"]
+    assert schedules["shopify_customers_refresh_schedule"].default_status == (
+        dg.DefaultScheduleStatus.STOPPED
     )
 
 
-def test_job_loads_a_window_and_reports_evidence(tmp_path: Path, shops: Shops) -> None:
-    shop = FakeCustomerShop()
-    shop.denied = {"names"}
-    shop.add(customer(1))
-    shops[tmp_path] = shop
-
-    result = launch(tmp_path, WINDOW)
-
-    assert result.success
-    [event] = result.get_asset_materialization_events()
-    metadata = event.materialization.metadata
-    assert metadata["customers"].value == 1
-    assert metadata["access_denied_groups"].value == "names"
-    checks = {c.check_name: c.passed for c in result.get_asset_check_evaluations()}
-    assert checks == {"open_rejects": True, "field_group_access": False}
-
-
-def test_sweep_then_reconcile_job(tmp_path: Path, shops: Shops) -> None:
-    shop = FakeCustomerShop()
-    shop.add(customer(1))
-    shop.add(customer(2))
-    shops[tmp_path] = shop
-    assert launch(tmp_path, {**WINDOW, "kind": "sweep"}).success
-    del shop.customers["gid://shopify/Customer/2"]
-    assert launch(
-        tmp_path, {**WINDOW, "kind": "sweep", "end": "2026-10-01T02:00:00+00:00"}
-    ).success
-
-    result = launch(tmp_path, {}, RECONCILE_JOB_NAME)
-
-    assert result.success
-    [event] = result.get_asset_materialization_events()
-    assert event.materialization.metadata["confirmed_unavailable"].value == 1
-
-
-def test_customers_use_their_own_exclusive_resource() -> None:
-    resources = {
-        str((job.tags or {})["analytics/exclusive-resource"])
-        for job in build_definitions(LISTED).jobs or []
-    }
-    assert resources == {"shopify-customers"}
-
-
-CUSTOMERS = """\
-sources:
-  shopify_customers:
-    schedule:
-      start: "2026-10-14T15:00:00+00:00"
-      refresh: every_15_minutes
-"""
-START = "2026-10-14T15:00:00+00:00"
-TICK = datetime(2026, 10, 14, 16, 15, 0, 250000, tzinfo=UTC)
-
-
-@pytest.fixture
-def config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ClientConfig:
-    return client(monkeypatch, tmp_path, CUSTOMERS)
-
-
-def schedules(config: ClientConfig) -> dict[str, dg.ScheduleDefinition]:
-    return {s.name: s for s in SPEC.schedules(config)}
-
-
-def test_refresh_sweep_and_reconcile_are_scheduled(config: ClientConfig) -> None:
-    found = SPEC.schedules(config)
-    assert {s.name for s in found} == {
-        "shopify_customers_dlt_refresh_schedule",
-        "shopify_customers_dlt_sweep_schedule",
-        f"{RECONCILE_JOB_NAME}_schedule",
-    }
-
-
-def test_refresh_starts_from_the_schedule_start(config: ClientConfig) -> None:
-    schedule = schedules(config)["shopify_customers_dlt_refresh_schedule"]
-    assert schedule.cron_schedule == "1-59/15 * * * *"
-    [request] = tick(schedule, TICK).requests
-    assert request.run_config["ops"][SPEC.op_name]["config"] == {
-        "kind": "refresh",
-        "start": "2026-10-14T15:00:00+00:00",
-        "end": "2026-10-14T16:15:00+00:00",
-    }
-    assert request.tags["dagster/priority"] == "10"
-
-
-def test_refresh_can_run_slower_than_the_lane(
+def test_customers_need_their_listing_and_the_shopify_settings_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    daily = CUSTOMERS.replace("every_15_minutes", "daily")
-    schedule = schedules(client(monkeypatch, tmp_path, daily))[
-        "shopify_customers_dlt_refresh_schedule"
-    ]
-    assert schedule.cron_schedule == "46 6 * * *"
-
-
-def test_refresh_skips_while_a_run_is_active(config: ClientConfig) -> None:
-    schedule = schedules(config)["shopify_customers_dlt_refresh_schedule"]
-    skipped = tick(schedule, TICK, running=SPEC.job_name)
-    assert not skipped.requests and "dlt" in (skipped.skip_message or "")
-
-
-def test_nightly_sweep(config: ClientConfig) -> None:
-    schedule = schedules(config)["shopify_customers_dlt_sweep_schedule"]
-    assert schedule.cron_schedule == "59 1 * * *"
-    [sweep] = tick(schedule, TICK).requests
-    assert sweep.run_config["ops"][SPEC.op_name]["config"] == {
-        "kind": "sweep",
-        "start": START,
-        "end": "2026-10-14T16:15:00+00:00",
-    }
-    assert int(sweep.tags["dagster/priority"]) < 10
-
-
-def test_reconcile_is_daily_in_the_background(config: ClientConfig) -> None:
-    schedule = schedules(config)[f"{RECONCILE_JOB_NAME}_schedule"]
-    assert schedule.job_name == RECONCILE_JOB_NAME
-    assert schedule.cron_schedule == "42 4 * * *"
-    [request] = tick(schedule, TICK).requests
-    assert int(request.tags["dagster/priority"]) < 10
-
-
-def run_resource(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
-    """Load one run through the real resource; returns the collection options."""
-    seen: dict[str, object] = {}
-
-    def load(
-        _settings: object,
-        run: CustomersRun,
-        *,
-        collect_tax_id: bool,
-        approved_metafields: frozenset[tuple[str, str]],
-    ) -> RunReport:
-        seen.update(tax_id=collect_tax_id, metafields=approved_metafields)
-        return RunReport(run.run_id, run.kind)
-
-    def settings(_env: object, _source: str) -> None:
-        return None
-
-    monkeypatch.setattr(customers_defs, "settings_from_env", settings)
-    monkeypatch.setattr(customers_defs, "load_customers", load)
-    start = datetime(2026, 10, 1, tzinfo=UTC)
-    run = CustomersRun("run", "refresh", start, start + timedelta(hours=1))
-    _ = ShopifyCustomersDltResource().load(run)
-    return seen
-
-
-def test_resource_collects_what_client_yaml_approves(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    _ = write_client(
-        monkeypatch,
-        tmp_path,
-        """\
-        sources:
-          shopify_customers:
-            collect_tax_id: true
-            approved_metafields:
-              - {namespace: custom, key: loyalty_tier}
-        """,
-    )
-    assert run_resource(monkeypatch) == {
-        "tax_id": True,
-        "metafields": frozenset({("custom", "loyalty_tier")}),
-    }
-
-
-def test_resource_collects_neither_by_default(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    _ = write_client(monkeypatch, tmp_path, "sources:\n  shopify_customers:\n")
-    assert run_resource(monkeypatch) == {"tax_id": False, "metafields": frozenset()}
-
-
-def test_resource_refuses_a_source_client_yaml_no_longer_lists(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    path = write_client(monkeypatch, tmp_path, "sources:\n  shopify_orders:\n")
-    with pytest.raises(ConfigurationError, match="sources.shopify_customers") as error:
-        _ = run_resource(monkeypatch)
-    assert str(path) in str(error.value)
-
-
-def test_open_rejects_warn_then_fail_after_a_day() -> None:
-    now = datetime(2026, 10, 2, tzinfo=UTC)
-    report = RunReport("run", "refresh")
-    assert reject_check(report, now).passed
-    report.open_rejects, report.oldest_open_reject = 1, now - timedelta(hours=23)
-    assert reject_check(report, now).severity == dg.AssetCheckSeverity.WARN
-    report.oldest_open_reject = now - timedelta(hours=25)
-    assert reject_check(report, now).severity == dg.AssetCheckSeverity.ERROR
-
-
-def test_access_check_warns_on_denied_or_unsupported_groups() -> None:
-    report = RunReport("run", "refresh")
-    report.access = {
-        "names": "access_denied",
-        "tax_id": "unsupported",
-        "tags": "available",
-    }
-    result = access_check(report)
-    assert not result.passed
-    assert result.metadata["groups"].value == "names,tax_id"
-
-
-def reconcile_config(max_candidates: int) -> dict[str, object]:
-    return {"max_candidates": max_candidates}
-
-
-def sweep_twice_deleting(root: Path, deleted: int, shops: Shops) -> None:
-    shop = FakeCustomerShop()
-    for number in range(1, deleted + 2):
-        shop.add(customer(number))
-    shops[root] = shop
-    assert launch(root, {**WINDOW, "kind": "sweep"}).success
-    for number in range(2, deleted + 2):
-        del shop.customers[f"gid://shopify/Customer/{number}"]
-    end = "2026-10-01T02:00:00+00:00"
-    assert launch(root, {**WINDOW, "kind": "sweep", "end": end}).success
-
-
-def test_reconcile_cap_defaults_to_500_and_blocks_larger_sets(
-    tmp_path: Path, shops: Shops
-) -> None:
-    CAPS.clear()
-    sweep_twice_deleting(tmp_path, 3, shops)
-    result = launch(tmp_path, reconcile_config(2), RECONCILE_JOB_NAME)
-    assert CAPS == [2]
-    assert not result.success
-    failure = next(e for e in result.all_events if e.event_type_value == "STEP_FAILURE")
-    assert "More than 2 deletion candidates" in str(failure.step_failure_data.error)
-    assert ShopifyCustomersReconcileConfig().max_candidates == 500
-
-
-def test_reconcile_cap_override_allows_a_large_deletion_set(
-    tmp_path: Path, shops: Shops
-) -> None:
-    CAPS.clear()
-    sweep_twice_deleting(tmp_path, 3, shops)
-    result = launch(tmp_path, reconcile_config(5000), RECONCILE_JOB_NAME)
-    assert result.success
-    assert CAPS == [5000]
-    [event] = result.get_asset_materialization_events()
-    assert event.materialization.metadata["confirmed_unavailable"].value == 3
-
-
-@pytest.mark.parametrize("value", [0, -1, 5001])
-def test_reconcile_cap_rejects_values_outside_bounds(
-    tmp_path: Path, shops: Shops, value: int
-) -> None:
-    shops[tmp_path] = FakeCustomerShop()
-    CAPS.clear()
-    result = launch(tmp_path, reconcile_config(value), RECONCILE_JOB_NAME)
-    assert not result.success
-    assert CAPS == []
-    failure = next(e for e in result.all_events if e.event_type_value == "STEP_FAILURE")
-    assert "max_candidates" in str(failure.step_failure_data.error)
+    env = write_settings(tmp_path)
+    assert not build_definitions(listing(monkeypatch, tmp_path), env).jobs
+    (tmp_path / "secrets/shopify.json").unlink()
+    with pytest.raises(ValueError, match="shopify.json must be readable"):
+        _ = build_definitions(client(monkeypatch, tmp_path, LISTED), env)

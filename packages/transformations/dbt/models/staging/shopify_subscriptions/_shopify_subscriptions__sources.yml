@@ -1,0 +1,59 @@
+sources:
+- name: shopify_subscriptions
+  description: Raw daily subscription counts Shopify reports through ShopifyQL, by shop-local day.
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_shopify_subscriptions'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
+  # lookups match case.
+  schema: '{{ env_var(''SHOPIFY_SUBSCRIPTIONS_DATASET'', ''SHOPIFY_SUBSCRIPTIONS_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_SUBSCRIPTIONS_DATASET'', ''SHOPIFY_SUBSCRIPTIONS_RAW'') }}'
+  config:
+    meta: {raw_file: shopify_subscriptions/local/shopify_subscriptions.duckdb}
+  tables:
+  - name: subscriptions
+    description: 'Shopify''s daily subscription counts by shop and shop-local day: active, added and canceled.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: day
+      config:
+        meta: {pii: false}
+      description: 'Calendar date in the shop''s Shopify time zone.'
+      data_type: date
+    - name: shop_time_zone
+      config:
+        meta: {pii: false}
+      description: 'Shopify IANA time zone of the shop, which defines day.'
+      data_type: text
+    - name: day_start
+      config:
+        meta: {pii: false}
+      description: 'UTC instant of the shop-local midnight that starts day.'
+      data_type: timestamp with time zone
+    - name: day_end
+      config:
+        meta: {pii: false}
+      description: 'UTC instant of the shop-local midnight that ends day.'
+      data_type: timestamp with time zone
+    - name: is_day_closed
+      config:
+        meta: {pii: false}
+      description: 'Whether day had ended when it was read; an open day''s figures are partial. Shopify can still revise a closed day.'
+      data_type: bool
+    - name: active_subscriptions
+      config:
+        meta: {pii: false}
+      description: 'Active subscriptions at Shopify''s latest measurement in the day.'
+      data_type: bigint
+    - name: subscriptions_added
+      config:
+        meta: {pii: false}
+      description: 'Subscriptions customers added during the day.'
+      data_type: bigint
+    - name: subscriptions_canceled
+      config:
+        meta: {pii: false}
+      description: 'Subscriptions customers canceled during the day.'
+      data_type: bigint

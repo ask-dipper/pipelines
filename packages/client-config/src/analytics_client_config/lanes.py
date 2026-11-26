@@ -39,17 +39,40 @@ LANES: Mapping[str, Lane] = {
     "tiktok_ads": "daily",
     # A capture is a few bounded reads of the configured tabs.
     "google_sheets": "sub_hourly",
-    # Every run sweeps every entity.
+    # A refresh rereads yesterday's and today's events, hundreds of thousands
+    # on a large account, and every definition and membership.
     "klaviyo": "daily",
-    "shopify_discounts": "daily",
-    # Every run rereads three days and every contact, a quarter of an hour
-    # or more.
+    # A refresh rereads yesterday and today and every contact, a quarter of
+    # an hour or more.
     "roster": "daily",
-    # Incremental reads from a cursor.
+    # A refresh rereads yesterday's and today's changed responses, then lists
+    # every response's ID, a thousand a request at 100 requests a minute.
+    "fairing": "daily",
+    # Every run reads every review, 100 a request at two requests a second.
+    "okendo": "daily",
+    # A refresh rereads yesterday's and today's changed tickets, messages,
+    # customers, events and surveys, and every user, team and tag.
+    "gorgias": "daily",
+    # A refresh rereads yesterday's and today's changed returns, a few pages.
+    "loop_returns": "hourly",
+    # A refresh rereads yesterday's and today's changed discounts with every
+    # code of each, which for a bulk discount is thousands of codes.
+    "shopify_discounts": "daily",
+    # A refresh rereads yesterday's and today's actions, a page.
+    "impact_radius": "hourly",
+    # A refresh rereads yesterday's and today's warehouse orders, packages and
+    # cancellations, and every offer and its stock. VeraCore asks that
+    # inventory be read after the day's orders, not through the day.
+    "veracore": "daily",
+    # After a day's first refresh, each reads only the orders changed since
+    # the last one.
     "shopify_orders": "sub_hourly",
-    "shopify_customers": "sub_hourly",
+    # A refresh rereads yesterday's and today's changed customers and lists
+    # every customer's ID, 250 a request.
+    "shopify_customers": "daily",
+    # Every run reads the whole catalog.
     "shopify_products": "hourly",
-    # Every run sweeps every inventory level.
+    # Every run reads every location's inventory levels.
     "shopify_inventory": "hourly",
     # A refresh rereads yesterday and today; sessions are hourly rows, landing
     # pages daily rows.
@@ -57,6 +80,15 @@ LANES: Mapping[str, Lane] = {
     "shopify_landing_pages": "daily",
     # A refresh rereads yesterday and today, a page or two of sales a day.
     "shopify_costs": "hourly",
+    # A refresh rereads yesterday and today: a few total rows a day, or a
+    # page of store credit transactions.
+    "shopify_gift_cards": "daily",
+    "shopify_store_credit_summaries": "daily",
+    "shopify_store_credit_transactions": "hourly",
+    "shopify_subscriptions": "daily",
+    # A refresh rereads yesterday and today, a few pages of item stock per
+    # location a day.
+    "shopify_inventory_history": "hourly",
 }
 # The lane of every pipe a client owns (ADR 0050). The toolkit knows neither
 # what a run of one costs nor its tool's limits, so no pipe runs more often

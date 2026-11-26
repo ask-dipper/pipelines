@@ -1,8 +1,17 @@
-"""Shop identity, order counts and cursor paging shared by source and reconcile."""
+"""Shop identity and paging shared by the Shopify sources."""
 
 from __future__ import annotations
 
-from analytics_ingestion.shopify.client import ShopifyClient
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from functools import cached_property
+
+from analytics_ingestion.shopify.client import (
+    Budget,
+    ExecutionLimits,
+    ShopifyClient,
+    Transport,
+)
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -11,11 +20,19 @@ from analytics_ingestion.shopify.jsonvalue import (
     objects,
     required_str,
 )
-from analytics_ingestion.shopify.queries import ORDERS_COUNT, SHOP_IDENTITY
+from analytics_ingestion.shopify.queries import SHOP_IDENTITY
+from analytics_ingestion.shopify.settings import Settings
 
-REQUIRED_SCOPES = frozenset({"read_orders", "read_all_orders"})
-# High enough that a window's ordersCount stays exact.
-COUNT_LIMIT = 10_000_000
+# Fulfillment orders are filtered by these scopes rather than refused, so a
+# missing grant would silently drop them.
+REQUIRED_SCOPES = frozenset(
+    {
+        "read_orders",
+        "read_all_orders",
+        "read_merchant_managed_fulfillment_orders",
+        "read_third_party_fulfillment_orders",
+    }
+)
 
 
 def shop_identity(
@@ -39,17 +56,30 @@ def shop_identity(
     return gid(shop.get("id"), "Shop", "shop.id")
 
 
-def count_orders(client: ShopifyClient, search: str) -> tuple[int, bool]:
-    """Return ``(count, exact)``; ``exact`` is false when ``COUNT_LIMIT`` was
-    reached."""
-    data = client.query(
-        ORDERS_COUNT, {"search": search, "limit": COUNT_LIMIT}, path="orders_count"
-    )
-    count = as_object(data.get("ordersCount"), "ordersCount")
-    value = count.get("count")
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        raise SourceError("Invalid ordersCount")
-    return value, count.get("precision") == "EXACT"
+@dataclass
+class Shop:
+    """The configured shop: one client, and the shop's ID once the credential
+    is checked to reach it with the ``scopes`` a source needs."""
+
+    settings: Settings
+    scopes: frozenset[str]
+    limits: ExecutionLimits
+    transport: Transport | None
+    sleeper: Callable[[float], None]
+
+    @cached_property
+    def client(self) -> ShopifyClient:
+        credentials = self.settings.credentials
+        return ShopifyClient(
+            credentials.shop_domain,
+            credentials.access_token,
+            Budget(self.limits, sleeper=self.sleeper),
+            self.transport,
+        )
+
+    @cached_property
+    def shop_id(self) -> str:
+        return shop_identity(self.client, self.scopes)
 
 
 def next_cursor(page: JsonObject, seen: set[str], label: str) -> str | None:
@@ -69,3 +99,33 @@ def next_cursor(page: JsonObject, seen: set[str], label: str) -> str | None:
         raise SourceError(f"Nonadvancing {label} cursor")
     seen.add(cursor)
     return cursor
+
+
+def listing(
+    client: ShopifyClient, document: str, label: str, search: str
+) -> Iterator[JsonObject]:
+    """Every node of the ``label`` connection matching ``search``, in ID order;
+    each page is a new search after the last ID read."""
+    last = 0
+    while True:
+        data = client.query(
+            document, {"search": f"{search} id:>{last}".strip()}, path=f"{label}_page"
+        )
+        page = as_object(data.get(label), label)
+        nodes = objects(page.get("nodes"), label)
+        for node in nodes:
+            last = _after(node, last, label)
+            yield node
+        if next_cursor(page, set(), label) is None:
+            return
+        if not nodes:
+            raise SourceError(f"A page of {label} was empty but not the last")
+
+
+def _after(node: JsonObject, last: int, label: str) -> int:
+    """The ID number of ``node``, which must follow ``last``: each page reads
+    after the last ID, so any other order could read forever."""
+    number = required_str(node, "id").rsplit("/", 1)[-1]
+    if not number.isdecimal() or int(number) <= last:
+        raise SourceError(f"{label} did not come in ascending ID order")
+    return int(number)

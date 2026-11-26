@@ -11,6 +11,7 @@ from pathlib import Path
 
 from analytics_ingestion.kit.runtime import Target
 from analytics_ingestion.shopify.client import HttpResponse
+from analytics_ingestion.shopify.extract import REQUIRED_SCOPES
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_list,
@@ -20,18 +21,16 @@ from analytics_ingestion.shopify.jsonvalue import (
 )
 from analytics_ingestion.shopify.queries import (
     API_VERSION,
+    ID_PAGE_SIZE,
     LINE_ITEM_PAGE,
     ORDER_CHILD_FIELDS,
     ORDER_CHILD_PAGE,
     PAGE_LINE_ITEMS,
     PAGE_SIZE,
     REFUND_CHILD_PAGE,
-    VERSIONS_PAGE_SIZE,
 )
-from analytics_ingestion.shopify.settings import (
-    Settings,
-    ShopifyCredentials,
-)
+from analytics_ingestion.shopify.settings import Settings, ShopifyCredentials
+from tests.extras_fakes import EMPTY, route_extras
 
 SHOP = "gid://shopify/Shop/1"
 DOMAIN = "fixture.myshopify.com"
@@ -151,6 +150,7 @@ def order(
         "transactionsCount": {"count": len(txs), "precision": "EXACT"},
         "transactions": txs,
         "refunds": refunds or [],
+        **EMPTY,
     }
 
 
@@ -163,23 +163,14 @@ class FakeShop:
     refund_children: dict[str, dict[str, list[JsonObject]]] = field(
         default_factory=dict
     )
-    count: int | None = None
-    scopes: list[str] = field(
-        default_factory=lambda: ["read_orders", "read_all_orders"]
-    )
+    scopes: list[str] = field(default_factory=lambda: sorted(REQUIRED_SCOPES))
     served_version: str = API_VERSION
     # Called after hydration requests; lets a test move an order mid-extraction.
     on_refund_hydration: Callable[[FakeShop], None] | None = None
     on_orders_page: Callable[[FakeShop], None] | None = None
-    # Called once after a listing page is served.
-    on_versions_page: Callable[[FakeShop], None] | None = None
-    version_overrides: dict[str, str] = field(default_factory=dict)
-    # Replaces pageInfo on order pages.
-    page_info: JsonObject | None = None
-    # Like Shopify near 25,000 nodes, a search serves at most this many orders
-    # and then reports its last page, without an error.
-    cap: int | None = None
     calls: list[str] = field(default_factory=list)
+    # Order ID -> fulfillment and attribution data, lists whole (extras_fakes).
+    extras: dict[str, JsonObject] = field(default_factory=dict)
 
     def add(self, data: JsonObject, lines: list[JsonObject] | None = None) -> None:
         identity = str(data["id"])
@@ -197,11 +188,11 @@ class FakeShop:
 
     # -- routing -------------------------------------------------------------------
     def _route(self, query: str, variables: JsonObject) -> JsonObject:
-        if "ordersCount" in query:
-            self.calls.append("count")
-            matching = len(self._matching(str(variables["search"])))
-            value = matching if self.count is None else self.count
-            return {"ordersCount": {"count": value, "precision": "EXACT"}}
+        if (
+            extra := route_extras(self.orders, self.extras, query, variables)
+        ) is not None:
+            self.calls.append("extras")
+            return extra
         if "shop {" in query:
             return scopes_reply(self.scopes)
         if "... on Refund { id" in query:
@@ -216,9 +207,6 @@ class FakeShop:
         if "node(id: $id) { ... on Refund" in query:
             self.calls.append("refund_page")
             return {"node": self._refund_page(query, variables)}
-        if "... on Order { id updatedAt" in query:
-            self.calls.append("versions")
-            return {"nodes": [self._version(str(item)) for item in _ids(variables)]}
         return self._route_orders(query, variables)
 
     # order(...) and orders(...) queries, checked after _route's own markers.
@@ -251,10 +239,10 @@ class FakeShop:
                     },
                 }
             }
-        if f"orders(first: {VERSIONS_PAGE_SIZE}, after: $after" in query:
-            self.calls.append("versions_page")
-            return {"orders": self._versions_page(variables)}
-        if f"orders(first: {PAGE_SIZE}, after: $after" in query:
+        if f"orders(first: {ID_PAGE_SIZE}, query: $search, sortKey: ID)" in query:
+            self.calls.append("ids_page")
+            return {"orders": self._ids_page(variables)}
+        if f"orders(first: {PAGE_SIZE}, query: $search, sortKey: ID)" in query:
             self.calls.append("orders_page")
             return {"orders": self._orders_page(variables)}
         if "order(id: $id) { id lineItems(" in query:
@@ -278,34 +266,11 @@ class FakeShop:
                     ),
                 }
             }
-        if "orders(first: 1, sortKey: CREATED_AT)" in query:
-            if not self.orders:
-                return {"orders": {"nodes": []}}
-            first = min(self.orders.values(), key=lambda item: str(item["createdAt"]))
-            return {
-                "orders": {
-                    "nodes": [{"id": first["id"], "createdAt": first["createdAt"]}]
-                }
-            }
         raise AssertionError(f"Unrouted fixture query: {query[:60]}")
 
     def _orders_page(self, variables: JsonObject) -> JsonObject:
-        """Keyset pages sorted by (updatedAt, id), like Shopify's opaque cursors.
-
-        An order edited mid-pagination moves behind the cursor without
-        shifting the orders that follow it.
-        """
-        after = str(variables.get("after") or "")
-        start = tuple(after.split("|", 1)) if "|" in after else ("", "")
-        matching = sorted(
-            (
-                (str(data["updatedAt"]), identity, data)
-                for identity, data in self._matching(str(variables["search"]))
-            ),
-            key=lambda item: (item[0], item[1]),
-        )[: self.cap]
-        remaining = [item for item in matching if (item[0], item[1]) > start]
-        page = remaining[:PAGE_SIZE]
+        """One page of the search, in ID order, with first child pages."""
+        page, more = self._listed(str(variables["search"]), PAGE_SIZE)
         nodes: list[JsonObject] = [
             {
                 **{k: v for k, v in data.items() if k not in ORDER_CHILD_FIELDS},
@@ -317,54 +282,32 @@ class FakeShop:
                     self.lines.get(identity, []), 0, PAGE_LINE_ITEMS
                 ),
             }
-            for _, identity, data in page
+            for identity, data in page
         ]
         if self.on_orders_page is not None:
             hook = self.on_orders_page
             self.on_orders_page = None
             hook(self)
-        info = self.page_info or {
-            "hasNextPage": len(remaining) > PAGE_SIZE,
-            "endCursor": f"{page[-1][0]}|{page[-1][1]}" if page else None,
-        }
-        return {"nodes": nodes, "pageInfo": info}
+        return {"nodes": nodes, "pageInfo": _info(page, more)}
 
-    def _versions_page(self, variables: JsonObject) -> JsonObject:
-        """One page of the listing: only each order's ID and change time, in
-        the same order and with the same cap as full pages."""
-        after = str(variables.get("after") or "")
-        start = tuple(after.split("|", 1)) if "|" in after else ("", "")
-        matching = sorted(
-            (str(data["updatedAt"]), identity)
-            for identity, data in self._matching(str(variables["search"]))
-        )[: self.cap]
-        remaining = [item for item in matching if item > start]
-        page = remaining[:VERSIONS_PAGE_SIZE]
-        nodes: list[JsonObject] = [
-            {
-                "id": identity,
-                "updatedAt": self.version_overrides.get(identity, updated),
-            }
-            for updated, identity in page
-        ]
-        if self.on_versions_page is not None:
-            hook = self.on_versions_page
-            self.on_versions_page = None
-            hook(self)
-        info: JsonObject = {
-            "hasNextPage": len(remaining) > VERSIONS_PAGE_SIZE,
-            "endCursor": f"{page[-1][0]}|{page[-1][1]}" if page else None,
-        }
-        return {"nodes": nodes, "pageInfo": info}
+    def _ids_page(self, variables: JsonObject) -> JsonObject:
+        page, more = self._listed(str(variables["search"]), ID_PAGE_SIZE)
+        nodes: list[JsonObject] = [{"id": identity} for identity, _ in page]
+        return {"nodes": nodes, "pageInfo": _info(page, more)}
+
+    def _listed(
+        self, search: str, size: int
+    ) -> tuple[list[tuple[str, JsonObject]], bool]:
+        """The first ``size`` orders the search matches, in ID order, and
+        whether more match."""
+        matching = sorted(self._matching(search), key=lambda item: _number(item[0]))
+        return matching[:size], len(matching) > size
 
     def _matching(self, search: str) -> list[tuple[str, JsonObject]]:
-        """Apply the quoted half-open timestamp search used by the source, or an
-        ``id:1 OR id:2`` search, which ignores identities that do not exist."""
-        if search.startswith("id:"):
-            wanted = {
-                f"gid://shopify/Order/{term[3:]}" for term in search.split(" OR ")
-            }
-            return [(i, data) for i, data in self.orders.items() if i in wanted]
+        """Apply the quoted half-open timestamp search used by the source and
+        its ``id:>N`` paging term."""
+        after = re.search(r"id:>([0-9]+)", search)
+        last = int(after[1]) if after else 0
         terms = [
             (str(found.group(1)), str(found.group(2)), str(found.group(3)))
             for found in re.finditer(r'(updated_at|created_at):(>=|<)"([^"]+)"', search)
@@ -372,7 +315,8 @@ class FakeShop:
         return [
             (identity, data)
             for identity, data in self.orders.items()
-            if all(
+            if _number(identity) > last
+            and all(
                 (str(data[KEYS[name]]) >= value)
                 if operator == ">="
                 else (str(data[KEYS[name]]) < value)
@@ -447,14 +391,13 @@ class FakeShop:
             ]
         return self._page(nodes, offset, size)
 
-    def _version(self, identity: str) -> JsonObject | None:
-        data = self.orders.get(identity)
-        if data is None:
-            return None
-        return {
-            "id": identity,
-            "updatedAt": self.version_overrides.get(identity, data["updatedAt"]),
-        }
+
+def _number(identity: str) -> int:
+    return int(identity.rsplit("/", 1)[-1])
+
+
+def _info(page: list[tuple[str, JsonObject]], more: bool) -> JsonObject:
+    return {"hasNextPage": more, "endCursor": page[-1][0] if page else None}
 
 
 def _ids(variables: JsonObject) -> list[object]:
@@ -501,18 +444,6 @@ def scopes_reply(scopes: list[str]) -> JsonObject:
     return {
         "shop": {"id": SHOP, "myshopifyDomain": DOMAIN},
         "currentAppInstallation": {"accessScopes": [{"handle": s} for s in scopes]},
-    }
-
-
-def nodes_page(nodes: list[JsonObject], start: int, size: int) -> JsonObject:
-    """One page of ``nodes`` whose cursor is the offset of the next page."""
-    more = start + size < len(nodes)
-    return {
-        "nodes": nodes[start : start + size],
-        "pageInfo": {
-            "hasNextPage": more,
-            "endCursor": str(start + size) if more else None,
-        },
     }
 
 

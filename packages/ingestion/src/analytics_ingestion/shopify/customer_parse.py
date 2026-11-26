@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
@@ -28,7 +27,6 @@ from analytics_ingestion.shopify.jsonvalue import (
     optional_object,
     optional_ref,
     optional_str,
-    parse_decimal,
     required_instant,
     required_str,
     selected_value,
@@ -54,13 +52,6 @@ def _default_address_id(node: JsonObject) -> str | None:
     if value is None:
         return None
     return address_gid(as_object(value, "defaultAddress").get("id"), "defaultAddress")
-
-
-@dataclass(frozen=True)
-class ParsedCustomer:
-    customer_id: str
-    updated_at: datetime
-    content: Row
 
 
 def _coordinate(data: JsonObject, field: str) -> Decimal | None:
@@ -207,33 +198,6 @@ def _phone(node: JsonObject, groups: frozenset[str]) -> Row:
     return fields
 
 
-def _summaries(node: JsonObject) -> Row:
-    count = optional_str(node, "numberOfOrders")
-    if count is not None and not count.isdigit():
-        raise ContractError("Expected unsigned integer: numberOfOrders")
-    fields: Row = {"shopify_order_count": None if count is None else int(count)}
-    spent = optional_object(node, "amountSpent")
-    if spent is not None:
-        fields["shopify_lifetime_spent_amount"] = parse_decimal(
-            spent.get("amount"), "amountSpent.amount"
-        )
-        fields["shopify_lifetime_spent_currency_code"] = required_str(
-            spent, "currencyCode"
-        )
-    fields["shopify_last_order_id"] = optional_ref(node, "lastOrder", "Order")
-    return fields
-
-
-def _statistics(node: JsonObject) -> Row:
-    stats = optional_object(node, "statistics")
-    if stats is None:
-        return {}
-    return {
-        "shopify_predicted_spend_tier": optional_str(stats, "predictedSpendTier"),
-        "shopify_rfm_group": optional_str(stats, "rfmGroup"),
-    }
-
-
 def _tax_id(node: JsonObject) -> Row:
     settings = optional_object(node, "taxSettings")
     if settings is None:
@@ -250,10 +214,6 @@ def _selected_fields(node: JsonObject, groups: frozenset[str]) -> Row:
         fields.update(_email(node))
     if groups & {"phone", "whatsapp_consent"}:
         fields.update(_phone(node, groups))
-    if "summaries" in groups:
-        fields.update(_summaries(node))
-    if "statistics" in groups:
-        fields.update(_statistics(node))
     if "tax_id" in groups:
         fields.update(_tax_id(node))
     return fields
@@ -300,12 +260,6 @@ def _base_row(
         "phone_number": None,
         **_consent("sms_marketing", None),
         **_consent("whatsapp_marketing", None),
-        "shopify_order_count": None,
-        "shopify_lifetime_spent_amount": None,
-        "shopify_lifetime_spent_currency_code": None,
-        "shopify_last_order_id": None,
-        "shopify_predicted_spend_tier": None,
-        "shopify_rfm_group": None,
         "tax_id": None,
         "tax_exemptions": exemptions,
         "addresses": [],
@@ -337,7 +291,7 @@ def parse_customer(
     metafields: Sequence[JsonObject],
     contacts: Sequence[tuple[JsonObject, list[JsonObject]]],
     approved_metafields: ApprovedMetafields = frozenset(),
-) -> ParsedCustomer:
+) -> Row:
     """Content for one customer. ``groups`` are the groups the query selected.
 
     Only metafields whose (namespace, key) is in ``approved_metafields`` keep
@@ -369,4 +323,12 @@ def parse_customer(
             for contact, locations in contacts
             for item in parse_contact(shop_id, customer_id, contact, locations)
         ]
-    return ParsedCustomer(customer_id, updated_at, row)
+    return row
+
+
+def parse_id(shop_id: str, node: JsonObject) -> Row:
+    """One customer Shopify has now."""
+    return {
+        "shop_id": shop_id,
+        "customer_id": gid(node.get("id"), "Customer", "customer.id"),
+    }

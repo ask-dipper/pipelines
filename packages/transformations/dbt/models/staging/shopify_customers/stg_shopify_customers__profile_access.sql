@@ -1,6 +1,5 @@
 select
     shop_id,
-    batch_id,
     max(case when field_group = 'profile' then status end)
         as profile_access_status,
     max(case when field_group = 'names' then status end)
@@ -13,10 +12,6 @@ select
         as whatsapp_consent_access_status,
     max(case when field_group = 'addresses' then status end)
         as addresses_access_status,
-    max(case when field_group = 'summaries' then status end)
-        as summaries_access_status,
-    max(case when field_group = 'statistics' then status end)
-        as statistics_access_status,
     max(case when field_group = 'tags' then status end)
         as tags_access_status,
     max(case when field_group = 'metafields' then status end)
@@ -28,4 +23,4 @@ select
     max(case when field_group = 'external_identities' then status end)
         as external_identities_access_status
 from {{ ref('stg_shopify_customers__field_access') }}
-group by shop_id, batch_id
+group by shop_id

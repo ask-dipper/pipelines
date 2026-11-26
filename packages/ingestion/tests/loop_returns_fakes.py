@@ -1,26 +1,26 @@
-"""Deterministic Loop Returns list-endpoint fake for offline tests.
+"""An offline Loop Returns list endpoint behind dlt's own HTTP session.
 
-The fake answers ``GET /warehouse/return/list`` from an in-memory record list.
-Its boundary semantics, size limit and scripted failures are configurable so
-tests can prove the client's half-open windows without the live API.
+``FakeLoop`` answers ``/warehouse/return/list`` through the
+``throttled_adapter`` fixture, filtering its records on ``updated_at`` within
+the request's inclusive ``from`` and ``to``, ``page`` rows a page, with a
+``nextPageUrl`` until the last page. A first page with no rows is the bare
+``[]`` the live API sends.
 """
 
 from __future__ import annotations
 
 import json
-import urllib.parse
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
+from urllib.parse import parse_qs, urlencode, urlsplit
 
-from analytics_ingestion.loop_returns.client import BASE_URL, LIST_PATH
+import requests
 
-Response = tuple[int, dict[str, str], bytes]
+from tests.conftest import ThrottledAdapter
+
 SHOP_ID = "gid://shopify/Shop/1"
-API_KEY = "loop-fixture-key-not-a-secret"
-
-
-def instant(text: str) -> datetime:
-    return datetime.fromisoformat(text).astimezone(UTC)
+HOST = "api.loopreturns.com"
+LIST_URL = f"https://{HOST}/api/v1/warehouse/return/list"
 
 
 def api_return(
@@ -56,98 +56,42 @@ def api_return(
     return record
 
 
-@dataclass(frozen=True)
-class Call:
-    url: str
-    headers: dict[str, str]
-    timeout: float
-    start: datetime | None
-    end: datetime | None
-    filter_mode: str
-    paginate: str | None
-    page_size: str | None
-    cursor: str | None
-
-
 @dataclass
-class FakeLoopApi:
-    """Answers list requests from ``records`` as paginated envelopes.
-
-    ``exclusive_bounds`` makes both ends of the server filter exclusive; the
-    default is ``[from, to)``. ``max_span`` answers 504 for longer windows.
-    ``page_limit`` caps the rows per page below the requested ``pageSize``, so
-    tests can force several pages. ``scripted`` supplies responses for the next
-    requests, in order.
-    """
-
+class FakeLoop:
     records: list[dict[str, object]] = field(default_factory=list)
-    exclusive_bounds: bool = False
-    max_span: timedelta | None = None
-    page_limit: int | None = None
-    scripted: list[Response] = field(default_factory=list)
-    calls: list[Call] = field(default_factory=list)
+    page: int = 2
+    asked: list[dict[str, str]] = field(default_factory=list)
+    keys: list[str] = field(default_factory=list)
+    timeouts: list[object] = field(default_factory=list)
 
-    def __call__(self, url: str, headers: dict[str, str], timeout: float) -> Response:
-        parsed = urllib.parse.urlsplit(url)
-        assert (
-            f"{BASE_URL}{LIST_PATH}"
-            == f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
+    def install(self, adapter: ThrottledAdapter) -> FakeLoop:
+        self.timeouts = adapter(HOST, self.answer)
+        return self
+
+    def answer(self, request: requests.PreparedRequest) -> str:
+        url = urlsplit(request.url or "")
+        assert url.path == urlsplit(LIST_URL).path
+        query = {key: values[0] for key, values in parse_qs(url.query).items()}
+        self.asked.append(query)
+        self.keys.append(str(request.headers.get("X-Authorization")))
+        low = datetime.fromisoformat(query["from"])
+        high = datetime.fromisoformat(query["to"])
+        assert query["filter"] == "updated_at"
+        found = [
+            record
+            for record in self.records
+            if low <= datetime.fromisoformat(str(record["updated_at"])) <= high
+        ]
+        offset = int(query.get("offset", "0"))
+        rows = found[offset : offset + self.page]
+        if offset == 0 and not rows:
+            return "[]"
+        more = offset + self.page < len(found)
+        following = {**query, "offset": str(offset + self.page)}
+        return json.dumps(
+            {
+                "returns": rows,
+                "nextPageUrl": f"{LIST_URL}?{urlencode(following)}" if more else None,
+                "previousPageUrl": None,
+            }
         )
-        query = dict(urllib.parse.parse_qsl(parsed.query))
-        # Scripted next-page links may omit ``from`` and ``to``, as the vendor's
-        # documented example does, so the window is read only when it is served.
-        start = instant(query["from"]) if "from" in query else None
-        end = instant(query["to"]) if "to" in query else None
-        self.calls.append(
-            Call(
-                url,
-                dict(headers),
-                timeout,
-                start,
-                end,
-                query["filter"],
-                query.get("paginate"),
-                query.get("pageSize"),
-                query.get("cursor"),
-            )
-        )
-        if self.scripted:
-            return self.scripted.pop(0)
-        assert start is not None and end is not None
-        if self.max_span is not None and end - start > self.max_span:
-            return 504, {}, b"gateway timeout"
-        rows = sorted(
-            (row for row in self.records if self._inside(row, start, end)),
-            key=lambda row: instant(str(row["created_at"])),
-        )
-        offset = int(query.get("cursor", "0"))
-        size = int(query.get("pageSize", "100"))
-        if self.page_limit is not None:
-            size = min(size, self.page_limit)
-        page = rows[offset : offset + size]
-        next_url: str | None = None
-        if offset + size < len(rows):
-            next_query = {**query, "cursor": str(offset + size)}
-            next_url = f"{BASE_URL}{LIST_PATH}?{urllib.parse.urlencode(next_query)}"
-        body = {"returns": page, "nextPageUrl": next_url, "previousPageUrl": None}
-        return 200, {"x-ratelimit-remaining": "250"}, json.dumps(body).encode()
-
-    def _inside(self, row: dict[str, object], start: datetime, end: datetime) -> bool:
-        created = instant(str(row["created_at"]))
-        if self.exclusive_bounds:
-            return start < created < end
-        return start <= created < end
-
-
-def ok(rows: list[dict[str, object]]) -> Response:
-    return page(rows)
-
-
-def page(rows: list[dict[str, object]], next_page_url: str | None = None) -> Response:
-    """One paginated envelope, as the list endpoint returns for ``paginate=true``."""
-    body = {"returns": rows, "nextPageUrl": next_page_url, "previousPageUrl": None}
-    return 200, {}, json.dumps(body).encode()
-
-
-def status(code: int, headers: dict[str, str] | None = None) -> Response:
-    return code, headers or {}, b"fixture failure body"

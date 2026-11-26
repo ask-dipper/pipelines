@@ -10,6 +10,7 @@ setting keep reading the target database.
 import json
 import os
 import subprocess
+from datetime import date
 from pathlib import Path
 from typing import cast
 
@@ -21,9 +22,9 @@ from tests.goodday_fixtures import write_inventory
 
 # Real dbt project nodes these tests execute or parse (ADR 0026).
 pytestmark = pytest.mark.dbt(
-    "+stg_goodday__inventory_items",
+    "+stg_goodday__inventory_daily",
     "stg_shopify_orders__orders",
-    "+stg_shopify_orders__ingestion_batches",
+    "+stg_shopify_orders__order_tags",
 )
 
 ROOT = Path(__file__).parents[1]
@@ -74,7 +75,7 @@ def test_local_build_reads_a_separate_raw_file_read_only(tmp_path: Path) -> None
         "--target-path",
         str(tmp_path / "target"),
         "--select",
-        "+stg_goodday__inventory_items",
+        "+stg_goodday__inventory_daily",
         env=_local(tmp_path, root),
     )
 
@@ -89,10 +90,16 @@ def test_local_build_reads_a_separate_raw_file_read_only(tmp_path: Path) -> None
         ).fetchone() == (0,)
         # The staging view reads the raw file through its attachment.
         _ = db.execute(f"attach '{raw}' as raw_goodday (read_only)")
+        # Each reporting day keeps its last read.
         assert db.execute(
-            "select item_id from ci_raw_files_staging.stg_goodday__inventory_items "
-            "order by item_id"
-        ).fetchall() == [(1,), (2,), (3,)]
+            "select inventory_date, inventory_row_id "
+            "from ci_raw_files_staging.stg_goodday__inventory_daily order by 1, 2"
+        ).fetchall() == [
+            (date(2026, 10, 25), "old"),
+            (date(2026, 10, 26), "a"),
+            (date(2026, 10, 26), "b"),
+            (date(2026, 10, 26), "c"),
+        ]
 
 
 def test_missing_raw_file_fails_the_dependent_build_clearly(tmp_path: Path) -> None:
@@ -126,17 +133,8 @@ def test_loader_shaped_shopify_file_reads_its_lowercase_schema(
     with duckdb.connect(str(raw)) as db:
         _ = db.execute("create schema shopify_orders_raw")
         _ = db.execute(
-            "create table shopify_orders_raw.ingestion_batches as select "
-            "'s1' as shop_id, 'b1' as batch_id, 'lookback' as kind, "
-            "'updated_at' as window_field, "
-            "timestamptz '2026-11-01 00:00:00+00' as window_start, "
-            "timestamptz '2026-11-01 01:00:00+00' as window_end, "
-            "timestamptz '2026-11-01 01:00:00+00' as observed_started_at, "
-            "timestamptz '2026-11-01 01:01:00+00' as observed_finished_at, "
-            "timestamptz '2026-11-01 01:02:00+00' as completed_at, "
-            "'complete' as status, 'complete' as completeness, "
-            "0::bigint as exceptions, 0::bigint as orders_observed, "
-            "3::bigint as extraction_revision, 'q' as query_version"
+            "create table shopify_orders_raw.orders__tags as select "
+            "'s1' as shop_id, 'o1' as order_id, ' Gift ' as tag"
         )
 
     result = _dbt(
@@ -144,15 +142,17 @@ def test_loader_shaped_shopify_file_reads_its_lowercase_schema(
         "--target-path",
         str(tmp_path / "target"),
         "--select",
-        "stg_shopify_orders__ingestion_batches",
+        "stg_shopify_orders__order_tags",
         env=_local(tmp_path, root),
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as db:
         _ = db.execute(f"attach '{raw}' as raw_shopify_orders (read_only)")
-        batches = "ci_raw_files_staging.stg_shopify_orders__ingestion_batches"
-        assert db.execute(f"select batch_id from {batches}").fetchall() == [("b1",)]
+        tags = "ci_raw_files_staging.stg_shopify_orders__order_tags"
+        assert db.execute(f"select normalized_tag from {tags}").fetchall() == [
+            ("gift",)
+        ]
 
 
 def _source_relations(target: Path, env: dict[str, str]) -> dict[str, str]:
@@ -238,7 +238,9 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
         "SHOPIFY_LANDING_PAGES_DATASET": "LANDING_RAW",
         "SHOPIFY_COSTS_DATASET": "COSTS_RAW",
         "SHOPIFY_PRODUCTS_DATASET": "PRODUCTS_RAW",
+        "SHOPIFY_DISCOUNTS_DATASET": "DISCOUNTS_RAW",
         "SHOPIFY_INVENTORY_DATASET": "INVENTORY_RAW",
+        "SHOPIFY_INVENTORY_HISTORY_DATASET": "INVENTORY_HISTORY_RAW",
         "GOODDAY_DATASET": "GOODDAY_RAW",
     }
     result = _dbt("parse", "--target-path", str(target), env=env)
@@ -295,6 +297,42 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "shopify_costs/local/shopify_costs.duckdb",
         ),
         (
+            "shopify_gift_cards",
+            "raw_shopify_gift_cards",
+            "shopify_gift_cards_raw",
+            "shopify_gift_cards/local/shopify_gift_cards.duckdb",
+        ),
+        (
+            "shopify_store_credit_summaries",
+            "raw_shopify_store_credit_summaries",
+            "shopify_store_credit_summaries_raw",
+            "shopify_store_credit_summaries/local/shopify_store_credit_summaries.duckdb",
+        ),
+        (
+            "shopify_store_credit_transactions",
+            "raw_shopify_store_credit_transactions",
+            "shopify_store_credit_transactions_raw",
+            "shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb",
+        ),
+        (
+            "shopify_subscriptions",
+            "raw_shopify_subscriptions",
+            "shopify_subscriptions_raw",
+            "shopify_subscriptions/local/shopify_subscriptions.duckdb",
+        ),
+        (
+            "shopify_inventory_history",
+            "raw_shopify_inventory_history",
+            "inventory_history_raw",
+            "shopify_inventory_history/local/shopify_inventory_history.duckdb",
+        ),
+        (
+            "shopify_discounts",
+            "raw_shopify_discounts",
+            "discounts_raw",
+            "shopify_discounts/local/shopify_discounts.duckdb",
+        ),
+        (
             "shopify_products",
             "raw_shopify_products",
             "products_raw",
@@ -343,5 +381,31 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_roster",
             "raw_roster",
             "roster/local/roster.duckdb",
+        ),
+        (
+            "fairing",
+            "raw_fairing",
+            "raw_fairing",
+            "fairing/local/fairing.duckdb",
+        ),
+        (
+            "okendo",
+            "raw_okendo",
+            "raw_okendo",
+            "okendo/local/okendo.duckdb",
+        ),
+        # The VeraCore loader names its dataset itself too.
+        (
+            "veracore",
+            "raw_veracore",
+            "raw_veracore",
+            "veracore/local/veracore.duckdb",
+        ),
+        # So does the Gorgias loader.
+        (
+            "gorgias",
+            "raw_gorgias",
+            "raw_gorgias",
+            "gorgias/local/gorgias.duckdb",
         ),
     }

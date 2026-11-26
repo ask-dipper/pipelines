@@ -365,7 +365,7 @@ def test_settings_are_checked_before_any_request(
 def test_an_unlisted_source_reads_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = environment(monkeypatch, tmp_path, "sources:\n  impact_radius:\n")
+    env = environment(monkeypatch, tmp_path, "sources:\n  shopify_products:\n")
     tiktok = TikTok()
     with pytest.raises(ValueError, match="sources.tiktok_ads"):
         _ = load_tiktok_ads(env, session=tiktok, now=NOW)

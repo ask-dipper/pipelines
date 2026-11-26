@@ -22,24 +22,36 @@ models:
     +meta:
       owner: Analytics Platform
     staging:
+      fairing:
+        +enabled: "{{ 'fairing' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       goodday:
         +enabled: "{{ 'bigquery.goodday' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       google_ads:
         +enabled: "{{ 'google_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      gorgias:
+        +enabled: "{{ 'gorgias' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       klaviyo:
         +enabled: "{{ 'klaviyo' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       loop_returns:
         +enabled: "{{ 'loop_returns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       meta_ads:
         +enabled: "{{ 'meta_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      okendo:
+        +enabled: "{{ 'okendo' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       roster:
         +enabled: "{{ 'roster' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_costs:
         +enabled: "{{ 'shopify_costs' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_customers:
         +enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_discounts:
+        +enabled: "{{ 'shopify_discounts' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_gift_cards:
+        +enabled: "{{ 'shopify_gift_cards' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_inventory:
         +enabled: "{{ 'shopify_inventory' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_inventory_history:
+        +enabled: "{{ 'shopify_inventory_history' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_landing_pages:
         +enabled: "{{ 'shopify_landing_pages' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_orders:
@@ -48,8 +60,16 @@ models:
         +enabled: "{{ 'shopify_products' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_sessions:
         +enabled: "{{ 'shopify_sessions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_store_credit_summaries:
+        +enabled: "{{ 'shopify_store_credit_summaries' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_store_credit_transactions:
+        +enabled: "{{ 'shopify_store_credit_transactions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_subscriptions:
+        +enabled: "{{ 'shopify_subscriptions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       tiktok_ads:
         +enabled: "{{ 'tiktok_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      veracore:
+        +enabled: "{{ 'veracore' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       +schema: staging
       +materialized: view
       +meta:
@@ -62,24 +82,36 @@ models:
 sources:
   analytics_toolkit:
     staging:
+      fairing:
+        +enabled: "{{ 'fairing' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       goodday:
         +enabled: "{{ 'bigquery.goodday' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       google_ads:
         +enabled: "{{ 'google_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      gorgias:
+        +enabled: "{{ 'gorgias' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       klaviyo:
         +enabled: "{{ 'klaviyo' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       loop_returns:
         +enabled: "{{ 'loop_returns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       meta_ads:
         +enabled: "{{ 'meta_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      okendo:
+        +enabled: "{{ 'okendo' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       roster:
         +enabled: "{{ 'roster' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_costs:
         +enabled: "{{ 'shopify_costs' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_customers:
         +enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_discounts:
+        +enabled: "{{ 'shopify_discounts' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_gift_cards:
+        +enabled: "{{ 'shopify_gift_cards' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_inventory:
         +enabled: "{{ 'shopify_inventory' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_inventory_history:
+        +enabled: "{{ 'shopify_inventory_history' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_landing_pages:
         +enabled: "{{ 'shopify_landing_pages' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_orders:
@@ -88,8 +120,16 @@ sources:
         +enabled: "{{ 'shopify_products' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       shopify_sessions:
         +enabled: "{{ 'shopify_sessions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_store_credit_summaries:
+        +enabled: "{{ 'shopify_store_credit_summaries' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_store_credit_transactions:
+        +enabled: "{{ 'shopify_store_credit_transactions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      shopify_subscriptions:
+        +enabled: "{{ 'shopify_subscriptions' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       tiktok_ads:
         +enabled: "{{ 'tiktok_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      veracore:
+        +enabled: "{{ 'veracore' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
 
 # Fail closed: a data test fails the build unless it explicitly opts down to
 # a warning. Native severity is the sole blocking declaration.

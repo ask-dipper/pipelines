@@ -1,7 +1,7 @@
 models:
 - name: stg_loop_returns__headers
-  description: Non-PII return-header evidence. No fallback to
-    legacy data or inferred zero fees.
+  description: Non-PII Loop return headers, each at the latest state a load
+    read. No fallback to legacy data or inferred zero fees.
   config:
     meta:
       grain: One row per Loop return per shop
@@ -112,22 +112,3 @@ models:
         pii: false
         currency:
           column: currency_code
-  - name: snapshot_id
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Source snapshot id.
-  - name: snapshot_ended_at
-    data_type: timestamp
-    description: Source snapshot end.
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: is_snapshot_complete
-    config:
-      meta: {pii: false}
-    data_type: boolean
-    description: True only when header and evidence share a completed dlt load package.

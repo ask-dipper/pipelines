@@ -7,15 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from analytics_ingestion.shopify.customer_source import (
-    build_pipeline as customer_pipeline,
-)
 from analytics_ingestion.shopify.errors import ConfigurationError
-from analytics_ingestion.shopify.product_source import (
-    build_pipeline as products_pipeline,
-)
+from analytics_ingestion.shopify.pipeline import pipeline
 from analytics_ingestion.shopify.settings import settings_from_env
-from analytics_ingestion.shopify.source import build_pipeline as orders_pipeline
 from tests.client_files import serving
 
 
@@ -59,7 +53,7 @@ def test_products_are_their_own_source(tmp_path: Path) -> None:
         tmp_path / "state" / "shopify_products" / "local" / "shopify_products.duckdb"
     )
     assert settings.dataset == "SHOPIFY_PRODUCTS_RAW"
-    assert products_pipeline(settings).pipeline_name == (
+    assert pipeline(settings, "products").pipeline_name == (
         "shopify_products_dlt_local_example"
     )
 
@@ -81,14 +75,14 @@ def test_a_source_reads_only_its_own_dataset_variable(tmp_path: Path) -> None:
 def test_pipeline_names_keep_their_destination_state(tmp_path: Path) -> None:
     """dlt restores cursors from the destination by pipeline name."""
     assert (
-        orders_pipeline(
-            settings_from_env(env(tmp_path), "shopify_orders")
+        pipeline(
+            settings_from_env(env(tmp_path), "shopify_orders"), "orders"
         ).pipeline_name
         == "shopify_orders_dlt_local_example"
     )
     assert (
-        customer_pipeline(
-            settings_from_env(env(tmp_path), "shopify_customers")
+        pipeline(
+            settings_from_env(env(tmp_path), "shopify_customers"), "customers"
         ).pipeline_name
         == "shopify_customers_dlt_local_example"
     )

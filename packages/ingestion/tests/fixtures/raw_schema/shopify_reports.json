@@ -1,21 +1,5 @@
 {
   "costs": {
-    "_api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_revision": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "_run_id": {
-      "data_type": "text",
-      "nullable": false
-    },
     "cost": {
       "data_type": "decimal",
       "nullable": false,
@@ -30,6 +14,18 @@
       "data_type": "date",
       "nullable": false
     },
+    "day_end": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "day_start": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "is_day_closed": {
+      "data_type": "bool",
+      "nullable": false
+    },
     "sale_id": {
       "data_type": "text",
       "nullable": false
@@ -37,34 +33,38 @@
     "shop_id": {
       "data_type": "text",
       "nullable": false
-    }
-  },
-  "costs_report_days": {
-    "api_version": {
+    },
+    "shop_time_zone": {
       "data_type": "text",
       "nullable": false
-    },
+    }
+  },
+  "inventory_history": {
     "day": {
       "data_type": "date",
       "nullable": false
     },
-    "extraction_revision": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "is_closed": {
-      "data_type": "bool",
-      "nullable": false
-    },
-    "observed_at": {
+    "day_end": {
       "data_type": "timestamp",
       "nullable": false
     },
-    "rows_loaded": {
-      "data_type": "bigint",
+    "day_start": {
+      "data_type": "timestamp",
       "nullable": false
     },
-    "run_id": {
+    "ending_units": {
+      "data_type": "bigint",
+      "nullable": true
+    },
+    "inventory_item_id": {
+      "data_type": "text",
+      "nullable": false
+    },
+    "is_day_closed": {
+      "data_type": "bool",
+      "nullable": false
+    },
+    "location_id": {
       "data_type": "text",
       "nullable": false
     },
@@ -76,32 +76,12 @@
       "data_type": "text",
       "nullable": false
     },
-    "window_end": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "window_start": {
-      "data_type": "timestamp",
-      "nullable": false
+    "starting_units": {
+      "data_type": "bigint",
+      "nullable": true
     }
   },
   "landing_pages": {
-    "_api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_revision": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "_run_id": {
-      "data_type": "text",
-      "nullable": false
-    },
     "bounces": {
       "data_type": "bigint",
       "nullable": false
@@ -110,9 +90,21 @@
       "data_type": "date",
       "nullable": false
     },
+    "day_end": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "day_start": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
     "is_bot": {
       "data_type": "bool",
       "nullable": true
+    },
+    "is_day_closed": {
+      "data_type": "bool",
+      "nullable": false
     },
     "landing_page_path": {
       "data_type": "text",
@@ -141,77 +133,27 @@
     "shop_id": {
       "data_type": "text",
       "nullable": false
-    }
-  },
-  "landing_pages_report_days": {
-    "api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "day": {
-      "data_type": "date",
-      "nullable": false
-    },
-    "extraction_revision": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "is_closed": {
-      "data_type": "bool",
-      "nullable": false
-    },
-    "observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "rows_loaded": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "run_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
     },
     "shop_time_zone": {
       "data_type": "text",
       "nullable": false
-    },
-    "window_end": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "window_start": {
-      "data_type": "timestamp",
-      "nullable": false
     }
   },
   "sessions": {
-    "_api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "_extraction_revision": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "_observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "_run_id": {
-      "data_type": "text",
-      "nullable": false
-    },
     "country_code": {
       "data_type": "text",
       "nullable": true
     },
     "day": {
       "data_type": "date",
+      "nullable": false
+    },
+    "day_end": {
+      "data_type": "timestamp",
+      "nullable": false
+    },
+    "day_start": {
+      "data_type": "timestamp",
       "nullable": false
     },
     "device_type": {
@@ -225,6 +167,10 @@
     "is_bot": {
       "data_type": "bool",
       "nullable": true
+    },
+    "is_day_closed": {
+      "data_type": "bool",
+      "nullable": false
     },
     "marketing_channel": {
       "data_type": "text",
@@ -250,55 +196,13 @@
       "data_type": "text",
       "nullable": false
     },
-    "traffic_type": {
-      "data_type": "text",
-      "nullable": true
-    }
-  },
-  "sessions_report_days": {
-    "api_version": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "day": {
-      "data_type": "date",
-      "nullable": false
-    },
-    "extraction_revision": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "is_closed": {
-      "data_type": "bool",
-      "nullable": false
-    },
-    "observed_at": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "rows_loaded": {
-      "data_type": "bigint",
-      "nullable": false
-    },
-    "run_id": {
-      "data_type": "text",
-      "nullable": false
-    },
-    "shop_id": {
-      "data_type": "text",
-      "nullable": false
-    },
     "shop_time_zone": {
       "data_type": "text",
       "nullable": false
     },
-    "window_end": {
-      "data_type": "timestamp",
-      "nullable": false
-    },
-    "window_start": {
-      "data_type": "timestamp",
-      "nullable": false
+    "traffic_type": {
+      "data_type": "text",
+      "nullable": true
     }
   }
 }

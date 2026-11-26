@@ -72,43 +72,55 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Containers, Dagster code locations, dlt loaders and package checks work locally.
 - Connectors exist for Shopify orders, customers, products, inventory,
   discounts, sessions and landing pages, Loop Returns, Impact Radius,
-  Klaviyo account and metrics, Roster, TikTok Ads, Google Ads, Meta Ads, GA4
-  daily reports, Google Sheets and BigQuery tables, such as GoodDay inventory, in
-  snapshot, SCD2 or change-timestamp mode. GA4 has not had a live read yet.
+  Klaviyo account and metrics, Roster, Gorgias, TikTok Ads, Google Ads, Meta Ads, GA4
+  daily reports, Google Sheets and BigQuery tables, such as GoodDay inventory,
+  each windowed on a column or read in full as a snapshot. GA4 has not had a live read yet.
   All stay in the toolkit.
 - Shopify order history loads one completed reporting-zone week per run.
   Readers split large windows by order count to balance busy sales periods.
-- Shopify catalog and inventory sweeps retain a new version only when content
-  changes. Inventory covers locations, items, stock levels, transfers and
-  shipments; its configurable hourly schedule is stopped by default.
-- Shopify discounts keep a version per content change and append each redeem
-  code once, so an order's code joins to the deal it stood for. A configurable
-  daily refresh is stopped by default; a full sweep runs by hand.
+- Shopify catalog and inventory load as snapshots of what Shopify has now.
+  Inventory covers locations, items, stock levels, transfers and shipments;
+  its configurable hourly schedule is stopped by default.
+- Shopify discounts load by the day they were updated, each with every
+  redeem code, so an order's code joins to the deal it stood for. A
+  configurable daily refresh is stopped by default.
 - Shopify sale costs, the cost of goods recorded for each sale when it sold,
   load by shop-local day like sessions and have a staging model; no live
   read yet.
-- Klaviyo loads the account and its metric definitions only, each with a
-  staging model. It loads no campaigns, flows, events or profiles yet.
-- Roster loads attributions, referral rewards, clicks and contacts, each
-  with a staging model. A weekly reread records what Roster deleted. Ported
+- Shopify gift card, store credit and subscription reports, and each store
+  credit transaction, load by shop-local day the same way, each with a
+  staging model; no live read yet.
+- Klaviyo, on the ADR 0058 interface, loads every event with its
+  attributions, the profiles behind conversions and daily flow performance
+  by day, and its definitions, list and segment membership and campaign
+  performance as snapshots, each with a staging model. A day of conversion events, profiles and flow figures
+  loaded live in about 8 minutes; the membership sweep of a large account
+  takes over an hour, so a consumer reads it less often.
+- Roster loads attributions, referral rewards and clicks by day and contacts
+  as a snapshot, each with a staging model; Roster's delete events leave
+  deleted attributions and rewards out of staging. Ported
   from a standalone proof that ran against the live API; the port itself has
   only run against offline fixtures.
+- Gorgias loads tickets, messages, customers, events and surveys by day and
+  users, teams and tags as snapshots, each with a staging model; staging
+  resolves merges, Gorgias's only deletes, and takes survey answers from
+  events. Proven live on local DuckDB; not yet on DuckLake or Snowflake.
 - Shopify sessions and landing pages replace complete shop-local days, with
   independent schedules, daily history loads and bounded gap recovery.
   Schedules start stopped; each has a staging model.
-- Shopify products, variants, variant options and inventory items are
-  staged at their current version, with a flag for records Shopify no longer
-  has.
-- A Shopify orders lookback can list each order's ID and change time and
-  read in full only the orders raw lacks or holds older, with
-  `lookback: compare` in `client.yaml`
-  ([ADR 0043](docs/adrs/0043-let-an-orders-lookback-compare-before-it-reads.md));
+- Shopify products, collections and publications load as snapshots, read
+  whole by every run on the ADR 0058 interface, and stage as Shopify has
+  them now. Inventory items are staged at their current version, with a flag
+  for records Shopify no longer has.
+- Shopify orders load on the ADR 0058 interface, by the day each order was
+  updated, with an `order_ids` snapshot that removes deleted orders. A
+  five-minute refresh reads only the orders changed since its last read;
   no live read yet.
 - dbt holds only raw sources and staging models. Cube was removed under
   ADR 0039; there is no metrics or dashboard layer. A `dbt_build` job builds
   a client's dbt project, its own models included, and with
   `dbt.build_after_loads` a sensor starts it after loads.
-- Every source except Impact Radius publishes how far its raw data is
+- Every source publishes how far its raw data is
   complete, one row per source in `pipelines.coverage`
   ([ADR 0041](docs/adrs/0041-publish-source-coverage-from-ingestion.md)).
   It is proven on local DuckDB and on DuckLake with a file catalog and with

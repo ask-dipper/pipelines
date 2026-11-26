@@ -21,8 +21,7 @@ without being declared.
 Every row carries the shop ID and explicit ancestor IDs; consumers never need
 dlt's internal ``_dlt_*`` keys. Amounts are exact ``Decimal`` values stored as
 DECIMAL(38, 9); retained source files keep Shopify's original text.
-Revision-2 commercial children are declared in ``NESTED_TABLES`` and documented
-in the raw ingestion specification alongside these original relations.
+Commercial children are declared in ``NESTED_TABLES`` beside these.
 """
 
 from __future__ import annotations
@@ -32,7 +31,12 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 
-from analytics_ingestion.shopify.columns import Tables, nested, reject_columns, text
+from analytics_ingestion.shopify import order_extras_fields as extras
+from analytics_ingestion.shopify.columns import (
+    Tables,
+    nested,
+    text,
+)
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -261,43 +265,6 @@ def _when(kinds: set[str], field: Field) -> Field:
     return Field(_stored_nullable(field).columns, read)
 
 
-METADATA_COLUMNS = [
-    text(
-        "_batch_id", "Dagster run ID of the ingestion run that loaded the row.", False
-    ),
-    Column(
-        "_observed_at",
-        "timestamp",
-        False,
-        description="UTC instant ingestion read the order's source page.",
-    ),
-    text(
-        "_extraction_kind",
-        "How the run selected the order: refresh, lookback or reextract.",
-        False,
-    ),
-    text(
-        "_query_version",
-        "Fingerprint of the GraphQL query documents that read the order.",
-        False,
-    ),
-    Column(
-        "_extraction_revision",
-        "bigint",
-        True,
-        description=(
-            "Raw contract revision that parsed the order. Columns added by a "
-            "later revision are null on rows from an earlier one."
-        ),
-    ),
-    text(
-        "_api_version",
-        "Shopify Admin API version that served the order.",
-        False,
-    ),
-]
-
-
 ADDRESS_NAMES = {
     "firstName": ("first_name", "First name"),
     "lastName": ("last_name", "Last name"),
@@ -453,7 +420,6 @@ ORDER_FIELDS = [
             "Precision of transactions_count; loaded orders are always EXACT.",
             False,
         ),
-        *METADATA_COLUMNS,
     ),
     *_additive(
         _string(
@@ -1044,7 +1010,7 @@ SALE_TAX_FIELDS = [
     _money("amount", "amount", "Tax amount charged on the sale, signed."),
 ]
 
-ORDER_COLUMNS = [*_ancestors(), *_columns(ORDER_FIELDS)]
+ORDER_COLUMNS = [*_ancestors(), *_columns(ORDER_FIELDS), *extras.ORDER_COLUMNS]
 TAX_COLUMNS = _columns(TAX_FIELDS)
 ALLOCATION_COLUMNS = _columns(ALLOCATION_FIELDS)
 
@@ -1090,132 +1056,25 @@ NESTED_TABLES: dict[tuple[str, ...], list[Column]] = {
     ],
     ("refunds", "transactions"): [*_ancestors("refund_id", "transaction_id")],
     ("refunds", "duties"): [*_ancestors("refund_id"), *_columns(REFUND_DUTY_FIELDS)],
+    **extras.NESTED_TABLES,
 }
 ROOT_TABLE = "orders"
-
-# Raw metadata for weekly deletion-candidate confirmation.
-SOURCE_STATUS_TABLE = "order_source_status"
-SOURCE_STATUS_COLUMNS = [
-    text("shop_id", ANCESTOR_DESCRIPTIONS["shop_id"], False),
-    text("order_id", ANCESTOR_DESCRIPTIONS["order_id"], False),
-    text(
-        "status",
-        "unavailable after two direct reads missed the order, or available again.",
-        False,
-    ),
-    Column(
-        "created_at",
-        "timestamp",
-        True,
-        description="UTC creation instant of the order; sets its reconciliation month.",
-    ),
-    Column(
-        "detected_at",
-        "timestamp",
-        False,
-        description="UTC instant the reconciliation run recorded the status.",
-    ),
-    text(
-        "evidence_batch_id",
-        "Dagster run ID of the reconciliation run that recorded the status.",
-        False,
-    ),
-    text("detail", "Evidence for the status, such as the direct-read result.", False),
-]
-
-# One row per successful run, with its covered window.
-BATCH_EVIDENCE_TABLE = "ingestion_batches"
-BATCH_EVIDENCE_COLUMNS = [
-    text("shop_id", ANCESTOR_DESCRIPTIONS["shop_id"], False),
-    text("batch_id", "Dagster run ID of the ingestion run.", False),
-    text("kind", "Run kind: refresh, lookback or reextract.", False),
-    text(
-        "window_field",
-        "Order timestamp the window filters: updated_at, or created_at for reextract.",
-        False,
-    ),
-    Column(
-        "window_start",
-        "timestamp",
-        False,
-        description="Inclusive UTC start of the covered window.",
-    ),
-    Column(
-        "window_end",
-        "timestamp",
-        False,
-        description="Exclusive UTC end of the covered window.",
-    ),
-    text(
-        "status", "Run status; complete, since only successful runs write rows.", False
-    ),
-    text(
-        "completeness",
-        "Window coverage; complete, since only complete windows are recorded.",
-        False,
-    ),
-    Column(
-        "observed_started_at",
-        "timestamp",
-        True,
-        description="UTC instant extraction started reading the window.",
-    ),
-    Column(
-        "observed_finished_at",
-        "timestamp",
-        True,
-        description="UTC instant extraction finished reading the window.",
-    ),
-    Column(
-        "completed_at",
-        "timestamp",
-        True,
-        description="UTC instant the run recorded this evidence after its load.",
-    ),
-    Column(
-        "orders_observed",
-        "bigint",
-        True,
-        description="Complete orders the run read and loaded.",
-    ),
-    Column(
-        "exceptions",
-        "bigint",
-        True,
-        description="Orders the run wrote to shopify_order_rejects.",
-    ),
-    text("load_ids", "Comma-separated dlt load IDs the run committed."),
-    text("api_version", "Shopify Admin API version the run used.", False),
-    text("query_version", "Fingerprint of the GraphQL query documents used.", False),
-    Column(
-        "extraction_revision",
-        "bigint",
-        True,
-        description="Raw contract revision of the run's parser.",
-    ),
-]
-
-REJECTS_TABLE = "shopify_order_rejects"
-REJECT_COLUMNS = reject_columns(
-    text("order_id", ANCESTOR_DESCRIPTIONS["order_id"], False),
-    "Shopify updated_at of the rejected order version.",
-)
+IDS_TABLE = "order_ids"
+ID_COLUMNS = _ancestors()
 
 TABLES: Tables = {
     ROOT_TABLE: ORDER_COLUMNS,
     **nested(ROOT_TABLE, NESTED_TABLES),
-    SOURCE_STATUS_TABLE: SOURCE_STATUS_COLUMNS,
-    BATCH_EVIDENCE_TABLE: BATCH_EVIDENCE_COLUMNS,
-    REJECTS_TABLE: REJECT_COLUMNS,
+    IDS_TABLE: ID_COLUMNS,
 }
 
 DATASET_DESCRIPTION = (
-    "Raw Shopify orders and their child collections, with run evidence, "
-    "rejects and deletion status, as the dlt order source loads them."
+    "Raw Shopify orders as Shopify has them now, with their child "
+    "collections, and the ID of every order."
 )
 # Physical table -> meaning. Columns are described where they are declared.
 TABLE_DESCRIPTIONS = {
-    "orders": "One row per (shop_id, order_id): the latest complete observation.",
+    ROOT_TABLE: "One row per (shop_id, order_id): the order as last read.",
     "orders__lines": "One row per order line, replaced with its parent order.",
     "orders__refunds": "One row per refund, replaced with its parent order.",
     "orders__refunds__lines": "One row per refunded order line within a refund.",
@@ -1230,8 +1089,8 @@ TABLE_DESCRIPTIONS = {
         "One row per order transaction, of every kind and status, replaced "
         "with its parent order."
     ),
-    "orders__tags": "One row per order tag; revision 2 and later.",
-    "orders__discount_codes": "One row per order discount code; revision 2 and later.",
+    "orders__tags": "One row per order tag.",
+    "orders__discount_codes": "One row per order discount code.",
     "orders__discount_applications": (
         "One row per discount application, keyed by its order-scoped index."
     ),
@@ -1240,9 +1099,7 @@ TABLE_DESCRIPTIONS = {
     "orders__lines__discount_allocations": (
         "One row per discount allocated to an order line, by position."
     ),
-    "orders__shipping_lines": (
-        "One row per shipping line, including removed ones; revision 2 and later."
-    ),
+    "orders__shipping_lines": ("One row per shipping line, including removed ones."),
     "orders__shipping_lines__tax_lines": (
         "One row per tax line on a shipping line, by position."
     ),
@@ -1254,17 +1111,8 @@ TABLE_DESCRIPTIONS = {
     ),
     "orders__agreements__sales": "One row per sale recorded by an agreement.",
     "orders__agreements__sales__taxes": "One row per tax charged on a sale.",
-    SOURCE_STATUS_TABLE: (
-        "One row per order the weekly count reconciliation found missing from, "
-        "or back in, Shopify. Raw orders are never deleted."
-    ),
-    BATCH_EVIDENCE_TABLE: (
-        "One row per successful ingestion run, written after its orders load."
-    ),
-    REJECTS_TABLE: (
-        "One row per order version that failed the field contract; open until "
-        "a version at least as new loads."
-    ),
+    IDS_TABLE: "One row per order Shopify has now; replaced by each load.",
+    **extras.TABLE_DESCRIPTIONS,
 }
 
 
@@ -1513,6 +1361,7 @@ def parse_order(
             "refunds": _sorted(refund_rows, "refund_id"),
             "transactions": _sorted(transaction_rows, "transaction_id"),
             **_order_children(base, data),
+            **extras.extras_content(base, data),
         }
     except ContractError as error:
         return OrderException(order_id, updated_at, f"contract: {error}")

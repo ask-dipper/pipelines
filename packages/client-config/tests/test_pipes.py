@@ -45,7 +45,8 @@ def test_a_pipe_may_not_share_a_bigquery_connections_name() -> None:
       dataset: d
       billing_project: b
       location: US
-      tables: {t: {mode: snapshot}}
+      history_start: 2024-01-01
+      tables: {t: {}}
 pipes:
   vendor:
 """

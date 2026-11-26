@@ -66,16 +66,6 @@ def test_a_load_finishes_a_pending_package_before_new_data(tmp_path: Path) -> No
     assert tables(tmp_path) == ["left_over", "new"]
 
 
-def test_a_reconciliation_refuses_a_pending_package(tmp_path: Path) -> None:
-    pipeline = duckdb(tmp_path)
-    pending(pipeline)
-
-    with pytest.raises(ValueError, match="pending"):
-        _ = open_writes(pipeline, pending="refuse")
-
-    assert pipeline.has_pending_data
-
-
 def test_a_write_refuses_data_dlt_would_skip(tmp_path: Path) -> None:
     """dlt's run loads a pending package and drops the data it was given."""
     pipeline = duckdb(tmp_path)
@@ -88,7 +78,7 @@ def test_a_write_refuses_data_dlt_would_skip(tmp_path: Path) -> None:
     assert pipeline.has_pending_data
 
 
-def test_a_loaded_package_with_failed_jobs_blocks_only_reconciliation(
+def test_a_loaded_package_with_failed_jobs_keeps_its_files(
     tmp_path: Path,
 ) -> None:
     @dlt.destination(batch_size=10, loader_file_format="typed-jsonl")
@@ -107,8 +97,6 @@ def test_a_loaded_package_with_failed_jobs_blocks_only_reconciliation(
     _ = pipeline.normalize()
     _ = pipeline.load(raise_on_failed_jobs=False)
 
-    with pytest.raises(ValueError, match="failed jobs"):
-        _ = open_writes(pipeline, pending="refuse")
     _ = open_writes(pipeline)
 
     # The failed package keeps every file for inspection.

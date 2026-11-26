@@ -1,62 +1,42 @@
 # Shopify customers
-`analytics_ingestion.shopify` also loads raw Shopify customer profiles into an
-independent dlt pipeline, dataset and state. It never requires order scopes:
-the credential needs `read_customers` and, for names, email, phone, addresses
-and notes, Shopify's protected customer data approval. The source does not
-calculate customer behavior. Shopify-provided summaries are kept as read.
-This package reports coverage and access evidence; it sets no freshness
-thresholds.
+`analytics_ingestion.shopify.customer_source` is a windowed source
+([ADR 0058](../../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md))
+that loads raw Shopify customer profiles into their own dlt pipeline, dataset
+and state. The code location registers it when `client.yaml` lists
+`shopify_customers`. The credential needs `read_customers` and, for names,
+email, phone, addresses and notes, Shopify's protected customer data approval;
+it never needs order scopes. Shopify's own order count, spend and statistics
+are not read: order metrics come from orders.
 
-| Module | Responsibility |
-| --- | --- |
-| `customer_model` | Table and column declarations |
-| `customer_queries` | Pinned 2026-10 selections per field group and the query version |
-| `customer_parse` | Source customer to root row and child lists; nulls for unselected groups |
-| `customer_source` | The customer reader: probes, paged reads, child completion, rejects; evidence rows |
-| `customer_reconcile` | Deletion confirmation after a full sweep, personal-data purge |
-| `defs/shopify_customers.py` | Asset, reconcile asset, two jobs, three schedules (stopped by default) |
+## What it loads
 
-## Customer configuration
+Dataset `SHOPIFY_CUSTOMERS_RAW`, three tables:
 
-| Setting | Meaning |
-| --- | --- |
-| `sources.shopify_customers` in `client.yaml` | Lists the source; without it nothing registers |
-| `schedule.start` | First refresh start (instant with offset, whole seconds). No `schedule` block means no schedules |
-| `schedule.refresh` | Refresh [cadence](../client-configuration.md#schedules-and-lanes), `every_5_minutes` or slower. Required in a `schedule` block |
-| `collect_tax_id` | Collect `taxSettings.taxId` (default `false`); see [field groups](#field-groups-and-access) |
-| `approved_metafields` | Exact `{namespace, key}` pairs whose values are collected (default none) |
-| `SHOPIFY_CUSTOMERS_DATASET` | Raw schema (default `SHOPIFY_CUSTOMERS_RAW`) |
+| Table | Nested tables | Kind |
+| --- | --- | --- |
+| `customers` | `__tax_exemptions`, `__addresses`, `__tags`, `__metafields`, `__company_contacts` | Windowed on `updated_at`, merged on `(shop_id, customer_id)` |
+| `customer_ids` | none | Snapshot of every customer ID Shopify has, replaced by each load; prunes `customers` |
+| `customer_field_access` | none | Snapshot of each field group's access, replaced by each load |
 
-Runs read `collect_tax_id` and `approved_metafields` from `client.yaml` when
-they start, so a change applies to the next run.
+`customers` holds identity, names, locale, account state, consent for email,
+SMS and WhatsApp, tax exemption, note, default address and `tax_id`. Every
+child row carries `shop_id` and `customer_id`, so no reader needs dlt's
+`_dlt_*` keys. A nested table no row has needed yet is created empty, so a
+reader finds it. A merge replaces a customer's children as a whole: a removed
+child disappears. `customers__addresses.is_default_address` compares with
+`defaultAddress.id`; `customers__company_contacts` has one row per
+`(company_contact_id, company_location_id)`, with `company_location_id` `''`
+when the contact has no role assignment. `tests/fixtures/raw_schema/shopify_customers.json`
+lists every column with its type.
 
-Customers are their own kit source, `shopify_customers`. Local runs load
-`<state root>/shopify_customers/local/shopify_customers.duckdb`, which local dbt
-does not attach yet; development and production use the same warehouse database
-as orders. The pipeline is `shopify_customers_dlt_<environment>_<shop>` with its
-working state in `<state root>/shopify_customers/<environment>/`. The customer
-jobs carry `analytics/exclusive-resource=shopify-customers`.
-
-## Raw tables
-
-All tables are in the customer dataset. Child rows carry `shop_id` and
-`customer_id`. `tests/fixtures/raw_schema/shopify_customers.json` lists every
-column with its type and nullability, and a test keeps it equal to
-`customer_model`.
-
-| Table | Grain and content |
-| --- | --- |
-| `customers` | `(shop_id, customer_id)`: identity, names, locale, account state, consent for email, SMS and WhatsApp, tax, note, default address ID, Shopify summaries, `tax_id`, `_batch_id`, `_observed_at`, `_extraction_kind`, `_query_version`, `_extraction_revision`, `_api_version` |
-| `customers__tax_exemptions` | One row per exemption code, with `position` |
-| `customers__addresses` | Every `addressesV2` address; `is_default_address` compares with `defaultAddress.id` |
-| `customers__tags` | Original tag values, with `position` |
-| `customers__metafields` | Approved metafields with ID, namespace, key, type, value and timestamps |
-| `customers__company_contacts` | One row per `(company_contact_id, company_location_id)`; `company_location_id` is `''` when the contact has no role assignment |
-| `customer_batch_evidence` | One row per successful run: window, `is_full_sweep`, counts, versions |
-| `customer_field_access` | Access status per field group per run |
-| `customer_metafield_inventory` | Namespace, key and type counts per run, with `collected`; no values |
-| `customer_source_status` | `available`, `unknown` or `confirmed_unavailable` per customer, no personal data |
-| `shopify_customer_rejects` | Customers that broke the contract |
+`customer_ids` lists every customer Shopify has, which is how deletions are
+found: Shopify has no deletion feed for customers. When a load replaces
+`customer_ids`, it deletes from `customers` and its nested tables every
+customer the list no longer names (`kit.prune`). A customer whose `updated_at`
+is at or after the moment the load started is kept, since it may have been
+created after the listing passed it. Deleting a customer purges its profile
+and child personal data from raw; it does not redact the contact values on
+historical orders, which need their own retention rules.
 
 Restricted personal data: names, `customer_note`, email, phone, address
 columns, coordinates, tags, metafield values and `tax_id`. Tags, notes and
@@ -66,19 +46,14 @@ data. Shopify's `state` is meaningful for Classic Customer Accounts, and
 API. A missing email, phone, SMS or WhatsApp object leaves every column of that
 channel NULL; it never becomes an unsubscribed state.
 
-Each child table is created empty after the first run, so a store with no
-addresses, metafields or company contacts still has every table. Every merge
-replaces a customer's children as a whole: a removed child disappears and an
-empty collection leaves no rows.
-
 ## Field groups and access
 
-Every run first checks the shop identity and the `read_customers` scope, then
-probes each group with a one-customer query. Only `available` groups are
-selected, so a denied group never fails the run. Columns of an unselected
-group are NULL, and `customer_field_access` is the only way to tell that from a
-source NULL. Statuses: `available`, `access_denied`, `unsupported` (the field
-is not valid for the pinned API version) and `excluded`.
+Every load first checks the shop identity and the `read_customers` scope,
+then probes each group with a one-customer query. Only `available` groups are
+read, so a denied group never fails the load. Columns of a group not read are
+NULL, and `customer_field_access` is the only way to tell that from a source
+NULL. Statuses: `available`, `access_denied`, `unsupported` (the field is not
+valid for the pinned API version) and `excluded`.
 
 | Group | Fields |
 | --- | --- |
@@ -87,131 +62,83 @@ is not valid for the pinned API version) and `excluded`.
 | `email` | `defaultEmailAddress` address, format validity, consent, tracking level |
 | `phone` | `defaultPhoneNumber.phoneNumber` and SMS consent |
 | `whatsapp_consent` | WhatsApp consent |
-| `addresses`, `tags`, `metafields` | Complete connections, paginated to the last page |
-| `summaries` | `numberOfOrders`, `amountSpent`, `lastOrder.id` |
-| `statistics` | `predictedSpendTier`, `rfmGroup`, where available |
-| `tax_id` | Conditional: `taxSettings.taxId`, only after a reporting purpose is approved and `collect_tax_id: true`; otherwise `excluded` |
+| `addresses`, `tags`, `metafields` | Complete connections, read to the last page |
+| `tax_id` | Conditional: `taxSettings.taxId`, only with `collect_tax_id: true` after a reporting purpose is approved; otherwise `excluded` |
 | `company_contacts` | Conditional B2B: contact, company and role-assignment locations |
 | `external_identities` | `excluded`: Multipass and identity-provider identifiers have no demonstrated linking need |
 
 Metafield values are excluded by default. List a pair such as
 `{namespace: custom, key: loyalty_tier}` under `approved_metafields` only after
-approval of each exact namespace/key pair and its reporting purpose. The inventory
-records accessible namespace/key/type counts even when values are excluded.
+approval of each exact namespace/key pair and its reporting purpose.
 Namespaces starting with `secret`, `$app:`, `multipass`, `password` or `token`
 remain excluded even when listed. Wildcards are rejected. After an approval
-change, run a complete sweep before dbt builds on the change, to replace existing
-child rows.
-The `field_group_access` asset check warns while any group is denied or
-unsupported. Before enabling the source, run a read-only probe that verifies
-`read_customers` and every enabled group, and check that a 50-customer query's
-requested cost stays below Shopify's 1,000-point request limit.
+change, reload every day from `history_start` to replace existing child rows.
 
-## Customer loading
+## How it reads
 
-| Kind | Reads | Cursor |
-| --- | --- | --- |
-| `refresh` | `updated_at` from the dlt cursor, with a two-minute lag; the first run starts at the seed | dlt state |
-| `lookback` | An explicit `[start, end)` by `updated_at` (manual repair) | none |
-| `reextract` | An explicit `[start, end)` by `updated_at` | none |
-| `sweep` | Every customer updated before `end`, from the epoch | none |
+`windowed(collect_tax_id, approved_metafields)` is the source: the manifest
+above and one dlt source with a resource per table. A load of `[start, end)`
+searches `customers` for customers whose `updated_at` falls in the window, 50
+a request, follows each one's addresses, metafields and role assignments to
+their last page, and merges it as Shopify has it now. `customer_ids` lists
+every customer's ID, 250 a request, whatever the window. Any caller loads it
+with `kit.windowed.load(windowed(...), env, (start, end), tables)`; it imports
+no orchestrator and keeps no cursor, version or evidence.
 
-A refresh reads 50 customers a page and follows addresses, metafields and role
-assignments to their last page before it keeps a customer. Each search stops at
-25,000 roots and continues from the last timestamp second. It rereads that
-second to avoid truncation or duplicate output. A second with 25,000 customers
-cannot be split safely and fails the run. A cursor that does
-not advance, a missing `hasNextPage` or a request, byte or time limit fails the
-run, and dlt discards the extract, so a failed run loads nothing and keeps the
-cursor. The shared [write policy](../adding-a-source.md#write-policy) deletes completed dlt job files
-after loading. Failed and pending packages remain recoverable; reconciliation
-fails until a load run finishes them.
-A package left by a killed run loads first on the next run. These steps are
-the `load_cycle` that orders also run. A customer
-that breaks the field contract goes to `shopify_customer_rejects` with an error
-that names the field and never the value. The next refresh re-reads open rejects
-by ID. The `open_rejects` check warns for a day and then fails.
+Every page is a new search after the last ID read (`id:>N`, sorted by ID), so
+no read relies on a cursor past Shopify's 25,000-node limit. A customer
+deleted while its children are read is left out of that load. A customer that
+breaks the field contract fails the load, with an error that names the field
+and never the value. The source reads GraphQL with the Shopify client every
+Shopify source shares (`shopify.client`), which spends Shopify's query cost
+and retries throttled and failed requests.
 
-Shopify may not advance `updatedAt` when the order count, spending or
-subscription status change. The nightly sweep refreshes those summaries, so a
-summary is as fresh as the last complete sweep, not the last refresh. After
-each successful load one row in `customer_batch_evidence` records the covered
-`[window_start, window_end)`, so an empty window still proves coverage, and
-`is_full_sweep` tells a sweep from a window.
+| Module | Responsibility |
+| --- | --- |
+| `customer_model` | Table and column declarations |
+| `customer_queries` | Pinned selections per field group and page sizes |
+| `customer_parse` | Source customer to rows; NULLs for groups not read |
+| `customer_source` | The manifest, the probes, the reads and the dlt resources |
+| `defs/shopify_customers.py` | The reference Dagster consumer |
 
-Launch a run by hand with the `shopify_customers_dlt_load` job:
+## How it runs
 
-```yaml
-ops:
-  raw__shopify__shopify_customers_raw:
-    config:
-      kind: sweep            # refresh | lookback | reextract | sweep
-      start: "2026-10-01T00:00:00+00:00"
-      end: "2026-10-02T00:00:00+00:00"
-```
+In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
-| Schedule | Cadence | Run |
-| --- | --- | --- |
-| `shopify_customers_dlt_refresh_schedule` | `schedule.refresh` | `refresh`; skips while a customer run is active |
-| `shopify_customers_dlt_sweep_schedule` | Daily, in the 01:00 hour | `sweep` |
-| `shopify_customers_reconcile_schedule` | Daily, in the 04:00 hour | Deletion confirmation |
+- `raw/shopify_customers/customers` is partitioned by day in the reporting
+  time zone, from `history_start`. Today is a partition too, read up to the
+  moment the run starts. `raw/shopify_customers/customer_ids` and
+  `raw/shopify_customers/customer_field_access` are unpartitioned; every run
+  that selects them reads them in full.
+- `shopify_customers_load` is startable by hand for any table and range of
+  days, and is serialized on the `shopify-customers` exclusive-resource tag.
+  A failed window is retried twice.
+- A `schedule` block adds `shopify_customers_refresh_schedule`, stopped at
+  first. Each tick reads yesterday and today and lists every customer, so the
+  lane is daily: on a 300,000-customer store the listing is about 1,200
+  requests.
+- Coverage (`shopify_customers` in `pipelines.coverage`) moves to a window's
+  end once `customers` has every day through it.
 
-The nightly full sweep also covers the former 26-hour lookback population, so
-customers have no scheduled lookback. Use manual `reextract` or `lookback` windows
-for repair; neither advances the refresh cursor. Order schedules are unchanged.
+Backfill every day from `history_start` before turning on the schedule.
 
-The load job uses one exclusive slot for sweeps and refreshes. Before enabling
-schedules, measure a full-store sweep and refresh, including scheduler wait.
-See the [activation procedure](../../../transformations/README.md#customer-activation).
-A bounded single-page cost probe does not prove full-sweep throughput. Schedules
-remain stopped until the activation checks pass. On an existing deployment,
-stop `shopify_customers_dlt_lookback_schedule` and let its queued or active runs
-finish before deploying this removal.
+## Settings
 
-## Deletion and unavailability
+In `client.yaml`, under `sources.shopify_customers`:
 
-Shopify has no deletion feed for customers. `shopify_customers_reconcile` uses
-the newest complete full traversal. Candidates are raw customers that sweep
-did not load, plus unresolved rejects, including customers never loaded.
-Destination SQL finds these IDs without loading the customer population into
-memory. A profile parse rejection does not imply a traversal gap, so it cannot
-block deletion of unrelated customers.
-Access denial, a partial traversal, a limit or one missing read never
-confirm a deletion:
+- `history_start`: required; the first day of customer updates, as
+  `YYYY-MM-DD` in the reporting time zone.
+- `schedule.refresh`: optional; `daily` or slower
+  ([cadences](../client-configuration.md#schedules-and-lanes)).
+- `collect_tax_id`: optional, default `false`; see
+  [field groups](#field-groups-and-access).
+- `approved_metafields`: optional exact `{namespace, key}` pairs whose values
+  are collected; default none.
 
-1. No complete sweep means no marks.
-2. More than 500 candidates mark nothing and fail the run by default.
-   For a reviewed bulk deletion, set `max_candidates` on the
-   `raw__shopify__shopify_customer_source_status` op in
-   `shopify_customers_reconcile` run config. The override accepts 1 through 5000.
-3. Shop identity and scope are checked again, then each candidate is read by ID
-   twice. A candidate a read returns is marked `unknown` and kept.
-4. A candidate that is null in both reads is `confirmed_unavailable`: its root
-   and child rows are deleted and only its ID and status remain.
-5. A confirmed customer that a later sweep reads is marked `available`.
-
-Deleting a customer purges its profile and child personal data from raw.
-This operation does not redact the contact values recorded on historical orders.
-Those values require separate retention and redaction rules before rollout;
-retaining order facts does not authorize indefinite contact-data retention.
-A customer-redaction request that removes the source customer follows the same
-path: the next sweep and reconcile purge it. With successful daily sweeps and
-reconciliation, raw can hold a stale profile for up to a day. A failed sweep or
-reconciliation extends that interval.
-
-Coverage evidence counts unresolved rejects even when duplicate reject events
-are suppressed. A customer that disappears during child pagination makes the
-coverage `partial`.
-Tax IDs remain excluded until a reporting purpose is approved and
-`collect_tax_id: true` is set explicitly in `client.yaml`.
-
-Confirmed-unavailable purges delete children before the root in one transaction
-per batch. An interrupted purge retains the root as a retry candidate, even
-when its reject is closed and the latest sweep loaded that root. Reconciliation
-reads its persisted unavailable status and repeats the direct absence checks.
-Only literal null direct reads count as absence; malformed reads fail the run.
-Reconciliation uses complete full-traversal evidence, including traversals with
-profile rejects. Each candidate still requires two direct null reads, with shop
-and scope revalidation between them. A confirmed-unavailable status closes older
-rejects; a later rejection reopens them. The combined loaded, rejected and
-interrupted-purge candidate set remains subject to the deletion limit.
+The code location reads them when it loads, so a change applies once it
+reloads. `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds the shop
+domain and Admin API token, as for every Shopify source.
+`SHOPIFY_CUSTOMERS_DATASET` names the raw schema (default
+`SHOPIFY_CUSTOMERS_RAW`). Local runs load
+`<state root>/shopify_customers/local/shopify_customers.duckdb`; the pipeline
+is `shopify_customers_dlt_<environment>_<shop>`.

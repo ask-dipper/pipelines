@@ -5,18 +5,12 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.inventory_queries import QUANTITY_NAMES
 from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object
-from analytics_ingestion.shopify.settings import Settings
-from tests.shopify_fakes import (
-    graphql_post,
-    local_settings,
-    nodes_page,
-    scopes_reply,
-)
+from tests.extras_fakes import nodes_page
+from tests.shopify_fakes import graphql_post, scopes_reply
 
 SCOPES = [
     "read_inventory",
@@ -285,8 +279,3 @@ class FakeInventoryShop:
             assert isinstance(nodes, list)
             shaped[name] = nodes_page(nodes, 0, self.child_size)  # pyright: ignore[reportUnknownArgumentType]  # isinstance narrows object to list[Unknown].
         return shaped
-
-
-def inventory_settings(root: Path) -> Settings:
-    """Local settings that load ``root / "shopify_inventory.duckdb"``."""
-    return local_settings("shopify_inventory", root)
