@@ -36,8 +36,9 @@ from requests import Request, Response
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.roster.tables import CONTRACT, TABLES, Table
+from analytics_ingestion.roster.tables import TABLES, Table
 from analytics_ingestion.settings_forms import ROSTER as SETTINGS
 
 SOURCE = "roster"
@@ -94,7 +95,7 @@ def resource(
         "primary_key": table.key_column,
         "write_disposition": "replace" if table.filter is None else "merge",
         "columns": table.columns(),
-        "schema_contract": CONTRACT,
+        "schema_contract": DECLARED_ONLY,
         "endpoint": {
             "path": table.path,
             "data_selector": table.selector,

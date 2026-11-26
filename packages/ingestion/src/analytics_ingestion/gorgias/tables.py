@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from dlt.common.data_types import TDataType
-from dlt.common.schema.typing import TSchemaContract, TTableSchemaColumns
+from dlt.common.schema.typing import TTableSchemaColumns
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
@@ -26,11 +26,6 @@ from analytics_ingestion.kit.schema import column
 
 KEY = "id"
 SYNCED_AT = "_synced_at"
-CONTRACT: TSchemaContract = {
-    "tables": "evolve",
-    "columns": "freeze",
-    "data_type": "freeze",
-}
 _SYNCED_AT_DESCRIPTION = "When the last read that returned this row from Gorgias began."
 
 

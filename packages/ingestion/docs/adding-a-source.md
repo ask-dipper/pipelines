@@ -18,6 +18,12 @@ table: each load of the snapshot deletes the windowed table's rows, nested
 rows included, that the list no longer names (`kit.prune`), so records
 deleted at the source leave raw.
 
+A source that loads only the columns it declares reuses the kit rather than
+its own copies: `kit.parse.declared` picks those columns from a record, its
+nested objects flattened as dlt names them; `kit.parse.json_text` keeps a
+value as text in JSON's spelling; and `kit.schema.DECLARED_ONLY` is the
+schema contract that fails a load on any other column or type.
+
 The reference Dagster consumer is then one call in `defs/<source>.py`:
 `kit.partitioned.partitioned_capture` with a `Plan` (first day from
 `history_start`, job, `schedule`). It builds one asset per table,

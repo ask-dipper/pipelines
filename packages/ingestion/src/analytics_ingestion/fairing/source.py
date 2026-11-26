@@ -25,7 +25,6 @@ reinterpreted at load; staging gives each its type. Times are timestamps,
 which the window and pruning compare.
 """
 
-import json
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 
@@ -38,7 +37,7 @@ from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 
-from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit.parse import json_object, json_text
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import text_value
@@ -216,17 +215,11 @@ def _keep(name: str, fields: Fields) -> Callable[[object], dict[str, object]]:
         if record is None or record.get("id") is None:
             raise ValueError(f"Fairing {name} returned a record without an id")
         return {
-            field: record.get(field) if kind == _TIME else _text(record.get(field))
+            field: record.get(field) if kind == _TIME else json_text(record.get(field))
             for field, (kind, _) in fields.items()
         }
 
     return keep
-
-
-def _text(value: object) -> str | None:
-    if value is None or isinstance(value, str):
-        return value
-    return json.dumps(value)
 
 
 def _iso(moment: datetime) -> str:

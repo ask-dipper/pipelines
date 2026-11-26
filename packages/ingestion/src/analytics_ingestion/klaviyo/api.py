@@ -16,7 +16,6 @@ from typing import cast
 from dlt.common.data_types.typing import TDataType
 from dlt.common.schema.typing import (
     TColumnSchema,
-    TSchemaContract,
     TWriteDispositionConfig,
 )
 from dlt.extract.resource import DltResource
@@ -28,6 +27,7 @@ from requests import HTTPError
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings
+from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.settings_forms import KLAVIYO
 
@@ -35,11 +35,6 @@ SOURCE = "klaviyo"
 DATASET = "raw_klaviyo"
 REVISION = "2026-10-15"
 BASE_URL = "https://a.klaviyo.com/api/"
-CONTRACT: TSchemaContract = {
-    "tables": "evolve",
-    "columns": "freeze",
-    "data_type": "freeze",
-}
 
 
 @dataclass(frozen=True)
@@ -310,7 +305,7 @@ class Table:
             primary_key=list(self.key),
             write_disposition=self._disposition(),
             columns=list(self.columns),
-            schema_contract=CONTRACT,
+            schema_contract=DECLARED_ONLY,
             additional_table_hints={"description": self.description},
         )
         return resource
