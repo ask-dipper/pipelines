@@ -1,10 +1,6 @@
 {
   "complexity": {},
   "parameters": {
-    "packages/ingestion/src/analytics_ingestion/ga4/source.py": 2,
-    "packages/ingestion/src/analytics_ingestion/kit/coverage.py": 1,
-    "packages/ingestion/src/analytics_ingestion/kit/dagster.py": 7,
-    "packages/ingestion/src/analytics_ingestion/kit/window.py": 1,
     "packages/ingestion/src/analytics_ingestion/shopify/client.py": 2,
     "packages/ingestion/src/analytics_ingestion/shopify/customer_parse.py": 3,
     "packages/ingestion/src/analytics_ingestion/shopify/graphql.py": 3,
@@ -23,10 +19,9 @@
     "scripts/check_suppressions.py": 1
   },
   "lines": {
-    "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 77,
+    "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 65,
     "packages/ingestion/src/analytics_ingestion/shopify/model.py": 829,
     "packages/ingestion/tests/shopify_fakes.py": 5,
-    "packages/ingestion/tests/test_ga4.py": 51,
     "packages/ingestion/tests/test_google_ads.py": 148,
     "packages/transformations/tests/test_shopify_commercial_staging.py": 839
   }

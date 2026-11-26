@@ -33,9 +33,7 @@ client-specific code; client settings arrive as arguments.
 on the manifest and `load`: one asset per table, daily partitions for
 windowed tables, unpartitioned assets for snapshot tables, retries and
 schedules. Loop Returns (`loop_returns/source.py`,
-`defs/loop_returns.py`) is the reference. Sources not yet moved keep their
-loaders; migrate one per pull request and take it off the boundary
-test's `NOT_YET_MOVED` list.
+`defs/loop_returns.py`) is the reference.
 
 Keep pipeline identities and state directories explicit. Add sources through
 the dlt integration after defining their extraction and recovery contracts.

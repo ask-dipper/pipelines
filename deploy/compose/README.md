@@ -435,7 +435,7 @@ sharing.
 | Okendo reviews | `okendo.json` | `okendo_load` | `okendo/local/okendo.duckdb` |
 | VeraCore | `veracore.json` | `veracore_load` | `veracore/local/veracore.duckdb` |
 | Gorgias | `gorgias.json` | `gorgias_load` | `gorgias/local/gorgias.duckdb` |
-| GA4 reports | `ga4.json` | `ga4_reports_load` | `ga4/local/ga4.duckdb` |
+| GA4 reports | `ga4.json` | `ga4_load` | `ga4/local/ga4.duckdb` |
 
 Adding another source needs no change to these Compose files: list it in
 `client.yaml` and add its settings file.
@@ -506,9 +506,10 @@ one asset per table, `raw/veracore/<table>`. Warehouse orders, packages and
 cancellations are partitioned by day from `history_start`; backfill
 partitions to load history. Offers and stock are snapshots.
 
-GA4 rereads the last 14 days of its daily reports for the property in
-`ga4.json`, up to 90 days per run, and has no dbt models yet. List `ga4` with
-its `history_start` in `client.yaml`, as the
+GA4 loads one asset per table, `raw/ga4/<table>`, for the property in
+`ga4.json`: daily reports partitioned by day from `history_start`, and the
+property's catalog. It has no dbt models yet. List `ga4` with its
+`history_start` in `client.yaml`, as the
 [GA4 section](../../packages/ingestion/docs/sources/ga4.md#ga4-reports) describes.
 
 After the loads, build every enabled model from the checkout with

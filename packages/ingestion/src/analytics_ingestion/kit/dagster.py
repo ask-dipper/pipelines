@@ -1,14 +1,12 @@
-"""Dagster pieces the sources share.
+"""Dagster pieces the reference consumer shares (``kit.partitioned``, client
+pipes, ``raw_look``).
 
-``manual_capture`` gives a kit source one serialized job. The job exists only
-when client.yaml lists the source and its settings file (and, remotely, the
-warehouse credential file) is readable (``require_files``). A source that
-passes a ``schedule`` from client.yaml also gets one schedule for the job
-(``refresh_schedule``), named like Shopify's
-``<job without _load>_refresh_schedule``, at the cadence ``schedule.refresh``
-names, in the client's reporting time zone and stopped at first. A tick skips
-while a run of the job is queued, running or canceling. Without a schedule,
-the job runs only by hand.
+``load_job`` makes a startable, serialized job of assets; ``require_files``
+fails definition load unless a source's settings file (and, remotely, the
+warehouse credential file) is readable. ``refresh_schedule`` gives a job one
+schedule, ``<job without _load>_refresh_schedule``, at the cadence
+``schedule.refresh`` names, in the client's reporting time zone and stopped at
+first. A tick skips while a run of the job is queued, running or canceling.
 
 Each schedule whose cadence client.yaml sets carries ``cadence_tags`` (ADR
 0046): the setting's path and the cadences its lane allows.
@@ -18,9 +16,8 @@ cadence, no faster than the source's lane, and ``cron`` turns a cadence into a
 cron expression. Every cadence follows the client's reporting time zone, the
 calendar dbt uses."""
 
-import os
 import zlib
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -31,61 +28,13 @@ from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK
 from dagster._core.definitions.unresolved_asset_job_definition import (
     UnresolvedAssetJobDefinition,
 )
-from pydantic import Field
 
-from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.kit.runtime import (
     SECRETS_ROOT_VARIABLE,
     readable,
     settings_path,
     target,
 )
-from analytics_ingestion.kit.window import DayRequest, pieces
-
-Metadata = dict[str, str | int | list[str]]
-Run = Callable[[Mapping[str, str]], Metadata]
-
-
-@dataclass(frozen=True)
-class Windowed:
-    """A loader of daily reports, as ``manual_capture``'s ``run``: its job
-    takes optional ``start`` and ``end`` settings and ``load`` receives them
-    as a request, or None to read recent days. A request longer than
-    ``largest`` days reaches ``load`` as pieces, oldest first, each loaded
-    before the next is read."""
-
-    load: Callable[[Mapping[str, str], DayRequest | None], Metadata]
-    largest: int
-
-    def run(self, env: Mapping[str, str], request: DayRequest | None) -> Metadata:
-        """Recent days, or every piece of the ``request``. A piece that fails
-        stops the run and keeps the pieces already loaded."""
-        if request is None:
-            return self.load(env, None)
-        cut = pieces(request, self.largest, datetime.now(UTC).date())
-        total: Metadata = {}
-        for piece in cut:
-            for name, value in self.load(env, piece).items():
-                total[name] = _sum(total.get(name), value)
-        end = "" if request.end is None else request.end.isoformat()
-        return {
-            **total,
-            "pieces": len(cut),
-            "requested_start": request.start.isoformat(),
-            "requested_end": end,
-        }
-
-
-def _sum(
-    so_far: str | int | list[str] | None, value: str | int | list[str]
-) -> str | int | list[str]:
-    """Counts and lists add up across pieces; text keeps the last piece's."""
-    if isinstance(so_far, int) and isinstance(value, int):
-        return so_far + value
-    if isinstance(so_far, list) and isinstance(value, list):
-        return [*so_far, *value]
-    return value
-
 
 # Run monitoring stops a run that outlives its bounded reads and load.
 DEFAULT_MAX_RUNTIME = timedelta(hours=1)
@@ -149,89 +98,12 @@ def job_tags(resource: str, max_runtime: timedelta | None) -> dict[str, str]:
     return tags
 
 
-class DaysConfig(dg.Config):
-    """One run of a daily report source. With no settings it reads recent
-    days; with a start it reads exactly the days asked for."""
-
-    start: str | None = Field(
-        default=None,
-        description="First day to read, as YYYY-MM-DD in the source's own "
-        "time zone. Leave it out to read recent days from where the last run "
-        "stopped.",
-    )
-    end: str | None = Field(
-        default=None,
-        description="Last day to read, included, as YYYY-MM-DD. Needs a "
-        "start. Defaults to the last day the source can report.",
-    )
-
-
 @dataclass(frozen=True)
 class Load:
     """A load job's name and the dataset its rows land in."""
 
     name: str
     dataset: str
-
-
-def manual_capture(
-    config: ClientConfig,
-    env: Mapping[str, str],
-    *,
-    source: str,
-    asset: str,
-    job: Load,
-    kinds: set[str],
-    description: str,
-    run: Run | Windowed,
-    local_only: bool = False,
-    max_runtime: timedelta = DEFAULT_MAX_RUNTIME,
-    schedule: Refresh | None = None,
-) -> dg.Definitions:
-    """``run`` receives the process environment and returns run metadata.
-    A source of daily reports wraps its loader in ``Windowed``: its job takes
-    optional ``start`` and ``end`` settings (``DaysConfig``). ``job`` names the
-    job and the dataset its rows land in."""
-    if not config.enabled(source):
-        return dg.Definitions()
-    require_files(env, source, local_only=local_only)
-
-    decorate = dg.asset(
-        name=asset,
-        key_prefix=["raw", source],
-        group_name=source,
-        kinds=kinds,
-        description=description,
-    )
-    if isinstance(run, Windowed):
-        days = run.run
-
-        @decorate
-        def materialize(config: DaysConfig) -> dg.MaterializeResult[None]:
-            request = DayRequest.parse(config.start, config.end)
-            return dg.MaterializeResult(value=None, metadata=days(os.environ, request))
-
-    else:
-        whole = run
-
-        @decorate
-        def materialize() -> dg.MaterializeResult[None]:
-            return dg.MaterializeResult(value=None, metadata=whole(os.environ))
-
-    tags = {
-        **job_tags(source.replace("_", "-"), max_runtime),
-        **dataset_tag(job.dataset),
-    }
-    capture = load_job(job.name, [materialize], tags)
-    if schedule is None:
-        return dg.Definitions(assets=[materialize], jobs=[capture])
-    timer = refresh_schedule(
-        job.name,
-        tags=cadence_tags(source),
-        schedule=schedule,
-        time_zone=config.reporting_time_zone,
-    )
-    return dg.Definitions(assets=[materialize], jobs=[capture], schedules=[timer])
 
 
 def load_job(
