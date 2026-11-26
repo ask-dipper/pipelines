@@ -24,6 +24,7 @@ from tests.klaviyo_fakes import (
     fake,
     metric,
     query,
+    record,
     rows,
 )
 from tests.source_environment import KLAVIYO_KEY as KEY
@@ -69,6 +70,27 @@ def test_events_are_read_by_their_datetime_with_what_they_bring_along(
         tmp_path,
         "select id, email, properties::json->>'Tier' from raw_klaviyo.profiles",
     ) == [("P1", "a@example.com", "Gold")]
+
+
+def test_profile_ids_prune_the_profiles_klaviyo_deleted_or_merged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = environment(tmp_path)
+    _ = fake(monkeypatch)
+    _ = load(KLAVIYO, env, WINDOW, ["profiles"])
+    assert rows(tmp_path, "select id from raw_klaviyo.profiles") == [("P1",)]
+
+    # P1 has since been deleted, or merged into P9.
+    klaviyo = fake(monkeypatch, profiles=[[record("profile", "P9")]])
+    report = load(KLAVIYO, env, WINDOW, ["profile_ids"])
+
+    assert report["profile_ids_rows"] == 1
+    assert query(klaviyo, "/api/profiles") == {
+        "fields[profile]": ["created"],
+        "page[size]": ["100"],
+    }
+    assert rows(tmp_path, "select id from raw_klaviyo.profile_ids") == [("P9",)]
+    assert rows(tmp_path, "select count(*) from raw_klaviyo.profiles") == [(0,)]
 
 
 def test_flow_figures_cover_the_account_days_the_window_touches(

@@ -2,7 +2,8 @@
 
 ``FakeLoop`` answers ``/warehouse/return/list`` through the
 ``throttled_adapter`` fixture, filtering its records on ``updated_at`` within
-the request's inclusive ``from`` and ``to``, ``page`` rows a page, with a
+the request's inclusive ``from`` and ``to`` and on its one ``state``, or the
+live API's default of open, closed and expired, ``page`` rows a page, with a
 ``nextPageUrl`` until the last page. A first page with no rows is the bare
 ``[]`` the live API sends.
 """
@@ -21,6 +22,8 @@ from tests.conftest import ThrottledAdapter
 SHOP_ID = "gid://shopify/Shop/1"
 HOST = "api.loopreturns.com"
 LIST_URL = f"https://{HOST}/api/v1/warehouse/return/list"
+# What the list returns when asked for no state.
+DEFAULT_STATES = ("open", "closed", "expired")
 
 
 def api_return(
@@ -77,10 +80,12 @@ class FakeLoop:
         low = datetime.fromisoformat(query["from"])
         high = datetime.fromisoformat(query["to"])
         assert query["filter"] == "updated_at"
+        states = [query["state"]] if "state" in query else list(DEFAULT_STATES)
         found = [
             record
             for record in self.records
             if low <= datetime.fromisoformat(str(record["updated_at"])) <= high
+            and record["state"] in states
         ]
         offset = int(query.get("offset", "0"))
         rows = found[offset : offset + self.page]

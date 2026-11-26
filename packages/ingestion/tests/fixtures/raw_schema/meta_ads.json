@@ -135,6 +135,18 @@
       "nullable": true
     }
   },
+  "ad_ids": {
+    "id": {
+      "data_type": "text",
+      "description": "Identity of a ad Meta lists now.",
+      "nullable": false
+    },
+    "listed_at": {
+      "data_type": "timestamp",
+      "description": "Listing start; a ad read before it and not listed was deleted.",
+      "nullable": true
+    }
+  },
   "ad_images": {
     "account_id": {
       "data_type": "text",
@@ -1075,6 +1087,18 @@
       "scale": 9
     }
   },
+  "ad_set_ids": {
+    "id": {
+      "data_type": "text",
+      "description": "Identity of a ad set Meta lists now.",
+      "nullable": false
+    },
+    "listed_at": {
+      "data_type": "timestamp",
+      "description": "Listing start; a ad set read before it and not listed was deleted.",
+      "nullable": true
+    }
+  },
   "ad_sets": {
     "account_id": {
       "data_type": "text",
@@ -1280,6 +1304,18 @@
     "updated_time": {
       "data_type": "timestamp",
       "description": "When the ad last changed.",
+      "nullable": true
+    }
+  },
+  "campaign_ids": {
+    "id": {
+      "data_type": "text",
+      "description": "Identity of a campaign Meta lists now.",
+      "nullable": false
+    },
+    "listed_at": {
+      "data_type": "timestamp",
+      "description": "Listing start; a campaign read before it and not listed was deleted.",
       "nullable": true
     }
   },

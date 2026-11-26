@@ -60,7 +60,7 @@ models:
           kind: instant
           timezone: UTC
 - name: stg_meta_ads__campaigns
-  description: 'Meta campaigns, including archived ones, as last read. Meta does not list deleted ones.'
+  description: 'Meta campaigns, including archived and deleted ones, as last read. One Meta no longer lists is marked DELETED, and kept for the insights that name it.'
   config:
     meta:
       grain: One row per Meta campaign
@@ -92,12 +92,12 @@ models:
       meta: {pii: false}
   - name: status
     data_type: varchar
-    description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.'
+    description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED; DELETED once Meta no longer lists it.'
     config:
       meta: {pii: false}
   - name: effective_status
     data_type: varchar
-    description: 'Delivery status after parent and review states.'
+    description: 'Delivery status after parent and review states; DELETED once Meta no longer lists it.'
     config:
       meta: {pii: false}
   - name: buying_type
@@ -172,7 +172,7 @@ models:
           kind: instant
           timezone: UTC
 - name: stg_meta_ads__ad_sets
-  description: 'Meta ad sets, including archived ones, as last read. Meta does not list deleted ones.'
+  description: 'Meta ad sets, including archived and deleted ones, as last read. One Meta no longer lists is marked DELETED, and kept for the insights that name it.'
   config:
     meta:
       grain: One row per Meta ad set
@@ -204,12 +204,12 @@ models:
       meta: {pii: false}
   - name: status
     data_type: varchar
-    description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.'
+    description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED; DELETED once Meta no longer lists it.'
     config:
       meta: {pii: false}
   - name: effective_status
     data_type: varchar
-    description: 'Delivery status after parent and review states.'
+    description: 'Delivery status after parent and review states; DELETED once Meta no longer lists it.'
     config:
       meta: {pii: false}
   - name: optimization_goal
@@ -304,7 +304,7 @@ models:
           kind: instant
           timezone: UTC
 - name: stg_meta_ads__ads
-  description: 'Meta ads, including archived ones, as last read. Meta does not list deleted ones.'
+  description: 'Meta ads, including archived and deleted ones, as last read. One Meta no longer lists is marked DELETED, and kept for the insights that name it.'
   config:
     meta:
       grain: One row per Meta ad
@@ -346,12 +346,12 @@ models:
       meta: {pii: false}
   - name: status
     data_type: varchar
-    description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.'
+    description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED; DELETED once Meta no longer lists it.'
     config:
       meta: {pii: false}
   - name: effective_status
     data_type: varchar
-    description: 'Delivery status after parent and review states.'
+    description: 'Delivery status after parent and review states; DELETED once Meta no longer lists it.'
     config:
       meta: {pii: false}
   - name: tracking_specs

@@ -7,7 +7,8 @@ from dlt.common.data_types.typing import TDataType
 from analytics_ingestion.meta_ads.actions import ACTION_LISTS
 
 # Meta rejects DELETED as a status filter (code 100, subcode 1815001), so
-# deleted objects are not listed.
+# deleted objects are not listed: an object that ``LISTED`` no longer holds
+# was deleted.
 CAMPAIGN_STATUSES = [
     "ACTIVE",
     "PAUSED",
@@ -312,9 +313,35 @@ ASSETS = {
         "Library videos those creatives show, merged on id.",
     ),
 }
+# Every id of an ``OBJECTS`` table that Meta lists now, replaced on every
+# read: the table, its objects' table and singular name.
+LISTED = {
+    "campaign_ids": ("campaigns", "campaign"),
+    "ad_set_ids": ("ad_sets", "ad set"),
+    "ad_ids": ("ads", "ad"),
+}
+
+
+def listed_fields(name: str) -> Fields:
+    return {
+        "id": ("text", f"Identity of a {name} Meta lists now."),
+        "listed_at": (
+            "timestamp",
+            f"Listing start; a {name} read before it and not listed was deleted.",
+        ),
+    }
+
+
 DESCRIPTIONS = {
     "ad_accounts": "The ad account, replaced on every read.",
     **{table: spec[3] for table, spec in OBJECTS.items()},
+    **{
+        table: (
+            f"Every {name} id Meta lists now, archived ones included; "
+            "replaced on every read."
+        )
+        for table, (_, name) in LISTED.items()
+    },
     **{table: spec[2] for table, spec in ASSETS.items()},
     "ad_insights": "Daily ad-level delivery and spend, merged on ad_id and date_start.",
     **{f"ad_insights__{name}": text_ for name, text_ in ACTION_LISTS.items()},

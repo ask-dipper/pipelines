@@ -534,6 +534,10 @@
     "url_tags",
     "video_id"
   ],
+  "source.analytics_toolkit.meta_ads.ad_ids": [
+    "id",
+    "listed_at"
+  ],
   "source.analytics_toolkit.meta_ads.ad_images": [
     "account_id",
     "created_time",
@@ -766,6 +770,10 @@
     "value",
     "view_1d"
   ],
+  "source.analytics_toolkit.meta_ads.ad_set_ids": [
+    "id",
+    "listed_at"
+  ],
   "source.analytics_toolkit.meta_ads.ad_sets": [
     "account_id",
     "attribution_spec",
@@ -811,6 +819,10 @@
     "status",
     "tracking_specs",
     "updated_time"
+  ],
+  "source.analytics_toolkit.meta_ads.campaign_ids": [
+    "id",
+    "listed_at"
   ],
   "source.analytics_toolkit.meta_ads.campaigns": [
     "account_id",

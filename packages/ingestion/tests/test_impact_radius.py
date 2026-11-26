@@ -26,10 +26,16 @@ DATABASE = "state/impact_radius/local/impact_radius.duckdb"
 
 class FakeImpact:
     """Impact's v14 ``GET Actions``, served page by page through dlt's own
-    session, so its retries and timeouts apply."""
+    session, so its retries and timeouts apply: ``pages`` to a filter on
+    action dates, ``locked`` to one on locking dates."""
 
-    def __init__(self, pages: list[list[dict[str, object]]]) -> None:
+    def __init__(
+        self,
+        pages: list[list[dict[str, object]]],
+        locked: list[list[dict[str, object]]] | None = None,
+    ) -> None:
         self.pages = pages
+        self.locked = locked or []
         self.asked: list[requests.PreparedRequest] = []
 
     def install(self, adapter: ThrottledAdapter) -> "FakeImpact":
@@ -38,12 +44,14 @@ class FakeImpact:
 
     def answer(self, request: requests.PreparedRequest) -> str:
         self.asked.append(request)
-        page = int(query(request)["Page"][0])
+        asked = query(request)
+        page = int(asked["Page"][0])
+        pages = self.locked if "LockingDateStart" in asked else self.pages
         return json.dumps(
             {
                 "@page": str(page),
-                "@numpages": str(len(self.pages)),
-                "Actions": self.pages[page - 1] if self.pages else [],
+                "@numpages": str(len(pages)),
+                "Actions": pages[page - 1] if pages else [],
             }
         )
 
@@ -78,12 +86,24 @@ def test_a_window_reads_every_page_of_its_action_dates(
     report = load(windowed(), write_settings(tmp_path), (START, END))
 
     assert report["actions_rows"] == 3
-    assert [query(request)["Page"] for request in impact.asked] == [["1"], ["2"]]
+    # Two pages by action date, then the one empty page by locking date.
+    assert [query(request)["Page"] for request in impact.asked] == [
+        ["1"],
+        ["2"],
+        ["1"],
+    ]
     first = impact.asked[0]
     assert urlsplit(first.url or "").path == f"/Advertisers/{SID}/Actions"
     assert query(first) | {"Page": []} == {
         "ActionDateStart": ["2026-11-01T00:00:00+00:00"],
         "ActionDateEnd": ["2026-11-02T00:00:00+00:00"],
+        "CampaignId": ["1234"],
+        "PageSize": ["20000"],
+        "Page": [],
+    }
+    assert query(impact.asked[2]) | {"Page": []} == {
+        "LockingDateStart": ["2026-11-01T00:00:00+00:00"],
+        "LockingDateEnd": ["2026-11-02T00:00:00+00:00"],
         "CampaignId": ["1234"],
         "PageSize": ["20000"],
         "Page": [],
@@ -116,10 +136,11 @@ def test_requests_retry_rate_limits_with_a_timeout(
         HOST, json.dumps({"@numpages": "1", "Actions": [action("1")]}), [429, 200]
     )
 
-    report = load(windowed(), write_settings(tmp_path), (START, END))
+    _ = load(windowed(), write_settings(tmp_path), (START, END))
 
-    assert report["actions_rows"] == 1
-    assert len(timeouts) == 2
+    assert rows(tmp_path, "select id from raw_impact_radius.actions") == [("1",)]
+    # A retried request, then the read by locking date.
+    assert len(timeouts) == 3
     assert all(timeout is not None for timeout in timeouts)
 
 
@@ -165,7 +186,24 @@ def test_an_empty_window_loads_nothing(
     report = load(windowed(), write_settings(tmp_path), (START, END))
 
     assert report["actions_rows"] == 0
-    assert len(impact.asked) == 1
+    assert len(impact.asked) == 2
+
+
+def test_an_action_locked_in_the_window_lands_at_its_final_state(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    """Impact reverses rather than deletes; an action locks at its final state."""
+    impact = FakeImpact([[action("1")]]).install(throttled_adapter)
+    env = write_settings(tmp_path)
+    _ = load(windowed(), env, (START, END))
+
+    # A month on, the window holds the day action 1 locked, reversed.
+    impact.pages, impact.locked = [[action("2")]], [[action("1", "REVERSED")]]
+    _ = load(windowed(), env, (START, END))
+
+    assert rows(
+        tmp_path, "select id, state from raw_impact_radius.actions order by id"
+    ) == [("1", "REVERSED"), ("2", "PENDING")]
 
 
 @pytest.mark.parametrize(

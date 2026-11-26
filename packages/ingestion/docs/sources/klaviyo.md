@@ -20,11 +20,16 @@ Dataset `raw_klaviyo`, from Klaviyo's REST API at revision `2026-10-15`:
 | `events` | Every event, with its metric and profile ids; `event_properties` is JSON | Windowed on `datetime`, merged on `id` |
 | `event_attributions` | The campaign or flow message Klaviyo credits with an event | Windowed on the event's `datetime`, merged on `event_id`, `id` |
 | `profiles` | The profiles the window's conversion events are for, with properties and consent as JSON | Windowed on the event's `datetime`, merged on `id` |
+| `profile_ids` | Every profile id Klaviyo has now | Snapshot, `id`; prunes `profiles` |
 | `flow_daily` | Flow series report by day, with flow and message names | Windowed on `day`, merged on `flow_id`, `flow_message_id`, `send_channel`, `day` |
 
 A snapshot is read in full and replaced by every load that includes it, so
 a record Klaviyo no longer returns, such as a deleted flow or a profile that
-left a list, is gone after the next read. Every table and column carries a
+left a list, is gone after the next read. Klaviyo reports no deleted or
+merged profiles but stops listing them, so each load of `profile_ids`
+deletes from `profiles` every profile it no longer lists that was last
+updated before the listing began (`kit.prune`). A deleted profile's events
+stay, as Klaviyo keeps them, redacted. Every table and column carries a
 description in the dlt schema, and a value that no longer fits its declared
 type fails the load. A field Klaviyo adds is ignored until it is declared.
 
@@ -99,9 +104,10 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   serialized on the `klaviyo` exclusive-resource tag. A failed window is
   retried twice. Run monitoring stops a run after four hours.
 - A `schedule` block adds `klaviyo_refresh_schedule`, stopped at first. Each
-  tick reads yesterday and today, and every snapshot but segment membership.
-  It also adds `klaviyo_weekly_schedule`, stopped at first, which reads
-  segment membership alone early each Sunday, queued behind a running load,
+  tick reads yesterday and today, and every snapshot but segment membership
+  and profile ids. It also adds `klaviyo_weekly_schedule`, stopped at first,
+  which reads those two alone early each Sunday, as both page through every
+  profile 100 at a time, queued behind a running load,
   with up to a day to finish. Coverage does not wait for it.
 - A first load is a Dagster backfill of the days you want.
 - Coverage (`klaviyo` in `pipelines.coverage`) moves to a window's end once
@@ -116,7 +122,9 @@ tables, such as segment membership once a week and events every hour.
   missed until its window is read again.
 - `campaign_values` covers Klaviyo's last 365 days, so a campaign older than
   a year drops out of it.
-- Klaviyo does not report deleted or merged profiles; their rows stay.
+- Klaviyo copies a merged profile's events to the profile it merged into,
+  with their original `datetime`, so a window already read does not see the
+  copies; the originals stay under the merged profile's id.
 
 ## Settings
 

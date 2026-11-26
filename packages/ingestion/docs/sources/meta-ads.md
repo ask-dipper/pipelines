@@ -13,6 +13,7 @@ Dataset `raw_meta_ads`:
 | --- | --- | --- |
 | `ad_accounts` | The ad account: currency and time zone | Snapshot: one row, replaced on every read |
 | `campaigns`, `ad_sets`, `ads` | Objects changed in the window, archived ones included | Windowed on `updated_time`, merged on `id` |
+| `campaign_ids`, `ad_set_ids`, `ad_ids` | Every id Meta lists now, with when the listing began | Snapshot, replaced on every read |
 | `ad_creatives` | The creative each of those ads shows | Read through `ads`, merged on `id` |
 | `ad_images`, `ad_videos` | Library images and videos those creatives name | Read through `ad_creatives`, merged on `id` |
 | `ad_insights` | Daily ad-level delivery, spend and video metrics | Windowed on `date_start`, merged on `ad_id`, `date_start` |
@@ -47,9 +48,15 @@ orchestrator and keeps no cursor. Every table merges on its key, so reading a
 window twice is harmless.
 
 - **Objects** are filtered with Meta's `filtering` on `updated_time` inside
-  `[start, end)`, so a one-day window reads only that day's changes. Meta
-  rejects `DELETED` as a status filter, so deleted objects are not listed;
-  rows already loaded stay.
+  `[start, end)`, so a one-day window reads only that day's changes.
+- **Deletes.** Meta keeps a deleted object as `DELETED` but no longer lists
+  it, and rejects `DELETED` as a status filter. So `campaign_ids`,
+  `ad_set_ids` and `ad_ids` list every id Meta has now, ids only, each row
+  with `listed_at`, when the listing began, and are replaced on every read.
+  Raw keeps a deleted object's row; staging marks its `status` and
+  `effective_status` `DELETED` when the latest listing left it out and it
+  was last read before that listing began. Its row stays, because insights
+  still name it.
 - **Creatives, images and videos** are looked up by id through the window's
   ads, fifty at a time (`?ids=` and `adimages?hashes=`). Changing an ad's
   creative changes the ad, so the window finds every creative newly in use.
@@ -70,10 +77,10 @@ window twice is harmless.
 
 In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
-- Every table but `ad_accounts` is a daily-partitioned asset
-  (`raw/meta_ads/<table>`) in the client's reporting time zone, from
-  `history_start` through today. `raw/meta_ads/ad_accounts` is
-  unpartitioned. A creative, image or video asset reads its parents for the
+- Every table but `ad_accounts` and the three id listings is a
+  daily-partitioned asset (`raw/meta_ads/<table>`) in the client's reporting
+  time zone, from `history_start` through today. Those four are
+  unpartitioned, read in full by each refresh. A creative, image or video asset reads its parents for the
   day without storing them.
 - `meta_ads_load` is startable by hand for any tables and days, and is
   serialized on the `meta-ads` exclusive-resource tag. Run monitoring stops a
@@ -88,7 +95,6 @@ Another orchestrator can call the same `load` with its own windows.
 
 ## Known limits
 
-- An object Meta deletes stays in its raw table as last loaded.
 - A creative, image or video edited without its ad changing is read again
   only when a later window's ads name it.
 - Conversions Meta revises after the last refresh of their day are seen only
