@@ -19,7 +19,7 @@ the field contract fails the load, since it means the API changed.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping
 from datetime import datetime
 
 import dlt
@@ -43,11 +43,11 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
 )
 from analytics_ingestion.shopify.pipeline import (
-    SCHEMA_CONTRACT,
-    Column,
+    Children,
     Row,
-    column_hints,
+    nested_tables,
     pipeline,
+    table_resource,
 )
 from analytics_ingestion.shopify.product_model import (
     COLLECTION_COLUMNS,
@@ -81,7 +81,6 @@ REQUIRED_SCOPES = frozenset({"read_products", "read_publications"})
 LIMITS = ExecutionLimits(
     max_requests=200_000, max_source_bytes=2 * 1024**3, max_active_seconds=4 * 3600
 )
-Children = Mapping[tuple[str, ...], Sequence[Column]]
 Parse = Callable[[str, JsonObject], Row]
 
 
@@ -92,10 +91,7 @@ def _table(name: str, key: str, children: Children) -> Table:
         ("shop_id", key),
         window_field=None,
         description=TABLE_DESCRIPTIONS[name],
-        nested={
-            "__".join((name, *path)): [(c.name, c.data_type) for c in columns]
-            for path, columns in children.items()
-        },
+        nested=nested_tables(name, children),
     )
 
 
@@ -128,46 +124,25 @@ def windowed(
 @dlt.source(name=SOURCE)
 def catalog(shop: Shop) -> list[DltResource]:
     return [
-        _replaced(
+        table_resource(
             TABLES[0],
             PRODUCT_COLUMNS,
-            PRODUCT_NESTED_TABLES,
             _records(shop, PRODUCTS, parse_product),
+            PRODUCT_NESTED_TABLES,
         ),
-        _replaced(
+        table_resource(
             TABLES[1],
             COLLECTION_COLUMNS,
-            COLLECTION_NESTED_TABLES,
             _records(shop, COLLECTIONS, parse_collection),
+            COLLECTION_NESTED_TABLES,
         ),
-        _replaced(
+        table_resource(
             TABLES[2],
             PUBLICATION_COLUMNS,
-            PUBLICATION_NESTED_TABLES,
             _publications(shop),
+            PUBLICATION_NESTED_TABLES,
         ),
     ]
-
-
-def _replaced(
-    table: Table,
-    columns: Sequence[Column],
-    children: Children,
-    rows: Iterator[object],
-) -> DltResource:
-    """``table`` and its children, replaced in full by each load."""
-    return dlt.resource(
-        rows,
-        name=table.name,
-        write_disposition="replace",
-        primary_key=list(table.primary_key),
-        columns=column_hints(columns),
-        nested_hints={
-            path: {"columns": column_hints(declared)}
-            for path, declared in children.items()
-        },
-        schema_contract=SCHEMA_CONTRACT,
-    )
 
 
 def _records(shop: Shop, entity: Entity, parse: Parse) -> Iterator[object]:
