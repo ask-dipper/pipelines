@@ -17,7 +17,7 @@ import analytics_ingestion
 CONSUMER = {"definitions", "defs", "kit"}
 # Sources still on the older kit, which imports Dagster; each leaves this
 # list in the pull request that moves it.
-NOT_YET_MOVED = {"ga4", "tiktok_ads"}
+NOT_YET_MOVED = {"ga4"}
 # The interface the consumer is built on, held to the rule inside ``kit``.
 INTERFACE = ("analytics_ingestion.kit.windowed",)
 

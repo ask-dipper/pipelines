@@ -110,18 +110,7 @@
         "shopify_subscriptions_load": {}
       },
       "tiktok_ads": {
-        "tiktok_ads_load": {
-          "raw__tiktok_ads__tiktok_ads_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "tiktok_ads_load": {}
       },
       "veracore": {
         "veracore_load": {}

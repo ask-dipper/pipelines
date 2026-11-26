@@ -8400,18 +8400,7 @@
         "shopify_subscriptions_load": {}
       },
       "tiktok_ads": {
-        "tiktok_ads_load": {
-          "raw__tiktok_ads__tiktok_ads_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "tiktok_ads_load": {}
       },
       "veracore": {
         "veracore_load": {}
@@ -8749,10 +8738,10 @@
         "refresh"
       ],
       "sources.tiktok_ads": [
+        "history_start",
         "schedule"
       ],
       "sources.tiktok_ads.schedule": [
-        "start",
         "refresh"
       ],
       "sources.veracore": [
@@ -9705,21 +9694,18 @@
         ]
       },
       "sources.tiktok_ads": {
-        "type": [
-          "object",
-          "null"
-        ],
+        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of reports, in the reporting time zone. A date, YYYY-MM-DD."
+          },
           "schedule": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "start": {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
-                "description": "The first instant the schedule runs a load. An instant with a UTC offset."
-              },
               "refresh": {
                 "enum": [
                   "daily",
@@ -9729,11 +9715,13 @@
               }
             },
             "required": [
-              "start",
               "refresh"
             ]
           }
-        }
+        },
+        "required": [
+          "history_start"
+        ]
       }
     }
   },

@@ -1,45 +1,33 @@
-"""TikTok Ads load, enabled by listing ``tiktok_ads`` in client.yaml.
+"""TikTok Ads in the reference Dagster consumer, enabled by listing
+``tiktok_ads`` in client.yaml with its ``history_start`` day.
 
-A ``schedule`` block adds a schedule at its ``refresh`` cadence, stopped at
-first. Without one, the job runs only by hand.
+One asset per table from the source's manifest (``kit.partitioned``): the
+daily ad report partitioned by day in the reporting time zone, the campaigns,
+ad groups and ads unpartitioned. A ``schedule`` block adds a refresh at its
+``refresh`` cadence, stopped at first, that rereads the ``LATE_DAYS`` before
+today, while TikTok still updates attributed conversions.
 """
 
 import os
 from collections.abc import Mapping
-from datetime import timedelta
 
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.kit.dagster import Load, Windowed, manual_capture
-from analytics_ingestion.tiktok_ads.source import (
-    DATASET,
-    MAX_DAYS,
-    SOURCE,
-    load_tiktok_ads,
-)
+from analytics_ingestion.kit.dagster import Load
+from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
+from analytics_ingestion.tiktok_ads.source import DATASET, LATE_DAYS, windowed
 
-# Run monitoring stops a run that outlives its bounded reads and load.
-MAX_RUNTIME = timedelta(minutes=30)
+JOB_NAME = "tiktok_ads_load"
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
     options = config.sources.tiktok_ads
-    return manual_capture(
-        config,
-        env,
-        source=SOURCE,
-        asset="tiktok_ads_raw",
-        job=Load("tiktok_ads_load", DATASET),
-        kinds={"dlt"},
-        description=(
-            "TikTok campaigns, ad groups and ads, plus the daily ad report "
-            "re-read over recent days."
-        ),
-        run=Windowed(load_tiktok_ads, largest=MAX_DAYS),
-        max_runtime=MAX_RUNTIME,
-        schedule=None if options is None else options.schedule,
-    )
+    if options is None:
+        return dg.Definitions()
+    job = Load(JOB_NAME, DATASET)
+    plan = Plan(options.history_start, job, options.schedule, rerun_days=LATE_DAYS)
+    return partitioned_capture(config, env, windowed(config.reporting_time_zone), plan)
 
 
 @dg.definitions

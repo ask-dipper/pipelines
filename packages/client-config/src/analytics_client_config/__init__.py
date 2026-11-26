@@ -24,12 +24,7 @@ from analytics_client_config.lanes import CADENCES, FASTEST, LANES, Cadence, Lan
 from analytics_client_config.pipes import Pipe, parse_pipes
 from analytics_client_config.platform import Alerts, Dbt, SlackAlerts, alerts, dbt
 from analytics_client_config.reader import ConfigError, Reader
-from analytics_client_config.schedules import (
-    Refresh,
-    Schedule,
-    refresh,
-    schedule,
-)
+from analytics_client_config.schedules import Refresh, refresh
 from analytics_client_config.tables import (
     BigQueryTable,
     SheetTab,
@@ -70,13 +65,6 @@ class ShopifyCustomers:
     collect_tax_id: bool
     # Exact (namespace, key) pairs; empty collects no metafield values.
     approved_metafields: frozenset[tuple[str, str]]
-
-
-@dataclass(frozen=True)
-class Scheduled:
-    """Options of a source whose only setting is its ``schedule``."""
-
-    schedule: Schedule | None
 
 
 @dataclass(frozen=True)
@@ -146,7 +134,7 @@ class Sources:
     shopify_discounts: Windowed | None
     klaviyo: Windowed | None
     loop_returns: LoopReturns | None
-    tiktok_ads: Scheduled | None
+    tiktok_ads: Windowed | None
     ga4: Windowed | None
     google_ads: Windowed | None
     # ``schedule.start`` is the first insights day, in the ad account's zone.
@@ -275,11 +263,6 @@ def _windowed(source: Reader, lane: Lane) -> Windowed:
     return Windowed(source.day("history_start"), refresh(source, lane))
 
 
-def _scheduled(source: Reader, lane: Lane) -> Scheduled:
-    source.only("schedule")
-    return Scheduled(schedule(source, lane))
-
-
 def _refreshed(source: Reader, lane: Lane) -> Refreshed:
     source.only("schedule")
     return Refreshed(refresh(source, lane))
@@ -290,9 +273,6 @@ def _sources(reader: Reader) -> Sources:
 
     def parsed[T](name: str, parse: Callable[[Reader], T]) -> T | None:
         return parse(reader.child(name)) if reader.has(name) else None
-
-    def scheduled(name: str) -> Scheduled | None:
-        return parsed(name, lambda source: _scheduled(source, LANES[name]))
 
     def windowed(name: str) -> Windowed | None:
         return parsed(name, lambda source: _windowed(source, LANES[name]))
@@ -322,7 +302,7 @@ def _sources(reader: Reader) -> Sources:
         shopify_discounts=windowed("shopify_discounts"),
         klaviyo=windowed("klaviyo"),
         loop_returns=loop,
-        tiktok_ads=scheduled("tiktok_ads"),
+        tiktok_ads=windowed("tiktok_ads"),
         ga4=windowed("ga4"),
         google_ads=windowed("google_ads"),
         meta_ads=windowed("meta_ads"),
@@ -434,8 +414,6 @@ __all__ = [
     "Pipe",
     "Refresh",
     "Refreshed",
-    "Schedule",
-    "Scheduled",
     "ShopifyCustomers",
     "SheetTab",
     "SlackAlerts",

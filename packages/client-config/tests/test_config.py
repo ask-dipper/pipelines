@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -10,8 +10,6 @@ from analytics_client_config import (
     LoopReturns,
     Refresh,
     Refreshed,
-    Schedule,
-    Scheduled,
     ShopifyCustomers,
     SlackAlerts,
     Windowed,
@@ -57,7 +55,8 @@ sources:
     history_start: 2024-06-01
     schedule: {refresh: hourly}
   tiktok_ads:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    history_start: 2024-03-01
+    schedule: {refresh: daily}
   google_ads:
     history_start: 2024-03-01
     schedule: {refresh: daily}
@@ -89,7 +88,6 @@ sources:
   gorgias: {history_start: 2024-06-01, schedule: {refresh: daily}}
 """
 
-START = datetime(2024, 1, 1, tzinfo=UTC)
 CONNECTION = """sources:
   bigquery:
     vendor:
@@ -166,7 +164,7 @@ def test_full_file_parses_every_setting() -> None:
     assert config.sources.loop_returns == LoopReturns(
         "gid://shopify/Shop/123", date(2024, 6, 1), Refresh("hourly")
     )
-    assert config.sources.tiktok_ads == Scheduled(Schedule(START, "daily"))
+    assert config.sources.tiktok_ads == Windowed(date(2024, 3, 1), Refresh("daily"))
     assert config.sources.google_ads == Windowed(date(2024, 3, 1), Refresh("daily"))
     assert config.sources.meta_ads == Windowed(date(2024, 3, 1), Refresh("weekly"))
     assert config.sources.ga4 == Windowed(date(2024, 2, 1), Refresh("daily"))
@@ -189,8 +187,6 @@ def test_ga4_keeps_iso_date_forms_alongside_shopify_reports(value: str) -> None:
 
 
 def test_source_without_schedule_registers_none() -> None:
-    config = parse(MINIMAL + "sources:\n  tiktok_ads:\n")
-    assert config.sources.tiktok_ads == Scheduled(None)
     config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
     assert config.sources.ga4 == Windowed(date(2024, 1, 1), None)
 
@@ -213,12 +209,15 @@ def test_source_without_schedule_registers_none() -> None:
             r"sources\.shopify_orders\.workers is not a setting",
         ),
         (
-            "sources:\n  tiktok_ads:\n    schedule: {start: 2024-01-01}\n",
-            r"sources\.tiktok_ads\.schedule\.start must be an instant",
+            "sources:\n  tiktok_ads:\n    schedule: {refresh: daily}\n",
+            r"sources\.tiktok_ads\.history_start must be a date",
         ),
         (
-            "sources:\n  tiktok_ads:\n    schedule: {start: '2024-01-01T00:00:00'}\n",
-            r"start must be an instant with a UTC offset",
+            (
+                "sources:\n  tiktok_ads:\n"
+                "    {history_start: 2024-01-01, schedule: {start: 2024-01-01}}\n"
+            ),
+            r"sources\.tiktok_ads\.schedule\.start is not a setting",
         ),
         (
             (

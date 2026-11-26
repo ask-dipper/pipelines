@@ -7,8 +7,8 @@ passes a ``schedule`` from client.yaml also gets one schedule for the job
 (``refresh_schedule``), named like Shopify's
 ``<job without _load>_refresh_schedule``, at the cadence ``schedule.refresh``
 names, in the client's reporting time zone and stopped at first. A tick skips
-before ``schedule.start`` and while a run of the job is queued, running or
-canceling. Without a schedule, the job runs only by hand.
+while a run of the job is queued, running or canceling. Without a schedule,
+the job runs only by hand.
 
 Each schedule whose cadence client.yaml sets carries ``cadence_tags`` (ADR
 0046): the setting's path and the cadences its lane allows.
@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import dagster as dg
-from analytics_client_config import Cadence, Refresh, Schedule
+from analytics_client_config import Cadence, Refresh
 from analytics_client_config.lanes import allowed
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 from dagster._core.definitions.unresolved_asset_job_definition import (
@@ -186,7 +186,7 @@ def manual_capture(
     run: Run | Windowed,
     local_only: bool = False,
     max_runtime: timedelta = DEFAULT_MAX_RUNTIME,
-    schedule: Schedule | Refresh | None = None,
+    schedule: Refresh | None = None,
 ) -> dg.Definitions:
     """``run`` receives the process environment and returns run metadata.
     A source of daily reports wraps its loader in ``Windowed``: its job takes
@@ -255,23 +255,18 @@ def refresh_schedule(
     job: str,
     *,
     tags: Mapping[str, str],
-    schedule: Schedule | Refresh,
+    schedule: Refresh,
     time_zone: str,
 ) -> dg.ScheduleDefinition:
     """``<job without _load>_refresh_schedule`` at ``schedule.refresh``,
     stopped at first and carrying ``tags``, which name its client.yaml setting.
-    A tick skips before a ``Schedule``'s start and while a run of ``job`` is
-    queued, running or canceling; the next run resumes from saved progress
-    anyway."""
-    start = schedule.start if isinstance(schedule, Schedule) else None
+    A tick skips while a run of ``job`` is queued, running or canceling; the
+    next run resumes from saved progress anyway."""
 
     def evaluate(
         context: dg.ScheduleEvaluationContext,
     ) -> Iterator[dg.RunRequest | dg.SkipReason]:
         at = tick(context)
-        if start is not None and at < start:
-            yield dg.SkipReason(f"Before schedule.start {start.isoformat()}")
-            return
         if context.instance.get_run_records(
             filters=dg.RunsFilter(job_name=job, statuses=ACTIVE), limit=1
         ):
