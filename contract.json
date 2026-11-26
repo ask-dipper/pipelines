@@ -34,10 +34,6 @@
             "type": "varchar"
           },
           {
-            "name": "max_answers",
-            "type": "bigint"
-          },
-          {
             "name": "randomizes_options",
             "type": "boolean"
           },

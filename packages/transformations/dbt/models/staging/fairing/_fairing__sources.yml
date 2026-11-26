@@ -249,11 +249,6 @@ sources:
         meta: {pii: false}
       description: 'Placeholder text of the Other field.'
       data_type: text
-    - name: max_responses
-      config:
-        meta: {pii: false}
-      description: 'Most options a customer may choose.'
-      data_type: text
     - name: randomize_responses
       config:
         meta: {pii: false}

@@ -11,7 +11,6 @@ select
     source.frequency_type,
     cast(source.allow_other as boolean) as allows_other,
     source.other_placeholder,
-    cast(source.max_responses as bigint) as max_answers,
     cast(source.randomize_responses as boolean) as randomizes_options,
     source.submit_text,
     source.responses as answer_options,

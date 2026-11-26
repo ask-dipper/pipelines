@@ -114,7 +114,6 @@ QUESTION_FIELDS: Fields = {
     "frequency_type": (_TEXT, "How often a customer is asked: always or once."),
     "allow_other": (_TEXT, "Whether Other is offered: true or false."),
     "other_placeholder": (_TEXT, "Placeholder text of the Other field."),
-    "max_responses": (_TEXT, "Most options a customer may choose."),
     "randomize_responses": (_TEXT, "Whether options are shuffled: true or false."),
     "submit_text": (_TEXT, "The submit button's text."),
     "responses": (_TEXT, "The answer options with their follow-ups, as JSON text."),

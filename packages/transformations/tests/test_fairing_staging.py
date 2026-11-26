@@ -44,7 +44,6 @@ QUESTION = {
     "id": "'12'",
     "prompt": "'How did you hear about us?'",
     "allow_other": "'true'",
-    "max_responses": "'1'",
     "responses": """'[{"id": 7, "value": "Podcast"}]'""",
     "inserted_at": "timestamptz '2025-01-01 00:00:00+00'",
 }
@@ -104,10 +103,10 @@ def test_text_becomes_typed_and_keyed(
     ]
     assert rows(
         raw,
-        "select question_id, allows_other, max_answers, answer_options, "
+        "select question_id, allows_other, answer_options, "
         "cast(inserted_at as varchar), published_at "
         "from fairing_staging.stg_fairing__questions",
-    ) == [(12, True, 1, '[{"id": 7, "value": "Podcast"}]', "2025-01-01 00:00:00", None)]
+    ) == [(12, True, '[{"id": 7, "value": "Podcast"}]', "2025-01-01 00:00:00", None)]
 
 
 def test_a_repeated_response_fails_the_build(

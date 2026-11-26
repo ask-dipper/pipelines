@@ -25,11 +25,6 @@
       "description": "When the question was created.",
       "nullable": true
     },
-    "max_responses": {
-      "data_type": "text",
-      "description": "Most options a customer may choose.",
-      "nullable": true
-    },
     "other_placeholder": {
       "data_type": "text",
       "description": "Placeholder text of the Other field.",

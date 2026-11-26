@@ -268,11 +268,6 @@ models:
     description: 'Placeholder text of the Other field.'
     config:
       meta: {pii: false}
-  - name: max_answers
-    data_type: bigint
-    description: 'Most options a customer may choose.'
-    config:
-      meta: {pii: false}
   - name: randomizes_options
     data_type: boolean
     description: 'Whether options are shuffled.'
