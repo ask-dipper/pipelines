@@ -84,6 +84,7 @@ sources:
   meta_ads: {history_start: 2024-03-01, schedule: {refresh: weekly}}
   roster: {history_start: 2024-06-01, schedule: {refresh: daily}}
   fairing: {history_start: 2024-06-01, schedule: {refresh: daily}}
+  okendo: {schedule: {refresh: daily}}
 """
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
@@ -118,6 +119,7 @@ def test_full_file_parses_every_setting() -> None:
         "klaviyo",
         "loop_returns",
         "meta_ads",
+        "okendo",
         "roster",
         "shopify_customers",
         "shopify_discounts",
@@ -165,6 +167,7 @@ def test_full_file_parses_every_setting() -> None:
     assert config.sources.meta_ads == Windowed(date(2024, 3, 1), Refresh("weekly"))
     assert config.sources.ga4 == Windowed(date(2024, 2, 1), Refresh("daily"))
     assert config.sources.impact_radius == Windowed(date(2025, 3, 1), Refresh("hourly"))
+    assert config.sources.okendo == Refreshed(Refresh("daily"))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
 

@@ -28,6 +28,7 @@ from analytics_ingestion.kit.schema import columns, text_columns
 from analytics_ingestion.klaviyo import source as klaviyo
 from analytics_ingestion.loop_returns import source as loop_returns
 from analytics_ingestion.meta_ads import source as meta_ads
+from analytics_ingestion.okendo import source as okendo
 from analytics_ingestion.roster import source as roster
 from analytics_ingestion.roster import tables as roster_tables
 from analytics_ingestion.shopify.pipeline import column_hints
@@ -125,6 +126,7 @@ DECLARED: dict[str, Schema] = {
             fairing.QUESTIONS: columns(fairing.QUESTION_FIELDS, fairing.KEY),
         }
     ),
+    okendo.SOURCE: schema({okendo.REVIEWS: okendo.COLUMNS}),
 }
 
 

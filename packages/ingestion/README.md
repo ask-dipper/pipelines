@@ -40,6 +40,7 @@ Each source has a page of its own in `docs/sources/`:
 - [Klaviyo](docs/sources/klaviyo.md)
 - [Roster](docs/sources/roster.md)
 - [Fairing](docs/sources/fairing.md)
+- [Okendo reviews](docs/sources/okendo.md)
 - [Google Ads](docs/sources/google-ads.md)
 - [Meta Ads](docs/sources/meta-ads.md)
 - [BigQuery tables](docs/sources/bigquery.md)

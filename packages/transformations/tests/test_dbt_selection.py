@@ -166,6 +166,7 @@ def test_selection_enables_every_source() -> None:
         "tiktok_ads",
         "bigquery.goodday",
         "klaviyo",
+        "okendo",
         "roster",
         "fairing",
         "loop_returns",

@@ -25,6 +25,7 @@
     "klaviyo": "daily",
     "loop_returns": "hourly",
     "meta_ads": "daily",
+    "okendo": "daily",
     "roster": "daily",
     "shopify_costs": "hourly",
     "shopify_customers": "daily",
@@ -77,6 +78,7 @@
       "klaviyo",
       "loop_returns",
       "meta_ads",
+      "okendo",
       "roster",
       "shopify_costs",
       "shopify_customers",
@@ -170,6 +172,12 @@
       "schedule"
     ],
     "sources.meta_ads.schedule": [
+      "refresh"
+    ],
+    "sources.okendo": [
+      "schedule"
+    ],
+    "sources.okendo.schedule": [
       "refresh"
     ],
     "sources.roster": [
@@ -690,6 +698,31 @@
       "required": [
         "history_start"
       ]
+    },
+    "sources.okendo": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      }
     },
     "sources.roster": {
       "type": "object",

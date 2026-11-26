@@ -24,6 +24,8 @@ SID = "IRfixtureSID"
 KLAVIYO_KEY = "pk_fixture"
 KLAVIYO_CONVERSION = "PO1"
 ROSTER_TOKEN = "fixture-roster-token"
+OKENDO_USER = "123e4567-e89b-12d3-a456-426614174000"
+OKENDO_KEY = "okendo-fixture-key-not-a-secret"
 LOOP_KEY = "loop-fixture-key-not-a-secret"
 FAIRING_KEY = "fairing-fixture-key"
 
@@ -48,6 +50,7 @@ SETTINGS: dict[str, dict[str, object]] = {
     "klaviyo": {"api_key": KLAVIYO_KEY, "conversion_metric_id": KLAVIYO_CONVERSION},
     "loop_returns": {"api_key": LOOP_KEY},
     "meta_ads": {"access_token": "secret-token", "ad_account_id": ACCOUNT},
+    "okendo": {"user_id": OKENDO_USER, "api_key": OKENDO_KEY},
     "roster": {"api_token": ROSTER_TOKEN},
     "shopify": {
         "shop_domain": "fixture.myshopify.com",
@@ -169,6 +172,7 @@ SOURCES: dict[str, object] = {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["roster"]]},
     },
+    "okendo": {"schedule": {"refresh": FASTEST[LANES["okendo"]]}},
     "tiktok_ads": {"schedule": scheduled("tiktok_ads")},
 }
 

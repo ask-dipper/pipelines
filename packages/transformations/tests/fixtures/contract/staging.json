@@ -2307,6 +2307,150 @@
         }
       ]
     },
+    "okendo": {
+      "stg_okendo__reviews": [
+        {
+          "name": "review_id",
+          "type": "varchar"
+        },
+        {
+          "name": "okendo_product_id",
+          "type": "varchar"
+        },
+        {
+          "name": "shopify_product_id",
+          "type": "bigint"
+        },
+        {
+          "name": "shopify_variant_id",
+          "type": "bigint"
+        },
+        {
+          "name": "product_name",
+          "type": "varchar"
+        },
+        {
+          "name": "variant_name",
+          "type": "varchar"
+        },
+        {
+          "name": "status",
+          "type": "varchar"
+        },
+        {
+          "name": "rating",
+          "type": "bigint"
+        },
+        {
+          "name": "title",
+          "type": "varchar"
+        },
+        {
+          "name": "body",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_recommended",
+          "type": "boolean"
+        },
+        {
+          "name": "is_incentivized",
+          "type": "boolean"
+        },
+        {
+          "name": "contains_profanity",
+          "type": "boolean"
+        },
+        {
+          "name": "sentiment",
+          "type": "varchar"
+        },
+        {
+          "name": "helpful_count",
+          "type": "bigint"
+        },
+        {
+          "name": "unhelpful_count",
+          "type": "bigint"
+        },
+        {
+          "name": "tags",
+          "type": "json"
+        },
+        {
+          "name": "media",
+          "type": "json"
+        },
+        {
+          "name": "attributes_with_rating",
+          "type": "json"
+        },
+        {
+          "name": "product_attributes",
+          "type": "json"
+        },
+        {
+          "name": "shopify_order_id",
+          "type": "bigint"
+        },
+        {
+          "name": "order_number",
+          "type": "varchar"
+        },
+        {
+          "name": "reviewer_name",
+          "type": "varchar"
+        },
+        {
+          "name": "reviewer_display_name",
+          "type": "varchar"
+        },
+        {
+          "name": "reviewer_email",
+          "type": "varchar"
+        },
+        {
+          "name": "reviewer_is_verified",
+          "type": "boolean"
+        },
+        {
+          "name": "reviewer_verified_status",
+          "type": "varchar"
+        },
+        {
+          "name": "reviewer_country_code",
+          "type": "varchar"
+        },
+        {
+          "name": "reviewer_zone_code",
+          "type": "varchar"
+        },
+        {
+          "name": "reply_body",
+          "type": "varchar"
+        },
+        {
+          "name": "replied_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "reply_is_private",
+          "type": "boolean"
+        },
+        {
+          "name": "reward_type",
+          "type": "varchar"
+        },
+        {
+          "name": "reward_value",
+          "type": "varchar"
+        }
+      ]
+    },
     "roster": {
       "stg_roster__attributions": [
         {

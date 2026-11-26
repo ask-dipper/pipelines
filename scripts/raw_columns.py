@@ -35,6 +35,7 @@ COVERED = {
     "klaviyo": "klaviyo",
     "roster": "roster",
     "fairing": "fairing",
+    "okendo": "okendo",
     "shopify_orders": "shopify_orders",
     "shopify_customers": "shopify_customers",
     "loop_return_headers": "loop_returns",
