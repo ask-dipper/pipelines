@@ -27,6 +27,7 @@ ROSTER_TOKEN = "fixture-roster-token"
 OKENDO_USER = "123e4567-e89b-12d3-a456-426614174000"
 OKENDO_KEY = "okendo-fixture-key-not-a-secret"
 LOOP_KEY = "loop-fixture-key-not-a-secret"
+FAIRING_KEY = "fairing-fixture-key"
 VERACORE_HOST = "rhu000.veracore.com"
 
 SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
@@ -35,6 +36,7 @@ START = "2026-01-01T00:00:00Z"
 # Each settings file by its name under ANALYTICS_SOURCE_SECRETS_ROOT, without
 # the .json suffix.
 SETTINGS: dict[str, dict[str, object]] = {
+    "fairing": {"api_key": FAIRING_KEY},
     "ga4": {"property_id": PROPERTY, "service_account": {"type": "x"}},
     "google_ads": {
         "customer_id": CUSTOMER,
@@ -138,6 +140,10 @@ SOURCES: dict[str, object] = {
                 "items": {"window_column": "updated_at", "primary_key": ["id"]},
             },
         }
+    },
+    "fairing": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["fairing"]]},
     },
     "ga4": {
         "history_start": "2026-11-01",

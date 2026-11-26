@@ -39,6 +39,7 @@ Each source has a page of its own in `docs/sources/`:
 - [TikTok Ads](docs/sources/tiktok-ads.md)
 - [Klaviyo](docs/sources/klaviyo.md)
 - [Roster](docs/sources/roster.md)
+- [Fairing](docs/sources/fairing.md)
 - [Okendo reviews](docs/sources/okendo.md)
 - [VeraCore](docs/sources/veracore.md)
 - [Google Ads](docs/sources/google-ads.md)

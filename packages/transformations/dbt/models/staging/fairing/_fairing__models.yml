@@ -1,0 +1,312 @@
+models:
+- name: stg_fairing__responses
+  description: 'Fairing post-purchase survey responses, each at its latest state. A response Fairing deleted is gone from raw after the next load of response_ids.'
+  config:
+    meta:
+      grain: One row per Fairing response
+      key:
+      - response_id
+  columns:
+  - name: response_id
+    data_type: varchar
+    description: 'Fairing response identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: question_id
+    data_type: bigint
+    description: 'Fairing question identity.'
+    config:
+      meta: {pii: false}
+  - name: question_prompt
+    data_type: varchar
+    description: 'The question''s prompt when answered.'
+    config:
+      meta: {pii: false}
+  - name: question_type
+    data_type: varchar
+    description: 'Question type, such as single_response, multi_response, open_ended or nps.'
+    config:
+      meta: {pii: false}
+  - name: answer
+    data_type: varchar
+    description: 'The chosen answer; null for a free-text answer.'
+    config:
+      meta: {pii: false}
+  - name: answer_option_id
+    data_type: bigint
+    description: 'Identity of the chosen answer option.'
+    config:
+      meta: {pii: false}
+  - name: is_other
+    data_type: boolean
+    description: 'Whether the customer chose Other.'
+    config:
+      meta: {pii: false}
+  - name: other_answer
+    data_type: varchar
+    description: 'The customer''s own text for Other.'
+    config:
+      meta: {pii: false}
+  - name: answer_options
+    data_type: varchar
+    description: 'The answer options shown, as JSON text.'
+    config:
+      meta: {pii: false}
+  - name: answer_position
+    data_type: bigint
+    description: 'Position of the chosen option as shown.'
+    config:
+      meta: {pii: false}
+  - name: submit_delay_ms
+    data_type: bigint
+    description: 'Milliseconds from display to answer.'
+    config:
+      meta: {pii: false}
+  - name: is_clarification
+    data_type: boolean
+    description: 'Whether the question followed up another answer.'
+    config:
+      meta: {pii: false}
+  - name: referring_question
+    data_type: varchar
+    description: 'The question this follow-up clarifies.'
+    config:
+      meta: {pii: false}
+  - name: referring_question_id
+    data_type: bigint
+    description: 'Identity of that question.'
+    config:
+      meta: {pii: false}
+  - name: referring_answer
+    data_type: varchar
+    description: 'The answer this follow-up clarifies.'
+    config:
+      meta: {pii: false}
+  - name: referring_answer_option_id
+    data_type: bigint
+    description: 'Identity of that answer option.'
+    config:
+      meta: {pii: false}
+  - name: original_answer
+    data_type: varchar
+    description: 'The answer before Fairing recategorized it; null if never changed.'
+    config:
+      meta: {pii: false}
+  - name: inserted_at
+    data_type: timestamp
+    description: 'UTC instant Fairing recorded the response.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant Fairing last changed the response.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: answered_at
+    data_type: timestamp
+    description: 'UTC instant the customer answered.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: customer_id
+    data_type: varchar
+    description: 'The order platform''s customer identity.'
+    config:
+      meta: {pii: true}
+  - name: customer_order_count
+    data_type: bigint
+    description: 'The customer''s order count at the order.'
+    config:
+      meta: {pii: false}
+  - name: email
+    data_type: varchar
+    description: 'The customer''s email address.'
+    config:
+      meta: {pii: true}
+  - name: order_id
+    data_type: varchar
+    description: 'The order platform''s order identity.'
+    config:
+      meta: {pii: false}
+  - name: order_number
+    data_type: varchar
+    description: 'The order''s name or number.'
+    config:
+      meta: {pii: false}
+  - name: order_platform
+    data_type: varchar
+    description: 'Order platform, such as shopify.'
+    config:
+      meta: {pii: false}
+  - name: order_source
+    data_type: varchar
+    description: 'Where the order was placed, such as shopify_checkout.'
+    config:
+      meta: {pii: false}
+  - name: order_total_amount
+    data_type: decimal(38,9)
+    description: 'Order total in the order''s currency.'
+    config:
+      meta: {pii: false}
+  - name: order_total_usd_amount
+    data_type: decimal(38,9)
+    description: 'Order total in US dollars.'
+    config:
+      meta: {pii: false}
+  - name: currency_code
+    data_type: varchar
+    description: 'The order''s currency.'
+    config:
+      meta: {pii: false}
+  - name: coupon_code
+    data_type: varchar
+    description: 'Discount code used on the order.'
+    config:
+      meta: {pii: false}
+  - name: coupon_value
+    data_type: varchar
+    description: 'The discount''s value as Fairing gives it, an amount or a percentage by coupon_type.'
+    config:
+      meta: {pii: false}
+  - name: coupon_type
+    data_type: varchar
+    description: 'The discount''s type.'
+    config:
+      meta: {pii: false}
+  - name: landing_page_path
+    data_type: varchar
+    description: 'The customer''s landing page path.'
+    config:
+      meta: {pii: false}
+  - name: referring_site
+    data_type: varchar
+    description: 'The site that referred the customer.'
+    config:
+      meta: {pii: false}
+  - name: utm_campaign
+    data_type: varchar
+    description: 'UTM campaign of the visit.'
+    config:
+      meta: {pii: false}
+  - name: utm_content
+    data_type: varchar
+    description: 'UTM content of the visit.'
+    config:
+      meta: {pii: false}
+  - name: utm_medium
+    data_type: varchar
+    description: 'UTM medium of the visit.'
+    config:
+      meta: {pii: false}
+  - name: utm_source
+    data_type: varchar
+    description: 'UTM source of the visit.'
+    config:
+      meta: {pii: false}
+  - name: utm_term
+    data_type: varchar
+    description: 'UTM term of the visit.'
+    config:
+      meta: {pii: false}
+- name: stg_fairing__questions
+  description: 'Fairing survey questions and their answer options, as they are now.'
+  config:
+    meta:
+      grain: One row per Fairing question
+      key:
+      - question_id
+  columns:
+  - name: question_id
+    data_type: bigint
+    description: 'Fairing question identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: prompt
+    data_type: varchar
+    description: 'The question as customers see it.'
+    config:
+      meta: {pii: false}
+  - name: question_type
+    data_type: varchar
+    description: 'Question type, such as single_response, multi_response or open_ended.'
+    config:
+      meta: {pii: false}
+  - name: customer_type
+    data_type: varchar
+    description: 'Who is asked: everyone, new or returning.'
+    config:
+      meta: {pii: false}
+  - name: frequency_type
+    data_type: varchar
+    description: 'How often a customer is asked: always or once.'
+    config:
+      meta: {pii: false}
+  - name: allows_other
+    data_type: boolean
+    description: 'Whether Other is offered.'
+    config:
+      meta: {pii: false}
+  - name: other_placeholder
+    data_type: varchar
+    description: 'Placeholder text of the Other field.'
+    config:
+      meta: {pii: false}
+  - name: randomizes_options
+    data_type: boolean
+    description: 'Whether options are shuffled.'
+    config:
+      meta: {pii: false}
+  - name: submit_text
+    data_type: varchar
+    description: 'The submit button''s text.'
+    config:
+      meta: {pii: false}
+  - name: answer_options
+    data_type: varchar
+    description: 'The answer options with their follow-up questions, as JSON text.'
+    config:
+      meta: {pii: false}
+  - name: inserted_at
+    data_type: timestamp
+    description: 'UTC instant the question was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the question last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: published_at
+    data_type: timestamp
+    description: 'UTC instant the question was published; null if unpublished.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC

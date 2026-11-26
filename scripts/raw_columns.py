@@ -34,6 +34,7 @@ COVERED = {
     "tiktok_ads": "tiktok_ads",
     "klaviyo": "klaviyo",
     "roster": "roster",
+    "fairing": "fairing",
     "okendo": "okendo",
     "veracore": "veracore",
     "shopify_orders": "shopify_orders",
