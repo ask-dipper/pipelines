@@ -8,8 +8,9 @@ lists, each paged by ``meta.next_cursor``. Gorgias filters only its events
 by time, so events ask for the window. Tickets, messages and customers have
 no time filter, so each is listed newest first by the time it is windowed
 on, and dlt's incremental keeps the rows in ``[start, end)`` and stops at
-the first row older than the window. Satisfaction surveys, users, teams
-and tags are snapshots, read in full and replaced. dlt pages, retries
+the first row older than the window. Satisfaction surveys are windowed on
+creation the same way; their later send and answer arrive as events. Users,
+teams and tags are snapshots, read in full and replaced. dlt pages, retries
 (Gorgias answers 429 with ``Retry-After`` past its rate limit) and merges
 rows on Gorgias's ids, so reading a window twice is harmless.
 

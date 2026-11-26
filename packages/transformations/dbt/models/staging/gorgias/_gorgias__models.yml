@@ -1,6 +1,6 @@
 models:
 - name: stg_gorgias__tickets
-  description: 'Support tickets as last read, trashed ones included. A ticket a ticket-deleted event names is left out; raw keeps it.'
+  description: 'Support tickets as last read, trashed ones included. A ticket merged into another, which a ticket-deleted event names, is left out; raw keeps it.'
   config:
     meta:
       grain: One row per Gorgias ticket
@@ -62,7 +62,7 @@ models:
       meta: {pii: true}
   - name: customer_id
     data_type: bigint
-    description: 'Gorgias customer the ticket is with.'
+    description: 'Gorgias customer the ticket is with, after any customer merge.'
     config:
       meta: {pii: false}
   - name: customer_email
@@ -161,7 +161,7 @@ models:
     config:
       meta: {pii: false}
 - name: stg_gorgias__messages
-  description: 'Messages on tickets, internal notes included, as last read. A message that is deleted, by its deleted time or a ticket-message-deleted event, or whose ticket a ticket-deleted event names, is left out; raw keeps it.'
+  description: 'Messages on tickets, internal notes included, as last read. A message on a ticket merged into another is on that ticket. A message that is deleted, by its deleted time or a ticket-message-deleted event, is left out; raw keeps it.'
   config:
     meta:
       grain: One row per Gorgias ticket message
@@ -178,7 +178,12 @@ models:
     - unique
   - name: ticket_id
     data_type: bigint
-    description: 'Ticket the message is on.'
+    description: 'Ticket the message is on, after any merge.'
+    config:
+      meta: {pii: false}
+  - name: original_ticket_id
+    data_type: bigint
+    description: 'Ticket the message was on when it was read.'
     config:
       meta: {pii: false}
   - name: external_id
@@ -297,7 +302,7 @@ models:
     config:
       meta: {pii: false}
 - name: stg_gorgias__customers
-  description: 'Helpdesk customers as last read. A customer a customer-deleted event names is left out; raw keeps it.'
+  description: 'Helpdesk customers as last read. A customer merged into another, which a customer-deleted event names, is left out; raw keeps it.'
   config:
     meta:
       grain: One row per Gorgias customer
@@ -373,7 +378,7 @@ models:
     config:
       meta: {pii: false}
 - name: stg_gorgias__events
-  description: 'Gorgias''s change log: what happened to which record, when and by whom.'
+  description: 'Gorgias''s change log: what happened to which record, when and by whom. Only the details staging uses are kept from each event''s data.'
   config:
     meta:
       grain: One row per Gorgias event
@@ -408,9 +413,19 @@ models:
     description: 'User who did it; null for a rule or Gorgias.'
     config:
       meta: {pii: false}
-  - name: data
-    data_type: json
-    description: 'Details of the change, shaped by type.'
+  - name: survey_score
+    data_type: bigint
+    description: 'satisfaction-survey-responded: the score given, 1 to 5.'
+    config:
+      meta: {pii: false}
+  - name: survey_comment_text
+    data_type: varchar
+    description: 'satisfaction-survey-responded: the customer''s comment.'
+    config:
+      meta: {pii: true}
+  - name: merged_id
+    data_type: bigint
+    description: 'ticket-merged or customer-merged: the record merged away into object_id.'
     config:
       meta: {pii: false}
   - name: context
@@ -428,8 +443,48 @@ models:
     description: 'When the last read that returned this row from Gorgias began, UTC.'
     config:
       meta: {pii: false}
+- name: stg_gorgias__merges
+  description: 'Each ticket or customer merged into another, with the record it now lives in, from ticket-merged and customer-merged events. A survivor merged away later is followed to the last one.'
+  config:
+    meta:
+      grain: One row per merged-away Gorgias ticket or customer
+      key:
+      - object_type
+      - merged_id
+  data_tests:
+  - unique_combination:
+      name: gorgias_merges_unique_key
+      arguments:
+        columns:
+        - object_type
+        - merged_id
+  columns:
+  - name: object_type
+    data_type: varchar
+    description: 'Ticket or Customer.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: merged_id
+    data_type: bigint
+    description: 'The ticket or customer merged away.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: survivor_id
+    data_type: bigint
+    description: 'The ticket or customer it now lives in.'
+    config:
+      meta: {pii: false}
+  - name: merged_at
+    data_type: timestamp
+    description: 'When it was merged, UTC.'
+    config:
+      meta: {pii: false}
 - name: stg_gorgias__satisfaction_surveys
-  description: 'Satisfaction (CSAT) surveys as last read in full.'
+  description: 'Satisfaction (CSAT) surveys. A survey is sent and answered up to about three weeks after its row is read, so the send time, score and comment come from its latest satisfaction-survey-sent and -responded events when there are any.'
   config:
     meta:
       grain: One row per Gorgias satisfaction survey
@@ -446,12 +501,12 @@ models:
     - unique
   - name: ticket_id
     data_type: bigint
-    description: 'Ticket the survey is about.'
+    description: 'Ticket the survey is about, after any merge.'
     config:
       meta: {pii: false}
   - name: customer_id
     data_type: bigint
-    description: 'Customer it was sent to.'
+    description: 'Customer it was sent to, after any merge.'
     config:
       meta: {pii: false}
   - name: score

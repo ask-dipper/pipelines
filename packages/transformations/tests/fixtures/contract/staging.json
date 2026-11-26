@@ -602,8 +602,16 @@
           "type": "bigint"
         },
         {
-          "name": "data",
-          "type": "json"
+          "name": "survey_score",
+          "type": "bigint"
+        },
+        {
+          "name": "survey_comment_text",
+          "type": "varchar"
+        },
+        {
+          "name": "merged_id",
+          "type": "bigint"
         },
         {
           "name": "context",
@@ -618,6 +626,24 @@
           "type": "timestamp"
         }
       ],
+      "stg_gorgias__merges": [
+        {
+          "name": "object_type",
+          "type": "varchar"
+        },
+        {
+          "name": "merged_id",
+          "type": "bigint"
+        },
+        {
+          "name": "survivor_id",
+          "type": "bigint"
+        },
+        {
+          "name": "merged_at",
+          "type": "timestamp"
+        }
+      ],
       "stg_gorgias__messages": [
         {
           "name": "message_id",
@@ -625,6 +651,10 @@
         },
         {
           "name": "ticket_id",
+          "type": "bigint"
+        },
+        {
+          "name": "original_ticket_id",
           "type": "bigint"
         },
         {

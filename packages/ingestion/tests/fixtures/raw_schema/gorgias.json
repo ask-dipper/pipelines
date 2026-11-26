@@ -82,9 +82,24 @@
       "description": "When Gorgias created the record.",
       "nullable": true
     },
-    "data": {
-      "data_type": "json",
-      "description": "Details of the change, shaped by type.",
+    "data__body_text": {
+      "data_type": "text",
+      "description": "satisfaction-survey-responded: the customer's comment.",
+      "nullable": true
+    },
+    "data__score": {
+      "data_type": "bigint",
+      "description": "satisfaction-survey-responded: the score given, 1 to 5.",
+      "nullable": true
+    },
+    "data__source_customer_id": {
+      "data_type": "bigint",
+      "description": "customer-merged: the customer merged away into object_id.",
+      "nullable": true
+    },
+    "data__source_ticket__id": {
+      "data_type": "bigint",
+      "description": "ticket-merged: the ticket merged away into object_id.",
       "nullable": true
     },
     "id": {

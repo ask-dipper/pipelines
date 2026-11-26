@@ -94,8 +94,14 @@ def event(key: int, created: str, kind: str = "ticket-created") -> Record:
     }
 
 
-def survey(key: int) -> Record:
-    return {"id": key, "ticket_id": key, "customer_id": 71, "score": 5}
+def survey(key: int, created: str) -> Record:
+    return {
+        "id": key,
+        "ticket_id": key,
+        "customer_id": 71,
+        "score": None,
+        "created_datetime": created,
+    }
 
 
 class FakeGorgias:
@@ -107,7 +113,7 @@ class FakeGorgias:
             "messages": [message(key, day(key)) for key in range(1, 4)],
             "customers": [customer(key, day(key)) for key in range(1, 4)],
             "events": [event(key, day(key)) for key in range(1, 6)],
-            "satisfaction-surveys": [survey(key) for key in range(1, 4)],
+            "satisfaction-surveys": [survey(key, day(key)) for key in range(1, 4)],
             "users": [
                 {"id": 5, "email": "agent@example.com", "role": {"name": "agent"}}
             ],

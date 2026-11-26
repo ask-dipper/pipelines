@@ -8,7 +8,9 @@ channel or integration stays one JSON column, and staging reads what it
 needs.
 
 Message bodies are kept as text only: the HTML copies, headers and
-signatures are not loaded.
+signatures are not loaded. An event keeps only the details staging uses,
+not its whole ``data``: a ticket-merged event's carries the merged ticket
+and its customer in full.
 """
 
 from collections.abc import Mapping
@@ -113,7 +115,8 @@ TICKETS = Table(
     path="tickets",
     description=(
         "Support tickets, trashed ones included, by update time, merged on id. "
-        "A ticket Gorgias deletes stays; events records the delete."
+        "A ticket merged into another, which Gorgias deletes, stays; events "
+        "records the delete."
     ),
     window="updated_datetime",
     fields=(
@@ -225,7 +228,26 @@ EVENTS = Table(
         field("object_type", "text", "Kind of record, such as Ticket."),
         field("object_id", "bigint", "Id of the record it happened to."),
         field("user_id", "bigint", "User who did it; null for a rule or Gorgias."),
-        field("data", "json", "Details of the change, shaped by type."),
+        field(
+            "data.score",
+            "bigint",
+            "satisfaction-survey-responded: the score given, 1 to 5.",
+        ),
+        field(
+            "data.body_text",
+            "text",
+            "satisfaction-survey-responded: the customer's comment.",
+        ),
+        field(
+            "data.source_ticket.id",
+            "bigint",
+            "ticket-merged: the ticket merged away into object_id.",
+        ),
+        field(
+            "data.source_customer_id",
+            "bigint",
+            "customer-merged: the customer merged away into object_id.",
+        ),
         field("context", "text", "Id shared by events of one action."),
         CREATED,
     ),
@@ -233,7 +255,12 @@ EVENTS = Table(
 SATISFACTION_SURVEYS = Table(
     name="satisfaction_surveys",
     path="satisfaction-surveys",
-    description="Every satisfaction (CSAT) survey, replaced in full by each read.",
+    description=(
+        "Satisfaction (CSAT) surveys, by creation time, merged on id. A survey "
+        "is sent and answered up to about three weeks after it is created; "
+        "events records each send and answer."
+    ),
+    window="created_datetime",
     fields=(
         ID,
         field("ticket_id", "bigint", "Ticket the survey is about."),

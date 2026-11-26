@@ -16,8 +16,8 @@ sources:
     history_start: 2026-01-01
 """
 SCHEDULED = LISTED + "    schedule: {refresh: daily}\n"
-DATED = ("tickets", "messages", "customers", "events")
-SNAPSHOTS = ("satisfaction_surveys", "users", "teams", "tags")
+DATED = ("tickets", "messages", "customers", "events", "satisfaction_surveys")
+SNAPSHOTS = ("users", "teams", "tags")
 
 
 def definitions(
@@ -71,7 +71,13 @@ def test_a_run_of_one_day_loads_that_day(
             event.materialization for event in result.get_asset_materialization_events()
         )
     }
-    assert counts == {"tickets": 1, "messages": 0, "customers": 0, "events": 0}
+    assert counts == {
+        "tickets": 1,
+        "messages": 0,
+        "customers": 0,
+        "events": 0,
+        "satisfaction_surveys": 0,
+    }
     [events] = gorgias.asked("events")
     assert (events["created_datetime[gte]"], events["created_datetime[lt]"]) == (
         "2026-01-09T00:00:00",

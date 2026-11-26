@@ -3,16 +3,24 @@ with source as (
 ),
 
 deleted as (
-    select distinct
-        object_id,
-        type
+    select distinct object_id
     from {{ source('gorgias', 'events') }}
-    where type in ('ticket-message-deleted', 'ticket-deleted')
+    where type = 'ticket-message-deleted'
+),
+
+-- A merge moves a ticket's messages to the ticket it merges into.
+merged as (
+    select
+        merged_id,
+        survivor_id
+    from {{ ref('stg_gorgias__merges') }}
+    where object_type = 'Ticket'
 )
 
 select
     source.id as message_id,
-    source.ticket_id,
+    coalesce(merged.survivor_id, source.ticket_id) as ticket_id,
+    source.ticket_id as original_ticket_id,
     source.external_id,
     source.channel,
     source.via,
@@ -37,16 +45,8 @@ select
     {{ utc_timestamp('source.opened_datetime') }} as opened_at,
     {{ utc_timestamp('source._synced_at') }} as source_last_seen_at
 from source
--- A message is gone once it, or its ticket, is deleted.
-left join deleted as deleted_message
-    on
-        source.id = deleted_message.object_id
-        and deleted_message.type = 'ticket-message-deleted'
-left join deleted as deleted_ticket
-    on
-        source.ticket_id = deleted_ticket.object_id
-        and deleted_ticket.type = 'ticket-deleted'
+left join merged on source.ticket_id = merged.merged_id
+left join deleted on source.id = deleted.object_id
 where
     source.deleted_datetime is null
-    and deleted_message.object_id is null
-    and deleted_ticket.object_id is null
+    and deleted.object_id is null

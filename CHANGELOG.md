@@ -187,14 +187,16 @@ First toolkit version: the toolkit and its clients are separate.
   leaves the deleted attributions and rewards out. Staging models:
   `stg_roster__attributions`, `stg_roster__referral_rewards`,
   `stg_roster__clicks` and `stg_roster__contacts`.
-- Gorgias loads tickets, messages, customers and its event log by day,
-  merged on Gorgias's ids, as daily partitions from a `YYYY-MM-DD`
-  `history_start`, and satisfaction surveys, users, teams and tags as
+- Gorgias loads tickets, messages, customers, its event log and
+  satisfaction surveys by day, merged on Gorgias's ids, as daily partitions
+  from a `YYYY-MM-DD` `history_start`, and users, teams and tags as
   snapshots; a `schedule` block refreshes yesterday and today. Its assets
-  are `raw/gorgias/<table>`, on the ADR 0058 interface. Staging leaves out
-  the tickets, messages and customers Gorgias's delete events name. Staging
+  are `raw/gorgias/<table>`, on the ADR 0058 interface. Staging resolves
+  Gorgias's merges, its only deletes: it leaves out merged-away tickets and
+  customers and moves their messages, surveys and tickets to the record they
+  merged into. Surveys take their later send and answer from events. Staging
   models: `stg_gorgias__tickets`, `stg_gorgias__messages`,
-  `stg_gorgias__customers`, `stg_gorgias__events`,
+  `stg_gorgias__customers`, `stg_gorgias__events`, `stg_gorgias__merges`,
   `stg_gorgias__satisfaction_surveys`, `stg_gorgias__users`,
   `stg_gorgias__teams` and `stg_gorgias__tags`.
 - GA4 loads fixed daily reports for one property, rereading the last 14

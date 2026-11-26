@@ -2,7 +2,7 @@
 in client.yaml with its ``history_start`` day.
 
 One asset per table from the source's manifest (``kit.partitioned``):
-tickets, messages, customers and events partitioned by day, surveys, users,
+tickets, messages, customers, events and surveys partitioned by day; users,
 teams and tags snapshots. A ``schedule`` block adds a refresh of today and
 yesterday, with every snapshot, at its ``refresh`` cadence, stopped at
 first.

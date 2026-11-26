@@ -71,7 +71,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Google Ads (`google_ads`) | `stg_google_ads__*`: customers, campaigns, ad groups, ads, and daily reports by campaign, ad, shopping product, keyword and country; Google's text values given their real types and micros turned into currency amounts |
 | Meta Ads (`meta_ads`) | `stg_meta_ads__*`: ad accounts, campaigns, ad sets, ads, ad creatives, daily ad insights, and the actions, action values and costs per action of each insights row, one row per action type |
 | Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster's delete events name, which stay in raw |
-| Gorgias (`gorgias`) | `stg_gorgias__tickets`, `stg_gorgias__messages`, `stg_gorgias__customers`, `stg_gorgias__events`, `stg_gorgias__satisfaction_surveys`, `stg_gorgias__users`, `stg_gorgias__teams`, `stg_gorgias__tags`: tickets, messages and customers leave out the rows Gorgias's delete events name, which stay in raw |
+| Gorgias (`gorgias`) | `stg_gorgias__tickets`, `stg_gorgias__messages`, `stg_gorgias__customers`, `stg_gorgias__events`, `stg_gorgias__merges`, `stg_gorgias__satisfaction_surveys`, `stg_gorgias__users`, `stg_gorgias__teams`, `stg_gorgias__tags`: merged-away tickets and customers are left out, and their messages, surveys and tickets point at the record they merged into; surveys take their send and answer from events |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers` |
 | GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_daily` |
 
@@ -87,8 +87,8 @@ now, so their staging models read raw straight through.
 Staging leaves out records the source has deleted; raw keeps them. A Klaviyo
 record is deleted when the latest sweep of its entity did not read it, and a
 Roster attribution or reward when a delete event names it, and a Gorgias
-ticket, message or customer when one of Gorgias's events records its delete. Until a source's
-first sweep, nothing is left out.
+ticket or customer when a merge event records it merged into another. Until
+a source's first sweep, nothing is left out.
 
 Staging keeps source identities, exact decimal money with its currency, UTC
 instants and evidence columns such as extraction revision and load identity.

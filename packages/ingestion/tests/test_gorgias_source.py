@@ -136,3 +136,22 @@ def test_a_delete_lands_in_events(
         "select object_type, object_id from raw_gorgias.events "
         "where type = 'ticket-deleted'",
     ) == [("Ticket", 9)]
+
+
+def test_an_event_keeps_only_the_details_staging_reads(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    gorgias = FakeGorgias().install(throttled_adapter)
+    answered = event(10, day(5), kind="satisfaction-survey-responded")
+    answered["data"] = {"score": 4, "body_text": "Quick reply."}
+    merged = event(11, day(6), kind="ticket-merged")
+    merged["data"] = {"source_ticket": {"id": 8, "customer": {"email": "a@b.c"}}}
+    gorgias.lists["events"] += [answered, merged]
+
+    _ = load(GORGIAS, environment(tmp_path), (START, END), ["events"])
+
+    assert rows(
+        tmp_path,
+        "select id, data__score, data__body_text, data__source_ticket__id "
+        "from raw_gorgias.events where id >= 10 order by 1",
+    ) == [(10, 4, "Quick reply.", None), (11, None, None, 8)]

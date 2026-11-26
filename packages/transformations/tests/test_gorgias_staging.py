@@ -16,6 +16,7 @@ pytestmark = pytest.mark.dbt(
     "+stg_gorgias__messages",
     "+stg_gorgias__customers",
     "+stg_gorgias__events",
+    "+stg_gorgias__merges",
     "+stg_gorgias__satisfaction_surveys",
     "+stg_gorgias__users",
     "+stg_gorgias__teams",
@@ -42,17 +43,58 @@ ROWS: dict[str, list[dict[str, str]]] = {
         {"id": "11", "ticket_id": "1", "public": "false"},
         {"id": "12", "ticket_id": "1"},
         {"id": "13", "ticket_id": "1", "deleted_datetime": READ},
+        # Ticket 2 was merged into 4, then 4 into 1.
         {"id": "21", "ticket_id": "2"},
     ],
     "customers": [{"id": "71", "email": "'ada@example.com'"}, {"id": "72"}],
     "events": [
-        # Ticket 2, message 12 and customer 72 were deleted.
+        # Ticket 2 was merged into 4 and 4 into 1; customer 72 into 71.
         {"id": "901", "type": "'ticket-deleted'", "object_id": "2"},
         {"id": "902", "type": "'ticket-message-deleted'", "object_id": "12"},
         {"id": "903", "type": "'customer-deleted'", "object_id": "72"},
         {"id": "904", "type": "'ticket-closed'", "object_id": "1"},
+        {
+            "id": "905",
+            "type": "'ticket-merged'",
+            "object_type": "'Ticket'",
+            "object_id": "4",
+            "data__source_ticket__id": "2",
+            "created_datetime": "timestamptz '2026-01-05 10:00:00+00'",
+        },
+        {
+            "id": "906",
+            "type": "'ticket-merged'",
+            "object_type": "'Ticket'",
+            "object_id": "1",
+            "data__source_ticket__id": "4",
+            "created_datetime": "timestamptz '2026-01-06 10:00:00+00'",
+        },
+        {
+            "id": "907",
+            "type": "'customer-merged'",
+            "object_type": "'Customer'",
+            "object_id": "71",
+            "data__source_customer_id": "72",
+        },
+        # Survey 31 was sent, then answered after its row was read.
+        {
+            "id": "908",
+            "type": "'satisfaction-survey-sent'",
+            "object_id": "31",
+            "created_datetime": "timestamptz '2026-01-09 10:00:00+00'",
+        },
+        {
+            "id": "909",
+            "type": "'satisfaction-survey-responded'",
+            "object_id": "31",
+            "data__score": "4",
+            "data__body_text": "'Quick reply.'",
+            "created_datetime": "timestamptz '2026-01-10 10:00:00+00'",
+        },
     ],
-    "satisfaction_surveys": [{"id": "31", "ticket_id": "1", "score": "5"}],
+    "satisfaction_surveys": [
+        {"id": "31", "ticket_id": "2", "customer_id": "72", "score": "null"}
+    ],
     "users": [{"id": "5", "role__name": "'agent'", "active": "true"}],
     "teams": [{"id": "3", "name": "'Support'"}],
     "tags": [
@@ -116,11 +158,16 @@ def test_records_come_through_renamed_with_utc_instants(
         (3, "closed", 71, "refund", True, "2026-01-01 08:30:00")
         + ("2026-01-02 09:00:00.25", "TIMESTAMP", "2026-01-11 12:00:00"),
     ]
+    # The survey takes its answer from its events, and its ticket and
+    # customer from the merges.
     assert rows(
         raw,
-        "select survey_id, ticket_id, score from gorgias_staging."
-        "stg_gorgias__satisfaction_surveys",
-    ) == [(31, 1, 5)]
+        "select survey_id, ticket_id, customer_id, score, comment_text, "
+        "cast(sent_at as varchar), cast(scored_at as varchar) "
+        "from gorgias_staging.stg_gorgias__satisfaction_surveys",
+    ) == [
+        (31, 1, 71, 4, "Quick reply.", "2026-01-09 10:00:00") + ("2026-01-10 10:00:00",)
+    ]
     assert rows(
         raw,
         "select user_id, user_role, is_active from gorgias_staging.stg_gorgias__users",
@@ -129,8 +176,14 @@ def test_records_come_through_renamed_with_utc_instants(
         raw, "select team_id, team_name from gorgias_staging.stg_gorgias__teams"
     ) == [(3, "Support")]
     assert rows(raw, "select count(*) from gorgias_staging.stg_gorgias__events") == [
-        (4,)
+        (9,)
     ]
+    # A merge chain ends at the last survivor.
+    assert rows(
+        raw,
+        "select object_type, merged_id, survivor_id "
+        "from gorgias_staging.stg_gorgias__merges order by 1 desc, 2",
+    ) == [("Ticket", 2, 1), ("Ticket", 4, 1), ("Customer", 72, 71)]
 
 
 def test_a_record_gorgias_deleted_is_left_out(
@@ -141,15 +194,17 @@ def test_a_record_gorgias_deleted_is_left_out(
 
     build(raw, monkeypatch)
 
-    # Ticket 2 was deleted; the trashed ticket 3 stays.
+    # Ticket 2 was merged away and deleted; the trashed ticket 3 stays.
     assert rows(
         raw, "select ticket_id from gorgias_staging.stg_gorgias__tickets order by 1"
     ) == [(1,), (3,)]
-    # Message 12 was deleted, 13 has a delete time and 21 is on ticket 2.
+    # Message 12 was deleted and 13 has a delete time; 21 moved with its
+    # ticket's merges to ticket 1.
     assert rows(
         raw,
-        "select message_id, is_public from gorgias_staging.stg_gorgias__messages",
-    ) == [(11, False)]
+        "select message_id, ticket_id, original_ticket_id, is_public "
+        "from gorgias_staging.stg_gorgias__messages order by 1",
+    ) == [(11, 1, 1, False), (21, 1, 2, None)]
     assert rows(
         raw, "select customer_id, email from gorgias_staging.stg_gorgias__customers"
     ) == [(71, "ada@example.com")]
