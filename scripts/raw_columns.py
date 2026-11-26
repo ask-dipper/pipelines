@@ -37,6 +37,7 @@ COVERED = {
     "fairing": "fairing",
     "okendo": "okendo",
     "veracore": "veracore",
+    "gorgias": "gorgias",
     "shopify_orders": "shopify_orders",
     "shopify_customers": "shopify_customers",
     "loop_return_headers": "loop_returns",

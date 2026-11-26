@@ -169,6 +169,7 @@ def test_selection_enables_every_source() -> None:
         "okendo",
         "roster",
         "fairing",
+        "gorgias",
         "loop_returns",
         "shopify_costs",
         "shopify_customers",

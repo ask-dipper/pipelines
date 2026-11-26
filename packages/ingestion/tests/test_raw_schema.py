@@ -24,6 +24,8 @@ from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 import analytics_ingestion.shopify
 from analytics_ingestion.fairing import source as fairing
 from analytics_ingestion.google_ads import source as google_ads
+from analytics_ingestion.gorgias import source as gorgias
+from analytics_ingestion.gorgias import tables as gorgias_tables
 from analytics_ingestion.kit.schema import columns, text_columns
 from analytics_ingestion.klaviyo import source as klaviyo
 from analytics_ingestion.loop_returns import source as loop_returns
@@ -127,6 +129,9 @@ DECLARED: dict[str, Schema] = {
                 for child, fields in table.nested.items()
             },
         }
+    ),
+    gorgias.SOURCE: schema(
+        {name: table.columns() for name, table in gorgias_tables.TABLES.items()}
     ),
     klaviyo.SOURCE: schema(
         {table.name: named(table.columns) for table in klaviyo.TABLES}

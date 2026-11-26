@@ -1,0 +1,619 @@
+sources:
+- name: gorgias
+  description: 'Raw Gorgias helpdesk records as the REST API returned them. Tickets, messages, customers and events merge on Gorgias''s ids per window; surveys, users, teams and tags are snapshots, replaced in full by every load that reads them.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_gorgias'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_gorgias
+  config:
+    meta: {raw_file: gorgias/local/gorgias.duckdb}
+  tables:
+  - name: tickets
+    description: 'Support tickets, trashed ones included, by update time, merged on id. A ticket merged into another, which Gorgias deletes, stays; events records the delete.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Gorgias id; merge key.'
+      data_type: bigint
+    - name: external_id
+      config:
+        meta: {pii: false}
+      description: 'Id the ticket has in another system.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'open or closed.'
+      data_type: text
+    - name: priority
+      config:
+        meta: {pii: false}
+      description: 'Ticket priority, such as normal or high.'
+      data_type: text
+    - name: channel
+      config:
+        meta: {pii: false}
+      description: 'Channel the ticket came in on, such as email.'
+      data_type: text
+    - name: via
+      config:
+        meta: {pii: false}
+      description: 'How the ticket was created, such as email or api.'
+      data_type: text
+    - name: from_agent
+      config:
+        meta: {pii: false}
+      description: 'Whether an agent opened the ticket.'
+      data_type: boolean
+    - name: spam
+      config:
+        meta: {pii: false}
+      description: 'Whether the ticket is marked as spam.'
+      data_type: boolean
+    - name: language
+      config:
+        meta: {pii: false}
+      description: 'Language Gorgias detected, ISO 639-1.'
+      data_type: text
+    - name: subject
+      config:
+        meta: {pii: true}
+      description: 'The ticket''s subject.'
+      data_type: text
+    - name: customer__id
+      config:
+        meta: {pii: false}
+      description: 'Customer the ticket is with.'
+      data_type: bigint
+    - name: customer__email
+      config:
+        meta: {pii: true}
+      description: 'The customer''s email address.'
+      data_type: text
+    - name: assignee_user__id
+      config:
+        meta: {pii: false}
+      description: 'Agent assigned the ticket.'
+      data_type: bigint
+    - name: assignee_team__id
+      config:
+        meta: {pii: false}
+      description: 'Team assigned the ticket.'
+      data_type: bigint
+    - name: tags
+      config:
+        meta: {pii: false}
+      description: 'Tags on the ticket: id, name and decoration.'
+      data_type: json
+    - name: custom_fields
+      config:
+        meta: {pii: false}
+      description: 'Ticket field values, by field id.'
+      data_type: json
+    - name: meta
+      config:
+        meta: {pii: false}
+      description: 'Key-value data integrations set on the ticket.'
+      data_type: json
+    - name: integrations
+      config:
+        meta: {pii: false}
+      description: 'Integrations linked to the ticket.'
+      data_type: json
+    - name: messages_count
+      config:
+        meta: {pii: false}
+      description: 'Messages on the ticket.'
+      data_type: bigint
+    - name: is_unread
+      config:
+        meta: {pii: false}
+      description: 'Whether the ticket has unread messages.'
+      data_type: boolean
+    - name: created_datetime
+      config:
+        meta: {pii: false}
+      description: 'When Gorgias created the record.'
+      data_type: timestamp with time zone
+    - name: opened_datetime
+      config:
+        meta: {pii: false}
+      description: 'When an agent first opened it.'
+      data_type: timestamp with time zone
+    - name: last_received_message_datetime
+      config:
+        meta: {pii: false}
+      description: 'When the customer last wrote.'
+      data_type: timestamp with time zone
+    - name: last_message_datetime
+      config:
+        meta: {pii: false}
+      description: 'When the last message came.'
+      data_type: timestamp with time zone
+    - name: updated_datetime
+      config:
+        meta: {pii: false}
+      description: 'When Gorgias last updated it.'
+      data_type: timestamp with time zone
+    - name: closed_datetime
+      config:
+        meta: {pii: false}
+      description: 'When it was last closed.'
+      data_type: timestamp with time zone
+    - name: trashed_datetime
+      config:
+        meta: {pii: false}
+      description: 'When it was trashed; null if not.'
+      data_type: timestamp with time zone
+    - name: snooze_datetime
+      config:
+        meta: {pii: false}
+      description: 'When a snoozed ticket reopens.'
+      data_type: timestamp with time zone
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'When the last read that returned this row from Gorgias began.'
+      data_type: timestamp with time zone
+  - name: messages
+    description: 'Messages on tickets, by creation time, merged on id. A message Gorgias deletes stays; events records the delete.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Gorgias id; merge key.'
+      data_type: bigint
+    - name: ticket_id
+      config:
+        meta: {pii: false}
+      description: 'Ticket the message is on.'
+      data_type: bigint
+    - name: external_id
+      config:
+        meta: {pii: false}
+      description: 'Id the message has in another system.'
+      data_type: text
+    - name: channel
+      config:
+        meta: {pii: false}
+      description: 'Channel of the message, such as email or chat.'
+      data_type: text
+    - name: via
+      config:
+        meta: {pii: false}
+      description: 'How the message was sent, such as helpdesk or api.'
+      data_type: text
+    - name: from_agent
+      config:
+        meta: {pii: false}
+      description: 'Whether an agent or rule wrote it.'
+      data_type: boolean
+    - name: public
+      config:
+        meta: {pii: false}
+      description: 'False for an internal note.'
+      data_type: boolean
+    - name: sender__id
+      config:
+        meta: {pii: false}
+      description: 'User or customer who sent it.'
+      data_type: bigint
+    - name: sender__email
+      config:
+        meta: {pii: true}
+      description: 'The sender''s email address.'
+      data_type: text
+    - name: receiver__id
+      config:
+        meta: {pii: false}
+      description: 'User or customer it was sent to.'
+      data_type: bigint
+    - name: receiver__email
+      config:
+        meta: {pii: true}
+      description: 'The receiver''s email address.'
+      data_type: text
+    - name: source
+      config:
+        meta: {pii: true}
+      description: 'Addresses it came from and went to, by channel.'
+      data_type: json
+    - name: integration_id
+      config:
+        meta: {pii: false}
+      description: 'Integration it was sent through.'
+      data_type: bigint
+    - name: rule_id
+      config:
+        meta: {pii: false}
+      description: 'Rule that sent it; null if none.'
+      data_type: bigint
+    - name: subject
+      config:
+        meta: {pii: true}
+      description: 'The message''s subject.'
+      data_type: text
+    - name: body_text
+      config:
+        meta: {pii: true}
+      description: 'The message as plain text.'
+      data_type: text
+    - name: stripped_text
+      config:
+        meta: {pii: true}
+      description: 'Plain text without quoted replies.'
+      data_type: text
+    - name: attachments
+      config:
+        meta: {pii: true}
+      description: 'Attached files: name, size, type and url.'
+      data_type: json
+    - name: macros
+      config:
+        meta: {pii: false}
+      description: 'Macros the agent applied.'
+      data_type: json
+    - name: intents
+      config:
+        meta: {pii: false}
+      description: 'Intents Gorgias detected.'
+      data_type: json
+    - name: created_datetime
+      config:
+        meta: {pii: false}
+      description: 'When Gorgias created the record.'
+      data_type: timestamp with time zone
+    - name: sent_datetime
+      config:
+        meta: {pii: false}
+      description: 'When it was sent.'
+      data_type: timestamp with time zone
+    - name: failed_datetime
+      config:
+        meta: {pii: false}
+      description: 'When sending failed; null if not.'
+      data_type: timestamp with time zone
+    - name: opened_datetime
+      config:
+        meta: {pii: false}
+      description: 'When the receiver opened it.'
+      data_type: timestamp with time zone
+    - name: deleted_datetime
+      config:
+        meta: {pii: false}
+      description: 'When it was deleted; null if not.'
+      data_type: timestamp with time zone
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'When the last read that returned this row from Gorgias began.'
+      data_type: timestamp with time zone
+  - name: customers
+    description: 'Customers, by update time, merged on id. A customer Gorgias deletes stays; events records the delete.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Gorgias id; merge key.'
+      data_type: bigint
+    - name: external_id
+      config:
+        meta: {pii: false}
+      description: 'Id the customer has in another system.'
+      data_type: text
+    - name: email
+      config:
+        meta: {pii: true}
+      description: 'Primary email address.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: true}
+      description: 'Full name.'
+      data_type: text
+    - name: firstname
+      config:
+        meta: {pii: true}
+      description: 'First name.'
+      data_type: text
+    - name: lastname
+      config:
+        meta: {pii: true}
+      description: 'Last name.'
+      data_type: text
+    - name: language
+      config:
+        meta: {pii: false}
+      description: 'Preferred language, ISO 639-1.'
+      data_type: text
+    - name: timezone
+      config:
+        meta: {pii: false}
+      description: 'IANA time zone.'
+      data_type: text
+    - name: note
+      config:
+        meta: {pii: true}
+      description: 'Notes agents wrote about the customer.'
+      data_type: text
+    - name: channels
+      config:
+        meta: {pii: true}
+      description: 'Email addresses, phones and other channels.'
+      data_type: json
+    - name: created_datetime
+      config:
+        meta: {pii: false}
+      description: 'When Gorgias created the record.'
+      data_type: timestamp with time zone
+    - name: updated_datetime
+      config:
+        meta: {pii: false}
+      description: 'When Gorgias last updated it.'
+      data_type: timestamp with time zone
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'When the last read that returned this row from Gorgias began.'
+      data_type: timestamp with time zone
+  - name: events
+    description: 'Gorgias''s change log, such as ticket-created, ticket-assigned or ticket-deleted, by creation time, merged on id.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Gorgias id; merge key.'
+      data_type: bigint
+    - name: type
+      config:
+        meta: {pii: false}
+      description: 'What happened, such as ticket-deleted.'
+      data_type: text
+    - name: object_type
+      config:
+        meta: {pii: false}
+      description: 'Kind of record, such as Ticket.'
+      data_type: text
+    - name: object_id
+      config:
+        meta: {pii: false}
+      description: 'Id of the record it happened to.'
+      data_type: bigint
+    - name: user_id
+      config:
+        meta: {pii: false}
+      description: 'User who did it; null for a rule or Gorgias.'
+      data_type: bigint
+    - name: data__score
+      config:
+        meta: {pii: false}
+      description: 'satisfaction-survey-responded: the score given, 1 to 5.'
+      data_type: bigint
+    - name: data__body_text
+      config:
+        meta: {pii: true}
+      description: 'satisfaction-survey-responded: the customer''s comment.'
+      data_type: text
+    - name: data__source_ticket__id
+      config:
+        meta: {pii: false}
+      description: 'ticket-merged: the ticket merged away into object_id.'
+      data_type: bigint
+    - name: data__source_customer_id
+      config:
+        meta: {pii: false}
+      description: 'customer-merged: the customer merged away into object_id.'
+      data_type: bigint
+    - name: context
+      config:
+        meta: {pii: false}
+      description: 'Id shared by events of one action.'
+      data_type: text
+    - name: created_datetime
+      config:
+        meta: {pii: false}
+      description: 'When Gorgias created the record.'
+      data_type: timestamp with time zone
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'When the last read that returned this row from Gorgias began.'
+      data_type: timestamp with time zone
+  - name: satisfaction_surveys
+    description: 'Satisfaction (CSAT) surveys, by creation time, merged on id. A survey is sent and answered up to about three weeks after it is created; events records each send and answer.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Gorgias id; merge key.'
+      data_type: bigint
+    - name: ticket_id
+      config:
+        meta: {pii: false}
+      description: 'Ticket the survey is about.'
+      data_type: bigint
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Customer it was sent to.'
+      data_type: bigint
+    - name: score
+      config:
+        meta: {pii: false}
+      description: 'Score from 1 to 5; null until answered.'
+      data_type: bigint
+    - name: body_text
+      config:
+        meta: {pii: true}
+      description: 'The customer''s comment.'
+      data_type: text
+    - name: created_datetime
+      config:
+        meta: {pii: false}
+      description: 'When Gorgias created the record.'
+      data_type: timestamp with time zone
+    - name: should_send_datetime
+      config:
+        meta: {pii: false}
+      description: 'When it is due to be sent.'
+      data_type: timestamp with time zone
+    - name: sent_datetime
+      config:
+        meta: {pii: false}
+      description: 'When it was sent.'
+      data_type: timestamp with time zone
+    - name: scored_datetime
+      config:
+        meta: {pii: false}
+      description: 'When the customer answered.'
+      data_type: timestamp with time zone
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'When the last read that returned this row from Gorgias began.'
+      data_type: timestamp with time zone
+  - name: users
+    description: 'Every Gorgias user (agent, admin or bot), replaced by each read.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Gorgias id; merge key.'
+      data_type: bigint
+    - name: external_id
+      config:
+        meta: {pii: false}
+      description: 'Id the user has in another system.'
+      data_type: text
+    - name: email
+      config:
+        meta: {pii: true}
+      description: 'Email address.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: true}
+      description: 'Full name.'
+      data_type: text
+    - name: firstname
+      config:
+        meta: {pii: true}
+      description: 'First name.'
+      data_type: text
+    - name: lastname
+      config:
+        meta: {pii: true}
+      description: 'Last name.'
+      data_type: text
+    - name: role__name
+      config:
+        meta: {pii: false}
+      description: 'Role, such as admin, agent or bot.'
+      data_type: text
+    - name: active
+      config:
+        meta: {pii: false}
+      description: 'Whether the user can sign in.'
+      data_type: boolean
+    - name: timezone
+      config:
+        meta: {pii: false}
+      description: 'IANA time zone.'
+      data_type: text
+    - name: language
+      config:
+        meta: {pii: false}
+      description: 'Interface language.'
+      data_type: text
+    - name: created_datetime
+      config:
+        meta: {pii: false}
+      description: 'When Gorgias created the record.'
+      data_type: timestamp with time zone
+    - name: updated_datetime
+      config:
+        meta: {pii: false}
+      description: 'When Gorgias last updated it.'
+      data_type: timestamp with time zone
+    - name: deactivated_datetime
+      config:
+        meta: {pii: false}
+      description: 'When it was deactivated.'
+      data_type: timestamp with time zone
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'When the last read that returned this row from Gorgias began.'
+      data_type: timestamp with time zone
+  - name: teams
+    description: 'Every team of users, replaced in full by each read.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Gorgias id; merge key.'
+      data_type: bigint
+    - name: name
+      config:
+        meta: {pii: true}
+      description: 'Team name.'
+      data_type: text
+    - name: description
+      config:
+        meta: {pii: false}
+      description: 'Longer description.'
+      data_type: text
+    - name: members
+      config:
+        meta: {pii: true}
+      description: 'Users in the team: id, name and email.'
+      data_type: json
+    - name: created_datetime
+      config:
+        meta: {pii: false}
+      description: 'When Gorgias created the record.'
+      data_type: timestamp with time zone
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'When the last read that returned this row from Gorgias began.'
+      data_type: timestamp with time zone
+  - name: tags
+    description: 'Every ticket tag, replaced in full by each read.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Gorgias id; merge key.'
+      data_type: bigint
+    - name: name
+      config:
+        meta: {pii: true}
+      description: 'Tag name.'
+      data_type: text
+    - name: description
+      config:
+        meta: {pii: false}
+      description: 'Longer description.'
+      data_type: text
+    - name: usage
+      config:
+        meta: {pii: false}
+      description: 'Tickets the tag is on.'
+      data_type: bigint
+    - name: created_datetime
+      config:
+        meta: {pii: false}
+      description: 'When Gorgias created the record.'
+      data_type: timestamp with time zone
+    - name: deleted_datetime
+      config:
+        meta: {pii: false}
+      description: 'When it was deleted; null if not.'
+      data_type: timestamp with time zone
+    - name: _synced_at
+      config:
+        meta: {pii: false}
+      description: 'When the last read that returned this row from Gorgias began.'
+      data_type: timestamp with time zone

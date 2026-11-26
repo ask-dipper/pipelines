@@ -743,6 +743,506 @@
         }
       ]
     },
+    "gorgias": {
+      "stg_gorgias__customers": [
+        {
+          "name": "customer_id",
+          "type": "bigint"
+        },
+        {
+          "name": "external_id",
+          "type": "varchar"
+        },
+        {
+          "name": "email",
+          "type": "varchar"
+        },
+        {
+          "name": "name",
+          "type": "varchar"
+        },
+        {
+          "name": "first_name",
+          "type": "varchar"
+        },
+        {
+          "name": "last_name",
+          "type": "varchar"
+        },
+        {
+          "name": "language",
+          "type": "varchar"
+        },
+        {
+          "name": "time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "note",
+          "type": "varchar"
+        },
+        {
+          "name": "channels",
+          "type": "json"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__events": [
+        {
+          "name": "event_id",
+          "type": "bigint"
+        },
+        {
+          "name": "event_type",
+          "type": "varchar"
+        },
+        {
+          "name": "object_type",
+          "type": "varchar"
+        },
+        {
+          "name": "object_id",
+          "type": "bigint"
+        },
+        {
+          "name": "user_id",
+          "type": "bigint"
+        },
+        {
+          "name": "survey_score",
+          "type": "bigint"
+        },
+        {
+          "name": "survey_comment_text",
+          "type": "varchar"
+        },
+        {
+          "name": "merged_id",
+          "type": "bigint"
+        },
+        {
+          "name": "context",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__merges": [
+        {
+          "name": "object_type",
+          "type": "varchar"
+        },
+        {
+          "name": "merged_id",
+          "type": "bigint"
+        },
+        {
+          "name": "survivor_id",
+          "type": "bigint"
+        },
+        {
+          "name": "merged_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__messages": [
+        {
+          "name": "message_id",
+          "type": "bigint"
+        },
+        {
+          "name": "ticket_id",
+          "type": "bigint"
+        },
+        {
+          "name": "original_ticket_id",
+          "type": "bigint"
+        },
+        {
+          "name": "external_id",
+          "type": "varchar"
+        },
+        {
+          "name": "channel",
+          "type": "varchar"
+        },
+        {
+          "name": "via",
+          "type": "varchar"
+        },
+        {
+          "name": "is_from_agent",
+          "type": "boolean"
+        },
+        {
+          "name": "is_public",
+          "type": "boolean"
+        },
+        {
+          "name": "sender_id",
+          "type": "bigint"
+        },
+        {
+          "name": "sender_email",
+          "type": "varchar"
+        },
+        {
+          "name": "receiver_id",
+          "type": "bigint"
+        },
+        {
+          "name": "receiver_email",
+          "type": "varchar"
+        },
+        {
+          "name": "source",
+          "type": "json"
+        },
+        {
+          "name": "integration_id",
+          "type": "bigint"
+        },
+        {
+          "name": "rule_id",
+          "type": "bigint"
+        },
+        {
+          "name": "subject",
+          "type": "varchar"
+        },
+        {
+          "name": "body_text",
+          "type": "varchar"
+        },
+        {
+          "name": "stripped_text",
+          "type": "varchar"
+        },
+        {
+          "name": "attachments",
+          "type": "json"
+        },
+        {
+          "name": "macros",
+          "type": "json"
+        },
+        {
+          "name": "intents",
+          "type": "json"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "failed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "opened_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__satisfaction_surveys": [
+        {
+          "name": "survey_id",
+          "type": "bigint"
+        },
+        {
+          "name": "ticket_id",
+          "type": "bigint"
+        },
+        {
+          "name": "customer_id",
+          "type": "bigint"
+        },
+        {
+          "name": "score",
+          "type": "bigint"
+        },
+        {
+          "name": "comment_text",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "send_due_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "scored_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__tags": [
+        {
+          "name": "tag_id",
+          "type": "bigint"
+        },
+        {
+          "name": "tag_name",
+          "type": "varchar"
+        },
+        {
+          "name": "description",
+          "type": "varchar"
+        },
+        {
+          "name": "ticket_count",
+          "type": "bigint"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__teams": [
+        {
+          "name": "team_id",
+          "type": "bigint"
+        },
+        {
+          "name": "team_name",
+          "type": "varchar"
+        },
+        {
+          "name": "description",
+          "type": "varchar"
+        },
+        {
+          "name": "members",
+          "type": "json"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__tickets": [
+        {
+          "name": "ticket_id",
+          "type": "bigint"
+        },
+        {
+          "name": "external_id",
+          "type": "varchar"
+        },
+        {
+          "name": "status",
+          "type": "varchar"
+        },
+        {
+          "name": "priority",
+          "type": "varchar"
+        },
+        {
+          "name": "channel",
+          "type": "varchar"
+        },
+        {
+          "name": "via",
+          "type": "varchar"
+        },
+        {
+          "name": "is_from_agent",
+          "type": "boolean"
+        },
+        {
+          "name": "is_spam",
+          "type": "boolean"
+        },
+        {
+          "name": "language",
+          "type": "varchar"
+        },
+        {
+          "name": "subject",
+          "type": "varchar"
+        },
+        {
+          "name": "customer_id",
+          "type": "bigint"
+        },
+        {
+          "name": "customer_email",
+          "type": "varchar"
+        },
+        {
+          "name": "assignee_user_id",
+          "type": "bigint"
+        },
+        {
+          "name": "assignee_team_id",
+          "type": "bigint"
+        },
+        {
+          "name": "tags",
+          "type": "json"
+        },
+        {
+          "name": "custom_fields",
+          "type": "json"
+        },
+        {
+          "name": "meta",
+          "type": "json"
+        },
+        {
+          "name": "integrations",
+          "type": "json"
+        },
+        {
+          "name": "message_count",
+          "type": "bigint"
+        },
+        {
+          "name": "is_unread",
+          "type": "boolean"
+        },
+        {
+          "name": "is_trashed",
+          "type": "boolean"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "opened_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "last_received_message_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "last_message_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "closed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "trashed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "snoozed_until",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__users": [
+        {
+          "name": "user_id",
+          "type": "bigint"
+        },
+        {
+          "name": "external_id",
+          "type": "varchar"
+        },
+        {
+          "name": "email",
+          "type": "varchar"
+        },
+        {
+          "name": "name",
+          "type": "varchar"
+        },
+        {
+          "name": "first_name",
+          "type": "varchar"
+        },
+        {
+          "name": "last_name",
+          "type": "varchar"
+        },
+        {
+          "name": "user_role",
+          "type": "varchar"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean"
+        },
+        {
+          "name": "time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "language",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "deactivated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ]
+    },
     "klaviyo": {
       "stg_klaviyo__accounts": [
         {
