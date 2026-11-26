@@ -71,6 +71,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Google Ads (`google_ads`) | `stg_google_ads__*`: customers, campaigns, ad groups, ads, and daily reports by campaign, ad, shopping product, keyword and country; Google's text values given their real types and micros turned into currency amounts |
 | Meta Ads (`meta_ads`) | `stg_meta_ads__*`: ad accounts, campaigns, ad sets, ads, ad creatives, daily ad insights, and the actions, action values and costs per action of each insights row, one row per action type |
 | Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster's delete events name, which stay in raw |
+| Fairing (`fairing`) | `stg_fairing__responses`, `stg_fairing__questions`: Fairing's text values given their real types; a response Fairing deleted is gone from raw after the next load of `response_ids` |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers` |
 | GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_daily` |
 
@@ -176,6 +177,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `klaviyo` | `raw_klaviyo` | `klaviyo/local/klaviyo.duckdb` |
 | `tiktok_ads` | `raw_tiktok_ads` | `tiktok_ads/local/tiktok_ads.duckdb` |
 | `roster` | `raw_roster` | `roster/local/roster.duckdb` |
+| `fairing` | `raw_fairing` | `fairing/local/fairing.duckdb` |
 | `loop_returns` | `raw_loop_returns` | `loop_returns/local/loop_returns.duckdb` |
 | `meta_ads` | `raw_meta_ads` | `meta_ads/local/meta_ads.duckdb` |
 | `bigquery.goodday` | `raw_goodday` | `goodday/local/goodday.duckdb` |

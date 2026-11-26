@@ -82,6 +82,9 @@ sources:
   roster:
     history_start: 2024-01-01
     schedule: {refresh: daily}
+  fairing:
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
   ga4:
     history_start: 2024-01-01
     schedule: {refresh: daily}
@@ -162,6 +165,7 @@ cadences the source accepts.
 | | | `shopify_customers` | A refresh rereads yesterday's and today's changed customers and lists every customer's ID, 250 a request |
 | | | `klaviyo` | A refresh rereads yesterday's and today's events and every snapshot, membership included, over an hour on a large account |
 | | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
+| | | `fairing` | A refresh rereads yesterday's and today's changed responses and lists every response's ID, a thousand a request at 100 requests a minute |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
 | | | `ga4` | Reports are per day; each run rereads the last 14 days |
 | | | BigQuery connections | One billed query job per table; a refresh rereads yesterday and today and every snapshot |

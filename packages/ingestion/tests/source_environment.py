@@ -25,6 +25,7 @@ KLAVIYO_KEY = "pk_fixture"
 KLAVIYO_CONVERSION = "PO1"
 ROSTER_TOKEN = "fixture-roster-token"
 LOOP_KEY = "loop-fixture-key-not-a-secret"
+FAIRING_KEY = "fairing-fixture-key"
 
 SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
 START = "2026-01-01T00:00:00Z"
@@ -32,6 +33,7 @@ START = "2026-01-01T00:00:00Z"
 # Each settings file by its name under ANALYTICS_SOURCE_SECRETS_ROOT, without
 # the .json suffix.
 SETTINGS: dict[str, dict[str, object]] = {
+    "fairing": {"api_key": FAIRING_KEY},
     "ga4": {"property_id": PROPERTY, "service_account": {"type": "x"}},
     "google_ads": {
         "customer_id": CUSTOMER,
@@ -128,6 +130,10 @@ SOURCES: dict[str, object] = {
                 "items": {"window_column": "updated_at", "primary_key": ["id"]},
             },
         }
+    },
+    "fairing": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["fairing"]]},
     },
     "ga4": {
         "history_start": "2026-11-01",

@@ -17,6 +17,7 @@
   ],
   "lanes": {
     "bigquery": "daily",
+    "fairing": "daily",
     "ga4": "daily",
     "google_ads": "daily",
     "google_sheets": "sub_hourly",
@@ -68,6 +69,7 @@
     ],
     "sources": [
       "bigquery",
+      "fairing",
       "ga4",
       "google_ads",
       "google_sheets",
@@ -107,6 +109,13 @@
       "window_column",
       "primary_key",
       "keep_history"
+    ],
+    "sources.fairing": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.fairing.schedule": [
+      "refresh"
     ],
     "sources.ga4": [
       "history_start",
@@ -443,6 +452,36 @@
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
           "description": "The first day of reports, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.fairing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of survey responses, in the reporting time zone. A date, YYYY-MM-DD."
         },
         "schedule": {
           "type": "object",

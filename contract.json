@@ -3,6 +3,228 @@
   "staging": {
     "schema": "<DBT_NAMESPACE>_staging",
     "by_source": {
+      "fairing": {
+        "stg_fairing__questions": [
+          {
+            "name": "question_id",
+            "type": "bigint"
+          },
+          {
+            "name": "prompt",
+            "type": "varchar"
+          },
+          {
+            "name": "question_type",
+            "type": "varchar"
+          },
+          {
+            "name": "customer_type",
+            "type": "varchar"
+          },
+          {
+            "name": "frequency_type",
+            "type": "varchar"
+          },
+          {
+            "name": "allows_other",
+            "type": "boolean"
+          },
+          {
+            "name": "other_placeholder",
+            "type": "varchar"
+          },
+          {
+            "name": "max_answers",
+            "type": "bigint"
+          },
+          {
+            "name": "randomizes_options",
+            "type": "boolean"
+          },
+          {
+            "name": "submit_text",
+            "type": "varchar"
+          },
+          {
+            "name": "answer_options",
+            "type": "varchar"
+          },
+          {
+            "name": "inserted_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "published_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_fairing__responses": [
+          {
+            "name": "response_id",
+            "type": "varchar"
+          },
+          {
+            "name": "question_id",
+            "type": "bigint"
+          },
+          {
+            "name": "question_prompt",
+            "type": "varchar"
+          },
+          {
+            "name": "question_type",
+            "type": "varchar"
+          },
+          {
+            "name": "answer",
+            "type": "varchar"
+          },
+          {
+            "name": "answer_option_id",
+            "type": "bigint"
+          },
+          {
+            "name": "is_other",
+            "type": "boolean"
+          },
+          {
+            "name": "other_answer",
+            "type": "varchar"
+          },
+          {
+            "name": "answer_options",
+            "type": "varchar"
+          },
+          {
+            "name": "answer_position",
+            "type": "bigint"
+          },
+          {
+            "name": "submit_delay_ms",
+            "type": "bigint"
+          },
+          {
+            "name": "is_clarification",
+            "type": "boolean"
+          },
+          {
+            "name": "referring_question",
+            "type": "varchar"
+          },
+          {
+            "name": "referring_question_id",
+            "type": "bigint"
+          },
+          {
+            "name": "referring_answer",
+            "type": "varchar"
+          },
+          {
+            "name": "referring_answer_option_id",
+            "type": "bigint"
+          },
+          {
+            "name": "original_answer",
+            "type": "varchar"
+          },
+          {
+            "name": "inserted_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "answered_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "customer_order_count",
+            "type": "bigint"
+          },
+          {
+            "name": "email",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_number",
+            "type": "varchar"
+          },
+          {
+            "name": "order_platform",
+            "type": "varchar"
+          },
+          {
+            "name": "order_source",
+            "type": "varchar"
+          },
+          {
+            "name": "order_total_amount",
+            "type": "decimal(38,9)"
+          },
+          {
+            "name": "order_total_usd_amount",
+            "type": "decimal(38,9)"
+          },
+          {
+            "name": "currency_code",
+            "type": "varchar"
+          },
+          {
+            "name": "coupon_code",
+            "type": "varchar"
+          },
+          {
+            "name": "coupon_value",
+            "type": "varchar"
+          },
+          {
+            "name": "coupon_type",
+            "type": "varchar"
+          },
+          {
+            "name": "landing_page_path",
+            "type": "varchar"
+          },
+          {
+            "name": "referring_site",
+            "type": "varchar"
+          },
+          {
+            "name": "utm_campaign",
+            "type": "varchar"
+          },
+          {
+            "name": "utm_content",
+            "type": "varchar"
+          },
+          {
+            "name": "utm_medium",
+            "type": "varchar"
+          },
+          {
+            "name": "utm_source",
+            "type": "varchar"
+          },
+          {
+            "name": "utm_term",
+            "type": "varchar"
+          }
+        ]
+      },
       "goodday": {
         "stg_goodday__inventory_daily": [
           {
@@ -7076,6 +7298,9 @@
       "bigquery": {
         "bigquery_<connection>_load": {}
       },
+      "fairing": {
+        "fairing_load": {}
+      },
       "ga4": {
         "ga4_reports_load": {
           "raw__ga4__ga4_reports_raw": {
@@ -7220,6 +7445,7 @@
     ],
     "lanes": {
       "bigquery": "daily",
+      "fairing": "daily",
       "ga4": "daily",
       "google_ads": "daily",
       "google_sheets": "sub_hourly",
@@ -7271,6 +7497,7 @@
       ],
       "sources": [
         "bigquery",
+        "fairing",
         "ga4",
         "google_ads",
         "google_sheets",
@@ -7310,6 +7537,13 @@
         "window_column",
         "primary_key",
         "keep_history"
+      ],
+      "sources.fairing": [
+        "history_start",
+        "schedule"
+      ],
+      "sources.fairing.schedule": [
+        "refresh"
       ],
       "sources.ga4": [
         "history_start",
@@ -7646,6 +7880,36 @@
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "description": "The first day of reports, in the reporting time zone. A date, YYYY-MM-DD."
+          },
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "refresh"
+            ]
+          }
+        },
+        "required": [
+          "history_start"
+        ]
+      },
+      "sources.fairing": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of survey responses, in the reporting time zone. A date, YYYY-MM-DD."
           },
           "schedule": {
             "type": "object",
@@ -8340,6 +8604,7 @@
     "default": "/run/secrets/sources",
     "files": {
       "bigquery": "bigquery_<connection>.json",
+      "fairing": "fairing.json",
       "ga4": "ga4.json",
       "google_ads": "google_ads.json",
       "google_sheets": "google_sheets.json",
@@ -8376,6 +8641,21 @@
             "description": "The JSON key of a Google service account that may read the connection's dataset and run query jobs.",
             "secret": true,
             "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "fairing.json": {
+        "hosts": [
+          "app.fairing.co"
+        ],
+        "fields": [
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "A Fairing API key, from Settings > API.",
+            "secret": true,
+            "kind": "text",
             "required": true
           }
         ]

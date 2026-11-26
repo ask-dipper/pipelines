@@ -382,4 +382,10 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_roster",
             "roster/local/roster.duckdb",
         ),
+        (
+            "fairing",
+            "raw_fairing",
+            "raw_fairing",
+            "fairing/local/fairing.duckdb",
+        ),
     }

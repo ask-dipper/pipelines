@@ -1,6 +1,228 @@
 {
   "schema": "<DBT_NAMESPACE>_staging",
   "by_source": {
+    "fairing": {
+      "stg_fairing__questions": [
+        {
+          "name": "question_id",
+          "type": "bigint"
+        },
+        {
+          "name": "prompt",
+          "type": "varchar"
+        },
+        {
+          "name": "question_type",
+          "type": "varchar"
+        },
+        {
+          "name": "customer_type",
+          "type": "varchar"
+        },
+        {
+          "name": "frequency_type",
+          "type": "varchar"
+        },
+        {
+          "name": "allows_other",
+          "type": "boolean"
+        },
+        {
+          "name": "other_placeholder",
+          "type": "varchar"
+        },
+        {
+          "name": "max_answers",
+          "type": "bigint"
+        },
+        {
+          "name": "randomizes_options",
+          "type": "boolean"
+        },
+        {
+          "name": "submit_text",
+          "type": "varchar"
+        },
+        {
+          "name": "answer_options",
+          "type": "varchar"
+        },
+        {
+          "name": "inserted_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "published_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_fairing__responses": [
+        {
+          "name": "response_id",
+          "type": "varchar"
+        },
+        {
+          "name": "question_id",
+          "type": "bigint"
+        },
+        {
+          "name": "question_prompt",
+          "type": "varchar"
+        },
+        {
+          "name": "question_type",
+          "type": "varchar"
+        },
+        {
+          "name": "answer",
+          "type": "varchar"
+        },
+        {
+          "name": "answer_option_id",
+          "type": "bigint"
+        },
+        {
+          "name": "is_other",
+          "type": "boolean"
+        },
+        {
+          "name": "other_answer",
+          "type": "varchar"
+        },
+        {
+          "name": "answer_options",
+          "type": "varchar"
+        },
+        {
+          "name": "answer_position",
+          "type": "bigint"
+        },
+        {
+          "name": "submit_delay_ms",
+          "type": "bigint"
+        },
+        {
+          "name": "is_clarification",
+          "type": "boolean"
+        },
+        {
+          "name": "referring_question",
+          "type": "varchar"
+        },
+        {
+          "name": "referring_question_id",
+          "type": "bigint"
+        },
+        {
+          "name": "referring_answer",
+          "type": "varchar"
+        },
+        {
+          "name": "referring_answer_option_id",
+          "type": "bigint"
+        },
+        {
+          "name": "original_answer",
+          "type": "varchar"
+        },
+        {
+          "name": "inserted_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "answered_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "customer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "customer_order_count",
+          "type": "bigint"
+        },
+        {
+          "name": "email",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_number",
+          "type": "varchar"
+        },
+        {
+          "name": "order_platform",
+          "type": "varchar"
+        },
+        {
+          "name": "order_source",
+          "type": "varchar"
+        },
+        {
+          "name": "order_total_amount",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "order_total_usd_amount",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "coupon_code",
+          "type": "varchar"
+        },
+        {
+          "name": "coupon_value",
+          "type": "varchar"
+        },
+        {
+          "name": "coupon_type",
+          "type": "varchar"
+        },
+        {
+          "name": "landing_page_path",
+          "type": "varchar"
+        },
+        {
+          "name": "referring_site",
+          "type": "varchar"
+        },
+        {
+          "name": "utm_campaign",
+          "type": "varchar"
+        },
+        {
+          "name": "utm_content",
+          "type": "varchar"
+        },
+        {
+          "name": "utm_medium",
+          "type": "varchar"
+        },
+        {
+          "name": "utm_source",
+          "type": "varchar"
+        },
+        {
+          "name": "utm_term",
+          "type": "varchar"
+        }
+      ]
+    },
     "goodday": {
       "stg_goodday__inventory_daily": [
         {

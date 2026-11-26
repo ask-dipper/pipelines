@@ -18,7 +18,7 @@ First toolkit version: the toolkit and its clients are separate.
 - Every source reads its credentials and settings from one folder of JSON
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
-  `impact_radius.json`, `klaviyo.json`, `roster.json`, `tiktok_ads.json`,
+  `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`, `tiktok_ads.json`,
   `google_ads.json`, `ga4.json` and `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
@@ -186,6 +186,13 @@ First toolkit version: the toolkit and its clients are separate.
   leaves the deleted attributions and rewards out. Staging models:
   `stg_roster__attributions`, `stg_roster__referral_rewards`,
   `stg_roster__clicks` and `stg_roster__contacts`.
+- Fairing loads post-purchase survey responses by update time, merged on
+  their id, as daily partitions from a `YYYY-MM-DD` `history_start`, and the
+  questions as a snapshot. `response_ids` lists every response Fairing has
+  and deletes the ones it no longer lists from raw. Its assets are
+  `raw/fairing/<table>`, on the ADR 0058 interface; a `schedule` block
+  refreshes yesterday and today. Staging models: `stg_fairing__responses`
+  and `stg_fairing__questions`.
 - GA4 loads fixed daily reports for one property, rereading the last 14
   days; a `schedule` block in `client.yaml` runs it daily.
 - The toolkit sets no source's schedule

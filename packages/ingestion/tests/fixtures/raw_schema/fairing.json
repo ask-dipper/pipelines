@@ -1,0 +1,283 @@
+{
+  "questions": {
+    "allow_other": {
+      "data_type": "text",
+      "description": "Whether Other is offered: true or false.",
+      "nullable": true
+    },
+    "customer_type": {
+      "data_type": "text",
+      "description": "Who is asked: everyone, new or returning.",
+      "nullable": true
+    },
+    "frequency_type": {
+      "data_type": "text",
+      "description": "How often a customer is asked: always or once.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Fairing question identity.",
+      "nullable": false
+    },
+    "inserted_at": {
+      "data_type": "timestamp",
+      "description": "When the question was created.",
+      "nullable": true
+    },
+    "max_responses": {
+      "data_type": "text",
+      "description": "Most options a customer may choose.",
+      "nullable": true
+    },
+    "other_placeholder": {
+      "data_type": "text",
+      "description": "Placeholder text of the Other field.",
+      "nullable": true
+    },
+    "prompt": {
+      "data_type": "text",
+      "description": "The question as customers see it.",
+      "nullable": true
+    },
+    "published_at": {
+      "data_type": "timestamp",
+      "description": "When the question was published; null if not.",
+      "nullable": true
+    },
+    "randomize_responses": {
+      "data_type": "text",
+      "description": "Whether options are shuffled: true or false.",
+      "nullable": true
+    },
+    "responses": {
+      "data_type": "text",
+      "description": "The answer options with their follow-ups, as JSON text.",
+      "nullable": true
+    },
+    "submit_text": {
+      "data_type": "text",
+      "description": "The submit button's text.",
+      "nullable": true
+    },
+    "type": {
+      "data_type": "text",
+      "description": "Question type, such as single_response or open_ended.",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "description": "When the question last changed.",
+      "nullable": true
+    }
+  },
+  "response_ids": {
+    "id": {
+      "data_type": "text",
+      "description": "Fairing response identity.",
+      "nullable": false
+    }
+  },
+  "responses": {
+    "available_responses": {
+      "data_type": "text",
+      "description": "The answer options shown, as JSON text.",
+      "nullable": true
+    },
+    "clarification_question": {
+      "data_type": "text",
+      "description": "Whether the question was a follow-up to another answer: true or false.",
+      "nullable": true
+    },
+    "coupon_amount": {
+      "data_type": "text",
+      "description": "The discount's amount.",
+      "nullable": true
+    },
+    "coupon_code": {
+      "data_type": "text",
+      "description": "Discount code used on the order.",
+      "nullable": true
+    },
+    "coupon_type": {
+      "data_type": "text",
+      "description": "The discount's type.",
+      "nullable": true
+    },
+    "customer_id": {
+      "data_type": "text",
+      "description": "The order platform's customer identity.",
+      "nullable": true
+    },
+    "customer_order_count": {
+      "data_type": "text",
+      "description": "The customer's order count at the order.",
+      "nullable": true
+    },
+    "email": {
+      "data_type": "text",
+      "description": "The customer's email address.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Fairing response identity; merge key.",
+      "nullable": false
+    },
+    "inserted_at": {
+      "data_type": "timestamp",
+      "description": "When Fairing recorded the response.",
+      "nullable": true
+    },
+    "landing_page_path": {
+      "data_type": "text",
+      "description": "The customer's landing page path.",
+      "nullable": true
+    },
+    "order_currency_code": {
+      "data_type": "text",
+      "description": "The order's currency.",
+      "nullable": true
+    },
+    "order_id": {
+      "data_type": "text",
+      "description": "The order platform's order identity.",
+      "nullable": true
+    },
+    "order_number": {
+      "data_type": "text",
+      "description": "The order's name or number.",
+      "nullable": true
+    },
+    "order_platform": {
+      "data_type": "text",
+      "description": "Order platform, such as shopify.",
+      "nullable": true
+    },
+    "order_source": {
+      "data_type": "text",
+      "description": "Where the order was placed, such as shopify_checkout.",
+      "nullable": true
+    },
+    "order_total": {
+      "data_type": "text",
+      "description": "Order total in the order's currency.",
+      "nullable": true
+    },
+    "order_total_usd": {
+      "data_type": "text",
+      "description": "Order total in US dollars.",
+      "nullable": true
+    },
+    "original_response": {
+      "data_type": "text",
+      "description": "The answer before Fairing recategorized it.",
+      "nullable": true
+    },
+    "other": {
+      "data_type": "text",
+      "description": "Whether the customer chose Other: true or false.",
+      "nullable": true
+    },
+    "other_response": {
+      "data_type": "text",
+      "description": "The customer's own text for Other.",
+      "nullable": true
+    },
+    "question": {
+      "data_type": "text",
+      "description": "The question's prompt when answered.",
+      "nullable": true
+    },
+    "question_id": {
+      "data_type": "text",
+      "description": "Identity of the question answered.",
+      "nullable": true
+    },
+    "question_type": {
+      "data_type": "text",
+      "description": "Question type, such as single_response or nps.",
+      "nullable": true
+    },
+    "referring_question": {
+      "data_type": "text",
+      "description": "The question this follow-up clarifies.",
+      "nullable": true
+    },
+    "referring_question_id": {
+      "data_type": "text",
+      "description": "Identity of that question.",
+      "nullable": true
+    },
+    "referring_question_response": {
+      "data_type": "text",
+      "description": "The answer this follow-up clarifies.",
+      "nullable": true
+    },
+    "referring_question_response_id": {
+      "data_type": "text",
+      "description": "Identity of that answer.",
+      "nullable": true
+    },
+    "referring_site": {
+      "data_type": "text",
+      "description": "The site that referred the customer.",
+      "nullable": true
+    },
+    "response": {
+      "data_type": "text",
+      "description": "The chosen answer; null for a free-text answer.",
+      "nullable": true
+    },
+    "response_id": {
+      "data_type": "text",
+      "description": "Identity of the chosen answer option.",
+      "nullable": true
+    },
+    "response_position": {
+      "data_type": "text",
+      "description": "Position of the chosen option as shown.",
+      "nullable": true
+    },
+    "response_provided_at": {
+      "data_type": "timestamp",
+      "description": "When the customer answered.",
+      "nullable": true
+    },
+    "submit_delta": {
+      "data_type": "text",
+      "description": "Milliseconds from display to answer.",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "description": "When Fairing last changed the response; the window.",
+      "nullable": true
+    },
+    "utm_campaign": {
+      "data_type": "text",
+      "description": "UTM campaign of the visit.",
+      "nullable": true
+    },
+    "utm_content": {
+      "data_type": "text",
+      "description": "UTM content of the visit.",
+      "nullable": true
+    },
+    "utm_medium": {
+      "data_type": "text",
+      "description": "UTM medium of the visit.",
+      "nullable": true
+    },
+    "utm_source": {
+      "data_type": "text",
+      "description": "UTM source of the visit.",
+      "nullable": true
+    },
+    "utm_term": {
+      "data_type": "text",
+      "description": "UTM term of the visit.",
+      "nullable": true
+    }
+  }
+}
