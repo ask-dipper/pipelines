@@ -22,12 +22,11 @@ are dropped before dlt sees them. A response with an ``Error`` fails the read
 rather than loading nothing.
 """
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import cast
 
 import dlt
-from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.requests import Client
@@ -36,7 +35,7 @@ from dlt.sources.helpers.rest_client.paginators import (
     PageNumberPaginator,
     SinglePagePaginator,
 )
-from dlt.sources.rest_api import rest_api_resources
+from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 from requests import Response
 
@@ -107,7 +106,10 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         },
         "resources": [resource(table, start, end) for table in TABLES.values()],
     }
-    return veracore(rest_api_resources(config))
+    # Times stay VeraCore's text; staging reads them, with or without offset.
+    schema = dlt.Schema(SOURCE)
+    schema.remove_type_detection("iso_timestamp")
+    return rest_api_source(config, name=SOURCE, schema=schema)
 
 
 def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
@@ -134,7 +136,7 @@ def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
             child: {"columns": columns(fields)}
             for child, fields in table.nested.items()
         },
-        "processing_steps": [{"map": _shape(table)}],
+        "processing_steps": [{"map": table.row}],
     }
     if table.key is not None:
         found["primary_key"] = table.key
@@ -163,21 +165,6 @@ def refuse_errors(response: Response, *_: object, **__: object) -> Response:
     if body is not None and (error := body.get("Error") or body.get("error")):
         raise ValueError(f"VeraCore {response.request.path_url} failed: {error}")
     return response
-
-
-def _shape(table: Table) -> Callable[[object], dict[str, object]]:
-    """A dlt map step: one argument, since dlt passes ``meta`` to two."""
-    return table.row
-
-
-@dlt.source(name=SOURCE)
-def veracore(resources: list[DltResource]) -> Iterator[DltResource]:
-    # Times stay VeraCore's text; staging reads them, with or without offset.
-    dlt.current.source_schema().remove_type_detection("iso_timestamp")
-    for table, found in zip(TABLES.values(), resources, strict=True):
-        yield found.apply_hints(
-            additional_table_hints={"description": table.description}
-        )
 
 
 VERACORE = windowed.WindowedSource(

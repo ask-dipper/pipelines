@@ -15,11 +15,11 @@ which tables, which window and when.
 * **Load.** ``read(env, start, end)`` returns a dlt source with one
   resource per table; windowed resources read only rows whose field falls
   in ``[start, end)``, snapshot resources ignore the window. ``load`` keeps
-  the tables asked for (``with_resources``) and writes them through
-  ``kit.writes``. A table's declared ``nested`` tables, which dlt creates
-  only once a row needs them, are created empty if no row has, so a reader
-  finds them. There is no cursor, lookback or catch-up: reading a window
-  twice is harmless.
+  the tables asked for (``with_resources``), describes each as its
+  ``Table`` does, and writes them through ``kit.writes``. A table's declared
+  ``nested`` tables, which dlt creates only once a row needs them, are
+  created empty if no row has, so a reader finds them. There is no cursor,
+  lookback or catch-up: reading a window twice is harmless.
 
 ``env`` selects the destination and settings files, as for every source
 (``kit.runtime``).
@@ -95,7 +95,12 @@ def load(
     chosen = [source.table(name).name for name in names]
     writes = open_writes(source.pipeline(env))
     began = datetime.now(UTC)
-    info = writes.run(source.read(env, start, end).with_resources(*chosen))
+    read = source.read(env, start, end).with_resources(*chosen)
+    for name in chosen:
+        _ = read.resources[name].apply_hints(
+            additional_table_hints={"description": source.table(name).description}
+        )
+    info = writes.run(read)
     nested = {
         name: columns
         for table in chosen

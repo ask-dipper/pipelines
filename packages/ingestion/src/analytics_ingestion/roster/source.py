@@ -16,12 +16,10 @@ windows it touches; merge keeps one.
 Every row carries ``_synced_at``, when the read that last returned it began.
 """
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import cast
 
-import dlt
-from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.requests import Client
@@ -29,7 +27,7 @@ from dlt.sources.helpers.rest_client.paginators import (
     BasePaginator,
     PageNumberPaginator,
 )
-from dlt.sources.rest_api import rest_api_resources
+from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 from requests import Request, Response
 
@@ -80,7 +78,7 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
             resource(table, start, end, synced_at) for table in TABLES.values()
         ],
     }
-    return roster(rest_api_resources(config))
+    return rest_api_source(config, name=SOURCE, max_table_nesting=0)
 
 
 def resource(
@@ -150,14 +148,6 @@ class WalkBack(BasePaginator):
 def _shape(table: Table, synced_at: datetime) -> Callable[[object], dict[str, object]]:
     """A dlt map step: one argument, since dlt passes ``meta`` to two."""
     return lambda item: table.row(item, synced_at)
-
-
-@dlt.source(name=SOURCE, max_table_nesting=0)
-def roster(resources: list[DltResource]) -> Iterator[DltResource]:
-    for table, found in zip(TABLES.values(), resources, strict=True):
-        yield found.apply_hints(
-            additional_table_hints={"description": table.description}
-        )
 
 
 ROSTER = windowed.WindowedSource(
