@@ -12,10 +12,10 @@
   prunes ``orders``: an order it no longer lists has been deleted in Shopify,
   and the load deletes it with its children (``kit.prune``).
 
-Every listing is sorted by ID, which Shopify keeps only roughly numeric. A
-search follows its cursor, and a new search starts a little behind the
-furthest ID read well before Shopify's 25,000-node cursor limit, skipping the
-IDs already read (``extract.by_id``). An
+Every listing is sorted by creation time, which order IDs do not follow. A
+search follows its cursor, and well before Shopify's 25,000-node cursor limit
+a new search starts at the last second read (``created_at:>=``), skipping the
+orders of that second already read (``extract.listing``). An
 order that changes while it is read is left out; its change moves it into a
 later window. An order that breaks the field contract, or whose transactions
 or refunds Shopify truncates, fails the load, since its rows would be wrong.

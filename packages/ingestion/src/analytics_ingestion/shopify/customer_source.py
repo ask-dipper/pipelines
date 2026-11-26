@@ -18,10 +18,9 @@
   load. Each load probes every group with a one-customer query and reads
   only the ones Shopify grants, so a denied group is NULL, never a failure.
 
-Every listing is sorted by ID, which Shopify keeps only roughly numeric. A
-search follows its cursor, and a new search starts a little behind the
-furthest ID read well before Shopify's 25,000-node cursor limit, skipping the
-IDs already read (``extract.by_id``). A
+Every listing is sorted by ID; a search follows its cursor, and well before
+Shopify's 25,000-node cursor limit a new search starts after the last ID read
+(``extract.listing``). A
 customer deleted during the read is left out. A customer that breaks the
 field contract fails the load, since it means the API changed. Log and error
 text never contains customer values.

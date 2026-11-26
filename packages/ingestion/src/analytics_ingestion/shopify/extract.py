@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from functools import cached_property
 
 from analytics_ingestion.shopify.client import (
@@ -18,9 +19,10 @@ from analytics_ingestion.shopify.jsonvalue import (
     as_object,
     gid,
     objects,
+    required_instant,
     required_str,
 )
-from analytics_ingestion.shopify.queries import SHOP_IDENTITY
+from analytics_ingestion.shopify.queries import SHOP_IDENTITY, format_instant
 from analytics_ingestion.shopify.settings import Settings
 
 # Fulfillment orders are filtered by these scopes rather than refused, so a
@@ -34,13 +36,15 @@ REQUIRED_SCOPES = frozenset(
     }
 )
 
-# How far, in ID numbers, a new search starts behind the furthest ID read.
-# Shopify lists orders created seconds apart up to 131,072 (2**17) out of
-# numeric order, in steps of 32,768; this allows eight times that.
-OVERLAP = 2**20
 # Nodes one search reads before a new one starts, below Shopify's 25,000-node
 # cursor limit by more than a page.
 RESTART_AFTER = 20_000
+# Where a node of each connection listed by creation time holds it.
+CREATED_AT = {
+    "orders": ("createdAt",),
+    "discountNodes": ("discount", "createdAt"),
+    "codeDiscountNodes": ("discount", "createdAt"),
+}
 
 
 def shop_identity(
@@ -112,59 +116,53 @@ def next_cursor(page: JsonObject, seen: set[str], label: str) -> str | None:
 def listing(
     client: ShopifyClient, document: str, label: str, search: str
 ) -> Iterator[JsonObject]:
-    """Every node of the ``label`` connection matching ``search``, once each,
-    in Shopify's ID order (``by_id``)."""
+    """Every node of the ``label`` connection matching ``search``, once each.
+
+    A document sorts the connections in ``CREATED_AT`` by creation time, which
+    their IDs do not follow, and others by ID. A search follows its cursor,
+    and after ``RESTART_AFTER`` nodes, below Shopify's 25,000-node cursor
+    limit, a new search starts after the last ID read (``id:>N``) or at the
+    last creation second read (``created_at:>=``), skipping the nodes of that
+    second already read. A node out of that order, or a search that brings no
+    new node, fails the read rather than skip a node or read forever.
+    """
 
     def fetch(term: str, after: str | None) -> JsonObject:
         variables = {"search": f"{search} {term}".strip(), "after": after}
         data = client.query(document, variables, path=f"{label}_page")
         return as_object(data.get(label), label)
 
-    return by_id(fetch, label)
+    path = CREATED_AT.get(label)
+    if path is None:
+        return _sorted(fetch, label, lambda node: _number(node, label), _after_id)
+    return _sorted(fetch, label, lambda node: _created(node, path), _from_second)
 
 
-def by_id(
-    fetch: Callable[[str, str | None], JsonObject | None],
+def _sorted[K: (int, datetime)](
+    fetch: Callable[[str, str | None], JsonObject],
     label: str,
-    *,
-    reverse: bool = False,
-    read: Iterable[JsonObject] = (),
+    key: Callable[[JsonObject], K],
+    restart: Callable[[K | None], str],
 ) -> Iterator[JsonObject]:
-    """Every node of a connection sorted by ID, or by ID reversed, once each,
-    leaving out the nodes already ``read``.
-
-    ``fetch(term, after)`` is the page after cursor ``after`` of a search
-    narrowed by the ID ``term``, or None once the connection's parent is gone.
-    Shopify's ID order is not strictly numeric: nodes created moments apart
-    can come a little out of order. So a search follows its own cursor, and
-    before Shopify's 25,000-node cursor limit a new search starts ``OVERLAP``
-    behind the furthest ID read and skips the IDs already read. A node further
-    out of order than that, or a search that brings no new node, fails the
-    read rather than skip a node or read forever.
-    """
-    sign = -1 if reverse else 1
-    seen: set[int] = {sign * _number(node, label) for node in read}
-    top = max(seen, default=None)
+    """The nodes of searches sorted by ``key``, each search narrowed by
+    ``restart(last key read)``; ``read`` holds the IDs read with that key."""
+    top: K | None = None
+    read: set[str] = set()
     while True:
-        term = _restart(top, reverse)
-        after: str | None = None
-        cursors: set[str] = set()
+        term, after, cursors = restart(top), None, set[str]()
         listed, fresh = 0, False
         while listed < RESTART_AFTER:
             page = fetch(term, after)
-            if page is None:
-                return
             nodes = objects(page.get("nodes"), label)
             for node in nodes:
-                key = sign * _number(node, label)
-                if key in seen:
+                identity, value = required_str(node, "id"), key(node)
+                if top is not None and value < top:
+                    raise SourceError(f"{label} did not come in sorted order")
+                if value != top:
+                    top, read = value, set()
+                elif identity in read:
                     continue
-                if top is not None and key <= top - OVERLAP:
-                    raise SourceError(
-                        f"{label} came more than {OVERLAP} IDs out of order"
-                    )
-                seen.add(key)
-                top = key if top is None else max(top, key)
+                read.add(identity)
                 fresh = True
                 yield node
             after = next_cursor(page, cursors, label)
@@ -173,19 +171,25 @@ def by_id(
             if not nodes:
                 raise SourceError(f"A page of {label} was empty but not the last")
             listed += len(nodes)
-        if not fresh or top is None:
+        if not fresh:
             raise SourceError(f"A search of {label} brought no new node")
-        seen = {key for key in seen if key > top - OVERLAP}
 
 
-def _restart(top: int | None, reverse: bool) -> str:
-    """The ID term of a search ``OVERLAP`` behind ``top``, the furthest ID
-    read (negated when ``reverse``), or of the first search."""
+def _after_id(top: int | None) -> str:
+    return f"id:>{top or 0}"
+
+
+def _from_second(top: datetime | None) -> str:
+    """Every node created in or after ``top``'s second."""
     if top is None:
-        return "id:>0"
-    if reverse:
-        return f"id:<{OVERLAP - top}"
-    return f"id:>{max(top - OVERLAP, 0)}"
+        return ""
+    return f'created_at:>="{format_instant(top.replace(microsecond=0))}"'
+
+
+def _created(node: JsonObject, path: tuple[str, ...]) -> datetime:
+    for name in path[:-1]:
+        node = as_object(node.get(name), name)
+    return required_instant(node, path[-1])
 
 
 def _number(node: JsonObject, label: str) -> int:

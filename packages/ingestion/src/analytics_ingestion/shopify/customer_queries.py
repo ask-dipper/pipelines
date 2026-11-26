@@ -2,7 +2,7 @@
 
 Selections are grouped by field group so access can be probed and recorded per
 group. Every listing is sorted by ID, takes a ``$search`` that ends in
-``id:>N`` and follows its ``$after`` cursor (``extract.by_id``).
+``id:>N`` and follows its ``$after`` cursor (``extract.listing``).
 """
 
 from __future__ import annotations
