@@ -10,6 +10,8 @@ then a dlt ``rest_api`` config for VeraCore's Public.Api lists:
   recorded as shipped and fully canceled orders by cancellation time, each
   with VeraCore's start and end dates set to the window, ``[start, end)`` in
   UTC whole seconds, as VeraCore reads them. Orders merge on their key.
+  VeraCore refuses an orders list over a range holding 5,000 or more, which
+  one busy day can, so the unpaged lists read the window an hour at a time.
   Packages have none, so a reread window replaces every package stamped
   with a time it lists (dlt's delete-insert on that time). Reading a window
   twice is harmless.
@@ -23,7 +25,7 @@ rather than loading nothing.
 """
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 import dlt
@@ -37,7 +39,7 @@ from dlt.sources.helpers.rest_client.paginators import (
 )
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
-from requests import Response
+from requests import Request, Response
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
@@ -50,6 +52,8 @@ from analytics_ingestion.veracore.tables import TABLES, Table
 SOURCE = "veracore"
 DATASET = "raw_veracore"
 PAGE_SIZE = 1000
+# The busiest hour seen holds a few hundred orders, far under VeraCore's 5,000.
+SLICE = timedelta(hours=1)
 REQUEST_TIMEOUT_SECONDS = 180
 
 
@@ -114,7 +118,7 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
 
 def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
     params: dict[str, object] = {}
-    if table.bounds is not None:
+    if table.bounds is not None and table.paged:
         low, high = table.bounds
         params[low] = stamp(start)
         params[high] = stamp(end)
@@ -128,7 +132,7 @@ def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
         "endpoint": {
             "path": table.path,
             "data_selector": table.selector,
-            "paginator": paginator(table),
+            "paginator": paginator(table, start, end),
             "params": params,
             "response_actions": [refuse_errors],
         },
@@ -151,12 +155,48 @@ def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
     return found
 
 
-def paginator(table: Table) -> BasePaginator:
+def paginator(table: Table, start: datetime, end: datetime) -> BasePaginator:
     if table.paged:
         return PageNumberPaginator(
             base_page=1, page_param="request.page", total_path=None
         )
+    if table.bounds is not None:
+        return SlicePaginator(table.bounds, start, end)
     return SinglePagePaginator()
+
+
+class SlicePaginator(BasePaginator):
+    """Each page is the next ``SLICE`` of ``[start, end)``, the last cut short."""
+
+    def __init__(self, bounds: tuple[str, str], start: datetime, end: datetime) -> None:
+        super().__init__()
+        self.bounds = bounds
+        self.start = start
+        self.end = end
+        self.low = start
+
+    def init_request(self, request: Request) -> None:
+        self.low = self.start
+        self._has_next_page = True
+        self._ask(request)
+
+    def update_state(
+        self, response: Response, data: list[object] | None = None
+    ) -> None:
+        del response, data  # The next slice depends only on this one.
+        self.low = min(self.low + SLICE, self.end)
+        self._has_next_page = self.low < self.end
+
+    def update_request(self, request: Request) -> None:
+        self._ask(request)
+
+    def _ask(self, request: Request) -> None:
+        # dlt's rest_api sends the endpoint's params as a dict.
+        params = cast(dict[str, str], request.params or {})
+        low, high = self.bounds
+        params[low] = stamp(self.low)
+        params[high] = stamp(min(self.low + SLICE, self.end))
+        request.params = params
 
 
 def refuse_errors(response: Response, *_: object, **__: object) -> Response:
