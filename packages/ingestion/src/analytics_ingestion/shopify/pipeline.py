@@ -60,6 +60,19 @@ def column_hints(columns: Sequence[Column]) -> TTableSchemaColumns:
     return hints
 
 
+# A table's nested tables: each one's path under it and its columns.
+Children = Mapping[tuple[str, ...], Sequence[Column]]
+
+
+def nested_tables(table: str, children: Children) -> dict[str, list[tuple[str, str]]]:
+    """``children`` as a manifest ``Table`` declares them: each nested
+    table's dlt name, such as ``products__variants``, and its columns."""
+    return {
+        "__".join((table, *path)): [(c.name, c.data_type) for c in columns]
+        for path, columns in children.items()
+    }
+
+
 def pipeline(settings: Settings, name: str) -> Pipeline:
     """The ``name`` pipeline for the configured shop; its state lives in the
     destination, keyed by this pipeline name."""
@@ -74,7 +87,7 @@ def table_resource(
     table: Table,
     columns: Sequence[Column],
     rows: Iterator[object],
-    nested: Mapping[tuple[str, ...], Sequence[Column]] | None = None,
+    nested: Children | None = None,
 ) -> DltResource:
     """``rows`` as ``table``, merged on its key if windowed, else replaced;
     with none, the table is still created."""
