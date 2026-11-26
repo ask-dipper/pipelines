@@ -9,7 +9,7 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.shopify.report_dagster import build_report_definitions
+from analytics_ingestion.defs.shopify_reports import build_report_definitions
 from analytics_ingestion.shopify.report_source import KEYS
 from analytics_ingestion.shopify.reports import ReportKind
 from tests.client_files import client
