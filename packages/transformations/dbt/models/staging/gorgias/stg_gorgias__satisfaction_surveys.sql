@@ -7,7 +7,7 @@ select
     source.ticket_id,
     source.customer_id,
     source.score,
-    source.body_text as comment,
+    source.body_text as comment_text,
     {{ utc_timestamp('source.created_datetime') }} as created_at,
     {{ utc_timestamp('source.should_send_datetime') }} as send_due_at,
     {{ utc_timestamp('source.sent_datetime') }} as sent_at,

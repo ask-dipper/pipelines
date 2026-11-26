@@ -3,7 +3,9 @@ with source as (
 ),
 
 deleted as (
-    select distinct object_id, type
+    select distinct
+        object_id,
+        type
     from {{ source('gorgias', 'events') }}
     where type in ('ticket-message-deleted', 'ticket-deleted')
 )

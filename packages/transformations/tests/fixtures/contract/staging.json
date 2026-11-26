@@ -738,7 +738,7 @@
           "type": "bigint"
         },
         {
-          "name": "comment",
+          "name": "comment_text",
           "type": "varchar"
         },
         {
@@ -962,7 +962,7 @@
           "type": "varchar"
         },
         {
-          "name": "role",
+          "name": "user_role",
           "type": "varchar"
         },
         {

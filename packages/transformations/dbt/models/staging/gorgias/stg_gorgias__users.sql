@@ -9,7 +9,7 @@ select
     source.name,
     source.firstname as first_name,
     source.lastname as last_name,
-    source.role__name as role,
+    source.role__name as user_role,
     source.active as is_active,
     source.timezone as time_zone,
     source.language,

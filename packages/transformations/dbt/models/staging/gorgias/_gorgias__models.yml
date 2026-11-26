@@ -459,7 +459,7 @@ models:
     description: 'Score from 1 to 5; null until answered.'
     config:
       meta: {pii: false}
-  - name: comment
+  - name: comment_text
     data_type: varchar
     description: 'The customer''s comment.'
     config:
@@ -530,7 +530,7 @@ models:
     description: 'Last name.'
     config:
       meta: {pii: true}
-  - name: role
+  - name: user_role
     data_type: varchar
     description: 'Role, such as admin, agent or bot.'
     config:
