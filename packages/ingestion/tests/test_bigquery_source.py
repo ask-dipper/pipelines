@@ -78,7 +78,7 @@ def test_the_manifest_lists_each_configured_table() -> None:
     found = goodday()
 
     assert found.name == "bigquery.goodday"
-    [snapshot, orders] = found.tables
+    [snapshot, orders, keys] = found.tables
     assert (snapshot.name, snapshot.window_field, snapshot.primary_key) == (
         "inventory_by_item",
         None,
@@ -90,6 +90,38 @@ def test_the_manifest_lists_each_configured_table() -> None:
         ("order_id",),
     )
     assert "source-project.merchant_fixture.orders" in orders.description
+    # A windowed table's keys, listed in full, prune its deleted rows.
+    assert (keys.name, keys.window_field, keys.primary_key, keys.prunes) == (
+        "orders_keys",
+        None,
+        ("order_id",),
+        "orders",
+    )
+
+
+def test_a_table_named_like_another_tables_keys_is_refused() -> None:
+    tables = {**CONNECTION.tables, "orders_keys": BigQueryTable()}
+    with pytest.raises(ValueError, match="keys"):
+        _ = goodday(replace(CONNECTION, tables=tables))
+
+
+def test_the_keys_of_a_windowed_table_prune_rows_deleted_at_the_source(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    fake.run(
+        "insert into orders values (1, 'open', '2026-01-05 01:00:00.000000'),"
+        " (2, 'open', '2026-01-05 02:00:00.000000')"
+    )
+    env = environment(tmp_path)
+    _ = load(goodday(), env, (START, END), ["orders"])
+    fake.run("delete from orders where order_id = 1")
+
+    report = load(goodday(), env, (START, END), ["orders_keys"])
+
+    assert report["orders_keys_rows"] == 1
+    assert rows(tmp_path, "select order_id from raw_goodday.orders_keys") == [(2,)]
+    assert rows(tmp_path, "select order_id from raw_goodday.orders") == [(2,)]
 
 
 def test_a_windowed_table_reads_only_rows_in_the_window(

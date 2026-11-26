@@ -51,9 +51,14 @@ def test_each_table_is_an_asset_and_a_table_without_a_window_a_snapshot(
     loaded = definitions(monkeypatch, tmp_path)
     graph = loaded.resolve_asset_graph()
 
-    assert set(graph.get_all_asset_keys()) == {key("inventory_by_item"), key("orders")}
+    assert set(graph.get_all_asset_keys()) == {
+        key("inventory_by_item"),
+        key("orders"),
+        key("orders_keys"),
+    }
     assert graph.get(key("orders")).is_partitioned
     assert not graph.get(key("inventory_by_item")).is_partitioned
+    assert not graph.get(key("orders_keys")).is_partitioned
     job = loaded.resolve_job_def(JOB)
     assert job.tags["analytics/exclusive-resource"] == "bigquery-goodday"
     assert job.tags["analytics/dataset"] == "raw_goodday"

@@ -22,7 +22,11 @@ read with one service account. Each table is one of two kinds:
 - **Windowed**: it names a `window_column` and a `primary_key`. A load of
   `[start, end)` reads `where <window_column> >= start and <window_column> <
   end` and merges the rows on the primary key, so reading a window twice is
-  harmless.
+  harmless. It comes with a snapshot table, `<table>_keys`: a query of only
+  the primary key columns of every row, replaced by each read, which prunes
+  the windowed table (`kit.prune`). A row deleted at the source is deleted
+  from raw at the next read of its keys, unless its window column is at or
+  after that read's start. A table may not be named like another's keys.
 - **Snapshot**: it names nothing. Every load reads the whole table and
   replaces it. With `keep_history: true`, every load instead adds its rows
   as one more read, stamped with `_snapshot_at`, the end of the load's
@@ -72,10 +76,9 @@ they compare:
 | `DATETIME` | UTC wall-clock times, since the column has no time zone |
 | `DATE` | Days: a day is in the window when its UTC midnight is |
 
-Any other type fails the load, as does a window column the table lacks. A row
-deleted at the source stays in a windowed table; list the table as a snapshot
-if deletions matter. Each read is one billed BigQuery query with the query
-cache off; there is no per-query cost cap.
+Any other type fails the load, as does a window column the table lacks. Each
+read is one billed BigQuery query with the query cache off; there is no
+per-query cost cap. A keys read bills only the key columns.
 
 ## Reference Dagster consumer
 

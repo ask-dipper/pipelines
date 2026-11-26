@@ -10,7 +10,10 @@ dlt's ``sql_database`` does the work through the ``sqlalchemy-bigquery``
 driver: it reflects each table's column types and streams the query result
 in chunks. A table with a ``window_column`` is windowed: its query keeps the
 rows where ``window_column >= start and window_column < end`` and they merge
-on its primary key, so reading a window twice is harmless. Any other table
+on its primary key, so reading a window twice is harmless. Its
+``<table>_keys`` snapshot reads only the primary key of every row the table
+has now and prunes it (``kit.prune``): a row deleted at the source is
+deleted from raw at the next read of its keys. Any other table
 is a snapshot, read in full and replaced; with ``keep_history`` each read is
 kept instead, its rows stamped with ``_snapshot_at``, the window's end, and
 merged on it, so a read of the same window replaces only itself.
@@ -29,7 +32,7 @@ from dlt.common.schema.typing import TSchemaContract
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
-from dlt.sources.sql_database import sql_database
+from dlt.sources.sql_database import sql_database, sql_table
 from dlt.sources.sql_database.schema_types import SelectAny, TypeEngineAny
 from google.cloud import bigquery
 
@@ -43,6 +46,8 @@ SOURCE = "bigquery"
 SCOPE = "https://www.googleapis.com/auth/bigquery"
 CHUNK_SIZE = 1000
 SNAPSHOT_AT = "_snapshot_at"
+# The snapshot that lists every key of a windowed table.
+KEYS_SUFFIX = "_keys"
 
 
 def dataset_name(name: str) -> str:
@@ -64,9 +69,33 @@ def source(name: str, connection: BigQueryConnection) -> windowed.WindowedSource
         return read_tables(engine, schema, tables, (start, end))
 
     manifest = tuple(
-        manifest_table(table, spec, relation) for table, spec in tables.items()
+        found
+        for table, spec in tables.items()
+        for found in manifest_tables(table, spec, relation)
     )
+    names = [table.name for table in manifest]
+    if len(set(names)) < len(names):
+        raise ValueError(f"bigquery.{name}: a table is named like another's keys")
     return windowed.WindowedSource(f"{SOURCE}.{name}", manifest, pipeline, read)
+
+
+def manifest_tables(
+    name: str, spec: BigQueryTable, relation: str
+) -> tuple[windowed.Table, ...]:
+    """The table, and for a windowed one the snapshot of its keys."""
+    table = manifest_table(name, spec, relation)
+    if spec.window_column is None:
+        return (table,)
+    keys = ", ".join(spec.primary_key)
+    listed = windowed.Table(
+        f"{name}{KEYS_SUFFIX}",
+        spec.primary_key,
+        None,
+        f"The {keys} of every row {relation}.{name} has now; rows of {name} "
+        "it no longer lists were deleted at the source.",
+        prunes=name,
+    )
+    return (table, listed)
 
 
 def manifest_table(name: str, spec: BigQueryTable, relation: str) -> windowed.Table:
@@ -80,8 +109,8 @@ def manifest_table(name: str, spec: BigQueryTable, relation: str) -> windowed.Ta
     else:
         keys = ", ".join(spec.primary_key)
         about = (
-            f"Rows of {relation}.{name} by {spec.window_column}, merged on {keys}. "
-            "A row deleted at the source stays."
+            f"Rows of {relation}.{name} by {spec.window_column}, merged on {keys}; "
+            f"{name}{KEYS_SUFFIX} prunes rows deleted at the source."
         )
     return windowed.Table(name, spec.primary_key, spec.window_column, about)
 
@@ -136,7 +165,35 @@ def read_tables(
         )
         if spec.keep_history:
             _ = keep_history(resource, window[1])
+        if spec.window_column is not None:
+            found.resources.add(key_listing(engine, schema, name, spec))
     return found
+
+
+def key_listing(
+    engine: sa.Engine, schema: str, name: str, spec: BigQueryTable
+) -> DltResource:
+    """``<name>_keys``: the primary key of every row of table ``name``, a
+    query of only those columns."""
+    return (
+        sql_table(
+            credentials=engine,
+            table=name,
+            schema=schema,
+            included_columns=list(spec.primary_key),
+            chunk_size=CHUNK_SIZE,
+            reflection_level="full_with_precision",
+            defer_table_reflect=True,
+            type_adapter_callback=_instant,
+        )
+        .with_name(f"{name}{KEYS_SUFFIX}")
+        .apply_hints(
+            table_name=f"{name}{KEYS_SUFFIX}",
+            write_disposition="replace",
+            primary_key=list(spec.primary_key),
+            schema_contract=CONTRACT,
+        )
+    )
 
 
 CONTRACT: TSchemaContract = {
