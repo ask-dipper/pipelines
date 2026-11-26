@@ -34,7 +34,6 @@ GORGIAS_EMAIL = "api@example.com"
 GORGIAS_KEY = "gorgias-fixture-key-not-a-secret"
 
 SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
-START = "2026-01-01T00:00:00Z"
 
 # Each settings file by its name under ANALYTICS_SOURCE_SECRETS_ROOT, without
 # the .json suffix.
@@ -74,11 +73,6 @@ SETTINGS: dict[str, dict[str, object]] = {
         "system_id": "FIXOMS",
     },
 }
-
-
-def scheduled(source: str) -> dict[str, object]:
-    """A schedule at the fastest cadence ``source``'s lane allows."""
-    return {"start": START, "refresh": FASTEST[LANES[source]]}
 
 
 # client.yaml's sources: every source the ingestion code location knows, each
@@ -192,7 +186,10 @@ SOURCES: dict[str, object] = {
         "schedule": {"refresh": FASTEST[LANES["roster"]]},
     },
     "okendo": {"schedule": {"refresh": FASTEST[LANES["okendo"]]}},
-    "tiktok_ads": {"schedule": scheduled("tiktok_ads")},
+    "tiktok_ads": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["tiktok_ads"]]},
+    },
     "veracore": {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["veracore"]]},

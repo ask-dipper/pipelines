@@ -9,7 +9,7 @@ from typing import cast
 
 import dagster as dg
 import pytest
-from analytics_client_config import CADENCES, Cadence, Schedule
+from analytics_client_config import CADENCES, Cadence, Refresh
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 
 from analytics_ingestion.kit.dagster import (
@@ -230,7 +230,7 @@ def test_remote_target_needs_the_client_configuration(tmp_path: Path) -> None:
 
 
 # client.yaml lists only toolkit sources, so a real name stands in for a fixture.
-SOURCE = "tiktok_ads"
+SOURCE = "okendo"
 
 
 def build(
@@ -238,7 +238,7 @@ def build(
     tmp_path: Path,
     *listed: str,
     env: dict[str, str] | None = None,
-    schedule: Schedule | None = None,
+    schedule: Refresh | None = None,
 ) -> dg.Definitions:
     """Build the job with ``listed`` sources in client.yaml."""
     return manual_capture(
@@ -266,7 +266,7 @@ def test_listed_source_registers_a_manual_serialized_job(
 ) -> None:
     definitions = build(monkeypatch, tmp_path, SOURCE)
     job = definitions.resolve_job_def("fixture_capture")
-    assert job.tags["analytics/exclusive-resource"] == "tiktok-ads"
+    assert job.tags["analytics/exclusive-resource"] == "okendo"
     assert job.tags["dagster/retry_on_asset_or_op_failure"] == "false"
     assert job.tags["dagster/max_runtime"] == "3600"
     assert definitions.schedules is None
@@ -292,15 +292,10 @@ def test_remote_activation_requires_a_readable_catalog_password(
         _ = build(monkeypatch, tmp_path, SOURCE, env=env)
 
 
-START = datetime(2026, 1, 1, tzinfo=UTC)
-
-
 def test_a_schedule_runs_the_job_at_the_client_cadence(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    definitions = build(
-        monkeypatch, tmp_path, SOURCE, schedule=Schedule(START, "daily")
-    )
+    definitions = build(monkeypatch, tmp_path, SOURCE, schedule=Refresh("daily"))
     (timer,) = definitions.schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.name == "fixture_capture_refresh_schedule"
@@ -309,11 +304,11 @@ def test_a_schedule_runs_the_job_at_the_client_cadence(
     assert timer.execution_timezone == "UTC"
     assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
     assert timer.tags == {
-        "analytics/cadence-setting": "sources.tiktok_ads.schedule.refresh",
+        "analytics/cadence-setting": "sources.okendo.schedule.refresh",
         "analytics/cadences": "daily weekly",
     }
 
-    weekly = build(monkeypatch, tmp_path, SOURCE, schedule=Schedule(START, "weekly"))
+    weekly = build(monkeypatch, tmp_path, SOURCE, schedule=Refresh("weekly"))
     (timer,) = weekly.schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
     assert timer.cron_schedule == "20 6 * * 0"
@@ -354,9 +349,7 @@ def test_every_derived_cron_is_one_dagster_accepts() -> None:
 def test_a_schedule_skips_while_a_run_is_canceling(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    definitions = build(
-        monkeypatch, tmp_path, SOURCE, schedule=Schedule(START, "daily")
-    )
+    definitions = build(monkeypatch, tmp_path, SOURCE, schedule=Refresh("daily"))
     (timer,) = definitions.schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
     at = datetime(2026, 2, 1, tzinfo=UTC)
@@ -382,7 +375,7 @@ def test_a_schedule_follows_the_reporting_time_zone(
         kinds={"dlt"},
         description="Fixture capture.",
         run=lambda _env: {"rows": 1},
-        schedule=Schedule(START, "daily"),
+        schedule=Refresh("daily"),
     )
     (timer,) = definitions.schedules or []
     assert isinstance(timer, dg.ScheduleDefinition)
@@ -433,7 +426,7 @@ def test_a_windowed_job_passes_the_days_asked_for(
     with dg.instance_for_test() as instance:
         assert job.execute_in_process(
             instance=instance,
-            run_config={"ops": {"raw__tiktok_ads__fixture_raw": {"config": settings}}},
+            run_config={"ops": {"raw__okendo__fixture_raw": {"config": settings}}},
         ).success
 
     assert seen == [DayRequest(date(2026, 9, 1), date(2026, 9, 30))]
@@ -449,7 +442,7 @@ def test_a_windowed_job_loads_a_long_stretch_piece_by_piece(
     with dg.instance_for_test() as instance:
         result = job.execute_in_process(
             instance=instance,
-            run_config={"ops": {"raw__tiktok_ads__fixture_raw": {"config": settings}}},
+            run_config={"ops": {"raw__okendo__fixture_raw": {"config": settings}}},
         )
 
     assert seen == [
