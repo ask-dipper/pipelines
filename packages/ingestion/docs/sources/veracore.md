@@ -34,8 +34,11 @@ seconds. VeraCore reads them as `[start, end)`, so back-to-back windows
 neither overlap nor leave a gap. Packages page 1,000 at a time until a page
 comes back empty, and a paged request takes its window only as
 `request.startDate` and `request.endDate` (VeraCore answers 400 to plain
-`startDate` once `request.page` is sent). The other lists answer a window
-in one response. A
+`startDate` once `request.page` is sent). Warehouse orders and canceled
+orders do not page, and VeraCore refuses a range holding 5,000 or more
+orders, which one busy day such as Black Friday does. So those two lists ask
+for the window an hour at a time, with a dlt paginator whose pages are the
+window's hours; the busiest hour seen holds under 300. A
 response whose `Error` is set fails the read rather than loading nothing.
 Any caller loads it with `kit.windowed.load`; it imports no orchestrator and
 keeps no dlt state of its own.

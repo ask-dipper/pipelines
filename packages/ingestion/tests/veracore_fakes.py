@@ -8,6 +8,8 @@ Packages answer ``PAGE`` rows a page, whatever page size was asked for, and
 an empty page past the end; like VeraCore, a paged request takes its window
 only as ``request.startDate`` and ``request.endDate``, and answers 400
 otherwise. Packages carry no ``ShippingUnitId``, as VeraCore's do not.
+An unpaged list refuses a window holding more rows than ``most`` allows for
+it, as VeraCore refuses one holding 5,000 or more orders.
 """
 
 import json
@@ -170,6 +172,10 @@ LISTS = {
     "api/Offers": ("Offers", None, DATES),
     "api/GetInventoryDetails": ("Inventory", None, DATES),
 }
+TOO_MANY = (
+    "There are 5000+ orders in this date range, please define a shorter "
+    "date range and try again"
+)
 MISSING_START = (
     "You must provide one of these: StartDate, PickSlipsIds, ShippingUnitsIds "
     "or OrdersIds"
@@ -196,6 +202,8 @@ class FakeVeraCore:
         self.logins: list[Record] = []
         # Bodies answered, in order, before a path's real answers.
         self.errors: dict[str, list[str]] = {}
+        # The most rows a window of an unpaged list may hold.
+        self.most: dict[str, int] = {}
 
     def install(self, adapter: ThrottledAdapter) -> "FakeVeraCore":
         bodies: dict[int, str] = {}
@@ -235,6 +243,8 @@ class FakeVeraCore:
             low = _utc(params[start])
             high = _utc(params[end])
             rows = [row for row in rows if low <= _time(row, field) < high]
+            if len(rows) > self.most.get(path, len(rows)):
+                return 200, json.dumps({"Error": TOO_MANY})
         if path == "api/GetPackages":
             index = int(params["request.page"])
             rows = rows[(index - 1) * PAGE : index * PAGE]
