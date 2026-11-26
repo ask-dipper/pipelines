@@ -11,6 +11,11 @@ dlt's REST client (ADR 0058).
 * **Campaigns, ad sets and ads** changed in ``[start, end)``, filtered on
   Meta's ``updated_time``, archived ones included. Meta rejects ``DELETED``
   as a status filter, so deleted objects are not listed.
+* **Every id** Meta lists now for each of those three, in snapshots
+  (``LISTED``) replaced on every read, each row with the time the listing
+  began. Meta keeps a deleted object, as ``DELETED``, but lists it no more:
+  staging marks one that a later listing left out deleted, keeping its row
+  for the insights that name it.
 * **Creatives, library images and library videos** are read by id through
   the ads of the window: the creative each ad shows, then the images and
   videos those creatives name. Changing an ad's creative changes the ad, so
@@ -25,7 +30,7 @@ dlt's REST client (ADR 0058).
   starts no earlier than ``HOURLY_RETENTION`` ago.
 
 Every table merges on its key, so reading a window twice is harmless. Money
-is in the ad account's currency. Nothing is deleted.
+is in the ad account's currency. Nothing is deleted from raw.
 
 Meta reports throttling as HTTP 400, which dlt does not retry: the window
 fails with Meta's message, and the consumer retries it.
@@ -69,10 +74,12 @@ from analytics_ingestion.meta_ads.fields import (
     BREAKDOWNS,
     DESCRIPTIONS,
     INSIGHT,
+    LISTED,
     OBJECTS,
     VIDEO,
     Fields,
     breakdown_fields,
+    listed_fields,
 )
 from analytics_ingestion.meta_ads.graph import (
     MetaApiError,
@@ -210,6 +217,30 @@ def _objects(table: str, pages: Pages, start: datetime, end: datetime) -> DltRes
         name=table,
         primary_key="id",
         write_disposition="merge",
+        columns=columns(fields, ("id",)),
+    )
+
+
+def _ids(table: str, pages: Pages) -> DltResource:
+    """One ``LISTED`` table: every id of its objects Meta lists now."""
+    objects, name = LISTED[table]
+    edge, _, statuses, _ = OBJECTS[objects]
+    fields = listed_fields(name)
+    params: Row = {"fields": "id", "effective_status": json.dumps(statuses)}
+
+    def ids() -> Iterator[list[Row]]:
+        began = datetime.now(UTC)
+        for page in pages(edge, params):
+            yield [
+                {"id": record(row, f"a {objects} row").get("id"), "listed_at": began}
+                for row in page
+            ]
+
+    return dlt.resource(
+        with_table(ids),
+        name=table,
+        primary_key="id",
+        write_disposition="replace",
         columns=columns(fields, ("id",)),
     )
 
@@ -364,6 +395,7 @@ def meta_ads(
         _objects("campaigns", pages, start, end),
         _objects("ad_sets", pages, start, end),
         ads,
+        *(_ids(table, pages) for table in LISTED),
         creatives,
         creatives | _assets("ad_images", lookup),
         creatives | _assets("ad_videos", lookup),
@@ -426,7 +458,7 @@ def pipeline(env: Mapping[str, str]) -> Pipeline:
 
 def _table(name: str) -> windowed.Table:
     about = DESCRIPTIONS[name]
-    if name == "ad_accounts":
+    if name == "ad_accounts" or name in LISTED:
         return windowed.Table(name, ("id",), None, about)
     if name in OBJECTS:
         return windowed.Table(name, ("id",), "updated_time", about)

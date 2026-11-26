@@ -3,29 +3,35 @@
 ``windowed()`` is the source's public interface: its manifest, ``TABLES``,
 and ``kit.windowed.load``. It imports no orchestrator.
 
-``read`` is the whole source: a dlt ``rest_api`` config for the Impact v14
+``read`` is the whole source: dlt's REST client on the Impact v14
 ``Actions`` list of one advertiser account and program (Impact requires the
-program), filtered on the action date, ``EventDate``, in ``[start, end)``.
-dlt numbers pages from one up to ``@numpages``, retries, and merges rows on
-the action ``Id``, so an action read again lands once, at its latest state.
-Impact's date bounds are inclusive; merge makes the shared instant harmless.
+program), read twice a window: the actions whose action date,
+``EventDate``, falls in ``[start, end)``, then those whose ``LockingDate``
+does. Impact never deletes an action; it reverses or changes it until its
+locking date, so the second read lands every action at its final state,
+reversals included, without rereading old windows. dlt numbers pages from
+one up to ``@numpages``, retries, and merges rows on the action ``Id``, so
+an action read again lands once, at its latest state. Impact's date bounds
+are inclusive; merge makes the shared instant harmless.
 Only the fields below are kept; others (customer contact details and network
 data) are dropped before normalization. All values stay source text.
 
 ``impact_radius.json`` holds the account SID, auth token and program.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from urllib.parse import quote
 
+import dlt
+from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.auth import HttpBasicAuth
+from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
-from dlt.sources.rest_api import rest_api_source
-from dlt.sources.rest_api.typing import RESTAPIConfig
 
+from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns
 from analytics_ingestion.kit.settings_file import text_value
@@ -39,6 +45,9 @@ API = "https://api.impact.com/Advertisers/"
 API_VERSION = "14"
 # Impact's default and largest documented page.
 PAGE_SIZE = 20000
+# The dates a window reads actions by: when they happened, and when they
+# locked, after which Impact changes them no more.
+FILTERS = ("ActionDate", "LockingDate")
 FIELDS: dict[str, str] = {
     "Id": "Impact action identity; merge key.",
     "CampaignId": "Impact program (campaign) identity.",
@@ -90,43 +99,54 @@ def pipeline(env: Mapping[str, str]) -> Pipeline:
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
-    """Every action whose action date falls in ``[start, end)``."""
+    """Every action whose action date, or locking date, falls in
+    ``[start, end)``. Settings fail before any request."""
     settings = IMPACT_RADIUS.read(env)
     sid = text_value(settings, "account_sid")
-    config: RESTAPIConfig = {
-        "client": {
-            "base_url": f"{API}{quote(sid, safe='')}/",
-            "auth": HttpBasicAuth(sid, text_value(settings, "auth_token")),
-            "headers": {"Accept": "application/json", "IR-Version": API_VERSION},
-            "paginator": PageNumberPaginator(
-                base_page=1, page_param="Page", total_path="['@numpages']"
-            ),
-        },
-        "resources": [
-            {
-                "name": ACTIONS_TABLE,
-                "primary_key": "Id",
-                "write_disposition": "merge",
-                "columns": COLUMNS,
-                "processing_steps": [{"map": keep}],
-                "endpoint": {
-                    "path": "Actions",
-                    "data_selector": "Actions",
-                    "params": {
-                        "CampaignId": text_value(settings, "campaign_id"),
-                        "ActionDateStart": _instant(start),
-                        "ActionDateEnd": _instant(end),
-                        "PageSize": PAGE_SIZE,
-                    },
-                },
+    client = RESTClient(
+        base_url=f"{API}{quote(sid, safe='')}/",
+        auth=HttpBasicAuth(sid, text_value(settings, "auth_token")),
+        headers={"Accept": "application/json", "IR-Version": API_VERSION},
+    )
+    return impact_radius(client, text_value(settings, "campaign_id"), start, end)
+
+
+@dlt.source(name=SOURCE)
+def impact_radius(
+    client: RESTClient, campaign: str, start: datetime, end: datetime
+) -> DltResource:
+    def actions() -> Iterator[list[dict[str, object]]]:
+        for date in FILTERS:
+            params = {
+                "CampaignId": campaign,
+                f"{date}Start": _instant(start),
+                f"{date}End": _instant(end),
+                "PageSize": PAGE_SIZE,
             }
-        ],
-    }
-    return rest_api_source(config, name=SOURCE)
+            for page in client.paginate(
+                "Actions",
+                params=params,
+                paginator=PageNumberPaginator(
+                    base_page=1, page_param="Page", total_path="['@numpages']"
+                ),
+                data_selector="Actions",
+            ):
+                yield [keep(row) for row in list[object](page)]
+
+    return dlt.resource(
+        actions,
+        name=ACTIONS_TABLE,
+        primary_key="Id",
+        write_disposition="merge",
+        columns=COLUMNS,
+    )
 
 
-def keep(row: dict[str, object]) -> dict[str, object]:
-    return {name: row.get(name) for name in FIELDS}
+def keep(row: object) -> dict[str, object]:
+    action = json_object(row)
+    if action is None:
+        raise ValueError("Impact returned an action that is not an object")
+    return {name: action.get(name) for name in FIELDS}
 
 
 def _instant(moment: datetime) -> str:

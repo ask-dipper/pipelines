@@ -129,7 +129,11 @@ def test_a_schedule_block_adds_a_daily_refresh_and_weekly_segment_membership(
     [sunday] = weekly.run_requests or []
     assert key("segment_members") not in (daily.asset_selection or [])
     assert key("list_members") in (daily.asset_selection or [])
-    assert sunday.asset_selection == [key("segment_members")]
+    assert key("profile_ids") not in (daily.asset_selection or [])
+    assert set(sunday.asset_selection or []) == {
+        key("segment_members"),
+        key("profile_ids"),
+    }
 
 
 def test_klaviyo_needs_its_listing_and_its_settings_file(

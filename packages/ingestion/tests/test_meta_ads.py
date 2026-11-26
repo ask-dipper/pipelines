@@ -172,7 +172,8 @@ def test_reads_every_page_of_the_objects_changed_in_the_window(
 
     assert report["ad_accounts_rows"] == 1
     assert report["campaigns_rows"] == 3
-    assert [q.get("after") for q in meta.query("campaigns")] == [None, ["2"]]
+    changed = [q for q in meta.query("campaigns") if "filtering" in q]
+    assert [q.get("after") for q in changed] == [None, ["2"]]
     # Campaign 4 changed a second before the window.
     assert rows(
         tmp_path, "select id, status from raw_meta_ads.campaigns order by id"
@@ -194,7 +195,7 @@ def test_objects_are_filtered_on_updated_time_and_archived_ones_kept(
     meta = fixture()
     _ = load(tmp_path, meta)
     for edge in ("campaigns", "adsets", "ads"):
-        query = meta.query(edge)[0]
+        query = next(q for q in meta.query(edge) if "filtering" in q)
         assert decoded(query["filtering"][0]) == [
             {"field": "updated_time", "operator": "GREATER_THAN", "value": 1793318399},
             {"field": "updated_time", "operator": "LESS_THAN", "value": 1793491200},
@@ -203,12 +204,40 @@ def test_objects_are_filtered_on_updated_time_and_archived_ones_kept(
         # Meta rejects DELETED as a status filter.
         assert "ARCHIVED" in statuses
         assert "DELETED" not in statuses
-    [ads] = meta.query("ads")[:1]
+    [ads] = [q for q in meta.query("ads") if "filtering" in q][:1]
     assert "creative{id}" in ads["fields"][0].split(",")
     # Meta answers a 500-row page of ads with HTTP 500.
     assert ads["limit"] == ["50"]
     assert START.timestamp() - 1 == 1793318399
     assert END.timestamp() == 1793491200
+
+
+def test_every_listed_id_is_read_in_full_to_find_deleted_objects(
+    tmp_path: Path,
+) -> None:
+    meta = fixture()
+    before = datetime.now(UTC)
+
+    report = load(tmp_path, meta, tables=["campaign_ids", "ad_set_ids", "ad_ids"])
+
+    # Every campaign, the one changed before the window too.
+    assert report["campaign_ids_rows"] == 4
+    assert rows(tmp_path, "select id from raw_meta_ads.campaign_ids order by id") == [
+        ("1",),
+        ("2",),
+        ("3",),
+        ("4",),
+    ]
+    [(listed_at,)] = rows(
+        tmp_path, "select distinct listed_at from raw_meta_ads.ad_ids"
+    )
+    assert isinstance(listed_at, datetime) and listed_at >= before
+    for edge in ("campaigns", "adsets", "ads"):
+        [query, *_] = meta.query(edge)
+        assert "filtering" not in query
+        assert query["fields"] == ["id"]
+        # Meta rejects DELETED as a status filter; a deleted object is unlisted.
+        assert "DELETED" not in cast(list[str], decoded(query["effective_status"][0]))
 
 
 def test_insights_read_the_account_days_the_window_touches(tmp_path: Path) -> None:

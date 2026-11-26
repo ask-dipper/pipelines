@@ -4,11 +4,15 @@
 ``TABLES``, and ``kit.windowed.load``. It imports no orchestrator.
 
 ``read`` is the whole source: a dlt ``rest_api`` config for
-``/warehouse/return/list`` filtered on ``updated_at`` in ``[start, end)``.
-dlt follows ``nextPageUrl``, retries, and merges rows on
-``(shop_id, return_id)``, so a return changed again later lands once, at its
-latest state. Each row is parsed by ``contract``, which keeps only the
-header fields and drops customer, address, tracking and line data.
+``/warehouse/return/list`` filtered on ``updated_at`` in ``[start, end)``,
+once for each return state in ``STATES``. Loop cancels returns rather than
+deleting them, and its list leaves cancelled and in-review returns out
+unless asked for them by state, one state a request; asking for each keeps
+a cancelled return from staying open in raw. dlt follows ``nextPageUrl``,
+retries, and merges rows on ``(shop_id, return_id)``, so a return changed
+again later lands once, at its latest state. Each row is parsed by
+``contract``, which keeps only the header fields and drops customer,
+address, tracking and line data.
 
 Each request pads the window by a second, since the API's bounds may be
 exclusive; merge makes the overlap harmless.
@@ -19,6 +23,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 
+import dlt
 from dlt.common.schema.typing import TTableSchemaColumns
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
@@ -48,6 +53,9 @@ PAGE_SIZE = 750
 REQUEST_TIMEOUT_SECONDS = 180
 PAD = timedelta(seconds=1)
 PRIMARY_KEY = ("shop_id", "return_id")
+# Every state the list filters on; without one it lists only open, closed
+# and expired returns.
+STATES = ("open", "closed", "cancelled", "expired", "review")
 # The manifest: what this source can load, for any orchestrator.
 TABLES = (
     Table(
@@ -86,7 +94,8 @@ def pipeline(env: Mapping[str, str], shop_id: str) -> Pipeline:
 def read(
     env: Mapping[str, str], shop_id: str, start: datetime, end: datetime
 ) -> DltSource:
-    """Every header updated in ``[start, end)``, as one merge resource."""
+    """Every header updated in ``[start, end)``, in any state, as one merge
+    resource."""
 
     def header(record: Mapping[str, object]) -> dict[str, object]:
         return to_row(parse_return(record, shop_id))
@@ -102,6 +111,12 @@ def read(
             "session": Client(request_timeout=REQUEST_TIMEOUT_SECONDS).session,
         },
         "resources": [
+            # One page of states, as rest_api reads a parent's pages.
+            dlt.resource(
+                [[{"state": state} for state in STATES]],
+                name="return_states",
+                selected=False,
+            ),
             {
                 "name": RETURNS_TABLE,
                 "write_disposition": "merge",
@@ -114,12 +129,13 @@ def read(
                         "from": _atom(start - PAD),
                         "to": _atom(end + PAD),
                         "filter": FILTER,
+                        "state": "{resources.return_states.state}",
                         "paginate": "true",
                         "pageSize": PAGE_SIZE,
                     },
                 },
                 "processing_steps": [{"map": header}],
-            }
+            },
         ],
     }
     return rest_api_source(config, name=SOURCE, max_table_nesting=0)

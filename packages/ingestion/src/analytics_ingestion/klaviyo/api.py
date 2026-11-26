@@ -291,11 +291,18 @@ class Table:
     # A read never returns a key twice, so a merge skips dlt's deduplication,
     # which cannot spill to disk: on a day of wide events it ran out of memory.
     distinct: bool = False
+    # The windowed table whose every key this snapshot lists (``kit.prune``).
+    prunes: str | None = None
 
     @property
     def manifest(self) -> windowed.Table:
         return windowed.Table(
-            self.name, self.key, self.window_field, self.description, self.parent
+            self.name,
+            self.key,
+            self.window_field,
+            self.description,
+            self.parent,
+            prunes=self.prunes,
         )
 
     def hinted(self, resource: DltResource) -> DltResource:

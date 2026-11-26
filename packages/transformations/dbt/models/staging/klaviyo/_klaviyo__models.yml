@@ -839,7 +839,7 @@ models:
     config:
       meta: {pii: false}
 - name: stg_klaviyo__profiles
-  description: 'Klaviyo profiles updated in the days loaded, as last read. Personal data. Klaviyo does not report deleted or merged profiles, so they stay.'
+  description: 'Klaviyo profiles updated in the days loaded, as last read. Personal data. Raw drops a profile once Klaviyo no longer lists it, deleted or merged away.'
   config:
     meta:
       grain: One row per Klaviyo profile

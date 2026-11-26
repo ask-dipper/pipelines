@@ -86,10 +86,13 @@ expression in its `enabled` config.
 The product and inventory sources replace each table with what Shopify has
 now, so their staging models read raw straight through.
 
-Staging leaves out records the source has deleted; raw keeps them. A Klaviyo
-record is deleted when the latest sweep of its entity did not read it, and a
-Roster attribution or reward when a delete event names it, and a Gorgias
-ticket or customer when a merge event records it merged into another. A
+Staging leaves out records the source has deleted; raw keeps them. A Roster
+attribution or reward is deleted when a delete event names it, and a Gorgias
+ticket or customer when a merge event records it merged into another. Sources
+whose snapshot of current ids prunes raw (Fairing, Shopify customers and
+orders, Klaviyo profiles) need nothing here. A Meta campaign, ad set or ad
+that Meta no longer lists keeps its row, for the insights that name it, with
+its status `DELETED`. A
 voided VeraCore package is left out, and a VeraCore warehouse order whose
 order was canceled in full is kept and marked `is_canceled`. Until a
 source's first sweep, nothing is left out.
