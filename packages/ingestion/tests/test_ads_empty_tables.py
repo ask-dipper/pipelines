@@ -3,12 +3,8 @@ staging can read an account that has no rows for one of them."""
 
 from pathlib import Path
 
-import pytest
-
 from analytics_ingestion.meta_ads.source import DESCRIPTIONS
-from analytics_ingestion.tiktok_ads.source import ENTITY_FIELDS, load_tiktok_ads
 from tests import test_meta_ads as meta
-from tests import test_tiktok_ads as tiktok
 from tests.duckdb_reads import raw_count, raw_rows
 
 
@@ -21,21 +17,6 @@ def tables(database: Path, schema: str) -> dict[str, int]:
         schema,
     )
     return {str(name): raw_count(database, f"{schema}.{name}") for (name,) in names}
-
-
-def test_an_empty_tiktok_account_has_every_table(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    report = load_tiktok_ads(
-        tiktok.environment(monkeypatch, tmp_path),
-        session=tiktok.TikTok(),
-        now=tiktok.NOW,
-    )
-
-    assert report["campaigns_rows"] == 0
-    assert tables(
-        tmp_path / "state/tiktok_ads/local/tiktok_ads.duckdb", "raw_tiktok_ads"
-    ) == dict.fromkeys([*ENTITY_FIELDS, "ad_daily_report"], 0)
 
 
 def test_an_empty_meta_ad_account_has_every_table(tmp_path: Path) -> None:

@@ -39,8 +39,8 @@ a snapshot table also runs on its own without days. Coverage counts each
 snapshot table from the start of its last read.
 [Loop Returns](sources/loop-returns.md) is the reference.
 
-The sections below describe the kit the older loaders use. TikTok Ads and
-GA4 use all of it.
+The sections below describe the kit the older loaders use. GA4 uses all of
+it.
 Shopify orders and customers use its target and write policy, and keep their
 own credential files and `client.yaml` options. A snapshot source named
 `<source>` needs:
@@ -58,13 +58,13 @@ own credential files and `client.yaml` options. A snapshot source named
   [startable tag](../README.md#jobs-that-may-be-started-by-hand) and the asset's
   description. It is stopped at
   first and runs in `reporting_time_zone` at the `schedule.refresh`
-  [cadence](client-configuration.md#schedules-and-lanes). A tick skips before `schedule.start` and
+  [cadence](client-configuration.md#schedules-and-lanes). A tick skips
   while a run of the job is queued, running or canceling.
   Such a source needs its own `client.yaml` options and its lane, with the
   reason for it, in `packages/client-config`.
 - A field named after the source in the client configuration's `Sources`, in
   `packages/client-config`; `SOURCE_NAMES` and `Sources.enabled` follow from
-  its fields. A source whose only option is `schedule` uses `Scheduled`.
+  its fields.
 - A coverage claim. After its load the source calls `kit.coverage.publish`
   with its name and the instant its raw data is complete until (see
   [Published coverage](../README.md#published-coverage)). A source that cannot state one
@@ -93,11 +93,10 @@ today; remote kit sources need their own secret delivery first.
 
 ## Report windows
 
-Daily report sources (GA4, TikTok Ads and Meta Ads) choose their
+Daily report sources on the older kit (GA4) choose their
 days with `kit.window.reread_window`, one rule for all of them:
 
-- The first run starts at the source's first day: the day of `schedule.start`
-  (GA4: `history_start`), or the lookback before today without one.
+- The first run starts at the source's first day, its `history_start`.
 - Every later run rereads the source's lookback before the last day it
   covered, and that day, because the source revises recent days. No run starts
   before the first day.
@@ -106,8 +105,7 @@ days with `kit.window.reread_window`, one rule for all of them:
   several runs. While the first day is in the future, a run reads no report.
 - Days are calendar days in the zone the source reports them in when its API
   says so (Meta's ad account, GA4's property), otherwise in
-  `reporting_time_zone`. `kit.window.local_day` reads both today and
-  `schedule.start` in that zone.
+  `reporting_time_zone`. `kit.window.local_day` reads today in that zone.
 - The last covered day is dlt state under `covered_through`, saved with the
   load package, so a failed run repeats its window. Every source reads it
   back through `kit.window.covered_through`, which stops the run on a value
@@ -115,7 +113,7 @@ days with `kit.window.reread_window`, one rule for all of them:
 - Run metadata names the days read `window_start` and `window_end`
   (`kit.window.window_metadata`). A run that read no days omits them.
 
-All three can also load a chosen stretch. Their jobs take
+They can also load a chosen stretch. Their jobs take
 optional `start` and `end` run settings, days as `YYYY-MM-DD` in the source's
 own time zone, both included; `end` defaults to the last day the source can
 report. With no settings a run reads recent days as above.
@@ -124,7 +122,7 @@ report. With no settings a run reads recent days as above.
 - It never moves the last covered day and publishes no coverage, so the next
   recent run carries on from where recent runs got to.
 - A stretch may be any length. One longer than the source's largest piece
-  (TikTok Ads 180 days, Meta Ads and GA4 90) is cut into
+  (GA4 90 days) is cut into
   pieces, oldest first, and each piece is loaded before the next is read. A
   piece that fails stops the run and keeps the pieces already loaded;
   starting the same stretch again merges over them.
@@ -140,8 +138,8 @@ days.
 
 A span longer than a source can read at once is cut with `kit.window.split`
 (instants, each piece ending where the next starts) or `kit.window.split_days`
-(calendar days, both ends included). Each source names its largest piece:
-TikTok Ads requests at most 30 days. A new source uses these instead of writing its own loop.
+(calendar days, both ends included). Each source names its largest piece.
+A new source uses these instead of writing its own loop.
 
 ## Write policy
 

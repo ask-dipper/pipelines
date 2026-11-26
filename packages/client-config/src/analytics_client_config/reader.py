@@ -3,7 +3,7 @@ walks one mapping and names the setting's path in that error."""
 
 import contextlib
 import re
-from datetime import date, datetime
+from datetime import date
 from typing import cast
 
 from analytics_client_config.lanes import Cadence, Lane, in_lane
@@ -87,21 +87,6 @@ class Reader:
         value = self.raw(key) if self.has(key) else default
         if not isinstance(value, bool):
             raise self.error("must be true or false", key)
-        return value
-
-    def instant(self, key: str) -> datetime:
-        value = self.raw(key)
-        if isinstance(value, str):
-            try:
-                value = datetime.fromisoformat(value)
-            except ValueError:
-                raise self.error("must be an ISO 8601 instant", key) from None
-        if not isinstance(value, datetime) or value.tzinfo is None or value.microsecond:
-            raise self.error(
-                "must be an instant with a UTC offset and whole seconds, "
-                "such as 2024-01-01T00:00:00Z",
-                key,
-            )
         return value
 
     def day(self, key: str) -> date:

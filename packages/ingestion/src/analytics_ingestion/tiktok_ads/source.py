@@ -1,74 +1,62 @@
-"""TikTok Ads through dlt's REST client, for one advertiser account.
+"""TikTok Ads for one advertiser account, one window of report days (ADR 0058).
+
+``windowed(time_zone)`` is the source's public interface: its manifest,
+``TABLES``, for ``kit.windowed.load``. It imports no orchestrator.
 
 Contract: TikTok API for Business v1.3, authorized by a long-term advertiser
 access token, which does not expire until the advertiser revokes it. It uses
-dlt's REST client rather than the declarative REST API source because the
-report window comes from resource state, splits into chunks, and errors arrive
-in the response body.
+dlt's REST client rather than the declarative REST API source because a window
+splits into report chunks and errors arrive in the response body.
 
 TikTok leaves deleted campaigns, ad groups and ads out of both entity lists
 and reports unless asked, so every request asks for all statuses.
 
-* ``campaigns``, ``ad_groups`` and ``ads`` are read in full on every run,
-  deleted ones included, and merge on their TikTok ID. Nothing is deleted.
-* ``ad_daily_report`` is the basic ad-level report by day, merged on ad ID and
-  day, including deleted ads' delivery. Days are in the advertiser account's
-  time zone; "today" is the day in client.yaml's ``reporting_time_zone``.
-  TikTok keeps updating attributed conversions for days afterwards, so every
-  run re-reads the ``LOOKBACK_DAYS`` days before the last day it covered
-  (``kit.window``). The first run starts at the day of ``schedule.start`` in
-  client.yaml, or ``LOOKBACK_DAYS`` days back without a schedule, and no run
-  reads before it. After missed runs the next run catches up from the last
-  covered day, at most ``MAX_DAYS`` per run. Requests span at most ``CHUNK_DAYS``
-  days, TikTok's limit for daily reports. A row TikTok stops returning is not
-  removed.
+* ``campaigns``, ``ad_groups`` and ``ads`` are snapshot tables: a load reads
+  each in full, deleted ones included, and replaces it.
+* ``ad_daily_report`` is the basic ad-level report by day, windowed on
+  ``stat_time_day``, a day in the advertiser account's time zone. A window
+  ``[start, end)`` reads every day it touches in ``time_zone``, the caller's
+  reporting time zone, which should be the account's. Rows merge on ad ID and
+  day, deleted ads' delivery included, so reading a day again replaces it.
+  TikTok keeps updating attributed conversions for days afterwards, so a
+  caller rereads the ``LATE_DAYS`` before today. Requests span at most
+  ``CHUNK_DAYS`` days, TikTok's limit for daily reports. A row TikTok stops
+  returning is not removed.
 
 TikTok reports most errors with HTTP 200 and a nonzero ``code`` in the body,
-including rate limits; those fail the run, and the next run repeats the
-window. Only the fields below are kept, all as source text.
+including rate limits; those fail the load. dlt's session retries HTTP rate
+limits and server errors. Only the fields below are kept, all as source text.
 """
 
 import json
 from collections.abc import Callable, Iterator, Mapping
-from datetime import UTC, datetime
+from datetime import date, datetime, timedelta
 from typing import cast
 from urllib.parse import urlsplit
 
 import dlt
 import requests
-from analytics_client_config import load
 from dlt.extract.resource import DltResource
+from dlt.extract.source import DltSource
+from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
 from dlt.sources.helpers.rest_client.typing import Hooks
 
-from analytics_ingestion.client import not_listed
-from analytics_ingestion.kit import coverage
-from analytics_ingestion.kit.dagster import Metadata
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.window import (
-    DayRequest,
-    Days,
-    Reread,
-    covered_day,
-    covered_through,
-    local_day,
-    split_days,
-    window_metadata,
-)
-from analytics_ingestion.kit.writes import open_writes, row_counts
+from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
 from analytics_ingestion.settings_forms import TIKTOK_ADS
 
 SOURCE = "tiktok_ads"
 DATASET = "raw_tiktok_ads"
 BASE_URL = "https://business-api.tiktok.com/open_api/v1.3/"
 PAGE_SIZE = 1000
-LOOKBACK_DAYS = 7
+# How far back TikTok still updates attributed conversions.
+LATE_DAYS = 7
 CHUNK_DAYS = 30
-MAX_DAYS = 180
-REREAD = Reread(lookback=LOOKBACK_DAYS, max_days=MAX_DAYS)
+REPORT = "ad_daily_report"
 # Entity lists and the ad report include deleted objects only when asked.
 ALL_ENTITIES = json.dumps({"primary_status": "STATUS_ALL"})
 ALL_ADS = json.dumps(
@@ -132,9 +120,9 @@ ENTITY_PATHS = {
 }
 ENTITY_KEYS = {"campaigns": "campaign_id", "ad_groups": "adgroup_id", "ads": "ad_id"}
 ENTITY_DESCRIPTIONS = {
-    "campaigns": "TikTok campaigns, read in full each run and merged on campaign_id.",
-    "ad_groups": "TikTok ad groups, read in full each run and merged on adgroup_id.",
-    "ads": "TikTok ads, read in full each run and merged on ad_id.",
+    "campaigns": "TikTok campaigns, deleted ones included, read in full by each load.",
+    "ad_groups": "TikTok ad groups, deleted ones included, read in full by each load.",
+    "ads": "TikTok ads, deleted ones included, read in full by each load.",
 }
 
 REPORT_DIMENSIONS: dict[str, str] = {
@@ -184,29 +172,45 @@ def check(response: requests.Response, *_: object, **__: object) -> None:
         raise TikTokError(f"TikTok {path} returned code {code}: {message}")
 
 
-def load_tiktok_ads(
-    env: Mapping[str, str],
-    request: DayRequest | None = None,
-    *,
-    session: requests.Session | None = None,
-    now: datetime | None = None,
-) -> Metadata:
-    """One run: every entity plus the report days, recent or the ``request``;
-    tests supply ``session``."""
-    destination = target(env, SOURCE)
+# The manifest: what this source can load, for any orchestrator.
+TABLES = (
+    *(
+        Table(name, (ENTITY_KEYS[name],), None, ENTITY_DESCRIPTIONS[name])
+        for name in ENTITY_FIELDS
+    ),
+    Table(
+        REPORT,
+        ("ad_id", "stat_time_day"),
+        "stat_time_day",
+        "TikTok basic ad report by advertiser day, deleted ads included, merged "
+        "on ad_id and stat_time_day.",
+    ),
+)
+
+
+def windowed(time_zone: str) -> WindowedSource:
+    """TikTok Ads behind the ``kit.windowed`` interface; a window's days are
+    the days it touches in ``time_zone``."""
+
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+        return read(env, local_days(start, end, time_zone))
+
+    return WindowedSource(SOURCE, TABLES, pipeline, window)
+
+
+def pipeline(env: Mapping[str, str]) -> Pipeline:
+    """The advertiser's pipeline; its state belongs to the account and
+    destination."""
+    advertiser = text_value(TIKTOK_ADS.read(env), "advertiser_id")
+    return target(env, SOURCE).source_pipeline(DATASET, scope=advertiser)
+
+
+def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:
+    """Every entity in full, and the report's days ``between``, both
+    included. Settings are checked before any request."""
     settings = TIKTOK_ADS.read(env)
     token = text_value(settings, "access_token")
     advertiser = text_value(settings, "advertiser_id")
-    config = load(env)
-    options = config.sources.tiktok_ads
-    if options is None:
-        raise ValueError(not_listed(SOURCE, env))
-    zone = config.reporting_time_zone
-    started = now or datetime.now(UTC)
-    today = local_day(started, zone)
-    first = (
-        None if options.schedule is None else local_day(options.schedule.start, zone)
-    )
     client = RESTClient(
         base_url=BASE_URL,
         headers={"Access-Token": token},
@@ -214,8 +218,6 @@ def load_tiktok_ads(
             base_page=1, page_param="page", total_path="data.page_info.total_page"
         ),
         data_selector="data.list",
-        # Live runs keep dlt's default session, which retries and times out.
-        session=cast(requests.Session, session),
     )
     hooks: Hooks = {"response": [check]}
 
@@ -226,24 +228,16 @@ def load_tiktok_ads(
         for page in client.paginate(path, params=query, hooks=hooks):
             yield cast(list[dict[str, object]], page)
 
-    read: list[Days] = []
-
     def report() -> Iterator[list[dict[str, object]]]:
-        state = dlt.current.resource_state()
-        covered = covered_through(state, SOURCE)
-        days = REREAD.days(request, first, covered, today)
-        if days is None:
-            return  # schedule.start is in the future; nothing is covered yet.
-        read.append(days)
-        for chunk_start, chunk_end in split_days(days.start, days.end, CHUNK_DAYS):
+        for first, last in chunks(between):
             params: dict[str, object] = {
                 "report_type": "BASIC",
                 "data_level": "AUCTION_AD",
                 "dimensions": json.dumps(list(REPORT_DIMENSIONS)),
                 "metrics": json.dumps(list(REPORT_METRICS)),
                 "filtering": ALL_ADS,
-                "start_date": chunk_start.isoformat(),
-                "end_date": chunk_end.isoformat(),
+                "start_date": first.isoformat(),
+                "end_date": last.isoformat(),
             }
             for page in pages("report/integrated/get/", params):
                 yield [
@@ -254,38 +248,34 @@ def load_tiktok_ads(
                     }
                     for row in page
                 ]
-        # State loads with the package, so a failed run repeats the window.
-        days.save(state)
 
-    resources = [
-        *(_entity(name, pages) for name in ENTITY_FIELDS),
-        described(
+    return tiktok_ads(
+        [
+            *(_entity(name, pages) for name in ENTITY_FIELDS),
             dlt.resource(
                 with_table(report),
-                name="ad_daily_report",
+                name=REPORT,
                 primary_key=("ad_id", "stat_time_day"),
                 write_disposition="merge",
                 columns=text_columns(REPORT_FIELDS, ("ad_id", "stat_time_day")),
             ),
-            "TikTok basic ad report by advertiser day; recent days are re-read "
-            "each run and merged on ad_id and stat_time_day.",
-        ),
-    ]
-    pipeline = destination.source_pipeline(DATASET, scope=advertiser)
-    writes = open_writes(pipeline)
-    info = writes.run(resources)
-    days = next(iter(read), None)
-    covered = covered_day(days)
-    coverage.publish_days(pipeline, SOURCE, covered, zone, started=started)
-    counts = row_counts(pipeline)
-    return {
-        **{
-            f"{name}_rows": counts.get(name, 0)
-            for name in (*ENTITY_FIELDS, "ad_daily_report")
-        },
-        **window_metadata(days),
-        "load_ids": list(info.loads_ids),
-    }
+        ]
+    )
+
+
+def chunks(between: tuple[date, date]) -> Iterator[tuple[date, date]]:
+    """``between`` cut into spans of at most ``CHUNK_DAYS`` days, both ends
+    included, oldest first."""
+    first, last = between
+    while first <= last:
+        end = min(last, first + timedelta(days=CHUNK_DAYS - 1))
+        yield first, end
+        first = end + timedelta(days=1)
+
+
+@dlt.source(name=SOURCE, max_table_nesting=0)
+def tiktok_ads(resources: list[DltResource]) -> list[DltResource]:
+    return resources
 
 
 def _entity(name: str, pages: Pages) -> DltResource:
@@ -296,21 +286,13 @@ def _entity(name: str, pages: Pages) -> DltResource:
         for page in pages(ENTITY_PATHS[name], {"filtering": ALL_ENTITIES}):
             yield [{field: row.get(field) for field in fields} for row in page]
 
-    return described(
-        dlt.resource(
-            with_table(rows),
-            name=name,
-            primary_key=ENTITY_KEYS[name],
-            write_disposition="merge",
-            columns=text_columns(fields, (ENTITY_KEYS[name],)),
-        ),
-        ENTITY_DESCRIPTIONS[name],
+    return dlt.resource(
+        with_table(rows),
+        name=name,
+        primary_key=ENTITY_KEYS[name],
+        write_disposition="replace",
+        columns=text_columns(fields, (ENTITY_KEYS[name],)),
     )
-
-
-def described(resource: DltResource, description: str) -> DltResource:
-    resource.apply_hints(additional_table_hints={"description": description})
-    return resource
 
 
 def _part(row: Mapping[str, object], group: str, name: str) -> object:

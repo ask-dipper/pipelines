@@ -20,16 +20,11 @@ type Schema = dict[str, object]
 
 _NAME = r"^[a-z][a-z0-9_]*$"
 _COLUMN = r"^[A-Za-z_][A-Za-z0-9_]*$"
-_INSTANT = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$"
 _DAY = r"^\d{4}-\d{2}-\d{2}$"
 
 
 def _text(pattern: str, description: str) -> Schema:
     return {"type": "string", "pattern": pattern, "description": description}
-
-
-def _instant(description: str) -> Schema:
-    return _text(_INSTANT, f"{description} An instant with a UTC offset.")
 
 
 def _day(description: str) -> Schema:
@@ -51,28 +46,18 @@ def _object(
     return schema
 
 
-def _schedule(source: str, *, start: bool) -> Schema:
+def _schedule(source: str) -> Schema:
     lane = LANES[source]
     refresh: Schema = {
         "enum": list(in_lane(lane)),
         "description": "How often the load runs, no faster than the source's lane.",
     }
-    if not start:
-        return _object({"refresh": refresh}, ("refresh",), empty=False)
-    first = _instant("The first instant the schedule runs a load.")
-    return _object(
-        {"start": first, "refresh": refresh}, ("start", "refresh"), empty=False
-    )
-
-
-def _scheduled(source: str, **more: Schema) -> Schema:
-    """A source whose settings are all optional, with a schedule taking a start."""
-    return _object({"schedule": _schedule(source, start=True), **more}, empty=True)
+    return _object({"refresh": refresh}, ("refresh",), empty=False)
 
 
 def _refreshed(source: str) -> Schema:
     """A source of snapshot tables: an optional schedule without a start."""
-    return _object({"schedule": _schedule(source, start=False)}, empty=True)
+    return _object({"schedule": _schedule(source)}, empty=True)
 
 
 def _windowed(source: str, first_day: str, **more: Schema) -> Schema:
@@ -80,7 +65,7 @@ def _windowed(source: str, first_day: str, **more: Schema) -> Schema:
     return _object(
         {
             "history_start": _day(first_day),
-            "schedule": _schedule(source, start=False),
+            "schedule": _schedule(source),
             **more,
         },
         ("history_start",),
@@ -135,7 +120,7 @@ _BIGQUERY = _object(
         "history_start": _day(
             "The first day windowed tables load, in the reporting time zone."
         ),
-        "schedule": _schedule("bigquery", start=False),
+        "schedule": _schedule("bigquery"),
         "tables": {
             "type": "object",
             "minProperties": 1,
@@ -173,7 +158,7 @@ _GOOGLE_SHEETS = _object(
             "items": _SHEET,
             "description": "The tabs to load, each into its own table.",
         },
-        "schedule": _schedule("google_sheets", start=False),
+        "schedule": _schedule("google_sheets"),
     },
     ("sheets",),
     empty=False,
@@ -188,7 +173,7 @@ _LOOP_RETURNS = _object(
         "history_start": _day(
             "The first day of return history, in the reporting time zone."
         ),
-        "schedule": _schedule("loop_returns", start=False),
+        "schedule": _schedule("loop_returns"),
     },
     ("shop_id", "history_start"),
     empty=False,
@@ -292,5 +277,7 @@ BLOCKS: dict[str, Schema] = {
     ),
     "sources.shopify_products": _refreshed("shopify_products"),
     "sources.shopify_sessions": _report("shopify_sessions"),
-    "sources.tiktok_ads": _scheduled("tiktok_ads"),
+    "sources.tiktok_ads": _windowed(
+        "tiktok_ads", "The first day of reports, in the reporting time zone."
+    ),
 }

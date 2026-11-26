@@ -27,7 +27,8 @@ which tables, which window and when.
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
@@ -78,6 +79,14 @@ class WindowedSource:
             if table.name == name:
                 return table
         raise ValueError(f"{self.name} declares no table {name!r}")
+
+
+def local_days(start: datetime, end: datetime, time_zone: str) -> tuple[date, date]:
+    """The first and last calendar day ``[start, end)`` touches in
+    ``time_zone``, for a source whose API reads whole days."""
+    zone = ZoneInfo(time_zone)
+    last = end - timedelta(microseconds=1)
+    return start.astimezone(zone).date(), last.astimezone(zone).date()
 
 
 def load(

@@ -24,8 +24,12 @@ First toolkit version: the toolkit and its clients are separate.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
-- TikTok Ads loads campaigns, ad groups, ads and a daily ad report for one
-  advertiser account; a `schedule` block in `client.yaml` runs it daily.
+- TikTok Ads loads campaigns, ad groups and ads as snapshot tables, and a
+  daily ad report as daily partitions from a `YYYY-MM-DD` `history_start`,
+  for one advertiser account (ADR 0058). Its assets are
+  `raw/tiktok_ads/<table>`; a `schedule` block refreshes today and the 7 days
+  before it. Its `schedule` no longer takes a `start`, so no `schedule` in
+  `client.yaml` takes one.
 - Google Ads loads the account, campaigns, ad groups and ads as snapshot
   tables, and daily reports by campaign, ad, shopping product, keyword and
   country as daily partitions from a `YYYY-MM-DD` `history_start`, for one
@@ -290,10 +294,10 @@ First toolkit version: the toolkit and its clients are separate.
   carry `image_hash` and `video_id` to join them to the library. Staging adds
   `stg_meta_ads__ad_insights_by_*`, `stg_meta_ads__ad_insight_actions_by_*`,
   `stg_meta_ads__ad_images` and `stg_meta_ads__ad_videos`.
-- The TikTok Ads and GA4 jobs take optional `start` and
+- The GA4 job takes optional `start` and
   `end` run settings (days as `YYYY-MM-DD`) to load a chosen stretch of any
   length; a long one loads in pieces within the run. With no settings
-  they read recent days as before. A requested stretch never moves where
+  it reads recent days as before. A requested stretch never moves where
   recent runs got to and publishes no coverage.
 - A Shopify orders lookback can compare before it reads: with
   `lookback: compare` in `client.yaml`, it lists each order's ID and change
