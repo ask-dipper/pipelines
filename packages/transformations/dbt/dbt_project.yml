@@ -26,6 +26,8 @@ models:
         +enabled: "{{ 'bigquery.goodday' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       google_ads:
         +enabled: "{{ 'google_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      gorgias:
+        +enabled: "{{ 'gorgias' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       klaviyo:
         +enabled: "{{ 'klaviyo' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       loop_returns:
@@ -78,6 +80,8 @@ sources:
         +enabled: "{{ 'bigquery.goodday' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       google_ads:
         +enabled: "{{ 'google_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      gorgias:
+        +enabled: "{{ 'gorgias' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       klaviyo:
         +enabled: "{{ 'klaviyo' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       loop_returns:

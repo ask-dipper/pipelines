@@ -382,4 +382,11 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_roster",
             "roster/local/roster.duckdb",
         ),
+        # So does the Gorgias loader.
+        (
+            "gorgias",
+            "raw_gorgias",
+            "raw_gorgias",
+            "gorgias/local/gorgias.duckdb",
+        ),
     }

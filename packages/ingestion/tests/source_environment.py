@@ -25,6 +25,9 @@ KLAVIYO_KEY = "pk_fixture"
 KLAVIYO_CONVERSION = "PO1"
 ROSTER_TOKEN = "fixture-roster-token"
 LOOP_KEY = "loop-fixture-key-not-a-secret"
+GORGIAS_DOMAIN = "fixture.gorgias.com"
+GORGIAS_EMAIL = "api@example.com"
+GORGIAS_KEY = "gorgias-fixture-key-not-a-secret"
 
 SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
 START = "2026-01-01T00:00:00Z"
@@ -38,6 +41,11 @@ SETTINGS: dict[str, dict[str, object]] = {
         "service_account": SERVICE_ACCOUNT,
     },
     "google_sheets": {"service_account": SERVICE_ACCOUNT},
+    "gorgias": {
+        "domain": GORGIAS_DOMAIN,
+        "email": GORGIAS_EMAIL,
+        "api_key": GORGIAS_KEY,
+    },
     "impact_radius": {
         "account_sid": SID,
         "auth_token": "token",
@@ -146,6 +154,10 @@ SOURCES: dict[str, object] = {
                 "tab": "Products",
             }
         ],
+    },
+    "gorgias": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["gorgias"]]},
     },
     "impact_radius": {
         "history_start": "2026-01-01",

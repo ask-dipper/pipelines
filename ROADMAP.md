@@ -72,7 +72,7 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Containers, Dagster code locations, dlt loaders and package checks work locally.
 - Connectors exist for Shopify orders, customers, products, inventory,
   discounts, sessions and landing pages, Loop Returns, Impact Radius,
-  Klaviyo account and metrics, Roster, TikTok Ads, Google Ads, Meta Ads, GA4
+  Klaviyo account and metrics, Roster, Gorgias, TikTok Ads, Google Ads, Meta Ads, GA4
   daily reports, Google Sheets and BigQuery tables, such as GoodDay inventory,
   each windowed on a column or read in full as a snapshot. GA4 has not had a live read yet.
   All stay in the toolkit.
@@ -101,6 +101,10 @@ The reporting layer stays out of the toolkit under ADR 0039.
   deleted attributions and rewards out of staging. Ported
   from a standalone proof that ran against the live API; the port itself has
   only run against offline fixtures.
+- Gorgias loads tickets, messages, customers and events by day and
+  surveys, users, teams and tags as snapshots, each with a staging model;
+  Gorgias's delete events leave deleted tickets, messages and customers out
+  of staging. Only offline fixtures so far.
 - Shopify sessions and landing pages replace complete shop-local days, with
   independent schedules, daily history loads and bounded gap recovery.
   Schedules start stopped; each has a staging model.

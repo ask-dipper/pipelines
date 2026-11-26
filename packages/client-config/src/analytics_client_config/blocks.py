@@ -243,6 +243,11 @@ BLOCKS: dict[str, Schema] = {
     "sources.meta_ads": _windowed(
         "meta_ads", "The first day of insights, in the ad account's time zone."
     ),
+    "sources.gorgias": _windowed(
+        "gorgias",
+        "The first day of tickets, messages, customers and events, in the "
+        "reporting time zone.",
+    ),
     "sources.roster": _windowed(
         "roster",
         "The first day of attributions, rewards and clicks, in the reporting "
