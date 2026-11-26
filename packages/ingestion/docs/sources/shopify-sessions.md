@@ -139,7 +139,7 @@ callers reread recent days.
 ## How it runs
 
 In this repository, the reference Dagster consumer (`kit.partitioned`,
-`shopify/report_dagster.py`) runs each listed report:
+`defs/shopify_reports.py`) runs each listed report:
 
 - `raw/shopify_<report>/<report>`, such as `raw/shopify_sessions/sessions`, is
   partitioned by day in the reporting time zone from `history_start`. Today is
