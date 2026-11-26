@@ -11,8 +11,10 @@ key and the field it filters on (or none, for a snapshot), and
 `read(env, start, end)`, dlt resources for that window, usually one
 `rest_api` config. Anyone runs it with `kit.windowed.load(source, env,
 (start, end), tables)`. The source imports no Dagster, keeps no cursor,
-lookback or reconciliation, and takes client settings as arguments; add it to
-`tests/test_source_boundary.py`. A source that can list every key it has
+lookback or reconciliation, and takes client settings as arguments;
+`tests/test_source_boundary.py` checks every package under
+`analytics_ingestion` for Dagster imports, so a new source is covered
+without being listed. A source that can list every key it has
 declares that list as a snapshot `Table` with `prunes` naming the windowed
 table: each load of the snapshot deletes the windowed table's rows, nested
 rows included, that the list no longer names (`kit.prune`), so records
