@@ -28,14 +28,12 @@ never conflict, and the view cannot move backwards.
 """
 
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from dlt.common.destination.exceptions import DestinationUndefinedEntity
 from dlt.destinations.sql_client import SqlClientBase
 from dlt.pipeline.pipeline import Pipeline
-
-from analytics_ingestion.kit.window import complete_until
 
 SCHEMA = "pipelines"
 TABLE = "coverage"
@@ -86,21 +84,6 @@ def publish(
         except DestinationUndefinedEntity:
             _create(client, records)
             _ = client.execute_sql(insert, *row)
-
-
-def publish_days(
-    pipeline: Pipeline,
-    source: str,
-    covered: date | None,
-    zone: str,
-    *,
-    started: datetime,
-) -> None:
-    """Publish a source of whole days in ``zone`` that holds every day through
-    ``covered`` after a read that began at ``started``
-    (``kit.window.complete_until``). Nothing when no day is covered yet."""
-    if covered is not None:
-        publish(pipeline, source, complete_until(started, covered, zone))
 
 
 def _create(client: SqlClientBase[Any], records: str) -> None:  # pyright: ignore[reportExplicitAny]  # dlt types the native connection as Any.

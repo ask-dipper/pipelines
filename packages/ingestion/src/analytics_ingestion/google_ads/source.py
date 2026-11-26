@@ -50,11 +50,8 @@ from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import JSONResponseCursorPaginator
 from dlt.sources.helpers.rest_client.typing import Hooks
-from google.auth.credentials import Credentials
-from google.auth.transport.requests import Request
-from requests.auth import AuthBase
 
-from analytics_ingestion.kit.google import service_account_credentials
+from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.settings_file import json_value, text_value
@@ -331,19 +328,6 @@ class GoogleAdsError(requests.HTTPError):
     """Google answered with an error; the message never includes a token.
 
     It carries the response, so dlt's session retries a 429 or server error."""
-
-
-class GoogleAuth(AuthBase):
-    """Adds a bearer token, refreshing the service-account token when due."""
-
-    def __init__(self, credentials: Credentials) -> None:
-        self.credentials = credentials
-
-    def __call__(self, request: requests.PreparedRequest) -> requests.PreparedRequest:
-        if not self.credentials.valid:
-            self.credentials.refresh(Request())  # pyright: ignore[reportUnknownMemberType]  # google-auth credential methods are untyped.
-        self.credentials.apply(request.headers)  # pyright: ignore[reportUnknownMemberType]  # google-auth credential methods are untyped.
-        return request
 
 
 def _dicts(found: object) -> list[dict[str, object]]:

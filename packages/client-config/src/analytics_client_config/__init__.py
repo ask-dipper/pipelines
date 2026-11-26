@@ -77,8 +77,7 @@ class Refreshed:
 @dataclass(frozen=True)
 class Windowed:
     """A source read in daily windows from ``history_start``, its first day:
-    in the GA4 property's time zone for GA4, the ad account's for Meta Ads,
-    else the reporting time zone."""
+    in the ad account's time zone for Meta Ads, else the reporting time zone."""
 
     history_start: date
     schedule: Refresh | None

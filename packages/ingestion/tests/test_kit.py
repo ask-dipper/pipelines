@@ -2,8 +2,7 @@
 
 import json
 import os
-from collections.abc import Mapping
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -13,15 +12,14 @@ from analytics_client_config import CADENCES, Cadence, Refresh
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 
 from analytics_ingestion.kit.dagster import (
-    Load,
-    Metadata,
-    Windowed,
+    cadence_tags,
     cron,
-    manual_capture,
+    job_tags,
+    load_job,
+    refresh_schedule,
+    require_files,
 )
 from analytics_ingestion.kit.runtime import DuckLake, read_settings, target
-from analytics_ingestion.kit.window import DayRequest
-from tests.client_files import client, listing
 from tests.client_files import serving as client_serving
 from tests.dagster_runs import tick
 
@@ -231,87 +229,64 @@ def test_remote_target_needs_the_client_configuration(tmp_path: Path) -> None:
 
 # client.yaml lists only toolkit sources, so a real name stands in for a fixture.
 SOURCE = "okendo"
+JOB = "fixture_capture"
 
 
-def build(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    *listed: str,
-    env: dict[str, str] | None = None,
-    schedule: Refresh | None = None,
-) -> dg.Definitions:
-    """Build the job with ``listed`` sources in client.yaml."""
-    return manual_capture(
-        listing(monkeypatch, tmp_path, *listed),
-        secrets(tmp_path, SOURCE, {}) if env is None else env,
-        source=SOURCE,
-        asset="fixture_raw",
-        job=Load("fixture_capture", "raw_fixture"),
-        kinds={"dlt"},
-        description="Fixture capture.",
-        run=lambda _env: {"rows": 1},
-        schedule=schedule,
+def timer(refresh: Cadence = "daily", time_zone: str = "UTC") -> dg.ScheduleDefinition:
+    return refresh_schedule(
+        JOB,
+        tags=cadence_tags(SOURCE),
+        schedule=Refresh(refresh),
+        time_zone=time_zone,
     )
 
 
-def test_unlisted_source_registers_no_job(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    assert not build(monkeypatch, tmp_path).jobs
-    assert not build(monkeypatch, tmp_path, "shopify_products").jobs
+def test_a_load_job_is_startable_and_serialized_on_its_resource() -> None:
+    @dg.asset(key_prefix=["raw", SOURCE], description="Fixture capture.")
+    def fixture_raw() -> None:
+        return None
 
-
-def test_listed_source_registers_a_manual_serialized_job(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    definitions = build(monkeypatch, tmp_path, SOURCE)
-    job = definitions.resolve_job_def("fixture_capture")
+    tags = job_tags(SOURCE, timedelta(hours=1))
+    job = dg.Definitions(
+        assets=[fixture_raw], jobs=[load_job(JOB, [fixture_raw], tags)]
+    ).resolve_job_def(JOB)
     assert job.tags["analytics/exclusive-resource"] == "okendo"
     assert job.tags["dagster/retry_on_asset_or_op_failure"] == "false"
     assert job.tags["dagster/max_runtime"] == "3600"
-    assert definitions.schedules is None
-    asset = definitions.resolve_assets_def(dg.AssetKey(["raw", SOURCE, "fixture_raw"]))
-    assert dg.materialize([asset]).success
+    assert job.description == "Fixture capture."
 
 
-def test_activation_requires_a_readable_settings_file(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_activation_requires_a_readable_settings_file(tmp_path: Path) -> None:
     env = secrets(tmp_path, "other", {})
     with pytest.raises(ValueError, match=rf"{SOURCE}\.json"):
-        _ = build(monkeypatch, tmp_path, SOURCE, env=env)
+        require_files(env, SOURCE)
 
 
 def test_remote_activation_requires_a_readable_catalog_password(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    tmp_path: Path,
 ) -> None:
     env = ducklake(tmp_path)
     Path(env["DUCKLAKE_CATALOG_PASSWORD_PATH"]).unlink()
     _ = secrets(tmp_path, SOURCE, {})
     with pytest.raises(ValueError, match="DUCKLAKE_CATALOG_PASSWORD_PATH"):
-        _ = build(monkeypatch, tmp_path, SOURCE, env=env)
+        require_files(env, SOURCE)
 
 
-def test_a_schedule_runs_the_job_at_the_client_cadence(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    definitions = build(monkeypatch, tmp_path, SOURCE, schedule=Refresh("daily"))
-    (timer,) = definitions.schedules or []
-    assert isinstance(timer, dg.ScheduleDefinition)
-    assert timer.name == "fixture_capture_refresh_schedule"
-    assert timer.job_name == "fixture_capture"
-    assert timer.cron_schedule == "20 6 * * *"
-    assert timer.execution_timezone == "UTC"
-    assert timer.default_status == dg.DefaultScheduleStatus.STOPPED
-    assert timer.tags == {
+def test_a_schedule_runs_the_job_at_the_client_cadence() -> None:
+    daily = timer()
+    assert daily.name == "fixture_capture_refresh_schedule"
+    assert daily.job_name == JOB
+    assert daily.cron_schedule == "20 6 * * *"
+    assert daily.execution_timezone == "UTC"
+    assert daily.default_status == dg.DefaultScheduleStatus.STOPPED
+    assert daily.tags == {
         "analytics/cadence-setting": "sources.okendo.schedule.refresh",
         "analytics/cadences": "daily weekly",
     }
-
-    weekly = build(monkeypatch, tmp_path, SOURCE, schedule=Refresh("weekly"))
-    (timer,) = weekly.schedules or []
-    assert isinstance(timer, dg.ScheduleDefinition)
-    assert timer.cron_schedule == "20 6 * * 0"
+    assert timer("weekly").cron_schedule == "20 6 * * 0"
+    assert timer(time_zone="America/New_York").execution_timezone == (
+        "America/New_York"
+    )
 
 
 @pytest.mark.parametrize(
@@ -346,132 +321,8 @@ def test_every_derived_cron_is_one_dagster_accepts() -> None:
             )
 
 
-def test_a_schedule_skips_while_a_run_is_canceling(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    definitions = build(monkeypatch, tmp_path, SOURCE, schedule=Refresh("daily"))
-    (timer,) = definitions.schedules or []
-    assert isinstance(timer, dg.ScheduleDefinition)
+def test_a_schedule_skips_while_a_run_is_canceling() -> None:
     at = datetime(2026, 2, 1, tzinfo=UTC)
-    assert tick(timer, at).requests
-    result = tick(
-        timer, at, running="fixture_capture", status=dg.DagsterRunStatus.CANCELING
-    )
+    assert tick(timer(), at).requests
+    result = tick(timer(), at, running=JOB, status=dg.DagsterRunStatus.CANCELING)
     assert not result.requests and result.skip_message
-
-
-def test_a_schedule_follows_the_reporting_time_zone(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    config = client(
-        monkeypatch, tmp_path, f"sources:\n  {SOURCE}:\n", "America/New_York"
-    )
-    definitions = manual_capture(
-        config,
-        secrets(tmp_path, SOURCE, {}),
-        source=SOURCE,
-        asset="fixture_raw",
-        job=Load("fixture_capture", "raw_fixture"),
-        kinds={"dlt"},
-        description="Fixture capture.",
-        run=lambda _env: {"rows": 1},
-        schedule=Refresh("daily"),
-    )
-    (timer,) = definitions.schedules or []
-    assert isinstance(timer, dg.ScheduleDefinition)
-    assert timer.execution_timezone == "America/New_York"
-
-
-def windowed(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, seen: list[DayRequest | None]
-) -> dg.JobDefinition:
-    """A job whose loader takes the days a run asks for."""
-
-    def run(_env: Mapping[str, str], request: DayRequest | None) -> Metadata:
-        seen.append(request)
-        return {"rows": 1}
-
-    definitions = manual_capture(
-        listing(monkeypatch, tmp_path, SOURCE),
-        secrets(tmp_path, SOURCE, {}),
-        source=SOURCE,
-        asset="fixture_raw",
-        job=Load("fixture_capture", "raw_fixture"),
-        kinds={"dlt"},
-        description="Fixture capture.",
-        run=Windowed(run, largest=30),
-    )
-    return definitions.resolve_job_def("fixture_capture")
-
-
-def test_a_windowed_job_reads_recent_days_with_no_settings(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    seen: list[DayRequest | None] = []
-    job = windowed(monkeypatch, tmp_path, seen)
-
-    with dg.instance_for_test() as instance:
-        assert job.execute_in_process(instance=instance).success
-
-    assert seen == [None]
-
-
-def test_a_windowed_job_passes_the_days_asked_for(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    seen: list[DayRequest | None] = []
-    job = windowed(monkeypatch, tmp_path, seen)
-    settings = {"start": "2026-09-01", "end": "2026-09-30"}
-
-    with dg.instance_for_test() as instance:
-        assert job.execute_in_process(
-            instance=instance,
-            run_config={"ops": {"raw__okendo__fixture_raw": {"config": settings}}},
-        ).success
-
-    assert seen == [DayRequest(date(2026, 9, 1), date(2026, 9, 30))]
-
-
-def test_a_windowed_job_loads_a_long_stretch_piece_by_piece(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    seen: list[DayRequest | None] = []
-    job = windowed(monkeypatch, tmp_path, seen)
-    settings = {"start": "2026-01-01", "end": "2026-03-05"}
-
-    with dg.instance_for_test() as instance:
-        result = job.execute_in_process(
-            instance=instance,
-            run_config={"ops": {"raw__okendo__fixture_raw": {"config": settings}}},
-        )
-
-    assert seen == [
-        DayRequest(date(2026, 1, 1), date(2026, 1, 30)),
-        DayRequest(date(2026, 1, 31), date(2026, 3, 1)),
-        DayRequest(date(2026, 3, 2), date(2026, 3, 5)),
-    ]
-    # Counts add up across the pieces, and the run says what it was asked.
-    [event] = result.get_asset_materialization_events()
-    metadata = event.step_materialization_data.materialization.metadata
-    assert {name: value.value for name, value in metadata.items()} == {
-        "rows": 3,
-        "pieces": 3,
-        "requested_start": "2026-01-01",
-        "requested_end": "2026-03-05",
-    }
-
-
-def test_a_piece_that_fails_stops_the_run_after_the_pieces_before_it() -> None:
-    loaded: list[DayRequest | None] = []
-
-    def load(_env: Mapping[str, str], request: DayRequest | None) -> Metadata:
-        if len(loaded) == 1:
-            raise RuntimeError("the source is down")
-        loaded.append(request)
-        return {"rows": 1}
-
-    stretch = DayRequest(date(2026, 1, 1), date(2026, 3, 5))
-    with pytest.raises(RuntimeError, match="the source is down"):
-        _ = Windowed(load, largest=30).run({}, stretch)
-
-    assert loaded == [DayRequest(date(2026, 1, 1), date(2026, 1, 30))]

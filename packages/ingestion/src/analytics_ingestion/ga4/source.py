@@ -1,39 +1,50 @@
-"""GA4 daily reports, rereading recent days, through the Data API.
+"""GA4 daily reports for one property, one window of days (ADR 0058).
 
-Contract: one GA4 property, the fixed reports in ``model.REPORTS``, one request
-per report and day. Each run rereads the last ``REREAD_DAYS`` days it covered
-(``kit.window``), because GA4 processes a day for 24 to 48 hours and changes
-key-event attribution for up to 12 days, and reads at most ``MAX_DAYS`` days,
-so a long history catches up over several runs. Days are in the property's
-time zone, which GA4 reports, and end at yesterday there. A reread day
-replaces every row of that report and date (merge, delete-insert on ``date``).
-A day that GA4 now returns empty keeps its older rows; its evidence row records
-the zero. Nothing else is removed.
+``windowed(time_zone)`` is the source's public interface: its manifest,
+``TABLES``, for ``kit.windowed.load``. It imports no orchestrator.
 
-Days load in batches of ``BATCH_DAYS``. Each batch is one dlt load that also
-saves the last covered date in dlt source state, so the date advances only
-with its rows, and a failed batch is retried by the next run. Moving
-``history_start`` in client.yaml reloads from the new start.
+Contract: the GA4 Data API v1beta, read through dlt's REST client with a
+read-only service account. Only ``runReport`` and ``getMetadata`` are called.
+
+* The reports in ``model.REPORTS`` are windowed on ``date``, a day in the
+  property's time zone. A window ``[start, end)`` reads every day it touches
+  in ``time_zone``, the caller's reporting time zone, which should be the
+  property's: one ``runReport`` per report and day, paged by offset. A day
+  read again replaces every row of that report and date (merge,
+  delete-insert on ``date``); a day GA4 now returns empty keeps its older
+  rows. GA4 processes a day for 24 to 48 hours and changes key-event
+  attribution for up to 12 days, so a caller rereads the ``LATE_DAYS``
+  before today.
+* ``report_evidence`` is windowed on ``date`` too: one row per report and
+  day, from a one-row ``runReport`` of the same query, saying how many rows
+  GA4 has for the day and whether it withheld, grouped, sampled or truncated
+  any, in which time zone and currency. It merges on report and date, so it
+  describes the last read.
+* ``dimensions`` and ``metrics`` are the property's catalog, snapshot tables
+  replaced by every load that includes them.
+
+dlt's session retries rate limits (429) and server errors. Other errors fail
+the load with Google's message, never the credential. Rows are checked against
+the requested headers, and counts must be integers.
 """
 
 import re
-from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
-from itertools import batched
 from typing import cast
-from uuid import uuid4
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from urllib.parse import urlsplit
 
 import dlt
-from analytics_client_config import load
+import requests
 from dlt.common.schema.typing import TWriteDispositionConfig
 from dlt.extract.resource import DltResource
+from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
+from dlt.sources.helpers.rest_client.client import RESTClient
+from dlt.sources.helpers.rest_client.paginators import OffsetPaginator
+from dlt.sources.helpers.rest_client.typing import Hooks
 
-from analytics_ingestion.client import not_listed
-from analytics_ingestion.ga4.client import Api, HttpApi
 from analytics_ingestion.ga4.model import (
     DATASET,
     DATE,
@@ -50,31 +61,19 @@ from analytics_ingestion.ga4.model import (
     Report,
     report_columns,
 )
-from analytics_ingestion.kit import coverage
-from analytics_ingestion.kit.dagster import Metadata
+from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import DECIMAL_SCALE
 from analytics_ingestion.kit.settings_file import json_value, text_value
-from analytics_ingestion.kit.window import (
-    COVERED,
-    DayRequest,
-    Days,
-    Reread,
-    covered_day,
-    covered_through,
-    local_day,
-    window_metadata,
-)
-from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
 from analytics_ingestion.settings_forms import GA4
 
 SOURCE = "ga4"
-REREAD_DAYS = 14
-MAX_DAYS = 90
-BATCH_DAYS = 7
-# The covered day and the days before it make REREAD_DAYS.
-REREAD = Reread(lookback=REREAD_DAYS - 1, max_days=MAX_DAYS)
+BASE_URL = "https://analyticsdata.googleapis.com/v1beta/"
+READONLY_SCOPE = "https://www.googleapis.com/auth/analytics.readonly"
+# Days before today whose key-event attribution GA4 still changes.
+LATE_DAYS = 13
 PAGE_SIZE = 100_000
 MERGE: TWriteDispositionConfig = {"disposition": "merge", "strategy": "delete-insert"}
 _INTEGER = re.compile(r"-?[0-9]+")
@@ -82,204 +81,219 @@ _QUANTUM = Decimal(1).scaleb(-DECIMAL_SCALE)
 
 Row = dict[str, object]
 
-
-def window(history_start: date, covered: date | None, yesterday: date) -> list[date]:
-    """Days the next recent run reads, oldest first; empty before
-    ``history_start``."""
-    return _each(REREAD.days(None, history_start, covered, yesterday))
-
-
-def _each(days: Days | None) -> list[date]:
-    if days is None:
-        return []
-    return [
-        days.start + timedelta(days=n) for n in range((days.end - days.start).days + 1)
-    ]
-
-
-@dataclass(frozen=True)
-class Property:
-    id: str
-    time_zone: str
-    currency_code: str
+# The manifest: what this source can load, for any orchestrator.
+TABLES = (
+    *(
+        Table(
+            report.table,
+            (DATE.column, *(d.column for d in report.dimensions)),
+            DATE.column,
+            report.description,
+        )
+        for report in REPORTS
+    ),
+    Table(EVIDENCE_TABLE, ("report", DATE.column), DATE.column, EVIDENCE_DESCRIPTION),
+    Table(DIMENSIONS_TABLE, ("api_name",), None, DIMENSIONS_DESCRIPTION),
+    Table(METRICS_TABLE, ("api_name",), None, METRICS_DESCRIPTION),
+)
 
 
-def load_ga4(
-    env: Mapping[str, str],
-    request: DayRequest | None = None,
-    *,
-    api: Api | None = None,
-    now: datetime | None = None,
-) -> Metadata:
-    """One run of recent days, or of the ``request``; tests supply ``api``
-    and ``now``."""
-    ga4 = load(env).sources.ga4
-    if ga4 is None:
-        raise ValueError(not_listed(SOURCE, env))
-    destination = target(env, SOURCE)
+class Ga4Error(requests.HTTPError):
+    """GA4 answered with an error; the message never includes a token.
+
+    It carries the response, so dlt's session retries a 429 or server error."""
+
+
+def check(response: requests.Response, *_: object, **__: object) -> None:
+    """Raise Google's status and message; never the request headers."""
+    if response.ok:
+        return
+    try:
+        body = cast(object, response.json())
+    except ValueError:
+        body = None
+    details = json_object((json_object(body) or {}).get("error")) or {}
+    path = urlsplit(response.url).path
+    raise Ga4Error(
+        f"GA4 {path} returned HTTP {response.status_code}: "
+        f"{details.get('message', response.reason)}",
+        response=response,
+    )
+
+
+def windowed(time_zone: str) -> WindowedSource:
+    """GA4 behind the ``kit.windowed`` interface; a window's days are the
+    days it touches in ``time_zone``."""
+
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+        return read(env, local_days(start, end, time_zone))
+
+    return WindowedSource(SOURCE, TABLES, pipeline, window)
+
+
+def pipeline(env: Mapping[str, str]) -> Pipeline:
+    """The property's pipeline; its state belongs to the property and
+    destination."""
+    property_id = text_value(GA4.read(env), "property_id")
+    return target(env, SOURCE).source_pipeline(DATASET, scope=property_id)
+
+
+def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:
+    """Each report's and its evidence's days ``between``, both included, and
+    the catalog. Settings are checked before any request."""
     settings = GA4.read(env)
     property_id = text_value(settings, "property_id")
-    info = json_value(settings, "service_account")
-    pipeline = destination.source_pipeline(DATASET, scope=property_id)
-    writes = open_writes(pipeline)
-    if api is None:
-        api = HttpApi.connect(info, property_id)
-    prop = _property(api, property_id)
-    started = now or datetime.now(UTC)
-    today = local_day(started, prop.time_zone)
-    covered = _covered(pipeline, ga4.history_start)
-    chosen = REREAD.days(request, ga4.history_start, covered, today - timedelta(days=1))
-    days = _each(chosen)
-    run_id = uuid4().hex
-    batches: list[Sequence[date]] = list(batched(days, BATCH_DAYS)) or [()]
-    load_ids: list[str] = []
-    rows = 0
-    for index, batch in enumerate(batches):
-        tables, evidence = _read(api, prop, batch, run_id, PAGE_SIZE)
-        rows += sum(len(table) for table in tables.values())
-        catalog = api.metadata() if index == 0 else None
-        # Only a recent run saves how far it got.
-        reached = () if request else batch
-        source = _batch(tables, evidence, catalog, ga4.history_start, reached)
-        load_ids.extend(writes.run(source).loads_ids)
-    # Reports end with yesterday, so today's events are never claimed.
-    last = covered_day(chosen)
-    coverage.publish_days(pipeline, SOURCE, last, prop.time_zone, started=started)
-    return {
-        "run_id": run_id,
-        "property_id": property_id,
-        **window_metadata(chosen),
-        "day_count": len(days),
-        "row_count": rows,
-        "load_ids": load_ids,
-    }
-
-
-def _covered(pipeline: Pipeline, history_start: date) -> date | None:
-    # dlt's state typing is permissive; parse it at this boundary.
-    raw: object = pipeline.state
-    sources = _object(_object(raw).get("sources", {}))
-    state = _object(sources.get(SOURCE, {}))
-    if state.get("history_start") != history_start.isoformat():
-        return None
-    return covered_through(state, SOURCE)
-
-
-def _property(api: Api, property_id: str) -> Property:
-    """The property's time zone and currency, from a one-row report."""
-    response = api.run_report(
-        {
-            "dateRanges": [{"startDate": "yesterday", "endDate": "yesterday"}],
-            "dimensions": [{"name": "date"}],
-            "metrics": [{"name": "eventCount"}],
-            "limit": 1,
-        }
+    credentials = service_account_credentials(
+        json_value(settings, "service_account"),
+        READONLY_SCOPE,
+        f"{SOURCE}.json service_account",
     )
-    metadata = _object(response.get("metadata"))
-    zone = metadata.get("timeZone")
-    currency = metadata.get("currencyCode")
-    if not isinstance(zone, str) or not isinstance(currency, str) or not currency:
-        raise ValueError("GA4 runReport returned no property time zone or currency")
-    try:
-        _ = ZoneInfo(zone)
-    except (ZoneInfoNotFoundError, ValueError):
-        raise ValueError(f"GA4 property time zone {zone!r} is unknown") from None
-    return Property(property_id, zone, currency)
+    client = RESTClient(base_url=BASE_URL, auth=GoogleAuth(credentials))
+    run_report = f"properties/{property_id}:runReport"
+    hooks: Hooks = {"response": [check]}
+    first, last = between
+    days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
 
+    def pages(report: Report, day: date) -> Iterator[dict[str, object]]:
+        """Each page of one report day, as GA4's response body."""
+        paginator = OffsetPaginator(
+            limit=PAGE_SIZE,
+            offset_body_path="offset",
+            limit_body_path="limit",
+            total_path="rowCount",
+        )
+        for page in client.paginate(
+            run_report,
+            method="POST",
+            json=_body(report, day),
+            paginator=paginator,
+            data_selector="rows",
+            hooks=hooks,
+        ):
+            yield _object(cast(object, page.response.json()))
 
-def _read(
-    api: Api, prop: Property, days: Sequence[date], run_id: str, page_size: int
-) -> tuple[dict[str, list[Row]], list[Row]]:
-    tables: dict[str, list[Row]] = {report.table: [] for report in REPORTS}
-    evidence: list[Row] = []
-    for report in REPORTS:
+    def rows(report: Report) -> Iterator[object]:
+        yield dlt.mark.materialize_table_schema()
         for day in days:
-            rows, flags = _report_day(api, report, day, page_size)
-            tables[report.table].extend(rows)
-            evidence.append(
-                {
-                    "run_id": run_id,
-                    "report": report.table,
-                    "date": day,
-                    "property_id": prop.id,
-                    "row_count": len(rows),
-                    **flags,
-                    "time_zone": prop.time_zone,
-                    "currency_code": prop.currency_code,
-                    "observed_at": datetime.now(UTC),
-                }
-            )
-    return tables, evidence
+            for page in pages(report, day):
+                yield [_row(report, values, day) for values in _page(page, report)]
+
+    def evidence() -> Iterator[object]:
+        yield dlt.mark.materialize_table_schema()
+        for report in REPORTS:
+            for day in days:
+                body = _body(report, day) | {"limit": 1}
+                response = client.post(run_report, json=body, hooks=hooks)
+                yield _evidence(
+                    report, day, property_id, _object(cast(object, response.json()))
+                )
+
+    def catalog(key: str, fields: Mapping[str, str]) -> Iterator[Row]:
+        found = client.get(f"properties/{property_id}/metadata", hooks=hooks)
+        yield from _catalog(_object(cast(object, found.json())).get(key), fields)
+
+    return ga4(
+        [
+            *(
+                dlt.resource(
+                    rows(report),
+                    name=report.table,
+                    primary_key=(DATE.column, *(d.column for d in report.dimensions)),
+                    merge_key=DATE.column,
+                    write_disposition=MERGE,
+                    columns=report_columns(report),
+                )
+                for report in REPORTS
+            ),
+            dlt.resource(
+                evidence,
+                name=EVIDENCE_TABLE,
+                primary_key=("report", DATE.column),
+                write_disposition="merge",
+                columns=EVIDENCE_COLUMNS,
+            ),
+            dlt.resource(
+                catalog("dimensions", _DIMENSION_FIELDS),
+                name=DIMENSIONS_TABLE,
+                primary_key="api_name",
+                write_disposition="replace",
+                columns=DIMENSIONS_COLUMNS,
+            ),
+            dlt.resource(
+                catalog("metrics", _METRIC_FIELDS),
+                name=METRICS_TABLE,
+                primary_key="api_name",
+                write_disposition="replace",
+                columns=METRICS_COLUMNS,
+            ),
+        ]
+    )
 
 
-def _report_day(
-    api: Api, report: Report, day: date, page_size: int
-) -> tuple[list[Row], Row]:
-    dimensions = [DATE, *report.dimensions]
-    names = [dimension.api for dimension in dimensions]
-    body: dict[str, object] = {
+@dlt.source(name=SOURCE, max_table_nesting=0)
+def ga4(resources: list[DltResource]) -> list[DltResource]:
+    return resources
+
+
+def _names(report: Report) -> list[str]:
+    return [DATE.api, *(dimension.api for dimension in report.dimensions)]
+
+
+def _body(report: Report, day: date) -> dict[str, object]:
+    names = _names(report)
+    return {
         "dateRanges": [{"startDate": day.isoformat(), "endDate": day.isoformat()}],
         "dimensions": [{"name": name} for name in names],
         "metrics": [{"name": metric.api} for metric in report.metrics],
         # A stable order keeps offset pages from overlapping.
         "orderBys": [{"dimension": {"dimensionName": name}} for name in names],
-        "limit": page_size,
     }
-    rows: list[Row] = []
-    flags: Row = {
-        "subject_to_thresholding": False,
-        "data_loss_from_other_row": False,
-        "sampled": False,
-        "truncation_reasons": None,
+
+
+def _evidence(
+    report: Report, day: date, property_id: str, response: Mapping[str, object]
+) -> Row:
+    """What GA4 says about one report day: its rows and their caveats."""
+    metadata = _object(response.get("metadata", {}))
+    total = response.get("rowCount", 0)
+    if type(total) is not int or total < 0:
+        raise ValueError(f"GA4 {report.table} returned an invalid rowCount")
+    truncation: object = metadata.get("dataTruncationReasons", [])
+    reasons = (
+        sorted(str(reason) for reason in cast(list[object], truncation))
+        if isinstance(truncation, list)
+        else []
+    )
+    zone = metadata.get("timeZone")
+    currency = metadata.get("currencyCode")
+    if not isinstance(zone, str) or not isinstance(currency, str):
+        raise ValueError("GA4 runReport returned no property time zone or currency")
+    return {
+        "report": report.table,
+        "date": day,
+        "property_id": property_id,
+        "row_count": total,
+        "subject_to_thresholding": metadata.get("subjectToThresholding") is True,
+        "data_loss_from_other_row": metadata.get("dataLossFromOtherRow") is True,
+        "sampled": bool(metadata.get("samplingMetadatas")),
+        "truncation_reasons": ",".join(reasons) or None,
+        "time_zone": zone,
+        "currency_code": currency,
+        "observed_at": datetime.now(UTC),
     }
-    reasons: set[str] = set()
-    offset = 0
-    while True:
-        response = api.run_report(body | {"offset": offset})
-        page = _page(response, report)
-        for values in page:
-            row = _row(report, values)
-            if row[DATE.column] != day:
-                raise ValueError(f"GA4 {report.table} returned a row outside {day}")
-            rows.append(row)
-        metadata = _object(response.get("metadata", {}))
-        flags["subject_to_thresholding"] = flags["subject_to_thresholding"] or (
-            metadata.get("subjectToThresholding") is True
-        )
-        flags["data_loss_from_other_row"] = flags["data_loss_from_other_row"] or (
-            metadata.get("dataLossFromOtherRow") is True
-        )
-        flags["sampled"] = flags["sampled"] or bool(metadata.get("samplingMetadatas"))
-        truncation: object = metadata.get("dataTruncationReasons", [])
-        if isinstance(truncation, list):
-            reasons.update(str(reason) for reason in cast(list[object], truncation))
-        total = response.get("rowCount", 0)
-        if type(total) is not int or total < 0:
-            raise ValueError(f"GA4 {report.table} returned an invalid rowCount")
-        offset += len(page)
-        if offset >= total:
-            break
-        if not page:
-            raise ValueError(f"GA4 {report.table} ended before its rowCount")
-    if reasons:
-        flags["truncation_reasons"] = ",".join(sorted(reasons))
-    return rows, flags
 
 
 def _page(response: Mapping[str, object], report: Report) -> list[list[str]]:
     """Header-checked rows of dimension then metric values, as source text."""
-    expected = (
-        [DATE.api, *(dimension.api for dimension in report.dimensions)],
-        [metric.api for metric in report.metrics],
-    )
+    expected = (_names(report), [metric.api for metric in report.metrics])
     actual = (
-        _names(response.get("dimensionHeaders")),
-        _names(response.get("metricHeaders")),
+        _header_names(response.get("dimensionHeaders")),
+        _header_names(response.get("metricHeaders")),
     )
     rows = response.get("rows", [])
     if not isinstance(rows, list):
         raise ValueError(f"GA4 {report.table} rows are not a list")
-    if not rows and "dimensionHeaders" not in response:
+    if not rows:
         return []
     if actual != expected:
         raise ValueError(f"GA4 {report.table} returned unexpected headers")
@@ -296,13 +310,12 @@ def _page(response: Mapping[str, object], report: Report) -> list[list[str]]:
     return page
 
 
-def _row(report: Report, values: list[str]) -> Row:
+def _row(report: Report, values: list[str], day: date) -> Row:
     row: Row = {}
     count = 1 + len(report.dimensions)
-    day = values[0]
-    if not re.fullmatch(r"[0-9]{8}", day):
-        raise ValueError(f"GA4 {report.table} returned an invalid date")
-    row[DATE.column] = date(int(day[:4]), int(day[4:6]), int(day[6:]))
+    if values[0] != day.strftime("%Y%m%d"):
+        raise ValueError(f"GA4 {report.table} returned a row outside {day}")
+    row[DATE.column] = day
     for dimension, value in zip(report.dimensions, values[1:count], strict=True):
         row[dimension.column] = value
     for metric, value in zip(report.metrics, values[count:], strict=True):
@@ -324,7 +337,7 @@ def _number(report: Report, column: str, data_type: str, value: str) -> int | De
     return number.quantize(_QUANTUM, rounding=ROUND_HALF_EVEN)
 
 
-def _names(headers: object) -> list[str]:
+def _header_names(headers: object) -> list[str]:
     if not isinstance(headers, list):
         return []
     return [str(_object(header).get("name")) for header in cast(list[object], headers)]
@@ -374,72 +387,3 @@ _METRIC_FIELDS = _DIMENSION_FIELDS | {
     "expression": "expression",
     "blocked_reasons": "blockedReasons",
 }
-
-
-@dlt.source(name=SOURCE, max_table_nesting=0)
-def _batch(
-    tables: Mapping[str, list[Row]],
-    evidence: list[Row],
-    catalog: Mapping[str, object] | None,
-    history_start: date,
-    days: Sequence[date],
-) -> list[DltResource]:
-    resources: list[DltResource] = []
-    for report in REPORTS:
-        resource = dlt.resource(
-            _rows(tables[report.table]),
-            name=report.table,
-            write_disposition=MERGE,
-            merge_key=DATE.column,
-            columns=report_columns(report),
-        )
-        resource.apply_hints(additional_table_hints={"description": report.description})
-        resources.append(resource)
-    if catalog is not None:
-        for table, columns, description, key, fields in (
-            (
-                DIMENSIONS_TABLE,
-                DIMENSIONS_COLUMNS,
-                DIMENSIONS_DESCRIPTION,
-                "dimensions",
-                _DIMENSION_FIELDS,
-            ),
-            (
-                METRICS_TABLE,
-                METRICS_COLUMNS,
-                METRICS_DESCRIPTION,
-                "metrics",
-                _METRIC_FIELDS,
-            ),
-        ):
-            resource = dlt.resource(
-                list(_catalog(catalog.get(key), fields)),
-                name=table,
-                write_disposition="replace",
-                primary_key="api_name",
-                columns=columns,
-            )
-            resource.apply_hints(additional_table_hints={"description": description})
-            resources.append(resource)
-
-    @dlt.resource(
-        name=EVIDENCE_TABLE, write_disposition="append", columns=EVIDENCE_COLUMNS
-    )
-    def report_evidence() -> Iterator[object]:
-        yield dlt.mark.materialize_table_schema()
-        yield from evidence
-        if days:
-            state = dlt.current.source_state()
-            state["history_start"] = history_start.isoformat()
-            state[COVERED] = days[-1].isoformat()
-
-    report_evidence.apply_hints(
-        additional_table_hints={"description": EVIDENCE_DESCRIPTION}
-    )
-    resources.append(report_evidence)
-    return resources
-
-
-def _rows(rows: list[Row]) -> Iterator[object]:
-    yield dlt.mark.materialize_table_schema()
-    yield from rows

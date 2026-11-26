@@ -210,7 +210,7 @@ BLOCKS: dict[str, Schema] = {
     "pipes.<pipe>": _PIPE,
     "sources.bigquery.<connection>": _BIGQUERY,
     "sources.ga4": _windowed(
-        "ga4", "The first day of reports, in the property's zone."
+        "ga4", "The first day of reports, in the reporting time zone."
     ),
     "sources.google_ads": _windowed(
         "google_ads", "The first day of reports, in the reporting time zone."

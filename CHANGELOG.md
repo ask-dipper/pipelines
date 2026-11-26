@@ -229,8 +229,12 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_gorgias__customers`, `stg_gorgias__events`, `stg_gorgias__merges`,
   `stg_gorgias__satisfaction_surveys`, `stg_gorgias__users`,
   `stg_gorgias__teams` and `stg_gorgias__tags`.
-- GA4 loads fixed daily reports for one property, rereading the last 14
-  days; a `schedule` block in `client.yaml` runs it daily.
+- GA4 loads fixed daily reports for one property, with their evidence, as
+  daily partitions from a `YYYY-MM-DD` `history_start` in the reporting time
+  zone, and the property's dimension and metric catalog as snapshot tables
+  (ADR 0058). Its assets are `raw/ga4/<table>` and its job is `ga4_load`; a
+  `schedule` block refreshes today and the 13 days before it.
+  `report_evidence` has one row per report and day, from its last read.
 - The toolkit sets no source's schedule
   ([ADR 0040](docs/adrs/0040-schedule-sources-by-lane.md)). A `schedule` block
   must name `schedule.refresh` as a cadence (`every_5_minutes`,
@@ -294,11 +298,6 @@ First toolkit version: the toolkit and its clients are separate.
   carry `image_hash` and `video_id` to join them to the library. Staging adds
   `stg_meta_ads__ad_insights_by_*`, `stg_meta_ads__ad_insight_actions_by_*`,
   `stg_meta_ads__ad_images` and `stg_meta_ads__ad_videos`.
-- The GA4 job takes optional `start` and
-  `end` run settings (days as `YYYY-MM-DD`) to load a chosen stretch of any
-  length; a long one loads in pieces within the run. With no settings
-  it reads recent days as before. A requested stretch never moves where
-  recent runs got to and publishes no coverage.
 - A Shopify orders lookback can compare before it reads: with
   `lookback: compare` in `client.yaml`, it lists each order's ID and change
   time and reads in full only the orders raw lacks or holds at an older one.
