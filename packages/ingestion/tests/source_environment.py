@@ -25,6 +25,7 @@ KLAVIYO_KEY = "pk_fixture"
 KLAVIYO_CONVERSION = "PO1"
 ROSTER_TOKEN = "fixture-roster-token"
 LOOP_KEY = "loop-fixture-key-not-a-secret"
+VERACORE_HOST = "rhu000.veracore.com"
 
 SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
 START = "2026-01-01T00:00:00Z"
@@ -53,6 +54,12 @@ SETTINGS: dict[str, dict[str, object]] = {
     },
     "tiktok_ads": {"access_token": TIKTOK_TOKEN, "advertiser_id": ADVERTISER},
     "bigquery_goodday": {"service_account": SERVICE_ACCOUNT},
+    "veracore": {
+        "host": VERACORE_HOST,
+        "username": "fixture-user",
+        "password": "fixture-password",
+        "system_id": "FIXOMS",
+    },
 }
 
 
@@ -164,6 +171,10 @@ SOURCES: dict[str, object] = {
         "schedule": {"refresh": FASTEST[LANES["roster"]]},
     },
     "tiktok_ads": {"schedule": scheduled("tiktok_ads")},
+    "veracore": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["veracore"]]},
+    },
 }
 
 

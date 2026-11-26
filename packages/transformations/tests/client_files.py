@@ -23,6 +23,7 @@ _OPTIONS = {
     "klaviyo": "    history_start: 2024-01-01\n",
     "meta_ads": "    history_start: 2024-01-01\n",
     "roster": "    history_start: 2024-01-01\n",
+    "veracore": "    history_start: 2024-01-01\n",
     "shopify_discounts": "    history_start: 2024-01-01\n",
     "shopify_customers": "    history_start: 2024-01-01\n",
     "shopify_orders": "    history_start: 2024-01-01\n",

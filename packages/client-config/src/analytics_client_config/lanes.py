@@ -52,6 +52,10 @@ LANES: Mapping[str, Lane] = {
     "shopify_discounts": "daily",
     # A refresh rereads yesterday's and today's actions, a page.
     "impact_radius": "hourly",
+    # A refresh rereads yesterday's and today's warehouse orders, packages and
+    # cancellations, and every offer and its stock. VeraCore asks that
+    # inventory be read after the day's orders, not through the day.
+    "veracore": "daily",
     # After a day's first refresh, each reads only the orders changed since
     # the last one.
     "shopify_orders": "sub_hourly",

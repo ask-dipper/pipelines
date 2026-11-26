@@ -368,7 +368,7 @@ start a source's schedule there.
 
 Every source reads its credentials and settings from one folder of JSON
 files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `bigquery_<connection>.json` (one per BigQuery connection),
-`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `roster.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`. [Getting source credentials](../../packages/ingestion/docs/credentials/README.md)
+`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `roster.json`, `veracore.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`. [Getting source credentials](../../packages/ingestion/docs/credentials/README.md)
 lists each file's keys and how to get them.
 
 Keep the folder outside the checkout, readable only by you. Put each file in
@@ -431,6 +431,7 @@ sharing.
 | Meta Ads | `meta_ads.json` | `meta_ads_load` | `meta_ads/local/meta_ads.duckdb` |
 | Klaviyo | `klaviyo.json` | `klaviyo_load` | `klaviyo/local/klaviyo.duckdb` |
 | Roster | `roster.json` | `roster_load` | `roster/local/roster.duckdb` |
+| VeraCore | `veracore.json` | `veracore_load` | `veracore/local/veracore.duckdb` |
 | GA4 reports | `ga4.json` | `ga4_reports_load` | `ga4/local/ga4.duckdb` |
 
 Adding another source needs no change to these Compose files: list it in
@@ -494,6 +495,13 @@ token in `roster.json`, as the
 [Roster section](../../packages/ingestion/docs/sources/roster.md#roster) describes. Its
 first run reads the last three days; load earlier history by starting
 `roster_load` with a `start` day.
+
+VeraCore loads warehouse orders, packages, fully canceled orders, offers and
+stock by warehouse with the web service user in `veracore.json`, as the
+[VeraCore section](../../packages/ingestion/docs/sources/veracore.md#veracore) describes:
+one asset per table, `raw/veracore/<table>`. Warehouse orders, packages and
+cancellations are partitioned by day from `history_start`; backfill
+partitions to load history. Offers and stock are snapshots.
 
 GA4 rereads the last 14 days of its daily reports for the property in
 `ga4.json`, up to 90 days per run, and has no dbt models yet. List `ga4` with

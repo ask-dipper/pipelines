@@ -382,4 +382,11 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_roster",
             "roster/local/roster.duckdb",
         ),
+        # The VeraCore loader names its dataset itself too.
+        (
+            "veracore",
+            "raw_veracore",
+            "raw_veracore",
+            "veracore/local/veracore.duckdb",
+        ),
     }

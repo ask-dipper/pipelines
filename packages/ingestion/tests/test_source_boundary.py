@@ -16,6 +16,7 @@ SOURCES = (
     "analytics_ingestion.loop_returns",
     "analytics_ingestion.meta_ads",
     "analytics_ingestion.roster",
+    "analytics_ingestion.veracore",
     "analytics_ingestion.shopify.customer_source",
     "analytics_ingestion.shopify.discount_source",
     "analytics_ingestion.shopify.inventory_source",
