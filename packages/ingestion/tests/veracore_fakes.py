@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import requests
 
+from analytics_ingestion.kit.parse import json_object
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import VERACORE_HOST, write_settings
@@ -228,9 +229,10 @@ def _utc(text: str) -> datetime:
 def _time(row: Record, field: str) -> datetime:
     found: object = row
     for step in field.split("."):
-        assert isinstance(found, dict)
-        found = found[step]  # pyright: ignore[reportUnknownVariableType]
-    moment = datetime.fromisoformat(str(found))  # pyright: ignore[reportUnknownArgumentType]
+        holder = json_object(found)
+        assert holder is not None
+        found = holder[step]
+    moment = datetime.fromisoformat(str(found))
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
