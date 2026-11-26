@@ -24,12 +24,11 @@ from urllib.parse import urljoin
 
 import dlt
 from dlt.common.data_types import TDataType
-from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.auth import HttpBasicAuth
 from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
-from dlt.sources.rest_api import rest_api_resources
+from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import RESTAPIConfig
 from requests import Request, Response
 
@@ -155,7 +154,7 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
             },
         ],
     }
-    return okendo(rest_api_resources(config))
+    return rest_api_source(config, name=SOURCE)
 
 
 @dlt.resource(selected=False)
@@ -188,15 +187,6 @@ class NextUrl(JSONLinkPaginator):
 
     def update_request(self, request: Request) -> None:
         super().update_request(request)
-
-
-@dlt.source(name=SOURCE)
-def okendo(resources: list[DltResource]) -> Iterator[DltResource]:
-    for found in resources:
-        if found.name == REVIEWS:
-            yield found.apply_hints(
-                additional_table_hints={"description": TABLES[0].description}
-            )
 
 
 OKENDO = WindowedSource(SOURCE, TABLES, pipeline, read)

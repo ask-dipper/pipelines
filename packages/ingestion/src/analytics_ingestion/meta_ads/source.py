@@ -385,10 +385,6 @@ def meta_ads(
         )
     )
     resources += [_breakdown(table, pages, since, until) for table in BREAKDOWNS]
-    for resource in resources:
-        resource.apply_hints(
-            additional_table_hints={"description": DESCRIPTIONS[resource.name]}
-        )
     return resources
 
 

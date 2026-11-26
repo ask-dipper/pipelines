@@ -180,12 +180,7 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
             _resource(QUESTIONS, "questions", QUESTION_FIELDS, {}),
         ],
     }
-    source = rest_api_source(config, name=SOURCE, max_table_nesting=0)
-    for table in TABLES:
-        _ = source.resources[table.name].apply_hints(
-            additional_table_hints={"description": table.description}
-        )
-    return source
+    return rest_api_source(config, name=SOURCE, max_table_nesting=0)
 
 
 def _resource(

@@ -306,7 +306,6 @@ class Table:
             write_disposition=self._disposition(),
             columns=list(self.columns),
             schema_contract=DECLARED_ONLY,
-            additional_table_hints={"description": self.description},
         )
         return resource
 

@@ -122,11 +122,7 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
             }
         ],
     }
-    source = rest_api_source(config, name=SOURCE)
-    _ = source.resources[ACTIONS_TABLE].apply_hints(
-        additional_table_hints={"description": TABLES[0].description}
-    )
-    return source
+    return rest_api_source(config, name=SOURCE)
 
 
 def keep(row: dict[str, object]) -> dict[str, object]:

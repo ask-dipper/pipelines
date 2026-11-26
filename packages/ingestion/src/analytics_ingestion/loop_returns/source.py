@@ -16,18 +16,16 @@ exclusive; merge makes the overlap harmless.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 
-import dlt
 from dlt.common.schema.typing import TTableSchemaColumns
-from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.requests import Client
 from dlt.sources.helpers.rest_client.auth import APIKeyAuth
 from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
-from dlt.sources.rest_api import rest_api_resources
+from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import RESTAPIConfig
 
 from analytics_ingestion.kit.runtime import target
@@ -106,6 +104,9 @@ def read(
         "resources": [
             {
                 "name": RETURNS_TABLE,
+                "write_disposition": "merge",
+                "primary_key": list(PRIMARY_KEY),
+                "columns": column_hints(),
                 "endpoint": {
                     "path": LIST_PATH,
                     "data_selector": "returns",
@@ -121,18 +122,7 @@ def read(
             }
         ],
     }
-    return loop_returns(rest_api_resources(config))
-
-
-@dlt.source(name=SOURCE, max_table_nesting=0)
-def loop_returns(resources: Sequence[DltResource]) -> DltResource:
-    (headers,) = resources
-    return headers.apply_hints(
-        table_name=RETURNS_TABLE,
-        write_disposition="merge",
-        primary_key=list(PRIMARY_KEY),
-        columns=column_hints(),
-    )
+    return rest_api_source(config, name=SOURCE, max_table_nesting=0)
 
 
 def _atom(moment: datetime) -> str:
