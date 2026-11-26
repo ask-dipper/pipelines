@@ -21,7 +21,9 @@ dlt `rest_api` config for
 `GET /warehouse/return/list` with `filter=updated_at`, `from`/`to` set to the
 window (padded by a second, as the API's bounds may be exclusive),
 `paginate=true` and 750 rows a page, waiting up to 180 seconds for each
-page. Any caller loads it with `kit.windowed.load`; it imports no
+page. It asks once for each return state (`open`, `closed`, `cancelled`,
+`expired`, `review`): the list takes one state a request and, asked for
+none, leaves cancelled and in-review returns out. Any caller loads it with `kit.windowed.load`; it imports no
 orchestrator. dlt follows `nextPageUrl`, retries
 failed requests, and merges rows on `(shop_id, return_id)`. A return changed
 again later is read again in its new window and lands once, at its latest
@@ -49,7 +51,8 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
 Another orchestrator can call the same `load` with its own windows.
 
-It cannot see a return deleted in Loop: a deleted return stays in `returns`.
+Loop does not delete returns; it cancels them. A cancelled return's update
+is read like any other, so `returns` holds it as `cancelled`.
 
 ## Settings
 

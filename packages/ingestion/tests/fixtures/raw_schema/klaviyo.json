@@ -455,6 +455,14 @@
       "description": "When Klaviyo last updated the record."
     }
   },
+  "profile_ids": {
+    "id": {
+      "data_type": "text",
+      "description": "Identity of a profile Klaviyo has now.",
+      "nullable": false,
+      "primary_key": true
+    }
+  },
   "profiles": {
     "created": {
       "data_type": "timestamp",

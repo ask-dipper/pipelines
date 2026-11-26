@@ -310,6 +310,45 @@ sources:
         meta: {pii: false}
       description: 'When the ad last changed.'
       data_type: timestamp with time zone
+  - name: campaign_ids
+    description: 'Every campaign id Meta lists now, archived ones included; replaced on every read.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Identity of a campaign Meta lists now.'
+      data_type: text
+    - name: listed_at
+      config:
+        meta: {pii: false}
+      description: 'When this listing began; a campaign last read before it and no longer listed was deleted.'
+      data_type: timestamp with time zone
+  - name: ad_set_ids
+    description: 'Every ad set id Meta lists now, archived ones included; replaced on every read.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Identity of a ad set Meta lists now.'
+      data_type: text
+    - name: listed_at
+      config:
+        meta: {pii: false}
+      description: 'When this listing began; a ad set last read before it and no longer listed was deleted.'
+      data_type: timestamp with time zone
+  - name: ad_ids
+    description: 'Every ad id Meta lists now, archived ones included; replaced on every read.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Identity of a ad Meta lists now.'
+      data_type: text
+    - name: listed_at
+      config:
+        meta: {pii: false}
+      description: 'When this listing began; a ad last read before it and no longer listed was deleted.'
+      data_type: timestamp with time zone
   - name: ad_creatives
     description: 'Creatives of the ads changed in a window, merged on id.'
     columns:

@@ -225,9 +225,10 @@ def test_the_manifest_windows_activity_and_snapshots_the_rest() -> None:
     assert windowed == {
         ("events", "datetime"),
         ("event_attributions", "datetime"),
-        ("profiles", "datetime"),
+        ("profiles", "updated"),
         ("flow_daily", "day"),
     }
     assert {t.name for t in KLAVIYO.tables if not t.windowed} == DEFINITIONS
+    assert KLAVIYO.table("profile_ids").prunes == "profiles"
     parents = {t.name: t.parent for t in KLAVIYO.tables if t.parent}
     assert parents == {"list_members": "lists", "segment_members": "segments"}

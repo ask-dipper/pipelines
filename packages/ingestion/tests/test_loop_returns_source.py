@@ -9,6 +9,7 @@ from pathlib import Path
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.loop_returns.source import (
     REQUEST_TIMEOUT_SECONDS,
+    STATES,
     TABLES,
     windowed,
 )
@@ -47,7 +48,9 @@ def test_a_window_reads_every_page_of_its_updates_without_personal_data(
         "2026-07-23T00:00:01+00:00",
     )
     assert (api.asked[0]["paginate"], api.asked[0]["pageSize"]) == ("true", "750")
-    assert len(api.asked) == 3
+    # Two pages of closed returns, a third with the last, and one empty
+    # answer for each other state.
+    assert len(api.asked) == 3 + 4
     assert set(api.keys) == {LOOP_KEY}
     assert rows(
         tmp_path,
@@ -55,7 +58,7 @@ def test_a_window_reads_every_page_of_its_updates_without_personal_data(
         "from loop_return_headers_raw.returns order by return_id limit 1",
     ) == [("0", SHOP_ID, "12600441897332", None, Decimal("174.480000000"))]
     columns = {
-        name
+        str(name)
         for (name,) in rows(
             tmp_path,
             "select column_name from information_schema.columns "
@@ -63,6 +66,13 @@ def test_a_window_reads_every_page_of_its_updates_without_personal_data(
         )
     }
     assert not columns & {"email", "customer", "tracking_number", "line_items"}
+    # The states each request asks for are neither a column nor a table.
+    assert not {name for name in columns if "state" in name} - {"return_state"}
+    assert rows(
+        tmp_path,
+        "select table_name from information_schema.tables where table_schema = "
+        "'loop_return_headers_raw' and table_name not like '_dlt%'",
+    ) == [("returns",)]
 
 
 def test_a_return_read_again_keeps_one_row_at_its_latest_state(
@@ -88,6 +98,35 @@ def test_a_return_read_again_keeps_one_row_at_its_latest_state(
     ) == [("1", "closed")]
 
 
+def test_a_cancelled_return_leaves_its_open_state(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    # Loop cancels rather than deletes, and lists a cancelled return only
+    # when asked for that state.
+    api = FakeLoop([api_return(1, "2026-07-22T01:00:00+00:00", state="open")])
+    _ = api.install(throttled_adapter)
+    env = write_settings(tmp_path)
+    _ = load(windowed(SHOP_ID), env, (START, END))
+
+    api.records = [
+        api_return(
+            1,
+            "2026-07-22T01:00:00+00:00",
+            state="cancelled",
+            updated_at="2026-07-22T05:00:00+00:00",
+        ),
+        api_return(2, "2026-07-22T06:00:00+00:00", state="review"),
+    ]
+    _ = load(windowed(SHOP_ID), env, (START, END))
+
+    assert rows(
+        tmp_path,
+        "select return_id, return_state from loop_return_headers_raw.returns "
+        "order by return_id",
+    ) == [("1", "cancelled"), ("2", "review")]
+    assert {query["state"] for query in api.asked} == set(STATES)
+
+
 def test_an_empty_window_loads_nothing(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
@@ -96,7 +135,7 @@ def test_an_empty_window_loads_nothing(
     report = load(windowed(SHOP_ID), write_settings(tmp_path), (START, END))
 
     assert report["returns_rows"] == 0
-    assert len(api.asked) == 1
+    assert len(api.asked) == len(STATES)
 
 
 def test_each_request_waits_for_a_slow_page(
@@ -107,7 +146,7 @@ def test_each_request_waits_for_a_slow_page(
     _ = load(windowed(SHOP_ID), write_settings(tmp_path), (START, END))
 
     # Loop's list endpoint can take over a minute for a full page.
-    assert api.timeouts == [REQUEST_TIMEOUT_SECONDS] == [180]
+    assert set(api.timeouts) == {REQUEST_TIMEOUT_SECONDS} == {180}
 
 
 def test_the_manifest_declares_one_windowed_table_by_update_time() -> None:

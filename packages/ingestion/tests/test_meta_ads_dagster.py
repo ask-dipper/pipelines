@@ -42,7 +42,8 @@ def test_each_table_is_an_asset_and_the_account_a_snapshot(
     partitioned = {
         k.path[-1] for k in graph.get_all_asset_keys() if graph.get(k).is_partitioned
     }
-    assert partitioned == {t.name for t in META_ADS.tables} - {"ad_accounts"}
+    snapshots = {"ad_accounts", "campaign_ids", "ad_set_ids", "ad_ids"}
+    assert partitioned == {t.name for t in META_ADS.tables} - snapshots
     job = loaded.resolve_job_def(JOB_NAME)
     assert job.tags["analytics/exclusive-resource"] == "meta-ads"
     assert not loaded.schedules

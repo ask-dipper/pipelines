@@ -201,6 +201,7 @@ DEFINITIONS = {
     "list_members",
     "segment_members",
     "campaign_values",
+    "profile_ids",
 }
 ACTIVITY = {"events", "event_attributions", "profiles", "flow_daily"}
 

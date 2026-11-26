@@ -10,7 +10,9 @@ through dlt's REST client (``klaviyo.api``):
   them: the definitions in ``klaviyo.entities.ENTITIES``, list and segment
   membership, and the campaign values report over the last 365 days. A
   record Klaviyo no longer returns, such as a deleted flow or a profile that
-  left a list, is gone after the next read. Membership is read 100
+  left a list, is gone after the next read. ``profile_ids`` lists every
+  profile Klaviyo has now and prunes ``profiles`` of deleted and merged
+  ones (``klaviyo.events``). Membership is read 100
   profiles a request, several lists at a time (``klaviyo.membership``); on a
   large account it takes far longer than the rest.
 * **Windowed** tables, merged on their keys: events, their attributions and
@@ -52,10 +54,12 @@ from analytics_ingestion.klaviyo.entities import ENTITIES
 from analytics_ingestion.klaviyo.events import (
     ATTRIBUTIONS,
     EVENTS_TABLE,
+    PROFILE_IDS,
     PROFILES_TABLE,
     attribution_rows,
     event_rows,
     pages,
+    profile_ids,
     profile_rows,
 )
 from analytics_ingestion.klaviyo.membership import members
@@ -76,6 +80,7 @@ TABLES: tuple[Table, ...] = (
     EVENTS_TABLE,
     ATTRIBUTIONS,
     PROFILES_TABLE,
+    PROFILE_IDS,
     FLOW_DAILY,
 )
 _BY_NAME = {table.name: table for table in TABLES}
@@ -193,6 +198,8 @@ def klaviyo(
     yield from _definitions(client, lambda: rest_client(settings.api_key), settings)
     found = dlt.resource(_created(values()), name=CAMPAIGN_VALUES.name)
     yield _hinted(CAMPAIGN_VALUES.name, found)
+    listed = dlt.resource(_created(profile_ids(client)), name=PROFILE_IDS.name)
+    yield _hinted(PROFILE_IDS.name, listed)
     yield from _activity(client, settings, metric, (start, end))
 
 

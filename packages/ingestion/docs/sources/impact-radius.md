@@ -16,10 +16,11 @@ fields are dropped before loading.
 ## How it reads
 
 `source.windowed()` is the source: a manifest with one windowed table,
-`actions`, keyed on `id` and filtered on `event_date`, and a dlt `rest_api`
-config for `GET /Advertisers/<account SID>/Actions` with `CampaignId`,
+`actions`, keyed on `id` and filtered on `event_date`, and dlt's REST
+client on `GET /Advertisers/<account SID>/Actions` with `CampaignId`,
 `ActionDateStart` and `ActionDateEnd` set to the window and 20,000 actions a
-page. Impact's bounds are inclusive and second-precise, so the window is
+page. The same window is then read again by `LockingDateStart` and
+`LockingDateEnd`: the actions that locked in it, at their final state. Impact's bounds are inclusive and second-precise, so the window is
 sent in whole UTC seconds; merge makes the shared instant harmless. Any
 caller loads it with `kit.windowed.load`; it imports no orchestrator.
 
@@ -48,10 +49,12 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
 Another orchestrator can call the same `load` with its own windows.
 
-An action's state and amounts can change after its action date, until its
-locking date. A refresh sees those changes only for yesterday and today;
-rerun older partitions (a backfill over them) to pick up later approvals
-and reversals. A deleted action stays in `actions`.
+Impact never deletes an action. Its state and amounts can change after its
+action date, until its locking date: a reversal sets `state` to `REVERSED`.
+Because each window also reads the actions that locked in it, a refresh of
+yesterday and today lands every action at its final state once it locks,
+reversals included, without rereading older partitions. Until then an
+action holds the state of its last read.
 
 Impact errors when one request matches more than ten pages, and may limit
 the length of one date filter. Load a long history as a backfill of daily

@@ -11,10 +11,14 @@
   their custom properties and consent (``subscriptions``) as JSON, read 100
   ids a request. Not every profile updated in the window, nor every profile
   with an event: imports and consent syncs update over a hundred thousand a
-  day on a large account, and most events are opens and receipts. Klaviyo
-  does not report deleted or merged profiles; their rows stay.
+  day on a large account, and most events are opens and receipts.
+* ``profile_ids``: every profile Klaviyo has now, ids only, a snapshot
+  that prunes ``profiles``. Klaviyo reports no deleted or merged profiles,
+  but lists them no more, so a load of it deletes their rows from
+  ``profiles`` (``kit.prune``). A deleted profile's events stay: Klaviyo
+  keeps them, redacted, as it keeps a merged profile's under its old id.
 
-All three come from the same pages of events, read once a load. Events of
+The first three come from the same pages of events, read once a load. Events of
 the metrics ``klaviyo.json`` excludes, such as a bulk sync, are not read,
 nor are aggregate metrics, which have no events.
 """
@@ -130,7 +134,17 @@ ATTRIBUTIONS = Table(
 )
 # Klaviyo pages events in datetime order without repeats.
 EVENTS_TABLE = replace(entity_table(EVENTS, "datetime"), distinct=True)
-PROFILES_TABLE = entity_table(PROFILES, "datetime")
+# Read through the window's conversion events. Pruning compares ``updated``:
+# a profile changed after a listing began may be missing from it.
+PROFILES_TABLE = entity_table(PROFILES, "updated")
+PROFILE_IDS = Table(
+    "profile_ids",
+    (_key("id", "Identity of a profile Klaviyo has now."),),
+    ("id",),
+    "Every profile Klaviyo has now; profiles it no longer lists were deleted "
+    "or merged away, and their rows are deleted from profiles.",
+    prunes=PROFILES_TABLE.name,
+)
 
 
 def _metric_ids(client: RESTClient) -> list[str]:
@@ -214,6 +228,14 @@ def attribution_rows(page: Mapping[str, object]) -> Iterator[dict[str, object]]:
 
 
 PROFILE_BATCH = 100
+
+
+def profile_ids(client: RESTClient) -> Iterator[list[dict[str, object]]]:
+    """Every profile's id, a page at a time; ``created`` is the smallest
+    attribute to ask for."""
+    params = {"fields[profile]": "created", "page[size]": "100"}
+    for document in documents(client, PROFILES.path, params):
+        yield [{"id": resource_object(item).get("id")} for item in records(document)]
 
 
 def profile_rows(

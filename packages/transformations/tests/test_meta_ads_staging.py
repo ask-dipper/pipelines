@@ -43,6 +43,8 @@ CREATED = """
     timestamptz '2026-10-02 13:00:00+00' as updated_time
 """
 NO_TIME = "cast(null as timestamptz)"
+# When the id listings began: after the fixture objects last changed.
+LISTED_AT = "timestamptz '2026-10-03 00:00:00+00' as listed_at"
 KEYS = """
 '101' as ad_id, date '2026-10-30' as date_start, date '2026-10-30' as date_stop,
     '1234' as account_id, '1' as campaign_id, '11' as adset_id,
@@ -104,6 +106,13 @@ create table raw_meta_ads.ads as
 select '101' as id, '1234' as account_id, '1' as campaign_id, '11' as adset_id,
     'c1' as creative_id, 'Blanket video' as name, {STATUS},
     cast(null as json) as tracking_specs, {CREATED};
+
+create table raw_meta_ads.campaign_ids as
+select '1' as id, {LISTED_AT};
+create table raw_meta_ads.ad_set_ids as
+select '11' as id, {LISTED_AT};
+create table raw_meta_ads.ad_ids as
+select '101' as id, {LISTED_AT};
 
 create table raw_meta_ads.ad_creatives as
 select 'c1' as id, '1234' as account_id, 'Creative 1' as name,
@@ -208,6 +217,40 @@ def test_objects_are_renamed_and_instants_are_utc(
         "select ad_creative_id, title, link_url, object_story_spec ->> 'page_id' "
         "from meta_staging.stg_meta_ads__ad_creatives",
     ) == [("c1", "Stay warm", "https://example.com/blankets", "9")]
+
+
+def test_an_object_meta_no_longer_lists_is_marked_deleted_and_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = tmp_path / "meta.duckdb"
+    # Campaign 2 changed before the listing and is not in it: deleted.
+    # Campaign 3 was created after the listing began: not yet listed.
+    write_raw(
+        raw,
+        """
+insert into raw_meta_ads.campaigns (id, name, status, effective_status, updated_time)
+values
+    ('2', 'Gone', 'PAUSED', 'PAUSED', timestamptz '2026-10-02 00:00:00+00'),
+    ('3', 'New', 'ACTIVE', 'ACTIVE', timestamptz '2026-10-04 00:00:00+00');
+delete from raw_meta_ads.ad_ids;
+""",
+    )
+
+    build(raw, monkeypatch)
+
+    assert rows(
+        raw,
+        "select campaign_id, status, effective_status "
+        "from meta_staging.stg_meta_ads__campaigns order by campaign_id",
+    ) == [
+        ("1", "ACTIVE", "ACTIVE"),
+        ("2", "DELETED", "DELETED"),
+        ("3", "ACTIVE", "ACTIVE"),
+    ]
+    # With no listing read yet, nothing is marked deleted.
+    assert rows(raw, "select ad_id, status from meta_staging.stg_meta_ads__ads") == [
+        ("101", "ACTIVE")
+    ]
 
 
 def test_insights_and_their_actions_are_keyed_by_ad_and_day(

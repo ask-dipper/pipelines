@@ -84,6 +84,10 @@ DECLARED: dict[str, Schema] = {
                 for table, (_, fields, _, _) in meta_ads.OBJECTS.items()
             },
             **{
+                table: columns(meta_ads.listed_fields(name), ("id",))
+                for table, (_, name) in meta_ads.LISTED.items()
+            },
+            **{
                 table: columns(fields, ("id",))
                 for table, (_, fields, _) in meta_ads.ASSETS.items()
             },
