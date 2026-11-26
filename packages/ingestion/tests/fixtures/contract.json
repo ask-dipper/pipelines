@@ -30,18 +30,7 @@
         "fairing_load": {}
       },
       "ga4": {
-        "ga4_reports_load": {
-          "raw__ga4__ga4_reports_raw": {
-            "start": {
-              "type": "String",
-              "required": false
-            },
-            "end": {
-              "type": "String",
-              "required": false
-            }
-          }
-        }
+        "ga4_load": {}
       },
       "google_ads": {
         "google_ads_load": {}

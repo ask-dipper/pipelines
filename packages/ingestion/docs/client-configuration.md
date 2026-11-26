@@ -176,7 +176,7 @@ cadences the source accepts.
 | | | `veracore` | A refresh rereads yesterday's and today's warehouse orders, packages and cancellations, and every offer and its stock; VeraCore asks that stock be read after the day's orders, not through the day |
 | | | `gorgias` | A refresh rereads yesterday's and today's changed tickets, messages, customers, events and surveys, and every user, team and tag |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
-| | | `ga4` | Reports are per day; each run rereads the last 14 days |
+| | | `ga4` | Reports are per day; a refresh rereads today and the 13 days before it |
 | | | BigQuery connections | One billed query job per table; a refresh rereads yesterday and today and every snapshot |
 
 The lanes are estimates from each load's cost and its source's limits, not measurements
