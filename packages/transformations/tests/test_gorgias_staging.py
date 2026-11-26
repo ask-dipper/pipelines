@@ -122,7 +122,8 @@ def test_records_come_through_renamed_with_utc_instants(
         "stg_gorgias__satisfaction_surveys",
     ) == [(31, 1, 5)]
     assert rows(
-        raw, "select user_id, user_role, is_active from gorgias_staging.stg_gorgias__users"
+        raw,
+        "select user_id, user_role, is_active from gorgias_staging.stg_gorgias__users",
     ) == [(5, "agent", True)]
     assert rows(
         raw, "select team_id, team_name from gorgias_staging.stg_gorgias__teams"
