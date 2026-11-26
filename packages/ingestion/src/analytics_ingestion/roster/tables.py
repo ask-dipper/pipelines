@@ -11,25 +11,19 @@ staging gives each its type. A list or object in a text column is kept as
 JSON text.
 """
 
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
 from dlt.common.data_types import TDataType
 from dlt.common.normalizers.naming.snake_case import NamingConvention
-from dlt.common.schema.typing import TSchemaContract, TTableSchemaColumns
+from dlt.common.schema.typing import TTableSchemaColumns
 
 from analytics_ingestion.kit import windowed
-from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit.parse import declared, json_object, json_text
 from analytics_ingestion.kit.schema import column, columns
 
 SYNCED_AT = "_synced_at"
-CONTRACT: TSchemaContract = {
-    "tables": "evolve",
-    "columns": "freeze",
-    "data_type": "freeze",
-}
 _NAMING = NamingConvention()
 _SYNCED_AT_DESCRIPTION = "When the last read that returned this row from Roster began."
 
@@ -81,34 +75,15 @@ class Table:
         record = json_object(item)
         if record is None:
             raise ValueError(f"Roster {self.path} returned a malformed record")
-        found: dict[str, object] = {}
-        _flatten(record, "", self.fields, found)
-        if found.get(self.key_column) is None:
+        found = declared(record, self.fields)
+        if found[self.key_column] is None:
             raise ValueError(f"Roster {self.path} returned a record without {self.key}")
         row: dict[str, object] = {
-            name: found.get(name) if kind != "text" else _text(found.get(name))
+            name: found[name] if kind != "text" else json_text(found[name])
             for name, (kind, _) in self.fields.items()
         }
         row[SYNCED_AT] = synced_at
         return row
-
-
-def _flatten(
-    record: Mapping[str, object], prefix: str, wanted: Fields, found: dict[str, object]
-) -> None:
-    """Collect the ``wanted`` columns of ``record`` and its nested objects."""
-    for key, value in record.items():
-        name = prefix + _NAMING.normalize_identifier(key)
-        if name in wanted:
-            found[name] = value
-        elif (nested := json_object(value)) is not None:
-            _flatten(nested, f"{name}__", wanted, found)
-
-
-def _text(value: object) -> str | None:
-    if value is None or isinstance(value, str):
-        return value
-    return json.dumps(value)
 
 
 def _ambassador(of: str) -> Fields:

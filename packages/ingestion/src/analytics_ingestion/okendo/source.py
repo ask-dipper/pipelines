@@ -24,8 +24,6 @@ from urllib.parse import urljoin
 
 import dlt
 from dlt.common.data_types import TDataType
-from dlt.common.normalizers.naming.snake_case import NamingConvention
-from dlt.common.schema.typing import TSchemaContract
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
@@ -35,9 +33,9 @@ from dlt.sources.rest_api import rest_api_resources
 from dlt.sources.rest_api.typing import RESTAPIConfig
 from requests import Request, Response
 
-from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit.parse import declared, json_object
 from analytics_ingestion.kit.runtime import target
-from analytics_ingestion.kit.schema import columns
+from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.settings_forms import OKENDO as SETTINGS
@@ -50,12 +48,6 @@ API_VERSION = "2025-02-01"
 # Okendo's largest page.
 PAGE_SIZE = 100
 STATUSES = ("approved", "pending", "rejected")
-CONTRACT: TSchemaContract = {
-    "tables": "evolve",
-    "columns": "freeze",
-    "data_type": "freeze",
-}
-_NAMING = NamingConvention()
 FIELDS: dict[str, tuple[TDataType, str]] = {
     "review_id": ("text", "Okendo review identity; the key."),
     "subscriber_id": ("text", "The store's Okendo user ID."),
@@ -149,7 +141,7 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
                 "primary_key": "review_id",
                 "write_disposition": "replace",
                 "columns": COLUMNS,
-                "schema_contract": CONTRACT,
+                "schema_contract": DECLARED_ONLY,
                 "processing_steps": [{"map": keep}],
                 "endpoint": {
                     "path": "reviews",
@@ -177,20 +169,7 @@ def keep(item: object) -> dict[str, object]:
     review = json_object(item)
     if review is None or not review.get("reviewId"):
         raise ValueError("Okendo /reviews returned a review without reviewId")
-    found: dict[str, object] = {}
-    _flatten(review, "", found)
-    return found
-
-
-def _flatten(
-    record: Mapping[str, object], prefix: str, found: dict[str, object]
-) -> None:
-    for key, value in record.items():
-        name = prefix + _NAMING.normalize_identifier(key)
-        if name in FIELDS:
-            found[name] = value
-        elif (nested := json_object(value)) is not None:
-            _flatten(nested, f"{name}__", found)
+    return declared(review, FIELDS)
 
 
 class NextUrl(JSONLinkPaginator):
