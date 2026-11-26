@@ -27,6 +27,7 @@ ROSTER_TOKEN = "fixture-roster-token"
 OKENDO_USER = "123e4567-e89b-12d3-a456-426614174000"
 OKENDO_KEY = "okendo-fixture-key-not-a-secret"
 LOOP_KEY = "loop-fixture-key-not-a-secret"
+VERACORE_HOST = "rhu000.veracore.com"
 
 SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
 START = "2026-01-01T00:00:00Z"
@@ -56,6 +57,12 @@ SETTINGS: dict[str, dict[str, object]] = {
     },
     "tiktok_ads": {"access_token": TIKTOK_TOKEN, "advertiser_id": ADVERTISER},
     "bigquery_goodday": {"service_account": SERVICE_ACCOUNT},
+    "veracore": {
+        "host": VERACORE_HOST,
+        "username": "fixture-user",
+        "password": "fixture-password",
+        "system_id": "FIXOMS",
+    },
 }
 
 
@@ -168,6 +175,10 @@ SOURCES: dict[str, object] = {
     },
     "okendo": {"schedule": {"refresh": FASTEST[LANES["okendo"]]}},
     "tiktok_ads": {"schedule": scheduled("tiktok_ads")},
+    "veracore": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["veracore"]]},
+    },
 }
 
 

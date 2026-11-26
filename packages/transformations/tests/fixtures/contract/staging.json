@@ -7188,6 +7188,372 @@
           "type": "timestamp"
         }
       ]
+    },
+    "veracore": {
+      "stg_veracore__canceled_order_items": [
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_line_number",
+          "type": "bigint"
+        },
+        {
+          "name": "offer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_title",
+          "type": "varchar"
+        },
+        {
+          "name": "quantity_ordered",
+          "type": "bigint"
+        },
+        {
+          "name": "quantity_canceled",
+          "type": "bigint"
+        },
+        {
+          "name": "quantity_shipped",
+          "type": "bigint"
+        }
+      ],
+      "stg_veracore__canceled_orders": [
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "reference_number",
+          "type": "varchar"
+        },
+        {
+          "name": "purchase_order",
+          "type": "varchar"
+        },
+        {
+          "name": "ordered_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "canceled_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "order_processing_stream",
+          "type": "varchar"
+        },
+        {
+          "name": "order_source",
+          "type": "varchar"
+        },
+        {
+          "name": "order_source_type",
+          "type": "varchar"
+        }
+      ],
+      "stg_veracore__inventory": [
+        {
+          "name": "offer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "warehouse_system_id",
+          "type": "varchar"
+        },
+        {
+          "name": "warehouse_name",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_title",
+          "type": "varchar"
+        },
+        {
+          "name": "unit_of_measure",
+          "type": "varchar"
+        },
+        {
+          "name": "available_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "available_with_reserved_quantity",
+          "type": "bigint"
+        }
+      ],
+      "stg_veracore__offers": [
+        {
+          "name": "offer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_title",
+          "type": "varchar"
+        },
+        {
+          "name": "unit_of_measure",
+          "type": "varchar"
+        },
+        {
+          "name": "bill_of_materials_type",
+          "type": "varchar"
+        },
+        {
+          "name": "category_paths",
+          "type": "json"
+        },
+        {
+          "name": "custom_categories",
+          "type": "json"
+        },
+        {
+          "name": "orderable_from",
+          "type": "timestamp"
+        },
+        {
+          "name": "orderable_until",
+          "type": "timestamp"
+        },
+        {
+          "name": "created_at_server_time",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_inactive",
+          "type": "boolean"
+        }
+      ],
+      "stg_veracore__package_items": [
+        {
+          "name": "package_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_line_number",
+          "type": "bigint"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_title",
+          "type": "varchar"
+        },
+        {
+          "name": "quantity_ordered",
+          "type": "bigint"
+        },
+        {
+          "name": "quantity_in_package",
+          "type": "bigint"
+        }
+      ],
+      "stg_veracore__packages": [
+        {
+          "name": "package_id",
+          "type": "varchar"
+        },
+        {
+          "name": "pick_slip_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "reference_number",
+          "type": "varchar"
+        },
+        {
+          "name": "store_id",
+          "type": "varchar"
+        },
+        {
+          "name": "warehouse_system_id",
+          "type": "varchar"
+        },
+        {
+          "name": "recorded_as_shipped_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "shipped_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "carrier",
+          "type": "varchar"
+        },
+        {
+          "name": "carrier_service",
+          "type": "varchar"
+        },
+        {
+          "name": "carrier_code",
+          "type": "varchar"
+        },
+        {
+          "name": "tracking_number",
+          "type": "varchar"
+        },
+        {
+          "name": "ship_to_city",
+          "type": "varchar"
+        },
+        {
+          "name": "ship_to_state",
+          "type": "varchar"
+        },
+        {
+          "name": "ship_to_postal_code",
+          "type": "varchar"
+        },
+        {
+          "name": "ship_to_country",
+          "type": "varchar"
+        },
+        {
+          "name": "actual_freight_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "published_freight_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "marked_up_freight_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "package_type",
+          "type": "varchar"
+        },
+        {
+          "name": "package_weight",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "package_weight_unit",
+          "type": "varchar"
+        }
+      ],
+      "stg_veracore__warehouse_order_items": [
+        {
+          "name": "warehouse_order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_line_number",
+          "type": "bigint"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_title",
+          "type": "varchar"
+        },
+        {
+          "name": "quantity_ordered",
+          "type": "bigint"
+        },
+        {
+          "name": "quantity_to_ship",
+          "type": "bigint"
+        }
+      ],
+      "stg_veracore__warehouse_orders": [
+        {
+          "name": "warehouse_order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "pick_slip_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "reference_number",
+          "type": "varchar"
+        },
+        {
+          "name": "purchase_order",
+          "type": "varchar"
+        },
+        {
+          "name": "warehouse_system_id",
+          "type": "varchar"
+        },
+        {
+          "name": "warehouse_name",
+          "type": "varchar"
+        },
+        {
+          "name": "order_status_when_read",
+          "type": "varchar"
+        },
+        {
+          "name": "order_processing_stream",
+          "type": "varchar"
+        },
+        {
+          "name": "order_source",
+          "type": "varchar"
+        },
+        {
+          "name": "order_source_type",
+          "type": "varchar"
+        },
+        {
+          "name": "canceled_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "ordered_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "uploaded_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "released_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_drop_ship",
+          "type": "boolean"
+        },
+        {
+          "name": "is_rush_order",
+          "type": "boolean"
+        },
+        {
+          "name": "is_canceled",
+          "type": "boolean"
+        }
+      ]
     }
   }
 }

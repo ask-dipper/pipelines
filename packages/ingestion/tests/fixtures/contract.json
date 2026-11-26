@@ -116,6 +116,9 @@
             }
           }
         }
+      },
+      "veracore": {
+        "veracore_load": {}
       }
     }
   },
@@ -278,7 +281,8 @@
       "shopify_store_credit_summaries": "shopify.json",
       "shopify_store_credit_transactions": "shopify.json",
       "shopify_subscriptions": "shopify.json",
-      "tiktok_ads": "tiktok_ads.json"
+      "tiktok_ads": "tiktok_ads.json",
+      "veracore": "veracore.json"
     },
     "forms": {
       "bigquery_<connection>.json": {
@@ -584,6 +588,49 @@
             "required": true,
             "pattern": "[0-9]+",
             "rule": "a numeric string"
+          }
+        ]
+      },
+      "veracore.json": {
+        "hosts": [
+          "{host}"
+        ],
+        "fields": [
+          {
+            "name": "host",
+            "label": "VeraCore host",
+            "description": "The VeraCore system's host name, such as rhu123.veracore.com.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[a-z0-9][a-z0-9-]*\\.veracore\\.com",
+            "rule": "<system>.veracore.com"
+          },
+          {
+            "name": "username",
+            "label": "Web service user",
+            "description": "A VeraCore web service user, from PMA Web Service User Setup.",
+            "secret": false,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "password",
+            "label": "Password",
+            "description": "The web service user's password.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "system_id",
+            "label": "OMS system ID",
+            "description": "The six-character ID of the OMS the user signs in to.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[A-Za-z0-9]{6}",
+            "rule": "a six-character system ID"
           }
         ]
       }

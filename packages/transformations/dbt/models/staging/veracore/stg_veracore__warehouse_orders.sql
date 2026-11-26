@@ -1,0 +1,39 @@
+with source as (
+    select * from {{ source('veracore', 'warehouse_orders') }}
+),
+
+-- VeraCore lists an order it cancels in full; its shipping orders stay.
+canceled as (
+    select
+        order_id,
+        max(cast(order_dates__utc_complete_date as timestamp)) as canceled_at
+    from {{ source('veracore', 'canceled_orders') }}
+    group by order_id
+)
+
+select
+    source.warehouse_order_id,
+    source.pick_slip_id,
+    source.order__order_id as order_id,
+    source.order__reference_number as reference_number,
+    source.order__purchase_order as purchase_order,
+    source.facility__id as warehouse_system_id,
+    source.facility__name as warehouse_name,
+    source.order__current_order_status as order_status_when_read,
+    source.order__order_classification__order_processing_stream
+        as order_processing_stream,
+    source.order__order_classification__source as order_source,
+    source.order__order_classification__source_type as order_source_type,
+    canceled.canceled_at,
+    cast(source.warehouse_order_utc_created_date as timestamp) as created_at,
+    cast(source.order__order_dates__utc_order_date as timestamp) as ordered_at,
+    cast(source.order__order_dates__utc_upload_date as timestamp)
+        as uploaded_at,
+    cast(source.order__order_dates__utc_release_date as timestamp)
+        as released_at,
+    lower(source.drop_ship__indicator) in ('1', 'true') as is_drop_ship,
+    lower(source.order__order_classification__rush_order) in ('1', 'true')
+        as is_rush_order,
+    canceled.order_id is not null as is_canceled
+from source
+left join canceled on source.order__order_id = canceled.order_id
