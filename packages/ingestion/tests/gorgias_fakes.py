@@ -3,14 +3,18 @@
 ``FakeGorgias`` answers through the ``throttled_adapter`` fixture, so requests
 still pass through dlt's paging and retries, and a request to any other host
 fails the test. Every list answers two rows a page, whatever limit was asked
-for, with the next page's cursor in ``meta.next_cursor``. Lists are ordered
-by ``order_by``; only events filter by ``created_datetime[gte]`` and
-``created_datetime[lt]``, as Gorgias's do.
+for. Lists are ordered by ``order_by``, or by id, and page by keyset as
+Gorgias's do: ``meta.next_cursor`` is base64 JSON ``["next", <sort value>,
+<id>]`` of a page's last row, and a cursor lists the rows after that point
+in the list's order. Only events filter by ``created_datetime[gte]`` and
+``created_datetime[lt]``.
 """
 
+import base64
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
 from urllib.parse import parse_qs, urlsplit
 
 import requests
@@ -138,18 +142,35 @@ class FakeGorgias:
         path = url.path.removeprefix("/api/")
         self.requests.append((path, params))
         self.headers.append(str(request.headers.get("Authorization")))
-        rows = self.rows(path, params)
-        offset = int(params.get("cursor", "0"))
-        following = offset + PAGE
+        name, direction = params.get("order_by", "id:asc").split(":")
+        descending = direction == "desc"
+
+        def point(row: Record) -> tuple[str, int]:
+            key = int(str(row["id"]))
+            return (f"{key:020d}" if name == "id" else str(row[name]), key)
+
+        rows = sorted(self.rows(path, params), key=point, reverse=descending)
+        if "cursor" in params:
+            cursor = cast(list[object], json.loads(base64.b64decode(params["cursor"])))
+            after = (str(cursor[1]), int(str(cursor[2])))
+            rows = [
+                row
+                for row in rows
+                if (point(row) < after if descending else point(row) > after)
+            ]
+        page = rows[:PAGE]
+        following = None
+        if len(rows) > PAGE:
+            value, key = point(page[-1])
+            following = base64.b64encode(
+                json.dumps(["next", value, key]).encode()
+            ).decode()
         return json.dumps(
             {
                 "object": "list",
                 "uri": f"/api/{path}",
-                "data": rows[offset:following],
-                "meta": {
-                    "prev_cursor": None,
-                    "next_cursor": str(following) if following < len(rows) else None,
-                },
+                "data": page,
+                "meta": {"prev_cursor": None, "next_cursor": following},
             }
         )
 
@@ -158,11 +179,6 @@ class FakeGorgias:
         if path == "events":
             low, high = params["created_datetime[gte]"], params["created_datetime[lt]"]
             rows = [row for row in rows if low <= str(row["created_datetime"]) < high]
-        if "order_by" in params:
-            name, direction = params["order_by"].split(":")
-            rows = sorted(
-                rows, key=lambda row: str(row[name]), reverse=direction == "desc"
-            )
         return rows
 
 

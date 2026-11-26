@@ -5,11 +5,11 @@
 
 ``read`` is the whole source: a dlt ``rest_api`` config for Gorgias's
 lists, each paged by ``meta.next_cursor``. Gorgias filters only its events
-by time, so events ask for the window. Tickets, messages and customers have
-no time filter, so each is listed newest first by the time it is windowed
-on, and dlt's incremental keeps the rows in ``[start, end)`` and stops at
-the first row older than the window. Satisfaction surveys are windowed on
-creation the same way; their later send and answer arrive as events. Users,
+by time, so events ask for the window. Tickets, messages, customers and
+satisfaction surveys have no time filter, so each is listed newest first by
+the time it is windowed on, starting at the window's end, and dlt's
+incremental keeps the rows in ``[start, end)`` and stops at the first row
+older than the window. A survey's later send and answer arrive as events. Users,
 teams and tags are snapshots, read in full and replaced. dlt pages, retries
 (Gorgias answers 429 with ``Retry-After`` past its rate limit) and merges
 rows on Gorgias's ids, so reading a window twice is harmless.
@@ -17,6 +17,8 @@ rows on Gorgias's ids, so reading a window twice is harmless.
 Every row carries ``_synced_at``, when the read that last returned it began.
 """
 
+import base64
+import json
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 
@@ -43,6 +45,18 @@ PAGE_SIZE = 100
 def iso(value: datetime) -> str:
     """``value`` as Gorgias writes times: UTC, without an offset."""
     return value.astimezone(UTC).replace(tzinfo=None).isoformat()
+
+
+def before(value: datetime) -> str:
+    """A cursor that starts a newest-first list just before ``value``.
+
+    Gorgias pages by keyset: its cursor is base64 JSON ``["next", <sort
+    value>, <id>]`` and lists the rows that sort before that point. Id 0 puts
+    the start just before every row at ``value``, which belong to the next
+    window, so an old window reads its own pages, not every newer one.
+    """
+    at = value.astimezone(UTC).replace(tzinfo=None).isoformat(timespec="microseconds")
+    return base64.b64encode(json.dumps(["next", at, 0]).encode()).decode()
 
 
 def pipeline(env: Mapping[str, str]) -> Pipeline:
@@ -91,6 +105,7 @@ def resource(
         params["order_by"] = f"{table.window}:asc"
     elif table.window is not None:
         params["order_by"] = f"{table.window}:desc"
+        params["cursor"] = before(end)
         endpoint["incremental"] = {
             "cursor_path": table.window,
             "initial_value": iso(start),

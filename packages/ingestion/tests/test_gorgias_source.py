@@ -1,6 +1,7 @@
 """Gorgias reads one window through dlt's REST source, against an offline fake."""
 
 import base64
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -80,7 +81,7 @@ def test_a_window_loads_every_page_in_the_declared_shape(
     } == TABLES
 
 
-def test_lists_without_a_time_filter_stop_at_the_window_start(
+def test_lists_without_a_time_filter_read_only_the_window(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     gorgias = FakeGorgias().install(throttled_adapter)
@@ -92,8 +93,14 @@ def test_lists_without_a_time_filter_stop_at_the_window_start(
     assert report["tickets_rows"] == 2
     asked = gorgias.asked("tickets")
     assert {params["order_by"] for params in asked} == {"updated_datetime:desc"}
-    # Newest first, two a page: 10 and 9, 8 and 7, then 6 ends the read.
-    assert len(asked) == 3
+    # The read starts at the window's end, so 9 and 10 are never asked for:
+    # 8 and 7, then 6 ends it.
+    assert json.loads(base64.b64decode(asked[0]["cursor"])) == [
+        "next",
+        "2026-01-09T00:00:00.000000",
+        0,
+    ]
+    assert len(asked) == 2
     assert rows(tmp_path, "select min(id), max(id) from raw_gorgias.tickets") == [
         (7, 8)
     ]
