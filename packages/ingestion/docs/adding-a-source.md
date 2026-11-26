@@ -26,7 +26,10 @@ unpartitioned asset for each snapshot table, the startable job, retries, the
 refresh schedule, row counts and coverage. Every run that includes a snapshot
 table reads it in full, so a refresh of days refreshes the snapshots too, and
 a snapshot table also runs on its own without days. Coverage counts each
-snapshot table from the start of its last read.
+snapshot table from the start of its last read. A backfill of days runs up
+to seven of them per run (`kit.partitioned.DAYS_PER_RUN`) and reads each
+run's days as one window, so a source must read a week of data within its
+job's max runtime.
 [Loop Returns](sources/loop-returns.md) is the reference.
 
 The sections below describe the kit the older loaders use. Google

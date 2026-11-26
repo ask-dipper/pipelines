@@ -439,8 +439,9 @@ sharing.
 Adding another source needs no change to these Compose files: list it in
 `client.yaml` and add its settings file.
 
-Shopify orders load one day per run, selected by each order's last update;
-launch a backfill of `raw/shopify_orders/orders` over the days to load.
+Shopify orders are partitioned by the day of each order's last update;
+launch a backfill of `raw/shopify_orders/orders` over the days to load. It
+reads up to seven days per run.
 
 Each run container has 2 GB of memory. Local ingestion sets `LOAD__WORKERS=1`,
 so dlt loads one DuckDB insert job at a time; its parallel default runs out of

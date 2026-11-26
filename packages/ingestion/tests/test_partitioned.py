@@ -20,6 +20,7 @@ from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import (
+    DAYS_PER_RUN,
     RANGE_END,
     RANGE_START,
     Plan,
@@ -236,6 +237,18 @@ def test_the_job_is_startable_serialized_and_may_retry(
     assert STARTABLE.items() <= tags.items()
     assert "dagster/retry_on_asset_or_op_failure" not in tags
     assert list(defs.schedules or []) == []
+
+
+@pytest.mark.usefixtures("env")
+def test_a_backfill_of_days_runs_several_days_at_a_time(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # A job backfill splits its days into runs by the job's policy; each run
+    # reads its days as one window. The unpartitioned snapshot has no say.
+    defs = definitions(monkeypatch, tmp_path, Recorder((*TABLES, SNAPSHOT)))
+    policy = defs.resolve_job_def(JOB).backfill_policy
+
+    assert policy == dg.BackfillPolicy.multi_run(DAYS_PER_RUN)
 
 
 @pytest.mark.usefixtures("env")

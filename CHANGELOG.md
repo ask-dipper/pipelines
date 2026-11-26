@@ -356,3 +356,7 @@ First toolkit version: the toolkit and its clients are separate.
 - Staging covers every Shopify inventory table: locations, inventory levels,
   item customs codes, transfers and shipments with their children, and
   `stg_shopify_inventory_history__daily_levels`.
+- A backfill of a load's days runs up to seven days per run, each run
+  reading its days as one window, in place of one run per day.
+  `contract.json` lists the loads that take history by day, with the days a
+  run takes, under `startable_jobs.history`.

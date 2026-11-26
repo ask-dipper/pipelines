@@ -93,9 +93,10 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   deleted orders, so it does not hold coverage back.
 
 Backfill every day from `history_start` before turning on the schedule:
-launch a backfill of `raw/shopify_orders/orders` over its partitions, one run
-per day. A sale day of about 105,000 orders reads in some 20,000 requests;
-each load may make 200,000 and run six hours.
+launch a backfill of `raw/shopify_orders/orders` over its partitions. Each
+run reads up to seven days. A sale day of about 105,000 orders reads in some
+20,000 requests; each load may make 200,000 and run six hours, so backfill a
+week of large sales in shorter ranges.
 
 ## Settings
 

@@ -76,7 +76,7 @@ The reporting layer stays out of the toolkit under ADR 0039.
   daily reports, Google Sheets and BigQuery tables, such as GoodDay inventory,
   each windowed on a column or read in full as a snapshot. GA4 has not had a live read yet.
   All stay in the toolkit.
-- Shopify order history loads one completed reporting-zone week per run.
+- Shopify order history loads up to seven reporting-zone days per run.
   Readers split large windows by order count to balance busy sales periods.
 - Shopify catalog and inventory load as snapshots of what Shopify has now.
   Inventory covers locations, items, stock levels, transfers and shipments;
