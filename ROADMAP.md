@@ -101,10 +101,10 @@ The reporting layer stays out of the toolkit under ADR 0039.
   deleted attributions and rewards out of staging. Ported
   from a standalone proof that ran against the live API; the port itself has
   only run against offline fixtures.
-- Gorgias loads tickets, messages, customers and events by day and
-  surveys, users, teams and tags as snapshots, each with a staging model;
-  Gorgias's delete events leave deleted tickets, messages and customers out
-  of staging. Only offline fixtures so far.
+- Gorgias loads tickets, messages, customers, events and surveys by day and
+  users, teams and tags as snapshots, each with a staging model; staging
+  resolves merges, Gorgias's only deletes, and takes survey answers from
+  events. Proven live on local DuckDB; not yet on DuckLake or Snowflake.
 - Shopify sessions and landing pages replace complete shop-local days, with
   independent schedules, daily history loads and bounded gap recovery.
   Schedules start stopped; each has a staging model.

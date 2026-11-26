@@ -53,6 +53,7 @@ SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
 CONNECTION = "goodday"
 STARTABLE_JOBS = {
     "bigquery_goodday_load",
+    "fairing_load",
     "ga4_reports_load",
     "google_ads_load",
     "google_sheets_load",
@@ -61,6 +62,7 @@ STARTABLE_JOBS = {
     "klaviyo_load",
     "loop_returns_load",
     "meta_ads_load",
+    "okendo_load",
     "raw_look",
     "roster_load",
     "shopify_costs_load",
@@ -77,6 +79,7 @@ STARTABLE_JOBS = {
     "shopify_store_credit_transactions_load",
     "shopify_subscriptions_load",
     "tiktok_ads_load",
+    "veracore_load",
 }
 
 

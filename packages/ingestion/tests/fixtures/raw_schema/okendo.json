@@ -1,0 +1,219 @@
+{
+  "reviews": {
+    "attributes_with_rating": {
+      "data_type": "json",
+      "description": "Rated attributes such as fit, a JSON list.",
+      "nullable": true
+    },
+    "body": {
+      "data_type": "text",
+      "description": "Review text.",
+      "nullable": true
+    },
+    "contains_profanity": {
+      "data_type": "bool",
+      "description": "Whether Okendo found profanity.",
+      "nullable": true
+    },
+    "date_created": {
+      "data_type": "timestamp",
+      "description": "When the review was written.",
+      "nullable": true
+    },
+    "helpful_count": {
+      "data_type": "bigint",
+      "description": "Helpful votes.",
+      "nullable": true
+    },
+    "is_incentivized": {
+      "data_type": "bool",
+      "description": "Whether the review was incentivized.",
+      "nullable": true
+    },
+    "is_recommended": {
+      "data_type": "bool",
+      "description": "Whether the reviewer recommends the product.",
+      "nullable": true
+    },
+    "media": {
+      "data_type": "json",
+      "description": "Photos and videos, a JSON list.",
+      "nullable": true
+    },
+    "order__order_id": {
+      "data_type": "text",
+      "description": "Shopify order ID the review is verified by.",
+      "nullable": true
+    },
+    "order__order_number": {
+      "data_type": "text",
+      "description": "Shopify order number.",
+      "nullable": true
+    },
+    "product_attributes": {
+      "data_type": "json",
+      "description": "Answered product questions, a JSON list.",
+      "nullable": true
+    },
+    "product_id": {
+      "data_type": "text",
+      "description": "Product reviewed, prefixed by its platform, such as shopify-123.",
+      "nullable": true
+    },
+    "product_name": {
+      "data_type": "text",
+      "description": "Product name when the review was written.",
+      "nullable": true
+    },
+    "rating": {
+      "data_type": "bigint",
+      "description": "Star rating, 1 to 5.",
+      "nullable": true
+    },
+    "reply__body": {
+      "data_type": "text",
+      "description": "The store's reply, as HTML.",
+      "nullable": true
+    },
+    "reply__date_created": {
+      "data_type": "timestamp",
+      "description": "When the store replied.",
+      "nullable": true
+    },
+    "reply__is_private": {
+      "data_type": "bool",
+      "description": "Whether the reply was sent privately.",
+      "nullable": true
+    },
+    "reply__raw_body": {
+      "data_type": "text",
+      "description": "The store's reply as written.",
+      "nullable": true
+    },
+    "review_id": {
+      "data_type": "text",
+      "description": "Okendo review identity; the key.",
+      "nullable": false
+    },
+    "reviewer__attributes": {
+      "data_type": "json",
+      "description": "Reviewer profile answers, a JSON list.",
+      "nullable": true
+    },
+    "reviewer__avatar_url": {
+      "data_type": "text",
+      "description": "Reviewer's avatar image.",
+      "nullable": true
+    },
+    "reviewer__display_name": {
+      "data_type": "text",
+      "description": "Name shown on the review.",
+      "nullable": true
+    },
+    "reviewer__email": {
+      "data_type": "text",
+      "description": "Reviewer's email address.",
+      "nullable": true
+    },
+    "reviewer__is_verified": {
+      "data_type": "bool",
+      "description": "Whether Okendo verified the reviewer.",
+      "nullable": true
+    },
+    "reviewer__location__country__code": {
+      "data_type": "text",
+      "description": "Reviewer's country code.",
+      "nullable": true
+    },
+    "reviewer__location__country__name": {
+      "data_type": "text",
+      "description": "Reviewer's country.",
+      "nullable": true
+    },
+    "reviewer__location__zone_code": {
+      "data_type": "text",
+      "description": "Reviewer's region code.",
+      "nullable": true
+    },
+    "reviewer__name": {
+      "data_type": "text",
+      "description": "Reviewer's name.",
+      "nullable": true
+    },
+    "reviewer__social_connection": {
+      "data_type": "text",
+      "description": "Social sign-in used: facebook or google.",
+      "nullable": true
+    },
+    "reviewer__verified_status": {
+      "data_type": "text",
+      "description": "Verified Buyer or Verified Reviewer.",
+      "nullable": true
+    },
+    "reward__description": {
+      "data_type": "text",
+      "description": "The reward's description.",
+      "nullable": true
+    },
+    "reward__integration": {
+      "data_type": "text",
+      "description": "Integration that issued the reward.",
+      "nullable": true
+    },
+    "reward__is_coupon_upgrade": {
+      "data_type": "bool",
+      "description": "Whether the reward upgraded a coupon.",
+      "nullable": true
+    },
+    "reward__type": {
+      "data_type": "text",
+      "description": "Reward for the review: coupon, points or event.",
+      "nullable": true
+    },
+    "reward__value": {
+      "data_type": "text",
+      "description": "The reward's value.",
+      "nullable": true
+    },
+    "sentiment": {
+      "data_type": "text",
+      "description": "Okendo's sentiment: positive, negative, neutral or mixed.",
+      "nullable": true
+    },
+    "status": {
+      "data_type": "text",
+      "description": "Moderation status: approved, pending or rejected.",
+      "nullable": true
+    },
+    "subscriber_id": {
+      "data_type": "text",
+      "description": "The store's Okendo user ID.",
+      "nullable": true
+    },
+    "tags": {
+      "data_type": "json",
+      "description": "Tags on the review, a JSON list.",
+      "nullable": true
+    },
+    "title": {
+      "data_type": "text",
+      "description": "Review title.",
+      "nullable": true
+    },
+    "unhelpful_count": {
+      "data_type": "bigint",
+      "description": "Unhelpful votes.",
+      "nullable": true
+    },
+    "variant_id": {
+      "data_type": "text",
+      "description": "Shopify variant ID of the product reviewed.",
+      "nullable": true
+    },
+    "variant_name": {
+      "data_type": "text",
+      "description": "Variant name when the review was written.",
+      "nullable": true
+    }
+  }
+}

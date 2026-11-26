@@ -22,6 +22,7 @@ import pytest
 from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 
 import analytics_ingestion.shopify
+from analytics_ingestion.fairing import source as fairing
 from analytics_ingestion.google_ads import source as google_ads
 from analytics_ingestion.gorgias import source as gorgias
 from analytics_ingestion.gorgias import tables as gorgias_tables
@@ -29,10 +30,13 @@ from analytics_ingestion.kit.schema import columns, text_columns
 from analytics_ingestion.klaviyo import source as klaviyo
 from analytics_ingestion.loop_returns import source as loop_returns
 from analytics_ingestion.meta_ads import source as meta_ads
+from analytics_ingestion.okendo import source as okendo
 from analytics_ingestion.roster import source as roster
 from analytics_ingestion.roster import tables as roster_tables
 from analytics_ingestion.shopify.pipeline import column_hints
 from analytics_ingestion.tiktok_ads import source as tiktok_ads
+from analytics_ingestion.veracore import source as veracore
+from analytics_ingestion.veracore import tables as veracore_tables
 from tests.shopify_models import CONTRACTS
 
 SNAPSHOTS = Path(__file__).parent / "fixtures" / "raw_schema"
@@ -116,12 +120,30 @@ DECLARED: dict[str, Schema] = {
     roster.SOURCE: schema(
         {name: table.columns() for name, table in roster_tables.TABLES.items()}
     ),
+    veracore.SOURCE: schema(
+        {
+            **{name: table.columns() for name, table in veracore_tables.TABLES.items()},
+            **{
+                f"{name}__{child}": columns(fields)
+                for name, table in veracore_tables.TABLES.items()
+                for child, fields in table.nested.items()
+            },
+        }
+    ),
     gorgias.SOURCE: schema(
         {name: table.columns() for name, table in gorgias_tables.TABLES.items()}
     ),
     klaviyo.SOURCE: schema(
         {table.name: named(table.columns) for table in klaviyo.TABLES}
     ),
+    fairing.SOURCE: schema(
+        {
+            fairing.RESPONSES: columns(fairing.RESPONSE_FIELDS, fairing.KEY),
+            fairing.RESPONSE_IDS: columns(fairing.RESPONSE_ID_FIELDS, fairing.KEY),
+            fairing.QUESTIONS: columns(fairing.QUESTION_FIELDS, fairing.KEY),
+        }
+    ),
+    okendo.SOURCE: schema({okendo.REVIEWS: okendo.COLUMNS}),
 }
 
 

@@ -105,10 +105,13 @@ GOOD: list[tuple[str, Block]] = [
     ),
     ("sources.gorgias", {"history_start": "2024-01-01"}),
     ("sources.roster", {"history_start": "2024-01-01"}),
+    ("sources.fairing", {"history_start": "2024-01-01"}),
     (
         "sources.roster",
         {"history_start": "2024-01-01", "schedule": {"refresh": "daily"}},
     ),
+    ("sources.okendo", None),
+    ("sources.okendo", {"schedule": {"refresh": "daily"}}),
     (
         "sources.loop_returns",
         {"shop_id": "gid://shopify/Shop/1", "history_start": "2024-01-01"},
@@ -170,6 +173,11 @@ BAD: list[tuple[str, Block]] = [
     ("sources.gorgias", None),
     ("sources.gorgias", {"schedule": {"refresh": "daily"}}),
     ("sources.roster", None),
+    ("sources.fairing", {"schedule": {"refresh": "daily"}}),
+    (
+        "sources.fairing",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
+    ),
     ("sources.roster", {"schedule": {"refresh": "daily"}}),
     ("sources.roster", {"history_start": INSTANT}),
     (
@@ -179,6 +187,9 @@ BAD: list[tuple[str, Block]] = [
             "schedule": {"start": INSTANT, "refresh": "daily"},
         },
     ),
+    ("sources.okendo", {"history_start": "2024-01-01"}),
+    ("sources.okendo", {"schedule": {"refresh": "hourly"}}),
+    ("sources.okendo", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
     ("sources.loop_returns", None),
     ("sources.loop_returns", {"history_start": "2024-01-01"}),
     ("sources.loop_returns", {"shop_id": "123", "history_start": "2024-01-01"}),

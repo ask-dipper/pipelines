@@ -382,6 +382,25 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_roster",
             "roster/local/roster.duckdb",
         ),
+        (
+            "fairing",
+            "raw_fairing",
+            "raw_fairing",
+            "fairing/local/fairing.duckdb",
+        ),
+        (
+            "okendo",
+            "raw_okendo",
+            "raw_okendo",
+            "okendo/local/okendo.duckdb",
+        ),
+        # The VeraCore loader names its dataset itself too.
+        (
+            "veracore",
+            "raw_veracore",
+            "raw_veracore",
+            "veracore/local/veracore.duckdb",
+        ),
         # So does the Gorgias loader.
         (
             "gorgias",

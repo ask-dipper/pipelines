@@ -16,6 +16,7 @@ _OPTIONS = {
         "      history_start: 2024-01-01\n"
         "      tables: {inventory_by_item: {keep_history: true}}\n"
     ),
+    "fairing": "    history_start: 2024-01-01\n",
     "google_ads": "    history_start: 2024-01-01\n",
     "loop_returns": (
         "    shop_id: gid://shopify/Shop/1\n    history_start: 2024-01-01\n"
@@ -23,6 +24,7 @@ _OPTIONS = {
     "klaviyo": "    history_start: 2024-01-01\n",
     "meta_ads": "    history_start: 2024-01-01\n",
     "roster": "    history_start: 2024-01-01\n",
+    "veracore": "    history_start: 2024-01-01\n",
     "gorgias": "    history_start: 2024-01-01\n",
     "shopify_discounts": "    history_start: 2024-01-01\n",
     "shopify_customers": "    history_start: 2024-01-01\n",

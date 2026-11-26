@@ -3,6 +3,224 @@
   "staging": {
     "schema": "<DBT_NAMESPACE>_staging",
     "by_source": {
+      "fairing": {
+        "stg_fairing__questions": [
+          {
+            "name": "question_id",
+            "type": "bigint"
+          },
+          {
+            "name": "prompt",
+            "type": "varchar"
+          },
+          {
+            "name": "question_type",
+            "type": "varchar"
+          },
+          {
+            "name": "customer_type",
+            "type": "varchar"
+          },
+          {
+            "name": "frequency_type",
+            "type": "varchar"
+          },
+          {
+            "name": "allows_other",
+            "type": "boolean"
+          },
+          {
+            "name": "other_placeholder",
+            "type": "varchar"
+          },
+          {
+            "name": "randomizes_options",
+            "type": "boolean"
+          },
+          {
+            "name": "submit_text",
+            "type": "varchar"
+          },
+          {
+            "name": "answer_options",
+            "type": "varchar"
+          },
+          {
+            "name": "inserted_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "published_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_fairing__responses": [
+          {
+            "name": "response_id",
+            "type": "varchar"
+          },
+          {
+            "name": "question_id",
+            "type": "bigint"
+          },
+          {
+            "name": "question_prompt",
+            "type": "varchar"
+          },
+          {
+            "name": "question_type",
+            "type": "varchar"
+          },
+          {
+            "name": "answer",
+            "type": "varchar"
+          },
+          {
+            "name": "answer_option_id",
+            "type": "bigint"
+          },
+          {
+            "name": "is_other",
+            "type": "boolean"
+          },
+          {
+            "name": "other_answer",
+            "type": "varchar"
+          },
+          {
+            "name": "answer_options",
+            "type": "varchar"
+          },
+          {
+            "name": "answer_position",
+            "type": "bigint"
+          },
+          {
+            "name": "submit_delay_ms",
+            "type": "bigint"
+          },
+          {
+            "name": "is_clarification",
+            "type": "boolean"
+          },
+          {
+            "name": "referring_question",
+            "type": "varchar"
+          },
+          {
+            "name": "referring_question_id",
+            "type": "bigint"
+          },
+          {
+            "name": "referring_answer",
+            "type": "varchar"
+          },
+          {
+            "name": "referring_answer_option_id",
+            "type": "bigint"
+          },
+          {
+            "name": "original_answer",
+            "type": "varchar"
+          },
+          {
+            "name": "inserted_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "answered_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "customer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "customer_order_count",
+            "type": "bigint"
+          },
+          {
+            "name": "email",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_number",
+            "type": "varchar"
+          },
+          {
+            "name": "order_platform",
+            "type": "varchar"
+          },
+          {
+            "name": "order_source",
+            "type": "varchar"
+          },
+          {
+            "name": "order_total_amount",
+            "type": "decimal(38,9)"
+          },
+          {
+            "name": "order_total_usd_amount",
+            "type": "decimal(38,9)"
+          },
+          {
+            "name": "currency_code",
+            "type": "varchar"
+          },
+          {
+            "name": "coupon_code",
+            "type": "varchar"
+          },
+          {
+            "name": "coupon_value",
+            "type": "varchar"
+          },
+          {
+            "name": "coupon_type",
+            "type": "varchar"
+          },
+          {
+            "name": "landing_page_path",
+            "type": "varchar"
+          },
+          {
+            "name": "referring_site",
+            "type": "varchar"
+          },
+          {
+            "name": "utm_campaign",
+            "type": "varchar"
+          },
+          {
+            "name": "utm_content",
+            "type": "varchar"
+          },
+          {
+            "name": "utm_medium",
+            "type": "varchar"
+          },
+          {
+            "name": "utm_source",
+            "type": "varchar"
+          },
+          {
+            "name": "utm_term",
+            "type": "varchar"
+          }
+        ]
+      },
       "goodday": {
         "stg_goodday__inventory_daily": [
           {
@@ -2588,6 +2806,150 @@
           {
             "name": "updated_at",
             "type": "timestamp"
+          }
+        ]
+      },
+      "okendo": {
+        "stg_okendo__reviews": [
+          {
+            "name": "review_id",
+            "type": "varchar"
+          },
+          {
+            "name": "okendo_product_id",
+            "type": "varchar"
+          },
+          {
+            "name": "shopify_product_id",
+            "type": "bigint"
+          },
+          {
+            "name": "shopify_variant_id",
+            "type": "bigint"
+          },
+          {
+            "name": "product_name",
+            "type": "varchar"
+          },
+          {
+            "name": "variant_name",
+            "type": "varchar"
+          },
+          {
+            "name": "status",
+            "type": "varchar"
+          },
+          {
+            "name": "rating",
+            "type": "bigint"
+          },
+          {
+            "name": "title",
+            "type": "varchar"
+          },
+          {
+            "name": "body",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_recommended",
+            "type": "boolean"
+          },
+          {
+            "name": "is_incentivized",
+            "type": "boolean"
+          },
+          {
+            "name": "contains_profanity",
+            "type": "boolean"
+          },
+          {
+            "name": "sentiment",
+            "type": "varchar"
+          },
+          {
+            "name": "helpful_count",
+            "type": "bigint"
+          },
+          {
+            "name": "unhelpful_count",
+            "type": "bigint"
+          },
+          {
+            "name": "tags",
+            "type": "json"
+          },
+          {
+            "name": "media",
+            "type": "json"
+          },
+          {
+            "name": "attributes_with_rating",
+            "type": "json"
+          },
+          {
+            "name": "product_attributes",
+            "type": "json"
+          },
+          {
+            "name": "shopify_order_id",
+            "type": "bigint"
+          },
+          {
+            "name": "order_number",
+            "type": "varchar"
+          },
+          {
+            "name": "reviewer_name",
+            "type": "varchar"
+          },
+          {
+            "name": "reviewer_display_name",
+            "type": "varchar"
+          },
+          {
+            "name": "reviewer_email",
+            "type": "varchar"
+          },
+          {
+            "name": "reviewer_is_verified",
+            "type": "boolean"
+          },
+          {
+            "name": "reviewer_verified_status",
+            "type": "varchar"
+          },
+          {
+            "name": "reviewer_country_code",
+            "type": "varchar"
+          },
+          {
+            "name": "reviewer_zone_code",
+            "type": "varchar"
+          },
+          {
+            "name": "reply_body",
+            "type": "varchar"
+          },
+          {
+            "name": "replied_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "reply_is_private",
+            "type": "boolean"
+          },
+          {
+            "name": "reward_type",
+            "type": "varchar"
+          },
+          {
+            "name": "reward_value",
+            "type": "varchar"
           }
         ]
       },
@@ -7546,6 +7908,384 @@
             "type": "timestamp"
           }
         ]
+      },
+      "veracore": {
+        "stg_veracore__canceled_order_items": [
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "item_index",
+            "type": "bigint"
+          },
+          {
+            "name": "order_line_number",
+            "type": "bigint"
+          },
+          {
+            "name": "offer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "offer_title",
+            "type": "varchar"
+          },
+          {
+            "name": "quantity_ordered",
+            "type": "bigint"
+          },
+          {
+            "name": "quantity_canceled",
+            "type": "bigint"
+          },
+          {
+            "name": "quantity_shipped",
+            "type": "bigint"
+          }
+        ],
+        "stg_veracore__canceled_orders": [
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "reference_number",
+            "type": "varchar"
+          },
+          {
+            "name": "purchase_order",
+            "type": "varchar"
+          },
+          {
+            "name": "ordered_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "canceled_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "order_processing_stream",
+            "type": "varchar"
+          },
+          {
+            "name": "order_source",
+            "type": "varchar"
+          },
+          {
+            "name": "order_source_type",
+            "type": "varchar"
+          }
+        ],
+        "stg_veracore__inventory": [
+          {
+            "name": "offer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "warehouse_system_id",
+            "type": "varchar"
+          },
+          {
+            "name": "warehouse_name",
+            "type": "varchar"
+          },
+          {
+            "name": "offer_title",
+            "type": "varchar"
+          },
+          {
+            "name": "unit_of_measure",
+            "type": "varchar"
+          },
+          {
+            "name": "available_quantity",
+            "type": "bigint"
+          },
+          {
+            "name": "available_with_reserved_quantity",
+            "type": "bigint"
+          }
+        ],
+        "stg_veracore__offers": [
+          {
+            "name": "offer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "offer_title",
+            "type": "varchar"
+          },
+          {
+            "name": "unit_of_measure",
+            "type": "varchar"
+          },
+          {
+            "name": "bill_of_materials_type",
+            "type": "varchar"
+          },
+          {
+            "name": "category_paths",
+            "type": "json"
+          },
+          {
+            "name": "custom_categories",
+            "type": "json"
+          },
+          {
+            "name": "orderable_from",
+            "type": "timestamp"
+          },
+          {
+            "name": "orderable_until",
+            "type": "timestamp"
+          },
+          {
+            "name": "created_at_server_time",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_inactive",
+            "type": "boolean"
+          }
+        ],
+        "stg_veracore__package_items": [
+          {
+            "name": "package_id",
+            "type": "varchar"
+          },
+          {
+            "name": "item_index",
+            "type": "bigint"
+          },
+          {
+            "name": "order_line_number",
+            "type": "bigint"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "offer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "offer_title",
+            "type": "varchar"
+          },
+          {
+            "name": "quantity_ordered",
+            "type": "bigint"
+          },
+          {
+            "name": "quantity_in_package",
+            "type": "bigint"
+          }
+        ],
+        "stg_veracore__packages": [
+          {
+            "name": "package_id",
+            "type": "varchar"
+          },
+          {
+            "name": "pick_slip_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "reference_number",
+            "type": "varchar"
+          },
+          {
+            "name": "store_id",
+            "type": "varchar"
+          },
+          {
+            "name": "warehouse_system_id",
+            "type": "varchar"
+          },
+          {
+            "name": "recorded_as_shipped_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "shipped_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "carrier",
+            "type": "varchar"
+          },
+          {
+            "name": "carrier_service",
+            "type": "varchar"
+          },
+          {
+            "name": "carrier_code",
+            "type": "varchar"
+          },
+          {
+            "name": "tracking_number",
+            "type": "varchar"
+          },
+          {
+            "name": "ship_to_city",
+            "type": "varchar"
+          },
+          {
+            "name": "ship_to_state",
+            "type": "varchar"
+          },
+          {
+            "name": "ship_to_postal_code",
+            "type": "varchar"
+          },
+          {
+            "name": "ship_to_country",
+            "type": "varchar"
+          },
+          {
+            "name": "actual_freight_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "published_freight_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "marked_up_freight_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "package_type",
+            "type": "varchar"
+          },
+          {
+            "name": "package_weight",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "package_weight_unit",
+            "type": "varchar"
+          }
+        ],
+        "stg_veracore__warehouse_order_items": [
+          {
+            "name": "warehouse_order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "item_index",
+            "type": "bigint"
+          },
+          {
+            "name": "order_line_number",
+            "type": "bigint"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "offer_id",
+            "type": "varchar"
+          },
+          {
+            "name": "offer_title",
+            "type": "varchar"
+          },
+          {
+            "name": "quantity_ordered",
+            "type": "bigint"
+          },
+          {
+            "name": "quantity_to_ship",
+            "type": "bigint"
+          }
+        ],
+        "stg_veracore__warehouse_orders": [
+          {
+            "name": "warehouse_order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "pick_slip_id",
+            "type": "varchar"
+          },
+          {
+            "name": "order_id",
+            "type": "varchar"
+          },
+          {
+            "name": "reference_number",
+            "type": "varchar"
+          },
+          {
+            "name": "purchase_order",
+            "type": "varchar"
+          },
+          {
+            "name": "warehouse_system_id",
+            "type": "varchar"
+          },
+          {
+            "name": "warehouse_name",
+            "type": "varchar"
+          },
+          {
+            "name": "order_status_when_read",
+            "type": "varchar"
+          },
+          {
+            "name": "order_processing_stream",
+            "type": "varchar"
+          },
+          {
+            "name": "order_source",
+            "type": "varchar"
+          },
+          {
+            "name": "order_source_type",
+            "type": "varchar"
+          },
+          {
+            "name": "canceled_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "ordered_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "uploaded_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "released_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_drop_ship",
+            "type": "boolean"
+          },
+          {
+            "name": "is_rush_order",
+            "type": "boolean"
+          },
+          {
+            "name": "is_canceled",
+            "type": "boolean"
+          }
+        ]
       }
     }
   },
@@ -7575,6 +8315,9 @@
     "by_source": {
       "bigquery": {
         "bigquery_<connection>_load": {}
+      },
+      "fairing": {
+        "fairing_load": {}
       },
       "ga4": {
         "ga4_reports_load": {
@@ -7610,6 +8353,9 @@
       },
       "meta_ads": {
         "meta_ads_load": {}
+      },
+      "okendo": {
+        "okendo_load": {}
       },
       "roster": {
         "roster_load": {}
@@ -7666,6 +8412,9 @@
             }
           }
         }
+      },
+      "veracore": {
+        "veracore_load": {}
       }
     }
   },
@@ -7723,6 +8472,7 @@
     ],
     "lanes": {
       "bigquery": "daily",
+      "fairing": "daily",
       "ga4": "daily",
       "google_ads": "daily",
       "google_sheets": "sub_hourly",
@@ -7731,6 +8481,7 @@
       "klaviyo": "daily",
       "loop_returns": "hourly",
       "meta_ads": "daily",
+      "okendo": "daily",
       "roster": "daily",
       "shopify_costs": "hourly",
       "shopify_customers": "daily",
@@ -7745,7 +8496,8 @@
       "shopify_store_credit_summaries": "daily",
       "shopify_store_credit_transactions": "hourly",
       "shopify_subscriptions": "daily",
-      "tiktok_ads": "daily"
+      "tiktok_ads": "daily",
+      "veracore": "daily"
     },
     "settings": {
       "": [
@@ -7775,6 +8527,7 @@
       ],
       "sources": [
         "bigquery",
+        "fairing",
         "ga4",
         "google_ads",
         "google_sheets",
@@ -7783,6 +8536,7 @@
         "klaviyo",
         "loop_returns",
         "meta_ads",
+        "okendo",
         "roster",
         "shopify_costs",
         "shopify_customers",
@@ -7797,7 +8551,8 @@
         "shopify_store_credit_summaries",
         "shopify_store_credit_transactions",
         "shopify_subscriptions",
-        "tiktok_ads"
+        "tiktok_ads",
+        "veracore"
       ],
       "sources.bigquery.<connection>": [
         "project",
@@ -7815,6 +8570,13 @@
         "window_column",
         "primary_key",
         "keep_history"
+      ],
+      "sources.fairing": [
+        "history_start",
+        "schedule"
+      ],
+      "sources.fairing.schedule": [
+        "refresh"
       ],
       "sources.ga4": [
         "history_start",
@@ -7876,6 +8638,12 @@
         "schedule"
       ],
       "sources.meta_ads.schedule": [
+        "refresh"
+      ],
+      "sources.okendo": [
+        "schedule"
+      ],
+      "sources.okendo.schedule": [
         "refresh"
       ],
       "sources.roster": [
@@ -7985,6 +8753,13 @@
       ],
       "sources.tiktok_ads.schedule": [
         "start",
+        "refresh"
+      ],
+      "sources.veracore": [
+        "history_start",
+        "schedule"
+      ],
+      "sources.veracore.schedule": [
         "refresh"
       ]
     },
@@ -8158,6 +8933,36 @@
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "description": "The first day of reports, in the reporting time zone. A date, YYYY-MM-DD."
+          },
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "refresh"
+            ]
+          }
+        },
+        "required": [
+          "history_start"
+        ]
+      },
+      "sources.fairing": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of survey responses, in the reporting time zone. A date, YYYY-MM-DD."
           },
           "schedule": {
             "type": "object",
@@ -8367,6 +9172,31 @@
           "history_start"
         ]
       },
+      "sources.okendo": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "refresh"
+            ]
+          }
+        }
+      },
       "sources.gorgias": {
         "type": "object",
         "additionalProperties": false,
@@ -8374,7 +9204,7 @@
           "history_start": {
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "description": "The first day of tickets, messages, customers and events, in the reporting time zone. A date, YYYY-MM-DD."
+            "description": "The first day of tickets, messages, customers, events and surveys, in the reporting time zone. A date, YYYY-MM-DD."
           },
           "schedule": {
             "type": "object",
@@ -8405,6 +9235,36 @@
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "description": "The first day of attributions, rewards and clicks, in the reporting time zone. A date, YYYY-MM-DD."
+          },
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "refresh"
+            ]
+          }
+        },
+        "required": [
+          "history_start"
+        ]
+      },
+      "sources.veracore": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of warehouse orders, packages and cancellations, in the reporting time zone. A date, YYYY-MM-DD."
           },
           "schedule": {
             "type": "object",
@@ -8882,6 +9742,7 @@
     "default": "/run/secrets/sources",
     "files": {
       "bigquery": "bigquery_<connection>.json",
+      "fairing": "fairing.json",
       "ga4": "ga4.json",
       "google_ads": "google_ads.json",
       "google_sheets": "google_sheets.json",
@@ -8890,6 +9751,7 @@
       "klaviyo": "klaviyo.json",
       "loop_returns": "loop_returns.json",
       "meta_ads": "meta_ads.json",
+      "okendo": "okendo.json",
       "roster": "roster.json",
       "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
@@ -8904,7 +9766,8 @@
       "shopify_store_credit_summaries": "shopify.json",
       "shopify_store_credit_transactions": "shopify.json",
       "shopify_subscriptions": "shopify.json",
-      "tiktok_ads": "tiktok_ads.json"
+      "tiktok_ads": "tiktok_ads.json",
+      "veracore": "veracore.json"
     },
     "forms": {
       "bigquery_<connection>.json": {
@@ -8919,6 +9782,21 @@
             "description": "The JSON key of a Google service account that may read the connection's dataset and run query jobs.",
             "secret": true,
             "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "fairing.json": {
+        "hosts": [
+          "app.fairing.co"
+        ],
+        "fields": [
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "A Fairing API key, from Settings > API.",
+            "secret": true,
+            "kind": "text",
             "required": true
           }
         ]
@@ -9154,6 +10032,31 @@
           }
         ]
       },
+      "okendo.json": {
+        "hosts": [
+          "api.okendo.io"
+        ],
+        "fields": [
+          {
+            "name": "user_id",
+            "label": "Okendo user ID",
+            "description": "The store's Okendo user ID, from Settings > Integrations > API in Okendo.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            "rule": "a UUID such as 123e4567-e89b-12d3-a456-426614174000"
+          },
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "The 32-character Merchant REST API key from the same page.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          }
+        ]
+      },
       "roster.json": {
         "hosts": [
           "api.getroster.com"
@@ -9218,6 +10121,49 @@
             "required": true,
             "pattern": "[0-9]+",
             "rule": "a numeric string"
+          }
+        ]
+      },
+      "veracore.json": {
+        "hosts": [
+          "{host}"
+        ],
+        "fields": [
+          {
+            "name": "host",
+            "label": "VeraCore host",
+            "description": "The VeraCore system's host name, such as rhu123.veracore.com.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[a-z0-9][a-z0-9-]*\\.veracore\\.com",
+            "rule": "<system>.veracore.com"
+          },
+          {
+            "name": "username",
+            "label": "Web service user",
+            "description": "A VeraCore web service user, from PMA Web Service User Setup.",
+            "secret": false,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "password",
+            "label": "Password",
+            "description": "The web service user's password.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "system_id",
+            "label": "OMS system ID",
+            "description": "The six-character ID of the OMS the user signs in to.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[A-Za-z0-9]{6}",
+            "rule": "a six-character system ID"
           }
         ]
       }

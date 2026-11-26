@@ -18,8 +18,8 @@ First toolkit version: the toolkit and its clients are separate.
 - Every source reads its credentials and settings from one folder of JSON
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
-  `impact_radius.json`, `klaviyo.json`, `roster.json`, `gorgias.json`,
-  `tiktok_ads.json`,
+  `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`,
+  `okendo.json`, `veracore.json`, `gorgias.json`, `tiktok_ads.json`,
   `google_ads.json`, `ga4.json` and `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
@@ -187,6 +187,32 @@ First toolkit version: the toolkit and its clients are separate.
   leaves the deleted attributions and rewards out. Staging models:
   `stg_roster__attributions`, `stg_roster__referral_rewards`,
   `stg_roster__clicks` and `stg_roster__contacts`.
+- Fairing loads post-purchase survey responses by update time, merged on
+  their id, as daily partitions from a `YYYY-MM-DD` `history_start`, and the
+  questions as a snapshot. `response_ids` lists every response Fairing has
+  and deletes the ones it no longer lists from raw. Its assets are
+  `raw/fairing/<table>`, on the ADR 0058 interface; a `schedule` block
+  refreshes yesterday and today. Staging models: `stg_fairing__responses`
+  and `stg_fairing__questions`.
+- Okendo loads every product review of every moderation status as one
+  snapshot table, `raw/okendo/reviews`, replaced by each read so a deleted
+  review leaves; a `schedule` block refreshes it daily. Staging model:
+  `stg_okendo__reviews`.
+- VeraCore loads warehouse orders by creation time, packages by the time
+  they were recorded as shipped and fully canceled orders by cancellation
+  time as daily partitions from a `YYYY-MM-DD` `history_start` (orders
+  merged on their keys; packages, which VeraCore sends without an ID,
+  replaced per reread window), and offers and per-warehouse stock as snapshots; a
+  `schedule` block refreshes yesterday and today daily. Its assets are
+  `raw/veracore/<table>`, on the ADR 0058 interface, signed in with the web
+  service user in `veracore.json`. Only declared columns load, so no names or
+  street addresses. Staging models: `stg_veracore__warehouse_orders` (marked
+  `is_canceled`), `stg_veracore__warehouse_order_items`,
+  `stg_veracore__packages` and `stg_veracore__package_items` (voided packages
+  left out), `stg_veracore__canceled_orders`,
+  `stg_veracore__canceled_order_items`, `stg_veracore__offers` and
+  `stg_veracore__inventory`. Item models are keyed by their place in
+  VeraCore's list, since VeraCore often leaves the line number empty.
 - Gorgias loads tickets, messages, customers, its event log and
   satisfaction surveys by day, merged on Gorgias's ids, as daily partitions
   from a `YYYY-MM-DD` `history_start`, and users, teams and tags as

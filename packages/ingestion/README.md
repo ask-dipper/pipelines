@@ -39,6 +39,9 @@ Each source has a page of its own in `docs/sources/`:
 - [TikTok Ads](docs/sources/tiktok-ads.md)
 - [Klaviyo](docs/sources/klaviyo.md)
 - [Roster](docs/sources/roster.md)
+- [Fairing](docs/sources/fairing.md)
+- [Okendo reviews](docs/sources/okendo.md)
+- [VeraCore](docs/sources/veracore.md)
 - [Gorgias](docs/sources/gorgias.md)
 - [Google Ads](docs/sources/google-ads.md)
 - [Meta Ads](docs/sources/meta-ads.md)
@@ -80,7 +83,7 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `tiktok_ads` | Every run that reads a report | The end of the last report day read, or when the run started if that day is today |
 | `ga4` | Every run that reads a day | The end of yesterday in the property's time zone |
 | `google_sheets` | Every run once every tab has been read | The start of the oldest tab's last read |
-| `loop_returns`, `meta_ads`, `roster`, `gorgias`, `google_ads`, `shopify_orders`, `shopify_customers`, `shopify_discounts`, `shopify_<report>` for each ShopifyQL report, `bigquery.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
+| `loop_returns`, `meta_ads`, `roster`, `veracore`, `gorgias`, `google_ads`, `shopify_orders`, `shopify_customers`, `shopify_discounts`, `shopify_<report>` for each ShopifyQL report, `bigquery.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
 
 A snapshot that prunes a windowed table, such as `order_ids`, only deletes
 rows, so it does not hold the row back. TikTok Ads takes a report day to end in `reporting_time_zone`,

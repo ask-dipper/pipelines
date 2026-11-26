@@ -24,7 +24,11 @@ SID = "IRfixtureSID"
 KLAVIYO_KEY = "pk_fixture"
 KLAVIYO_CONVERSION = "PO1"
 ROSTER_TOKEN = "fixture-roster-token"
+OKENDO_USER = "123e4567-e89b-12d3-a456-426614174000"
+OKENDO_KEY = "okendo-fixture-key-not-a-secret"
 LOOP_KEY = "loop-fixture-key-not-a-secret"
+FAIRING_KEY = "fairing-fixture-key"
+VERACORE_HOST = "rhu000.veracore.com"
 GORGIAS_DOMAIN = "fixture.gorgias.com"
 GORGIAS_EMAIL = "api@example.com"
 GORGIAS_KEY = "gorgias-fixture-key-not-a-secret"
@@ -35,6 +39,7 @@ START = "2026-01-01T00:00:00Z"
 # Each settings file by its name under ANALYTICS_SOURCE_SECRETS_ROOT, without
 # the .json suffix.
 SETTINGS: dict[str, dict[str, object]] = {
+    "fairing": {"api_key": FAIRING_KEY},
     "ga4": {"property_id": PROPERTY, "service_account": {"type": "x"}},
     "google_ads": {
         "customer_id": CUSTOMER,
@@ -54,6 +59,7 @@ SETTINGS: dict[str, dict[str, object]] = {
     "klaviyo": {"api_key": KLAVIYO_KEY, "conversion_metric_id": KLAVIYO_CONVERSION},
     "loop_returns": {"api_key": LOOP_KEY},
     "meta_ads": {"access_token": "secret-token", "ad_account_id": ACCOUNT},
+    "okendo": {"user_id": OKENDO_USER, "api_key": OKENDO_KEY},
     "roster": {"api_token": ROSTER_TOKEN},
     "shopify": {
         "shop_domain": "fixture.myshopify.com",
@@ -61,6 +67,12 @@ SETTINGS: dict[str, dict[str, object]] = {
     },
     "tiktok_ads": {"access_token": TIKTOK_TOKEN, "advertiser_id": ADVERTISER},
     "bigquery_goodday": {"service_account": SERVICE_ACCOUNT},
+    "veracore": {
+        "host": VERACORE_HOST,
+        "username": "fixture-user",
+        "password": "fixture-password",
+        "system_id": "FIXOMS",
+    },
 }
 
 
@@ -137,6 +149,10 @@ SOURCES: dict[str, object] = {
             },
         }
     },
+    "fairing": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["fairing"]]},
+    },
     "ga4": {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["ga4"]]},
@@ -175,7 +191,12 @@ SOURCES: dict[str, object] = {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["roster"]]},
     },
+    "okendo": {"schedule": {"refresh": FASTEST[LANES["okendo"]]}},
     "tiktok_ads": {"schedule": scheduled("tiktok_ads")},
+    "veracore": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["veracore"]]},
+    },
 }
 
 

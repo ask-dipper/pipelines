@@ -82,6 +82,13 @@ sources:
   roster:
     history_start: 2024-01-01
     schedule: {refresh: daily}
+  fairing:
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
+  okendo:
+  veracore:
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
   gorgias:
     history_start: 2024-01-01
     schedule: {refresh: daily}
@@ -105,8 +112,8 @@ pipes:
   `sources` lists it. A customer load or BigQuery load
   whose source is no longer listed fails before it reads anything.
 - **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
-  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Roster, Gorgias, Impact
-  Radius, Google Sheets or a BigQuery
+  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Roster, Okendo,
+  Gorgias, Impact Radius, VeraCore, Google Sheets or a BigQuery
   connection, all stopped at first; without one the source has none. Every
   schedule runs in `reporting_time_zone`, the calendar dbt uses for dates.
   See [schedules and lanes](#schedules-and-lanes).
@@ -165,7 +172,10 @@ cadences the source accepts.
 | | | `shopify_customers` | A refresh rereads yesterday's and today's changed customers and lists every customer's ID, 250 a request |
 | | | `klaviyo` | A refresh rereads yesterday's and today's events and every snapshot, membership included, over an hour on a large account |
 | | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
-| | | `gorgias` | A refresh rereads yesterday's and today's changed tickets, messages, customers and events, and every survey, user, team and tag |
+| | | `fairing` | A refresh rereads yesterday's and today's changed responses and lists every response's ID, a thousand a request at 100 requests a minute |
+| | | `okendo` | Every run reads every review, 100 a request at two requests a second |
+| | | `veracore` | A refresh rereads yesterday's and today's warehouse orders, packages and cancellations, and every offer and its stock; VeraCore asks that stock be read after the day's orders, not through the day |
+| | | `gorgias` | A refresh rereads yesterday's and today's changed tickets, messages, customers, events and surveys, and every user, team and tag |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
 | | | `ga4` | Reports are per day; each run rereads the last 14 days |
 | | | BigQuery connections | One billed query job per table; a refresh rereads yesterday and today and every snapshot |

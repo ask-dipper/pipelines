@@ -230,6 +230,9 @@ BLOCKS: dict[str, Schema] = {
     "sources.google_ads": _windowed(
         "google_ads", "The first day of reports, in the reporting time zone."
     ),
+    "sources.fairing": _windowed(
+        "fairing", "The first day of survey responses, in the reporting time zone."
+    ),
     "sources.google_sheets": _GOOGLE_SHEETS,
     "sources.impact_radius": _windowed(
         "impact_radius", "The first day of actions, in the reporting time zone."
@@ -243,15 +246,21 @@ BLOCKS: dict[str, Schema] = {
     "sources.meta_ads": _windowed(
         "meta_ads", "The first day of insights, in the ad account's time zone."
     ),
+    "sources.okendo": _refreshed("okendo"),
     "sources.gorgias": _windowed(
         "gorgias",
-        "The first day of tickets, messages, customers and events, in the "
-        "reporting time zone.",
+        "The first day of tickets, messages, customers, events and surveys, "
+        "in the reporting time zone.",
     ),
     "sources.roster": _windowed(
         "roster",
         "The first day of attributions, rewards and clicks, in the reporting "
         "time zone.",
+    ),
+    "sources.veracore": _windowed(
+        "veracore",
+        "The first day of warehouse orders, packages and cancellations, in the "
+        "reporting time zone.",
     ),
     "sources.shopify_costs": _report("shopify_costs"),
     "sources.shopify_gift_cards": _report("shopify_gift_cards"),
