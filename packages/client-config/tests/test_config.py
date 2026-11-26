@@ -83,6 +83,7 @@ sources:
   klaviyo: {history_start: 2024-06-01, schedule: {refresh: daily}}
   meta_ads: {history_start: 2024-03-01, schedule: {refresh: weekly}}
   roster: {history_start: 2024-06-01, schedule: {refresh: daily}}
+  fairing: {history_start: 2024-06-01, schedule: {refresh: daily}}
   okendo: {schedule: {refresh: daily}}
   veracore: {history_start: 2025-01-01, schedule: {refresh: daily}}
 """
@@ -111,6 +112,7 @@ def test_full_file_parses_every_setting() -> None:
     config = parse(FULL)
     assert config.sources.enabled == (
         "bigquery.goodday",
+        "fairing",
         "ga4",
         "google_ads",
         "google_sheets",

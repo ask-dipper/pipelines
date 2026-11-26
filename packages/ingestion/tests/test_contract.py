@@ -53,6 +53,7 @@ SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
 CONNECTION = "goodday"
 STARTABLE_JOBS = {
     "bigquery_goodday_load",
+    "fairing_load",
     "ga4_reports_load",
     "google_ads_load",
     "google_sheets_load",

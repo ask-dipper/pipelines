@@ -26,6 +26,9 @@
       "bigquery": {
         "bigquery_<connection>_load": {}
       },
+      "fairing": {
+        "fairing_load": {}
+      },
       "ga4": {
         "ga4_reports_load": {
           "raw__ga4__ga4_reports_raw": {
@@ -259,6 +262,7 @@
     "default": "/run/secrets/sources",
     "files": {
       "bigquery": "bigquery_<connection>.json",
+      "fairing": "fairing.json",
       "ga4": "ga4.json",
       "google_ads": "google_ads.json",
       "google_sheets": "google_sheets.json",
@@ -297,6 +301,21 @@
             "description": "The JSON key of a Google service account that may read the connection's dataset and run query jobs.",
             "secret": true,
             "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "fairing.json": {
+        "hosts": [
+          "app.fairing.co"
+        ],
+        "fields": [
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "A Fairing API key, from Settings > API.",
+            "secret": true,
+            "kind": "text",
             "required": true
           }
         ]

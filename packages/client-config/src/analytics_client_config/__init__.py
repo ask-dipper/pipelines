@@ -156,6 +156,7 @@ class Sources:
     google_sheets: GoogleSheets | None
     impact_radius: Windowed | None
     roster: Windowed | None
+    fairing: Windowed | None
     okendo: Refreshed | None
     veracore: Windowed | None
 
@@ -328,6 +329,7 @@ def _sources(reader: Reader) -> Sources:
         google_sheets=sheets,
         impact_radius=windowed("impact_radius"),
         roster=windowed("roster"),
+        fairing=windowed("fairing"),
         okendo=refreshed("okendo"),
         veracore=windowed("veracore"),
     )

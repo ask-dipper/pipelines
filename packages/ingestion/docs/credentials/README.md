@@ -17,6 +17,7 @@ fields of each file are in `contract.json` under `secrets_folder.forms`.
 | BigQuery, one file per connection | `bigquery_<connection>.json` | [BigQuery](bigquery.md) |
 | Impact | `impact_radius.json` | [Impact](impact.md) |
 | Roster | `roster.json` | [Roster](roster.md) |
+| Fairing | `fairing.json` | [Fairing](fairing.md) |
 | Okendo | `okendo.json` | [Okendo](okendo.md) |
 | VeraCore | `veracore.json` | [VeraCore](veracore.md) |
 

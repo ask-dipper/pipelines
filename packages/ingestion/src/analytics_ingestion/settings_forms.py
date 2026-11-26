@@ -27,6 +27,12 @@ BIGQUERY = SettingsFile(
     (_service_account("the connection's dataset and run query jobs"),),
 )
 
+FAIRING = SettingsFile(
+    "fairing",
+    ("app.fairing.co",),
+    (Field("api_key", "API key", "A Fairing API key, from Settings > API."),),
+)
+
 GA4 = SettingsFile(
     "ga4",
     ("analyticsdata.googleapis.com", _GOOGLE_TOKEN_HOST),
@@ -283,6 +289,7 @@ FORMS: dict[str, SettingsFile] = {
     form.name: form
     for form in (
         BIGQUERY,
+        FAIRING,
         GA4,
         GOOGLE_ADS,
         GOOGLE_SHEETS,
