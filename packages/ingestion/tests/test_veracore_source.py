@@ -15,6 +15,7 @@ from tests.veracore_fakes import (
     START,
     TOKEN,
     FakeVeraCore,
+    canceled,
     day,
     environment,
     package,
@@ -46,10 +47,17 @@ def test_a_window_signs_in_once_and_loads_every_table(
         }
     ]
     assert set(veracore.headers) == {f"Bearer {TOKEN}"}
-    # Bounds are UTC whole seconds, [start, end).
-    assert veracore.asked("api/GetWarehouseOrders") == [
-        {"startDate": "2026-01-01T00:00:00", "endDate": "2026-01-11T00:00:00"}
-    ]
+    # Bounds are UTC whole seconds, [start, end), asked an hour at a time.
+    orders = veracore.asked("api/GetWarehouseOrders")
+    assert len(orders) == 240
+    assert orders[0] == {
+        "startDate": "2026-01-01T00:00:00",
+        "endDate": "2026-01-01T01:00:00",
+    }
+    assert orders[-1] == {
+        "startDate": "2026-01-10T23:00:00",
+        "endDate": "2026-01-11T00:00:00",
+    }
     # Packages page until a page comes back empty, with the window under
     # the names a paged request takes.
     packages = veracore.asked("api/GetPackages")
@@ -174,6 +182,27 @@ def test_a_narrower_window_replaces_only_its_own_packages(
         ("905", "0"),
         ("905", "0"),
     ]
+
+
+def test_a_busy_window_is_read_an_hour_at_a_time(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    # VeraCore refuses a window holding 5,000 or more orders, which one busy
+    # day can; an hour holds far fewer.
+    veracore = FakeVeraCore().install(throttled_adapter)
+    veracore.most = {"api/GetWarehouseOrders": 1, "api/GetCanceledOrders": 1}
+    veracore.held["api/GetCanceledOrders"] = [canceled(3, day(4)), canceled(4, day(5))]
+    window = (START, START + timedelta(days=5, hours=6, minutes=30))
+
+    report = load(VERACORE, environment(tmp_path), window)
+
+    assert (report["warehouse_orders_rows"], report["canceled_orders_rows"]) == (3, 2)
+    asked = veracore.asked("api/GetCanceledOrders")
+    assert len(asked) == 127
+    assert asked[-1] == {
+        "startDate": "2026-01-06T06:00:00",
+        "endDate": "2026-01-06T06:30:00",
+    }
 
 
 def test_an_error_answer_fails_the_read(
