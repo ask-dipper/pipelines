@@ -19,15 +19,13 @@ Every row carries ``_synced_at``, when the read that last returned it began.
 
 import base64
 import json
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 
-import dlt
-from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.requests import Client
-from dlt.sources.rest_api import rest_api_resources
+from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import Endpoint, EndpointResource, RESTAPIConfig
 
 from analytics_ingestion.gorgias.tables import KEY, TABLES, Table
@@ -88,7 +86,7 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
             resource(table, start, end, synced_at) for table in TABLES.values()
         ],
     }
-    return gorgias(rest_api_resources(config))
+    return rest_api_source(config, name=SOURCE, max_table_nesting=0)
 
 
 def resource(
@@ -127,14 +125,6 @@ def resource(
 def _shape(table: Table, synced_at: datetime) -> Callable[[object], dict[str, object]]:
     """A dlt map step: one argument, since dlt passes ``meta`` to two."""
     return lambda item: table.row(item, synced_at)
-
-
-@dlt.source(name=SOURCE, max_table_nesting=0)
-def gorgias(resources: list[DltResource]) -> Iterator[DltResource]:
-    for table, found in zip(TABLES.values(), resources, strict=True):
-        yield found.apply_hints(
-            additional_table_hints={"description": table.description}
-        )
 
 
 GORGIAS = windowed.WindowedSource(

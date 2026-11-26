@@ -523,15 +523,13 @@ def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:
                     {"customer_id": customer, **_row(name, table, row)} for row in found
                 ]
 
-        made = dlt.resource(
+        return dlt.resource(
             with_table(pages),
             name=name,
             primary_key=table.key,
             write_disposition="merge" if where else "replace",
             columns={**CUSTOMER_COLUMN, **columns(table)},
         )
-        made.apply_hints(additional_table_hints={"description": table.description})
-        return made
 
     return google_ads(
         [
