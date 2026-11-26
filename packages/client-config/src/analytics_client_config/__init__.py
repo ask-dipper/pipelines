@@ -156,6 +156,7 @@ class Sources:
     google_sheets: GoogleSheets | None
     impact_radius: Windowed | None
     roster: Windowed | None
+    okendo: Refreshed | None
 
     @property
     def enabled(self) -> tuple[str, ...]:
@@ -326,6 +327,7 @@ def _sources(reader: Reader) -> Sources:
         google_sheets=sheets,
         impact_radius=windowed("impact_radius"),
         roster=windowed("roster"),
+        okendo=refreshed("okendo"),
     )
 
 
