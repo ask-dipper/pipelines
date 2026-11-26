@@ -51,9 +51,15 @@ to a request, whatever the window. Any caller loads it with
 `kit.windowed.load(windowed(), env, (start, end), tables)`; it imports no
 orchestrator and keeps no cursor, version or evidence.
 
-Each page of discounts, and of a discount's codes, is a new search past the
-last ID read (`id:>N`, or `id:<N` newest first), so no read relies on a cursor past Shopify's
-25,000-node limit. The source reads GraphQL with the Shopify client every
+Discounts, and a discount's codes, are listed by ID, which Shopify does not
+keep strictly numeric: codes created in one burst can come slightly out of
+order. So a search follows its own cursor, and after 20,000 nodes, before
+Shopify's 25,000-node cursor limit, a new search starts 2^20 IDs behind the
+furthest ID read (`id:>N`, or `id:<N` newest first) and skips the IDs
+already read (`extract.by_id`). A discount's newest codes start that way
+from its listing's codes. No node is skipped or read twice; a node further
+out of order than that, or a search that brings no new node, fails the
+load. The source reads GraphQL with the Shopify client every
 Shopify source shares (`shopify.client`), which spends Shopify's query cost
 and retries throttled and failed requests, rather than with dlt's
 `rest_api`: a discount's item lists and metafields are nested connections

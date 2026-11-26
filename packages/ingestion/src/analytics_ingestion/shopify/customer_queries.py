@@ -1,8 +1,8 @@
 """Exact Admin GraphQL documents for the raw customer source.
 
 Selections are grouped by field group so access can be probed and recorded per
-group. Every listing is sorted by ID and takes a ``$search`` that ends in
-``id:>N``, so each page is a new search after the last ID read.
+group. Every listing is sorted by ID, takes a ``$search`` that ends in
+``id:>N`` and follows its ``$after`` cursor (``extract.by_id``).
 """
 
 from __future__ import annotations
@@ -99,7 +99,8 @@ def ids_page_query() -> str:
 
 def _listing(size: int, fragment: str) -> str:
     return (
-        f"query($search: String!) {{ customers(first: {size}, query: $search, "
+        f"query($search: String!, $after: String) {{ customers(first: {size}, "
+        "after: $after, query: $search, "
         f"sortKey: ID) {{ nodes {{ {fragment} }} {PAGE_INFO} }} }}"
     )
 

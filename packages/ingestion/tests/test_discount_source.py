@@ -264,9 +264,9 @@ def test_codes_an_app_adds_without_an_update_load_by_their_creation(
         "CODE24",
         "CODE6",
     ]
-    # Discount 1's listing reaches an older code; discount 2's needs two more
-    # pages, read newest first.
-    assert shop.calls.count("codes") == 2
+    # Discount 1's listing reaches an older code; discount 2's needs three more
+    # pages, read newest first from a little before its listed codes.
+    assert shop.calls.count("codes") == 3
 
 
 def test_a_bulk_discount_reads_its_codes_page_after_page(tmp_path: Path) -> None:
@@ -277,6 +277,25 @@ def test_a_bulk_discount_reads_its_codes_page_after_page(tmp_path: Path) -> None
 
     assert codes(tmp_path) == [f"CODE{n}" for n in range(1, 6)]
     assert shop.calls.count("codes") == 3
+
+
+def test_codes_shopify_lists_out_of_id_order_are_each_read_once(
+    tmp_path: Path,
+) -> None:
+    old, new = "2026-09-01T00:00:00Z", "2026-10-01T00:20:00Z"
+    shop = FakeDiscountShop(code_size=2)
+    # Shopify's ID order: 3 before 2 inside a page, 5 then 4 across pages.
+    order = [1, 3, 2, 5, 4, 6]
+    shop.add(basic_code(1, codes=[code(n) for n in order]))
+    # Discount 2's new codes are read newest first.
+    later = [n + 10 for n in order]
+    shop.add(basic_code(2, updated=old, codes=[code(n, created=new) for n in later]))
+
+    _ = run(tmp_path, shop, ["discount_codes"])
+
+    assert sorted(map(str, codes(tmp_path))) == sorted(
+        f"CODE{n}" for n in [*order, *later]
+    )
 
 
 def test_a_discount_deleted_during_the_read_is_left_out(tmp_path: Path) -> None:

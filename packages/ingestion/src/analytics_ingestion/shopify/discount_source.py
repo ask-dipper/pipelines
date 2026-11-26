@@ -14,9 +14,11 @@
 * ``discount_ids`` is a snapshot of every discount's ID, replaced by each
   load, so staging can leave out the discounts Shopify no longer has.
 
-Every listing is sorted by ID and each page is a new search after the last
-ID read, as are the rest of a discount's codes, so no read relies on a cursor
-past Shopify's 25,000-node limit. A discount deleted during the read is left
+Every listing, and the rest of a discount's codes, is sorted by ID, which
+Shopify keeps only roughly numeric. A search follows its cursor, and a new
+search starts a little behind the furthest ID read well before Shopify's
+25,000-node cursor limit, skipping the IDs already read (``extract.by_id``).
+A discount deleted during the read is left
 out. A node that breaks the field contract fails the load, since it means the
 API changed.
 """
@@ -24,7 +26,7 @@ API changed.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import datetime
 
 import dlt
@@ -56,8 +58,7 @@ from analytics_ingestion.shopify.discount_queries import (
     METAFIELDS_FOLLOW,
     SIDES,
 )
-from analytics_ingestion.shopify.errors import SourceError
-from analytics_ingestion.shopify.extract import Shop, listing, next_cursor
+from analytics_ingestion.shopify.extract import Shop, by_id, listing, next_cursor
 from analytics_ingestion.shopify.graphql import follow
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -205,7 +206,7 @@ def _codes(shop: Shop, window: str, start: datetime) -> Iterator[Row]:
         if next_cursor(listed, set(), "codes") is None:
             codes = objects(listed.get("nodes"), "codes")
         else:
-            codes = list(_pages(shop.client, discount_id, ascending=True))
+            codes = list(_pages(shop.client, discount_id, reverse=False))
         yield from (parse_code(shop_id, discount_id, code) for code in codes)
     for node in listing(shop.client, CODE_DISCOUNTS, "codeDiscountNodes", USABLE):
         discount_id = required_str(node, "id")
@@ -230,33 +231,25 @@ def _newest(
     codes = objects(listed.get("nodes"), "codes")
     yield from codes
     if codes and next_cursor(listed, set(), "codes") is not None:
-        last = int(required_str(codes[-1], "id").rsplit("/", 1)[-1])
-        yield from _pages(client, discount_id, ascending=False, at=last)
+        yield from _pages(client, discount_id, reverse=True, read=codes)
 
 
 def _pages(
-    client: ShopifyClient, discount_id: str, *, ascending: bool, at: int = 0
+    client: ShopifyClient,
+    discount_id: str,
+    *,
+    reverse: bool,
+    read: Sequence[JsonObject] = (),
 ) -> Iterator[JsonObject]:
-    """A code discount's codes past ID ``at``, in ID order or its reverse;
-    none once it is deleted."""
-    document = CODES_AFTER if ascending else CODES_BEFORE
-    while True:
-        search = f"id:>{at}" if ascending else f"id:<{at}"
-        data = client.query(
-            document, {"id": discount_id, "search": search}, path="codes"
-        )
+    """A code discount's codes but the ``read`` ones, in ID order or its
+    reverse; none once it is deleted."""
+    document = CODES_BEFORE if reverse else CODES_AFTER
+
+    def fetch(term: str, after: str | None) -> JsonObject | None:
+        variables = {"id": discount_id, "search": term, "after": after}
+        data = client.query(document, variables, path="codes")
         if data.get("node") is None:
-            return
-        node = as_object(data["node"], "node")
-        page = _listed(node)
-        codes = objects(page.get("nodes"), "codes")
-        for code in codes:
-            number = int(required_str(code, "id").rsplit("/", 1)[-1])
-            if (number <= at) if ascending else (number >= at):
-                raise SourceError("codes did not come in ID order")
-            at = number
-            yield code
-        if next_cursor(page, set(), "codes") is None:
-            return
-        if not codes:
-            raise SourceError("A page of codes was empty but not the last")
+            return None
+        return _listed(as_object(data["node"], "node"))
+
+    return by_id(fetch, "codes", reverse=reverse, read=read)

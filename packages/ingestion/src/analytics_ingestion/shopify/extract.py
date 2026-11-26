@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -33,6 +33,14 @@ REQUIRED_SCOPES = frozenset(
         "read_third_party_fulfillment_orders",
     }
 )
+
+# How far, in ID numbers, a new search starts behind the furthest ID read.
+# Shopify lists orders created seconds apart up to 131,072 (2**17) out of
+# numeric order, in steps of 32,768; this allows eight times that.
+OVERLAP = 2**20
+# Nodes one search reads before a new one starts, below Shopify's 25,000-node
+# cursor limit by more than a page.
+RESTART_AFTER = 20_000
 
 
 def shop_identity(
@@ -104,28 +112,84 @@ def next_cursor(page: JsonObject, seen: set[str], label: str) -> str | None:
 def listing(
     client: ShopifyClient, document: str, label: str, search: str
 ) -> Iterator[JsonObject]:
-    """Every node of the ``label`` connection matching ``search``, in ID order;
-    each page is a new search after the last ID read."""
-    last = 0
+    """Every node of the ``label`` connection matching ``search``, once each,
+    in Shopify's ID order (``by_id``)."""
+
+    def fetch(term: str, after: str | None) -> JsonObject:
+        variables = {"search": f"{search} {term}".strip(), "after": after}
+        data = client.query(document, variables, path=f"{label}_page")
+        return as_object(data.get(label), label)
+
+    return by_id(fetch, label)
+
+
+def by_id(
+    fetch: Callable[[str, str | None], JsonObject | None],
+    label: str,
+    *,
+    reverse: bool = False,
+    read: Iterable[JsonObject] = (),
+) -> Iterator[JsonObject]:
+    """Every node of a connection sorted by ID, or by ID reversed, once each,
+    leaving out the nodes already ``read``.
+
+    ``fetch(term, after)`` is the page after cursor ``after`` of a search
+    narrowed by the ID ``term``, or None once the connection's parent is gone.
+    Shopify's ID order is not strictly numeric: nodes created moments apart
+    can come a little out of order. So a search follows its own cursor, and
+    before Shopify's 25,000-node cursor limit a new search starts ``OVERLAP``
+    behind the furthest ID read and skips the IDs already read. A node further
+    out of order than that, or a search that brings no new node, fails the
+    read rather than skip a node or read forever.
+    """
+    sign = -1 if reverse else 1
+    seen: set[int] = {sign * _number(node, label) for node in read}
+    top = max(seen, default=None)
     while True:
-        data = client.query(
-            document, {"search": f"{search} id:>{last}".strip()}, path=f"{label}_page"
-        )
-        page = as_object(data.get(label), label)
-        nodes = objects(page.get("nodes"), label)
-        for node in nodes:
-            last = _after(node, last, label)
-            yield node
-        if next_cursor(page, set(), label) is None:
-            return
-        if not nodes:
-            raise SourceError(f"A page of {label} was empty but not the last")
+        term = _restart(top, reverse)
+        after: str | None = None
+        cursors: set[str] = set()
+        listed, fresh = 0, False
+        while listed < RESTART_AFTER:
+            page = fetch(term, after)
+            if page is None:
+                return
+            nodes = objects(page.get("nodes"), label)
+            for node in nodes:
+                key = sign * _number(node, label)
+                if key in seen:
+                    continue
+                if top is not None and key <= top - OVERLAP:
+                    raise SourceError(
+                        f"{label} came more than {OVERLAP} IDs out of order"
+                    )
+                seen.add(key)
+                top = key if top is None else max(top, key)
+                fresh = True
+                yield node
+            after = next_cursor(page, cursors, label)
+            if after is None:
+                return
+            if not nodes:
+                raise SourceError(f"A page of {label} was empty but not the last")
+            listed += len(nodes)
+        if not fresh or top is None:
+            raise SourceError(f"A search of {label} brought no new node")
+        seen = {key for key in seen if key > top - OVERLAP}
 
 
-def _after(node: JsonObject, last: int, label: str) -> int:
-    """The ID number of ``node``, which must follow ``last``: each page reads
-    after the last ID, so any other order could read forever."""
+def _restart(top: int | None, reverse: bool) -> str:
+    """The ID term of a search ``OVERLAP`` behind ``top``, the furthest ID
+    read (negated when ``reverse``), or of the first search."""
+    if top is None:
+        return "id:>0"
+    if reverse:
+        return f"id:<{OVERLAP - top}"
+    return f"id:>{max(top - OVERLAP, 0)}"
+
+
+def _number(node: JsonObject, label: str) -> int:
     number = required_str(node, "id").rsplit("/", 1)[-1]
-    if not number.isdecimal() or int(number) <= last:
-        raise SourceError(f"{label} did not come in ascending ID order")
+    if not number.isdecimal():
+        raise SourceError(f"Invalid {label} ID")
     return int(number)

@@ -220,8 +220,8 @@ ID_PAGE_SIZE = 250
 
 
 def orders_page_query() -> str:
-    """One page of complete order headers with first child pages inline, in
-    ID order."""
+    """One page of complete order headers with first child pages inline,
+    sorted by ID."""
     children = " ".join(
         _order_connection(name, ORDER_CHILD_PAGE) for name in ORDER_CHILD_FIELDS
     )
@@ -235,13 +235,14 @@ def orders_page_query() -> str:
 
 
 def ids_page_query() -> str:
-    """One page of order IDs, in ID order."""
+    """One page of order IDs, sorted by ID."""
     return _listing(ID_PAGE_SIZE, "id")
 
 
 def _listing(size: int, fragment: str) -> str:
     return (
-        f"query($search: String!) {{ orders(first: {size}, query: $search, "
+        f"query($search: String!, $after: String) {{ orders(first: {size}, "
+        "after: $after, query: $search, "
         f"sortKey: ID) {{ nodes {{ {fragment} }} {PAGE_INFO} }} }}"
     )
 

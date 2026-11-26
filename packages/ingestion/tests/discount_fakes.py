@@ -242,7 +242,7 @@ class FakeDiscountShop:
                 for n in sorted(self.discounts.values(), key=lambda n: _number(n["id"]))
                 if _number(n["id"]) > int(match[1]) and _matches(n, search)
             ]
-            return {"discountNodes": nodes_page(matching, 0, self.page_size)}
+            return {"discountNodes": _id_page(matching, variables, self.page_size)}
         if "{ codeDiscountNodes(first" in query:
             self.calls.append("codeDiscountNodes_page")
             search = str(variables["search"])
@@ -255,7 +255,7 @@ class FakeDiscountShop:
                 and _number(n["id"]) > int(match[1])
                 and _matches(n, search)
             ]
-            return {"codeDiscountNodes": nodes_page(listed, 0, self.page_size)}
+            return {"codeDiscountNodes": _id_page(listed, variables, self.page_size)}
         raise AssertionError(f"unrouted query: {query[:60]}")
 
     def _follow(self, query: str, variables: JsonObject) -> JsonObject:
@@ -275,7 +275,7 @@ class FakeDiscountShop:
                 codes = [c for c in codes[::-1] if _number(c["id"]) < at]
             else:
                 codes = [c for c in codes if _number(c["id"]) > at]
-            page = nodes_page(codes, 0, self.code_size)
+            page = _id_page(codes, variables, self.code_size)
             discount = {"__typename": _discount(data)["__typename"], "codes": page}
             return {"node": {"id": identity, "discount": discount}}
         start = int(str(variables["after"]))
@@ -323,6 +323,24 @@ class FakeDiscountShop:
             "metafields": nodes_page(objs(data["metafields"]), 0, self.child_size),
             "discount": discount,
         }
+
+
+def _id_page(nodes: list[JsonObject], variables: JsonObject, size: int) -> JsonObject:
+    """One page of a search's ``nodes``, in the order given, past the
+    ``after`` cursor: the ID number of the last node of the page before."""
+    after = variables.get("after")
+    if after is not None:
+        index = [_number(n["id"]) for n in nodes].index(int(str(after)))
+        nodes = nodes[index + 1 :]
+    page = nodes[:size]
+    more = len(nodes) > size
+    return {
+        "nodes": page,
+        "pageInfo": {
+            "hasNextPage": more,
+            "endCursor": str(_number(page[-1]["id"])) if more else None,
+        },
+    }
 
 
 def _codes_shape(data: JsonObject, size: int) -> JsonObject:
