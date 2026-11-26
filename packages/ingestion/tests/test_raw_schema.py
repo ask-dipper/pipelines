@@ -33,6 +33,8 @@ from analytics_ingestion.roster import source as roster
 from analytics_ingestion.roster import tables as roster_tables
 from analytics_ingestion.shopify.pipeline import column_hints
 from analytics_ingestion.tiktok_ads import source as tiktok_ads
+from analytics_ingestion.veracore import source as veracore
+from analytics_ingestion.veracore import tables as veracore_tables
 from tests.shopify_models import CONTRACTS
 
 SNAPSHOTS = Path(__file__).parent / "fixtures" / "raw_schema"
@@ -115,6 +117,16 @@ DECLARED: dict[str, Schema] = {
     ),
     roster.SOURCE: schema(
         {name: table.columns() for name, table in roster_tables.TABLES.items()}
+    ),
+    veracore.SOURCE: schema(
+        {
+            **{name: table.columns() for name, table in veracore_tables.TABLES.items()},
+            **{
+                f"{name}__{child}": columns(fields)
+                for name, table in veracore_tables.TABLES.items()
+                for child, fields in table.nested.items()
+            },
+        }
     ),
     klaviyo.SOURCE: schema(
         {table.name: named(table.columns) for table in klaviyo.TABLES}

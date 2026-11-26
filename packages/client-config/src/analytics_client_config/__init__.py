@@ -158,6 +158,7 @@ class Sources:
     roster: Windowed | None
     fairing: Windowed | None
     okendo: Refreshed | None
+    veracore: Windowed | None
 
     @property
     def enabled(self) -> tuple[str, ...]:
@@ -330,6 +331,7 @@ def _sources(reader: Reader) -> Sources:
         roster=windowed("roster"),
         fairing=windowed("fairing"),
         okendo=refreshed("okendo"),
+        veracore=windowed("veracore"),
     )
 
 

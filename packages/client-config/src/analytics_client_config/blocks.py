@@ -252,6 +252,11 @@ BLOCKS: dict[str, Schema] = {
         "The first day of attributions, rewards and clicks, in the reporting "
         "time zone.",
     ),
+    "sources.veracore": _windowed(
+        "veracore",
+        "The first day of warehouse orders, packages and cancellations, in the "
+        "reporting time zone.",
+    ),
     "sources.shopify_costs": _report("shopify_costs"),
     "sources.shopify_gift_cards": _report("shopify_gift_cards"),
     "sources.shopify_store_credit_summaries": _report("shopify_store_credit_summaries"),

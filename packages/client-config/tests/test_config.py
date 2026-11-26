@@ -85,6 +85,7 @@ sources:
   roster: {history_start: 2024-06-01, schedule: {refresh: daily}}
   fairing: {history_start: 2024-06-01, schedule: {refresh: daily}}
   okendo: {schedule: {refresh: daily}}
+  veracore: {history_start: 2025-01-01, schedule: {refresh: daily}}
 """
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
@@ -127,6 +128,7 @@ def test_full_file_parses_every_setting() -> None:
         "shopify_orders",
         "shopify_products",
         "tiktok_ads",
+        "veracore",
     )
     assert config.enabled("bigquery.goodday")
     sheets = config.sources.google_sheets
@@ -168,6 +170,7 @@ def test_full_file_parses_every_setting() -> None:
     assert config.sources.ga4 == Windowed(date(2024, 2, 1), Refresh("daily"))
     assert config.sources.impact_radius == Windowed(date(2025, 3, 1), Refresh("hourly"))
     assert config.sources.okendo == Refreshed(Refresh("daily"))
+    assert config.sources.veracore == Windowed(date(2025, 1, 1), Refresh("daily"))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
 

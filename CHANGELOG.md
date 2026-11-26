@@ -19,7 +19,7 @@ First toolkit version: the toolkit and its clients are separate.
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
   `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`,
-  `okendo.json`, `tiktok_ads.json`,
+  `okendo.json`, `veracore.json`, `tiktok_ads.json`,
   `google_ads.json`, `ga4.json` and `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
@@ -198,6 +198,19 @@ First toolkit version: the toolkit and its clients are separate.
   snapshot table, `raw/okendo/reviews`, replaced by each read so a deleted
   review leaves; a `schedule` block refreshes it daily. Staging model:
   `stg_okendo__reviews`.
+- VeraCore loads warehouse orders by creation time, packages by the time
+  they were recorded as shipped and fully canceled orders by cancellation
+  time, merged on their keys as daily partitions from a `YYYY-MM-DD`
+  `history_start`, and offers and per-warehouse stock as snapshots; a
+  `schedule` block refreshes yesterday and today daily. Its assets are
+  `raw/veracore/<table>`, on the ADR 0058 interface, signed in with the web
+  service user in `veracore.json`. Only declared columns load, so no names or
+  street addresses. Staging models: `stg_veracore__warehouse_orders` (marked
+  `is_canceled`), `stg_veracore__warehouse_order_items`,
+  `stg_veracore__packages` and `stg_veracore__package_items` (voided packages
+  left out), `stg_veracore__canceled_orders`,
+  `stg_veracore__canceled_order_items`, `stg_veracore__offers` and
+  `stg_veracore__inventory`.
 - GA4 loads fixed daily reports for one property, rereading the last 14
   days; a `schedule` block in `client.yaml` runs it daily.
 - The toolkit sets no source's schedule

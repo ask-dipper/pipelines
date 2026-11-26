@@ -60,3 +60,5 @@ sources:
   shopify_subscriptions:
     history_start: 2024-01-01
   tiktok_ads:
+  veracore:
+    history_start: 2024-01-01

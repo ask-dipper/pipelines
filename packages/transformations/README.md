@@ -72,6 +72,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Meta Ads (`meta_ads`) | `stg_meta_ads__*`: ad accounts, campaigns, ad sets, ads, ad creatives, daily ad insights, and the actions, action values and costs per action of each insights row, one row per action type |
 | Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster's delete events name, which stay in raw |
 | Fairing (`fairing`) | `stg_fairing__responses`, `stg_fairing__questions`: Fairing's text values given their real types; a response Fairing deleted is gone from raw after the next load of `response_ids` |
+| VeraCore (`veracore`) | `stg_veracore__*`: warehouse orders and their lines, shipped packages and their lines, fully canceled orders and their lines, offers, and stock by offer and warehouse; times and flags typed, warehouse orders of fully canceled orders marked `is_canceled`, voided packages left out (raw keeps them) |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers` |
 | GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_daily` |
 
@@ -86,8 +87,10 @@ now, so their staging models read raw straight through.
 
 Staging leaves out records the source has deleted; raw keeps them. A Klaviyo
 record is deleted when the latest sweep of its entity did not read it, and a
-Roster attribution or reward when a delete event names it. Until a source's
-first sweep, nothing is left out.
+Roster attribution or reward when a delete event names it. A voided VeraCore
+package is left out, and a VeraCore warehouse order whose order was canceled
+in full is kept and marked `is_canceled`. Until a source's first sweep,
+nothing is left out.
 
 Staging keeps source identities, exact decimal money with its currency, UTC
 instants and evidence columns such as extraction revision and load identity.
@@ -178,6 +181,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `tiktok_ads` | `raw_tiktok_ads` | `tiktok_ads/local/tiktok_ads.duckdb` |
 | `roster` | `raw_roster` | `roster/local/roster.duckdb` |
 | `fairing` | `raw_fairing` | `fairing/local/fairing.duckdb` |
+| `veracore` | `raw_veracore` | `veracore/local/veracore.duckdb` |
 | `loop_returns` | `raw_loop_returns` | `loop_returns/local/loop_returns.duckdb` |
 | `meta_ads` | `raw_meta_ads` | `meta_ads/local/meta_ads.duckdb` |
 | `bigquery.goodday` | `raw_goodday` | `goodday/local/goodday.duckdb` |
