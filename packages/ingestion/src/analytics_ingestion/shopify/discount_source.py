@@ -68,6 +68,7 @@ from analytics_ingestion.shopify.jsonvalue import (
 )
 from analytics_ingestion.shopify.pipeline import (
     Row,
+    nested_tables,
     pipeline,
     table_resource,
 )
@@ -90,10 +91,7 @@ TABLES = (
         ("shop_id", "discount_id"),
         "updated_at",
         TABLE_DESCRIPTIONS[DISCOUNTS_TABLE],
-        nested={
-            "__".join((DISCOUNTS_TABLE, *path)): [(c.name, c.data_type) for c in cols]
-            for path, cols in DISCOUNT_NESTED_TABLES.items()
-        },
+        nested=nested_tables(DISCOUNTS_TABLE, DISCOUNT_NESTED_TABLES),
     ),
     # The discount's updated_at, or the code's created_at for usable ones.
     Table(

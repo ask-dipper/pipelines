@@ -59,7 +59,12 @@ from analytics_ingestion.shopify.model import (
     parse_order,
 )
 from analytics_ingestion.shopify.order_extras import Followed, unique, with_extras
-from analytics_ingestion.shopify.pipeline import Row, pipeline, table_resource
+from analytics_ingestion.shopify.pipeline import (
+    Row,
+    nested_tables,
+    pipeline,
+    table_resource,
+)
 from analytics_ingestion.shopify.queries import (
     ORDER_CHILD_FIELDS,
     PAGE_SIZE,
@@ -91,10 +96,7 @@ TABLES = (
         KEY,
         "updated_at",
         TABLE_DESCRIPTIONS[ROOT_TABLE],
-        nested={
-            "__".join((ROOT_TABLE, *path)): [(c.name, c.data_type) for c in cols]
-            for path, cols in NESTED_TABLES.items()
-        },
+        nested=nested_tables(ROOT_TABLE, NESTED_TABLES),
     ),
     Table(IDS_TABLE, KEY, None, TABLE_DESCRIPTIONS[IDS_TABLE], prunes=ROOT_TABLE),
 )

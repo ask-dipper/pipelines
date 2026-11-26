@@ -65,7 +65,12 @@ from analytics_ingestion.shopify.errors import AccessDenied, QueryRejected
 from analytics_ingestion.shopify.extract import Shop, listing
 from analytics_ingestion.shopify.graphql import follow
 from analytics_ingestion.shopify.jsonvalue import JsonObject, objects, required_str
-from analytics_ingestion.shopify.pipeline import Row, pipeline, table_resource
+from analytics_ingestion.shopify.pipeline import (
+    Row,
+    nested_tables,
+    pipeline,
+    table_resource,
+)
 from analytics_ingestion.shopify.queries import search_window
 from analytics_ingestion.shopify.settings import settings_from_env
 
@@ -84,10 +89,7 @@ TABLES = (
         KEY,
         "updated_at",
         TABLE_DESCRIPTIONS[ROOT_TABLE],
-        nested={
-            "__".join((ROOT_TABLE, *path)): [(c.name, c.data_type) for c in cols]
-            for path, cols in NESTED_TABLES.items()
-        },
+        nested=nested_tables(ROOT_TABLE, NESTED_TABLES),
     ),
     Table(
         IDS_TABLE,

@@ -75,11 +75,12 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
 )
 from analytics_ingestion.shopify.pipeline import (
-    SCHEMA_CONTRACT,
+    Children,
     Column,
     Row,
-    column_hints,
+    nested_tables,
     pipeline,
+    table_resource,
 )
 from analytics_ingestion.shopify.settings import settings_from_env
 
@@ -97,7 +98,6 @@ REQUIRED_SCOPES = frozenset(
 LIMITS = ExecutionLimits(
     max_requests=50_000, max_source_bytes=1024**3, max_active_seconds=3600
 )
-Children = Mapping[tuple[str, ...], Sequence[Column]]
 Parse = Callable[[str, JsonObject], Row]
 
 
@@ -120,10 +120,7 @@ class Entity:
             ("shop_id", self.key),
             window_field=None,
             description=TABLE_DESCRIPTIONS[self.table],
-            nested={
-                "__".join((self.table, *path)): [(c.name, c.data_type) for c in cols]
-                for path, cols in self.nested.items()
-            },
+            nested=nested_tables(self.table, self.nested),
         )
 
 
@@ -181,23 +178,12 @@ def windowed(
 
 @dlt.source(name=SOURCE)
 def inventory(shop: Shop) -> list[DltResource]:
-    return [_replaced(entity, _records(shop, entity)) for entity in ENTITIES]
-
-
-def _replaced(entity: Entity, rows: Iterator[object]) -> DltResource:
-    """``entity``'s table and its children, replaced in full by each load."""
-    return dlt.resource(
-        rows,
-        name=entity.table,
-        write_disposition="replace",
-        primary_key=["shop_id", entity.key],
-        columns=column_hints(entity.columns),
-        nested_hints={
-            path: {"columns": column_hints(declared)}
-            for path, declared in entity.nested.items()
-        },
-        schema_contract=SCHEMA_CONTRACT,
-    )
+    return [
+        table_resource(
+            entity.manifest, entity.columns, _records(shop, entity), entity.nested
+        )
+        for entity in ENTITIES
+    ]
 
 
 def _records(shop: Shop, entity: Entity) -> Iterator[object]:
