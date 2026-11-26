@@ -30,9 +30,10 @@ from dlt.sources.helpers.requests import Client
 from dlt.sources.rest_api import rest_api_resources
 from dlt.sources.rest_api.typing import Endpoint, EndpointResource, RESTAPIConfig
 
-from analytics_ingestion.gorgias.tables import CONTRACT, KEY, TABLES, Table
+from analytics_ingestion.gorgias.tables import KEY, TABLES, Table
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.settings_forms import GORGIAS as SETTINGS
 
@@ -117,7 +118,7 @@ def resource(
         "primary_key": KEY,
         "write_disposition": "replace" if table.window is None else "merge",
         "columns": table.columns(),
-        "schema_contract": CONTRACT,
+        "schema_contract": DECLARED_ONLY,
         "endpoint": endpoint,
         "processing_steps": [{"map": _shape(table, synced_at)}],
     }

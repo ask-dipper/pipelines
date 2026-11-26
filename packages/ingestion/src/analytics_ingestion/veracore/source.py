@@ -27,7 +27,6 @@ from datetime import UTC, datetime
 from typing import cast
 
 import dlt
-from dlt.common.schema.typing import TSchemaContract
 from dlt.extract.resource import DltResource
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
@@ -44,20 +43,13 @@ from requests import Response
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import target
-from analytics_ingestion.kit.schema import columns
+from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.settings_forms import VERACORE as SETTINGS
 from analytics_ingestion.veracore.tables import TABLES, Table
 
 SOURCE = "veracore"
 DATASET = "raw_veracore"
-# ``Table.row`` keeps only the declared columns; a column or type that
-# differs from them is a bug, so it fails the load.
-CONTRACT: TSchemaContract = {
-    "tables": "evolve",
-    "columns": "freeze",
-    "data_type": "freeze",
-}
 PAGE_SIZE = 1000
 REQUEST_TIMEOUT_SECONDS = 180
 
@@ -130,7 +122,7 @@ def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
         "name": table.name,
         "write_disposition": "replace" if table.window_field is None else "merge",
         "columns": table.columns(),
-        "schema_contract": CONTRACT,
+        "schema_contract": DECLARED_ONLY,
         "endpoint": {
             "path": table.path,
             "data_selector": table.selector,

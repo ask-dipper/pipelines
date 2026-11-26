@@ -18,14 +18,11 @@ from dataclasses import dataclass, field
 from typing import cast
 
 from dlt.common.data_types import TDataType
-from dlt.common.normalizers.naming.snake_case import NamingConvention
 from dlt.common.schema.typing import TTableSchemaColumns
 
 from analytics_ingestion.kit import windowed
-from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit.parse import declared, json_object
 from analytics_ingestion.kit.schema import columns
-
-_NAMING = NamingConvention()
 
 Fields = Mapping[str, tuple[TDataType, str]]
 
@@ -87,7 +84,7 @@ class Table:
         record = json_object(item)
         if record is None:
             raise ValueError(f"VeraCore {self.path} returned a malformed record")
-        row = _declared(record, self.fields)
+        row = declared(record, self.fields)
         if self.key is not None and row[self.key] is None:
             raise ValueError(
                 f"VeraCore {self.path} returned a record without {self.key}"
@@ -99,29 +96,10 @@ class Table:
                 found = None if holder is None else holder.get(step)
             items = cast(list[object], found) if isinstance(found, list) else []
             row[child] = [
-                _declared(json_object(entry) or {}, self.nested[child])
+                declared(json_object(entry) or {}, self.nested[child])
                 for entry in items
             ]
         return row
-
-
-def _declared(record: Mapping[str, object], wanted: Fields) -> dict[str, object]:
-    found: dict[str, object] = {}
-    _flatten(record, "", wanted, found)
-    return {name: found.get(name) for name in wanted}
-
-
-def _flatten(
-    record: Mapping[str, object], prefix: str, wanted: Fields, found: dict[str, object]
-) -> None:
-    """Collect the ``wanted`` columns of ``record`` and its nested objects,
-    named as dlt names them."""
-    for key, value in record.items():
-        name = prefix + _NAMING.normalize_identifier(key)
-        if name in wanted:
-            found[name] = value
-        elif (nested := json_object(value)) is not None:
-            _flatten(nested, f"{name}__", wanted, found)
 
 
 def _text(about: str) -> tuple[TDataType, str]:
