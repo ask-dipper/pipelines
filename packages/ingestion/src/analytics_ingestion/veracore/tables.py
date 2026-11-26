@@ -7,8 +7,8 @@ the columns declared here load, and they exist even before a row fills them,
 so staging can read them. Any other field VeraCore returns is dropped,
 including every name, street address, phone and email.
 
-Identities, times and flags stay text in VeraCore's spelling (a flag may be
-``1`` or ``true``), quantities are whole numbers and money and weights exact
+Identities, times and flags stay text in VeraCore's spelling (a flag is
+``0`` or ``1``), quantities are whole numbers and money and weights exact
 decimals; staging gives each its type. Times stay text because VeraCore
 writes some with an offset and some without.
 """
@@ -38,7 +38,9 @@ class Table:
     path: str
     # Where a response holds its rows.
     selector: str
-    key: str
+    # The merge key; None for a list without one, whose reread window
+    # replaces every row stamped with a time it lists.
+    key: str | None
     description: str
     fields: Fields
     # The column a windowed read filters on, and the endpoint's names for the
@@ -61,7 +63,7 @@ class Table:
     def manifest(self) -> windowed.Table:
         return windowed.Table(
             self.name,
-            (self.key,),
+            self.keys,
             self.window_field,
             self.description,
             nested={
@@ -72,8 +74,12 @@ class Table:
             },
         )
 
+    @property
+    def keys(self) -> tuple[str, ...]:
+        return () if self.key is None else (self.key,)
+
     def columns(self) -> TTableSchemaColumns:
-        return columns(self.fields, (self.key,))
+        return columns(self.fields, self.keys)
 
     def row(self, item: object) -> dict[str, object]:
         """The declared columns of one VeraCore record, each nested list as a
@@ -82,7 +88,7 @@ class Table:
         if record is None:
             raise ValueError(f"VeraCore {self.path} returned a malformed record")
         row = _declared(record, self.fields)
-        if row[self.key] is None:
+        if self.key is not None and row[self.key] is None:
             raise ValueError(
                 f"VeraCore {self.path} returned a record without {self.key}"
             )
@@ -156,7 +162,7 @@ def _order(prefix: str) -> Fields:
         f"{prefix}order_classification__source": _text("The order's source."),
         f"{prefix}order_classification__source_type": _text("The order's source type."),
         f"{prefix}order_classification__rush_order": _text(
-            "Whether the order is a rush order, 1 or true."
+            "Whether the order is a rush order, 0 or 1."
         ),
     }
 
@@ -187,7 +193,7 @@ WAREHOUSE_ORDERS = Table(
         ),
         "facility__id": _text("The warehouse system's six-character ID."),
         "facility__name": _text("The warehouse's name."),
-        "drop_ship__indicator": _text("Whether it is a drop shipment, 1 or true."),
+        "drop_ship__indicator": _text("Whether it is a drop shipment, 0 or 1."),
         **_order("order__"),
     },
     nested={
@@ -203,18 +209,22 @@ PACKAGES = Table(
     name="packages",
     path="api/GetPackages",
     selector="ShippingUnits",
-    key="shipping_unit_id",
+    # VeraCore sends no package ID (ShippingUnitId is empty), and boxes of
+    # one shipment can be identical, so a reread window replaces its rows.
+    key=None,
     description=(
-        "Packages recorded as shipped, by that time, merged on shipping_unit_id."
+        "Packages recorded as shipped, by that time. VeraCore gives no package "
+        "ID, so rereading a window replaces the rows stamped with the times it "
+        "lists; identical boxes of one shipment stay separate rows."
     ),
     window_field="shipping__utc_recorded_as_shipped",
-    bounds=("startDate", "endDate"),
+    # A paged request takes its window only under these names.
+    bounds=("request.startDate", "request.endDate"),
     paged=True,
     fields={
-        "shipping_unit_id": _text("VeraCore package ID; merge key."),
         "pick_slip_id": _text("Pick slip ID of the shipping order."),
         "store_id": _text("Store ID from the order."),
-        "void_indicator": _text("Whether the package was voided, 1 or true."),
+        "void_indicator": _text("Whether the package was voided, 0 or 1."),
         "utc_void_date": _text("When the package was voided."),
         "shipping__utc_recorded_as_shipped": _text(
             "When the package was recorded as shipped; the window field."

@@ -8,6 +8,7 @@ orders as (
 
 select
     orders.order_id,
+    items._dlt_list_idx as item_index,
     items.order_line_number,
     items.id as offer_id,
     items.title as offer_title,

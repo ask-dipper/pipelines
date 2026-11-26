@@ -7416,6 +7416,10 @@
             "type": "varchar"
           },
           {
+            "name": "item_index",
+            "type": "bigint"
+          },
+          {
             "name": "order_line_number",
             "type": "bigint"
           },
@@ -7552,6 +7556,10 @@
             "type": "varchar"
           },
           {
+            "name": "item_index",
+            "type": "bigint"
+          },
+          {
             "name": "order_line_number",
             "type": "bigint"
           },
@@ -7670,6 +7678,10 @@
           {
             "name": "warehouse_order_id",
             "type": "varchar"
+          },
+          {
+            "name": "item_index",
+            "type": "bigint"
           },
           {
             "name": "order_line_number",

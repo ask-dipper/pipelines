@@ -3,7 +3,8 @@ with source as (
 )
 
 select
-    source.shipping_unit_id as package_id,
+    -- VeraCore sends no package ID, so dlt's row ID stands in for one.
+    source._dlt_id as package_id,
     source.pick_slip_id,
     source.order__order_id as order_id,
     source.order__reference_number as reference_number,
