@@ -2091,6 +2091,150 @@
           }
         ]
       },
+      "okendo": {
+        "stg_okendo__reviews": [
+          {
+            "name": "review_id",
+            "type": "varchar"
+          },
+          {
+            "name": "okendo_product_id",
+            "type": "varchar"
+          },
+          {
+            "name": "shopify_product_id",
+            "type": "bigint"
+          },
+          {
+            "name": "shopify_variant_id",
+            "type": "bigint"
+          },
+          {
+            "name": "product_name",
+            "type": "varchar"
+          },
+          {
+            "name": "variant_name",
+            "type": "varchar"
+          },
+          {
+            "name": "status",
+            "type": "varchar"
+          },
+          {
+            "name": "rating",
+            "type": "bigint"
+          },
+          {
+            "name": "title",
+            "type": "varchar"
+          },
+          {
+            "name": "body",
+            "type": "varchar"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "is_recommended",
+            "type": "boolean"
+          },
+          {
+            "name": "is_incentivized",
+            "type": "boolean"
+          },
+          {
+            "name": "contains_profanity",
+            "type": "boolean"
+          },
+          {
+            "name": "sentiment",
+            "type": "varchar"
+          },
+          {
+            "name": "helpful_count",
+            "type": "bigint"
+          },
+          {
+            "name": "unhelpful_count",
+            "type": "bigint"
+          },
+          {
+            "name": "tags",
+            "type": "json"
+          },
+          {
+            "name": "media",
+            "type": "json"
+          },
+          {
+            "name": "attributes_with_rating",
+            "type": "json"
+          },
+          {
+            "name": "product_attributes",
+            "type": "json"
+          },
+          {
+            "name": "shopify_order_id",
+            "type": "bigint"
+          },
+          {
+            "name": "order_number",
+            "type": "varchar"
+          },
+          {
+            "name": "reviewer_name",
+            "type": "varchar"
+          },
+          {
+            "name": "reviewer_display_name",
+            "type": "varchar"
+          },
+          {
+            "name": "reviewer_email",
+            "type": "varchar"
+          },
+          {
+            "name": "reviewer_is_verified",
+            "type": "boolean"
+          },
+          {
+            "name": "reviewer_verified_status",
+            "type": "varchar"
+          },
+          {
+            "name": "reviewer_country_code",
+            "type": "varchar"
+          },
+          {
+            "name": "reviewer_zone_code",
+            "type": "varchar"
+          },
+          {
+            "name": "reply_body",
+            "type": "varchar"
+          },
+          {
+            "name": "replied_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "reply_is_private",
+            "type": "boolean"
+          },
+          {
+            "name": "reward_type",
+            "type": "varchar"
+          },
+          {
+            "name": "reward_value",
+            "type": "varchar"
+          }
+        ]
+      },
       "roster": {
         "stg_roster__attributions": [
           {
@@ -7474,6 +7618,9 @@
       "meta_ads": {
         "meta_ads_load": {}
       },
+      "okendo": {
+        "okendo_load": {}
+      },
       "roster": {
         "roster_load": {}
       },
@@ -7596,6 +7743,7 @@
       "klaviyo": "daily",
       "loop_returns": "hourly",
       "meta_ads": "daily",
+      "okendo": "daily",
       "roster": "daily",
       "shopify_costs": "hourly",
       "shopify_customers": "daily",
@@ -7648,6 +7796,7 @@
         "klaviyo",
         "loop_returns",
         "meta_ads",
+        "okendo",
         "roster",
         "shopify_costs",
         "shopify_customers",
@@ -7735,6 +7884,12 @@
         "schedule"
       ],
       "sources.meta_ads.schedule": [
+        "refresh"
+      ],
+      "sources.okendo": [
+        "schedule"
+      ],
+      "sources.okendo.schedule": [
         "refresh"
       ],
       "sources.roster": [
@@ -8232,6 +8387,31 @@
         "required": [
           "history_start"
         ]
+      },
+      "sources.okendo": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "refresh"
+            ]
+          }
+        }
       },
       "sources.roster": {
         "type": "object",
@@ -8755,6 +8935,7 @@
       "klaviyo": "klaviyo.json",
       "loop_returns": "loop_returns.json",
       "meta_ads": "meta_ads.json",
+      "okendo": "okendo.json",
       "roster": "roster.json",
       "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
@@ -8984,6 +9165,31 @@
             "required": true,
             "pattern": "act_[0-9]+",
             "rule": "an ad account ID like act_1234"
+          }
+        ]
+      },
+      "okendo.json": {
+        "hosts": [
+          "api.okendo.io"
+        ],
+        "fields": [
+          {
+            "name": "user_id",
+            "label": "Okendo user ID",
+            "description": "The store's Okendo user ID, from Settings > Integrations > API in Okendo.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            "rule": "a UUID such as 123e4567-e89b-12d3-a456-426614174000"
+          },
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "The 32-character Merchant REST API key from the same page.",
+            "secret": true,
+            "kind": "text",
+            "required": true
           }
         ]
       },

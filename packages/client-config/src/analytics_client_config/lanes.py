@@ -45,6 +45,8 @@ LANES: Mapping[str, Lane] = {
     # A refresh rereads yesterday and today and every contact, a quarter of
     # an hour or more.
     "roster": "daily",
+    # Every run reads every review, 100 a request at two requests a second.
+    "okendo": "daily",
     # A refresh rereads yesterday's and today's changed returns, a few pages.
     "loop_returns": "hourly",
     # A refresh rereads yesterday's and today's changed discounts with every

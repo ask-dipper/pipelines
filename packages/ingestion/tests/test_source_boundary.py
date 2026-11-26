@@ -15,6 +15,7 @@ SOURCES = (
     "analytics_ingestion.klaviyo",
     "analytics_ingestion.loop_returns",
     "analytics_ingestion.meta_ads",
+    "analytics_ingestion.okendo",
     "analytics_ingestion.roster",
     "analytics_ingestion.veracore",
     "analytics_ingestion.shopify.customer_source",

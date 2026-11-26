@@ -18,7 +18,8 @@ First toolkit version: the toolkit and its clients are separate.
 - Every source reads its credentials and settings from one folder of JSON
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
-  `impact_radius.json`, `klaviyo.json`, `roster.json`, `veracore.json`, `tiktok_ads.json`,
+  `impact_radius.json`, `klaviyo.json`, `roster.json`, `okendo.json`,
+  `veracore.json`, `tiktok_ads.json`,
   `google_ads.json`, `ga4.json` and `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
@@ -186,6 +187,10 @@ First toolkit version: the toolkit and its clients are separate.
   leaves the deleted attributions and rewards out. Staging models:
   `stg_roster__attributions`, `stg_roster__referral_rewards`,
   `stg_roster__clicks` and `stg_roster__contacts`.
+- Okendo loads every product review of every moderation status as one
+  snapshot table, `raw/okendo/reviews`, replaced by each read so a deleted
+  review leaves; a `schedule` block refreshes it daily. Staging model:
+  `stg_okendo__reviews`.
 - VeraCore loads warehouse orders by creation time, packages by the time
   they were recorded as shipped and fully canceled orders by cancellation
   time, merged on their keys as daily partitions from a `YYYY-MM-DD`

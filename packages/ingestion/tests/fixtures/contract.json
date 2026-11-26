@@ -58,6 +58,9 @@
       "meta_ads": {
         "meta_ads_load": {}
       },
+      "okendo": {
+        "okendo_load": {}
+      },
       "roster": {
         "roster_load": {}
       },
@@ -263,6 +266,7 @@
       "klaviyo": "klaviyo.json",
       "loop_returns": "loop_returns.json",
       "meta_ads": "meta_ads.json",
+      "okendo": "okendo.json",
       "roster": "roster.json",
       "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
@@ -492,6 +496,31 @@
             "required": true,
             "pattern": "act_[0-9]+",
             "rule": "an ad account ID like act_1234"
+          }
+        ]
+      },
+      "okendo.json": {
+        "hosts": [
+          "api.okendo.io"
+        ],
+        "fields": [
+          {
+            "name": "user_id",
+            "label": "Okendo user ID",
+            "description": "The store's Okendo user ID, from Settings > Integrations > API in Okendo.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            "rule": "a UUID such as 123e4567-e89b-12d3-a456-426614174000"
+          },
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "The 32-character Merchant REST API key from the same page.",
+            "secret": true,
+            "kind": "text",
+            "required": true
           }
         ]
       },
