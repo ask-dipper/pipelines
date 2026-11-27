@@ -24,7 +24,9 @@ select
     source.referral_url,
     source.completed_earning_rule_ids,
     {{ utc_timestamp('source.points_expire_at') }} as points_expire_at,
-    {{ utc_timestamp('source.dob_last_updated_at') }} as date_of_birth_updated_at,
-    {{ utc_timestamp('source.loyalty_status_last_changed_at') }} as loyalty_status_changed_at,
+    {{ utc_timestamp('source.dob_last_updated_at') }}
+        as date_of_birth_updated_at,
+    {{ utc_timestamp('source.loyalty_status_last_changed_at') }}
+        as loyalty_status_changed_at,
     {{ utc_timestamp('source.remote_updated_at') }} as shopify_updated_at
 from source

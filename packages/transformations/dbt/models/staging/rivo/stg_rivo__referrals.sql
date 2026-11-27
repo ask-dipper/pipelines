@@ -23,7 +23,10 @@ select
     {{ utc_timestamp('source.updated_at') }} as updated_at,
     {{ utc_timestamp('source.claimed_at') }} as claimed_at,
     {{ utc_timestamp('source.status_last_changed_at') }} as status_changed_at,
-    {{ utc_timestamp('source.referrer_discount_code_used_at') }} as referrer_discount_code_used_at,
-    {{ utc_timestamp('source.referred_discount_code_used_at') }} as referred_discount_code_used_at,
-    {{ utc_timestamp('source.advocate_reward_status_last_updated_at') }} as advocate_reward_status_changed_at
+    {{ utc_timestamp('source.referrer_discount_code_used_at') }}
+        as referrer_discount_code_used_at,
+    {{ utc_timestamp('source.referred_discount_code_used_at') }}
+        as referred_discount_code_used_at,
+    {{ utc_timestamp('source.advocate_reward_status_last_updated_at') }}
+        as advocate_reward_status_changed_at
 from source

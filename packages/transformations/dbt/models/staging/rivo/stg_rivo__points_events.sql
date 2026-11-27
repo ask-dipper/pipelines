@@ -32,5 +32,6 @@ select
     {{ utc_timestamp('source.per_event_expiration_at') }} as expires_at
 from source
 where exists (
-    select 1 from customers where customers.id = source.customer__id
+    select 1 from customers
+    where customers.id = source.customer__id
 )
