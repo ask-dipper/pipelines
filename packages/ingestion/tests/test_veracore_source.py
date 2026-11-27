@@ -14,6 +14,7 @@ from tests.veracore_fakes import (
     END,
     START,
     TOKEN,
+    TOO_MANY,
     FakeVeraCore,
     canceled,
     day,
@@ -22,6 +23,7 @@ from tests.veracore_fakes import (
     rows,
 )
 
+HOUR = timedelta(hours=1)
 TABLES = ("warehouse_orders", "packages", "canceled_orders", "offers", "inventory")
 
 
@@ -47,17 +49,11 @@ def test_a_window_signs_in_once_and_loads_every_table(
         }
     ]
     assert set(veracore.headers) == {f"Bearer {TOKEN}"}
-    # Bounds are UTC whole seconds, [start, end), asked an hour at a time.
-    orders = veracore.asked("api/GetWarehouseOrders")
-    assert len(orders) == 240
-    assert orders[0] == {
-        "startDate": "2026-01-01T00:00:00",
-        "endDate": "2026-01-01T01:00:00",
-    }
-    assert orders[-1] == {
-        "startDate": "2026-01-10T23:00:00",
-        "endDate": "2026-01-11T00:00:00",
-    }
+    # Bounds are UTC whole seconds, [start, end), asked in one request
+    # while the window holds fewer orders than VeraCore's cap.
+    assert veracore.asked("api/GetWarehouseOrders") == [
+        {"startDate": "2026-01-01T00:00:00", "endDate": "2026-01-11T00:00:00"}
+    ]
     # Packages page until a page comes back empty, with the window under
     # the names a paged request takes.
     packages = veracore.asked("api/GetPackages")
@@ -184,25 +180,65 @@ def test_a_narrower_window_replaces_only_its_own_packages(
     ]
 
 
-def test_a_busy_window_is_read_an_hour_at_a_time(
+def test_a_window_over_the_cap_is_halved_until_each_half_fits(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
-    # VeraCore refuses a window holding 5,000 or more orders, which one busy
-    # day can; an hour holds far fewer.
+    # VeraCore refuses a range holding 5,000 or more orders, which one busy
+    # day, or even one busy hour, can. Here the cap is one order.
     veracore = FakeVeraCore().install(throttled_adapter)
     veracore.most = {"api/GetWarehouseOrders": 1, "api/GetCanceledOrders": 1}
-    veracore.held["api/GetCanceledOrders"] = [canceled(3, day(4)), canceled(4, day(5))]
-    window = (START, START + timedelta(days=5, hours=6, minutes=30))
+    veracore.held["api/GetCanceledOrders"] = [
+        canceled(key, f"2026-01-01T00:{minute}:00")
+        for key, minute in ((3, 10), (4, 20), (5, 40))
+    ]
 
-    report = load(VERACORE, environment(tmp_path), window)
+    report = load(VERACORE, environment(tmp_path), (START, START + HOUR))
 
-    assert (report["warehouse_orders_rows"], report["canceled_orders_rows"]) == (3, 2)
-    asked = veracore.asked("api/GetCanceledOrders")
-    assert len(asked) == 127
-    assert asked[-1] == {
-        "startDate": "2026-01-06T06:00:00",
-        "endDate": "2026-01-06T06:30:00",
+    assert report["canceled_orders_rows"] == 3
+    # Each refused range is asked again as two halves, earlier half first.
+    assert [
+        (ask["startDate"][11:16], ask["endDate"][11:16])
+        for ask in veracore.asked("api/GetCanceledOrders")
+    ] == [
+        ("00:00", "01:00"),
+        ("00:00", "00:30"),
+        ("00:00", "00:15"),
+        ("00:15", "00:30"),
+        ("00:30", "01:00"),
+    ]
+
+
+def test_orders_too_many_for_one_second_fail_the_read(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    # Bounds are whole seconds, so a second is as small as a range gets.
+    veracore = FakeVeraCore().install(throttled_adapter)
+    veracore.most = {"api/GetCanceledOrders": 1}
+    veracore.held["api/GetCanceledOrders"] = [
+        canceled(key, "2026-01-01T00:10:00") for key in (3, 4)
+    ]
+
+    with pytest.raises(PipelineStepFailed, match=r"5000\+ orders"):
+        _ = load(
+            VERACORE,
+            environment(tmp_path),
+            (START, START + HOUR),
+            ["canceled_orders"],
+        )
+    assert veracore.asked("api/GetCanceledOrders")[-1] == {
+        "startDate": "2026-01-01T00:10:00",
+        "endDate": "2026-01-01T00:10:01",
     }
+
+
+def test_the_cap_fails_a_paged_list_rather_than_loading_nothing(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    veracore = FakeVeraCore().install(throttled_adapter)
+    veracore.errors["api/GetPackages"] = [TOO_MANY]
+
+    with pytest.raises(PipelineStepFailed, match=r"5000\+ orders"):
+        _ = load(VERACORE, environment(tmp_path), (START, END), ["packages"])
 
 
 def test_an_error_answer_fails_the_read(
