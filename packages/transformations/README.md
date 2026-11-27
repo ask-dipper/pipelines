@@ -561,8 +561,10 @@ underscores in the name becomes one there, so a staging model's name, such as
 `stg_helpdesk__tickets`, makes a namespace dbt accepts. The
 step's output metadata, which Dagster's API returns, names the commit, the
 namespace, how many nodes failed, and each model's and test's outcome: its
-status, the rows the warehouse says it wrote where the warehouse says, and how
-many rows broke a failed test. The report includes `config_source` (`mounted`
+status, the rows the warehouse says it wrote where the warehouse says, how
+many rows broke a failed test, and for a model that failed, dbt's error where it
+is about the SQL (such as a column the table lacks) or else only its kind. A
+failed parse names dbt's error in the run's failure. The report includes `config_source` (`mounted`
 or `commit`). On a successful check with `config_from_ref: true`, `relations`
 lists the dbt node ID, catalog, schema and actual table or view name for each
 model that built. It holds no row of data. A failed check fails the run with

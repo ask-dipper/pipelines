@@ -5,7 +5,10 @@ folder the caller chooses, and runs with usage tracking off. A failed or
 too-long command raises with a message; dbt's output goes to the run's logs.
 A failed parse's message also holds dbt's error, such as a model that names a
 source the project lacks: parse reads no warehouse, so its error holds no row.
-No other command's message holds output of dbt's own."""
+No other command's message holds output of dbt's own. A model that failed
+reports dbt's error where it is about the SQL, as when the SQL names a column
+the table lacks, since such an error quotes the SQL and never a row; any other
+error reports only its kind, such as Conversion Error."""
 
 import re
 import subprocess
@@ -22,6 +25,10 @@ TIMEOUT_SECONDS = 3 * 60 * 60
 ERROR_START = "Encountered an error:"
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
 ERROR_LENGTH = 2000
+# Errors about a statement's SQL, which quote the SQL and never a row: DuckDB's
+# and Snowflake's words for them.
+SQL_ERROR = re.compile(r"(?:Binder|Parser|Catalog) Error:|SQL compilation error:")
+ERROR_KIND = re.compile(r"\b([A-Z][A-Za-z]* Error):")
 
 
 @dataclass(frozen=True)
@@ -105,6 +112,9 @@ class NodeResult:
     rows: int | None
     # Rows a test found that break it; 0 for a passing test.
     failures: int | None
+    # Why a model, seed or snapshot failed (status error): dbt's error where
+    # it is about the SQL, else only its kind. None for one that ran.
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -146,6 +156,18 @@ def _count(value: object) -> int | None:
     )
 
 
+def node_error(message: str) -> str:
+    """dbt's error about a node's SQL, on one line; for any other error, only
+    its kind, since its text may quote a row."""
+    plain = " ".join(COLOR.sub("", message).split())
+    sql = SQL_ERROR.search(plain)
+    if sql:
+        return plain[sql.start() :][:ERROR_LENGTH]
+    kind = ERROR_KIND.search(plain)
+    named = kind.group(1) if kind else "An error"
+    return f"{named} (dbt's message is in the run's log: it may quote a row)"
+
+
 def results(target: Path) -> list[NodeResult]:
     """Each node's outcome from ``run_results.json``; empty when dbt wrote
     none, as when it failed before running anything."""
@@ -162,6 +184,9 @@ def results(target: Path) -> list[NodeResult]:
                 status=str(result["status"]),
                 rows=_count(response.get("rows_affected")),
                 failures=_count(result.get("failures")),
+                error=node_error(str(result.get("message") or ""))
+                if result["status"] == "error"
+                else None,
             )
         )
     return found

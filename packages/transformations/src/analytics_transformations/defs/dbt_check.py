@@ -9,8 +9,9 @@ runs of underscores each brought to one: schemas such as
 ``development_check_orders_staging`` and ``development_check_orders_marts``,
 apart from the ones people read. It reports each model's and test's outcome
 as run metadata, which Dagster's API returns, and never any row: a status, the
-rows the warehouse says a statement wrote where it says, and how many rows
-broke each failed test. The run fails when a check or the build does.
+rows the warehouse says a statement wrote where it says, how many rows broke
+each failed test, and a failed model's error, in full only where it is about
+the SQL (``dbt_runs.node_error``). The run fails when a check or the build does.
 
 Running again with the same name replaces that scratch build. Nothing removes
 a scratch namespace; it holds a copy of the client's models, so its schemas
