@@ -9,7 +9,8 @@ orchestrator and keeps no cursor; the tables and columns to read come from
 `client.yaml`, so no client's tables are in code.
 
 Each read is a SQL query over one table, through dlt's built-in
-`sql_database` source and the `sqlalchemy-bigquery` driver. dlt reflects the
+`sql_database` source and the `sqlalchemy-bigquery` driver, in `kit.sql`,
+which the [Snowflake source](snowflake.md) shares. dlt reflects the
 table's column types and streams the result in chunks of 1,000 rows. Tests use
 a SQLite stand-in for BigQuery and DuckDB for the destination. Custom SQL and
 column selection are not supported.
@@ -22,11 +23,13 @@ read with one service account. Each table is one of two kinds:
 - **Windowed**: it names a `window_column` and a `primary_key`. A load of
   `[start, end)` reads `where <window_column> >= start and <window_column> <
   end` and merges the rows on the primary key, so reading a window twice is
-  harmless. It comes with a snapshot table, `<table>_keys`: a query of only
-  the primary key columns of every row, replaced by each read, which prunes
+  harmless. It comes with a snapshot table, `<table>_keys`: a query of each
+  distinct primary key, once, replaced by each read, which prunes
   the windowed table (`kit.prune`). A row deleted at the source is deleted
   from raw at the next read of its keys, unless its window column is at or
   after that read's start. A table may not be named like another's keys.
+  `prune_deletes: false` drops the keys snapshot, for a table too large to
+  list in full; rows deleted at the source then stay in raw.
 - **Snapshot**: it names nothing. Every load reads the whole table and
   replaces it. With `keep_history: true`, every load instead adds its rows
   as one more read, stamped with `_snapshot_at`, the end of the load's
@@ -54,7 +57,7 @@ sources:
 ```
 
 The connection name is lowercase (`[a-z][a-z0-9_]*`) and may not be another
-source's name. It names everything the connection owns:
+source's name or a Snowflake connection's. It names everything the connection owns:
 
 | Item | Value |
 | --- | --- |

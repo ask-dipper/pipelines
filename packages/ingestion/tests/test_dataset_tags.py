@@ -12,7 +12,7 @@ from analytics_client_config.run_tags import STARTABLE
 from analytics_ingestion.defs.raw_look import JOB_NAME as RAW_LOOK
 from analytics_ingestion.defs.source_drop import JOB_NAME as SOURCE_DROP
 from analytics_ingestion.kit.dagster import DATASET
-from tests.test_contract import CONNECTION
+from tests.test_contract import CONNECTIONS
 from tests.test_source_contract import load
 
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -50,7 +50,10 @@ def test_a_load_names_the_dataset_its_source_writes(
         "klaviyo_load": "raw_klaviyo",
         "meta_ads_load": "raw_meta_ads",
         "google_sheets_load": "raw_google_sheets",
-        f"bigquery_{CONNECTION}_load": f"raw_{CONNECTION}",
+        **{
+            f"{source}_{name}_load": f"raw_{name}"
+            for source, name in CONNECTIONS.items()
+        },
         "shopify_orders_load": "shopify_orders_raw",
         "shopify_sessions_load": "shopify_sessions_raw",
         "loop_returns_load": "loop_return_headers_raw",

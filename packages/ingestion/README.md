@@ -50,6 +50,7 @@ Each source has a page of its own in `docs/sources/`:
 - [Google Ads](docs/sources/google-ads.md)
 - [Meta Ads](docs/sources/meta-ads.md)
 - [BigQuery tables](docs/sources/bigquery.md)
+- [Snowflake tables and shares](docs/sources/snowflake.md)
 - [Google Sheets](docs/sources/google-sheets.md)
 
 ## Published coverage
@@ -85,7 +86,7 @@ updates of one table; appends never conflict. Read the view, not the records.
 | --- | --- | --- |
 | `shopify_products`, `shopify_inventory` | Every run, once every table has been read since | When the oldest of those reads started |
 | `google_sheets` | Every run once every tab has been read | The start of the oldest tab's last read |
-| `loop_returns`, `meta_ads`, `roster`, `veracore`, `gorgias`, `google_ads`, `tiktok_ads`, `ga4`, `google_search_console`, `shopify_orders`, `shopify_customers`, `shopify_discounts`, `shopify_<report>` for each ShopifyQL report, `bigquery.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
+| `loop_returns`, `meta_ads`, `roster`, `veracore`, `gorgias`, `google_ads`, `tiktok_ads`, `ga4`, `google_search_console`, `shopify_orders`, `shopify_customers`, `shopify_discounts`, `shopify_<report>` for each ShopifyQL report, `bigquery.<connection>`, `snowflake.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
 
 A snapshot that prunes a windowed table, such as `order_ids`, only deletes
 rows, so it does not hold the row back.
@@ -119,7 +120,7 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 
 | Tagged | Jobs |
 | --- | --- |
-| Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
+| Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, `snowflake_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
 | Yes, deletions | `source_drop`, below |
 | No | `scaffold_check` |
 
@@ -133,7 +134,7 @@ registers no job. `tests/test_contract.py` holds the list.
 A source turned off keeps its raw data, dlt's state and its coverage, so it
 would resume, not start over, if turned on again. The startable job
 `source_drop` takes the `source`'s name: a source of the toolkit's such as
-`klaviyo`, `bigquery.<connection>`, or a client pipe that the client
+`klaviyo`, `bigquery.<connection>`, `snowflake.<connection>`, or a client pipe that the client
 repository's latest commit, or any commit before it, has
 ([ADR 0061](../../docs/adrs/0061-delete-data-through-named-jobs.md)). It finds
 what the source owns in `analytics_ingestion.source_data`, never from loaded
@@ -172,8 +173,8 @@ fill in from a form, such as Dipper's key form
 ([ADR 0047](../../docs/adrs/0047-describe-each-settings-file-a-person-fills-in.md)):
 its fields, which are secret, the pattern a value must match and the hosts
 the loader sends the values to. The loader reads its file through the
-declaration. BigQuery's and Google Sheets' files also list tables and tabs, so
-they have no form.
+declaration. Which BigQuery and Snowflake tables and which sheet tabs to read
+are in `client.yaml`, not in the files.
 
 ## Raw schema snapshots
 
@@ -200,5 +201,5 @@ add or remove a raw column on both sides in one change. It covers the
 `shopify_store_credit_summaries`, `shopify_store_credit_transactions`,
 `shopify_subscriptions` and `loop_return_headers` dbt sources.
 GoodDay is not covered: its BigQuery tables keep the columns read at run time,
-so ingestion declares none. A new dbt source fails the check until it is mapped
+so ingestion declares none. Snowflake connections have no dbt sources. A new dbt source fails the check until it is mapped
 to a snapshot or listed as not covered in the script.

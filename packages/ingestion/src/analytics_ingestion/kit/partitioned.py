@@ -5,7 +5,7 @@ and ``load``. Another orchestrator could call the same ``load``; nothing in
 a source knows this module exists.
 
 * **One asset per table**, ``raw/<source>/<table>``
-  (``raw/bigquery/<connection>/<table>`` for one of several connections), in
+  (``raw/<source>/<connection>/<table>`` for one of several connections), in
   two subsettable multi-assets, one for windowed tables and one for snapshot
   tables, and one job for both: choosing tables is choosing assets, in a
   run, a job or a backfill.

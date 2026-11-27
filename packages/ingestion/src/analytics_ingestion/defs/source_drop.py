@@ -3,10 +3,11 @@
 A source turned off keeps its raw data, dlt's state and its coverage, so a
 source turned on again would resume rather than start over. A person, or a
 tool such as Dipper, starts ``source_drop`` with the ``source``'s name: a
-source of the toolkit's (``klaviyo``), a BigQuery connection
-(``bigquery.<name>``), or a client pipe the client repository has or once
-had. The job deletes the raw dataset, the toolkit's staging views of it,
-dlt's state, the source's coverage records and its assets' materializations;
+source of the toolkit's (``klaviyo``), a named SQL connection
+(``bigquery.<name>`` or ``snowflake.<name>``), or a client pipe the client
+repository has or once had. The job deletes the raw dataset, the toolkit's
+staging views of it, dlt's state, the source's coverage records and its assets'
+materializations;
 for a pipe also its check scratch ``check_<name>``; on the local target the
 source's DuckDB file (``source_data``). It refuses a name it doesn't know, a
 source client.yaml turns on, and a source a run of whose jobs is queued or
@@ -43,7 +44,7 @@ class SourceDropConfig(dg.Config):
     source: str = Field(
         description=(
             "The source's name as client.yaml lists it, such as klaviyo or "
-            "bigquery.<connection>, or a client pipe's name."
+            "snowflake.<connection>, or a client pipe's name."
         )
     )
 

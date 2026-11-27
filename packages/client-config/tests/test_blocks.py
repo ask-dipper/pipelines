@@ -27,6 +27,14 @@ CONNECTION = {
     "history_start": "2024-01-01",
     "tables": {"t": None},
 }
+SNOWFLAKE = {
+    "database": "HEAP_SHARE",
+    "schema": "main",
+    "warehouse": "LOADING",
+    "history_start": "2024-01-01",
+    "tables": {"t": None},
+}
+CONNECTIONS = ("bigquery", "snowflake")
 
 
 class _TextDates(yaml.SafeLoader):
@@ -41,10 +49,9 @@ def _file(path: str, block: Block) -> str:
     if path == "pipes.<pipe>":
         return MINIMAL + yaml.safe_dump({"pipes": {"helpdesk": block}})
     name = path.removeprefix("sources.")
+    source, _, connection = name.partition(".")
     sources: dict[str, object] = (
-        {"bigquery": {"vendor": block}}
-        if name == "bigquery.<connection>"
-        else {name: block}
+        {source: {"vendor": block}} if connection else {name: block}
     )
     return MINIMAL + yaml.safe_dump({"sources": sources})
 
@@ -71,8 +78,9 @@ def test_every_source_has_a_block_schema() -> None:
         for path in settings()
         if path.startswith("sources.") and path.count(".") == 1
     }
-    names |= {"sources.bigquery.<connection>", "pipes.<pipe>"}
-    assert set(BLOCKS) == names - {"sources.bigquery"}
+    names |= {f"sources.{source}.<connection>" for source in CONNECTIONS}
+    names |= {"pipes.<pipe>"}
+    assert set(BLOCKS) == names - {f"sources.{source}" for source in CONNECTIONS}
 
 
 def test_each_schema_names_the_settings_the_parser_accepts() -> None:
@@ -85,9 +93,9 @@ def test_each_schema_names_the_settings_the_parser_accepts() -> None:
 def test_the_example_blocks_are_valid() -> None:
     document = cast(dict[str, dict[str, Block]], yaml.load(EXAMPLE, Loader=_TextDates))
     for name, block in document["sources"].items():
-        if name == "bigquery":
+        if name in CONNECTIONS:
             for connection in cast(dict[str, Block], block).values():
-                assert _valid("sources.bigquery.<connection>", connection)
+                assert _valid(f"sources.{name}.<connection>", connection)
         else:
             assert _valid(f"sources.{name}", block), name
 
@@ -140,6 +148,25 @@ GOOD: list[tuple[str, Block]] = [
         },
     ),
     ("sources.bigquery.<connection>", CONNECTION),
+    ("sources.snowflake.<connection>", SNOWFLAKE),
+    (
+        "sources.snowflake.<connection>",
+        SNOWFLAKE
+        | {
+            "database": "heap_main$prod",
+            "schedule": {"refresh": "weekly"},
+            "tables": {
+                "users": None,
+                "all_events": {"window_column": "time", "primary_key": ["event_id"]},
+                "pageviews": {
+                    "window_column": "time",
+                    "primary_key": ["event_id"],
+                    "prune_deletes": False,
+                },
+                "sessions": {"keep_history": True},
+            },
+        },
+    ),
     (
         "sources.bigquery.<connection>",
         CONNECTION
@@ -243,6 +270,15 @@ BAD: list[tuple[str, Block]] = [
     ("sources.google_sheets", {"sheets": [SHEET | {"sheet_id": 0}]}),
     ("sources.google_sheets", {"sheets": [{"table": "t"}]}),
     ("sources.bigquery.<connection>", CONNECTION | {"tables": {}}),
+    ("sources.snowflake.<connection>", SNOWFLAKE | {"tables": {}}),
+    ("sources.snowflake.<connection>", SNOWFLAKE | {"database": "heap-share"}),
+    ("sources.snowflake.<connection>", SNOWFLAKE | {"schema": "1st"}),
+    ("sources.snowflake.<connection>", {"database": "D", "schema": "S"}),
+    ("sources.snowflake.<connection>", SNOWFLAKE | {"project": "p"}),
+    (
+        "sources.snowflake.<connection>",
+        SNOWFLAKE | {"tables": {"t": {"window_column": "time"}}},
+    ),
     ("sources.bigquery.<connection>", CONNECTION | {"project": "my project"}),
     (
         "sources.bigquery.<connection>",
@@ -261,6 +297,23 @@ BAD: list[tuple[str, Block]] = [
     (
         "sources.bigquery.<connection>",
         CONNECTION | {"tables": {"t": {"keep_history": "yes"}}},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION | {"tables": {"t": {"prune_deletes": False}}},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION | {"tables": {"t": {"keep_history": True, "prune_deletes": False}}},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION
+        | {
+            "tables": {
+                "t": {"window_column": "at", "primary_key": ["id"], "prune_deletes": 0}
+            }
+        },
     ),
     (
         "sources.bigquery.<connection>",
