@@ -743,6 +743,190 @@
         }
       ]
     },
+    "google_search_console": {
+      "stg_google_search_console__page_daily": [
+        {
+          "name": "site_url",
+          "type": "varchar"
+        },
+        {
+          "name": "page_url",
+          "type": "varchar"
+        },
+        {
+          "name": "device_type",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "click_through_rate",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "average_position",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "country_code",
+          "type": "varchar"
+        }
+      ],
+      "stg_google_search_console__query_daily": [
+        {
+          "name": "site_url",
+          "type": "varchar"
+        },
+        {
+          "name": "search_query",
+          "type": "varchar"
+        },
+        {
+          "name": "page_url",
+          "type": "varchar"
+        },
+        {
+          "name": "device_type",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "click_through_rate",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "average_position",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "country_code",
+          "type": "varchar"
+        }
+      ],
+      "stg_google_search_console__search_appearance_daily": [
+        {
+          "name": "site_url",
+          "type": "varchar"
+        },
+        {
+          "name": "search_appearance",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "click_through_rate",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "average_position",
+          "type": "decimal(38, 9)"
+        }
+      ],
+      "stg_google_search_console__site_daily": [
+        {
+          "name": "site_url",
+          "type": "varchar"
+        },
+        {
+          "name": "device_type",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "click_through_rate",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "average_position",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "country_code",
+          "type": "varchar"
+        }
+      ],
+      "stg_google_search_console__sitemaps": [
+        {
+          "name": "site_url",
+          "type": "varchar"
+        },
+        {
+          "name": "sitemap_url",
+          "type": "varchar"
+        },
+        {
+          "name": "sitemap_type",
+          "type": "varchar"
+        },
+        {
+          "name": "is_sitemaps_index",
+          "type": "boolean"
+        },
+        {
+          "name": "is_pending",
+          "type": "boolean"
+        },
+        {
+          "name": "last_submitted_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "last_downloaded_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "warning_count",
+          "type": "bigint"
+        },
+        {
+          "name": "error_count",
+          "type": "bigint"
+        }
+      ]
+    },
     "gorgias": {
       "stg_gorgias__customers": [
         {

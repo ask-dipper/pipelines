@@ -3,10 +3,11 @@
 from collections.abc import Mapping
 
 import requests
+from dlt.common.configuration import configspec
+from dlt.sources.helpers.rest_client.auth import AuthConfigBase
 from google.auth.credentials import Credentials
 from google.auth.transport.requests import Request
 from google.oauth2 import service_account
-from requests.auth import AuthBase
 
 
 def service_account_credentials(
@@ -22,14 +23,19 @@ def service_account_credentials(
         raise ValueError(f"{what}: service-account credential is invalid") from None
 
 
-class GoogleAuth(AuthBase):
-    """Adds a bearer token, refreshing the service-account token when due."""
+@configspec
+class GoogleAuth(AuthConfigBase):
+    """Adds a bearer token, refreshing the service-account token when due.
+    A dlt auth config, so a ``rest_api`` client takes it as well as a
+    ``RESTClient``."""
 
     def __init__(self, credentials: Credentials) -> None:
-        self.credentials = credentials
+        super().__init__()
+        # Not a configuration field: dlt resolves nothing about it.
+        self._credentials = credentials
 
     def __call__(self, request: requests.PreparedRequest) -> requests.PreparedRequest:
-        if not self.credentials.valid:
-            self.credentials.refresh(Request())  # pyright: ignore[reportUnknownMemberType]  # google-auth credential methods are untyped.
-        self.credentials.apply(request.headers)  # pyright: ignore[reportUnknownMemberType]  # google-auth credential methods are untyped.
+        if not self._credentials.valid:
+            self._credentials.refresh(Request())  # pyright: ignore[reportUnknownMemberType]  # google-auth credential methods are untyped.
+        self._credentials.apply(request.headers)  # pyright: ignore[reportUnknownMemberType]  # google-auth credential methods are untyped.
         return request
