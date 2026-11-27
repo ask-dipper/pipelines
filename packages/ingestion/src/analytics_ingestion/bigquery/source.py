@@ -48,7 +48,9 @@ def source(name: str, connection: BigQueryConnection) -> windowed.WindowedSource
 
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         engine, schema = connect(env, name, connection)
-        return sql.read_tables(engine, schema, tables, (start, end), _instant)
+        return sql.read_tables(
+            sql.Database(engine, schema, _instant), tables, (start, end)
+        )
 
     label = f"{SOURCE}.{name}"
     manifest = sql.manifest(label, tables, relation)

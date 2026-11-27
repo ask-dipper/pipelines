@@ -12,13 +12,14 @@ table is a snapshot, read in full and replaced; with ``keep_history`` each
 read is kept instead, its rows stamped with ``_snapshot_at``, the window's
 end, and merged on it, so a read of the same window replaces only itself.
 
-A source supplies the engine, the schema its tables are in and
-``type_adapter``, which turns the driver's reflected column types into the
+A source supplies a ``Database``: the engine, the schema its tables are in
+and ``type_adapter``, which turns the driver's reflected column types into the
 generic SQLAlchemy ones dlt maps: a timestamp with a time zone is a
 ``DateTime(timezone=True)``, one without a plain ``DateTime``.
 """
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
 import sqlalchemy as sa
@@ -42,6 +43,16 @@ CONTRACT: TSchemaContract = {
     "columns": "evolve",
     "data_type": "freeze",
 }
+
+
+@dataclass(frozen=True)
+class Database:
+    """Where a connection's tables are read: ``engine`` signed in, ``schema``
+    holding the tables, and ``type_adapter`` for the driver's column types."""
+
+    engine: sa.Engine
+    schema: str
+    type_adapter: TypeAdapter
 
 
 def dataset_name(name: str) -> str:
@@ -101,14 +112,17 @@ def _manifest_table(name: str, spec: SqlTable, relation: str) -> windowed.Table:
 
 
 def read_tables(
-    engine: sa.Engine,
-    schema: str,
+    database: Database,
     tables: Mapping[str, SqlTable],
     window: tuple[datetime, datetime],
-    type_adapter: TypeAdapter,
 ) -> DltSource:
     """One resource per table: windowed tables keep the rows in ``window``,
     snapshots every row. A table is reflected only when it is read."""
+    engine, schema, type_adapter = (
+        database.engine,
+        database.schema,
+        database.type_adapter,
+    )
 
     def adapt(query: SelectAny, table: sa.Table) -> SelectAny:
         column = tables[table.name].window_column
@@ -142,29 +156,23 @@ def read_tables(
         if spec.keep_history:
             _ = _keep_history(resource, window[1])
         if spec.window_column is not None:
-            found.resources.add(_key_listing(engine, schema, name, spec, type_adapter))
+            found.resources.add(_key_listing(database, name, spec))
     return found
 
 
-def _key_listing(
-    engine: sa.Engine,
-    schema: str,
-    name: str,
-    spec: SqlTable,
-    type_adapter: TypeAdapter,
-) -> DltResource:
+def _key_listing(database: Database, name: str, spec: SqlTable) -> DltResource:
     """``<name>_keys``: the primary key of every row of table ``name``, a
     query of only those columns."""
     return (
         sql_table(
-            credentials=engine,
+            credentials=database.engine,
             table=name,
-            schema=schema,
+            schema=database.schema,
             included_columns=list(spec.primary_key),
             chunk_size=CHUNK_SIZE,
             reflection_level="full_with_precision",
             defer_table_reflect=True,
-            type_adapter_callback=type_adapter,
+            type_adapter_callback=database.type_adapter,
         )
         .with_name(f"{name}{KEYS_SUFFIX}")
         .apply_hints(

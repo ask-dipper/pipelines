@@ -50,9 +50,8 @@ def source(name: str, connection: SnowflakeConnection) -> windowed.WindowedSourc
 
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         engine = connect(env, name, connection)
-        return sql.read_tables(
-            engine, connection.schema, tables, (start, end), generic_type
-        )
+        database = sql.Database(engine, connection.schema, generic_type)
+        return sql.read_tables(database, tables, (start, end))
 
     label = f"{SOURCE}.{name}"
     manifest = sql.manifest(label, tables, relation)
