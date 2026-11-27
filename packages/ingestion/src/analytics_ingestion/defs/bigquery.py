@@ -14,10 +14,11 @@ from collections.abc import Mapping
 
 import dagster as dg
 
-from analytics_ingestion.bigquery.source import dataset_name, source
+from analytics_ingestion.bigquery.source import source
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
+from analytics_ingestion.kit.sql import dataset_name
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:

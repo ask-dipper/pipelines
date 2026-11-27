@@ -21,7 +21,8 @@ First toolkit version: the toolkit and its clients are separate.
   `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`,
   `okendo.json`, `postscript.json`, `rivo.json`, `veracore.json`,
   `gorgias.json`, `northbeam.json`, `tiktok_ads.json`, `google_ads.json`,
-  `ga4.json`, `google_search_console.json` and `meta_ads.json`.
+  `ga4.json`, `google_search_console.json`, `meta_ads.json` and
+  `snowflake_<connection>.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
@@ -66,6 +67,16 @@ First toolkit version: the toolkit and its clients are separate.
   `stg_goodday__inventory_daily`, each reporting day's last read, replaces
   `stg_goodday__inventory_items` and `stg_goodday__inventory_captures`. Delete an existing GoodDay raw
   file or schema before its first load.
+- `client.yaml` lists Snowflake tables under `sources.snowflake`, as named
+  connections like BigQuery's, each a `database`, `schema` and `warehouse`
+  with the same windowed, snapshot and `keep_history` tables. A data share,
+  such as Heap's export, is read as the database it is mounted as, so a
+  brand that is not on Snowflake can copy it into DuckLake. Each windowed
+  table's `<table>_keys` snapshot prunes rows deleted at the source. Its
+  assets are `raw/snowflake/<connection>/<table>`; the job is
+  `snowflake_<connection>_load`, signed in with the key pair in
+  `snowflake_<connection>.json`. A connection's name may not be a BigQuery
+  connection's. No staging models: the tables are the client's own.
 - Loop Returns loads return headers by update time, merged on the return,
   as daily partitions from a `YYYY-MM-DD` `history_start`; a `schedule`
   block refreshes yesterday and today. Its asset is

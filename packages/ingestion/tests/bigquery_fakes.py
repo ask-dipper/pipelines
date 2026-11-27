@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from analytics_client_config import BigQueryConnection, BigQueryTable
+from analytics_client_config import BigQueryConnection, SqlTable
 
 from analytics_ingestion.bigquery import source as module
 from analytics_ingestion.kit.windowed import WindowedSource
 
 ACCOUNT: dict[str, object] = {"type": "service_account"}
 TABLES = {
-    "inventory_by_item": BigQueryTable(),
-    "orders": BigQueryTable("updated_at", ("order_id",)),
+    "inventory_by_item": SqlTable(),
+    "orders": SqlTable("updated_at", ("order_id",)),
 }
 CONNECTION = BigQueryConnection(
     project="source-project",

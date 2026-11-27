@@ -7,7 +7,8 @@ schemas describe a subset of what the parser accepts: instants are written
 ``2024-01-01T00:00:00Z`` or with an offset, days ``2024-01-01``. The parser
 stays the final word on what a value means, such as whether a day exists.
 
-``sources.bigquery.<connection>`` is one connection's block and
+``sources.bigquery.<connection>`` and ``sources.snowflake.<connection>`` are
+one connection's block and
 ``pipes.<pipe>`` the listing of one of the client's own pipes (ADR 0050); the
 others are keyed ``sources.<source>``. A test keeps every schema's settings equal to the
 ones the parser accepts, and runs the parser and the schemas over the same
@@ -21,6 +22,7 @@ type Schema = dict[str, object]
 _NAME = r"^[a-z][a-z0-9_]*$"
 _COLUMN = r"^[A-Za-z_][A-Za-z0-9_]*$"
 _DAY = r"^\d{4}-\d{2}-\d{2}$"
+_SNOWFLAKE_NAME = r"^[A-Za-z_][A-Za-z0-9_$]*$"
 
 
 def _text(pattern: str, description: str) -> Schema:
@@ -85,7 +87,7 @@ _TABLE: Schema = {
     "properties": {
         "window_column": _text(
             _COLUMN,
-            "The DATE, DATETIME or TIMESTAMP column a load's window filters. "
+            "The date or timestamp column a load's window filters. "
             "Leave the table empty to read it in full and replace it.",
         ),
         "primary_key": {
@@ -107,6 +109,14 @@ _TABLE: Schema = {
     "not": {"type": "object", "required": ["window_column", "keep_history"]},
 }
 
+_TABLES: Schema = {
+    "type": "object",
+    "minProperties": 1,
+    "propertyNames": {"pattern": _NAME},
+    "additionalProperties": _TABLE,
+    "description": "Each table or view to load, by its source name.",
+}
+
 _BIGQUERY = _object(
     {
         "project": _text(
@@ -121,15 +131,27 @@ _BIGQUERY = _object(
             "The first day windowed tables load, in the reporting time zone."
         ),
         "schedule": _schedule("bigquery"),
-        "tables": {
-            "type": "object",
-            "minProperties": 1,
-            "propertyNames": {"pattern": _NAME},
-            "additionalProperties": _TABLE,
-            "description": "Each table or view to load, by its source name.",
-        },
+        "tables": _TABLES,
     },
     ("project", "dataset", "billing_project", "location", "history_start", "tables"),
+    empty=False,
+)
+
+_SNOWFLAKE = _object(
+    {
+        "database": _text(
+            _SNOWFLAKE_NAME,
+            "The database to read, or the database a data share is mounted as.",
+        ),
+        "schema": _text(_SNOWFLAKE_NAME, "The schema to read tables from."),
+        "warehouse": _text(_SNOWFLAKE_NAME, "The warehouse that runs the reads."),
+        "history_start": _day(
+            "The first day windowed tables load, in the reporting time zone."
+        ),
+        "schedule": _schedule("snowflake"),
+        "tables": _TABLES,
+    },
+    ("database", "schema", "warehouse", "history_start", "tables"),
     empty=False,
 )
 
@@ -209,6 +231,7 @@ _PIPE = _object(
 BLOCKS: dict[str, Schema] = {
     "pipes.<pipe>": _PIPE,
     "sources.bigquery.<connection>": _BIGQUERY,
+    "sources.snowflake.<connection>": _SNOWFLAKE,
     "sources.ga4": _windowed(
         "ga4", "The first day of reports, in the reporting time zone."
     ),
