@@ -10,8 +10,9 @@ then a dlt ``rest_api`` config for VeraCore's Public.Api lists:
   recorded as shipped and fully canceled orders by cancellation time, each
   with VeraCore's start and end dates set to the window, ``[start, end)`` in
   UTC whole seconds, as VeraCore reads them. Orders merge on their key.
-  VeraCore refuses an orders list over a range holding 5,000 or more, which
-  one busy day can, so the unpaged lists read the window an hour at a time.
+  The orders lists do not page, and VeraCore refuses a range holding 5,000
+  or more orders, so a refused range is asked again as its two halves, down
+  to a second, VeraCore's smallest range.
   Packages have none, so a reread window replaces every package stamped
   with a time it lists (dlt's delete-insert on that time). Reading a window
   twice is harmless.
@@ -52,8 +53,8 @@ from analytics_ingestion.veracore.tables import TABLES, Table
 SOURCE = "veracore"
 DATASET = "raw_veracore"
 PAGE_SIZE = 1000
-# The busiest hour seen holds a few hundred orders, far under VeraCore's 5,000.
-SLICE = timedelta(hours=1)
+# VeraCore's answer to a range holding 5,000 or more orders.
+CAP = "5000+ orders"
 REQUEST_TIMEOUT_SECONDS = 180
 
 
@@ -134,7 +135,9 @@ def resource(table: Table, start: datetime, end: datetime) -> EndpointResource:
             "data_selector": table.selector,
             "paginator": paginator(table, start, end),
             "params": params,
-            "response_actions": [refuse_errors],
+            "response_actions": [
+                halved_on_cap if table.bounds and not table.paged else refuse_errors
+            ],
         },
         "nested_hints": {
             child: {"columns": columns(fields)}
@@ -161,50 +164,71 @@ def paginator(table: Table, start: datetime, end: datetime) -> BasePaginator:
             base_page=1, page_param="request.page", total_path=None
         )
     if table.bounds is not None:
-        return SlicePaginator(table.bounds, start, end)
+        return HalvingPaginator(table.bounds, start, end)
     return SinglePagePaginator()
 
 
-class SlicePaginator(BasePaginator):
-    """Each page is the next ``SLICE`` of ``[start, end)``, the last cut short."""
+class HalvingPaginator(BasePaginator):
+    """Asks for ``[start, end)`` whole; each range VeraCore refuses as holding
+    5,000 or more orders is asked again as two halves, the earlier first."""
 
     def __init__(self, bounds: tuple[str, str], start: datetime, end: datetime) -> None:
         super().__init__()
         self.bounds = bounds
         self.start = start
         self.end = end
-        self.low = start
+        # Ranges still to ask, the next one last.
+        self.ranges: list[tuple[datetime, datetime]] = []
 
     def init_request(self, request: Request) -> None:
-        self.low = self.start
+        self.ranges = [(self.start, self.end)]
         self._has_next_page = True
         self._ask(request)
 
     def update_state(
         self, response: Response, data: list[object] | None = None
     ) -> None:
-        del response, data  # The next slice depends only on this one.
-        self.low = min(self.low + SLICE, self.end)
-        self._has_next_page = self.low < self.end
+        del data  # A refused range answers no rows.
+        low, high = self.ranges.pop()
+        if capped(response):
+            # Bounds are whole seconds, so a second cannot be split.
+            middle = low + timedelta(seconds=(high - low).total_seconds() // 2)
+            if middle == low:
+                refuse_errors(response)
+            self.ranges += [(middle, high), (low, middle)]
+        self._has_next_page = bool(self.ranges)
 
     def update_request(self, request: Request) -> None:
-        self._ask(request)
+        if self.ranges:
+            self._ask(request)
 
     def _ask(self, request: Request) -> None:
         # dlt's rest_api sends the endpoint's params as a dict.
         params = cast(dict[str, str], request.params or {})
         low, high = self.bounds
-        params[low] = stamp(self.low)
-        params[high] = stamp(min(self.low + SLICE, self.end))
+        params[low], params[high] = map(stamp, self.ranges[-1])
         request.params = params
+
+
+def error(response: Response) -> object:
+    body = json_object(cast(object, response.json()))
+    return None if body is None else body.get("Error") or body.get("error")
+
+
+def capped(response: Response) -> bool:
+    return CAP in str(error(response) or "")
 
 
 def refuse_errors(response: Response, *_: object, **__: object) -> Response:
     """Fail on an answer whose ``Error`` is set, which VeraCore sends with 200."""
-    body = json_object(cast(object, response.json()))
-    if body is not None and (error := body.get("Error") or body.get("error")):
-        raise ValueError(f"VeraCore {response.request.path_url} failed: {error}")
+    if found := error(response):
+        raise ValueError(f"VeraCore {response.request.path_url} failed: {found}")
     return response
+
+
+def halved_on_cap(response: Response, *_: object, **__: object) -> Response:
+    """Like ``refuse_errors``, but leave a refused range to ``HalvingPaginator``."""
+    return response if capped(response) else refuse_errors(response)
 
 
 VERACORE = windowed.WindowedSource(

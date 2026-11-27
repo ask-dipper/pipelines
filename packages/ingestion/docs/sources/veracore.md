@@ -37,9 +37,12 @@ comes back empty, and a paged request takes its window only as
 `startDate` once `request.page` is sent). Warehouse orders and canceled
 orders do not page, and VeraCore refuses a range holding 5,000 or more
 orders, which one busy day such as Black Friday does. So those two lists ask
-for the window an hour at a time, with a dlt paginator whose pages are the
-window's hours; the busiest hour seen holds under 300. A
-response whose `Error` is set fails the read rather than loading nothing.
+for the whole window first, and a dlt paginator asks for each refused range
+again as its two halves, earlier half first, until every range fits. A
+normal day is one request; a range is never split below one second, the
+smallest VeraCore's whole-second bounds allow. Any other response whose
+`Error` is set, or the refusal on a list that pages, fails the read rather
+than loading nothing.
 Any caller loads it with `kit.windowed.load`; it imports no orchestrator and
 keeps no dlt state of its own.
 
