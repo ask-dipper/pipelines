@@ -17,9 +17,13 @@ cannot be listed.
   removed in Postscript, and the load deletes it from raw (``kit.prune``).
 * ``keywords`` is the shop's keywords, a snapshot replaced by each load.
 
-Postscript pages subscribers 25 at a time by page number, with no page size
-to ask for and no reliable order, until the ``page_info.total_pages`` it
-reports. A filtered list slows with the rows it matches: on a send day an
+Postscript lists subscribers 25 at a time, with no page size to ask for,
+in ascending ``ps_id`` order whatever ``sort`` says. Its ``page`` number is
+ignored once a filter is set (every page answers page 1) and refused past
+page 1,000, so each list is read by keyset: the next request asks for
+``ps_id__gt`` the last one's largest ``ps_id``, until a page reports
+``page_info.total_pages`` 1 or comes back empty (``PsIdPages``). A filtered
+list slows with the rows it matches: on a send day an
 hour of updates is 20,000 subscribers, and Postscript answered its first
 page in 26 seconds or failed at 30 with HTTP 500 (live, 2026-11-27). So the
 window is read five minutes at a time, and the id listing a day of joins at
@@ -39,15 +43,17 @@ Postscript's times carry no offset; they are UTC.
 
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
+from typing import cast
 
 import dlt
 from dlt.common.data_types import TDataType
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.auth import BearerTokenAuth
-from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
+from dlt.sources.helpers.rest_client.paginators import BasePaginator
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
+from requests import Request, Response
 
 from analytics_ingestion.kit.parse import declared, json_object
 from analytics_ingestion.kit.runtime import target
@@ -139,6 +145,9 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
             "base_url": BASE_URL,
             "auth": BearerTokenAuth(text_value(SETTINGS.read(env), "api_key")),
             "headers": {"Accept": "application/json"},
+            # The client's paginator is copied for each list read, so the
+            # slices read at once keep their own place.
+            "paginator": PsIdPages(),
         },
         "resources": [
             _slices("updates", start, end, UPDATE_SLICE),
@@ -208,9 +217,6 @@ def _subscribers(
                 f"{field}__gte": f"{{resources.{slices}.gte}}",
                 f"{field}__lt": f"{{resources.{slices}.lt}}",
             },
-            "paginator": PageNumberPaginator(
-                base_page=1, page_param="page", total_path="page_info.total_pages"
-            ),
         },
         "processing_steps": [{"map": _keep(name, fields)}],
     }
@@ -227,6 +233,34 @@ def _keep(name: str, fields: Fields) -> Callable[[object], dict[str, object]]:
         return declared(record, fields)
 
     return keep
+
+
+class PsIdPages(BasePaginator):
+    """Postscript's subscriber list by keyset on ``ps_id``: each request asks
+    for rows after the previous page's largest ``ps_id``."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.after: int | None = None
+
+    def update_state(
+        self, response: Response, data: list[object] | None = None
+    ) -> None:
+        rows = [json_object(row) for row in data or []]
+        found = [row.get("ps_id") for row in rows if row is not None]
+        if len(found) != len(rows) or not all(isinstance(n, int) for n in found):
+            raise ValueError("Postscript /subscribers returned a row without ps_id")
+        body = json_object(cast(object, response.json())) or {}
+        pages = (json_object(body.get("page_info")) or {}).get("total_pages")
+        if not found or (isinstance(pages, int) and pages <= 1):
+            self._has_next_page = False
+            return
+        self.after = max(cast(list[int], found))
+
+    def update_request(self, request: Request) -> None:
+        if self.after is not None:
+            params = cast(dict[str, str], request.params or {})
+            request.params = {**params, "ps_id__gt": str(self.after)}
 
 
 def _iso(moment: datetime) -> str:

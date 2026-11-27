@@ -219,8 +219,9 @@ First toolkit version: the toolkit and its clients are separate.
   review leaves; a `schedule` block refreshes it daily. Staging model:
   `stg_okendo__reviews`.
 - Postscript loads SMS subscribers by update time, five minutes at a time
-  and several slices at once, merged on their id, as daily partitions from a
-  `YYYY-MM-DD` `history_start`, and the shop's keywords as a snapshot.
+  and several slices at once, each read by keyset on `ps_id`, merged on
+  their id, as daily partitions from a `YYYY-MM-DD` `history_start`, and the
+  shop's keywords as a snapshot.
   `subscriber_ids` lists every subscriber Postscript has, weekly, and
   deletes the ones it no longer lists from raw. Its assets are
   `raw/postscript/<table>`, on the ADR 0058 interface; a `schedule` block

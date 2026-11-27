@@ -29,10 +29,12 @@ Record = dict[str, object]
 
 
 class FakePostscript:
-    """Postscript's ``/api/v2/subscribers`` and ``/api/v2/keywords``:
-    subscribers filtered on ``updated_at`` or ``created_at``, ``per_page`` a
-    page, with the page count in ``page_info``, served through dlt's own
-    session. Postscript writes times without an offset."""
+    """Postscript's ``/api/v2/subscribers`` and ``/api/v2/keywords``, served
+    through dlt's own session. Subscribers are filtered on ``updated_at`` or
+    ``created_at`` and ``ps_id__gt``, ``per_page`` a page in ``ps_id`` order;
+    as Postscript does, a filtered list ignores ``page`` and
+    ``page_info.total_pages`` counts the pages left. Postscript writes times
+    without an offset."""
 
     def __init__(
         self,
@@ -58,12 +60,19 @@ class FakePostscript:
         asked = {name: values[0] for name, values in parse_qs(url.query).items()}
         field = "updated_at" if "updated_at__gte" in asked else "created_at"
         low, high = (_utc(asked[f"{field}__{bound}"]) for bound in ("gte", "lt"))
-        found = [row for row in self.subscribers if low <= _utc(row[field]) < high]
-        pages = max(1, -(-len(found) // self.per_page))
-        page = int(asked.get("page", "1"))
-        rows = found[(page - 1) * self.per_page : page * self.per_page]
+        after = int(asked.get("ps_id__gt", "0"))
+        found = sorted(
+            (
+                row
+                for row in self.subscribers
+                if low <= _utc(row[field]) < high and _int(row["ps_id"]) > after
+            ),
+            key=lambda row: _int(row["ps_id"]),
+        )
+        pages = -(-len(found) // self.per_page)
+        rows = found[: self.per_page]
         return json.dumps(
-            {"page_info": {"page": page, "total_pages": pages}, "subscribers": rows}
+            {"page_info": {"page": 1, "total_pages": pages}, "subscribers": rows}
         )
 
     def queries(self) -> list[dict[str, list[str]]]:
@@ -73,7 +82,7 @@ class FakePostscript:
 def subscriber(subscriber_id: str, updated: str = "2026-11-01T10:00:00.5") -> Record:
     return {
         "id": subscriber_id,
-        "ps_id": 991,
+        "ps_id": 990 + int(subscriber_id.removeprefix("s_")),
         "email": "buyer@example.com",
         "phone_number": "+15555550100",
         "shopify_customer_id": 5550001,
@@ -104,7 +113,7 @@ def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
     return raw_rows(root / DATABASE, sql)
 
 
-def test_a_window_reads_subscribers_updated_in_it_page_by_page(
+def test_a_window_reads_subscribers_updated_in_it_by_ps_id(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     later = subscriber("s_4", "2026-11-01T11:00:00")
@@ -121,8 +130,9 @@ def test_a_window_reads_subscribers_updated_in_it_page_by_page(
     assert {
         "updated_at__gte": ["2026-11-01T10:00:00Z"],
         "updated_at__lt": ["2026-11-01T10:05:00Z"],
-        "page": ["2"],
+        "ps_id__gt": ["992"],
     } in asked
+    assert not any("page" in query for query in asked)
     assert {query["updated_at__gte"][0] for query in asked} == {
         f"2026-11-01T10:{minute:02}:00Z" for minute in range(0, 60, 5)
     }
@@ -135,7 +145,7 @@ def test_a_window_reads_subscribers_updated_in_it_page_by_page(
     ) == [
         (
             name,
-            991,
+            990 + int(name.removeprefix("s_")),
             5550001,
             False,
             True,
@@ -147,10 +157,16 @@ def test_a_window_reads_subscribers_updated_in_it_page_by_page(
     ]
 
 
-def test_the_slices_of_a_window_are_read_several_at_once(
+def test_the_slices_of_a_window_are_read_several_at_once_each_in_its_own_place(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
-    fake = FakePostscript([])
+    # Three subscribers in each five-minute slice: two pages a slice.
+    fake = FakePostscript(
+        [
+            subscriber(f"s_{n}", f"2026-11-01T10:{(n - 1) // 3 * 5:02}:01")
+            for n in range(1, 37)
+        ]
+    )
     lock = threading.Lock()
     reading = [0]
     most = [0]
@@ -166,9 +182,10 @@ def test_the_slices_of_a_window_are_read_several_at_once(
 
     _ = throttled_adapter(HOST, slowly)
 
-    _ = load(POSTSCRIPT, write_settings(tmp_path), HOUR, ["subscribers"])
+    report = load(POSTSCRIPT, write_settings(tmp_path), HOUR, ["subscribers"])
 
-    assert len(fake.asked) == 12
+    assert report["subscribers_rows"] == 36
+    assert len(fake.asked) == 24
     assert most[0] > 1
 
 
@@ -271,3 +288,8 @@ def test_subscribers_are_daily_partitions_and_the_lists_snapshots(
 def _utc(value: object) -> datetime:
     """A Postscript time, written without an offset, or a filter's, with Z."""
     return datetime.fromisoformat(str(value).removesuffix("Z")).replace(tzinfo=UTC)
+
+
+def _int(value: object) -> int:
+    assert isinstance(value, int)
+    return value
