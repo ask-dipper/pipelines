@@ -9,7 +9,7 @@ an empty page past the end; like VeraCore, a paged request takes its window
 only as ``request.startDate`` and ``request.endDate``, and answers 400
 otherwise. Packages carry no ``ShippingUnitId``, as VeraCore's do not.
 An unpaged list refuses a window holding more rows than ``most`` allows for
-it, as VeraCore refuses one holding 5,000 or more orders.
+it with a 400, as VeraCore refuses one holding 5,000 or more orders.
 """
 
 import json
@@ -244,7 +244,7 @@ class FakeVeraCore:
             high = _utc(params[end])
             rows = [row for row in rows if low <= _time(row, field) < high]
             if len(rows) > self.most.get(path, len(rows)):
-                return 200, json.dumps({"Error": TOO_MANY})
+                return 400, json.dumps({"Error": TOO_MANY})
         if path == "api/GetPackages":
             index = int(params["request.page"])
             rows = rows[(index - 1) * PAGE : index * PAGE]
