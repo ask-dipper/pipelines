@@ -20,13 +20,22 @@ from analytics_transformations.layer_dependencies import (
     TOOLKIT_PROJECT,
     governed_projects,
 )
-from analytics_transformations.manifest_values import mapping, read_json, sequence, text
+from analytics_transformations.manifest_values import (
+    Problem,
+    first,
+    mapping,
+    read_json,
+    sequence,
+    text,
+)
 
 _GOVERNED_KINDS = ("model", "source", "seed", "snapshot")
+RULE = "pii"
 
 
-def check_pii(data: object) -> None:
-    """Reject missing or non-boolean PII classifications."""
+def pii_problems(data: object) -> list[Problem]:
+    """Every missing or non-boolean PII decision, one per column, and every
+    gap between the toolkit's sources and the reviewed inventory."""
     manifest = mapping(data)
     projects = governed_projects(data)
     resources = {
@@ -36,33 +45,42 @@ def check_pii(data: object) -> None:
     entries = list(resources.items())
     for key, values in mapping(manifest.get("disabled", {})).items():
         entries.extend((key, value) for value in sequence(values))
+    found: list[Problem] = []
     if any(
         mapping(value).get("package_name") == TOOLKIT_PROJECT for _, value in entries
     ):
-        _check_source_inventory(entries)
-    for key, value in entries:
+        found.extend(_inventory_problems(entries))
+    for key, value in sorted(entries, key=lambda entry: entry[0]):
         node = mapping(value)
         if node.get("package_name") not in projects:
             continue
         if node.get("resource_type") in _GOVERNED_KINDS:
-            _check_columns(key, node)
+            found.extend(Problem(RULE, key, message) for message in _columns(key, node))
+    return found
 
 
-def _check_source_inventory(entries: list[tuple[str, object]]) -> None:
+def check_pii(data: object) -> None:
+    """Reject missing or non-boolean PII classifications."""
+    first(pii_problems(data))
+
+
+def _inventory_problems(entries: list[tuple[str, object]]) -> list[Problem]:
     """Hold the toolkit's sources to the reviewed ``source_fields.json``."""
     inventory = mapping(read_json(Path(__file__).with_name("source_fields.json")))
     declared_sources = dict(entries)
+    found: list[Problem] = []
     for key, names in inventory.items():
         source = mapping(declared_sources.get(key, {}))
         columns = mapping(source.get("columns", {}))
         missing = sorted({text(name) for name in sequence(names)} - columns.keys())
         if missing:
-            raise ValueError(
+            message = (
                 f"{key}: {', '.join(missing)} missing from reviewed source "
                 "inventory; "
                 "retire fields explicitly in source_fields.json only after "
                 "updating ingestion and consumers"
             )
+            found.append(Problem(RULE, key, message))
     for key, raw in entries:
         source = mapping(raw)
         if source.get("resource_type") != "source":
@@ -73,23 +91,28 @@ def _check_source_inventory(entries: list[tuple[str, object]]) -> None:
             text(name) for name in sequence(inventory.get(key, []))
         }
         if extra:
-            raise ValueError(
+            message = (
                 f"{key}: add {', '.join(sorted(extra))} to source_fields.json "
                 "reviewed source inventory"
             )
+            found.append(Problem(RULE, key, message))
+    return found
 
 
-def _check_columns(key: str, node: dict[str, object]) -> None:
-    """Require declared columns, each with a boolean ``config.meta.pii``."""
+def _columns(key: str, node: dict[str, object]) -> list[str]:
+    """Each declared column without a boolean ``config.meta.pii``, or that the
+    resource declares no columns."""
     columns = mapping(node.get("columns", {}))
     if not columns:
-        raise ValueError(f"{key}: declare columns and their PII status")
+        return [f"{key}: declare columns and their PII status"]
+    found: list[str] = []
     for name, raw in columns.items():
         column = mapping(raw)
         config = mapping(column.get("config", {}))
         meta = mapping(config.get("meta", {}))
         if type(meta.get("pii")) is not bool:
-            raise ValueError(f"{key}.{name}: declare boolean config.meta.pii")
+            found.append(f"{key}.{name}: declare boolean config.meta.pii")
+    return found
 
 
 def source_inventory(data: object) -> dict[str, list[str]]:

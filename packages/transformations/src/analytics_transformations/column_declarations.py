@@ -10,12 +10,16 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from analytics_transformations.layer_dependencies import governed_projects
 from analytics_transformations.manifest_values import (
+    Problem,
     check_blocking,
+    first,
     identifier,
     mapping,
     sequence,
     text,
 )
+
+RULE = "column_declarations"
 
 
 def normalize_data_type(value: object) -> str:
@@ -259,14 +263,15 @@ def _column(
         _check_mart_identity(name, meta)
 
 
-def check_column_declarations(data: object) -> None:
-    """Validate governed model columns in a parsed dbt manifest."""
+def column_problems(data: object) -> list[Problem]:
+    """Every governed model column's broken declaration, one per column."""
     manifest = mapping(data)
     nodes = {
         key: mapping(value) for key, value in mapping(manifest.get("nodes")).items()
     }
     projects = governed_projects(data)
-    for model_id, node in nodes.items():
+    found: list[Problem] = []
+    for model_id, node in sorted(nodes.items()):
         if (
             node.get("resource_type") != "model"
             or node.get("package_name") not in projects
@@ -274,10 +279,18 @@ def check_column_declarations(data: object) -> None:
             continue
         try:
             columns = _columns(node)
-            for name, column in columns.items():
-                try:
-                    _column(name, column, model_id, node, columns, nodes)
-                except ValueError as error:
-                    raise ValueError(f"column {name}: {error}") from error
         except ValueError as error:
-            raise ValueError(f"{model_id}: {error}") from error
+            found.append(Problem(RULE, model_id, f"{model_id}: {error}"))
+            continue
+        for name, column in columns.items():
+            try:
+                _column(name, column, model_id, node, columns, nodes)
+            except ValueError as error:
+                message = f"{model_id}: column {name}: {error}"
+                found.append(Problem(RULE, model_id, message))
+    return found
+
+
+def check_column_declarations(data: object) -> None:
+    """Validate governed model columns in a parsed dbt manifest."""
+    first(column_problems(data))
