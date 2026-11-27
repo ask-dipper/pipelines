@@ -349,10 +349,14 @@ First toolkit version: the toolkit and its clients are separate.
   outcome, with dbt's own message for each one that did not succeed, and may
   be started by hand. A message can quote a value from the warehouse, so a
   consumer shows it only to the people who may read the models. A failed
+<<<<<<< HEAD
   check's reason ends with each failed model's and test's message. A failed
   check names the step that stopped it (`parse`, `rules` or `build`), and the
   model checks report every problem at once, each with its rule and node, as
   the `problems` metadata entry.
+=======
+  check's reason ends with each failed model's and test's message.
+>>>>>>> 5a21a42ac2118d536c390cf95b0375adf6e6ad0d
 - `contract.json` lists, under `secrets_folder.forms`, each settings file a
   person may fill in from a form: its fields, which are secret, how each must
   look and the hosts the loader sends them to
