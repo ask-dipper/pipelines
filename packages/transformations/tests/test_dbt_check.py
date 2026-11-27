@@ -134,6 +134,24 @@ def test_a_draft_that_breaks_the_model_checks_fails_with_a_report(
     )
 
 
+def test_a_draft_dbt_cannot_parse_fails_with_dbts_error(tmp_path: Path) -> None:
+    repo = toolkit_repository(tmp_path)
+    model = repo / "transform" / "models" / "staging" / "stg_draft.sql"
+    model.parent.mkdir(parents=True, exist_ok=True)
+    _ = model.write_text("select * from {{ source('staging', 'stg_missing') }}\n")
+    porcelain.add(str(repo), paths=[str(model)])
+    commit = porcelain.commit(str(repo), message=b"draft", author=AUTHOR, sign=False)
+
+    with pytest.raises(dg.Failure) as failure:
+        _ = module.check(mounted_env(tmp_path, repo), commit.decode(), "unparsed")
+
+    message = str(failure.value)
+    assert message.startswith("dbt parse failed with exit code 2: ")
+    assert "stg_draft" in message
+    assert "source named 'staging.stg_missing' which was not found" in message
+    assert "\x1b" not in message
+
+
 @pytest.mark.parametrize("name", ["Orders", "1orders", "orders-draft", "a" * 41, ""])
 def test_a_bad_name_is_refused(name: str) -> None:
     with pytest.raises(ValueError, match="lowercase letters"):

@@ -2,10 +2,14 @@
 
 dbt reads the client's settings from client.yaml, writes its artifacts to a
 folder the caller chooses, and runs with usage tracking off. A failed or
-too-long command raises with a message that holds no output of dbt's own;
-dbt's output goes to the run's logs."""
+too-long command raises with a message; dbt's output goes to the run's logs.
+A failed parse's message also holds dbt's error, such as a model that names a
+source the project lacks: parse reads no warehouse, so its error holds no row.
+No other command's message holds output of dbt's own."""
 
+import re
 import subprocess
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +18,10 @@ from analytics_transformations.client_dbt import executable
 from analytics_transformations.manifest_values import mapping, read_json, sequence, text
 
 TIMEOUT_SECONDS = 3 * 60 * 60
+# What dbt prints before the error that stopped it.
+ERROR_START = "Encountered an error:"
+COLOR = re.compile(r"\x1b\[[0-9;]*m")
+ERROR_LENGTH = 2000
 
 
 @dataclass(frozen=True)
@@ -40,6 +48,13 @@ def command(env: Mapping[str, str], verb: str, where: Where) -> list[str]:
     ]
 
 
+def dbt_error(output: str) -> str:
+    """The error dbt printed last, on one line, without color; empty when it
+    printed none."""
+    _, found, error = COLOR.sub("", output).partition(ERROR_START)
+    return " ".join(error.split())[:ERROR_LENGTH] if found else ""
+
+
 def run_dbt(env: Mapping[str, str], verb: str, where: Where) -> None:
     """Run ``dbt <verb>``; raise RuntimeError when it fails or runs too long.
     The artifacts, such as ``run_results.json``, stay even when it fails."""
@@ -49,19 +64,27 @@ def run_dbt(env: Mapping[str, str], verb: str, where: Where) -> None:
         "DBT_LOG_PATH": str(where.target / "logs"),
         "DO_NOT_TRACK": "1",
     }
+    # Only a parse's output is read, for its error; it still reaches the logs.
+    read = verb == "parse"
     try:
-        _ = subprocess.run(
+        done = subprocess.run(
             command(env, verb, where),
             env=run_env,
             timeout=TIMEOUT_SECONDS,
-            check=True,
+            check=False,
+            stdout=subprocess.PIPE if read else None,
+            stderr=subprocess.STDOUT if read else None,
+            text=True,
         )
-    except subprocess.CalledProcessError as error:
-        message = f"dbt {verb} failed with exit code {error.returncode}"
-        raise RuntimeError(message) from None
     except subprocess.TimeoutExpired:
         message = f"dbt {verb} ran longer than {TIMEOUT_SECONDS} seconds"
         raise RuntimeError(message) from None
+    output = done.stdout if read else ""
+    _ = sys.stdout.write(output)
+    if done.returncode != 0:
+        message = f"dbt {verb} failed with exit code {done.returncode}"
+        error = dbt_error(output)
+        raise RuntimeError(f"{message}: {error}" if error else message)
 
 
 def dbt_build(
