@@ -4,6 +4,8 @@ Date: 2026-11-16
 
 ## Status
 
+Amended by [0061](0061-delete-data-through-named-jobs.md), which deletes a
+source's coverage records with its data, so its coverage goes back to unknown.
 Accepted by the owner on 2026-11-17.
 
 ## Context

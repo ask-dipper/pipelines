@@ -9,7 +9,9 @@ in Dipper (ask-dipper/dipper#531 and the spec change that follows it). Narrows
 [0039](0039-focus-the-toolkit-on-source-pipelines.md): the toolkit still owns
 its own pipes, and now also runs pipes a client owns.
 Extended by [0050](0050-load-a-clients-published-pipes-on-a-schedule.md),
-which loads a published pipe on a schedule.
+which loads a published pipe on a schedule. Amended by
+[0061](0061-delete-data-through-named-jobs.md), which drops a check's scratch
+dataset.
 
 ## Context
 
