@@ -156,15 +156,29 @@ def documentation_problems(data: object) -> list[Problem]:
             )
         elif schemas.setdefault(schema, str(described)) != str(described):
             problem(model_id, f"schema {schema}: declare one schema_description")
+    return [*found, *_source_problems(data, projects)]
+
+
+def _source_problems(data: object, projects: frozenset[str]) -> list[Problem]:
+    """Every governed source table without a source or table description."""
+    found: list[Problem] = []
     sources = mapping(mapping(data).get("sources", {}))
     for source_id, value in sorted(sources.items()):
         source = mapping(value)
         if source.get("package_name") not in projects:
             continue
         if not _described(source.get("source_description")):
-            problem(source_id, f"{source_id}: add a source description")
+            found.append(
+                Problem(
+                    DOCUMENTATION, source_id, f"{source_id}: add a source description"
+                )
+            )
         if not _described(source.get("description")):
-            problem(source_id, f"{source_id}: add a table description")
+            found.append(
+                Problem(
+                    DOCUMENTATION, source_id, f"{source_id}: add a table description"
+                )
+            )
     return found
 
 

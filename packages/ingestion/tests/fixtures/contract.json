@@ -35,6 +35,9 @@
       "google_ads": {
         "google_ads_load": {}
       },
+      "google_search_console": {
+        "google_search_console_load": {}
+      },
       "google_sheets": {
         "google_sheets_load": {}
       },
@@ -125,6 +128,9 @@
           "days_per_run": 7
         },
         "google_ads_load": {
+          "days_per_run": 7
+        },
+        "google_search_console_load": {
           "days_per_run": 7
         },
         "gorgias_load": {
@@ -333,6 +339,7 @@
       "fairing": "fairing.json",
       "ga4": "ga4.json",
       "google_ads": "google_ads.json",
+      "google_search_console": "google_search_console.json",
       "google_sheets": "google_sheets.json",
       "gorgias": "gorgias.json",
       "impact_radius": "impact_radius.json",
@@ -447,6 +454,32 @@
             "name": "service_account",
             "label": "Service account key",
             "description": "The JSON key of a Google service account that may read the Ads account.",
+            "secret": true,
+            "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "google_search_console.json": {
+        "hosts": [
+          "www.googleapis.com",
+          "oauth2.googleapis.com"
+        ],
+        "fields": [
+          {
+            "name": "site_url",
+            "label": "Property",
+            "description": "The Search Console property: sc-domain:example.com for a domain property, or a URL prefix ending in /, such as https://www.example.com/.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "sc-domain:[a-z0-9.-]+|https?://\\S+/",
+            "rule": "sc-domain:<domain> or a URL prefix ending in /"
+          },
+          {
+            "name": "service_account",
+            "label": "Service account key",
+            "description": "The JSON key of a Google service account that may read the property, added as a user in Search Console.",
             "secret": true,
             "kind": "json",
             "required": true

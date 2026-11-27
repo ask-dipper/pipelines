@@ -57,6 +57,7 @@ STARTABLE_JOBS = {
     "fairing_load",
     "ga4_load",
     "google_ads_load",
+    "google_search_console_load",
     "google_sheets_load",
     "gorgias_load",
     "impact_radius_load",
