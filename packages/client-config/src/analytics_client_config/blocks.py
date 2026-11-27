@@ -241,6 +241,11 @@ BLOCKS: dict[str, Schema] = {
         "postscript",
         "The first day of SMS subscriber changes, in the reporting time zone.",
     ),
+    "sources.rivo": _windowed(
+        "rivo",
+        "The first day of loyalty points, redemptions, referrals and widget "
+        "events, in the reporting time zone.",
+    ),
     "sources.gorgias": _windowed(
         "gorgias",
         "The first day of tickets, messages, customers, events and surveys, "

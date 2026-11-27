@@ -1,0 +1,869 @@
+{
+  "customers": {
+    "accepts_marketing": {
+      "data_type": "bool",
+      "description": "Whether the customer accepts email marketing.",
+      "nullable": true
+    },
+    "completed_earning_rule_ids": {
+      "data_type": "json",
+      "description": "Earning rules the customer completed, a JSON list.",
+      "nullable": true
+    },
+    "credits_tally": {
+      "data_type": "text",
+      "description": "The customer's store credit balance, as Rivo writes it.",
+      "nullable": true
+    },
+    "dob": {
+      "data_type": "text",
+      "description": "The customer's date of birth, as they gave it.",
+      "nullable": true
+    },
+    "dob_last_updated_at": {
+      "data_type": "timestamp",
+      "description": "When the date of birth last changed.",
+      "nullable": true
+    },
+    "email": {
+      "data_type": "text",
+      "description": "The customer's email address.",
+      "nullable": true
+    },
+    "first_name": {
+      "data_type": "text",
+      "description": "The customer's first name.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Shopify customer ID; Rivo's customer identity.",
+      "nullable": false
+    },
+    "last_name": {
+      "data_type": "text",
+      "description": "The customer's last name.",
+      "nullable": true
+    },
+    "lifetime_earnings_tally": {
+      "data_type": "decimal",
+      "description": "Points the customer has earned in all.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "loyalty_status": {
+      "data_type": "text",
+      "description": "Program status: member, guest or excluded.",
+      "nullable": true
+    },
+    "loyalty_status_last_changed_at": {
+      "data_type": "timestamp",
+      "description": "When the program status last changed.",
+      "nullable": true
+    },
+    "next_vip_tier": {
+      "data_type": "json",
+      "description": "The next VIP tier, as Rivo describes it.",
+      "nullable": true
+    },
+    "orders_count": {
+      "data_type": "bigint",
+      "description": "Orders the customer has placed.",
+      "nullable": true
+    },
+    "points_expire_at": {
+      "data_type": "timestamp",
+      "description": "When the customer's points expire.",
+      "nullable": true
+    },
+    "points_tally": {
+      "data_type": "bigint",
+      "description": "The customer's points balance now.",
+      "nullable": true
+    },
+    "referral_code": {
+      "data_type": "text",
+      "description": "The customer's referral code.",
+      "nullable": true
+    },
+    "referral_url": {
+      "data_type": "text",
+      "description": "The customer's referral link.",
+      "nullable": true
+    },
+    "remote_updated_at": {
+      "data_type": "timestamp",
+      "description": "When Shopify last changed the customer.",
+      "nullable": true
+    },
+    "shopify_tags": {
+      "data_type": "json",
+      "description": "The customer's Shopify tags, a JSON list.",
+      "nullable": true
+    },
+    "total_spent": {
+      "data_type": "decimal",
+      "description": "What the customer has spent, in the shop's currency.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "verified_email": {
+      "data_type": "bool",
+      "description": "Whether the email address is verified.",
+      "nullable": true
+    },
+    "vip_tier": {
+      "data_type": "json",
+      "description": "The customer's VIP tier, as Rivo describes it.",
+      "nullable": true
+    }
+  },
+  "earning_rules": {
+    "balance_amount": {
+      "data_type": "bigint",
+      "description": "Points per currency_base_amount spent.",
+      "nullable": true
+    },
+    "button_text": {
+      "data_type": "text",
+      "description": "Its button's text.",
+      "nullable": true
+    },
+    "card_click_method": {
+      "data_type": "text",
+      "description": "What clicking its card does.",
+      "nullable": true
+    },
+    "creation_source": {
+      "data_type": "text",
+      "description": "How the rule was created.",
+      "nullable": true
+    },
+    "credits_amount": {
+      "data_type": "decimal",
+      "description": "Store credit it gives.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "currency_base_amount": {
+      "data_type": "bigint",
+      "description": "Amount spent that balance_amount is per.",
+      "nullable": true
+    },
+    "description": {
+      "data_type": "text",
+      "description": "The rule's description.",
+      "nullable": true
+    },
+    "hidden_from_ui": {
+      "data_type": "bool",
+      "description": "Whether it is hidden from customers.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Rivo earning rule identity.",
+      "nullable": false
+    },
+    "multi_balance_settings_by_tiers": {
+      "data_type": "json",
+      "description": "Points per VIP tier, JSON keyed by tier name.",
+      "nullable": true
+    },
+    "multipliers": {
+      "data_type": "json",
+      "description": "Points multipliers, a JSON list.",
+      "nullable": true
+    },
+    "name": {
+      "data_type": "text",
+      "description": "The rule's name.",
+      "nullable": true
+    },
+    "points_amount": {
+      "data_type": "bigint",
+      "description": "Points it gives.",
+      "nullable": true
+    },
+    "points_type": {
+      "data_type": "text",
+      "description": "Whether points are fixed or per amount spent.",
+      "nullable": true
+    },
+    "pretty_earnings_text": {
+      "data_type": "text",
+      "description": "The earning as the customer sees it.",
+      "nullable": true
+    },
+    "status": {
+      "data_type": "text",
+      "description": "Whether the rule is active.",
+      "nullable": true
+    },
+    "title": {
+      "data_type": "text",
+      "description": "The rule as the customer sees it.",
+      "nullable": true
+    },
+    "translations": {
+      "data_type": "json",
+      "description": "Its translations, a JSON list.",
+      "nullable": true
+    },
+    "trigger": {
+      "data_type": "text",
+      "description": "What earns the points, such as order_placed.",
+      "nullable": true
+    },
+    "url": {
+      "data_type": "text",
+      "description": "Its link.",
+      "nullable": true
+    }
+  },
+  "metrics": {
+    "created_at": {
+      "data_type": "timestamp",
+      "description": "When Rivo computed it.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Rivo metric identity; merge key.",
+      "nullable": false
+    },
+    "metric_type": {
+      "data_type": "text",
+      "description": "The metric, such as participation_rate.",
+      "nullable": true
+    },
+    "score": {
+      "data_type": "text",
+      "description": "The metric's value, as Rivo writes it.",
+      "nullable": true
+    },
+    "started_at": {
+      "data_type": "timestamp",
+      "description": "When the period began; the window.",
+      "nullable": true
+    },
+    "time_threshold": {
+      "data_type": "text",
+      "description": "The period the score covers: hour, day or month.",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "description": "When Rivo last recomputed it.",
+      "nullable": true
+    }
+  },
+  "points_events": {
+    "applied_at": {
+      "data_type": "timestamp",
+      "description": "When the points applied; the window.",
+      "nullable": true
+    },
+    "approved_at": {
+      "data_type": "timestamp",
+      "description": "When the points were approved.",
+      "nullable": true
+    },
+    "credits_amount": {
+      "data_type": "text",
+      "description": "Store credit the event is worth, as Rivo writes it.",
+      "nullable": true
+    },
+    "custom_action_name": {
+      "data_type": "text",
+      "description": "The custom action's name, for source custom_action.",
+      "nullable": true
+    },
+    "customer__id": {
+      "data_type": "bigint",
+      "description": "Shopify customer ID of the customer.",
+      "nullable": true
+    },
+    "earning_rule_id": {
+      "data_type": "bigint",
+      "description": "The earning rule that awarded the points, if any.",
+      "nullable": true
+    },
+    "external_note": {
+      "data_type": "text",
+      "description": "The note shown to the customer.",
+      "nullable": true
+    },
+    "hidden": {
+      "data_type": "bool",
+      "description": "Whether the event is hidden from the customer.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Rivo points event identity; merge key.",
+      "nullable": false
+    },
+    "internal_note": {
+      "data_type": "text",
+      "description": "The merchant's note on the event.",
+      "nullable": true
+    },
+    "order_id": {
+      "data_type": "bigint",
+      "description": "Shopify order ID behind the event, if any.",
+      "nullable": true
+    },
+    "per_event_expiration_at": {
+      "data_type": "timestamp",
+      "description": "When these points expire, if they do.",
+      "nullable": true
+    },
+    "points_amount": {
+      "data_type": "bigint",
+      "description": "Points the event is worth, unsigned.",
+      "nullable": true
+    },
+    "points_diff": {
+      "data_type": "bigint",
+      "description": "Change to the customer's balance: earned positive, spent negative.",
+      "nullable": true
+    },
+    "points_purchases_id": {
+      "data_type": "bigint",
+      "description": "The redemption the points were spent on, if any.",
+      "nullable": true
+    },
+    "revoked_at": {
+      "data_type": "timestamp",
+      "description": "When the event was revoked, if it was.",
+      "nullable": true
+    },
+    "source": {
+      "data_type": "text",
+      "description": "What caused the event, such as order_placed, points_purchase or revoked.",
+      "nullable": true
+    },
+    "sourceable_id": {
+      "data_type": "bigint",
+      "description": "Rivo's identity of the record that caused the event.",
+      "nullable": true
+    },
+    "title": {
+      "data_type": "text",
+      "description": "The event's title as the customer sees it.",
+      "nullable": true
+    }
+  },
+  "points_redemptions": {
+    "applied_at": {
+      "data_type": "timestamp",
+      "description": "When the customer redeemed.",
+      "nullable": true
+    },
+    "code": {
+      "data_type": "text",
+      "description": "The discount code issued.",
+      "nullable": true
+    },
+    "credits_amount": {
+      "data_type": "text",
+      "description": "Store credit spent, as Rivo writes it.",
+      "nullable": true
+    },
+    "customer__id": {
+      "data_type": "bigint",
+      "description": "Shopify customer ID of the customer.",
+      "nullable": true
+    },
+    "expires_at": {
+      "data_type": "timestamp",
+      "description": "When the code expires, if it does.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Rivo redemption identity.",
+      "nullable": false
+    },
+    "name": {
+      "data_type": "text",
+      "description": "The reward as redeemed, such as $5 off coupon.",
+      "nullable": true
+    },
+    "points_amount": {
+      "data_type": "bigint",
+      "description": "Points spent.",
+      "nullable": true
+    },
+    "refunded_at": {
+      "data_type": "timestamp",
+      "description": "When the redemption was refunded, if it was.",
+      "nullable": true
+    },
+    "revoked_at": {
+      "data_type": "timestamp",
+      "description": "When the redemption was revoked, if it was.",
+      "nullable": true
+    },
+    "reward__id": {
+      "data_type": "bigint",
+      "description": "The reward redeemed.",
+      "nullable": true
+    },
+    "used_at": {
+      "data_type": "timestamp",
+      "description": "When the code was used on an order, if it was.",
+      "nullable": true
+    }
+  },
+  "referral_campaigns": {
+    "advocate_reward_id": {
+      "data_type": "bigint",
+      "description": "The referrer's reward.",
+      "nullable": true
+    },
+    "completion_minimum_spend_in_cents": {
+      "data_type": "bigint",
+      "description": "Smallest friend order that completes a referral, in cents.",
+      "nullable": true
+    },
+    "created_at": {
+      "data_type": "timestamp",
+      "description": "When it was created.",
+      "nullable": true
+    },
+    "display_type": {
+      "data_type": "text",
+      "description": "How the campaign is shown.",
+      "nullable": true
+    },
+    "expires_at": {
+      "data_type": "timestamp",
+      "description": "When the campaign ends, if it does.",
+      "nullable": true
+    },
+    "friend_reward_id": {
+      "data_type": "bigint",
+      "description": "The friend's reward.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Rivo referral campaign identity.",
+      "nullable": false
+    },
+    "name": {
+      "data_type": "text",
+      "description": "The campaign's name.",
+      "nullable": true
+    },
+    "status": {
+      "data_type": "text",
+      "description": "Whether the campaign is active.",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "description": "When it last changed.",
+      "nullable": true
+    }
+  },
+  "referrals": {
+    "additional_details": {
+      "data_type": "json",
+      "description": "Other details Rivo keeps, JSON.",
+      "nullable": true
+    },
+    "advocate_reward_status": {
+      "data_type": "text",
+      "description": "Status of the referrer's reward.",
+      "nullable": true
+    },
+    "advocate_reward_status_last_updated_at": {
+      "data_type": "timestamp",
+      "description": "When the referrer's reward status last changed.",
+      "nullable": true
+    },
+    "block_reason": {
+      "data_type": "text",
+      "description": "Why Rivo blocked the referral.",
+      "nullable": true
+    },
+    "claimed_at": {
+      "data_type": "timestamp",
+      "description": "When the friend claimed it.",
+      "nullable": true
+    },
+    "created_at": {
+      "data_type": "timestamp",
+      "description": "When the referral was made.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Rivo referral identity.",
+      "nullable": false
+    },
+    "referral_campaign_id": {
+      "data_type": "bigint",
+      "description": "The referral campaign.",
+      "nullable": true
+    },
+    "referred_customer_id": {
+      "data_type": "bigint",
+      "description": "Rivo's identity of the referred friend, once a customer.",
+      "nullable": true
+    },
+    "referred_discount_code": {
+      "data_type": "text",
+      "description": "The friend's discount code.",
+      "nullable": true
+    },
+    "referred_discount_code_used_at": {
+      "data_type": "timestamp",
+      "description": "When the friend used their code.",
+      "nullable": true
+    },
+    "referred_email": {
+      "data_type": "text",
+      "description": "The referred friend's email address.",
+      "nullable": true
+    },
+    "referred_order_id": {
+      "data_type": "bigint",
+      "description": "Shopify order ID of the friend's order.",
+      "nullable": true
+    },
+    "referrer_customer_id": {
+      "data_type": "bigint",
+      "description": "Rivo's identity of the referring customer.",
+      "nullable": true
+    },
+    "referrer_discount_code": {
+      "data_type": "text",
+      "description": "The referrer's discount code.",
+      "nullable": true
+    },
+    "referrer_discount_code_used_at": {
+      "data_type": "timestamp",
+      "description": "When the referrer used their code.",
+      "nullable": true
+    },
+    "referrer_order_id": {
+      "data_type": "bigint",
+      "description": "Shopify order ID of the referrer's order with their code.",
+      "nullable": true
+    },
+    "signup_ip": {
+      "data_type": "text",
+      "description": "IP address the friend signed up from.",
+      "nullable": true
+    },
+    "status": {
+      "data_type": "text",
+      "description": "Referral status, such as unclaimed, pending, completed or blocked.",
+      "nullable": true
+    },
+    "status_last_changed_at": {
+      "data_type": "timestamp",
+      "description": "When the status last changed.",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "description": "When Rivo last changed the referral.",
+      "nullable": true
+    },
+    "visitor_token": {
+      "data_type": "text",
+      "description": "Rivo's token of the friend's browser.",
+      "nullable": true
+    }
+  },
+  "rewards": {
+    "created_at": {
+      "data_type": "timestamp",
+      "description": "When it was created.",
+      "nullable": true
+    },
+    "customer_points_get": {
+      "data_type": "decimal",
+      "description": "Value a variable reward gives per point.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "enabled": {
+      "data_type": "bool",
+      "description": "Whether customers can redeem it.",
+      "nullable": true
+    },
+    "expiry_months": {
+      "data_type": "bigint",
+      "description": "Months until an issued code expires.",
+      "nullable": true
+    },
+    "icon_url": {
+      "data_type": "text",
+      "description": "Its icon.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Rivo reward identity.",
+      "nullable": false
+    },
+    "increment_points_value": {
+      "data_type": "bigint",
+      "description": "Step of a variable reward's points.",
+      "nullable": true
+    },
+    "max_points_to_spend_value": {
+      "data_type": "bigint",
+      "description": "Most points a variable reward takes.",
+      "nullable": true
+    },
+    "min_order_quantity": {
+      "data_type": "bigint",
+      "description": "Fewest items it applies to.",
+      "nullable": true
+    },
+    "min_order_value_in_cents": {
+      "data_type": "bigint",
+      "description": "Smallest order it applies to, in cents.",
+      "nullable": true
+    },
+    "min_points_to_redeem_value": {
+      "data_type": "bigint",
+      "description": "Fewest points a variable reward takes.",
+      "nullable": true
+    },
+    "min_vip_tier_id": {
+      "data_type": "bigint",
+      "description": "Lowest VIP tier that may redeem it.",
+      "nullable": true
+    },
+    "name": {
+      "data_type": "text",
+      "description": "The reward's name.",
+      "nullable": true
+    },
+    "points_amount": {
+      "data_type": "bigint",
+      "description": "Points it costs.",
+      "nullable": true
+    },
+    "points_type": {
+      "data_type": "text",
+      "description": "Whether its points cost is fixed or variable.",
+      "nullable": true
+    },
+    "pretty_display_rewards": {
+      "data_type": "text",
+      "description": "The reward as the customer sees it.",
+      "nullable": true
+    },
+    "product_id": {
+      "data_type": "bigint",
+      "description": "Shopify product it gives or applies to, if any.",
+      "nullable": true
+    },
+    "purchase_type": {
+      "data_type": "text",
+      "description": "Orders it applies to: one_time, subscription or both.",
+      "nullable": true
+    },
+    "recurring_cycle_limit": {
+      "data_type": "bigint",
+      "description": "Subscription orders it applies to.",
+      "nullable": true
+    },
+    "redeemed_count": {
+      "data_type": "bigint",
+      "description": "Times it was redeemed.",
+      "nullable": true
+    },
+    "reward_type": {
+      "data_type": "text",
+      "description": "Reward type, such as a fixed or percentage discount.",
+      "nullable": true
+    },
+    "reward_value": {
+      "data_type": "decimal",
+      "description": "The discount it gives.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "source": {
+      "data_type": "text",
+      "description": "How it is earned: points, vip_tier and so on.",
+      "nullable": true
+    },
+    "terms_of_service__applies_to": {
+      "data_type": "text",
+      "description": "Its terms: what it applies to.",
+      "nullable": true
+    },
+    "terms_of_service__reward_type": {
+      "data_type": "text",
+      "description": "Its terms: reward type.",
+      "nullable": true
+    },
+    "terms_of_service__show_tos": {
+      "data_type": "bool",
+      "description": "Whether its terms are shown.",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "description": "When it last changed.",
+      "nullable": true
+    },
+    "variant_ids": {
+      "data_type": "json",
+      "description": "Shopify variants it applies to, JSON.",
+      "nullable": true
+    }
+  },
+  "vip_tier_memberships": {
+    "customer_id": {
+      "data_type": "bigint",
+      "description": "Rivo's identity of the customer.",
+      "nullable": true
+    },
+    "ended_at": {
+      "data_type": "timestamp",
+      "description": "When it ended; null while current.",
+      "nullable": true
+    },
+    "external_note": {
+      "data_type": "text",
+      "description": "The note shown to the customer.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Rivo VIP tier membership identity.",
+      "nullable": false
+    },
+    "revoked_at": {
+      "data_type": "timestamp",
+      "description": "When it was revoked, if it was.",
+      "nullable": true
+    },
+    "source": {
+      "data_type": "text",
+      "description": "How the customer entered the tier, such as earned.",
+      "nullable": true
+    },
+    "started_at": {
+      "data_type": "timestamp",
+      "description": "When the membership began.",
+      "nullable": true
+    },
+    "vip_tier_id": {
+      "data_type": "bigint",
+      "description": "The VIP tier.",
+      "nullable": true
+    }
+  },
+  "vip_tiers": {
+    "created_at": {
+      "data_type": "timestamp",
+      "description": "When it was created.",
+      "nullable": true
+    },
+    "icon_url": {
+      "data_type": "text",
+      "description": "Its icon.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Rivo VIP tier identity.",
+      "nullable": false
+    },
+    "name": {
+      "data_type": "text",
+      "description": "The tier's name.",
+      "nullable": true
+    },
+    "perks": {
+      "data_type": "json",
+      "description": "The tier's perks, a JSON list.",
+      "nullable": true
+    },
+    "threshold": {
+      "data_type": "bigint",
+      "description": "What a customer needs to enter the tier.",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "description": "When it last changed.",
+      "nullable": true
+    }
+  },
+  "widget_events": {
+    "action_type": {
+      "data_type": "text",
+      "description": "What the visitor did: view, click or dismiss.",
+      "nullable": true
+    },
+    "app_widget_type": {
+      "data_type": "text",
+      "description": "The widget, such as advocate_signup_panel.",
+      "nullable": true
+    },
+    "customer_id": {
+      "data_type": "bigint",
+      "description": "Rivo's identity of the customer, if known.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Rivo widget event identity, a UUID; merge key.",
+      "nullable": false
+    },
+    "properties": {
+      "data_type": "json",
+      "description": "The event's properties, JSON; may hold an email address.",
+      "nullable": true
+    },
+    "shop_id": {
+      "data_type": "bigint",
+      "description": "Rivo's identity of the shop.",
+      "nullable": true
+    },
+    "source": {
+      "data_type": "text",
+      "description": "Where the event came from.",
+      "nullable": true
+    },
+    "time_at": {
+      "data_type": "timestamp",
+      "description": "When it happened; the window.",
+      "nullable": true
+    },
+    "uid": {
+      "data_type": "text",
+      "description": "Rivo's other identity of the event.",
+      "nullable": true
+    },
+    "url_path": {
+      "data_type": "text",
+      "description": "The page path.",
+      "nullable": true
+    },
+    "visitor_token": {
+      "data_type": "text",
+      "description": "Rivo's token of the visitor's browser.",
+      "nullable": true
+    }
+  }
+}

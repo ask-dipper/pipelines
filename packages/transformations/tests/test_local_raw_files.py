@@ -400,6 +400,12 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_postscript",
             "postscript/local/postscript.duckdb",
         ),
+        (
+            "rivo",
+            "raw_rivo",
+            "raw_rivo",
+            "rivo/local/rivo.duckdb",
+        ),
         # The VeraCore loader names its dataset itself too.
         (
             "veracore",

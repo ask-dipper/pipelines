@@ -305,6 +305,18 @@ POSTSCRIPT = SettingsFile(
     ),
 )
 
+RIVO = SettingsFile(
+    "rivo",
+    ("developer-api.rivo.io",),
+    (
+        Field(
+            "api_key",
+            "REST API key",
+            "The shop's Rivo REST API key, from Rivo's Integrations page.",
+        ),
+    ),
+)
+
 VERACORE = SettingsFile(
     "veracore",
     ("{host}",),
@@ -352,6 +364,7 @@ FORMS: dict[str, SettingsFile] = {
         NORTHBEAM,
         OKENDO,
         POSTSCRIPT,
+        RIVO,
         ROSTER,
         SHOPIFY,
         TIKTOK_ADS,

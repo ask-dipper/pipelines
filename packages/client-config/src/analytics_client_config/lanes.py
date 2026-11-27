@@ -56,6 +56,9 @@ LANES: Mapping[str, Lane] = {
     # A refresh rereads yesterday's and today's changed subscribers, 25 a
     # request, about 1,600 requests on a large shop; the IDs are weekly.
     "postscript": "daily",
+    # A refresh rereads yesterday's and today's points, redemptions,
+    # referrals, widget events and metrics, and every customer and setting.
+    "rivo": "daily",
     # A refresh exports the last week of attributed ad performance, which
     # Northbeam reprocesses a few times a day; one export, then its files.
     "northbeam": "daily",

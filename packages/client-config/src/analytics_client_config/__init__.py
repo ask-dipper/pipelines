@@ -148,6 +148,7 @@ class Sources:
     veracore: Windowed | None
     gorgias: Windowed | None
     postscript: Windowed | None
+    rivo: Windowed | None
     northbeam: Windowed | None
 
     @property
@@ -316,6 +317,7 @@ def _sources(reader: Reader) -> Sources:
         veracore=windowed("veracore"),
         gorgias=windowed("gorgias"),
         postscript=windowed("postscript"),
+        rivo=windowed("rivo"),
         northbeam=windowed("northbeam"),
     )
 
