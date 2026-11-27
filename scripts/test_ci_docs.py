@@ -73,7 +73,7 @@ class RoutingTests(unittest.TestCase):
             (["deploy/compose/ci.yaml"], "none"),
             (["scripts/run_context.py"], "none"),
             (["ruff.toml"], "none"),
-            (["deploy/dagster/dagster.yaml", "docs/adrs/example.md"], "none"),
+            (["deploy/dagster/instances/duckdb/dagster.yaml", "docs/adrs/example.md"], "none"),
             # dbt nodes and imported Python are compared with the base.
             ([f"{dbt}/models/marts/fct_orders.sql"], "changed"),
             ([f"{dbt}/macros/money.sql", f"{dbt}/tests/check.sql"], "changed"),

@@ -120,10 +120,16 @@ def scratch_namespace(env: Mapping[str, str], name: str) -> str:
 
 
 def check(
-    env: Mapping[str, str], ref: str, name: str, *, config_from_ref: bool = False
+    env: Mapping[str, str],
+    ref: str,
+    name: str,
+    *,
+    config_from_ref: bool = False,
+    build: bool = True,
 ) -> Report:
     """Parse, check and build the draft at ``ref``; raise ``dg.Failure`` with
-    the report when any step fails."""
+    the report when any step fails. ``build=False`` stops after the model
+    checks, so the warehouse is never opened."""
     namespace = scratch_namespace(env, name)
     with (
         client_project(env, ref, config_from_ref=config_from_ref) as project,
@@ -138,8 +144,9 @@ def check(
             check_manifest(
                 read_json(where.target / "manifest.json"), namespace=namespace
             )
-            step = "build"
-            run_dbt(dbt_env, "build", where)
+            if build:
+                step = "build"
+                run_dbt(dbt_env, "build", where)
         except (RuntimeError, ValueError) as error:
             nodes = results(where.target)
             problems = error.problems if isinstance(error, ManifestProblems) else ()
