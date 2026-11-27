@@ -202,12 +202,13 @@ First toolkit version: the toolkit and its clients are separate.
   snapshot table, `raw/okendo/reviews`, replaced by each read so a deleted
   review leaves; a `schedule` block refreshes it daily. Staging model:
   `stg_okendo__reviews`.
-- Postscript loads SMS subscribers of both subscription types by update
-  time, merged on their id, as daily partitions from a `YYYY-MM-DD`
-  `history_start`, and the shop's keywords as a snapshot. `subscriber_ids`
-  lists every subscriber Postscript has and deletes the ones it no longer
-  lists from raw. Its assets are `raw/postscript/<table>`, on the ADR 0058
-  interface; a `schedule` block refreshes yesterday and today. Staging
+- Postscript loads SMS subscribers by update time, an hour at a time and
+  several hours at once, merged on their id, as daily partitions from a
+  `YYYY-MM-DD` `history_start`, and the shop's keywords as a snapshot.
+  `subscriber_ids` lists every subscriber Postscript has, weekly, and
+  deletes the ones it no longer lists from raw. Its assets are
+  `raw/postscript/<table>`, on the ADR 0058 interface; a `schedule` block
+  refreshes yesterday and today and adds the weekly id listing. Staging
   models: `stg_postscript__subscribers` and `stg_postscript__keywords`.
 - VeraCore loads warehouse orders by creation time, packages by the time
   they were recorded as shipped and fully canceled orders by cancellation

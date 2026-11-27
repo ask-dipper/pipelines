@@ -1,6 +1,6 @@
 models:
 - name: stg_postscript__subscribers
-  description: 'Every Postscript SMS subscriber, promotional and transactional, at the latest state read, opted out ones included. A subscriber Postscript no longer lists is gone after the next load of subscriber_ids. Filter on can_send_promotional for the subscribers the shop may market to.'
+  description: 'Every Postscript SMS subscriber at the latest state read, opted out ones included. A subscriber Postscript no longer lists is gone after the next load of subscriber_ids, which runs weekly. Filter on can_send_promotional for the subscribers the shop may market to.'
   config:
     meta:
       grain: One row per Postscript subscriber

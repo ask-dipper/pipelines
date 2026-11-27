@@ -9,7 +9,7 @@ sources:
     meta: {raw_file: postscript/local/postscript.duckdb}
   tables:
   - name: subscribers
-    description: 'Postscript SMS subscribers by update time, each at its latest state, opted out ones included. A subscriber Postscript no longer lists is deleted by the next load of subscriber_ids.'
+    description: 'Postscript SMS subscribers by update time, each at its latest state, opted out ones included. A subscriber Postscript no longer lists is deleted by the next load of subscriber_ids, weekly.'
     columns:
     - name: id
       config:

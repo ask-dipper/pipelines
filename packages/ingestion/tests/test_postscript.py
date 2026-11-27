@@ -2,6 +2,8 @@
 every keyword, and drops the subscribers Postscript no longer lists."""
 
 import json
+import threading
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -27,8 +29,9 @@ Record = dict[str, object]
 
 class FakePostscript:
     """Postscript's ``/api/v2/subscribers`` and ``/api/v2/keywords``:
-    subscribers filtered on ``updated_at``, ``per_page`` a page, with the
-    page count in ``page_info``, served through dlt's own session."""
+    subscribers filtered on ``updated_at`` or ``created_at``, ``per_page`` a
+    page, with the page count in ``page_info``, served through dlt's own
+    session. Postscript writes times without an offset."""
 
     def __init__(
         self,
@@ -52,12 +55,9 @@ class FakePostscript:
             return json.dumps({"keywords": self.keywords})
         assert url.path == "/api/v2/subscribers"
         asked = {name: values[0] for name, values in parse_qs(url.query).items()}
-        found = [
-            row
-            for row in self.subscribers
-            if asked.get("updated_at__gte", "") <= str(row["updated_at"])
-            and str(row["updated_at"]) < asked.get("updated_at__lt", "9999")
-        ]
+        field = "updated_at" if "updated_at__gte" in asked else "created_at"
+        low, high = (_utc(asked[f"{field}__{bound}"]) for bound in ("gte", "lt"))
+        found = [row for row in self.subscribers if low <= _utc(row[field]) < high]
         pages = max(1, -(-len(found) // self.per_page))
         page = int(asked.get("page", "1"))
         rows = found[(page - 1) * self.per_page : page * self.per_page]
@@ -69,14 +69,14 @@ class FakePostscript:
         return [parse_qs(urlsplit(request.url or "").query) for request in self.asked]
 
 
-def subscriber(subscriber_id: str, updated: str = "2026-11-01T10:00:00Z") -> Record:
+def subscriber(subscriber_id: str, updated: str = "2026-11-01T10:00:00.5") -> Record:
     return {
         "id": subscriber_id,
         "ps_id": 991,
         "email": "buyer@example.com",
         "phone_number": "+15555550100",
         "shopify_customer_id": 5550001,
-        "created_at": "2026-10-01T09:00:00Z",
+        "created_at": "2026-10-01T09:00:00.000000",
         "updated_at": updated,
         "data": {},
         "properties": {"has_purchased": True, "categories": ["throws"]},
@@ -106,7 +106,7 @@ def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
 def test_a_window_reads_subscribers_updated_in_it_page_by_page(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
-    later = subscriber("s_4", "2026-11-02T00:00:00Z")
+    later = subscriber("s_4", "2026-11-02T00:00:00")
     fake = FakePostscript([subscriber("s_1"), subscriber("s_2"), subscriber("s_3")])
     fake.subscribers.append(later)
     _ = fake.install(throttled_adapter)
@@ -115,16 +115,16 @@ def test_a_window_reads_subscribers_updated_in_it_page_by_page(
 
     assert report["subscribers_rows"] == 3
     assert fake.asked[0].headers["Authorization"] == f"Bearer {POSTSCRIPT_KEY}"
-    assert fake.queries() == [
-        {
-            "subscription_type": ["all"],
-            "updated_at__gte": ["2026-11-01T00:00:00Z"],
-            "updated_at__lt": ["2026-11-02T00:00:00Z"],
-            "sort": ["updated_at__asc"],
-            "page": [str(page)],
-        }
-        for page in (1, 2)
-    ]
+    asked = fake.queries()
+    assert len(asked) == 24 + 1
+    assert {
+        "updated_at__gte": ["2026-11-01T10:00:00Z"],
+        "updated_at__lt": ["2026-11-01T11:00:00Z"],
+        "page": ["2"],
+    } in asked
+    assert {query["updated_at__gte"][0] for query in asked} == {
+        f"2026-11-01T{hour:02}:00:00Z" for hour in range(24)
+    }
     assert rows(
         tmp_path,
         "select id, ps_id, shopify_customer_id, "
@@ -140,10 +140,35 @@ def test_a_window_reads_subscribers_updated_in_it_page_by_page(
             True,
             '{"has_purchased":true,"categories":["throws"]}',
             '["vip"]',
-            datetime(2026, 11, 1, 10, tzinfo=UTC),
+            datetime(2026, 11, 1, 10, 0, 0, 500000, tzinfo=UTC),
         )
         for name in ("s_1", "s_2", "s_3")
     ]
+
+
+def test_the_hours_of_a_window_are_read_several_at_once(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    fake = FakePostscript([])
+    lock = threading.Lock()
+    reading = [0]
+    most = [0]
+
+    def slowly(request: requests.PreparedRequest) -> str:
+        with lock:
+            reading[0] += 1
+            most[0] = max(most[0], reading[0])
+        time.sleep(0.05)
+        with lock:
+            reading[0] -= 1
+        return fake.answer(request)
+
+    _ = throttled_adapter(HOST, slowly)
+
+    _ = load(POSTSCRIPT, write_settings(tmp_path), (START, END), ["subscribers"])
+
+    assert len(fake.asked) == 24
+    assert most[0] > 1
 
 
 def test_a_subscriber_read_again_keeps_one_row_at_its_latest_state(
@@ -152,7 +177,7 @@ def test_a_subscriber_read_again_keeps_one_row_at_its_latest_state(
     env = write_settings(tmp_path)
     _ = FakePostscript([subscriber("s_1")]).install(throttled_adapter)
     _ = load(POSTSCRIPT, env, (START, END), ["subscribers"])
-    edited = subscriber("s_1", "2026-11-01T11:00:00Z") | {"email": "new@example.com"}
+    edited = subscriber("s_1", "2026-11-01T11:00:00") | {"email": "new@example.com"}
     _ = FakePostscript([edited]).install(throttled_adapter)
 
     _ = load(POSTSCRIPT, env, (START, END), ["subscribers"])
@@ -163,8 +188,10 @@ def test_a_subscriber_read_again_keeps_one_row_at_its_latest_state(
 
 
 def test_subscriber_ids_drop_the_subscribers_postscript_no_longer_lists(
-    tmp_path: Path, throttled_adapter: ThrottledAdapter
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    last = datetime(2027, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr("analytics_ingestion.postscript.source.LAST_JOIN", last)
     env = write_settings(tmp_path)
     both = [subscriber("s_1"), subscriber("s_2")]
     _ = FakePostscript(both).install(throttled_adapter)
@@ -174,9 +201,18 @@ def test_subscriber_ids_drop_the_subscribers_postscript_no_longer_lists(
     report = load(POSTSCRIPT, env, (START, END), ["subscriber_ids"])
 
     assert report["subscriber_ids_rows"] == 1
-    assert fake.queries() == [
-        {"subscription_type": ["all"], "sort": ["created_at__asc"], "page": ["1"]}
-    ]
+    months = fake.queries()
+    assert months[0] == {
+        "created_at__gte": ["2018-01-01T00:00:00Z"],
+        "created_at__lt": ["2018-02-01T00:00:00Z"],
+        "page": ["1"],
+    }
+    assert {
+        "created_at__gte": ["2026-12-01T00:00:00Z"],
+        "created_at__lt": ["2027-01-01T00:00:00Z"],
+        "page": ["1"],
+    } in months
+    assert len(months) == 9 * 12
     assert rows(tmp_path, "select id from raw_postscript.subscribers") == [("s_2",)]
 
 
@@ -229,3 +265,8 @@ def test_subscribers_are_daily_partitions_and_the_lists_snapshots(
     job = loaded.resolve_job_def(JOB_NAME)
     assert job.tags["analytics/dataset"] == "raw_postscript"
     assert job.tags.get("analytics/startable") == "true"
+
+
+def _utc(value: object) -> datetime:
+    """A Postscript time, written without an offset, or a filter's, with Z."""
+    return datetime.fromisoformat(str(value).removesuffix("Z")).replace(tzinfo=UTC)

@@ -10,14 +10,15 @@ Dataset `raw_postscript`:
 
 | Table | Content | Kind |
 | --- | --- | --- |
-| `subscribers` | SMS subscribers, promotional and transactional, with their opt-in state | Windowed on `updated_at`, merged on `id` |
-| `subscriber_ids` | The id of every subscriber Postscript has now | Snapshot: read in full and replaced; prunes `subscribers` |
+| `subscribers` | SMS subscribers with their opt-in state, opted out ones included | Windowed on `updated_at`, merged on `id` |
+| `subscriber_ids` | The id of every subscriber Postscript has now | Snapshot, weekly: read in full and replaced; prunes `subscribers` |
 | `keywords` | The shop's keywords and how often each was texted | Snapshot: read in full and replaced |
 
 Each table keeps only the columns declared in `postscript.source`, with
 their declared types. Objects are flattened into columns
 (`subscriptions__promotional__can_send`); `properties`, `data` and `tags`
 stay JSON. A field Postscript adds is dropped until it is declared.
+Postscript writes times without an offset; they load as UTC.
 
 Postscript's v2 API lists nothing else. Campaigns, flows, messages and
 their sends, clicks and revenue have no list endpoint, so this source
@@ -27,13 +28,14 @@ cannot load them.
 
 `source.POSTSCRIPT` is the source: the manifest above and one dlt
 `rest_api` config for `https://api.postscript.io/api/v2/`, signed with the
-shop's private key as a bearer token. `subscribers` asks `/subscribers`
-for `updated_at__gte` and `updated_at__lt` set to the window, oldest update
-first, with `subscription_type=all` (the list answers only promotional
-subscribers otherwise). `subscriber_ids` asks the same list with no filter,
-oldest first by `created_at`. Both page by `page` until `page_info.total_pages`.
-`keywords` reads `/keywords`, which Postscript does not page. dlt retries
-Postscript's 429s with backoff. Any caller loads it with
+shop's private key as a bearer token. Postscript pages `/subscribers` 25 at
+a time by `page`, until `page_info.total_pages`, with no page size to ask
+for. So `subscribers` reads the window an hour at a time, asking for
+`updated_at__gte` and `updated_at__lt`, several hours at once (dlt's
+`parallelized`, five requests in flight), and `subscriber_ids` reads joins
+by calendar month (`created_at__gte`, `created_at__lt`) from 2018 the same
+way. `keywords` reads `/keywords`, which Postscript does not page. dlt
+retries 429s and server errors with backoff. Any caller loads it with
 `kit.windowed.load(POSTSCRIPT, env, (start, end), tables)`; it imports no
 orchestrator and keeps no cursor.
 
@@ -60,10 +62,12 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 - `raw/postscript/subscriber_ids` and `raw/postscript/keywords` are
   unpartitioned; every run that includes them reads them in full.
 - `postscript_load` is startable by hand for any tables and days, and is
-  serialized on the `postscript` exclusive-resource tag. A failed window is
-  retried twice.
+  serialized on the `postscript` exclusive-resource tag, with a two-hour
+  max runtime. A failed window is retried twice.
 - A `schedule` block adds `postscript_refresh_schedule`, stopped at first.
-  Each tick reads yesterday and today, every subscriber id and every keyword.
+  Each tick reads yesterday and today and every keyword. It also adds
+  `postscript_weekly_schedule`, which reads `subscriber_ids` alone early on
+  Sunday, with up to a day to run.
 - A first load is a Dagster backfill of the days you want.
 
 Another orchestrator can call the same `load` with its own windows.
@@ -83,8 +87,20 @@ In `client.yaml`, under `sources.postscript`:
 
 ## Known limits
 
-- Pages are numbered, not keyset cursors, and Postscript documents no page
-  size parameter. A subscriber updated while a window is read leaves that
-  window and can shift a later row onto a page already read; the next
-  refresh of that day reads it.
-- Listing every subscriber id reads the whole subscriber list each time.
+- Postscript's list has no reliable order and pages by number, so a
+  subscriber updated while a slice is read can shift another onto a page
+  already read. The next refresh of that day reads it; in the id listing, a
+  subscriber missed that way is pruned until their next change.
+- The list answers only the default subscription type: on 2026-11-27
+  `subscription_type=all` and `transactional`, `sort=created_at__asc` and
+  any page size parameter answered HTTP 500. Subscribers known only for
+  transactional messages may be missing.
+
+## Checked live
+
+On 2026-11-27, read-only requests against Lola's shop: about 76,750 pages of
+25 subscribers (1.9 million), 1 to 3 seconds a request, no rate-limit
+headers; 25 November alone was about 1,000 pages, one hour about 21. A page
+past the last answers HTTP 400. 32 keywords, unpaged. No other list
+endpoint exists (`/campaigns`, `/automations`, `/segments`, `/messages` are
+404).

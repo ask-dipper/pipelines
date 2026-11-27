@@ -9,27 +9,35 @@ v2 API, ``GET /api/v2/subscribers`` and ``GET /api/v2/keywords``. Those are
 the only lists the API has; campaigns, flows, messages and their results
 cannot be listed.
 
-* ``subscribers`` reads every subscriber, promotional and transactional,
-  whose ``updated_at`` falls in the window, merged on its ``id``, so a
-  subscriber who opts out or changes later lands once, at the latest state.
+* ``subscribers`` reads every subscriber whose ``updated_at`` falls in the
+  window, merged on its ``id``, so a subscriber who opts out or changes
+  later lands once, at the latest state.
 * ``subscriber_ids`` lists every subscriber Postscript has now, replaced by
   each load. It prunes ``subscribers``: a subscriber it no longer lists was
   removed in Postscript, and the load deletes it from raw (``kit.prune``).
 * ``keywords`` is the shop's keywords, a snapshot replaced by each load.
 
-Subscribers are paged by page number, oldest first, until the
-``page_info.total_pages`` Postscript reports. dlt retries Postscript's 429s
-with backoff; it allows 15 requests a second per key. Objects are flattened
-into columns (``subscriptions__promotional__can_send``); ``properties``,
-``data`` and ``tags`` stay JSON. Only the columns declared here load: a
-field Postscript adds is dropped until it is declared.
+Postscript pages subscribers 25 at a time by page number, with no page size
+to ask for and no reliable order, until the ``page_info.total_pages`` it
+reports. So the window is read an hour at a time, and the id listing a
+month of joins at a time, several slices at once (dlt's ``parallelized``),
+which keeps them under Postscript's 15 requests a second per key. The list
+answers only the default subscription type; ``subscription_type=all`` and
+``sort=created_at__asc`` fail with HTTP 500 (live, 2026-11-27). dlt retries
+429s and server errors with backoff.
+
+Objects are flattened into columns (``subscriptions__promotional__can_send``);
+``properties``, ``data`` and ``tags`` stay JSON. Only the columns declared
+here load: a field Postscript adds is dropped until it is declared.
+Postscript's times carry no offset; they are UTC.
 
 ``postscript.json`` holds the shop's private API key.
 """
 
-from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from collections.abc import Callable, Iterator, Mapping
+from datetime import UTC, datetime, timedelta
 
+import dlt
 from dlt.common.data_types import TDataType
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
@@ -52,6 +60,12 @@ SUBSCRIBERS = "subscribers"
 SUBSCRIBER_IDS = "subscriber_ids"
 KEYWORDS = "keywords"
 KEY = ("id",)
+# The window is read in slices of this length, several at once.
+SLICE = timedelta(hours=1)
+# The id listing reads joins by calendar month from before Postscript's first
+# shop to well after now, each month its own slice.
+FIRST_JOIN = datetime(2018, 1, 1, tzinfo=UTC)
+LAST_JOIN = datetime(2100, 1, 1, tzinfo=UTC)
 
 Fields = Mapping[str, tuple[TDataType, str]]
 
@@ -117,11 +131,6 @@ def pipeline(env: Mapping[str, str]) -> Pipeline:
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
     """Subscribers changed in ``[start, end)``, and every subscriber id and
     keyword. Settings fail before any request."""
-    window = {
-        "updated_at__gte": _iso(start),
-        "updated_at__lt": _iso(end),
-        "sort": "updated_at__asc",
-    }
     config: RESTAPIConfig = {
         "client": {
             "base_url": BASE_URL,
@@ -129,10 +138,10 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
             "headers": {"Accept": "application/json"},
         },
         "resources": [
-            _subscribers(SUBSCRIBERS, SUBSCRIBER_FIELDS, window),
-            _subscribers(
-                SUBSCRIBER_IDS, SUBSCRIBER_ID_FIELDS, {"sort": "created_at__asc"}
-            ),
+            _slices("hours", _hours(start, end)),
+            _slices("months", _months(FIRST_JOIN, LAST_JOIN)),
+            _subscribers(SUBSCRIBERS, SUBSCRIBER_FIELDS, "hours", "updated_at"),
+            _subscribers(SUBSCRIBER_IDS, SUBSCRIBER_ID_FIELDS, "months", "created_at"),
             {
                 "name": KEYWORDS,
                 "primary_key": list(KEY),
@@ -151,21 +160,58 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
     return rest_api_source(config, name=SOURCE)
 
 
+Slice = dict[str, str]
+
+
+def _slices(name: str, slices: list[Slice]) -> dlt.sources.DltResource:
+    """A resource of ``[gte, lt)`` slices, read by a subscriber list each."""
+
+    def slices_of() -> Iterator[list[Slice]]:
+        yield slices
+
+    return dlt.resource(slices_of, name=name, selected=False)()
+
+
+def _hours(start: datetime, end: datetime) -> list[Slice]:
+    """``[start, end)`` an hour at a time; the last may be shorter."""
+    found: list[Slice] = []
+    at = start
+    while at < end:
+        found.append({"gte": _iso(at), "lt": _iso(min(at + SLICE, end))})
+        at += SLICE
+    return found
+
+
+def _months(start: datetime, end: datetime) -> list[Slice]:
+    """``[start, end)`` a calendar month at a time."""
+    found: list[Slice] = []
+    at = start
+    while at < end:
+        following = datetime(at.year + at.month // 12, at.month % 12 + 1, 1, tzinfo=UTC)
+        found.append({"gte": _iso(at), "lt": _iso(following)})
+        at = following
+    return found
+
+
 def _subscribers(
-    name: str, fields: Fields, params: Mapping[str, str]
+    name: str, fields: Fields, slices: str, field: str
 ) -> EndpointResource:
-    """Subscribers of both subscription types, page by page; the list
-    answers only promotional ones unless asked for all."""
+    """Subscribers whose ``field`` falls in each of ``slices``, page by
+    page, several slices at once."""
     return {
         "name": name,
         "primary_key": list(KEY),
         "write_disposition": "merge" if name == SUBSCRIBERS else "replace",
         "columns": columns(fields, KEY),
         "schema_contract": DECLARED_ONLY,
+        "parallelized": True,
         "endpoint": {
             "path": "subscribers",
             "data_selector": "subscribers",
-            "params": {"subscription_type": "all", **params},
+            "params": {
+                f"{field}__gte": f"{{resources.{slices}.gte}}",
+                f"{field}__lt": f"{{resources.{slices}.lt}}",
+            },
             "paginator": PageNumberPaginator(
                 base_page=1, page_param="page", total_path="page_info.total_pages"
             ),
