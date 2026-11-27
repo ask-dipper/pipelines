@@ -49,7 +49,7 @@ rules for implementing those choices.
 | 0038 | [Serve each client from DuckLake or Snowflake](0038-serve-each-client-from-ducklake-or-snowflake.md) | Accepted |
 | 0039 | [Focus the toolkit on source pipelines](0039-focus-the-toolkit-on-source-pipelines.md) | Accepted; narrowed by 0049 |
 | 0040 | [Schedule sources by lane](0040-schedule-sources-by-lane.md) | Accepted |
-| 0041 | [Publish source coverage from ingestion](0041-publish-source-coverage-from-ingestion.md) | Accepted |
+| 0041 | [Publish source coverage from ingestion](0041-publish-source-coverage-from-ingestion.md) | Accepted; amended by 0061 |
 | 0042 | [Ship a contract with each release](0042-ship-a-contract-with-each-release.md) | Accepted |
 | 0043 | [Let an orders lookback compare before it reads](0043-let-an-orders-lookback-compare-before-it-reads.md) | Superseded by 0058 |
 | 0044 | [Build a client's dbt project after its loads](0044-build-a-clients-dbt-project-after-its-loads.md) | Accepted |
@@ -57,7 +57,7 @@ rules for implementing those choices.
 | 0046 | [Tag the schedules client.yaml times](0046-tag-the-schedules-client-yaml-times.md) | Accepted |
 | 0047 | [Describe each settings file a person fills in](0047-describe-each-settings-file-a-person-fills-in.md) | Accepted |
 | 0048 | [Publish the shape of each source's block in client.yaml](0048-publish-the-shape-of-each-source-block.md) | Accepted |
-| 0049 | [Run a client's own pipes from its repository](0049-run-a-clients-own-pipes-from-its-repository.md) | Accepted; extended by 0050 and 0051 |
+| 0049 | [Run a client's own pipes from its repository](0049-run-a-clients-own-pipes-from-its-repository.md) | Accepted; extended by 0050 and 0051; amended by 0061 |
 | 0050 | [Load a client's published pipes on a schedule](0050-load-a-clients-published-pipes-on-a-schedule.md) | Accepted |
 | 0051 | [Run a pipe's Python in a process of its own](0051-run-a-pipes-python-in-a-process-of-its-own.md) | Accepted |
 | 0052 | [Keep a client's dbt project in `transform/`](0052-keep-a-clients-dbt-project-in-transform.md) | Accepted |
@@ -69,6 +69,7 @@ rules for implementing those choices.
 | 0058 | [Sources are orchestrator-agnostic: a manifest and a window load](0058-sources-are-orchestrator-agnostic.md) | Accepted |
 | 0059 | [Run DuckLake loads together](0059-run-ducklake-loads-together.md) | Accepted; amended by 0060 |
 | 0060 | [Check a draft's rules beside any run](0060-check-a-drafts-rules-beside-any-run.md) | Accepted |
+| 0061 | [Delete data through named jobs](0061-delete-data-through-named-jobs.md) | Accepted |
 
 ## Convention
 
