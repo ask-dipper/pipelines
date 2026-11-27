@@ -28,12 +28,17 @@ cannot load them.
 
 `source.POSTSCRIPT` is the source: the manifest above and one dlt
 `rest_api` config for `https://api.postscript.io/api/v2/`, signed with the
-shop's private key as a bearer token. Postscript pages `/subscribers` 25 at
-a time by `page`, until `page_info.total_pages`, with no page size to ask
-for. So `subscribers` reads the window an hour at a time, asking for
-`updated_at__gte` and `updated_at__lt`, several hours at once (dlt's
-`parallelized`, five requests in flight), and `subscriber_ids` reads joins
-by calendar month (`created_at__gte`, `created_at__lt`) from 2018 the same
+shop's private key as a bearer token. Postscript answers `/subscribers` 25
+at a time, with no page size to ask for, in ascending `ps_id` order whatever
+`sort` says. It ignores `page` once a filter is set and refuses it past
+page 1,000, so every list is read by keyset (`source.PsIdPages`): each
+request asks for `ps_id__gt` the previous page's largest `ps_id`, until a
+page reports `page_info.total_pages` 1 or comes back empty. A filtered list
+also slows with the rows it matches. So `subscribers`
+reads the window five minutes at a time, asking for `updated_at__gte` and
+`updated_at__lt`, several slices at once (dlt's `parallelized`, five
+requests in flight), and `subscriber_ids` reads joins a day at a time
+(`created_at__gte`, `created_at__lt`) from 2018 through tomorrow the same
 way. `keywords` reads `/keywords`, which Postscript does not page. dlt
 retries 429s and server errors with backoff. Any caller loads it with
 `kit.windowed.load(POSTSCRIPT, env, (start, end), tables)`; it imports no
@@ -62,8 +67,9 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 - `raw/postscript/subscriber_ids` and `raw/postscript/keywords` are
   unpartitioned; every run that includes them reads them in full.
 - `postscript_load` is startable by hand for any tables and days, and is
-  serialized on the `postscript` exclusive-resource tag, with a two-hour
-  max runtime. A failed window is retried twice.
+  serialized on the `postscript` exclusive-resource tag, with a four-hour
+  max runtime. A run of `subscriber_ids` by hand needs the weekly run's
+  `dagster/max_runtime=86400` tag. A failed window is retried twice.
 - A `schedule` block adds `postscript_refresh_schedule`, stopped at first.
   Each tick reads yesterday and today and every keyword. It also adds
   `postscript_weekly_schedule`, which reads `subscriber_ids` alone early on
@@ -87,10 +93,8 @@ In `client.yaml`, under `sources.postscript`:
 
 ## Known limits
 
-- Postscript's list has no reliable order and pages by number, so a
-  subscriber updated while a slice is read can shift another onto a page
-  already read. The next refresh of that day reads it; in the id listing, a
-  subscriber missed that way is pruned until their next change.
+- A subscriber updated while their slice is read moves out of it; the slice
+  that holds the new update time reads them, in this load or the next.
 - The list answers only the default subscription type: on 2026-11-27
   `subscription_type=all` and `transactional`, `sort=created_at__asc` and
   any page size parameter answered HTTP 500. Subscribers known only for
@@ -104,3 +108,13 @@ headers; 25 November alone was about 1,000 pages, one hour about 21. A page
 past the last answers HTTP 400. 32 keywords, unpaged. No other list
 endpoint exists (`/campaigns`, `/automations`, `/segments`, `/messages` are
 404).
+
+The first DuckLake load, of 25 to 27 November, found the limits of hourly
+slices: on Thanksgiving evening about 20,000 subscribers changed an hour,
+the first page of such an hour took 26 seconds, two hours answered HTTP 500
+after 30 seconds, and the run made no progress for over 15 minutes. Slices
+are five minutes since. It also showed that a filtered list answers page 1
+for every `page` (25 November loaded 610 of about 24,000 changed
+subscribers), while `ps_id__gt` steps through it: an hour of 484
+subscribers read as 20 pages of new rows, none repeated. Lists are read by
+`ps_id` since.
