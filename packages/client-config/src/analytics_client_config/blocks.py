@@ -237,6 +237,10 @@ BLOCKS: dict[str, Schema] = {
         "account's time zone.",
     ),
     "sources.okendo": _refreshed("okendo"),
+    "sources.postscript": _windowed(
+        "postscript",
+        "The first day of SMS subscriber changes, in the reporting time zone.",
+    ),
     "sources.gorgias": _windowed(
         "gorgias",
         "The first day of tickets, messages, customers, events and surveys, "

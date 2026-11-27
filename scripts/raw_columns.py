@@ -36,6 +36,7 @@ COVERED = {
     "roster": "roster",
     "fairing": "fairing",
     "okendo": "okendo",
+    "postscript": "postscript",
     "veracore": "veracore",
     "gorgias": "gorgias",
     "northbeam": "northbeam",

@@ -86,6 +86,7 @@ sources:
   okendo: {schedule: {refresh: daily}}
   veracore: {history_start: 2025-01-01, schedule: {refresh: daily}}
   gorgias: {history_start: 2024-06-01, schedule: {refresh: daily}}
+  postscript: {history_start: 2024-06-01, schedule: {refresh: daily}}
   northbeam: {history_start: 2024-06-01, schedule: {refresh: daily}}
 """
 
@@ -123,6 +124,7 @@ def test_full_file_parses_every_setting() -> None:
         "meta_ads",
         "northbeam",
         "okendo",
+        "postscript",
         "roster",
         "shopify_customers",
         "shopify_discounts",

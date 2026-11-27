@@ -59,6 +59,9 @@
       "okendo": {
         "okendo_load": {}
       },
+      "postscript": {
+        "postscript_load": {}
+      },
       "roster": {
         "roster_load": {}
       },
@@ -140,6 +143,9 @@
           "days_per_run": 7
         },
         "northbeam_load": {
+          "days_per_run": 7
+        },
+        "postscript_load": {
           "days_per_run": 7
         },
         "roster_load": {
@@ -335,6 +341,7 @@
       "meta_ads": "meta_ads.json",
       "northbeam": "northbeam.json",
       "okendo": "okendo.json",
+      "postscript": "postscript.json",
       "roster": "roster.json",
       "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
@@ -658,6 +665,21 @@
             "name": "api_key",
             "label": "API key",
             "description": "The 32-character Merchant REST API key from the same page.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          }
+        ]
+      },
+      "postscript.json": {
+        "hosts": [
+          "api.postscript.io"
+        ],
+        "fields": [
+          {
+            "name": "api_key",
+            "label": "Private API key",
+            "description": "The shop's Postscript private API key, sk_..., from Settings > API.",
             "secret": true,
             "kind": "text",
             "required": true

@@ -65,6 +65,7 @@ STARTABLE_JOBS = {
     "meta_ads_load",
     "northbeam_load",
     "okendo_load",
+    "postscript_load",
     "raw_look",
     "roster_load",
     "shopify_costs_load",

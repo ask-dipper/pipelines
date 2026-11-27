@@ -19,8 +19,9 @@ First toolkit version: the toolkit and its clients are separate.
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
   `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`,
-  `okendo.json`, `veracore.json`, `gorgias.json`, `northbeam.json`,
-  `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`.
+  `okendo.json`, `postscript.json`, `veracore.json`, `gorgias.json`,
+  `northbeam.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and
+  `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
@@ -217,6 +218,14 @@ First toolkit version: the toolkit and its clients are separate.
   snapshot table, `raw/okendo/reviews`, replaced by each read so a deleted
   review leaves; a `schedule` block refreshes it daily. Staging model:
   `stg_okendo__reviews`.
+- Postscript loads SMS subscribers by update time, an hour at a time and
+  several hours at once, merged on their id, as daily partitions from a
+  `YYYY-MM-DD` `history_start`, and the shop's keywords as a snapshot.
+  `subscriber_ids` lists every subscriber Postscript has, weekly, and
+  deletes the ones it no longer lists from raw. Its assets are
+  `raw/postscript/<table>`, on the ADR 0058 interface; a `schedule` block
+  refreshes yesterday and today and adds the weekly id listing. Staging
+  models: `stg_postscript__subscribers` and `stg_postscript__keywords`.
 - VeraCore loads warehouse orders by creation time, packages by the time
   they were recorded as shipped and fully canceled orders by cancellation
   time as daily partitions from a `YYYY-MM-DD` `history_start` (orders

@@ -1,0 +1,98 @@
+{
+  "keywords": {
+    "created_at": {
+      "data_type": "timestamp",
+      "description": "When the keyword was created.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Postscript keyword identity.",
+      "nullable": false
+    },
+    "keyword": {
+      "data_type": "text",
+      "description": "The keyword subscribers text in.",
+      "nullable": true
+    },
+    "triggered_count": {
+      "data_type": "bigint",
+      "description": "Times the keyword was texted.",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "description": "When the keyword last changed.",
+      "nullable": true
+    }
+  },
+  "subscriber_ids": {
+    "id": {
+      "data_type": "text",
+      "description": "Postscript subscriber identity.",
+      "nullable": false
+    }
+  },
+  "subscribers": {
+    "created_at": {
+      "data_type": "timestamp",
+      "description": "When the subscriber joined.",
+      "nullable": true
+    },
+    "data": {
+      "data_type": "json",
+      "description": "Other subscriber data, a JSON object.",
+      "nullable": true
+    },
+    "email": {
+      "data_type": "text",
+      "description": "The subscriber's email address.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Postscript subscriber identity; merge key.",
+      "nullable": false
+    },
+    "phone_number": {
+      "data_type": "text",
+      "description": "The subscriber's phone number, E.164.",
+      "nullable": true
+    },
+    "properties": {
+      "data_type": "json",
+      "description": "Subscriber properties, a JSON object.",
+      "nullable": true
+    },
+    "ps_id": {
+      "data_type": "bigint",
+      "description": "Postscript's on-site tracking ID for the subscriber.",
+      "nullable": true
+    },
+    "shopify_customer_id": {
+      "data_type": "bigint",
+      "description": "Shopify customer ID; 0 when there is none.",
+      "nullable": true
+    },
+    "subscriptions__promotional__can_send": {
+      "data_type": "bool",
+      "description": "Whether the shop may send them marketing messages.",
+      "nullable": true
+    },
+    "subscriptions__transactional__can_send": {
+      "data_type": "bool",
+      "description": "Whether the shop may send them transactional messages.",
+      "nullable": true
+    },
+    "tags": {
+      "data_type": "json",
+      "description": "Tags on the subscriber, a JSON list.",
+      "nullable": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "description": "When Postscript last changed them; the window.",
+      "nullable": true
+    }
+  }
+}

@@ -32,6 +32,7 @@ from analytics_ingestion.loop_returns import source as loop_returns
 from analytics_ingestion.meta_ads import source as meta_ads
 from analytics_ingestion.northbeam import source as northbeam
 from analytics_ingestion.okendo import source as okendo
+from analytics_ingestion.postscript import source as postscript
 from analytics_ingestion.roster import source as roster
 from analytics_ingestion.roster import tables as roster_tables
 from analytics_ingestion.shopify.pipeline import column_hints
@@ -149,6 +150,17 @@ DECLARED: dict[str, Schema] = {
         }
     ),
     okendo.SOURCE: schema({okendo.REVIEWS: okendo.COLUMNS}),
+    postscript.SOURCE: schema(
+        {
+            postscript.SUBSCRIBERS: columns(
+                postscript.SUBSCRIBER_FIELDS, postscript.KEY
+            ),
+            postscript.SUBSCRIBER_IDS: columns(
+                postscript.SUBSCRIBER_ID_FIELDS, postscript.KEY
+            ),
+            postscript.KEYWORDS: columns(postscript.KEYWORD_FIELDS, postscript.KEY),
+        }
+    ),
     northbeam.SOURCE: schema(
         {
             table: columns(northbeam.SALES_FIELDS, northbeam.SALES_KEY)

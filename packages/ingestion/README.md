@@ -42,6 +42,7 @@ Each source has a page of its own in `docs/sources/`:
 - [Fairing](docs/sources/fairing.md)
 - [Northbeam](docs/sources/northbeam.md)
 - [Okendo reviews](docs/sources/okendo.md)
+- [Postscript](docs/sources/postscript.md)
 - [VeraCore](docs/sources/veracore.md)
 - [Gorgias](docs/sources/gorgias.md)
 - [Google Ads](docs/sources/google-ads.md)
