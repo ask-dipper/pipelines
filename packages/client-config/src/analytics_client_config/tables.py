@@ -24,13 +24,15 @@ class SqlTable:
 
     With ``window_column``, a date or timestamp column, the table is
     windowed: a load reads the rows whose column falls in its window and
-    merges them on ``primary_key``. Without, it is a snapshot: every load
-    reads it in full and replaces it, or, with ``keep_history``, adds it as
-    one more read beside the earlier ones."""
+    merges them on ``primary_key``; unless ``prune_deletes`` is false, a
+    listing of every key removes the rows deleted at the source. Without, it
+    is a snapshot: every load reads it in full and replaces it, or, with
+    ``keep_history``, adds it as one more read beside the earlier ones."""
 
     window_column: str | None = None
     primary_key: tuple[str, ...] = ()
     keep_history: bool = False
+    prune_deletes: bool = True
 
     @property
     def windowed(self) -> bool:
@@ -40,8 +42,8 @@ class SqlTable:
 def sql_table(reader: Reader) -> SqlTable:
     """A table with no settings is a snapshot, which ``keep_history`` keeps
     every read of; a windowed one sets both ``window_column`` and
-    ``primary_key``."""
-    reader.only("window_column", "primary_key", "keep_history")
+    ``primary_key``, and may turn ``prune_deletes`` off."""
+    reader.only("window_column", "primary_key", "prune_deletes", "keep_history")
     if reader.has("keep_history"):
         reader.only("keep_history")
         return SqlTable(keep_history=reader.boolean("keep_history", False))
@@ -54,7 +56,11 @@ def sql_table(reader: Reader) -> SqlTable:
     columns = cast(list[object], value)
     if not all(isinstance(c, str) and _COLUMN.fullmatch(c) for c in columns):
         raise reader.error(f"columns must match {_COLUMN.pattern}", "primary_key")
-    return SqlTable(window_column, tuple(cast(list[str], columns)))
+    return SqlTable(
+        window_column,
+        tuple(cast(list[str], columns)),
+        prune_deletes=reader.boolean("prune_deletes", True),
+    )
 
 
 @dataclass(frozen=True)

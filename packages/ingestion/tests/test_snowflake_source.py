@@ -11,6 +11,7 @@ from typing import cast
 
 import pytest
 import sqlalchemy as sa
+from analytics_client_config import SqlTable
 from cryptography.hazmat.primitives import serialization
 from dlt.sources.sql_database.schema_types import TypeEngineAny
 
@@ -19,7 +20,14 @@ from analytics_ingestion.kit.sql import bounds
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.snowflake import source as module
 from tests.duckdb_reads import raw_rows
-from tests.snowflake_fakes import CONNECTION, FakeSnowflake, environment, heap, raw_file
+from tests.snowflake_fakes import (
+    CONNECTION,
+    TABLES,
+    FakeSnowflake,
+    environment,
+    heap,
+    raw_file,
+)
 from tests.source_environment import SETTINGS, SNOWFLAKE_KEY
 
 START = datetime(2026, 1, 5, tzinfo=UTC)
@@ -183,6 +191,32 @@ def test_a_window_loads_its_rows_and_the_keys_prune_deleted_ones(
     _ = load(heap(), env, (START, END), ["all_events_keys"])
 
     assert rows(tmp_path, "select event_id from raw_heap.all_events") == [(Decimal(3),)]
+
+
+def test_a_table_too_large_to_list_skips_its_keys(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeSnowflake(tmp_path).install(monkeypatch)
+    fake.run(
+        "insert into all_events values (1, 10, '2026-01-05 01:00:00.000000'),"
+        " (2, 10, '2026-01-05 02:00:00.000000')"
+    )
+    tables = {
+        **TABLES,
+        "all_events": SqlTable("time", ("event_id",), prune_deletes=False),
+    }
+    found = heap(replace(CONNECTION, tables=tables))
+    env = environment(tmp_path)
+
+    assert [table.name for table in found.tables] == ["users", "all_events"]
+    report = load(found, env, (START, END), ["all_events"])
+    fake.run("delete from all_events where event_id = 2")
+    _ = load(found, env, (START, END), ["all_events"])
+
+    assert report["all_events_rows"] == 2
+    # Nothing lists the keys, so the deleted row stays.
+    assert rows(tmp_path, "select count(*) from raw_heap.all_events") == [(2,)]
+    assert "all_events_keys" not in found.read(env, START, END).resources
 
 
 def test_a_snapshot_is_read_in_full_and_replaced(

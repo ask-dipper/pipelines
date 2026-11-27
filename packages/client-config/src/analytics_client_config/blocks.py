@@ -96,6 +96,12 @@ _TABLE: Schema = {
             "items": {"type": "string", "pattern": _COLUMN},
             "description": "The columns that name a row; windowed rows merge on them.",
         },
+        "prune_deletes": {
+            "type": "boolean",
+            "description": "Read every key of a windowed table to remove rows "
+            "deleted at the source (default true). Turn it off for a table too "
+            "large to list in full; deleted rows then stay in raw.",
+        },
         "keep_history": {
             "type": "boolean",
             "description": "Keep every read of a snapshot, each stamped with "
@@ -105,6 +111,7 @@ _TABLE: Schema = {
     "dependentRequired": {
         "window_column": ["primary_key"],
         "primary_key": ["window_column"],
+        "prune_deletes": ["window_column"],
     },
     "not": {"type": "object", "required": ["window_column", "keep_history"]},
 }
