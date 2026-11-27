@@ -38,7 +38,7 @@ class Pipe:
 def parse_pipes(reader: Reader, taken: Collection[str]) -> dict[str, Pipe]:
     """The listed pipes by name. ``taken`` are the names whose raw dataset or
     settings file a pipe would share: the toolkit's sources and the client's
-    BigQuery connections."""
+    BigQuery and Snowflake connections."""
     pipes: dict[str, Pipe] = {}
     for key in reader.values:
         name = cast(str, key)
@@ -46,7 +46,7 @@ def parse_pipes(reader: Reader, taken: Collection[str]) -> dict[str, Pipe]:
             raise reader.error(f"must match {NAME.pattern}", name)
         if name in taken:
             raise reader.error(
-                "must not reuse the name of a source or a BigQuery connection", name
+                "must not reuse the name of a source or a connection", name
             )
         pipe = reader.child(name)
         pipe.only("schedule")

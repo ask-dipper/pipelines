@@ -17,6 +17,7 @@ from pathlib import Path
 from analytics_client_config import (
     CADENCES,
     CONFIG_VARIABLE,
+    CONNECTION_SOURCES,
     DEFAULT_PATH,
     LANES,
     SOURCE_NAMES,
@@ -63,7 +64,10 @@ pipes:
 # The example's own names stand for any a client chooses.
 NAMES = (
     (re.compile(r"^pipes\.[^.]+"), "pipes.<pipe>"),
-    (re.compile(r"^sources\.bigquery\.[^.]+"), "sources.bigquery.<connection>"),
+    (
+        re.compile(r"^sources\.(bigquery|snowflake)\.[^.]+"),
+        r"sources.\1.<connection>",
+    ),
     (re.compile(r"\.tables\.[^.]+"), ".tables.<table>"),
     (re.compile(r"\[\d+\]"), "[]"),
 )
@@ -84,15 +88,21 @@ def test_the_example_reaches_every_source() -> None:
     found = settings()
 
     assert found["sources"] == list(SOURCE_NAMES)
-    assert {name for name in SOURCE_NAMES if name != "bigquery"} <= {
+    assert {name for name in SOURCE_NAMES if name not in CONNECTION_SOURCES} <= {
         path.removeprefix("sources.") for path in found
     }
 
 
 def test_a_table_accepts_the_settings_of_a_windowed_table() -> None:
-    table = settings()["sources.bigquery.<connection>.tables.<table>"]
+    for source in CONNECTION_SOURCES:
+        table = settings()[f"sources.{source}.<connection>.tables.<table>"]
 
-    assert table == ["window_column", "primary_key", "keep_history"]
+        assert table == [
+            "window_column",
+            "primary_key",
+            "prune_deletes",
+            "keep_history",
+        ]
 
 
 def test_the_contract_record_matches_the_code() -> None:

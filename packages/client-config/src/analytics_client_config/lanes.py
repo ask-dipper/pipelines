@@ -31,6 +31,9 @@ FASTEST: Mapping[Lane, Cadence] = {
 LANES: Mapping[str, Lane] = {
     # One query job per table, billed by bytes read; snapshots keep every read.
     "bigquery": "daily",
+    # One query per table on the connection's warehouse, which bills while it
+    # runs; vendor shares such as Heap's update a few times a day at most.
+    "snowflake": "daily",
     # Reports are per day and each run rereads the last 14 days.
     "ga4": "daily",
     # Ad platforms report per day and restate recent days.

@@ -45,6 +45,7 @@
     "shopify_store_credit_summaries": "daily",
     "shopify_store_credit_transactions": "hourly",
     "shopify_subscriptions": "daily",
+    "snowflake": "daily",
     "tiktok_ads": "daily",
     "veracore": "daily"
   },
@@ -104,6 +105,7 @@
       "shopify_store_credit_summaries",
       "shopify_store_credit_transactions",
       "shopify_subscriptions",
+      "snowflake",
       "tiktok_ads",
       "veracore"
     ],
@@ -122,6 +124,7 @@
     "sources.bigquery.<connection>.tables.<table>": [
       "window_column",
       "primary_key",
+      "prune_deletes",
       "keep_history"
     ],
     "sources.fairing": [
@@ -329,6 +332,23 @@
     "sources.shopify_subscriptions.schedule": [
       "refresh"
     ],
+    "sources.snowflake.<connection>": [
+      "database",
+      "schema",
+      "warehouse",
+      "history_start",
+      "schedule",
+      "tables"
+    ],
+    "sources.snowflake.<connection>.schedule": [
+      "refresh"
+    ],
+    "sources.snowflake.<connection>.tables.<table>": [
+      "window_column",
+      "primary_key",
+      "prune_deletes",
+      "keep_history"
+    ],
     "sources.tiktok_ads": [
       "history_start",
       "schedule"
@@ -432,7 +452,7 @@
               "window_column": {
                 "type": "string",
                 "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-                "description": "The DATE, DATETIME or TIMESTAMP column a load's window filters. Leave the table empty to read it in full and replace it."
+                "description": "The date or timestamp column a load's window filters. Leave the table empty to read it in full and replace it."
               },
               "primary_key": {
                 "type": "array",
@@ -442,6 +462,10 @@
                   "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
                 },
                 "description": "The columns that name a row; windowed rows merge on them."
+              },
+              "prune_deletes": {
+                "type": "boolean",
+                "description": "Read every key of a windowed table to remove rows deleted at the source (default true). Turn it off for a table too large to list in full; deleted rows then stay in raw."
               },
               "keep_history": {
                 "type": "boolean",
@@ -453,6 +477,9 @@
                 "primary_key"
               ],
               "primary_key": [
+                "window_column"
+              ],
+              "prune_deletes": [
                 "window_column"
               ]
             },
@@ -472,6 +499,112 @@
         "dataset",
         "billing_project",
         "location",
+        "history_start",
+        "tables"
+      ]
+    },
+    "sources.snowflake.<connection>": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "database": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$",
+          "description": "The database to read, or the database a data share is mounted as."
+        },
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$",
+          "description": "The schema to read tables from."
+        },
+        "warehouse": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$",
+          "description": "The warehouse that runs the reads."
+        },
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day windowed tables load, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        },
+        "tables": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "window_column": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "description": "The date or timestamp column a load's window filters. Leave the table empty to read it in full and replace it."
+              },
+              "primary_key": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "description": "The columns that name a row; windowed rows merge on them."
+              },
+              "prune_deletes": {
+                "type": "boolean",
+                "description": "Read every key of a windowed table to remove rows deleted at the source (default true). Turn it off for a table too large to list in full; deleted rows then stay in raw."
+              },
+              "keep_history": {
+                "type": "boolean",
+                "description": "Keep every read of a snapshot, each stamped with _snapshot_at, instead of replacing the last."
+              }
+            },
+            "dependentRequired": {
+              "window_column": [
+                "primary_key"
+              ],
+              "primary_key": [
+                "window_column"
+              ],
+              "prune_deletes": [
+                "window_column"
+              ]
+            },
+            "not": {
+              "type": "object",
+              "required": [
+                "window_column",
+                "keep_history"
+              ]
+            }
+          },
+          "description": "Each table or view to load, by its source name."
+        }
+      },
+      "required": [
+        "database",
+        "schema",
+        "warehouse",
         "history_start",
         "tables"
       ]

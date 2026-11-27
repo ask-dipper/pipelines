@@ -110,6 +110,9 @@
       "shopify_subscriptions": {
         "shopify_subscriptions_load": {}
       },
+      "snowflake": {
+        "snowflake_<connection>_load": {}
+      },
       "tiktok_ads": {
         "tiktok_ads_load": {}
       },
@@ -194,6 +197,9 @@
           "days_per_run": 7
         },
         "shopify_subscriptions_load": {
+          "days_per_run": 7
+        },
+        "snowflake_<connection>_load": {
           "days_per_run": 7
         },
         "tiktok_ads_load": {
@@ -411,6 +417,7 @@
       "shopify_store_credit_summaries": "shopify.json",
       "shopify_store_credit_transactions": "shopify.json",
       "shopify_subscriptions": "shopify.json",
+      "snowflake": "snowflake_<connection>.json",
       "tiktok_ads": "tiktok_ads.json",
       "veracore": "veracore.json"
     },
@@ -821,6 +828,57 @@
             "required": true,
             "pattern": ".{20,}",
             "rule": "an Admin API access token"
+          }
+        ]
+      },
+      "snowflake_<connection>.json": {
+        "hosts": [
+          "{account}.snowflakecomputing.com"
+        ],
+        "fields": [
+          {
+            "name": "account",
+            "label": "Account identifier",
+            "description": "The account that holds the database or share, such as myorg-myaccount.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "[A-Za-z0-9][A-Za-z0-9_.-]*",
+            "rule": "an account identifier such as myorg-myaccount, not a URL"
+          },
+          {
+            "name": "user",
+            "label": "User",
+            "description": "The service user that reads.",
+            "secret": false,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "role",
+            "label": "Role",
+            "description": "The role that may read the tables and use the warehouse.",
+            "secret": false,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "private_key",
+            "label": "Private key",
+            "description": "The user's private key in PEM, from -----BEGIN to -----END.",
+            "secret": true,
+            "kind": "text",
+            "required": true,
+            "pattern": "(?s)\\s*-----BEGIN [A-Z ]*PRIVATE KEY-----.+-----END [A-Z ]*PRIVATE KEY-----\\s*",
+            "rule": "a PEM private key"
+          },
+          {
+            "name": "private_key_passphrase",
+            "label": "Private key passphrase",
+            "description": "The passphrase of an encrypted private key; leave it out otherwise.",
+            "secret": true,
+            "kind": "text",
+            "required": false
           }
         ]
       },

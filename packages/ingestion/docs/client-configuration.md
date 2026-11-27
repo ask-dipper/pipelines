@@ -69,6 +69,15 @@ sources:
       history_start: 2024-01-01
       tables:
         inventory_by_item: {keep_history: true}
+  snowflake:
+    heap:                    # a vendor's data share, mounted as a database
+      database: HEAP_SHARE
+      schema: heap
+      warehouse: LOADING
+      history_start: 2024-01-01
+      tables:
+        users:
+        sessions: {window_column: time, primary_key: [session_id]}
   google_sheets:
     sheets:
       - {table: product_catalog, spreadsheet_id: <ID>, tab: Product catalog}
@@ -120,12 +129,12 @@ pipes:
 ```
 
 - **Sources.** A source registers its assets, jobs and schedules only when
-  `sources` lists it. A customer load or BigQuery load
+  `sources` lists it. A customer, BigQuery or Snowflake load
   whose source is no longer listed fails before it reads anything.
 - **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
   TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Roster, Okendo,
   Postscript, Rivo, Gorgias, Impact Radius, VeraCore, Google Sheets or a BigQuery
-  connection, all stopped at first; without one the source has none. Every
+  or Snowflake connection, all stopped at first; without one the source has none. Every
   schedule runs in `reporting_time_zone`, the calendar dbt uses for dates.
   See [schedules and lanes](#schedules-and-lanes).
 - **Options.** Each source's section below describes its options.
@@ -194,6 +203,7 @@ cadences the source accepts.
 | | | `ga4` | Reports are per day; a refresh rereads today and the 13 days before it |
 | | | `google_search_console` | Google publishes days two to three days late; a refresh rereads today and the 4 days before it |
 | | | BigQuery connections | One billed query job per table; a refresh rereads yesterday and today and every snapshot |
+| | | Snowflake connections | One query per table on the connection's warehouse, which bills while it runs; a refresh rereads yesterday and today and every snapshot |
 
 The lanes are estimates from each load's cost and its source's limits, not measurements
 across brands; they live in `LANES` in `packages/client-config`.

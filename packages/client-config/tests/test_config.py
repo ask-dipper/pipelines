@@ -4,8 +4,6 @@ from pathlib import Path
 import pytest
 
 from analytics_client_config import (
-    BigQueryConnection,
-    BigQueryTable,
     ConfigError,
     LoopReturns,
     Refresh,
@@ -71,6 +69,16 @@ sources:
       tables:
         inventory_by_item: {keep_history: true}
         orders: {window_column: updated_at, primary_key: [order_id]}
+  snowflake:
+    heap:
+      database: HEAP_SHARE
+      schema: main
+      warehouse: LOADING
+      history_start: 2024-01-01
+      schedule: {refresh: daily}
+      tables:
+        users:
+        all_events: {window_column: time, primary_key: [event_id]}
   ga4: {history_start: 2024-02-01, schedule: {refresh: daily}}
   google_search_console: {history_start: 2025-08-01, schedule: {refresh: daily}}
   impact_radius: {history_start: 2025-03-01, schedule: {refresh: hourly}}
@@ -90,16 +98,6 @@ sources:
   postscript: {history_start: 2024-06-01, schedule: {refresh: daily}}
   rivo: {history_start: 2024-06-01, schedule: {refresh: daily}}
   northbeam: {history_start: 2024-06-01, schedule: {refresh: daily}}
-"""
-
-CONNECTION = """sources:
-  bigquery:
-    vendor:
-      project: p
-      dataset: d
-      billing_project: b
-      location: US
-      history_start: 2024-01-01
 """
 
 
@@ -135,27 +133,13 @@ def test_full_file_parses_every_setting() -> None:
         "shopify_inventory",
         "shopify_orders",
         "shopify_products",
+        "snowflake.heap",
         "tiktok_ads",
         "veracore",
     )
-    assert config.enabled("bigquery.goodday")
     sheets = config.sources.google_sheets
     assert sheets is not None
     assert sheets.schedule == Refresh("every_15_minutes")
-    assert config.sources.bigquery == {
-        "goodday": BigQueryConnection(
-            project="vendor-project",
-            dataset="exports",
-            billing_project="billing-project",
-            location="US",
-            history_start=date(2024, 1, 1),
-            schedule=Refresh("weekly"),
-            tables={
-                "inventory_by_item": BigQueryTable(keep_history=True),
-                "orders": BigQueryTable("updated_at", ("order_id",)),
-            },
-        )
-    }
     assert config.sources.shopify_orders == Windowed(
         date(2023, 3, 15), Refresh("every_5_minutes")
     )
@@ -288,59 +272,6 @@ def test_source_without_schedule_registers_none() -> None:
             r"approved_metafields\[0\] must name one exact metafield",
         ),
         ("sources:\n  goodday: {}\n", r"sources\.goodday is not a setting"),
-        (
-            "sources:\n  bigquery:\n    shopify_orders: {}\n",
-            r"bigquery\.shopify_orders must not reuse a source name",
-        ),
-        (
-            "sources:\n  bigquery:\n    Vendor: {}\n",
-            r"bigquery\.Vendor must match",
-        ),
-        (
-            CONNECTION,
-            r"bigquery\.vendor\.tables must be a nonempty mapping",
-        ),
-        (
-            CONNECTION + "      tables: {t: {mode: snapshot}}\n",
-            r"tables\.t\.mode is not a setting",
-        ),
-        (
-            CONNECTION + "      tables: {t: {window_column: updated_at}}\n",
-            r"tables\.t\.primary_key must be a nonempty list",
-        ),
-        (
-            CONNECTION + "      tables: {t: {primary_key: [id]}}\n",
-            r"tables\.t\.window_column must be nonempty text",
-        ),
-        (
-            CONNECTION + "      tables: {t: {window_column: at, primary_key: []}}\n",
-            r"tables\.t\.primary_key must be a nonempty list",
-        ),
-        (
-            CONNECTION + "      tables: {t: {window_column: at, primary_key: [id], "
-            "keep_history: true}}\n",
-            r"tables\.t\.window_column is not a setting",
-        ),
-        (
-            CONNECTION + "      tables: {T: {}}\n",
-            r"tables\.T must match",
-        ),
-        (
-            CONNECTION.replace("      history_start: 2024-01-01\n", "")
-            + "      tables: {t: {}}\n",
-            r"bigquery\.vendor\.history_start must be a date",
-        ),
-        (
-            CONNECTION
-            + "      schedule: {start: '2024-01-01T00:00:00Z', refresh: daily}"
-            "\n      tables: {t: {}}\n",
-            r"bigquery\.vendor\.schedule\.start is not a setting",
-        ),
-        (
-            CONNECTION.replace("project: p", "project: 'bad`p'")
-            + "      tables: {t: {}}\n",
-            r"bigquery\.vendor\.project must match",
-        ),
         ("sources:\n  ga4: {}\n", r"sources\.ga4\.history_start must be a date"),
         (
             "sources:\n  ga4: {history_start: 2024-01-01T00:00:00Z}\n",

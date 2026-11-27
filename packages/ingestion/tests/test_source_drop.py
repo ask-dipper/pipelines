@@ -22,7 +22,7 @@ from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.source_data import owned
 from tests.pipe_fakes import PIPE, client_repo, commit
 from tests.source_environment import SOURCES, write_environment
-from tests.test_contract import CONNECTION
+from tests.test_contract import CONNECTIONS
 from tests.test_kit_coverage import NOON, coverage, ducklake, loaded
 from tests.test_kit_coverage import duckdb as duckdb_pipeline
 from tests.test_source_contract import load
@@ -147,6 +147,7 @@ def test_a_pipe_removed_from_the_repository_is_still_dropped(
         ("nope", "no source the toolkit knows"),
         ("orders", "no source the toolkit knows"),
         ("bigquery", "no source the toolkit knows"),
+        ("snowflake", "no source the toolkit knows"),
         ("bigquery.klaviyo", "no source the toolkit knows"),
         ("raw_klaviyo; drop", "is not a source name"),
         ("Klaviyo", "is not a source name"),
@@ -174,17 +175,19 @@ def test_a_drop_refuses_a_source_client_yaml_turns_on(
     assert root.is_dir()
 
 
+@pytest.mark.parametrize("source", CONNECTIONS)
 def test_a_drop_refuses_a_pipe_whose_place_an_enabled_source_writes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
 ) -> None:
+    name = CONNECTIONS[source]
     repo = client_repo(tmp_path)
-    _ = commit(repo, {"pipes/goodday.yaml": PIPE})
+    _ = commit(repo, {f"pipes/{name}.yaml": PIPE})
     monkeypatch.setenv("ANALYTICS_CLIENT_REPO", str(repo))
-    body = "sources: " + json.dumps({"bigquery": SOURCES["bigquery"]}) + "\n"
+    body = "sources: " + json.dumps({source: SOURCES[source]}) + "\n"
     _ = _environment(tmp_path, monkeypatch, body)
 
-    with pytest.raises(dg.Failure, match="bigquery.goodday, which client.yaml"):
-        _ = job.execute_in_process(run_config=_settings("goodday"))
+    with pytest.raises(dg.Failure, match=rf"{source}\.{name}, which client.yaml"):
+        _ = job.execute_in_process(run_config=_settings(name))
 
 
 def _running(instance: dg.DagsterInstance, run: dg.DagsterRun) -> None:
@@ -294,7 +297,8 @@ def test_what_a_source_owns_is_what_its_loads_name(
     its jobs; they must be what the jobs say while the source is on."""
     loaded_defs = load(monkeypatch, tmp_path)
     env = dict(os.environ)
-    sources = [*SOURCE_NAMES, f"bigquery.{CONNECTION}"]
+    connections = [f"{source}.{name}" for source, name in CONNECTIONS.items()]
+    sources = [*SOURCE_NAMES, *connections]
     owns = [what for name in sources if (what := owned(env, name)) is not None]
 
     by_resource = {what.resource: what for what in owns}

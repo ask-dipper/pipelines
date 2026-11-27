@@ -11,19 +11,19 @@ import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from analytics_client_config import SOURCE_NAMES
+from analytics_client_config import CONNECTION_SOURCES, SOURCE_NAMES
 
-from analytics_ingestion.bigquery.source import dataset_name as bigquery_dataset
 from analytics_ingestion.client_pipes.check import dataset_name as check_dataset
 from analytics_ingestion.client_pipes.load import dataset_name as pipe_dataset
 from analytics_ingestion.client_pipes.pipe import NAME as PIPE_NAME
 from analytics_ingestion.client_pipes.repository import ever_published
 from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging
 from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.sql import dataset_name as sql_dataset
 from analytics_ingestion.loop_returns.settings import dataset_name as loop_dataset
 from analytics_ingestion.shopify.settings import dataset_name as shopify_dataset
 
-CONNECTION = re.compile(r"bigquery\.([a-z][a-z0-9_]*)")
+CONNECTION = re.compile(r"([a-z]+)\.([a-z][a-z0-9_]*)")
 
 
 @dataclass(frozen=True)
@@ -63,18 +63,22 @@ def _registry_dataset(env: Mapping[str, str], source: str) -> str:
 
 
 def owned(env: Mapping[str, str], source: str) -> Owned | None:
-    """What ``source`` owns: a source of the toolkit's, a BigQuery connection
-    ``bigquery.<name>``, or a pipe the client repository has or once had.
+    """What ``source`` owns: a source of the toolkit's, a named SQL connection,
+    or a pipe the client repository has or once had.
     None for a name the toolkit doesn't know."""
     resource = re.sub(r"[._]", "-", source)
     assets = ("raw", *source.split("."))
-    if source in SOURCE_NAMES and source != "bigquery":
+    if source in SOURCE_NAMES and source not in CONNECTION_SOURCES:
         dataset = _registry_dataset(env, source)
         return Owned(source, source, (dataset,), source, resource, assets, pipe=False)
     connection = CONNECTION.fullmatch(source)
-    if connection is not None and connection[1] not in SOURCE_NAMES:
-        name = connection[1]
-        datasets = (bigquery_dataset(name),)
+    if (
+        connection is not None
+        and connection[1] in CONNECTION_SOURCES
+        and connection[2] not in SOURCE_NAMES
+    ):
+        name = connection[2]
+        datasets = (sql_dataset(name),)
         return Owned(source, name, datasets, name, resource, assets, pipe=False)
     if PIPE_NAME.fullmatch(source) and ever_published(env, source):
         return pipe_owned(source)
