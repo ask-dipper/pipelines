@@ -3,14 +3,19 @@ prunes deleted orders."""
 
 from __future__ import annotations
 
+import logging
+import threading
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import override
 
 import pytest
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import Metadata, load
+from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.jsonvalue import objects
 from analytics_ingestion.shopify.model import NESTED_TABLES
 from analytics_ingestion.shopify.order_source import TABLES, windowed
@@ -228,3 +233,48 @@ def test_a_repeated_sale_across_pages_fails_the_load(tmp_path: Path) -> None:
 
     with pytest.raises(PipelineStepFailed, match="duplicate sales"):
         _ = run(tmp_path, shop, ["orders"])
+
+
+class SlowFollowUps(FakeShop):
+    """A shop whose follow-up reads of one page wait for another page's, so a
+    load that completes pages one after another never gets past the first."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.meeting = threading.Barrier(2, timeout=10)
+
+    @override
+    def post(
+        self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
+    ) -> HttpResponse:
+        if b"customerJourneySummary" in body:
+            _ = self.meeting.wait()
+        return super().post(url, body, headers, timeout)
+
+
+def test_pages_complete_side_by_side(tmp_path: Path) -> None:
+    shop = SlowFollowUps()
+    for number in range(1, 2 * PAGE_SIZE + 1):
+        shop.add(order(number, updated=minute(number % 60)))
+
+    report = run(tmp_path, shop, ["orders"])
+
+    assert report["orders_rows"] == 2 * PAGE_SIZE
+
+
+def test_a_load_logs_its_shopify_requests(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    shop = FakeShop()
+    for number in range(1, PAGE_SIZE + 6):
+        shop.add(order(number, updated=minute(number % 60)))
+
+    with caplog.at_level(logging.INFO, logger="analytics_ingestion.shopify"):
+        _ = run(tmp_path, shop, ["orders"])
+
+    done = [r.getMessage() for r in caplog.records if "orders read" in r.getMessage()]
+    assert len(done) == 1
+    assert done[0].startswith(f"{PAGE_SIZE + 5} orders read in 2 pages; ")
+    assert "orders_page 2" in done[0]
+    assert "order_extras 6" in done[0]
+    assert "throttled 0" in done[0]
