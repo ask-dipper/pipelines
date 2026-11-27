@@ -48,6 +48,10 @@ SETTINGS: dict[str, dict[str, object]] = {
         "customer_id": CUSTOMER,
         "service_account": SERVICE_ACCOUNT,
     },
+    "google_search_console": {
+        "site_url": "sc-domain:example.com",
+        "service_account": SERVICE_ACCOUNT,
+    },
     "google_sheets": {"service_account": SERVICE_ACCOUNT},
     "gorgias": {
         "domain": GORGIAS_DOMAIN,
@@ -163,6 +167,10 @@ SOURCES: dict[str, object] = {
     "google_ads": {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["google_ads"]]},
+    },
+    "google_search_console": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["google_search_console"]]},
     },
     "google_sheets": {
         "schedule": {"refresh": FASTEST[LANES["google_sheets"]]},

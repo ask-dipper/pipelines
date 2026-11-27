@@ -24,6 +24,7 @@ from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 import analytics_ingestion.shopify
 from analytics_ingestion.fairing import source as fairing
 from analytics_ingestion.google_ads import source as google_ads
+from analytics_ingestion.google_search_console import source as search_console
 from analytics_ingestion.gorgias import source as gorgias
 from analytics_ingestion.gorgias import tables as gorgias_tables
 from analytics_ingestion.kit.schema import columns, text_columns
@@ -72,6 +73,17 @@ DECLARED: dict[str, Schema] = {
         for contract in CONTRACTS
     },
     "loop_returns": schema({loop_returns.RETURNS_TABLE: loop_returns.column_hints()}),
+    search_console.SOURCE: schema(
+        {
+            **{
+                table: search_console.column_hints(table)
+                for table in search_console.WINDOWED
+            },
+            search_console.SITEMAPS: columns(
+                search_console.SITEMAP, search_console.SITEMAP_KEY
+            ),
+        }
+    ),
     google_ads.SOURCE: schema(
         {
             name: {**google_ads.CUSTOMER_COLUMN, **google_ads.columns(table)}

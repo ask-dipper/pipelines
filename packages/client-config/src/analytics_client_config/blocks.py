@@ -215,6 +215,11 @@ BLOCKS: dict[str, Schema] = {
     "sources.google_ads": _windowed(
         "google_ads", "The first day of reports, in the reporting time zone."
     ),
+    "sources.google_search_console": _windowed(
+        "google_search_console",
+        "The first day of performance data, a Pacific day. Search Console "
+        "keeps 16 months.",
+    ),
     "sources.fairing": _windowed(
         "fairing", "The first day of survey responses, in the reporting time zone."
     ),

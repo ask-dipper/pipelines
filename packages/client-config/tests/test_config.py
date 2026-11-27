@@ -72,6 +72,7 @@ sources:
         inventory_by_item: {keep_history: true}
         orders: {window_column: updated_at, primary_key: [order_id]}
   ga4: {history_start: 2024-02-01, schedule: {refresh: daily}}
+  google_search_console: {history_start: 2025-08-01, schedule: {refresh: daily}}
   impact_radius: {history_start: 2025-03-01, schedule: {refresh: hourly}}
   google_sheets:
     schedule: {refresh: every_15_minutes}
@@ -116,6 +117,7 @@ def test_full_file_parses_every_setting() -> None:
         "fairing",
         "ga4",
         "google_ads",
+        "google_search_console",
         "google_sheets",
         "gorgias",
         "impact_radius",
@@ -172,6 +174,9 @@ def test_full_file_parses_every_setting() -> None:
     assert config.sources.google_ads == Windowed(date(2024, 3, 1), Refresh("daily"))
     assert config.sources.meta_ads == Windowed(date(2024, 3, 1), Refresh("weekly"))
     assert config.sources.ga4 == Windowed(date(2024, 2, 1), Refresh("daily"))
+    assert config.sources.google_search_console == Windowed(
+        date(2025, 8, 1), Refresh("daily")
+    )
     assert config.sources.impact_radius == Windowed(date(2025, 3, 1), Refresh("hourly"))
     assert config.sources.okendo == Refreshed(Refresh("daily"))
     assert config.sources.veracore == Windowed(date(2025, 1, 1), Refresh("daily"))
