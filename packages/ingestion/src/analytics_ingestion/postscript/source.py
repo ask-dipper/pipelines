@@ -19,12 +19,15 @@ cannot be listed.
 
 Postscript pages subscribers 25 at a time by page number, with no page size
 to ask for and no reliable order, until the ``page_info.total_pages`` it
-reports. So the window is read an hour at a time, and the id listing a
-month of joins at a time, several slices at once (dlt's ``parallelized``),
-which keeps them under Postscript's 15 requests a second per key. The list
-answers only the default subscription type; ``subscription_type=all`` and
-``sort=created_at__asc`` fail with HTTP 500 (live, 2026-11-27). dlt retries
-429s and server errors with backoff.
+reports. A filtered list slows with the rows it matches: on a send day an
+hour of updates is 20,000 subscribers, and Postscript answered its first
+page in 26 seconds or failed at 30 with HTTP 500 (live, 2026-11-27). So the
+window is read five minutes at a time, and the id listing a day of joins at
+a time, several slices at once (dlt's ``parallelized``), which keeps them
+under Postscript's 15 requests a second per key. The list answers only the
+default subscription type; ``subscription_type=all`` and
+``sort=created_at__asc`` fail with HTTP 500. dlt retries 429s and server
+errors with backoff.
 
 Objects are flattened into columns (``subscriptions__promotional__can_send``);
 ``properties``, ``data`` and ``tags`` stay JSON. Only the columns declared
@@ -61,11 +64,11 @@ SUBSCRIBER_IDS = "subscriber_ids"
 KEYWORDS = "keywords"
 KEY = ("id",)
 # The window is read in slices of this length, several at once.
-SLICE = timedelta(hours=1)
-# The id listing reads joins by calendar month from before Postscript's first
-# shop to well after now, each month its own slice.
+UPDATE_SLICE = timedelta(minutes=5)
+# The id listing reads joins a day at a time, from before Postscript's first
+# shop through tomorrow, so a subscriber who joins during the listing is in it.
+JOIN_SLICE = timedelta(days=1)
 FIRST_JOIN = datetime(2018, 1, 1, tzinfo=UTC)
-LAST_JOIN = datetime(2100, 1, 1, tzinfo=UTC)
 
 Fields = Mapping[str, tuple[TDataType, str]]
 
@@ -138,10 +141,10 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
             "headers": {"Accept": "application/json"},
         },
         "resources": [
-            _slices("hours", _hours(start, end)),
-            _slices("months", _months(FIRST_JOIN, LAST_JOIN)),
-            _subscribers(SUBSCRIBERS, SUBSCRIBER_FIELDS, "hours", "updated_at"),
-            _subscribers(SUBSCRIBER_IDS, SUBSCRIBER_ID_FIELDS, "months", "created_at"),
+            _slices("updates", start, end, UPDATE_SLICE),
+            _slices("joins", FIRST_JOIN, _tomorrow(), JOIN_SLICE),
+            _subscribers(SUBSCRIBERS, SUBSCRIBER_FIELDS, "updates", "updated_at"),
+            _subscribers(SUBSCRIBER_IDS, SUBSCRIBER_ID_FIELDS, "joins", "created_at"),
             {
                 "name": KEYWORDS,
                 "primary_key": list(KEY),
@@ -163,34 +166,27 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
 Slice = dict[str, str]
 
 
-def _slices(name: str, slices: list[Slice]) -> dlt.sources.DltResource:
-    """A resource of ``[gte, lt)`` slices, read by a subscriber list each."""
-
-    def slices_of() -> Iterator[list[Slice]]:
-        yield slices
-
-    return dlt.resource(slices_of, name=name, selected=False)()
-
-
-def _hours(start: datetime, end: datetime) -> list[Slice]:
-    """``[start, end)`` an hour at a time; the last may be shorter."""
+def _slices(
+    name: str, start: datetime, end: datetime, step: timedelta
+) -> dlt.sources.DltResource:
+    """A resource of the ``[gte, lt)`` slices of ``[start, end)``, ``step``
+    long, the last maybe shorter; a subscriber list reads each."""
     found: list[Slice] = []
     at = start
     while at < end:
-        found.append({"gte": _iso(at), "lt": _iso(min(at + SLICE, end))})
-        at += SLICE
-    return found
+        found.append({"gte": _iso(at), "lt": _iso(min(at + step, end))})
+        at += step
+
+    def slices() -> Iterator[list[Slice]]:
+        yield found
+
+    return dlt.resource(slices, name=name, selected=False)()
 
 
-def _months(start: datetime, end: datetime) -> list[Slice]:
-    """``[start, end)`` a calendar month at a time."""
-    found: list[Slice] = []
-    at = start
-    while at < end:
-        following = datetime(at.year + at.month // 12, at.month % 12 + 1, 1, tzinfo=UTC)
-        found.append({"gte": _iso(at), "lt": _iso(following)})
-        at = following
-    return found
+def _tomorrow() -> datetime:
+    """The start of tomorrow, UTC."""
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    return today + timedelta(days=1)
 
 
 def _subscribers(

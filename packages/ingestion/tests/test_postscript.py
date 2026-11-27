@@ -23,6 +23,7 @@ from tests.source_environment import POSTSCRIPT_KEY, write_settings
 HOST = "api.postscript.io"
 START = datetime(2026, 11, 1, tzinfo=UTC)
 END = datetime(2026, 11, 2, tzinfo=UTC)
+HOUR = (datetime(2026, 11, 1, 10, tzinfo=UTC), datetime(2026, 11, 1, 11, tzinfo=UTC))
 DATABASE = "state/postscript/local/postscript.duckdb"
 Record = dict[str, object]
 
@@ -106,24 +107,24 @@ def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
 def test_a_window_reads_subscribers_updated_in_it_page_by_page(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
-    later = subscriber("s_4", "2026-11-02T00:00:00")
+    later = subscriber("s_4", "2026-11-01T11:00:00")
     fake = FakePostscript([subscriber("s_1"), subscriber("s_2"), subscriber("s_3")])
     fake.subscribers.append(later)
     _ = fake.install(throttled_adapter)
 
-    report = load(POSTSCRIPT, write_settings(tmp_path), (START, END), ["subscribers"])
+    report = load(POSTSCRIPT, write_settings(tmp_path), HOUR, ["subscribers"])
 
     assert report["subscribers_rows"] == 3
     assert fake.asked[0].headers["Authorization"] == f"Bearer {POSTSCRIPT_KEY}"
     asked = fake.queries()
-    assert len(asked) == 24 + 1
+    assert len(asked) == 12 + 1
     assert {
         "updated_at__gte": ["2026-11-01T10:00:00Z"],
-        "updated_at__lt": ["2026-11-01T11:00:00Z"],
+        "updated_at__lt": ["2026-11-01T10:05:00Z"],
         "page": ["2"],
     } in asked
     assert {query["updated_at__gte"][0] for query in asked} == {
-        f"2026-11-01T{hour:02}:00:00Z" for hour in range(24)
+        f"2026-11-01T10:{minute:02}:00Z" for minute in range(0, 60, 5)
     }
     assert rows(
         tmp_path,
@@ -146,7 +147,7 @@ def test_a_window_reads_subscribers_updated_in_it_page_by_page(
     ]
 
 
-def test_the_hours_of_a_window_are_read_several_at_once(
+def test_the_slices_of_a_window_are_read_several_at_once(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     fake = FakePostscript([])
@@ -165,9 +166,9 @@ def test_the_hours_of_a_window_are_read_several_at_once(
 
     _ = throttled_adapter(HOST, slowly)
 
-    _ = load(POSTSCRIPT, write_settings(tmp_path), (START, END), ["subscribers"])
+    _ = load(POSTSCRIPT, write_settings(tmp_path), HOUR, ["subscribers"])
 
-    assert len(fake.asked) == 24
+    assert len(fake.asked) == 12
     assert most[0] > 1
 
 
@@ -190,8 +191,12 @@ def test_a_subscriber_read_again_keeps_one_row_at_its_latest_state(
 def test_subscriber_ids_drop_the_subscribers_postscript_no_longer_lists(
     tmp_path: Path, throttled_adapter: ThrottledAdapter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    last = datetime(2027, 1, 1, tzinfo=UTC)
-    monkeypatch.setattr("analytics_ingestion.postscript.source.LAST_JOIN", last)
+    first = datetime(2026, 9, 30, tzinfo=UTC)
+    monkeypatch.setattr("analytics_ingestion.postscript.source.FIRST_JOIN", first)
+    tomorrow = datetime(2026, 10, 3, tzinfo=UTC)
+    monkeypatch.setattr(
+        "analytics_ingestion.postscript.source._tomorrow", lambda: tomorrow
+    )
     env = write_settings(tmp_path)
     both = [subscriber("s_1"), subscriber("s_2")]
     _ = FakePostscript(both).install(throttled_adapter)
@@ -201,18 +206,14 @@ def test_subscriber_ids_drop_the_subscribers_postscript_no_longer_lists(
     report = load(POSTSCRIPT, env, (START, END), ["subscriber_ids"])
 
     assert report["subscriber_ids_rows"] == 1
-    months = fake.queries()
-    assert months[0] == {
-        "created_at__gte": ["2018-01-01T00:00:00Z"],
-        "created_at__lt": ["2018-02-01T00:00:00Z"],
-        "page": ["1"],
-    }
-    assert {
-        "created_at__gte": ["2026-12-01T00:00:00Z"],
-        "created_at__lt": ["2027-01-01T00:00:00Z"],
-        "page": ["1"],
-    } in months
-    assert len(months) == 9 * 12
+    assert sorted(
+        (query["created_at__gte"][0], query["created_at__lt"][0])
+        for query in fake.queries()
+    ) == [
+        ("2026-09-30T00:00:00Z", "2026-10-01T00:00:00Z"),
+        ("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z"),
+        ("2026-10-02T00:00:00Z", "2026-10-03T00:00:00Z"),
+    ]
     assert rows(tmp_path, "select id from raw_postscript.subscribers") == [("s_2",)]
 
 
