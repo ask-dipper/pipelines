@@ -7,7 +7,9 @@
   discounts, shipping, sales agreements, fulfillments and attribution. A load
   reads every order Shopify's ``updated_at`` search puts in its window,
   follows each nested connection to its last page, and merges the order on
-  its key as Shopify has it now.
+  its key as Shopify has it now. The search lists pages in order, and each
+  page's follow-up reads run in dlt's extract thread pool (``dlt.defer``),
+  so several pages complete at once while the next is listed.
 * ``order_ids`` lists every order Shopify has now. Replaced by each load, it
   prunes ``orders``: an order it no longer lists has been deleted in Shopify,
   and the load deletes it with its children (``kit.prune``).
@@ -23,6 +25,8 @@ or refunds Shopify truncates, fails the load, since its rows would be wrong.
 
 from __future__ import annotations
 
+import logging
+import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import datetime
@@ -84,6 +88,7 @@ from analytics_ingestion.shopify.queries import (
 from analytics_ingestion.shopify.settings import settings_from_env
 
 SOURCE = "shopify_orders"
+LOG = logging.getLogger("analytics_ingestion.shopify")
 # Runaway guards for one load; not a freshness target. A sale day of about
 # 105,000 orders reads in some 20,000 requests.
 LIMITS = ExecutionLimits(
@@ -136,16 +141,50 @@ class Reader:
 
     def __init__(self, shop: Shop) -> None:
         self.shop = shop
+        self._lock = threading.Lock()
+        self._listed: int | None = None
+        self._pages = 0
+        self._reported = False
+        self._orders = 0
 
     @property
     def client(self) -> ShopifyClient:
         return self.shop.client
 
-    def orders(self, window: str) -> Iterator[Row]:
-        """Every order the search puts in the window, with every child."""
+    def orders(self, window: str) -> Iterator[Callable[[], list[Row]]]:
+        """Every order the search puts in the window, with every child: one
+        deferred completion per listed page, which dlt runs in its pool."""
+        _ = self.shop.shop_id  # Resolved here, before any page runs elsewhere.
         found = listing(self.client, orders_page_query(), "orders", window)
+        pages = 0
         for page in batched(found, PAGE_SIZE):
-            yield from self._complete(page)
+            pages += 1
+            yield self._page(page)
+        with self._lock:
+            self._listed = pages
+        self._report()
+
+    @dlt.defer
+    def _page(self, roots: Sequence[JsonObject]) -> list[Row]:
+        rows = list(self._complete(roots))
+        with self._lock:
+            self._pages += 1
+            self._orders += len(rows)
+        self._report()
+        return rows
+
+    def _report(self) -> None:
+        """Log the request stats once the last listed page is complete."""
+        with self._lock:
+            if self._listed != self._pages or self._reported:
+                return
+            self._reported = True
+        LOG.info(
+            "%d orders read in %d pages; Shopify %s",
+            self._orders,
+            self._pages,
+            self.client.stats.summary(),
+        )
 
     def ids(self) -> Iterator[Row]:
         """Every order Shopify has now."""

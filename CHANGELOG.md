@@ -386,3 +386,7 @@ First toolkit version: the toolkit and its clients are separate.
   reading its days as one window, in place of one run per day.
   `contract.json` lists the loads that take history by day, with the days a
   run takes, under `startable_jobs.history`.
+- A Shopify orders load completes several pages of orders at once (dlt's
+  extract pool, five by default) while it lists the next, and logs its
+  Shopify request counts, throttling and query cost every minute and when
+  its last page is read.
