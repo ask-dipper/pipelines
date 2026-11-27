@@ -72,6 +72,23 @@ def test_each_connection_parses_its_tables() -> None:
     }
 
 
+def test_a_windowed_table_may_skip_its_keys_read() -> None:
+    config = parse(
+        MINIMAL
+        + SNOWFLAKE.replace("  snowflake:\n    vendor:", "  snowflake:\n    other:")
+        + "      tables:\n"
+        + "        sessions: {window_column: time, primary_key: [user_id, session_id],"
+        + " prune_deletes: false}\n"
+        + "        events: {window_column: time, primary_key: [event_id],"
+        + " prune_deletes: true}\n"
+    )
+
+    assert config.sources.snowflake["other"].tables == {
+        "sessions": SqlTable("time", ("user_id", "session_id"), prune_deletes=False),
+        "events": SqlTable("time", ("event_id",)),
+    }
+
+
 @pytest.mark.parametrize(
     ("extra", "message"),
     [
@@ -107,6 +124,20 @@ def test_each_connection_parses_its_tables() -> None:
             CONNECTION + "      tables: {t: {window_column: at, primary_key: [id], "
             "keep_history: true}}\n",
             r"tables\.t\.window_column is not a setting",
+        ),
+        (
+            CONNECTION
+            + "      tables: {t: {keep_history: true, prune_deletes: false}}\n",
+            r"tables\.t\.prune_deletes is not a setting",
+        ),
+        (
+            CONNECTION + "      tables: {t: {prune_deletes: false}}\n",
+            r"tables\.t\.window_column must be nonempty text",
+        ),
+        (
+            CONNECTION + "      tables: {t: {window_column: at, primary_key: [id], "
+            "prune_deletes: 0}}\n",
+            r"tables\.t\.prune_deletes must be true or false",
         ),
         (
             CONNECTION + "      tables: {T: {}}\n",

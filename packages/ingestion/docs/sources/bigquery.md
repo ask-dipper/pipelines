@@ -28,6 +28,8 @@ read with one service account. Each table is one of two kinds:
   the windowed table (`kit.prune`). A row deleted at the source is deleted
   from raw at the next read of its keys, unless its window column is at or
   after that read's start. A table may not be named like another's keys.
+  `prune_deletes: false` drops the keys snapshot, for a table too large to
+  list in full; rows deleted at the source then stay in raw.
 - **Snapshot**: it names nothing. Every load reads the whole table and
   replaces it. With `keep_history: true`, every load instead adds its rows
   as one more read, stamped with `_snapshot_at`, the end of the load's

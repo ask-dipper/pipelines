@@ -158,6 +158,11 @@ GOOD: list[tuple[str, Block]] = [
             "tables": {
                 "users": None,
                 "all_events": {"window_column": "time", "primary_key": ["event_id"]},
+                "pageviews": {
+                    "window_column": "time",
+                    "primary_key": ["event_id"],
+                    "prune_deletes": False,
+                },
                 "sessions": {"keep_history": True},
             },
         },
@@ -292,6 +297,23 @@ BAD: list[tuple[str, Block]] = [
     (
         "sources.bigquery.<connection>",
         CONNECTION | {"tables": {"t": {"keep_history": "yes"}}},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION | {"tables": {"t": {"prune_deletes": False}}},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION | {"tables": {"t": {"keep_history": True, "prune_deletes": False}}},
+    ),
+    (
+        "sources.bigquery.<connection>",
+        CONNECTION
+        | {
+            "tables": {
+                "t": {"window_column": "at", "primary_key": ["id"], "prune_deletes": 0}
+            }
+        },
     ),
     (
         "sources.bigquery.<connection>",

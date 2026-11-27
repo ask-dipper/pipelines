@@ -7,7 +7,8 @@ windowed: its query keeps the rows where ``window_column >= start and
 window_column < end`` and they merge on its primary key, so reading a window
 twice is harmless. Its ``<table>_keys`` snapshot reads only the primary key
 of every row the table has now and prunes it (``kit.prune``): a row deleted
-at the source is deleted from raw at the next read of its keys. Any other
+at the source is deleted from raw at the next read of its keys. A table too
+large to list sets ``prune_deletes`` off and has no keys snapshot. Any other
 table is a snapshot, read in full and replaced; with ``keep_history`` each
 read is kept instead, its rows stamped with ``_snapshot_at``, the window's
 end, and merged on it, so a read of the same window replaces only itself.
@@ -80,7 +81,7 @@ def _manifest_tables(
     name: str, spec: SqlTable, relation: str
 ) -> tuple[windowed.Table, ...]:
     table = _manifest_table(name, spec, relation)
-    if spec.window_column is None:
+    if not _lists_keys(spec):
         return (table,)
     keys = ", ".join(spec.primary_key)
     listed = windowed.Table(
@@ -104,9 +105,14 @@ def _manifest_table(name: str, spec: SqlTable, relation: str) -> windowed.Table:
         about = f"Every row of {relation}.{name}, replaced in full by each read."
     else:
         keys = ", ".join(spec.primary_key)
+        deletes = (
+            f"{name}{KEYS_SUFFIX} prunes rows deleted at the source."
+            if spec.prune_deletes
+            else "rows deleted at the source stay."
+        )
         about = (
             f"Rows of {relation}.{name} by {spec.window_column}, merged on {keys}; "
-            f"{name}{KEYS_SUFFIX} prunes rows deleted at the source."
+            + deletes
         )
     return windowed.Table(name, spec.primary_key, spec.window_column, about)
 
@@ -155,9 +161,14 @@ def read_tables(
         )
         if spec.keep_history:
             _ = _keep_history(resource, window[1])
-        if spec.window_column is not None:
+        if _lists_keys(spec):
             found.resources.add(_key_listing(database, name, spec))
     return found
+
+
+def _lists_keys(spec: SqlTable) -> bool:
+    """Whether windowed ``spec`` comes with a ``<table>_keys`` snapshot."""
+    return spec.window_column is not None and spec.prune_deletes
 
 
 def _key_listing(database: Database, name: str, spec: SqlTable) -> DltResource:

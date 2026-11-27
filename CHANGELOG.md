@@ -72,7 +72,9 @@ First toolkit version: the toolkit and its clients are separate.
   with the same windowed, snapshot and `keep_history` tables. A data share,
   such as Heap's export, is read as the database it is mounted as, so a
   brand that is not on Snowflake can copy it into DuckLake. Each windowed
-  table's `<table>_keys` snapshot prunes rows deleted at the source. Its
+  table's `<table>_keys` snapshot prunes rows deleted at the source; a
+  windowed table of either connection too large to list in full sets
+  `prune_deletes: false` to skip it. Its
   assets are `raw/snowflake/<connection>/<table>`; the job is
   `snowflake_<connection>_load`, signed in with the key pair in
   `snowflake_<connection>.json`. A connection's name may not be a BigQuery

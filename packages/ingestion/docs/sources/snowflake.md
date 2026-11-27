@@ -35,7 +35,9 @@ snapshots, exactly as a [BigQuery connection's](bigquery.md#connections):
   harmless. Its `<table>_keys` snapshot reads only the primary key of every
   row and prunes the windowed table (`kit.prune`), so a row deleted at the
   source leaves raw at the next read of its keys, unless its window column
-  is at or after that read's start.
+  is at or after that read's start. A keys read scans every key the table
+  has; for a table too large to list each run, `prune_deletes: false` drops
+  the keys snapshot, and rows deleted at the source then stay in raw.
 - **Snapshot**: it names nothing. Every load reads the whole table and
   replaces it, or with `keep_history: true` adds it as one more read, stamped
   with `_snapshot_at`.
@@ -55,7 +57,10 @@ sources:
         refresh: daily            # daily or weekly
       tables:
         users:                    # a snapshot, replaced
-        sessions: {window_column: time, primary_key: [session_id]}
+        sessions:                 # too large to list every key each run
+          window_column: time
+          primary_key: [user_id, session_id]
+          prune_deletes: false
         pageviews: {window_column: time, primary_key: [event_id]}
 ```
 
