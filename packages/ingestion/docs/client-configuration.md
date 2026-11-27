@@ -3,7 +3,7 @@
 Each client has one checked-in, non-secret `client.yaml`
 ([ADR 0030](../../../docs/adrs/0030-ship-a-toolkit-with-one-deployment-per-client.md)),
 parsed by the `analytics_client_config` package. The code location reads it
-when definitions load. Shopify customer loads and Loop Returns snapshots read
+when definitions load. Shopify customer loads read
 it again when the run starts. The path is
 `ANALYTICS_CLIENT_CONFIG`, or the mounted `/etc/analytics/client.yaml`. A file
 that does not parse stops the code location from loading; the error names the
@@ -16,81 +16,93 @@ reporting_time_zone: America/Los_Angeles
 warehouse: snowflake
 sources:
   shopify_orders:
+    history_start: 2023-03-01  # the first day of order updates, reporting time zone
     schedule:
-      start: "2026-10-14T15:00:00Z"  # the first refresh's start
-      refresh: every_5_minutes       # required; no faster than the source's lane
-    refresh_workers: 4
-    lookback: reread  # or compare: list change times, read only what raw lacks
-    history_start: "2023-03-01T00:00:00Z"  # optional; turns on weekly history loads
+      refresh: every_5_minutes  # no faster than the source's lane
   shopify_customers:
+    history_start: 2024-01-01  # the first day of customer updates, reporting time zone
     schedule:
-      start: "2026-10-14T15:00:00Z"
-      refresh: every_15_minutes
+      refresh: daily
     collect_tax_id: false
     approved_metafields:
       - {namespace: custom, key: loyalty_tier}
   shopify_products:
     schedule:
-      start: "2026-10-14T15:00:00Z"
       refresh: hourly
   shopify_inventory:
     schedule:
-      start: "2026-10-14T15:00:00Z"
       refresh: hourly
   shopify_sessions:
-    schedule:
-      start: "2026-10-14T00:00:00Z"
-      refresh: hourly
-    history_start: "2025-01-01"  # shop-local date; optional daily history job
+    history_start: "2025-01-01"  # first report day, in the reporting time zone
+    schedule: {refresh: hourly}
   shopify_landing_pages:
-    schedule:
-      start: "2026-10-14T00:00:00Z"
-      refresh: daily
     history_start: "2025-01-01"
+    schedule: {refresh: daily}
   shopify_costs:
-    schedule:
-      start: "2026-10-14T00:00:00Z"
-      refresh: hourly
     history_start: "2025-01-01"
+    schedule: {refresh: hourly}
+  shopify_store_credit_transactions:  # gift cards, summaries, subscriptions alike
+    history_start: "2025-01-01"
+    schedule: {refresh: hourly}
+  shopify_inventory_history:
+    history_start: "2025-01-01"
+    schedule: {refresh: daily}
   shopify_discounts:
-    schedule:
-      start: "2026-10-14T15:00:00Z"
-      refresh: daily
+    history_start: "2024-01-01"
+    schedule: {refresh: daily}
   loop_returns:
     shop_id: gid://shopify/Shop/1
-    history_start: "2024-06-01T00:00:00Z"
-    max_removed_rows: 0
+    history_start: "2024-06-01"
+    schedule: {refresh: hourly}
   tiktok_ads:
-    schedule:
-      start: "2026-01-01T00:00:00Z"
-      refresh: daily
+    history_start: "2026-01-01"
+    schedule: {refresh: daily}
   google_ads:
-    schedule:
-      start: "2026-01-01T00:00:00Z"
-      refresh: daily
+    history_start: "2026-01-01"
+    schedule: {refresh: daily}
   bigquery:
     goodday:
       project: vendor-project
       dataset: merchant_export
       billing_project: my-billing
       location: US
+      history_start: 2024-01-01
       tables:
-        inventory_by_item: {mode: snapshot}
+        inventory_by_item: {keep_history: true}
   google_sheets:
+    sheets:
+      - {table: product_catalog, spreadsheet_id: <ID>, tab: Product catalog}
   impact_radius:
+    history_start: "2024-06-01"
+    schedule: {refresh: hourly}
   klaviyo:
-    schedule:
-      start: "2026-11-14T00:00:00Z"
-      refresh: daily
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
   roster:
-    schedule: {refresh: daily}  # also adds the weekly reread
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
+  fairing:
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
+  northbeam:
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
+  okendo:
+  postscript:
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
+  veracore:
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
+  gorgias:
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
   ga4:
     history_start: 2024-01-01
     schedule: {refresh: daily}
   meta_ads:
-    schedule:
-      start: "2026-01-01T00:00:00-05:00"  # its date is the first insights day
-      refresh: daily
+    history_start: 2026-01-01  # the first insights day, in the account's zone
+    schedule: {refresh: daily}
 alerts:
   slack:
     dagster_url: https://dagster.example.com
@@ -102,10 +114,11 @@ pipes:
 ```
 
 - **Sources.** A source registers its assets, jobs and schedules only when
-  `sources` lists it. A customer load, Loop Returns snapshot or BigQuery load
+  `sources` lists it. A customer load or BigQuery load
   whose source is no longer listed fails before it reads anything.
 - **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
-  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Google Sheets or a BigQuery
+  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Roster, Okendo,
+  Postscript, Gorgias, Impact Radius, VeraCore, Google Sheets or a BigQuery
   connection, all stopped at first; without one the source has none. Every
   schedule runs in `reporting_time_zone`, the calendar dbt uses for dates.
   See [schedules and lanes](#schedules-and-lanes).
@@ -149,41 +162,45 @@ cadences the source accepts.
 
 | Lane | Fastest cadence | Sources | Why |
 | --- | --- | --- | --- |
-| `sub_hourly` | `every_5_minutes` | `shopify_orders`, `shopify_customers` | Incremental reads from a cursor |
-| | | `google_sheets` | A capture is a few bounded reads of the configured tabs |
-| `hourly` | `hourly` | `shopify_products` | Incremental reads; each change adds a version |
-| | | `shopify_inventory` | Every run sweeps every inventory level |
+| `sub_hourly` | `every_5_minutes` | `shopify_orders` | Each tick reads the orders changed since the last read; a day's first rereads yesterday and today and lists every order ID |
+| | | `google_sheets` | A load is one read of each configured tab |
+| `hourly` | `hourly` | `shopify_products` | Every run reads the whole catalog |
+| | | `shopify_inventory` | Every run reads every location's inventory levels |
 | | | `shopify_sessions` | Hourly rows; a refresh rereads yesterday and today |
 | | | `shopify_costs` | A row per sale; a refresh rereads yesterday and today |
+| | | `shopify_store_credit_transactions` | A row per transaction; a refresh rereads yesterday and today |
+| | | `loop_returns` | A refresh rereads yesterday's and today's changed returns, a few pages |
+| | | `impact_radius` | A refresh rereads yesterday's and today's actions, a page |
 | `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
-| | | `shopify_discounts` | Orders name a discount by its code; a day's lag is enough to join them |
-| | | `klaviyo` | Every run sweeps every entity |
-| | | `roster` | Every run rereads three days and every contact, a quarter of an hour or more |
+| | | `shopify_gift_cards`, `shopify_store_credit_summaries`, `shopify_subscriptions` | Shopify's daily totals; a refresh rereads yesterday and today |
+| | | `shopify_discounts` | A refresh rereads yesterday's and today's changed discounts with every code of each |
+| | | `shopify_customers` | A refresh rereads yesterday's and today's changed customers and lists every customer's ID, 250 a request |
+| | | `klaviyo` | A refresh rereads yesterday's and today's events and every snapshot, membership included, over an hour on a large account |
+| | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
+| | | `fairing` | A refresh rereads yesterday's and today's changed responses and lists every response's ID, a thousand a request at 100 requests a minute |
+| | | `northbeam` | A refresh exports the last week of attributed ad performance, which Northbeam reprocesses a few times a day; one export, then its files |
+| | | `okendo` | Every run reads every review, 100 a request at two requests a second |
+| | | `postscript` | A refresh rereads yesterday's and today's changed subscribers, 25 a request, about 1,600 requests on a large shop; every subscriber's ID is listed weekly |
+| | | `veracore` | A refresh rereads yesterday's and today's warehouse orders, packages and cancellations, and every offer and its stock; VeraCore asks that stock be read after the day's orders, not through the day |
+| | | `gorgias` | A refresh rereads yesterday's and today's changed tickets, messages, customers, events and surveys, and every user, team and tag |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
-| | | `ga4` | Reports are per day; each run rereads the last 14 days |
-| | | BigQuery connections | One billed query job per table; snapshots keep every read |
+| | | `ga4` | Reports are per day; a refresh rereads today and the 13 days before it |
+| | | BigQuery connections | One billed query job per table; a refresh rereads yesterday and today and every snapshot |
 
-Loop Returns and Impact Radius have no lane and run only by hand. The lanes
-are estimates from each load's cost and its source's limits, not measurements
+The lanes are estimates from each load's cost and its source's limits, not measurements
 across brands; they live in `LANES` in `packages/client-config`.
-
-Some sources also have schedules the client does not set. A nightly load
-(a lookback or a sweep) runs daily between 01:00 and 01:59. Reconciliation runs
-between 04:00 and 04:59, daily for customers and on Sunday for orders, after
-the nightly load it checks. These are three toolkit-wide hours, not per-source
-times.
 
 The minute of every schedule is a stable offset derived from the schedule's
 name, so schedules at one cadence do not all start together. Dagster shows
 each schedule's cron expression.
 
-The schedule whose cadence `client.yaml` sets carries two tags, so a tool such
+Each schedule whose cadence `client.yaml` sets carries two tags, so a tool such
 as Dipper can change the cadence without knowing the sources
 ([ADR 0046](../../../docs/adrs/0046-tag-the-schedules-client-yaml-times.md)):
 `analytics/cadence-setting` names the setting, such as
 `sources.shopify_orders.schedule.refresh`, and `analytics/cadences` lists the
-cadences its lane allows, fastest first, separated by spaces. Nightly and
-reconciliation schedules carry neither.
+cadences its lane allows, fastest first, separated by spaces. Klaviyo's two
+schedules follow one setting and both carry it.
 
 Each job a person may start by hand carries `analytics/dataset`, the name of
 the dataset its rows land in, such as `raw_klaviyo` or `SHOPIFY_ORDERS_RAW`,

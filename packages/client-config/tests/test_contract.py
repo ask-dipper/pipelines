@@ -28,17 +28,32 @@ from analytics_client_config.blocks import BLOCKS
 from tests.test_config import FULL
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
-# FULL lists every source but the three Shopify reports.
+# FULL lists every source but the Shopify reports.
 EXAMPLE = (
     FULL
     + """  shopify_sessions:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: hourly}
+    schedule: {refresh: hourly}
     history_start: "2024-01-01"
   shopify_landing_pages:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    schedule: {refresh: daily}
     history_start: "2024-01-01"
   shopify_costs:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: hourly}
+    schedule: {refresh: hourly}
+    history_start: "2024-01-01"
+  shopify_gift_cards:
+    schedule: {refresh: daily}
+    history_start: "2024-01-01"
+  shopify_store_credit_summaries:
+    schedule: {refresh: daily}
+    history_start: "2024-01-01"
+  shopify_store_credit_transactions:
+    schedule: {refresh: hourly}
+    history_start: "2024-01-01"
+  shopify_subscriptions:
+    schedule: {refresh: daily}
+    history_start: "2024-01-01"
+  shopify_inventory_history:
+    schedule: {refresh: daily}
     history_start: "2024-01-01"
 pipes:
   helpdesk:
@@ -74,10 +89,10 @@ def test_the_example_reaches_every_source() -> None:
     }
 
 
-def test_a_table_accepts_the_settings_of_every_mode() -> None:
+def test_a_table_accepts_the_settings_of_a_windowed_table() -> None:
     table = settings()["sources.bigquery.<connection>.tables.<table>"]
 
-    assert table == ["mode", "primary_key", "cursor"]
+    assert table == ["window_column", "primary_key", "keep_history"]
 
 
 def test_the_contract_record_matches_the_code() -> None:

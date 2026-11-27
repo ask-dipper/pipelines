@@ -4,6 +4,8 @@ Date: 2026-10-13
 
 ## Status
 
+Superseded by [0058](0058-sources-are-orchestrator-agnostic.md): orders
+are read by update window, with no cursor, lookback or reconciliation.
 Accepted on 2026-10-14. Amends
 [0017](0017-ingest-data-with-dlt.md) for custom sources. Replaces
 the extraction design of the

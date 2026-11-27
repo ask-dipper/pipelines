@@ -1,5 +1,5 @@
-"""The TikTok Ads ad-level daily reports and the fields each keeps, all as
-source text."""
+"""The TikTok Ads ad-level reports, by day or by hour, and the fields each
+keeps, all as source text."""
 
 import json
 from collections.abc import Mapping
@@ -16,17 +16,23 @@ ALL_ADS = json.dumps(
 
 @dataclass(frozen=True)
 class Report:
-    """One ``report/integrated/get/`` report by ad and advertiser day, merged
-    on its dimensions."""
+    """One ``report/integrated/get/`` report by ad and advertiser day or hour,
+    merged on its dimensions and windowed on the second, its time. A request
+    spans at most ``chunk_days`` days, TikTok's limit for that time."""
 
     report_type: str
     dimensions: Fields
     metrics: Fields
     description: str
+    chunk_days: int = 30
 
     @property
     def key(self) -> tuple[str, ...]:
         return tuple(self.dimensions)
+
+    @property
+    def window_field(self) -> str:
+        return self.key[1]
 
     def params(self, start: date, end: date) -> dict[str, object]:
         """The query for the inclusive days ``start`` to ``end``."""
@@ -64,28 +70,28 @@ AD_DAY: Fields = {
     ),
 }
 VIDEO_METRICS: Fields = {
-    "video_play_actions": "Video plays that day, as source text.",
-    "video_watched_2s": "Plays of at least 2 seconds that day, as source text.",
-    "video_watched_6s": "Plays of at least 6 seconds that day, as source text.",
+    "video_play_actions": "Video plays, as source text.",
+    "video_watched_2s": "Plays of at least 2 seconds, as source text.",
+    "video_watched_6s": "Plays of at least 6 seconds, as source text.",
     "video_views_p25": "Plays to at least 25% of the video, as source text.",
     "video_views_p50": "Plays to at least 50% of the video, as source text.",
     "video_views_p75": "Plays to at least 75% of the video, as source text.",
-    "video_views_p100": "Video plays to completion that day, as source text.",
+    "video_views_p100": "Video plays to completion, as source text.",
     "average_video_play": "Average seconds watched per play, as source text.",
 }
 DELIVERY_METRICS: Fields = {
-    "spend": "Amount spent that day in the account currency, as source text.",
-    "impressions": "Times the ad was shown that day, as source text.",
-    "clicks": "Destination clicks that day, as source text.",
+    "spend": "Amount spent in the account currency, as source text.",
+    "impressions": "Times the ad was shown, as source text.",
+    "clicks": "Destination clicks, as source text.",
     "reach": (
-        "Unique users who saw the ad that day, as source text; not additive "
-        "across days or breakdown values."
+        "Unique users who saw the ad in the row's day or hour, as source text; "
+        "not additive across days, hours or breakdown values."
     ),
     "conversion": "Conversions for the ad group's optimization event, as source text.",
 }
 AUDIENCE = (
-    "TikTok audience report by ad, advertiser day and {}; recent days are "
-    "re-read each run and merged on the dimensions."
+    "TikTok audience report by ad, advertiser day and {}, deleted ads "
+    "included, merged on the dimensions."
 )
 REPORTS: dict[str, Report] = {
     "ad_daily_report": Report(
@@ -98,16 +104,37 @@ REPORTS: dict[str, Report] = {
             "average_video_play_per_user": (
                 "Average seconds watched per user, as source text."
             ),
-            "likes": "Likes on the ad that day, as source text.",
-            "comments": "Comments on the ad that day, as source text.",
-            "shares": "Shares of the ad that day, as source text.",
+            "likes": "Likes on the ad, as source text.",
+            "comments": "Comments on the ad, as source text.",
+            "shares": "Shares of the ad, as source text.",
             "follows": "Follows of the posting account from the ad, as source text.",
             "profile_visits": "Profile visits from the ad, as source text.",
         },
         description=(
-            "TikTok basic ad report by advertiser day; recent days are re-read "
-            "each run and merged on ad_id and stat_time_day."
+            "TikTok basic ad report by advertiser day, deleted ads included, "
+            "merged on ad_id and stat_time_day."
         ),
+    ),
+    "ad_hourly_report": Report(
+        report_type="BASIC",
+        dimensions={
+            "ad_id": "Ad the metrics belong to; part of the merge key.",
+            "stat_time_hour": (
+                "Start of the hour, as text in the advertiser account's time "
+                "zone; part of the merge key."
+            ),
+        },
+        metrics={
+            **DELIVERY_METRICS,
+            "complete_payment": "Purchase events attributed to the ad, as source text.",
+            **VIDEO_METRICS,
+        },
+        description=(
+            "TikTok basic ad report by advertiser hour, deleted ads included, "
+            "merged on ad_id and stat_time_hour."
+        ),
+        # TikTok reads hourly reports one day at a time.
+        chunk_days=1,
     ),
     "ad_age_gender_daily_report": Report(
         report_type="AUDIENCE",

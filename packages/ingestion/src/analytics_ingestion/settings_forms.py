@@ -27,6 +27,12 @@ BIGQUERY = SettingsFile(
     (_service_account("the connection's dataset and run query jobs"),),
 )
 
+FAIRING = SettingsFile(
+    "fairing",
+    ("app.fairing.co",),
+    (Field("api_key", "API key", "A Fairing API key, from Settings > API."),),
+)
+
 GA4 = SettingsFile(
     "ga4",
     ("analyticsdata.googleapis.com", _GOOGLE_TOKEN_HOST),
@@ -50,12 +56,6 @@ GOOGLE_ADS = SettingsFile(
     "google_ads",
     ("googleads.googleapis.com", _GOOGLE_TOKEN_HOST),
     (
-        Field(
-            "developer_token",
-            "Developer token",
-            "The Google Ads API developer token, from the manager account's "
-            "API Center.",
-        ),
         Field(
             "customer_id",
             "Account ID",
@@ -82,6 +82,32 @@ GOOGLE_SHEETS = SettingsFile(
     "google_sheets",
     ("sheets.googleapis.com", _GOOGLE_TOKEN_HOST),
     (_service_account("the spreadsheets, shared with its email address"),),
+)
+
+GORGIAS = SettingsFile(
+    "gorgias",
+    ("{domain}",),
+    (
+        Field(
+            "domain",
+            "Helpdesk domain",
+            "The helpdesk's gorgias.com domain, such as example.gorgias.com.",
+            secret=False,
+            pattern=r"[a-z0-9][a-z0-9-]*\.gorgias\.com",
+            rule="<account>.gorgias.com",
+        ),
+        Field(
+            "email",
+            "Account email",
+            "The email address of the Gorgias user the API key belongs to.",
+            secret=False,
+        ),
+        Field(
+            "api_key",
+            "API key",
+            "A REST API key, from Settings > REST API in Gorgias.",
+        ),
+    ),
 )
 
 IMPACT_RADIUS = SettingsFile(
@@ -117,6 +143,38 @@ KLAVIYO = SettingsFile(
             pattern=r"pk_.+",
             rule="a private API key (pk_...)",
         ),
+        Field(
+            "conversion_metric_id",
+            "Conversion metric ID",
+            "The metric campaign and flow reports count as a conversion, and "
+            "whose events' profiles load. Leave it out to use the account's one "
+            "metric named Placed Order.",
+            secret=False,
+            required=False,
+            pattern=r"[A-Za-z0-9]+",
+            rule="a Klaviyo metric id",
+        ),
+        Field(
+            "excluded_metric_ids",
+            "Excluded metric IDs",
+            "Metrics whose events are not loaded, comma-separated, such as a "
+            "bulk sync. Leave it out to load every event.",
+            secret=False,
+            required=False,
+            pattern=r"[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            rule="Klaviyo metric ids separated by commas",
+        ),
+        Field(
+            "excluded_list_ids",
+            "Excluded list IDs",
+            "Lists whose members are not loaded, comma-separated, such as a "
+            "list of every subscriber. The lists themselves still load. "
+            "Leave it out to load every list's members.",
+            secret=False,
+            required=False,
+            pattern=r"[A-Za-z0-9]+(,[A-Za-z0-9]+)*",
+            rule="Klaviyo list ids separated by commas",
+        ),
     ),
 )
 
@@ -148,6 +206,41 @@ META_ADS = SettingsFile(
             secret=False,
             pattern=r"act_[0-9]+",
             rule="an ad account ID like act_1234",
+        ),
+    ),
+)
+
+_UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+
+NORTHBEAM = SettingsFile(
+    "northbeam",
+    ("api.northbeam.io", "storage.googleapis.com"),
+    (
+        Field("api_key", "API key", "A Northbeam API key, from Settings > API Keys."),
+        Field(
+            "client_id",
+            "Client ID",
+            "The account's Data-Client-ID, shown beside the API key.",
+        ),
+    ),
+)
+
+OKENDO = SettingsFile(
+    "okendo",
+    ("api.okendo.io",),
+    (
+        Field(
+            "user_id",
+            "Okendo user ID",
+            "The store's Okendo user ID, from Settings > Integrations > API in Okendo.",
+            secret=False,
+            pattern=_UUID,
+            rule="a UUID such as 123e4567-e89b-12d3-a456-426614174000",
+        ),
+        Field(
+            "api_key",
+            "API key",
+            "The 32-character Merchant REST API key from the same page.",
         ),
     ),
 )
@@ -200,20 +293,68 @@ TIKTOK_ADS = SettingsFile(
     ),
 )
 
+POSTSCRIPT = SettingsFile(
+    "postscript",
+    ("api.postscript.io",),
+    (
+        Field(
+            "api_key",
+            "Private API key",
+            "The shop's Postscript private API key, sk_..., from Settings > API.",
+        ),
+    ),
+)
+
+VERACORE = SettingsFile(
+    "veracore",
+    ("{host}",),
+    (
+        Field(
+            "host",
+            "VeraCore host",
+            "The VeraCore system's host name, such as rhu123.veracore.com.",
+            secret=False,
+            pattern=r"[a-z0-9][a-z0-9-]*\.veracore\.com",
+            rule="<system>.veracore.com",
+        ),
+        Field(
+            "username",
+            "Web service user",
+            "A VeraCore web service user, from PMA Web Service User Setup.",
+            secret=False,
+        ),
+        Field("password", "Password", "The web service user's password."),
+        Field(
+            "system_id",
+            "OMS system ID",
+            "The six-character ID of the OMS the user signs in to.",
+            secret=False,
+            pattern=r"[A-Za-z0-9]{6}",
+            rule="a six-character system ID",
+        ),
+    ),
+)
+
 # Every form, by settings file name.
 FORMS: dict[str, SettingsFile] = {
     form.name: form
     for form in (
         BIGQUERY,
+        FAIRING,
         GA4,
         GOOGLE_ADS,
         GOOGLE_SHEETS,
+        GORGIAS,
         IMPACT_RADIUS,
         KLAVIYO,
         LOOP_RETURNS,
         META_ADS,
+        NORTHBEAM,
+        OKENDO,
+        POSTSCRIPT,
         ROSTER,
         SHOPIFY,
         TIKTOK_ADS,
+        VERACORE,
     )
 }

@@ -1,4 +1,3 @@
-import os
 import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,14 +10,18 @@ from dulwich import porcelain
 from analytics_transformations.client_project import ProjectError
 from analytics_transformations.defs import dbt_build as module
 from tests.client_files import CHECK_CLIENT
+from tests.client_repository import (
+    AUTHOR,
+    dbt_env,
+    mounted_env,
+    toolkit_repository,
+)
 from tests.shopify_order_fixtures import GOOD_LINES, GOOD_ORDERS, write_raw
 
 # A build runs every model and test the check client enables.
 pytestmark = pytest.mark.dbt("fqn:*", "source:*")
 
-DBT = Path(__file__).parents[1] / "dbt"
 START = datetime(2026, 11, 20, 12, tzinfo=UTC)
-AUTHOR = b"Test <t@example.com>"
 
 
 def _run(
@@ -33,14 +36,14 @@ def _run(
 
 
 def test_a_successful_load_asks_for_one_build() -> None:
-    runs = [_run("klaviyo_load", 2), _run("shopify_orders_dlt_load", 5)]
+    runs = [_run("klaviyo_load", 2), _run("shopify_orders_load", 5)]
     decision = module.decide(runs, START.isoformat(), build_waiting=False)
 
     assert isinstance(decision.request, dg.RunRequest)
-    assert decision.request.run_key == "dbt_build:shopify_orders_dlt_load-5"
+    assert decision.request.run_key == "dbt_build:shopify_orders_load-5"
     assert decision.request.run_config == {}
     assert decision.request.tags == {
-        "analytics/after-loads": "klaviyo_load, shopify_orders_dlt_load"
+        "analytics/after-loads": "klaviyo_load, shopify_orders_load"
     }
     assert decision.cursor == (START + timedelta(minutes=5)).isoformat()
 
@@ -108,26 +111,12 @@ def test_client_yaml_decides_whether_the_sensor_runs(
     assert defs.resolve_job_def(module.JOB_NAME).name == module.JOB_NAME
 
 
-def _env(tmp_path: Path) -> dict[str, str]:
-    return {
-        # A dbt build resets the process's time zone from the environment it
-        # was given, and tests run in the zone conftest.py sets.
-        "TZ": os.environ["TZ"],
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_CLIENT_CONFIG": str(CHECK_CLIENT),
-        "DUCKDB_PATH": str(tmp_path / "warehouse.duckdb"),
-        "DBT_PROJECT_DIR": str(DBT),
-        "DBT_PROFILES_DIR": str(DBT),
-        "SHOPIFY_ORDERS_DATASET": "raw",
-    }
-
-
 def test_build_builds_the_project_in_the_environment_namespace(
     tmp_path: Path,
 ) -> None:
     write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
 
-    module.build(_env(tmp_path))
+    module.build(dbt_env(tmp_path))
 
     with duckdb.connect(str(tmp_path / "warehouse.duckdb"), read_only=True) as con:
         found = con.execute(
@@ -138,7 +127,7 @@ def test_build_builds_the_project_in_the_environment_namespace(
 
 
 def test_a_failed_build_raises(tmp_path: Path) -> None:
-    env = {**_env(tmp_path), "DBT_PROJECT_DIR": str(tmp_path / "missing")}
+    env = {**dbt_env(tmp_path), "DBT_PROJECT_DIR": str(tmp_path / "missing")}
 
     with pytest.raises(RuntimeError, match="dbt build failed"):
         module.build(env)
@@ -146,30 +135,14 @@ def test_a_failed_build_raises(tmp_path: Path) -> None:
 
 @pytest.fixture
 def mounted_repo(tmp_path: Path) -> Path:
-    repo = tmp_path / "client"
-    _ = porcelain.init(str(repo))
-    _ = shutil.copytree(
-        DBT, repo / "transform", ignore=shutil.ignore_patterns("target", "logs")
-    )
-    porcelain.add(str(repo), paths=[str(repo / "transform")])
-    return repo
-
-
-def _mounted_env(tmp_path: Path, repo: Path) -> dict[str, str]:
-    return {
-        **_env(tmp_path),
-        "DBT_PROJECT_DIR": str(tmp_path / "missing"),
-        "ANALYTICS_CLIENT_REPO": str(repo),
-        "ANALYTICS_CLIENT_DBT_FOLDER": "transform",
-    }
+    return toolkit_repository(tmp_path)
 
 
 def test_build_reads_the_latest_commit_of_a_mounted_repository(
     tmp_path: Path, mounted_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _ = porcelain.commit(mounted_repo, message=b"project", author=AUTHOR, sign=False)
     write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
-    for key, value in _mounted_env(tmp_path, mounted_repo).items():
+    for key, value in mounted_env(tmp_path, mounted_repo).items():
         monkeypatch.setenv(key, value)
     job = module.build_definitions(False).resolve_job_def(module.JOB_NAME)
 
@@ -197,13 +170,11 @@ def test_pinned_build_uses_the_approved_commit_and_settings(
     ).decode()
     # Neither this newer model nor the mounted settings should affect the build.
     _ = model.write_text("not valid SQL\n")
-    _ = config.write_text(
-        config.read_text().replace("sources:\n  shopify_orders:", "sources: {}")
-    )
+    _ = config.write_text(config.read_text().split("sources:")[0] + "sources: {}\n")
     porcelain.add(mounted_repo, paths=[str(model), str(config)])
     _ = porcelain.commit(mounted_repo, message=b"later", author=AUTHOR, sign=False)
     write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
-    for key, value in _mounted_env(tmp_path, mounted_repo).items():
+    for key, value in mounted_env(tmp_path, mounted_repo).items():
         monkeypatch.setenv(key, value)
     monkeypatch.setenv("ANALYTICS_CLIENT_CONFIG", str(config))
     job = module.build_definitions(False).resolve_job_def(module.JOB_NAME)
@@ -234,12 +205,9 @@ def test_pinned_build_uses_the_approved_commit_and_settings(
 def test_pinned_build_does_not_fall_back(
     tmp_path: Path, mounted_repo: Path, case: str, message: str
 ) -> None:
-    commit = porcelain.commit(
-        mounted_repo, message=b"no committed settings", author=AUTHOR, sign=False
-    ).decode()
-
+    # The repository's one commit holds no client.yaml.
     with pytest.raises(ProjectError, match=message):
-        _ = module.build(_mounted_env(tmp_path, mounted_repo), commit if case else "")
+        _ = module.build(mounted_env(tmp_path, mounted_repo), "HEAD" if case else "")
 
 
 def test_dbt_build_may_be_started_by_hand() -> None:

@@ -53,13 +53,13 @@ def sensor_of(definitions: dg.Definitions) -> dg.SensorDefinition:
 
 def test_message_names_the_run_and_links_it() -> None:
     failure = RunFailure(
-        "shopify_orders_dlt_load",
+        "shopify_orders_load",
         "ingestion",
         "abc-123",
         "\nFailure: Set ANALYTICS_ENVIRONMENT\n  File ...",
     )
     assert message(failure, "https://dagster.example.com/") == (
-        "Dagster run failed: shopify_orders_dlt_load\n"
+        "Dagster run failed: shopify_orders_load\n"
         "Code location: ingestion\n"
         "Run ID: abc-123\n"
         "Error: Failure: Set ANALYTICS_ENVIRONMENT\n"

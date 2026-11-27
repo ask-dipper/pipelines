@@ -1,4 +1,3 @@
-import os
 import shutil
 from pathlib import Path
 
@@ -11,50 +10,20 @@ from analytics_transformations.client_project import ProjectError
 from analytics_transformations.defs import dbt_check as module
 from analytics_transformations.manifest_values import mapping, sequence, text
 from tests.client_files import CHECK_CLIENT
+from tests.client_repository import AUTHOR, mounted_env, toolkit_repository
 from tests.shopify_order_fixtures import GOOD_LINES, GOOD_ORDERS, write_raw
 
 # A check builds every model and test the check client enables.
 pytestmark = pytest.mark.dbt("fqn:*", "source:*")
 
-DBT = Path(__file__).parents[1] / "dbt"
-AUTHOR = b"Test <t@example.com>"
-
-
-def _repository(tmp_path: Path) -> Path:
-    """A client repository whose project, in transform/, is the toolkit's."""
-    repo = tmp_path / "client"
-    _ = porcelain.init(str(repo))
-    _ = shutil.copytree(
-        DBT, repo / "transform", ignore=shutil.ignore_patterns("target", "logs")
-    )
-    porcelain.add(str(repo), paths=[str(repo / "transform")])
-    _ = porcelain.commit(str(repo), message=b"project", author=AUTHOR, sign=False)
-    return repo
-
-
-def _env(tmp_path: Path, repo: Path) -> dict[str, str]:
-    return {
-        # A dbt build resets the process's time zone from the environment it
-        # was given, and tests run in the zone conftest.py sets.
-        "TZ": os.environ["TZ"],
-        "ANALYTICS_ENVIRONMENT": "local",
-        "ANALYTICS_CLIENT_CONFIG": str(CHECK_CLIENT),
-        "DUCKDB_PATH": str(tmp_path / "warehouse.duckdb"),
-        "DBT_PROJECT_DIR": str(tmp_path / "missing"),
-        "DBT_PROFILES_DIR": str(DBT),
-        "SHOPIFY_ORDERS_DATASET": "raw",
-        "ANALYTICS_CLIENT_REPO": str(repo),
-        "ANALYTICS_CLIENT_DBT_FOLDER": "transform",
-    }
-
 
 def test_a_draft_builds_into_its_scratch_namespace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    repo = _repository(tmp_path)
+    repo = toolkit_repository(tmp_path)
     porcelain.branch_create(str(repo), "dipper/draft/orders")
     write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
-    for key, value in _env(tmp_path, repo).items():
+    for key, value in mounted_env(tmp_path, repo).items():
         monkeypatch.setenv(key, value)
 
     result = module.job.execute_in_process(
@@ -102,7 +71,7 @@ def test_a_draft_builds_into_its_scratch_namespace(
 def test_a_pinned_check_uses_committed_settings_and_reports_the_built_alias(
     tmp_path: Path,
 ) -> None:
-    repo = _repository(tmp_path)
+    repo = toolkit_repository(tmp_path)
     config = repo / "client.yaml"
     _ = shutil.copyfile(CHECK_CLIENT, config)
     model = (
@@ -115,7 +84,7 @@ def test_a_pinned_check_uses_committed_settings_and_reports_the_built_alias(
     commit = porcelain.commit(repo, message=b"enable orders", author=AUTHOR, sign=False)
     _ = config.write_text(config.read_text().replace("  shopify_orders:", "  {}"))
     write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
-    env = {**_env(tmp_path, repo), "ANALYTICS_CLIENT_CONFIG": str(config)}
+    env = {**mounted_env(tmp_path, repo), "ANALYTICS_CLIENT_CONFIG": str(config)}
 
     report = module.check(env, commit.decode(), "upgrade", config_from_ref=True)
 
@@ -139,15 +108,17 @@ def test_a_pinned_check_uses_committed_settings_and_reports_the_built_alias(
 def test_a_pinned_check_does_not_fall_back_when_the_commit_lacks_client_yaml(
     tmp_path: Path,
 ) -> None:
-    repo = _repository(tmp_path)
+    repo = toolkit_repository(tmp_path)
     with pytest.raises(ProjectError, match="client.yaml"):
-        _ = module.check(_env(tmp_path, repo), "HEAD", "upgrade", config_from_ref=True)
+        _ = module.check(
+            mounted_env(tmp_path, repo), "HEAD", "upgrade", config_from_ref=True
+        )
 
 
 def test_a_draft_that_breaks_the_model_checks_fails_with_a_report(
     tmp_path: Path,
 ) -> None:
-    repo = _repository(tmp_path)
+    repo = toolkit_repository(tmp_path)
     model = repo / "transform" / "models" / "marts" / "fct_draft.sql"
     model.parent.mkdir(parents=True, exist_ok=True)
     _ = model.write_text("select 1 as undeclared\n")
@@ -155,12 +126,30 @@ def test_a_draft_that_breaks_the_model_checks_fails_with_a_report(
     commit = porcelain.commit(str(repo), message=b"draft", author=AUTHOR, sign=False)
 
     with pytest.raises(dg.Failure) as failure:
-        _ = module.check(_env(tmp_path, repo), commit.decode(), "broken")
+        _ = module.check(mounted_env(tmp_path, repo), commit.decode(), "broken")
 
     assert failure.value.metadata["commit"] == dg.MetadataValue.text(commit.decode())
     assert failure.value.metadata["namespace"] == dg.MetadataValue.text(
         "local_check_broken"
     )
+
+
+def test_a_draft_dbt_cannot_parse_fails_with_dbts_error(tmp_path: Path) -> None:
+    repo = toolkit_repository(tmp_path)
+    model = repo / "transform" / "models" / "staging" / "stg_draft.sql"
+    model.parent.mkdir(parents=True, exist_ok=True)
+    _ = model.write_text("select * from {{ source('staging', 'stg_missing') }}\n")
+    porcelain.add(str(repo), paths=[str(model)])
+    commit = porcelain.commit(str(repo), message=b"draft", author=AUTHOR, sign=False)
+
+    with pytest.raises(dg.Failure) as failure:
+        _ = module.check(mounted_env(tmp_path, repo), commit.decode(), "unparsed")
+
+    message = str(failure.value)
+    assert message.startswith("dbt parse failed with exit code 2: ")
+    assert "stg_draft" in message
+    assert "source named 'staging.stg_missing' which was not found" in message
+    assert "\x1b" not in message
 
 
 @pytest.mark.parametrize("name", ["Orders", "1orders", "orders-draft", "a" * 41, ""])

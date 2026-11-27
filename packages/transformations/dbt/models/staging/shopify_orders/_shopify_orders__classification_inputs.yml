@@ -1,8 +1,7 @@
 version: 2
 models:
 - name: stg_shopify_orders__order_tags
-  description: Shopify order tags, one row per source tag. Rows exist only for observations at
-    extraction revision 2 or later; an order at those revisions without rows has an empty tag list.
+  description: Shopify order tags, one row per source tag. An order without rows has no tags.
   config:
     meta:
       grain: One row per (shop_id, order_id, tag)
@@ -49,9 +48,7 @@ models:
     description: Tag with surrounding whitespace removed and lowercased, for classification rules.
 - name: stg_shopify_orders__order_discount_codes
   description: Discount codes applied to Shopify orders, one row per order and source code; a code
-    Shopify lists twice on one order is kept once. Rows exist only
-    for observations at extraction revision 2 or later; an order at those revisions without rows
-    has no discount codes.
+    Shopify lists twice on one order is kept once. An order without rows has no discount codes.
   config:
     meta:
       grain: One row per (shop_id, order_id, discount_code)

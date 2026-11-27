@@ -1,0 +1,159 @@
+models:
+- name: stg_northbeam__ad_attribution_daily
+  description: 'Northbeam attributed ad performance per day, accounting mode, attribution model and window. Each load of a day replaces all of its rows, so restated numbers and dropped rows never linger. Spend, impressions and visits repeat on every mode, model and window of an ad''s day, so sum them over one of each.'
+  config:
+    meta:
+      grain: One row per Northbeam ad, day, traffic kind, platform, accounting mode, attribution model and window
+      key:
+      - report_date
+      - campaign_id
+      - ad_set_id
+      - ad_id
+      - traffic_kind
+      - platform
+      - accounting_mode
+      - attribution_model_id
+      - attribution_window
+  data_tests:
+  - unique_combination:
+      name: northbeam_ad_attribution_daily_unique_key
+      arguments:
+        columns:
+        - report_date
+        - campaign_id
+        - ad_set_id
+        - ad_id
+        - traffic_kind
+        - platform
+        - accounting_mode
+        - attribution_model_id
+        - attribution_window
+  columns:
+  - name: report_date
+    data_type: date
+    description: 'Day in the Northbeam account''s time zone.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: campaign_id
+    data_type: varchar
+    description: 'Platform campaign identity; empty, not null, when Northbeam has none, as for most non-ad traffic.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: campaign_name
+    data_type: varchar
+    description: 'Campaign name, or the UTM campaign of traffic from no ad platform.'
+    config:
+      meta: {pii: false}
+  - name: ad_set_id
+    data_type: varchar
+    description: 'Platform ad set identity; empty, not null, when Northbeam has none.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: ad_set_name
+    data_type: varchar
+    description: 'Ad set name, or the UTM term of traffic from no ad platform.'
+    config:
+      meta: {pii: false}
+  - name: ad_id
+    data_type: varchar
+    description: 'Platform ad identity; empty, not null, when Northbeam has none.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: ad_name
+    data_type: varchar
+    description: 'Ad name, or the UTM content of traffic from no ad platform.'
+    config:
+      meta: {pii: false}
+  - name: traffic_kind
+    data_type: varchar
+    description: 'How Northbeam matched the traffic, such as utm, referer or direct; empty for ad platform rows.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: platform
+    data_type: varchar
+    description: 'Ad platform code, such as fb or adwords, or for UTM traffic its medium and source as JSON text.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: attribution_model_id
+    data_type: varchar
+    description: 'Attribution model identity, such as last_touch or northbeam_custom__va.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: attribution_model_name
+    data_type: varchar
+    description: 'Attribution model name as Northbeam shows it, such as Clicks + Modeled Views.'
+    config:
+      meta: {pii: false}
+  - name: attribution_window
+    data_type: varchar
+    description: 'Accrual attribution window in days, such as 1 or 7; lifetime for cash rows.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: spend_amount
+    data_type: decimal(38,9)
+    description: 'Spend in the account''s currency; repeats on every mode, model and window of the ad''s day.'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Impressions; repeats on every mode, model and window of the ad''s day.'
+    config:
+      meta: {pii: false}
+  - name: visits
+    data_type: bigint
+    description: 'Site visits; repeats on every mode, model and window of the ad''s day.'
+    config:
+      meta: {pii: false}
+  - name: new_visits
+    data_type: bigint
+    description: 'Visits by first-time visitors.'
+    config:
+      meta: {pii: false}
+  - name: attributed_orders
+    data_type: decimal(38,9)
+    description: 'Orders the model credits to the row; fractional where credit is shared.'
+    config:
+      meta: {pii: false}
+  - name: first_time_attributed_orders
+    data_type: decimal(38,9)
+    description: 'First orders of new customers the model credits to the row.'
+    config:
+      meta: {pii: false}
+  - name: revenue_amount
+    data_type: decimal(38,9)
+    description: 'Revenue the model credits to the row; null when none.'
+    config:
+      meta: {pii: false}
+  - name: first_time_revenue_amount
+    data_type: decimal(38,9)
+    description: 'Revenue of new customers'' first orders the model credits to the row.'
+    config:
+      meta: {pii: false}
+  - name: ad_status
+    data_type: varchar
+    description: 'The ad''s status on its platform, such as Active or Paused; null when none.'
+    config:
+      meta: {pii: false}
+  - name: accounting_mode
+    data_type: varchar
+    description: 'cash credits an order on its order day; accrual credits it on the day of the touchpoint.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null

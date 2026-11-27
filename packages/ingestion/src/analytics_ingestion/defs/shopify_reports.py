@@ -1,0 +1,46 @@
+"""The ShopifyQL reports in the reference Dagster consumer.
+
+Each report listed in client.yaml with its ``history_start`` day is one
+source (``report_source.windowed``) with one table, partitioned by day in
+the reporting time zone (``kit.partitioned``). A ``schedule`` block adds a
+refresh of today and yesterday at its ``refresh`` cadence, stopped at first.
+"""
+
+from collections.abc import Callable, Mapping
+
+import dagster as dg
+from analytics_client_config import Sources, Windowed
+
+from analytics_ingestion.client import ClientConfig
+from analytics_ingestion.kit.dagster import Load
+from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
+from analytics_ingestion.shopify.report_source import windowed
+from analytics_ingestion.shopify.reports import ReportKind
+from analytics_ingestion.shopify.settings import SETTINGS_NAME, dataset_name
+
+# Each report's client.yaml options.
+OPTIONS: Mapping[ReportKind, Callable[[Sources], Windowed | None]] = {
+    "sessions": lambda s: s.shopify_sessions,
+    "landing_pages": lambda s: s.shopify_landing_pages,
+    "costs": lambda s: s.shopify_costs,
+    "inventory_history": lambda s: s.shopify_inventory_history,
+    "gift_cards": lambda s: s.shopify_gift_cards,
+    "store_credit_summaries": lambda s: s.shopify_store_credit_summaries,
+    "store_credit_transactions": lambda s: s.shopify_store_credit_transactions,
+    "subscriptions": lambda s: s.shopify_subscriptions,
+}
+
+
+def build_report_definitions(
+    config: ClientConfig, env: Mapping[str, str], kind: ReportKind
+) -> dg.Definitions:
+    """One report's table asset, its ``shopify_<kind>_load`` job and its
+    optional refresh schedule."""
+    options = OPTIONS[kind](config.sources)
+    if options is None:
+        return dg.Definitions()
+    source = f"shopify_{kind}"
+    # The load writes the dataset's name in lowercase.
+    job = Load(f"{source}_load", dataset_name(env, source).lower())
+    plan = Plan(options.history_start, job, options.schedule, settings=SETTINGS_NAME)
+    return partitioned_capture(config, env, windowed(kind), plan)

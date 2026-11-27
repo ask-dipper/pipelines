@@ -1,5 +1,5 @@
-"""The TikTok Ads list endpoints read in full each run, and the fields each
-table keeps, all as source text."""
+"""The TikTok Ads list endpoints, snapshot tables read in full by each load,
+and the fields each table keeps, all as source text."""
 
 import json
 from collections.abc import Mapping
@@ -17,7 +17,7 @@ Fields = Mapping[str, str]
 
 @dataclass(frozen=True)
 class Listing:
-    """A list endpoint read in full each run and merged on ``key``. A column
+    """A list endpoint read in full by each load, keyed on ``key``. A column
     named in ``paths`` comes from that path in a nested response row; ``lists``
     are lists of IDs, each loaded as a child table ``<table>__<name>``."""
 
@@ -47,7 +47,7 @@ LISTINGS: dict[str, Listing] = {
         key="campaign_id",
         params={"filtering": ALL_ENTITIES},
         description=(
-            "TikTok campaigns, read in full each run and merged on campaign_id."
+            "TikTok campaigns, deleted ones included, read in full by each load."
         ),
         fields={
             "campaign_id": "TikTok campaign identity; merge key.",
@@ -68,7 +68,9 @@ LISTINGS: dict[str, Listing] = {
         path="adgroup/get/",
         key="adgroup_id",
         params={"filtering": ALL_ENTITIES},
-        description="TikTok ad groups, read in full each run and merged on adgroup_id.",
+        description=(
+            "TikTok ad groups, deleted ones included, read in full by each load."
+        ),
         fields={
             "adgroup_id": "TikTok ad group identity; merge key.",
             "campaign_id": "Campaign that contains the ad group.",
@@ -96,7 +98,7 @@ LISTINGS: dict[str, Listing] = {
         path="ad/get/",
         key="ad_id",
         params={"filtering": ALL_ENTITIES},
-        description="TikTok ads, read in full each run and merged on ad_id.",
+        description="TikTok ads, deleted ones included, read in full by each load.",
         fields={
             "ad_id": "TikTok ad identity; merge key.",
             "adgroup_id": "Ad group that contains the ad.",
@@ -131,8 +133,7 @@ LISTINGS: dict[str, Listing] = {
         key="video_id",
         page_size=100,
         description=(
-            "Videos in the ad account's creative library, read in full each run "
-            "and merged on video_id."
+            "Videos in the ad account's creative library, read in full by each load."
         ),
         fields={
             "video_id": "TikTok video identity; merge key.",
@@ -157,8 +158,7 @@ LISTINGS: dict[str, Listing] = {
         key="image_id",
         page_size=100,
         description=(
-            "Images in the ad account's creative library, read in full each run "
-            "and merged on image_id."
+            "Images in the ad account's creative library, read in full by each load."
         ),
         fields={
             "image_id": "TikTok image identity; merge key.",
@@ -180,10 +180,7 @@ LISTINGS: dict[str, Listing] = {
         key="identity_id",
         page_size=100,
         selector="data.identity_list",
-        description=(
-            "Identities ads can post as, read in full each run and merged on "
-            "identity_id."
-        ),
+        description=("Identities ads can post as, read in full by each load."),
         fields={
             "identity_id": "Identity the ad posts as; merge key.",
             "identity_type": (
@@ -203,7 +200,7 @@ LISTINGS: dict[str, Listing] = {
         page_size=50,
         description=(
             "TikTok posts the account is authorized to promote as Spark Ads, "
-            "read in full each run and merged on item_id."
+            "read in full by each load."
         ),
         paths={
             "item_id": ("item_info", "item_id"),

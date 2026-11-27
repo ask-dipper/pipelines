@@ -1,53 +1,89 @@
 # Shopify inventory
 
-Inventory is a fourth Shopify source with its own pipeline, dataset and state.
-Every run is a sweep: it reads all locations, inventory items, inventory
-levels, transfers and shipments through the shared load cycle, one cycle per
-entity. Levels are read location by location. The credential needs the
+`analytics_ingestion.shopify.inventory_source` is a windowed source
+([ADR 0058](../../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md))
+whose tables are all snapshots. The code location registers it when
+`client.yaml` lists `shopify_inventory`. The credential needs the
 `read_inventory`, `read_inventory_shipments`, `read_inventory_transfers`,
 `read_locations` and `read_products` scopes.
+
+## What it loads
+
+Dataset `SHOPIFY_INVENTORY_RAW`, five tables, each with the tables dlt nests
+under it:
+
+| Table | Nested tables | Kind |
+| --- | --- | --- |
+| `locations` | | Snapshot on `(shop_id, location_id)` |
+| `inventory_items` | `__country_harmonized_system_codes` | Snapshot on `(shop_id, inventory_item_id)` |
+| `inventory_levels` | | Snapshot on `(shop_id, inventory_level_id)` |
+| `inventory_transfers` | `__tags`, `__line_items`, `__shipments` | Snapshot on `(shop_id, inventory_transfer_id)` |
+| `inventory_shipments` | `__line_items` | Snapshot on `(shop_id, inventory_shipment_id)` |
+
+A level is the stock of one item at one location, with a quantity and
+Shopify's `updatedAt` for each of the eight quantity states. Every child row
+carries its record's keys, so no reader needs dlt's `_dlt_*` keys. A nested
+table no row has needed yet is created empty. `updated_at` on locations, items
+and levels is Shopify's `updatedAt`; transfers and shipments have none.
+
+The tables hold current stock only. For daily stock history, load
+[inventory history](shopify-sessions.md#inventory-history), Shopify's own
+daily snapshots.
+
+## How it reads
+
+`windowed()` is the source: the manifest above and one dlt source with a
+resource per table. A load ignores its window. Shopify does not advance a
+level's `updatedAt` for every stock change, and transfers and shipments have
+no `updatedAt`, so nothing can select only what changed. Each resource pages
+its Admin GraphQL connection, levels location by location, reads every nested
+connection to its last page, and replaces the table with what it read. Any
+caller loads it with `kit.windowed.load(windowed(), env, (start, end),
+tables)`; it imports no orchestrator and keeps no cursor, version or
+evidence.
 
 | Module | Responsibility |
 | --- | --- |
 | `inventory_model` | Table and column declarations |
-| `inventory_queries` | Pinned 2026-10 selections, page sizes and the query version |
+| `inventory_queries` | Pinned 2026-10 selections and page sizes |
 | `inventory_parse` | Source location, item, level, transfer and shipment to rows |
-| `inventory_source` | The sweep reader: paged reads, child completion, rejects |
-| `defs/shopify_inventory.py` | Asset, one job, one sweep schedule (stopped by default) |
+| `inventory_source` | The manifest, the reads and the dlt resources |
+| `defs/shopify_inventory.py` | The reference Dagster consumer |
 
-| Setting | Meaning |
-| --- | --- |
-| `sources.shopify_inventory` in `client.yaml` | Lists the source; without it nothing registers |
-| `schedule.start` | Start of the first run's window. No `schedule` block means no schedule |
-| `schedule.refresh` | Sweep [cadence](../client-configuration.md#schedules-and-lanes), `hourly` or slower. Required in a `schedule` block |
-| `SHOPIFY_INVENTORY_DATASET` | Raw schema (default `SHOPIFY_INVENTORY_RAW`) |
+## How it runs
 
-Local runs load `<state root>/shopify_inventory/local/shopify_inventory.duckdb`.
-The job `shopify_inventory_dlt_load` carries
-`analytics/exclusive-resource=shopify-inventory`. Launch it by hand with
-`ops.raw__shopify__shopify_inventory_raw.config` set to `start` and `end`
-(`kind` is always `sweep`; a sweep checks `start` and reads everything). Staging reads the current version of each inventory item.
+In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
-A record loads as a version only when its content hash differs from the last
-read, as for products. Shopify gives inventory levels no reliable change
-time, so the `updated_at` of every inventory version is the second the run
-read it, and `shopify_updated_at` keeps Shopify's value. Stock history
-therefore resolves to the sweep cadence: two sales between sweeps make one
-version. A sweep of one Shopify store with 22 locations and 15,514 levels
-takes about one minute.
+- `raw/shopify_inventory/<table>` for each of the five tables is
+  unpartitioned; every run that includes one reads it in full.
+- `shopify_inventory_load` is startable by hand for any of the tables, and is
+  serialized on the `shopify-inventory` exclusive-resource tag. A failed read
+  is retried twice.
+- A `schedule` block adds `shopify_inventory_refresh_schedule`, stopped at
+  first. Each tick reads every table, and skips while a run of the job is
+  active.
+- Coverage (`shopify_inventory` in `pipelines.coverage`) moves to a run's
+  start once every table has been read since.
 
-| Tables | Content |
-| --- | --- |
-| `locations` | A location version |
-| `inventory_items`, `inventory_items__country_harmonized_system_codes` | An item version: cost, customs data, tracking |
-| `inventory_levels` | The stock of one item at one location, in every quantity state |
-| `inventory_transfers`, `inventory_transfers__tags`, `inventory_transfers__line_items`, `inventory_transfers__shipments` | A transfer version and its children |
-| `inventory_shipments`, `inventory_shipments__line_items` | A shipment version and its line items |
-| `<record>_observations` | One row per record: the last read |
-| `inventory_batch_evidence` | One row per entity per successful run |
-| `shopify_<record>_rejects` | Versions that failed the field contract |
+A read of one Shopify store with 22 locations and 15,514 levels took about one
+minute.
 
-The asset has one reject check per entity, such as
-`open_inventory_level_rejects`. Deleted records follow the product rule: a
-record whose `_observed_at` is before the latest complete sweep of its entity
-no longer exists in Shopify.
+## Known limits
+
+- The tables hold inventory as Shopify has it now, and keep no past versions.
+- A record or location deleted while it is read is left out of that load.
+- A field missing from a node Shopify returns fails the load, since it means
+  the API changed. So does an inventory item that stocks more than one
+  variant.
+
+## Settings
+
+In `client.yaml`, under `sources.shopify_inventory`:
+
+- `schedule.refresh`: optional; `hourly` or slower
+  ([cadences](../client-configuration.md#schedules-and-lanes)).
+
+`shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds the shop domain and
+Admin API token, as for every Shopify source. `SHOPIFY_INVENTORY_DATASET`
+names the raw schema (default `SHOPIFY_INVENTORY_RAW`). Local runs load
+`<state root>/shopify_inventory/local/shopify_inventory.duckdb`.

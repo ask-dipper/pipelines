@@ -19,6 +19,22 @@ orchestration ownership and consume transformation-owned freshness contracts.
 - `scripts/platform local dg ingestion <arguments>` runs `dg` against this project,
   for example `list defs`.
 
+## Pipeline shape
+
+Every source follows ADR 0058. A source module builds a
+`kit.windowed.WindowedSource`: a manifest of `Table`s (key, and filter field
+or snapshot) and `read(env, start, end)`, dlt resources for that window;
+prefer a `rest_api` config. Callers use `kit.windowed.load`. A source imports
+no orchestrator (`tests/test_source_boundary.py`) and keeps no cursors,
+lookbacks, reconciliation, checkpoints, backfills, jobs, schedules or
+client-specific code; client settings arrive as arguments.
+
+`kit.partitioned` and `defs/` are the reference Dagster consumer, built only
+on the manifest and `load`: one asset per table, daily partitions for
+windowed tables, unpartitioned assets for snapshot tables, retries and
+schedules. Loop Returns (`loop_returns/source.py`,
+`defs/loop_returns.py`) is the reference.
+
 Keep pipeline identities and state directories explicit. Add sources through
 the dlt integration after defining their extraction and recovery contracts.
 `scaffold_check` is an infrastructure diagnostic, not a data asset.

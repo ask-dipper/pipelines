@@ -224,15 +224,14 @@ DIMENSIONS_TABLE = "dimensions"
 METRICS_TABLE = "metrics"
 
 EVIDENCE_DESCRIPTION = (
-    "One row per report, day and run: what the run read and whether GA4 "
-    "withheld, grouped, sampled or truncated rows. Join reports by date to the "
-    "latest evidence row of that report and day."
+    "One row per report and day, from its last read: how many rows GA4 has and "
+    "whether it withheld, grouped, sampled or truncated rows. Join a report to "
+    "it by report name and date."
 )
 _EVIDENCE: dict[str, tuple[TDataType, bool, str]] = {
-    "run_id": ("text", False, "Identity of the run that read this report day."),
     "report": ("text", False, "Report table name, such as traffic_acquisition."),
     "date": ("date", False, "Report day in the property's time zone."),
-    "property_id": ("text", False, "Numeric GA4 property ID the run read."),
+    "property_id": ("text", False, "Numeric GA4 property ID the load read."),
     "row_count": (
         "bigint",
         False,
@@ -260,10 +259,11 @@ _EVIDENCE: dict[str, tuple[TDataType, bool, str]] = {
         False,
         "Property currency of the report's money metrics, as an ISO 4217 code.",
     ),
-    "observed_at": ("timestamp", False, "UTC time the run received the day."),
+    "observed_at": ("timestamp", False, "UTC time the load read the day."),
 }
 DIMENSIONS_DESCRIPTION = (
-    "The property's dimension catalog, including custom dimensions; replaced every run."
+    "The property's dimension catalog, including custom dimensions; replaced by "
+    "every load."
 )
 _DIMENSIONS: dict[str, tuple[TDataType, bool, str]] = {
     "api_name": ("text", False, "Name to request the dimension by."),
@@ -278,7 +278,7 @@ _DIMENSIONS: dict[str, tuple[TDataType, bool, str]] = {
     ),
 }
 METRICS_DESCRIPTION = (
-    "The property's metric catalog, including custom metrics; replaced every run."
+    "The property's metric catalog, including custom metrics; replaced by every load."
 )
 _METRICS: dict[str, tuple[TDataType, bool, str]] = {
     "api_name": ("text", False, "Name to request the metric by."),

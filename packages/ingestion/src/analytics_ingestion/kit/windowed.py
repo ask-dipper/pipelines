@@ -1,0 +1,133 @@
+"""The orchestrator-agnostic interface of a source (ADR 0058).
+
+A source is a ``WindowedSource``: a manifest of the tables it can load and
+one entry point, ``load(source, env, start, end, tables)``. Nothing here
+knows about Dagster or any other scheduler; whoever calls ``load`` decides
+which tables, which window and when.
+
+* **Manifest.** Each ``Table`` names its primary key and either the field
+  its rows are filtered on (a *windowed* table, merged on its key) or none
+  (a *snapshot* table, replaced in full on every load). ``parent`` names
+  the table a child is read through: dlt reads the parent when only the
+  child is asked for, without storing it. A snapshot that lists every key
+  of a windowed table ``prunes`` it: each load of the snapshot deletes the
+  windowed table's rows it no longer lists (``kit.prune``).
+* **Load.** ``read(env, start, end)`` returns a dlt source with one
+  resource per table; windowed resources read only rows whose field falls
+  in ``[start, end)``, snapshot resources ignore the window. ``load`` keeps
+  the tables asked for (``with_resources``), describes each as its
+  ``Table`` does, and writes them through ``kit.writes``. A table's declared
+  ``nested`` tables, which dlt creates only once a row needs them, are
+  created empty if no row has, so a reader finds them. There is no cursor,
+  lookback or catch-up: reading a window twice is harmless.
+
+``env`` selects the destination and settings files, as for every source
+(``kit.runtime``).
+"""
+
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from dlt.extract.source import DltSource
+from dlt.pipeline.pipeline import Pipeline
+
+from analytics_ingestion.kit.prune import prune
+from analytics_ingestion.kit.tables import ensure_nested_tables
+from analytics_ingestion.kit.writes import open_writes, row_counts
+
+Metadata = dict[str, str | int | list[str]]
+# A nested table's name to its ``(column, dlt type)`` pairs.
+Nested = Mapping[str, Sequence[tuple[str, str]]]
+
+
+@dataclass(frozen=True)
+class Table:
+    """One table a source can load. ``window_field`` None makes it a snapshot."""
+
+    name: str
+    primary_key: tuple[str, ...]
+    window_field: str | None
+    description: str
+    parent: str | None = None
+    # Tables dlt nests under this one, such as ``products__variants``.
+    nested: Nested = field(default_factory=dict[str, Sequence[tuple[str, str]]])
+    # The windowed table whose every key this snapshot lists.
+    prunes: str | None = None
+
+    @property
+    def windowed(self) -> bool:
+        return self.window_field is not None
+
+
+@dataclass(frozen=True)
+class WindowedSource:
+    """A source's manifest and the two functions behind ``load``: ``pipeline``
+    opens the dlt pipeline it writes, ``read`` returns its resources for one
+    window, both bounds UTC. ``name`` is as client.yaml lists the source:
+    ``<source>.<connection>`` for one of several connections, such as
+    ``bigquery.goodday``."""
+
+    name: str
+    tables: tuple[Table, ...]
+    pipeline: Callable[[Mapping[str, str]], Pipeline]
+    read: Callable[[Mapping[str, str], datetime, datetime], DltSource]
+
+    def table(self, name: str) -> Table:
+        for table in self.tables:
+            if table.name == name:
+                return table
+        raise ValueError(f"{self.name} declares no table {name!r}")
+
+
+def local_days(start: datetime, end: datetime, time_zone: str) -> tuple[date, date]:
+    """The first and last calendar day ``[start, end)`` touches in
+    ``time_zone``, for a source whose API reads whole days."""
+    zone = ZoneInfo(time_zone)
+    last = end - timedelta(microseconds=1)
+    return start.astimezone(zone).date(), last.astimezone(zone).date()
+
+
+def load(
+    source: WindowedSource,
+    env: Mapping[str, str],
+    window: tuple[datetime, datetime],
+    tables: Collection[str] | None = None,
+) -> Metadata:
+    """Load ``tables`` (all by default) for ``window``, ``[start, end)``;
+    the load's metadata: the window, rows per table and dlt load ids."""
+    start, end = window
+    if start >= end:
+        raise ValueError(f"Window {start.isoformat()} .. {end.isoformat()} is empty")
+    names = [table.name for table in source.tables] if tables is None else tables
+    chosen = [source.table(name).name for name in names]
+    writes = open_writes(source.pipeline(env))
+    began = datetime.now(UTC)
+    read = source.read(env, start, end).with_resources(*chosen)
+    for name in chosen:
+        _ = read.resources[name].apply_hints(
+            additional_table_hints={"description": source.table(name).description}
+        )
+    info = writes.run(read)
+    nested = {
+        name: columns
+        for table in chosen
+        for name, columns in source.table(table).nested.items()
+    }
+    if nested:
+        ensure_nested_tables(writes.pipeline, nested)
+    for snapshot in chosen:
+        if (pruned := source.table(snapshot).prunes) is not None:
+            prune(writes.pipeline, source.table(pruned), snapshot, began)
+    counts = {
+        table: rows
+        for table, rows in row_counts(writes.pipeline).items()
+        if table in chosen
+    }
+    return {
+        "window_start": start.isoformat(),
+        "window_end": end.isoformat(),
+        **{f"{table}_rows": counts.get(table, 0) for table in sorted(chosen)},
+        "load_ids": list(info.loads_ids),
+    }

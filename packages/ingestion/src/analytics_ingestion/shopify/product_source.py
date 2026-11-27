@@ -1,94 +1,65 @@
-"""dlt-native Shopify product catalog source (ADR 0024).
+"""Shopify's product catalog, read whole by every load (ADR 0058).
 
-One pipeline and dataset, independent of orders and customers, loads two
-entities with the shared load cycle: products with their variants, and
-collections with their products. Each pages its Admin GraphQL connection
-sorted by ``updated_at`` and follows every nested connection to its final page
-before a record is kept.
+``windowed()`` is the source: its manifest, ``TABLES``, and
+``kit.windowed.load``. It imports no orchestrator.
 
-The source keeps versions (``RejectLedger.seen``): a record loads when its
-content differs from the content last read, so the raw tables hold the
-catalog's history from the first load without a row per stock change.
+Every table is a snapshot: products with their variants, media, metafields
+and publications; collections with their rules, metafields, products and
+publications; and the shop's publications with their sales channels. A load
+pages each root connection sorted by ID, so a record changed during the read
+keeps its place, reads every nested connection to its last page, and
+replaces the table. The raw tables hold the catalog as Shopify has it now:
+a deleted product or collection is gone, and Shopify keeps no past versions
+to read. A load ignores its window.
 
-Run kinds:
-
-* ``refresh``: dlt cursor on ``updated_at`` with a two-minute lag; the first
-  run starts at the seed.
-* ``reextract``: an explicit ``[start, end)`` window by ``updated_at``; the
-  refresh cursor is untouched.
-* ``sweep``: every record, including those Shopify changes while the sweep
-  runs. It reads again what does not advance ``updatedAt``, such as the
-  products of a smart collection, and it loads the shop's publications. A
-  record a complete sweep did not see no longer exists in Shopify
-  (``product_model``).
-
-``load_cycle`` owns the steps around the read and the dlt resources.
+A record deleted while its children are read is left out. A node that breaks
+the field contract fails the load, since it means the API changed.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
-from datetime import UTC, datetime
-from typing import ClassVar, Literal
+from collections.abc import Callable, Iterator, Mapping
+from datetime import datetime
 
+import dlt
 from dlt.extract.resource import DltResource
+from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.shopify.client import (
     ExecutionLimits,
     ShopifyClient,
     Transport,
 )
 from analytics_ingestion.shopify.errors import SourceError
-from analytics_ingestion.shopify.extract import next_cursor
-from analytics_ingestion.shopify.graphql import Nested, follow_query
+from analytics_ingestion.shopify.extract import Shop, next_cursor
+from analytics_ingestion.shopify.graphql import Nested, follow, follow_query
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
     objects,
     required_str,
 )
-from analytics_ingestion.shopify.load_cycle import (
-    Connection,
-    CycleReport,
-    EntityEvidence,
-    MetaValue,
-    RawTables,
-    ReadMode,
-    Run,
-    connect,
-    publish_coverage,
-    run_load_cycle,
-)
 from analytics_ingestion.shopify.pipeline import (
-    Column,
+    Children,
     Row,
-    append_resource,
+    nested_tables,
     pipeline,
+    table_resource,
 )
 from analytics_ingestion.shopify.product_model import (
-    CHANNEL_COLUMNS,
-    CHANNELS_TABLE,
     COLLECTION_COLUMNS,
     COLLECTION_NESTED_TABLES,
-    COLLECTION_REJECT_COLUMNS,
-    COLLECTION_REJECTS_TABLE,
-    COLLECTION_SEEN_COLUMNS,
-    COLLECTION_SEEN_TABLE,
     COLLECTIONS_TABLE,
-    EVIDENCE_COLUMNS,
-    EVIDENCE_TABLE,
     PRODUCT_COLUMNS,
     PRODUCT_NESTED_TABLES,
-    PRODUCT_REJECT_COLUMNS,
-    PRODUCT_REJECTS_TABLE,
-    PRODUCT_SEEN_COLUMNS,
-    PRODUCT_SEEN_TABLE,
     PRODUCTS_TABLE,
     PUBLICATION_COLUMNS,
+    PUBLICATION_NESTED_TABLES,
     PUBLICATIONS_TABLE,
+    TABLE_DESCRIPTIONS,
 )
 from analytics_ingestion.shopify.product_parse import (
     parse_collection,
@@ -98,261 +69,152 @@ from analytics_ingestion.shopify.product_parse import (
 from analytics_ingestion.shopify.product_queries import (
     COLLECTIONS,
     NESTED_KINDS,
-    PRODUCT_QUERY_VERSION,
     PRODUCTS,
     PUBLICATIONS,
     Entity,
 )
-from analytics_ingestion.shopify.rejects import RejectLedger
-from analytics_ingestion.shopify.settings import Settings
-from analytics_ingestion.shopify.windows import (
-    MAX_WINDOW_NODES,
-    READER_LIMITS,
-    StableRootReader,
-    WindowRoots,
-)
+from analytics_ingestion.shopify.settings import settings_from_env
 
-EXTRACTION_REVISION = 1
+SOURCE = "shopify_products"
 REQUIRED_SCOPES = frozenset({"read_products", "read_publications"})
-ProductKind = Literal["refresh", "reextract", "sweep"]
-# How each run type reads; see ``load_cycle``.
-READ_MODES: dict[ProductKind, ReadMode] = {
-    "refresh": "refresh",
-    "reextract": "bounded",
-    "sweep": "sweep",
-}
+# Runaway guards for one load; not a freshness target.
+LIMITS = ExecutionLimits(
+    max_requests=200_000, max_source_bytes=2 * 1024**3, max_active_seconds=4 * 3600
+)
 Parse = Callable[[str, JsonObject], Row]
 
 
-def _tables(
-    rejects: str,
-    records: str,
-    key: str,
-    columns: Sequence[Column],
-    nested: Mapping[tuple[str, ...], Sequence[Column]],
-    reject_columns: Sequence[Column],
-    entity: Entity,
-    seen: str,
-    seen_columns: Sequence[Column],
-) -> RawTables:
-    return RawTables(
-        RejectLedger(
-            rejects,
-            records,
-            key,
-            sweeps=EVIDENCE_TABLE,
-            entity=entity.connection,
-            seen=seen,
-        ),
-        columns,
-        nested,
-        reject_columns,
-        PRODUCT_QUERY_VERSION,
-        EXTRACTION_REVISION,
-        seen_columns=seen_columns,
-        evidence=EntityEvidence(EVIDENCE_TABLE, entity.connection, EVIDENCE_COLUMNS),
+def _table(name: str, key: str, children: Children) -> Table:
+    """A snapshot table keyed on the shop and ``key``, with its children."""
+    return Table(
+        name,
+        ("shop_id", key),
+        window_field=None,
+        description=TABLE_DESCRIPTIONS[name],
+        nested=nested_tables(name, children),
     )
 
 
-PRODUCT_TABLES = _tables(
-    PRODUCT_REJECTS_TABLE,
-    PRODUCTS_TABLE,
-    "product_id",
-    PRODUCT_COLUMNS,
-    PRODUCT_NESTED_TABLES,
-    PRODUCT_REJECT_COLUMNS,
-    PRODUCTS,
-    PRODUCT_SEEN_TABLE,
-    PRODUCT_SEEN_COLUMNS,
-)
-COLLECTION_TABLES = _tables(
-    COLLECTION_REJECTS_TABLE,
-    COLLECTIONS_TABLE,
-    "collection_id",
-    COLLECTION_COLUMNS,
-    COLLECTION_NESTED_TABLES,
-    COLLECTION_REJECT_COLUMNS,
-    COLLECTIONS,
-    COLLECTION_SEEN_TABLE,
-    COLLECTION_SEEN_COLUMNS,
+# The manifest: what this source can load, for any orchestrator.
+TABLES = (
+    _table(PRODUCTS_TABLE, "product_id", PRODUCT_NESTED_TABLES),
+    _table(COLLECTIONS_TABLE, "collection_id", COLLECTION_NESTED_TABLES),
+    _table(PUBLICATIONS_TABLE, "publication_id", PUBLICATION_NESTED_TABLES),
 )
 
 
-@dataclass(frozen=True)
-class ProductsRun:
-    """One run. Refresh resumes from the dlt cursors and uses ``start`` only as
-    their first seed. A sweep reads everything updated before ``end``."""
-
-    run_id: str
-    kind: ProductKind
-    start: datetime
-    end: datetime
-
-
-class CatalogReader(StableRootReader):
-    """Reads one catalog entity page by page with complete children."""
-
-    def __init__(
-        self,
-        client: ShopifyClient,
-        shop_id: str,
-        entity: Entity,
-        parse: Parse,
-        window_cap: int = MAX_WINDOW_NODES,
-    ) -> None:
-        roots = WindowRoots(client, entity.connection, entity.page_query, window_cap)
-        super().__init__(
-            client, shop_id, roots, entity.page_size, entity.ids_query, parse
-        )
-        self.entity = entity
-
-    def _children(self, node: JsonObject) -> JsonObject | None:
-        return self._nested(node, self.entity.kind, self.entity.nested)
-
-    def _nested(
-        self, node: JsonObject, kind: str, nested: Mapping[str, Nested]
-    ) -> JsonObject | None:
-        node_id = required_str(node, "id")
-        whole = dict(node)
-        for name, connection in nested.items():
-            found = self._rest(
-                node_id,
-                name,
-                node,
-                follow_query(kind, name, connection),
-                f"{kind}:{name}",
-            )
-            if found is None:
-                return None
-            if connection.nested:
-                children: list[JsonObject] = []
-                for child in found:
-                    full = self._nested(child, NESTED_KINDS[name], connection.nested)
-                    if full is None:
-                        return None
-                    children.append(full)
-                found = children
-            whole[name] = found
-        return whole
-
-
-class ProductCycleReport(CycleReport):
-    RECORDS_KEY: ClassVar[str] = "products"
-
-
-@dataclass
-class RunReport:
-    """The run's two cycle reports. Request costs cover the whole run."""
-
-    products: CycleReport
-    collections: CycleReport
-    publications: int = 0
-
-    def metadata(self) -> Mapping[str, MetaValue]:
-        collections = self.collections
-        return {
-            **self.products.metadata(),
-            "product_versions": self.products.versions,
-            "collections": collections.records,
-            "collection_versions": collections.versions,
-            "collection_rejects": collections.rejects,
-            "collection_rereads": collections.rereads,
-            "open_collection_rejects": collections.open_rejects,
-            "collections_moved": collections.moved,
-            "collection_pages": collections.pages,
-            "collection_extract_seconds": round(collections.extract_seconds, 3),
-            "publications": self.publications,
-            "load_ids": ",".join([*self.products.load_ids, *collections.load_ids]),
-        }
-
-
-def build_pipeline(settings: Settings) -> Pipeline:
-    """The product catalog pipeline; its state lives in the destination."""
-    return pipeline(settings, "products")
-
-
-def load_products(
-    settings: Settings,
-    run: ProductsRun,
+def windowed(
     transport: Transport | None = None,
-    limits: ExecutionLimits | None = None,
     sleeper: Callable[[float], None] = time.sleep,
-) -> RunReport:
-    """Read and load one run; source failures surface as ShopifyIngestionError."""
-    connection = connect(
-        settings,
-        REQUIRED_SCOPES,
-        limits=limits or READER_LIMITS,
-        transport=transport,
-        sleeper=sleeper,
-    )
-    result = RunReport(
-        ProductCycleReport(run.run_id, run.kind), CycleReport(run.run_id, run.kind)
-    )
-    destination = build_pipeline(settings)
-    cycle = Run(
-        run.run_id, run.kind, READ_MODES[run.kind], "updated_at", run.start, run.end
-    )
+) -> WindowedSource:
+    """The product catalog behind the ``kit.windowed`` interface; tests pass
+    a fake ``transport``."""
 
-    def load(
-        entity: Entity,
-        tables: RawTables,
-        parse: Parse,
-        report: CycleReport,
-        extra: Callable[[], list[DltResource]],
-    ) -> None:
-        run_load_cycle(
-            destination,
-            connection,
-            cycle,
-            tables,
-            report,
-            reader=lambda: CatalogReader(
-                connection.client(), connection.shop_id, entity, parse
-            ),
-            evidence=extra,
-        )
+    def opened(env: Mapping[str, str]) -> Pipeline:
+        return pipeline(settings_from_env(env, SOURCE), "products")
 
-    def publications() -> list[DltResource]:
-        if run.kind != "sweep":
-            return []
-        rows, channels = read_publications(connection, run.run_id)
-        result.publications = len(rows)
-        return [
-            append_resource(PUBLICATIONS_TABLE, rows, PUBLICATION_COLUMNS),
-            append_resource(CHANNELS_TABLE, channels, CHANNEL_COLUMNS),
-        ]
+    def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+        del start, end  # Every table is a snapshot.
+        settings = settings_from_env(env, SOURCE)
+        return catalog(Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper))
 
-    load(PRODUCTS, PRODUCT_TABLES, parse_product, result.products, publications)
-    load(COLLECTIONS, COLLECTION_TABLES, parse_collection, result.collections, list)
-    publish_coverage(
-        destination, "shopify.products", result.products, result.collections
-    )
-    return result
+    return WindowedSource(SOURCE, TABLES, opened, read)
 
 
-def read_publications(
-    connection: Connection, run_id: str
-) -> tuple[list[Row], list[Row]]:
-    """Every publication of the shop with its sales channels."""
-    client = connection.client()
-    rows: list[Row] = []
-    channels: list[Row] = []
+@dlt.source(name=SOURCE)
+def catalog(shop: Shop) -> list[DltResource]:
+    return [
+        table_resource(
+            TABLES[0],
+            PRODUCT_COLUMNS,
+            _records(shop, PRODUCTS, parse_product),
+            PRODUCT_NESTED_TABLES,
+        ),
+        table_resource(
+            TABLES[1],
+            COLLECTION_COLUMNS,
+            _records(shop, COLLECTIONS, parse_collection),
+            COLLECTION_NESTED_TABLES,
+        ),
+        table_resource(
+            TABLES[2],
+            PUBLICATION_COLUMNS,
+            _publications(shop),
+            PUBLICATION_NESTED_TABLES,
+        ),
+    ]
+
+
+def _records(shop: Shop, entity: Entity, parse: Parse) -> Iterator[object]:
+    """Every record of ``entity`` with all of its children, parsed. With none,
+    the table is still replaced, by an empty one."""
+    shop_id = shop.shop_id
+    found = 0
+    for node in _roots(shop.client, entity):
+        whole = _complete(shop.client, node, entity.kind, entity.nested)
+        if whole is None:
+            continue
+        found += 1
+        yield parse(shop_id, whole)
+    if not found:
+        yield dlt.mark.materialize_table_schema()
+
+
+def _roots(client: ShopifyClient, entity: Entity) -> Iterator[JsonObject]:
+    """Every root node of ``entity``'s connection, page by page."""
+    label = entity.connection
     cursors: set[str] = set()
     cursor: str | None = None
     while True:
-        data = client.query(PUBLICATIONS, {"after": cursor}, path="publications")
+        data = client.query(entity.page_query, {"after": cursor}, path=f"{label}_page")
+        page = as_object(data.get(label), label)
+        yield from objects(page.get("nodes"), label)
+        cursor = next_cursor(page, cursors, label)
+        if cursor is None:
+            return
+
+
+def _complete(
+    client: ShopifyClient, node: JsonObject, kind: str, nested: Mapping[str, Nested]
+) -> JsonObject | None:
+    """``node`` with each nested connection replaced by all of its nodes, or
+    None if it was deleted during the read."""
+    node_id = required_str(node, "id")
+    whole = dict(node)
+    for name, connection in nested.items():
+        document = follow_query(kind, name, connection)
+        found = follow(client, node_id, name, node, document, f"{kind}:{name}")
+        if found is None:
+            return None
+        if connection.nested:
+            children: list[JsonObject] = []
+            for child in found:
+                full = _complete(client, child, NESTED_KINDS[name], connection.nested)
+                if full is None:
+                    return None
+                children.append(full)
+            found = children
+        whole[name] = found
+    return whole
+
+
+def _publications(shop: Shop) -> Iterator[object]:
+    """Every publication of the shop with its sales channels."""
+    shop_id = shop.shop_id
+    cursors: set[str] = set()
+    cursor: str | None = None
+    found = 0
+    while True:
+        data = shop.client.query(PUBLICATIONS, {"after": cursor}, path="publications")
         page = as_object(data.get("publications"), "publications")
-        observed_at = datetime.now(UTC)
         for node in objects(page.get("nodes"), "publications"):
             listed = as_object(node.get("channels"), "channels")
             if next_cursor(listed, set(), "channels") is not None:
                 raise SourceError("A publication has more than one page of channels")
-            row, found = parse_publication(
-                connection.shop_id, run_id, node, observed_at
-            )
-            rows.append(row)
-            channels.extend(found)
+            found += 1
+            yield parse_publication(shop_id, node)
         cursor = next_cursor(page, cursors, "publications")
         if cursor is None:
-            return rows, channels
+            break
+    if not found:
+        yield dlt.mark.materialize_table_schema()

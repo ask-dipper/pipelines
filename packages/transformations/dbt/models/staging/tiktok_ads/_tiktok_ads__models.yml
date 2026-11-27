@@ -432,6 +432,123 @@ models:
     description: 'Profile visits from the ad that day.'
     config:
       meta: {pii: false}
+- name: stg_tiktok_ads__ad_hourly_report
+  description: 'TikTok''s basic ad report by hour, with video engagement, in the advertiser account''s time zone. Spend of deleted ads stays. Recent days change as TikTok revises them.'
+  config:
+    meta:
+      grain: One row per TikTok ad, advertiser day and hour
+      key:
+      - ad_id
+      - report_date
+      - report_hour
+  data_tests:
+  - unique_combination:
+      name: tiktok_ads_ad_hourly_report_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - report_hour
+  columns:
+  - name: advertiser_id
+    data_type: varchar
+    description: 'Advertiser account the report was read for.'
+    config:
+      meta: {pii: false}
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the figures belong to; matches ad_id in stg_tiktok_ads__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the advertiser account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: report_hour
+    data_type: bigint
+    description: 'Hour of the day in the advertiser account''s time zone, 0 to 23.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent that hour in the advertiser account''s currency, which TikTok Ads does not load.'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was shown that hour.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'Destination clicks that hour.'
+    config:
+      meta: {pii: false}
+  - name: reach
+    data_type: bigint
+    description: 'Unique users who saw the ad that hour; not additive across hours.'
+    config:
+      meta: {pii: false}
+  - name: conversions
+    data_type: bigint
+    description: 'Conversions for the ad group''s optimization event.'
+    config:
+      meta: {pii: false}
+  - name: complete_payments
+    data_type: bigint
+    description: 'Purchase events attributed to the ad that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_plays
+    data_type: bigint
+    description: 'Video plays that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_views_2s
+    data_type: bigint
+    description: 'Plays of at least 2 seconds that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_views_6s
+    data_type: bigint
+    description: 'Plays of at least 6 seconds that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p25
+    data_type: bigint
+    description: 'Plays to at least 25% of the video that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p50
+    data_type: bigint
+    description: 'Plays to at least 50% of the video that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p75
+    data_type: bigint
+    description: 'Plays to at least 75% of the video that hour.'
+    config:
+      meta: {pii: false}
+  - name: video_views_p100
+    data_type: bigint
+    description: 'Video plays to completion that hour.'
+    config:
+      meta: {pii: false}
+  - name: average_play_seconds
+    data_type: decimal(38, 9)
+    description: 'Average seconds watched per play that hour.'
+    config:
+      meta: {pii: false}
 - name: stg_tiktok_ads__ad_age_gender_daily_report
   description: 'TikTok ad delivery and video engagement by day and age band and gender. Recent days change as TikTok revises them.'
   config:

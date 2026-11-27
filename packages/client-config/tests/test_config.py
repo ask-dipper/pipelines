@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -7,14 +7,12 @@ from analytics_client_config import (
     BigQueryConnection,
     BigQueryTable,
     ConfigError,
-    Ga4,
     LoopReturns,
     Refresh,
-    Schedule,
-    Scheduled,
+    Refreshed,
     ShopifyCustomers,
-    ShopifyOrders,
     SlackAlerts,
+    Windowed,
     load,
     parse,
 )
@@ -37,65 +35,61 @@ alerts:
     dagster_url: https://dagster.example.com
 sources:
   shopify_orders:
-    schedule:
-      start: 2024-01-01T00:00:00Z
-      refresh: every_5_minutes
-    refresh_workers: 2
-    lookback: compare
-    history_start: 2023-03-15T00:00:00Z
+    history_start: 2023-03-15
+    schedule: {refresh: every_5_minutes}
   shopify_customers:
-    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: every_15_minutes}
+    history_start: 2024-02-01
+    schedule: {refresh: daily}
     collect_tax_id: true
     approved_metafields:
       - {namespace: custom, key: birthday}
   shopify_products:
-    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
+    schedule: {refresh: daily}
   shopify_inventory:
-    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: hourly}
+    schedule: {refresh: hourly}
   shopify_discounts:
-    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
+    history_start: 2024-02-01
+    schedule: {refresh: daily}
   loop_returns:
     shop_id: gid://shopify/Shop/123
-    history_start: 2024-06-01T00:00:00Z
+    history_start: 2024-06-01
+    schedule: {refresh: hourly}
   tiktok_ads:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    history_start: 2024-03-01
+    schedule: {refresh: daily}
   google_ads:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: daily}
+    history_start: 2024-03-01
+    schedule: {refresh: daily}
   bigquery:
     goodday:
       project: vendor-project
       dataset: exports
       billing_project: billing-project
       location: US
-      schedule: {start: "2024-01-01T00:00:00Z", refresh: weekly}
+      history_start: 2024-01-01
+      schedule: {refresh: weekly}
       tables:
-        inventory_by_item: {mode: snapshot}
-        orders:
-          mode: change_timestamp
-          primary_key: [order_id]
-          cursor: updated_at
-        customers: {mode: scd2}
-  ga4:
-    history_start: 2024-02-01
-    schedule: {refresh: daily}
-  impact_radius:
+        inventory_by_item: {keep_history: true}
+        orders: {window_column: updated_at, primary_key: [order_id]}
+  ga4: {history_start: 2024-02-01, schedule: {refresh: daily}}
+  impact_radius: {history_start: 2025-03-01, schedule: {refresh: hourly}}
   google_sheets:
     schedule: {refresh: every_15_minutes}
     sheets:
       - table: products
         spreadsheet_id: fixture-spreadsheet
-        sheet_id: 7
-        columns: {"SKU ": sku, Category: category}
-        text_columns: [sku]
-  klaviyo:
-    schedule: {start: "2024-01-01T00:00:00+00:00", refresh: daily}
-  meta_ads:
-    schedule: {start: "2024-01-01T00:00:00Z", refresh: weekly}
-  roster:
-    schedule: {refresh: daily}
+        tab: Product catalog
+  klaviyo: {history_start: 2024-06-01, schedule: {refresh: daily}}
+  meta_ads: {history_start: 2024-03-01, schedule: {refresh: weekly}}
+  roster: {history_start: 2024-06-01, schedule: {refresh: daily}}
+  fairing: {history_start: 2024-06-01, schedule: {refresh: daily}}
+  okendo: {schedule: {refresh: daily}}
+  veracore: {history_start: 2025-01-01, schedule: {refresh: daily}}
+  gorgias: {history_start: 2024-06-01, schedule: {refresh: daily}}
+  postscript: {history_start: 2024-06-01, schedule: {refresh: daily}}
+  northbeam: {history_start: 2024-06-01, schedule: {refresh: daily}}
 """
 
-START = datetime(2024, 1, 1, tzinfo=UTC)
 CONNECTION = """sources:
   bigquery:
     vendor:
@@ -103,6 +97,7 @@ CONNECTION = """sources:
       dataset: d
       billing_project: b
       location: US
+      history_start: 2024-01-01
 """
 
 
@@ -118,13 +113,18 @@ def test_full_file_parses_every_setting() -> None:
     config = parse(FULL)
     assert config.sources.enabled == (
         "bigquery.goodday",
+        "fairing",
         "ga4",
         "google_ads",
         "google_sheets",
+        "gorgias",
         "impact_radius",
         "klaviyo",
         "loop_returns",
         "meta_ads",
+        "northbeam",
+        "okendo",
+        "postscript",
         "roster",
         "shopify_customers",
         "shopify_discounts",
@@ -132,6 +132,7 @@ def test_full_file_parses_every_setting() -> None:
         "shopify_orders",
         "shopify_products",
         "tiktok_ads",
+        "veracore",
     )
     assert config.enabled("bigquery.goodday")
     sheets = config.sources.google_sheets
@@ -143,38 +144,37 @@ def test_full_file_parses_every_setting() -> None:
             dataset="exports",
             billing_project="billing-project",
             location="US",
-            schedule=Schedule(START, "weekly"),
+            history_start=date(2024, 1, 1),
+            schedule=Refresh("weekly"),
             tables={
-                "inventory_by_item": BigQueryTable("snapshot"),
-                "orders": BigQueryTable(
-                    "change_timestamp", ("order_id",), "updated_at"
-                ),
-                "customers": BigQueryTable("scd2"),
+                "inventory_by_item": BigQueryTable(keep_history=True),
+                "orders": BigQueryTable("updated_at", ("order_id",)),
             },
         )
     }
-    assert config.sources.shopify_orders == ShopifyOrders(
-        Schedule(START, "every_5_minutes"),
-        refresh_workers=2,
-        history_start=datetime(2023, 3, 15, tzinfo=UTC),
-        lookback="compare",
+    assert config.sources.shopify_orders == Windowed(
+        date(2023, 3, 15), Refresh("every_5_minutes")
     )
     assert config.sources.shopify_customers == ShopifyCustomers(
-        Schedule(START, "every_15_minutes"),
+        date(2024, 2, 1),
+        Refresh("daily"),
         collect_tax_id=True,
         approved_metafields=frozenset({("custom", "birthday")}),
     )
-    assert config.sources.shopify_products == Scheduled(Schedule(START, "daily"))
-    assert config.sources.shopify_inventory == Scheduled(Schedule(START, "hourly"))
-    assert config.sources.shopify_discounts == Scheduled(Schedule(START, "daily"))
-    assert config.sources.klaviyo == Scheduled(Schedule(START, "daily"))
+    assert config.sources.shopify_products == Refreshed(Refresh("daily"))
+    assert config.sources.shopify_inventory == Refreshed(Refresh("hourly"))
+    assert config.sources.shopify_discounts == config.sources.ga4
+    assert config.sources.klaviyo == Windowed(date(2024, 6, 1), Refresh("daily"))
     assert config.sources.loop_returns == LoopReturns(
-        "gid://shopify/Shop/123", datetime(2024, 6, 1, tzinfo=UTC), 0
+        "gid://shopify/Shop/123", date(2024, 6, 1), Refresh("hourly")
     )
-    assert config.sources.tiktok_ads == Scheduled(Schedule(START, "daily"))
-    assert config.sources.google_ads == Scheduled(Schedule(START, "daily"))
-    assert config.sources.meta_ads == Scheduled(Schedule(START, "weekly"))
-    assert config.sources.ga4 == Ga4(date(2024, 2, 1), Refresh("daily"))
+    assert config.sources.tiktok_ads == Windowed(date(2024, 3, 1), Refresh("daily"))
+    assert config.sources.google_ads == Windowed(date(2024, 3, 1), Refresh("daily"))
+    assert config.sources.meta_ads == Windowed(date(2024, 3, 1), Refresh("weekly"))
+    assert config.sources.ga4 == Windowed(date(2024, 2, 1), Refresh("daily"))
+    assert config.sources.impact_radius == Windowed(date(2025, 3, 1), Refresh("hourly"))
+    assert config.sources.okendo == Refreshed(Refresh("daily"))
+    assert config.sources.veracore == Windowed(date(2025, 1, 1), Refresh("daily"))
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
 
@@ -185,21 +185,14 @@ def test_ga4_keeps_iso_date_forms_alongside_shopify_reports(value: str) -> None:
         f"  ga4: {{history_start: {value}}}\n"
         "  shopify_sessions: {history_start: 2024-03-10}\n"
     )
-    assert config.sources.ga4 == Ga4(date(2024, 3, 10), None)
+    assert config.sources.ga4 == Windowed(date(2024, 3, 10), None)
     assert config.sources.shopify_sessions is not None
     assert config.sources.shopify_sessions.history_start == date(2024, 3, 10)
 
 
 def test_source_without_schedule_registers_none() -> None:
-    config = parse(MINIMAL + "sources:\n  shopify_orders: {}\n")
-    assert config.sources.shopify_orders == ShopifyOrders(None, 4, None, "reread")
-    config = parse(MINIMAL + "sources:\n  tiktok_ads:\n  meta_ads:\n")
-    assert config.sources.tiktok_ads == Scheduled(None)
-    assert config.sources.meta_ads == Scheduled(None)
-    config = parse(MINIMAL + "sources:\n  google_ads:\n")
-    assert config.sources.google_ads == Scheduled(None)
     config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
-    assert config.sources.ga4 == Ga4(date(2024, 1, 1), None)
+    assert config.sources.ga4 == Windowed(date(2024, 1, 1), None)
 
 
 @pytest.mark.parametrize(
@@ -216,24 +209,24 @@ def test_source_without_schedule_registers_none() -> None:
             r"sources\.google_ads\.customer_id is not a setting",
         ),
         (
-            "sources:\n  shopify_orders: {workers: 2}\n",
+            "sources:\n  shopify_orders: {history_start: 2023-03-15, workers: 2}\n",
             r"sources\.shopify_orders\.workers is not a setting",
         ),
         (
-            "sources:\n  shopify_orders:\n    schedule: {start: 2024-01-01}\n",
-            r"sources\.shopify_orders\.schedule\.start must be an instant",
+            "sources:\n  tiktok_ads:\n    schedule: {refresh: daily}\n",
+            r"sources\.tiktok_ads\.history_start must be a date",
         ),
         (
             (
-                "sources:\n  shopify_orders:\n"
-                "    schedule: {start: '2024-01-01T00:00:00'}\n"
+                "sources:\n  tiktok_ads:\n"
+                "    {history_start: 2024-01-01, schedule: {start: 2024-01-01}}\n"
             ),
-            r"start must be an instant with a UTC offset",
+            r"sources\.tiktok_ads\.schedule\.start is not a setting",
         ),
         (
             (
                 "sources:\n  shopify_orders:\n"
-                "    schedule: {start: 2024-01-01T00:00:00Z}\n"
+                "    {history_start: 2023-03-15, schedule: {}}\n"
             ),
             (
                 r"sources\.shopify_orders\.schedule\.refresh must be one of "
@@ -243,15 +236,14 @@ def test_source_without_schedule_registers_none() -> None:
         (
             (
                 "sources:\n  shopify_orders:\n"
-                "    schedule: {start: 2024-01-01T00:00:00Z, refresh: '*/5 * * * *'}\n"
+                "    {history_start: 2023-03-15, schedule: {refresh: '*/5 * * * *'}}\n"
             ),
             r"schedule\.refresh must be one of every_5_minutes",
         ),
         (
             (
                 "sources:\n  shopify_products:\n"
-                "    schedule: {start: 2024-01-01T00:00:00Z, "
-                "refresh: every_15_minutes}\n"
+                "    schedule: {refresh: every_15_minutes}\n"
             ),
             (
                 r"sources\.shopify_products\.schedule\.refresh must be one of "
@@ -261,25 +253,17 @@ def test_source_without_schedule_registers_none() -> None:
         (
             (
                 "sources:\n  klaviyo:\n"
-                "    schedule: {start: 2024-01-01T00:00:00Z, refresh: hourly}\n"
+                "    {history_start: 2024-01-01, schedule: {refresh: hourly}}\n"
             ),
             r"sources\.klaviyo\.schedule\.refresh must be one of daily, weekly",
         ),
         (
             "sources:\n  impact_radius: {schedule: {refresh: daily}}\n",
-            r"sources\.impact_radius\.schedule is not a setting",
+            r"sources\.impact_radius\.history_start must be a date",
         ),
         (
-            "sources:\n  shopify_orders: {history_start: 2023-03-15}\n",
-            r"sources\.shopify_orders\.history_start must be an instant",
-        ),
-        (
-            "sources:\n  shopify_orders: {refresh_workers: 0}\n",
-            r"refresh_workers must be a whole number of at least 1",
-        ),
-        (
-            "sources:\n  shopify_orders: {lookback: listed}\n",
-            r"shopify_orders\.lookback must be one of reread, compare",
+            "sources:\n  shopify_orders: {}\n",
+            r"sources\.shopify_orders\.history_start must be a date",
         ),
         (
             "sources:\n  loop_returns: {shop_id: '123'}\n",
@@ -287,11 +271,11 @@ def test_source_without_schedule_registers_none() -> None:
         ),
         (
             "sources:\n  loop_returns: {shop_id: 'gid://shopify/Shop/1'}\n",
-            r"history_start must be an instant",
+            r"history_start must be a date",
         ),
         (
             (
-                "sources:\n  shopify_customers:\n"
+                "sources:\n  shopify_customers:\n    history_start: 2024-01-01\n"
                 "    approved_metafields: [{namespace: custom, key: '*'}]\n"
             ),
             r"approved_metafields\[0\] must name one exact metafield",
@@ -310,38 +294,44 @@ def test_source_without_schedule_registers_none() -> None:
             r"bigquery\.vendor\.tables must be a nonempty mapping",
         ),
         (
-            CONNECTION + "      tables: {t: {mode: append}}\n",
-            r"tables\.t\.mode must be one of snapshot, scd2, change_timestamp",
+            CONNECTION + "      tables: {t: {mode: snapshot}}\n",
+            r"tables\.t\.mode is not a setting",
         ),
         (
-            CONNECTION + "      tables: {t: {mode: change_timestamp}}\n",
+            CONNECTION + "      tables: {t: {window_column: updated_at}}\n",
             r"tables\.t\.primary_key must be a nonempty list",
         ),
         (
-            CONNECTION
-            + "      tables: {t: {mode: change_timestamp, primary_key: [id]}}\n",
-            r"tables\.t\.cursor must be nonempty text",
+            CONNECTION + "      tables: {t: {primary_key: [id]}}\n",
+            r"tables\.t\.window_column must be nonempty text",
         ),
         (
-            CONNECTION + "      tables: {t: {mode: snapshot, cursor: at}}\n",
-            r"tables\.t\.cursor is not a setting",
+            CONNECTION + "      tables: {t: {window_column: at, primary_key: []}}\n",
+            r"tables\.t\.primary_key must be a nonempty list",
         ),
         (
-            CONNECTION + "      tables: {t: {mode: scd2, primary_key: [id]}}\n",
-            r"tables\.t\.primary_key is not a setting",
+            CONNECTION + "      tables: {t: {window_column: at, primary_key: [id], "
+            "keep_history: true}}\n",
+            r"tables\.t\.window_column is not a setting",
         ),
         (
-            CONNECTION
-            + "      tables: {t: {mode: snapshot}, t_captures: {mode: scd2}}\n",
-            r"tables\.t_captures conflicts with the capture table of t",
-        ),
-        (
-            CONNECTION + "      tables: {T: {mode: snapshot}}\n",
+            CONNECTION + "      tables: {T: {}}\n",
             r"tables\.T must match",
         ),
         (
+            CONNECTION.replace("      history_start: 2024-01-01\n", "")
+            + "      tables: {t: {}}\n",
+            r"bigquery\.vendor\.history_start must be a date",
+        ),
+        (
+            CONNECTION
+            + "      schedule: {start: '2024-01-01T00:00:00Z', refresh: daily}"
+            "\n      tables: {t: {}}\n",
+            r"bigquery\.vendor\.schedule\.start is not a setting",
+        ),
+        (
             CONNECTION.replace("project: p", "project: 'bad`p'")
-            + "      tables: {t: {mode: scd2}}\n",
+            + "      tables: {t: {}}\n",
             r"bigquery\.vendor\.project must match",
         ),
         ("sources:\n  ga4: {}\n", r"sources\.ga4\.history_start must be a date"),
@@ -365,8 +355,11 @@ def test_source_without_schedule_registers_none() -> None:
             r"sources\.ga4\.schedule\.refresh must be one of daily, weekly",
         ),
         (
-            "sources:\n  meta_ads: {history_start: 2024-01-01}\n",
-            r"meta_ads\.history_start is not a setting",
+            (
+                "sources:\n  meta_ads:\n    history_start: 2024-01-01\n"
+                "    schedule: {start: 2024-01-01T00:00:00Z}\n"
+            ),
+            r"meta_ads\.schedule\.start is not a setting",
         ),
         ("alerts:\n  slack: {dagster_url: dagster}\n", r"dagster_url must match"),
         ("alerts:\n  email: {}\n", r"alerts\.email is not a setting"),

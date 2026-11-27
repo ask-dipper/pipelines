@@ -1,6 +1,6 @@
 sources:
 - name: tiktok_ads
-  description: 'Raw TikTok Ads campaigns, ad groups, ads, creative library, identities, Spark Ads posts and daily ad reports for one advertiser account, every value as TikTok''s text.'
+  description: 'Raw TikTok Ads campaigns, ad groups, ads, creative library, identities, Spark Ads posts and daily and hourly ad reports for one advertiser account, every value as TikTok''s text.'
   # Local only (ADR 0029): read the loader's raw file attached read-only.
   database: '{{ ''raw_tiktok_ads'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
@@ -9,7 +9,7 @@ sources:
     meta: {raw_file: tiktok_ads/local/tiktok_ads.duckdb}
   tables:
   - name: campaigns
-    description: 'TikTok campaigns, read in full each run and merged on campaign_id.'
+    description: 'TikTok campaigns, deleted ones included, read in full by each load.'
     columns:
     - name: campaign_id
       config:
@@ -62,7 +62,7 @@ sources:
       description: 'Last modification time text, in UTC.'
       data_type: text
   - name: ad_groups
-    description: 'TikTok ad groups, read in full each run and merged on adgroup_id.'
+    description: 'TikTok ad groups, deleted ones included, read in full by each load.'
     columns:
     - name: adgroup_id
       config:
@@ -155,7 +155,7 @@ sources:
       description: 'Last modification time text, in UTC.'
       data_type: text
   - name: ads
-    description: 'TikTok ads, read in full each run and merged on ad_id.'
+    description: 'TikTok ads, deleted ones included, read in full by each load.'
     columns:
     - name: ad_id
       config:
@@ -256,7 +256,7 @@ sources:
       description: 'Library images the ad uses; image_id in images.'
       data_type: text
   - name: videos
-    description: 'Videos in the ad account''s creative library, read in full each run and merged on video_id.'
+    description: 'Videos in the ad account''s creative library, read in full by each load.'
     columns:
     - name: video_id
       config:
@@ -334,7 +334,7 @@ sources:
       description: 'Last modification time text, in UTC.'
       data_type: text
   - name: images
-    description: 'Images in the ad account''s creative library, read in full each run and merged on image_id.'
+    description: 'Images in the ad account''s creative library, read in full by each load.'
     columns:
     - name: image_id
       config:
@@ -397,7 +397,7 @@ sources:
       description: 'Last modification time text, in UTC.'
       data_type: text
   - name: identities
-    description: 'Identities ads can post as, read in full each run and merged on identity_id.'
+    description: 'Identities ads can post as, read in full by each load.'
     columns:
     - name: identity_id
       config:
@@ -430,7 +430,7 @@ sources:
       description: 'Whether the identity can be used for new ads.'
       data_type: text
   - name: spark_ad_posts
-    description: 'TikTok posts the account is authorized to promote as Spark Ads, read in full each run and merged on item_id.'
+    description: 'TikTok posts the account is authorized to promote as Spark Ads, read in full by each load.'
     columns:
     - name: item_id
       config:
@@ -503,7 +503,7 @@ sources:
       description: 'Preview URL; it expires.'
       data_type: text
   - name: ad_daily_report
-    description: 'TikTok basic ad report by advertiser day; recent days are re-read each run and merged on ad_id and stat_time_day.'
+    description: 'TikTok basic ad report by advertiser day, deleted ads included, merged on ad_id and stat_time_day.'
     columns:
     - name: advertiser_id
       config:
@@ -523,22 +523,22 @@ sources:
     - name: spend
       config:
         meta: {pii: false}
-      description: 'Amount spent that day in the account currency, as source text.'
+      description: 'Amount spent in the account currency, as source text.'
       data_type: text
     - name: impressions
       config:
         meta: {pii: false}
-      description: 'Times the ad was shown that day, as source text.'
+      description: 'Times the ad was shown, as source text.'
       data_type: text
     - name: clicks
       config:
         meta: {pii: false}
-      description: 'Destination clicks that day, as source text.'
+      description: 'Destination clicks, as source text.'
       data_type: text
     - name: reach
       config:
         meta: {pii: false}
-      description: 'Unique users who saw the ad that day, as source text; not additive across days or breakdown values.'
+      description: 'Unique users who saw the ad in the row''s day or hour, as source text; not additive across days, hours or breakdown values.'
       data_type: text
     - name: conversion
       config:
@@ -553,17 +553,17 @@ sources:
     - name: video_play_actions
       config:
         meta: {pii: false}
-      description: 'Video plays that day, as source text.'
+      description: 'Video plays, as source text.'
       data_type: text
     - name: video_watched_2s
       config:
         meta: {pii: false}
-      description: 'Plays of at least 2 seconds that day, as source text.'
+      description: 'Plays of at least 2 seconds, as source text.'
       data_type: text
     - name: video_watched_6s
       config:
         meta: {pii: false}
-      description: 'Plays of at least 6 seconds that day, as source text.'
+      description: 'Plays of at least 6 seconds, as source text.'
       data_type: text
     - name: video_views_p25
       config:
@@ -583,7 +583,7 @@ sources:
     - name: video_views_p100
       config:
         meta: {pii: false}
-      description: 'Video plays to completion that day, as source text.'
+      description: 'Video plays to completion, as source text.'
       data_type: text
     - name: average_video_play
       config:
@@ -598,17 +598,17 @@ sources:
     - name: likes
       config:
         meta: {pii: false}
-      description: 'Likes on the ad that day, as source text.'
+      description: 'Likes on the ad, as source text.'
       data_type: text
     - name: comments
       config:
         meta: {pii: false}
-      description: 'Comments on the ad that day, as source text.'
+      description: 'Comments on the ad, as source text.'
       data_type: text
     - name: shares
       config:
         meta: {pii: false}
-      description: 'Shares of the ad that day, as source text.'
+      description: 'Shares of the ad, as source text.'
       data_type: text
     - name: follows
       config:
@@ -620,8 +620,96 @@ sources:
         meta: {pii: false}
       description: 'Profile visits from the ad, as source text.'
       data_type: text
+  - name: ad_hourly_report
+    description: 'TikTok basic ad report by advertiser hour, deleted ads included, merged on ad_id and stat_time_hour.'
+    columns:
+    - name: advertiser_id
+      config:
+        meta: {pii: false}
+      description: 'Advertiser account the report was read for.'
+      data_type: text
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Ad the metrics belong to; part of the merge key.'
+      data_type: text
+    - name: stat_time_hour
+      config:
+        meta: {pii: false}
+      description: 'Start of the hour, as text in the advertiser account''s time zone; part of the merge key.'
+      data_type: text
+    - name: spend
+      config:
+        meta: {pii: false}
+      description: 'Amount spent in the account currency, as source text.'
+      data_type: text
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times the ad was shown, as source text.'
+      data_type: text
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Destination clicks, as source text.'
+      data_type: text
+    - name: reach
+      config:
+        meta: {pii: false}
+      description: 'Unique users who saw the ad in the row''s day or hour, as source text; not additive across days, hours or breakdown values.'
+      data_type: text
+    - name: conversion
+      config:
+        meta: {pii: false}
+      description: 'Conversions for the ad group''s optimization event, as source text.'
+      data_type: text
+    - name: complete_payment
+      config:
+        meta: {pii: false}
+      description: 'Purchase events attributed to the ad, as source text.'
+      data_type: text
+    - name: video_play_actions
+      config:
+        meta: {pii: false}
+      description: 'Video plays, as source text.'
+      data_type: text
+    - name: video_watched_2s
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 2 seconds, as source text.'
+      data_type: text
+    - name: video_watched_6s
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 6 seconds, as source text.'
+      data_type: text
+    - name: video_views_p25
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 25% of the video, as source text.'
+      data_type: text
+    - name: video_views_p50
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 50% of the video, as source text.'
+      data_type: text
+    - name: video_views_p75
+      config:
+        meta: {pii: false}
+      description: 'Plays to at least 75% of the video, as source text.'
+      data_type: text
+    - name: video_views_p100
+      config:
+        meta: {pii: false}
+      description: 'Video plays to completion, as source text.'
+      data_type: text
+    - name: average_video_play
+      config:
+        meta: {pii: false}
+      description: 'Average seconds watched per play, as source text.'
+      data_type: text
   - name: ad_age_gender_daily_report
-    description: 'TikTok audience report by ad, advertiser day and age band and gender; recent days are re-read each run and merged on the dimensions.'
+    description: 'TikTok audience report by ad, advertiser day and age band and gender, deleted ads included, merged on the dimensions.'
     columns:
     - name: advertiser_id
       config:
@@ -651,22 +739,22 @@ sources:
     - name: spend
       config:
         meta: {pii: false}
-      description: 'Amount spent that day in the account currency, as source text.'
+      description: 'Amount spent in the account currency, as source text.'
       data_type: text
     - name: impressions
       config:
         meta: {pii: false}
-      description: 'Times the ad was shown that day, as source text.'
+      description: 'Times the ad was shown, as source text.'
       data_type: text
     - name: clicks
       config:
         meta: {pii: false}
-      description: 'Destination clicks that day, as source text.'
+      description: 'Destination clicks, as source text.'
       data_type: text
     - name: reach
       config:
         meta: {pii: false}
-      description: 'Unique users who saw the ad that day, as source text; not additive across days or breakdown values.'
+      description: 'Unique users who saw the ad in the row''s day or hour, as source text; not additive across days, hours or breakdown values.'
       data_type: text
     - name: conversion
       config:
@@ -676,17 +764,17 @@ sources:
     - name: video_play_actions
       config:
         meta: {pii: false}
-      description: 'Video plays that day, as source text.'
+      description: 'Video plays, as source text.'
       data_type: text
     - name: video_watched_2s
       config:
         meta: {pii: false}
-      description: 'Plays of at least 2 seconds that day, as source text.'
+      description: 'Plays of at least 2 seconds, as source text.'
       data_type: text
     - name: video_watched_6s
       config:
         meta: {pii: false}
-      description: 'Plays of at least 6 seconds that day, as source text.'
+      description: 'Plays of at least 6 seconds, as source text.'
       data_type: text
     - name: video_views_p25
       config:
@@ -706,7 +794,7 @@ sources:
     - name: video_views_p100
       config:
         meta: {pii: false}
-      description: 'Video plays to completion that day, as source text.'
+      description: 'Video plays to completion, as source text.'
       data_type: text
     - name: average_video_play
       config:
@@ -714,7 +802,7 @@ sources:
       description: 'Average seconds watched per play, as source text.'
       data_type: text
   - name: ad_platform_daily_report
-    description: 'TikTok audience report by ad, advertiser day and device platform; recent days are re-read each run and merged on the dimensions.'
+    description: 'TikTok audience report by ad, advertiser day and device platform, deleted ads included, merged on the dimensions.'
     columns:
     - name: advertiser_id
       config:
@@ -739,22 +827,22 @@ sources:
     - name: spend
       config:
         meta: {pii: false}
-      description: 'Amount spent that day in the account currency, as source text.'
+      description: 'Amount spent in the account currency, as source text.'
       data_type: text
     - name: impressions
       config:
         meta: {pii: false}
-      description: 'Times the ad was shown that day, as source text.'
+      description: 'Times the ad was shown, as source text.'
       data_type: text
     - name: clicks
       config:
         meta: {pii: false}
-      description: 'Destination clicks that day, as source text.'
+      description: 'Destination clicks, as source text.'
       data_type: text
     - name: reach
       config:
         meta: {pii: false}
-      description: 'Unique users who saw the ad that day, as source text; not additive across days or breakdown values.'
+      description: 'Unique users who saw the ad in the row''s day or hour, as source text; not additive across days, hours or breakdown values.'
       data_type: text
     - name: conversion
       config:
@@ -764,17 +852,17 @@ sources:
     - name: video_play_actions
       config:
         meta: {pii: false}
-      description: 'Video plays that day, as source text.'
+      description: 'Video plays, as source text.'
       data_type: text
     - name: video_watched_2s
       config:
         meta: {pii: false}
-      description: 'Plays of at least 2 seconds that day, as source text.'
+      description: 'Plays of at least 2 seconds, as source text.'
       data_type: text
     - name: video_watched_6s
       config:
         meta: {pii: false}
-      description: 'Plays of at least 6 seconds that day, as source text.'
+      description: 'Plays of at least 6 seconds, as source text.'
       data_type: text
     - name: video_views_p25
       config:
@@ -794,7 +882,7 @@ sources:
     - name: video_views_p100
       config:
         meta: {pii: false}
-      description: 'Video plays to completion that day, as source text.'
+      description: 'Video plays to completion, as source text.'
       data_type: text
     - name: average_video_play
       config:
@@ -802,7 +890,7 @@ sources:
       description: 'Average seconds watched per play, as source text.'
       data_type: text
   - name: ad_placement_daily_report
-    description: 'TikTok audience report by ad, advertiser day and placement; recent days are re-read each run and merged on the dimensions.'
+    description: 'TikTok audience report by ad, advertiser day and placement, deleted ads included, merged on the dimensions.'
     columns:
     - name: advertiser_id
       config:
@@ -827,22 +915,22 @@ sources:
     - name: spend
       config:
         meta: {pii: false}
-      description: 'Amount spent that day in the account currency, as source text.'
+      description: 'Amount spent in the account currency, as source text.'
       data_type: text
     - name: impressions
       config:
         meta: {pii: false}
-      description: 'Times the ad was shown that day, as source text.'
+      description: 'Times the ad was shown, as source text.'
       data_type: text
     - name: clicks
       config:
         meta: {pii: false}
-      description: 'Destination clicks that day, as source text.'
+      description: 'Destination clicks, as source text.'
       data_type: text
     - name: reach
       config:
         meta: {pii: false}
-      description: 'Unique users who saw the ad that day, as source text; not additive across days or breakdown values.'
+      description: 'Unique users who saw the ad in the row''s day or hour, as source text; not additive across days, hours or breakdown values.'
       data_type: text
     - name: conversion
       config:
@@ -852,17 +940,17 @@ sources:
     - name: video_play_actions
       config:
         meta: {pii: false}
-      description: 'Video plays that day, as source text.'
+      description: 'Video plays, as source text.'
       data_type: text
     - name: video_watched_2s
       config:
         meta: {pii: false}
-      description: 'Plays of at least 2 seconds that day, as source text.'
+      description: 'Plays of at least 2 seconds, as source text.'
       data_type: text
     - name: video_watched_6s
       config:
         meta: {pii: false}
-      description: 'Plays of at least 6 seconds that day, as source text.'
+      description: 'Plays of at least 6 seconds, as source text.'
       data_type: text
     - name: video_views_p25
       config:
@@ -882,7 +970,7 @@ sources:
     - name: video_views_p100
       config:
         meta: {pii: false}
-      description: 'Video plays to completion that day, as source text.'
+      description: 'Video plays to completion, as source text.'
       data_type: text
     - name: average_video_play
       config:

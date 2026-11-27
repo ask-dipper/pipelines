@@ -474,11 +474,6 @@ models:
     description: 'Value of all conversions in the account currency (currency_code in stg_google_ads__customers).'
     config:
       meta: {pii: false}
-  - name: view_through_conversions
-    data_type: bigint
-    description: 'Conversions after an ad was shown but not clicked.'
-    config:
-      meta: {pii: false}
 - name: stg_google_ads__keyword_daily
   description: 'Daily performance by keyword. Recent days change as Google revises them.'
   config:

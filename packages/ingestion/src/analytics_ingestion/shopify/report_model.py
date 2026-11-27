@@ -1,10 +1,12 @@
-"""Source-shaped ShopifyQL reports and the last successful read of each day.
+"""Source-shaped ShopifyQL reports: sessions, landing pages, sale costs and
+inventory history.
 
 Session and landing-page rows are current snapshots, not individual visits or
 revision history. Counts include bots; source bot classification is nullable
 for historical unknowns. Cost rows hold the cost of goods Shopify recorded for
-one sale when it sold. Each complete read replaces its shop/day, including an
-empty result.
+one sale when it sold. Inventory history rows hold Shopify's own daily
+snapshot of an item's stock at a location. Each load replaces the shop/days
+it read, including empty ones.
 """
 
 from analytics_ingestion.shopify.columns import SHOP_ID, Tables
@@ -27,45 +29,44 @@ TABLE_DESCRIPTIONS = {
         "by shop, shop-local day and sale. A sale without a recorded cost has "
         "no row."
     ),
-    "costs_report_days": (
-        "Last successful costs read per shop/day, including empty days; a "
-        "refund adds a sale to the day it happens, not to the original day."
-    ),
-    "sessions_report_days": (
-        "Last successful sessions read per shop/day, including empty days; "
-        "closed days can still be revised by Shopify."
-    ),
-    "landing_pages_report_days": (
-        "Last successful landing-page read per shop/day, including empty days; "
-        "closed days can still be revised by Shopify."
+    "inventory_history": (
+        "Units of each tracked inventory item at each location at the start "
+        "and end of a shop-local day, from Shopify's own daily snapshots."
     ),
 }
 DAY = Column(
     "day", "date", False, description="Calendar date in the shop's Shopify time zone."
 )
-METADATA = [
+# A shop-local day is not a UTC day, so each row carries its bounds as UTC
+# instants.
+DAY_COLUMNS = [
+    DAY,
     Column(
-        "_run_id", "text", False, description="Dagster run that last replaced this day."
-    ),
-    Column(
-        "_observed_at",
-        "timestamp",
-        False,
-        description=(
-            "UTC instant the complete day finished extraction; not an event time."
-        ),
-    ),
-    Column(
-        "_api_version",
+        "shop_time_zone",
         "text",
         False,
-        description="Pinned Shopify Admin API version used for this observation.",
+        description="Shopify IANA time zone of the shop, which defines day.",
     ),
     Column(
-        "_extraction_revision",
-        "bigint",
+        "day_start",
+        "timestamp",
         False,
-        description="Version of the query and parsing contract; currently 1.",
+        description="UTC instant of the shop-local midnight that starts day.",
+    ),
+    Column(
+        "day_end",
+        "timestamp",
+        False,
+        description="UTC instant of the shop-local midnight that ends day.",
+    ),
+    Column(
+        "is_day_closed",
+        "bool",
+        False,
+        description=(
+            "Whether day had ended when it was read; an open day's figures are "
+            "partial. Shopify can still revise a closed day."
+        ),
     ),
 ]
 BOT = Column(
@@ -101,7 +102,7 @@ CHECKOUTS = Column(
 )
 SESSION_COLUMNS = [
     SHOP_ID,
-    DAY,
+    *DAY_COLUMNS,
     Column(
         "hour",
         "timestamp",
@@ -143,11 +144,10 @@ SESSION_COLUMNS = [
         ),
     ),
     CHECKOUTS,
-    *METADATA,
 ]
 LANDING_COLUMNS = [
     SHOP_ID,
-    DAY,
+    *DAY_COLUMNS,
     Column(
         "landing_page_type",
         "text",
@@ -181,11 +181,10 @@ LANDING_COLUMNS = [
     ),
     CARTS,
     CHECKOUTS,
-    *METADATA,
 ]
 COST_COLUMNS = [
     SHOP_ID,
-    DAY,
+    *DAY_COLUMNS,
     Column(
         "sale_id",
         "text",
@@ -211,82 +210,50 @@ COST_COLUMNS = [
         False,
         description="The shop's currency when the day was read, which cost is in.",
     ),
-    *METADATA,
 ]
-EVIDENCE_COLUMNS = [
+INVENTORY_HISTORY_COLUMNS = [
     SHOP_ID,
-    DAY,
+    *DAY_COLUMNS,
     Column(
-        "run_id",
+        "inventory_item_id",
         "text",
-        False,
-        description="Dagster run that last completed this day's data load.",
-    ),
-    Column(
-        "shop_time_zone",
-        "text",
-        False,
-        description="Shopify IANA time zone used to interpret this day's bounds.",
-    ),
-    Column(
-        "window_start",
-        "timestamp",
-        False,
-        description="UTC instant of the shop-local midnight starting this day.",
-    ),
-    Column(
-        "window_end",
-        "timestamp",
         False,
         description=(
-            "Requested day's end, capped at the run cutoff; not a source "
-            "freshness guarantee."
+            "Shopify global ID of the inventory item: inventory_item_id in the "
+            "inventory source's inventory_items."
         ),
     ),
     Column(
-        "observed_at",
-        "timestamp",
-        False,
-        description="UTC instant this day's extraction finished.",
-    ),
-    Column(
-        "is_closed",
-        "bool",
+        "location_id",
+        "text",
         False,
         description=(
-            "Whether the requested day ended before the run cutoff; Shopify can "
-            "still revise a closed day."
+            "Shopify global ID of the location: location_id in the inventory "
+            "source's locations."
         ),
     ),
     Column(
-        "rows_loaded",
+        "starting_units",
         "bigint",
-        False,
         description=(
-            "Number of rows loaded for this day, after privacy normalization; "
-            "zero is a successful empty result."
+            "Units of the item at the location at the start of the day; can be "
+            "negative. Null when Shopify returned none."
         ),
     ),
     Column(
-        "api_version",
-        "text",
-        False,
-        description="Pinned Shopify Admin API version used for this read.",
-    ),
-    Column(
-        "extraction_revision",
+        "ending_units",
         "bigint",
-        False,
-        description="Version of the query and parsing contract used for this read.",
+        description=(
+            "Units of the item at the location at the end of the day, or when "
+            "the day was read if it had not ended; can be negative. Null when "
+            "Shopify returned none."
+        ),
     ),
 ]
-
-# Every report dataset: each report writes its rows and its day evidence.
+# Each report's one table, in its own dataset.
 TABLES: Tables = {
     "costs": COST_COLUMNS,
-    "costs_report_days": EVIDENCE_COLUMNS,
+    "inventory_history": INVENTORY_HISTORY_COLUMNS,
     "sessions": SESSION_COLUMNS,
     "landing_pages": LANDING_COLUMNS,
-    "sessions_report_days": EVIDENCE_COLUMNS,
-    "landing_pages_report_days": EVIDENCE_COLUMNS,
 }

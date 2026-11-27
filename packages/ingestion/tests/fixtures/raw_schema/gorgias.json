@@ -1,0 +1,603 @@
+{
+  "customers": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "When the last read that returned this row from Gorgias began.",
+      "nullable": false
+    },
+    "channels": {
+      "data_type": "json",
+      "description": "Email addresses, phones and other channels.",
+      "nullable": true
+    },
+    "created_datetime": {
+      "data_type": "timestamp",
+      "description": "When Gorgias created the record.",
+      "nullable": true
+    },
+    "email": {
+      "data_type": "text",
+      "description": "Primary email address.",
+      "nullable": true
+    },
+    "external_id": {
+      "data_type": "text",
+      "description": "Id the customer has in another system.",
+      "nullable": true
+    },
+    "firstname": {
+      "data_type": "text",
+      "description": "First name.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Gorgias id; merge key.",
+      "nullable": false
+    },
+    "language": {
+      "data_type": "text",
+      "description": "Preferred language, ISO 639-1.",
+      "nullable": true
+    },
+    "lastname": {
+      "data_type": "text",
+      "description": "Last name.",
+      "nullable": true
+    },
+    "name": {
+      "data_type": "text",
+      "description": "Full name.",
+      "nullable": true
+    },
+    "note": {
+      "data_type": "text",
+      "description": "Notes agents wrote about the customer.",
+      "nullable": true
+    },
+    "timezone": {
+      "data_type": "text",
+      "description": "IANA time zone.",
+      "nullable": true
+    },
+    "updated_datetime": {
+      "data_type": "timestamp",
+      "description": "When Gorgias last updated it.",
+      "nullable": true
+    }
+  },
+  "events": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "When the last read that returned this row from Gorgias began.",
+      "nullable": false
+    },
+    "context": {
+      "data_type": "text",
+      "description": "Id shared by events of one action.",
+      "nullable": true
+    },
+    "created_datetime": {
+      "data_type": "timestamp",
+      "description": "When Gorgias created the record.",
+      "nullable": true
+    },
+    "data__body_text": {
+      "data_type": "text",
+      "description": "satisfaction-survey-responded: the customer's comment.",
+      "nullable": true
+    },
+    "data__score": {
+      "data_type": "bigint",
+      "description": "satisfaction-survey-responded: the score given, 1 to 5.",
+      "nullable": true
+    },
+    "data__source_customer_id": {
+      "data_type": "bigint",
+      "description": "customer-merged: the customer merged away into object_id.",
+      "nullable": true
+    },
+    "data__source_ticket__id": {
+      "data_type": "bigint",
+      "description": "ticket-merged: the ticket merged away into object_id.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Gorgias id; merge key.",
+      "nullable": false
+    },
+    "object_id": {
+      "data_type": "bigint",
+      "description": "Id of the record it happened to.",
+      "nullable": true
+    },
+    "object_type": {
+      "data_type": "text",
+      "description": "Kind of record, such as Ticket.",
+      "nullable": true
+    },
+    "type": {
+      "data_type": "text",
+      "description": "What happened, such as ticket-deleted.",
+      "nullable": true
+    },
+    "user_id": {
+      "data_type": "bigint",
+      "description": "User who did it; null for a rule or Gorgias.",
+      "nullable": true
+    }
+  },
+  "messages": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "When the last read that returned this row from Gorgias began.",
+      "nullable": false
+    },
+    "attachments": {
+      "data_type": "json",
+      "description": "Attached files: name, size, type and url.",
+      "nullable": true
+    },
+    "body_text": {
+      "data_type": "text",
+      "description": "The message as plain text.",
+      "nullable": true
+    },
+    "channel": {
+      "data_type": "text",
+      "description": "Channel of the message, such as email or chat.",
+      "nullable": true
+    },
+    "created_datetime": {
+      "data_type": "timestamp",
+      "description": "When Gorgias created the record.",
+      "nullable": true
+    },
+    "deleted_datetime": {
+      "data_type": "timestamp",
+      "description": "When it was deleted; null if not.",
+      "nullable": true
+    },
+    "external_id": {
+      "data_type": "text",
+      "description": "Id the message has in another system.",
+      "nullable": true
+    },
+    "failed_datetime": {
+      "data_type": "timestamp",
+      "description": "When sending failed; null if not.",
+      "nullable": true
+    },
+    "from_agent": {
+      "data_type": "bool",
+      "description": "Whether an agent or rule wrote it.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Gorgias id; merge key.",
+      "nullable": false
+    },
+    "integration_id": {
+      "data_type": "bigint",
+      "description": "Integration it was sent through.",
+      "nullable": true
+    },
+    "intents": {
+      "data_type": "json",
+      "description": "Intents Gorgias detected.",
+      "nullable": true
+    },
+    "macros": {
+      "data_type": "json",
+      "description": "Macros the agent applied.",
+      "nullable": true
+    },
+    "opened_datetime": {
+      "data_type": "timestamp",
+      "description": "When the receiver opened it.",
+      "nullable": true
+    },
+    "public": {
+      "data_type": "bool",
+      "description": "False for an internal note.",
+      "nullable": true
+    },
+    "receiver__email": {
+      "data_type": "text",
+      "description": "The receiver's email address.",
+      "nullable": true
+    },
+    "receiver__id": {
+      "data_type": "bigint",
+      "description": "User or customer it was sent to.",
+      "nullable": true
+    },
+    "rule_id": {
+      "data_type": "bigint",
+      "description": "Rule that sent it; null if none.",
+      "nullable": true
+    },
+    "sender__email": {
+      "data_type": "text",
+      "description": "The sender's email address.",
+      "nullable": true
+    },
+    "sender__id": {
+      "data_type": "bigint",
+      "description": "User or customer who sent it.",
+      "nullable": true
+    },
+    "sent_datetime": {
+      "data_type": "timestamp",
+      "description": "When it was sent.",
+      "nullable": true
+    },
+    "source": {
+      "data_type": "json",
+      "description": "Addresses it came from and went to, by channel.",
+      "nullable": true
+    },
+    "stripped_text": {
+      "data_type": "text",
+      "description": "Plain text without quoted replies.",
+      "nullable": true
+    },
+    "subject": {
+      "data_type": "text",
+      "description": "The message's subject.",
+      "nullable": true
+    },
+    "ticket_id": {
+      "data_type": "bigint",
+      "description": "Ticket the message is on.",
+      "nullable": true
+    },
+    "via": {
+      "data_type": "text",
+      "description": "How the message was sent, such as helpdesk or api.",
+      "nullable": true
+    }
+  },
+  "satisfaction_surveys": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "When the last read that returned this row from Gorgias began.",
+      "nullable": false
+    },
+    "body_text": {
+      "data_type": "text",
+      "description": "The customer's comment.",
+      "nullable": true
+    },
+    "created_datetime": {
+      "data_type": "timestamp",
+      "description": "When Gorgias created the record.",
+      "nullable": true
+    },
+    "customer_id": {
+      "data_type": "bigint",
+      "description": "Customer it was sent to.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Gorgias id; merge key.",
+      "nullable": false
+    },
+    "score": {
+      "data_type": "bigint",
+      "description": "Score from 1 to 5; null until answered.",
+      "nullable": true
+    },
+    "scored_datetime": {
+      "data_type": "timestamp",
+      "description": "When the customer answered.",
+      "nullable": true
+    },
+    "sent_datetime": {
+      "data_type": "timestamp",
+      "description": "When it was sent.",
+      "nullable": true
+    },
+    "should_send_datetime": {
+      "data_type": "timestamp",
+      "description": "When it is due to be sent.",
+      "nullable": true
+    },
+    "ticket_id": {
+      "data_type": "bigint",
+      "description": "Ticket the survey is about.",
+      "nullable": true
+    }
+  },
+  "tags": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "When the last read that returned this row from Gorgias began.",
+      "nullable": false
+    },
+    "created_datetime": {
+      "data_type": "timestamp",
+      "description": "When Gorgias created the record.",
+      "nullable": true
+    },
+    "deleted_datetime": {
+      "data_type": "timestamp",
+      "description": "When it was deleted; null if not.",
+      "nullable": true
+    },
+    "description": {
+      "data_type": "text",
+      "description": "Longer description.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Gorgias id; merge key.",
+      "nullable": false
+    },
+    "name": {
+      "data_type": "text",
+      "description": "Tag name.",
+      "nullable": true
+    },
+    "usage": {
+      "data_type": "bigint",
+      "description": "Tickets the tag is on.",
+      "nullable": true
+    }
+  },
+  "teams": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "When the last read that returned this row from Gorgias began.",
+      "nullable": false
+    },
+    "created_datetime": {
+      "data_type": "timestamp",
+      "description": "When Gorgias created the record.",
+      "nullable": true
+    },
+    "description": {
+      "data_type": "text",
+      "description": "Longer description.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Gorgias id; merge key.",
+      "nullable": false
+    },
+    "members": {
+      "data_type": "json",
+      "description": "Users in the team: id, name and email.",
+      "nullable": true
+    },
+    "name": {
+      "data_type": "text",
+      "description": "Team name.",
+      "nullable": true
+    }
+  },
+  "tickets": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "When the last read that returned this row from Gorgias began.",
+      "nullable": false
+    },
+    "assignee_team__id": {
+      "data_type": "bigint",
+      "description": "Team assigned the ticket.",
+      "nullable": true
+    },
+    "assignee_user__id": {
+      "data_type": "bigint",
+      "description": "Agent assigned the ticket.",
+      "nullable": true
+    },
+    "channel": {
+      "data_type": "text",
+      "description": "Channel the ticket came in on, such as email.",
+      "nullable": true
+    },
+    "closed_datetime": {
+      "data_type": "timestamp",
+      "description": "When it was last closed.",
+      "nullable": true
+    },
+    "created_datetime": {
+      "data_type": "timestamp",
+      "description": "When Gorgias created the record.",
+      "nullable": true
+    },
+    "custom_fields": {
+      "data_type": "json",
+      "description": "Ticket field values, by field id.",
+      "nullable": true
+    },
+    "customer__email": {
+      "data_type": "text",
+      "description": "The customer's email address.",
+      "nullable": true
+    },
+    "customer__id": {
+      "data_type": "bigint",
+      "description": "Customer the ticket is with.",
+      "nullable": true
+    },
+    "external_id": {
+      "data_type": "text",
+      "description": "Id the ticket has in another system.",
+      "nullable": true
+    },
+    "from_agent": {
+      "data_type": "bool",
+      "description": "Whether an agent opened the ticket.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Gorgias id; merge key.",
+      "nullable": false
+    },
+    "integrations": {
+      "data_type": "json",
+      "description": "Integrations linked to the ticket.",
+      "nullable": true
+    },
+    "is_unread": {
+      "data_type": "bool",
+      "description": "Whether the ticket has unread messages.",
+      "nullable": true
+    },
+    "language": {
+      "data_type": "text",
+      "description": "Language Gorgias detected, ISO 639-1.",
+      "nullable": true
+    },
+    "last_message_datetime": {
+      "data_type": "timestamp",
+      "description": "When the last message came.",
+      "nullable": true
+    },
+    "last_received_message_datetime": {
+      "data_type": "timestamp",
+      "description": "When the customer last wrote.",
+      "nullable": true
+    },
+    "messages_count": {
+      "data_type": "bigint",
+      "description": "Messages on the ticket.",
+      "nullable": true
+    },
+    "meta": {
+      "data_type": "json",
+      "description": "Key-value data integrations set on the ticket.",
+      "nullable": true
+    },
+    "opened_datetime": {
+      "data_type": "timestamp",
+      "description": "When an agent first opened it.",
+      "nullable": true
+    },
+    "priority": {
+      "data_type": "text",
+      "description": "Ticket priority, such as normal or high.",
+      "nullable": true
+    },
+    "snooze_datetime": {
+      "data_type": "timestamp",
+      "description": "When a snoozed ticket reopens.",
+      "nullable": true
+    },
+    "spam": {
+      "data_type": "bool",
+      "description": "Whether the ticket is marked as spam.",
+      "nullable": true
+    },
+    "status": {
+      "data_type": "text",
+      "description": "open or closed.",
+      "nullable": true
+    },
+    "subject": {
+      "data_type": "text",
+      "description": "The ticket's subject.",
+      "nullable": true
+    },
+    "tags": {
+      "data_type": "json",
+      "description": "Tags on the ticket: id, name and decoration.",
+      "nullable": true
+    },
+    "trashed_datetime": {
+      "data_type": "timestamp",
+      "description": "When it was trashed; null if not.",
+      "nullable": true
+    },
+    "updated_datetime": {
+      "data_type": "timestamp",
+      "description": "When Gorgias last updated it.",
+      "nullable": true
+    },
+    "via": {
+      "data_type": "text",
+      "description": "How the ticket was created, such as email or api.",
+      "nullable": true
+    }
+  },
+  "users": {
+    "_synced_at": {
+      "data_type": "timestamp",
+      "description": "When the last read that returned this row from Gorgias began.",
+      "nullable": false
+    },
+    "active": {
+      "data_type": "bool",
+      "description": "Whether the user can sign in.",
+      "nullable": true
+    },
+    "created_datetime": {
+      "data_type": "timestamp",
+      "description": "When Gorgias created the record.",
+      "nullable": true
+    },
+    "deactivated_datetime": {
+      "data_type": "timestamp",
+      "description": "When it was deactivated.",
+      "nullable": true
+    },
+    "email": {
+      "data_type": "text",
+      "description": "Email address.",
+      "nullable": true
+    },
+    "external_id": {
+      "data_type": "text",
+      "description": "Id the user has in another system.",
+      "nullable": true
+    },
+    "firstname": {
+      "data_type": "text",
+      "description": "First name.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "bigint",
+      "description": "Gorgias id; merge key.",
+      "nullable": false
+    },
+    "language": {
+      "data_type": "text",
+      "description": "Interface language.",
+      "nullable": true
+    },
+    "lastname": {
+      "data_type": "text",
+      "description": "Last name.",
+      "nullable": true
+    },
+    "name": {
+      "data_type": "text",
+      "description": "Full name.",
+      "nullable": true
+    },
+    "role__name": {
+      "data_type": "text",
+      "description": "Role, such as admin, agent or bot.",
+      "nullable": true
+    },
+    "timezone": {
+      "data_type": "text",
+      "description": "IANA time zone.",
+      "nullable": true
+    },
+    "updated_datetime": {
+      "data_type": "timestamp",
+      "description": "When Gorgias last updated it.",
+      "nullable": true
+    }
+  }
+}

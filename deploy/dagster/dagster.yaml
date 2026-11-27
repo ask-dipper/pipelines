@@ -25,9 +25,9 @@ run_coordinator:
   class: QueuedRunCoordinator
   config:
     # One run at a time where runs share DuckDB files, and four where the
-    # warehouse takes concurrent writers, so loads of different sources, a
-    # build and a check run together (ADR 0004, ADR 0057). Compose sets it
-    # for the target's warehouse.
+    # warehouse takes concurrent writers (DuckLake and Snowflake), so loads of
+    # different sources, a build and a check run together (ADR 0004, ADR 0057,
+    # ADR 0059). Compose sets it for the target's warehouse.
     max_concurrent_runs:
       env: ANALYTICS_MAX_CONCURRENT_RUNS
     tag_concurrency_limits:
@@ -63,6 +63,13 @@ run_launcher:
       user: "10001:10001"
       mem_limit: "2g"
       nano_cpus: 2000000000
+
+# Sources import no orchestrator and log through the standard library; this
+# joins their progress lines to each run's log.
+python_logs:
+  managed_python_loggers:
+    - analytics_ingestion
+  python_log_level: INFO
 
 run_monitoring:
   enabled: true

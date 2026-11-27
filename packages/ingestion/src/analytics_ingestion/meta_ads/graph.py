@@ -1,0 +1,97 @@
+"""Meta's Graph API answers: its error text, its JSON and lookups by id."""
+
+from collections.abc import Collection, Mapping
+
+import requests
+from dlt.sources.helpers.rest_client.client import RESTClient
+
+from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.meta_ads.fields import Fields
+
+# Meta's throttling error codes; the request may succeed later.
+THROTTLED = {4, 17, 32, 613, *range(80000, 80015)}
+# Meta's code for an object this token cannot read or that no longer exists.
+UNREADABLE = 100
+
+Row = dict[str, object]
+
+
+class MetaApiError(RuntimeError):
+    """Meta rejected a request; the message is Meta's, without the request URL."""
+
+    def __init__(self, message: str, code: object = None) -> None:
+        super().__init__(message)
+        self.code: object = code
+
+
+def body(response: requests.Response) -> object:
+    """Meta's JSON body, or None when the body is not JSON."""
+    try:
+        value: object = response.json()  # pyright: ignore[reportAny] JSON boundary parsed by callers.
+    except ValueError:
+        return None
+    return value
+
+
+def record(value: object, what: str) -> Row:
+    row = json_object(value)
+    if row is None:
+        raise MetaApiError(f"Meta returned {what} that is not a JSON object")
+    return row
+
+
+def keep(row: Mapping[str, object], fields: Fields) -> Row:
+    return {name: row.get(name) for name in fields}
+
+
+def check(response: requests.Response) -> None:
+    """Raise Meta's own error text, which dlt hides by default."""
+    if response.ok:
+        return
+    fields = json_object((json_object(body(response)) or {}).get("error"))
+    if fields is None:
+        raise MetaApiError(f"Meta API returned HTTP {response.status_code}")
+    code = fields.get("code")
+    message = (
+        f"Meta API returned HTTP {response.status_code}: {fields.get('message')} "
+        f"(code {code}, subcode {fields.get('error_subcode')}, "
+        f"trace {fields.get('fbtrace_id')})"
+    )
+    if code in THROTTLED:
+        message += ". Meta is throttling this ad account; retry the window later"
+    raise MetaApiError(message, code)
+
+
+def checked(session: requests.Session) -> requests.Session:
+    """Check each final response after dlt's retries of 429 and 5xx answers.
+
+    A response hook would run inside each attempt and stop those retries."""
+    send = session.send
+
+    def send_checked(
+        request: requests.PreparedRequest, **kwargs: object
+    ) -> requests.Response:
+        response = send(request, **kwargs)
+        check(response)
+        return response
+
+    session.send = send_checked
+    return session
+
+
+def by_id(
+    client: RESTClient, table: str, ids: Collection[str], fields: Fields
+) -> list[Row]:
+    """The objects named by ``ids``; one Meta will not show is left out."""
+    params = {"ids": ",".join(ids), "fields": ",".join(fields)}
+    try:
+        response = client.get("", params=params, hooks={"response": []})
+    except MetaApiError as error:
+        if error.code != UNREADABLE or len(ids) == 1:
+            if error.code == UNREADABLE:
+                return []
+            raise
+        # One unreadable id fails the whole lookup; ask for each alone.
+        return [row for one in ids for row in by_id(client, table, [one], fields)]
+    found = record(body(response), f"a lookup of {table}")
+    return [record(row, f"a {table} row") for row in found.values()]

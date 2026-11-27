@@ -1,170 +1,146 @@
-"""dlt-native Shopify customers source (ADR 0024).
+"""Shopify customers, read by update window (ADR 0058).
 
-An independent pipeline, dataset and state from orders. It pages the Admin
-GraphQL ``customers`` connection sorted by ``updated_at`` and follows every
-nested connection (addresses, metafields, role assignments) to its final page
-before a customer is kept, so a merge replaces a customer's children as a
-whole. Incomplete source data raises and dlt discards the extract.
+``windowed()`` is the source: its manifest, ``TABLES``, and
+``kit.windowed.load``. It imports no orchestrator; the client's
+``collect_tax_id`` and ``approved_metafields`` settings arrive as arguments.
 
-Run kinds:
+* ``customers`` holds each customer's profile with its tax exemptions,
+  addresses, tags, approved metafields and B2B contacts. A load reads every
+  customer Shopify's ``updated_at`` search puts in its window, follows each
+  nested connection to its last page, and merges the customer on its key as
+  Shopify has it now.
+* ``customer_ids`` lists every customer Shopify has now. Replaced by each
+  load, it prunes ``customers``: a customer it no longer lists has been
+  deleted in Shopify, and the load deletes its profile and children
+  (``kit.prune``). Shopify's own order count, spend and statistics are not
+  read; they come from orders.
+* ``customer_field_access`` is each field group's access, replaced by each
+  load. Each load probes every group with a one-customer query and reads
+  only the ones Shopify grants, so a denied group is NULL, never a failure.
 
-* ``refresh``: dlt cursor on ``updated_at`` with a two-minute lag; the first
-  run starts at the seed.
-* ``lookback`` / ``reextract``: an explicit ``[start, end)`` window by
-  ``updated_at``; the refresh cursor is untouched.
-* ``sweep``: every customer updated before ``end``. Shopify summaries such as
-  the order count may not advance ``updatedAt``, so a sweep refreshes them, and
-  the customers it misses are the deletion candidates for
-  ``customer_reconcile``.
-
-Field groups Shopify denies are probed once per run and left out of the query;
-``customer_field_access`` records the result so a denied group is never read
-as a source NULL. Log and error text never contains customer values.
-``load_cycle`` owns the steps around the read and the dlt resources: reject
-re-reads, reject closure and evidence; ``kit.writes`` deletes payload files.
+Every listing is sorted by ID; a search follows its cursor, and well before
+Shopify's 25,000-node cursor limit a new search starts after the last ID read
+(``extract.listing``). A
+customer deleted during the read is left out. A customer that breaks the
+field contract fails the load, since it means the API changed. Log and error
+text never contains customer values.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
-from typing import ClassVar, Literal
+from collections.abc import Callable, Iterator, Mapping
+from datetime import datetime
 
+import dlt
 from dlt.extract.resource import DltResource
+from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
-from analytics_ingestion.shopify.client import (
-    ExecutionLimits,
-    ShopifyClient,
-    Transport,
-)
+from analytics_ingestion.kit.windowed import Table, WindowedSource
+from analytics_ingestion.shopify.client import ExecutionLimits, ShopifyClient, Transport
 from analytics_ingestion.shopify.customer_model import (
     ACCESS_COLUMNS,
     ACCESS_TABLE,
     CUSTOMER_COLUMNS,
-    EVIDENCE_COLUMNS,
-    EVIDENCE_TABLE,
     EXCLUDED_GROUPS,
-    INVENTORY_COLUMNS,
-    INVENTORY_TABLE,
+    ID_COLUMNS,
+    IDS_TABLE,
     NESTED_TABLES,
-    REJECT_COLUMNS,
-    REJECTS_TABLE,
     ROOT_TABLE,
-    STATUS_TABLE,
+    TABLE_DESCRIPTIONS,
     ApprovedMetafields,
-    metafield_is_collected,
 )
-from analytics_ingestion.shopify.customer_parse import parse_customer
+from analytics_ingestion.shopify.customer_parse import parse_customer, parse_id
 from analytics_ingestion.shopify.customer_queries import (
     ALL_RECORDED_GROUPS,
-    CUSTOMER_PAGE_SIZE,
-    CUSTOMER_QUERY_VERSION,
-    IDS_PER_READ,
     PROBED_GROUPS,
     address_page_query,
-    customer_fragment,
     customers_page_query,
+    ids_page_query,
     metafield_page_query,
     probe_query,
     role_page_query,
 )
-from analytics_ingestion.shopify.errors import (
-    AccessDenied,
-    ContractError,
-    QueryRejected,
-)
-from analytics_ingestion.shopify.jsonvalue import (
-    JsonObject,
-    gid,
-    objects,
-    parse_instant,
-    required_str,
-)
-from analytics_ingestion.shopify.load_cycle import (
-    CycleReport,
-    MetaValue,
-    Page,
-    RawTables,
-    ReadMode,
-    Run,
-    Window,
-    connect,
-    publish_coverage,
-    run_load_cycle,
-)
+from analytics_ingestion.shopify.errors import AccessDenied, QueryRejected
+from analytics_ingestion.shopify.extract import Shop, listing
+from analytics_ingestion.shopify.graphql import follow
+from analytics_ingestion.shopify.jsonvalue import JsonObject, objects, required_str
 from analytics_ingestion.shopify.pipeline import (
     Row,
-    append_resource,
+    nested_tables,
     pipeline,
+    table_resource,
 )
-from analytics_ingestion.shopify.queries import API_VERSION
-from analytics_ingestion.shopify.rejects import Reject, RejectLedger
-from analytics_ingestion.shopify.settings import Settings
-from analytics_ingestion.shopify.windows import (
-    MAX_WINDOW_NODES,
-    READER_LIMITS,
-    RootReader,
-    WindowRoots,
-    follow,
-)
+from analytics_ingestion.shopify.queries import search_window
+from analytics_ingestion.shopify.settings import settings_from_env
 
-EXTRACTION_REVISION = 1
+SOURCE = "shopify_customers"
 REQUIRED_SCOPES = frozenset({"read_customers"})
-CustomerKind = Literal["refresh", "lookback", "reextract", "sweep"]
-# A reject closes once a version at least as new loads, or once two direct
-# reads after a sweep confirm the customer deleted after the reject.
-REJECTS = RejectLedger(
-    REJECTS_TABLE,
-    ROOT_TABLE,
-    "customer_id",
-    STATUS_TABLE,
-    "confirmed_unavailable",
-    "checked_at",
+# Runaway guards for one load; not a freshness target.
+LIMITS = ExecutionLimits(
+    max_requests=200_000, max_source_bytes=4 * 1024**3, max_active_seconds=6 * 3600
 )
-CUSTOMER_TABLES = RawTables(
-    REJECTS,
-    CUSTOMER_COLUMNS,
-    NESTED_TABLES,
-    REJECT_COLUMNS,
-    CUSTOMER_QUERY_VERSION,
-    EXTRACTION_REVISION,
+KEY = ("shop_id", "customer_id")
+
+# The manifest: what this source can load, for any orchestrator.
+TABLES = (
+    Table(
+        ROOT_TABLE,
+        KEY,
+        "updated_at",
+        TABLE_DESCRIPTIONS[ROOT_TABLE],
+        nested=nested_tables(ROOT_TABLE, NESTED_TABLES),
+    ),
+    Table(
+        IDS_TABLE,
+        KEY,
+        None,
+        TABLE_DESCRIPTIONS[IDS_TABLE],
+        prunes=ROOT_TABLE,
+    ),
+    Table(
+        ACCESS_TABLE,
+        ("shop_id", "field_group"),
+        None,
+        TABLE_DESCRIPTIONS[ACCESS_TABLE],
+    ),
 )
-# How each run type reads; see ``load_cycle``.
-READ_MODES: dict[CustomerKind, ReadMode] = {
-    "refresh": "refresh",
-    "lookback": "bounded",
-    "reextract": "bounded",
-    "sweep": "sweep",
-}
 
 
-@dataclass(frozen=True)
-class CustomersRun:
-    """One run. Refresh resumes from the dlt cursor and uses ``start`` only as
-    its first seed. A sweep reads everything updated before ``end``."""
+def windowed(
+    collect_tax_id: bool = False,
+    approved_metafields: ApprovedMetafields = frozenset(),
+    transport: Transport | None = None,
+    sleeper: Callable[[float], None] = time.sleep,
+) -> WindowedSource:
+    """Customers behind the ``kit.windowed`` interface. Only metafields whose
+    exact ``(namespace, key)`` is approved keep their values; tests pass a
+    fake ``transport``."""
 
-    run_id: str
-    kind: CustomerKind
-    start: datetime
-    end: datetime
+    def opened(env: Mapping[str, str]) -> Pipeline:
+        return pipeline(settings_from_env(env, SOURCE), "customers")
+
+    def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+        settings = settings_from_env(env, SOURCE)
+        shop = Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper)
+        access = probe_groups(shop, collect_tax_id)
+        reader = Reader(shop, access, approved_metafields)
+        return customers(reader, start, end)
+
+    return WindowedSource(SOURCE, TABLES, opened, read)
 
 
-# (namespace, key, type) -> [customers, collected]
-Inventory = dict[tuple[str, str, str], list[int]]
-
-
-def probe_groups(client: ShopifyClient, collect_tax_id: bool) -> dict[str, str]:
-    """Access status per field group; only ``available`` groups are queried."""
+def probe_groups(shop: Shop, collect_tax_id: bool) -> dict[str, str]:
+    """Access status per field group; only ``available`` groups are read."""
+    _ = shop.shop_id  # Checks the shop and scopes before any probe.
     status: dict[str, str] = {"profile": "available"}
     for group in PROBED_GROUPS:
         if group == "tax_id" and not collect_tax_id:
             status[group] = "excluded"
             continue
         try:
-            client.query(probe_query(group), path=f"probe:{group}")
+            _ = shop.client.query(probe_query(group), path=f"probe:{group}")
             status[group] = "available"
         except AccessDenied:
             status[group] = "access_denied"
@@ -175,276 +151,86 @@ def probe_groups(client: ShopifyClient, collect_tax_id: bool) -> dict[str, str]:
     return status
 
 
-class CustomerReader(RootReader):
-    """Reads customers page by page with complete children. One per client.
-    A window read stores its metafield inventory in ``inventory``; a read by
-    ID does not. A sweep reads customers updated before the run's end."""
+class Reader:
+    """Reads one shop's customers with the field groups it was granted."""
 
     def __init__(
-        self,
-        client: ShopifyClient,
-        shop_id: str,
-        groups: frozenset[str],
-        window_cap: int = MAX_WINDOW_NODES,
-        approved_metafields: ApprovedMetafields = frozenset(),
-        inventory: Inventory | None = None,
+        self, shop: Shop, access: dict[str, str], approved: ApprovedMetafields
     ) -> None:
-        by_id = (
-            "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Customer { "
-            + customer_fragment(groups)
-            + " } } }"
-        )
-        super().__init__(
-            client,
-            shop_id,
-            WindowRoots(client, "customers", customers_page_query(groups), window_cap),
-            CUSTOMER_PAGE_SIZE,
-            by_id,
-            ids_per_read=IDS_PER_READ,
-            sweep_past_end=False,
-        )
-        self.approved_metafields = approved_metafields
-        self.inventory = inventory
-        self.groups = groups
-        self.seen_metafields: Inventory = {}
+        self.shop = shop
+        self.access = access
+        self.groups = frozenset(g for g, s in access.items() if s == "available")
+        self.approved = approved
 
-    def read(self, window: Window) -> Iterator[Page]:
-        """Customers updated in the window (a ``start`` of None means all
-        time), in reads that stay under Shopify's connection cap."""
-        yield from super().read(window)
-        if self.inventory is not None:
-            self.inventory.update(self.seen_metafields)
+    def customers(self, window: str) -> Iterator[Row]:
+        """Every customer the search puts in the window, with every child."""
+        client = self.shop.client
+        document = customers_page_query(self.groups)
+        for node in listing(client, document, "customers", window):
+            row = self._complete(client, node)
+            if row is not None:
+                yield row
 
-    def _complete(self, roots: Sequence[JsonObject]) -> Page:
-        observed_at = datetime.now(UTC)
-        complete: Page = []
-        for root in roots:
-            customer_id = gid(root.get("id"), "Customer", "customer.id")
-            addresses: list[JsonObject] = []
-            metafields: list[JsonObject] = []
-            contacts: list[tuple[JsonObject, list[JsonObject]]] = []
-            if "addresses" in self.groups:
-                found = self._follow(
-                    customer_id, "addressesV2", root, address_page_query()
+    def ids(self) -> Iterator[Row]:
+        """Every customer Shopify has now."""
+        for node in listing(self.shop.client, ids_page_query(), "customers", ""):
+            yield parse_id(self.shop.shop_id, node)
+
+    def field_access(self) -> Iterator[Row]:
+        shop_id = self.shop.shop_id
+        for group in ALL_RECORDED_GROUPS:
+            status = self.access.get(group, "unsupported")
+            yield {"shop_id": shop_id, "field_group": group, "status": status}
+
+    def _complete(self, client: ShopifyClient, node: JsonObject) -> Row | None:
+        """``node`` parsed with all of its children, or None if the customer
+        was deleted during the read."""
+        customer_id = required_str(node, "id")
+        children: dict[str, list[JsonObject]] = {"addressesV2": [], "metafields": []}
+        for name, group, document in (
+            ("addressesV2", "addresses", address_page_query()),
+            ("metafields", "metafields", metafield_page_query()),
+        ):
+            if group in self.groups:
+                found = follow(
+                    client, customer_id, name, node, document, f"customer:{name}"
                 )
                 if found is None:
-                    self.moved += 1
-                    continue
-                addresses = found
-            if "metafields" in self.groups:
-                found = self._follow(
-                    customer_id, "metafields", root, metafield_page_query()
+                    return None
+                children[name] = found
+        contacts: list[tuple[JsonObject, list[JsonObject]]] = []
+        if "company_contacts" in self.groups:
+            for contact in objects(node.get("companyContactProfiles"), "contacts"):
+                contact_id = required_str(contact, "id")
+                roles = follow(
+                    client,
+                    contact_id,
+                    "roleAssignments",
+                    contact,
+                    role_page_query(),
+                    "customer:roleAssignments",
                 )
-                if found is None:
-                    self.moved += 1
-                    continue
-                metafields = found
-            if "company_contacts" in self.groups:
-                result = self._contacts(root)
-                if result is None:
-                    self.moved += 1
-                    continue
-                contacts = result
-            try:
-                parsed = parse_customer(
-                    self.shop_id,
-                    root,
-                    self.groups,
-                    addresses,
-                    metafields,
-                    contacts,
-                    approved_metafields=self.approved_metafields,
-                )
-            except ContractError as error:
-                updated = parse_instant(required_str(root, "updatedAt"), "updatedAt")
-                self.rejects.append(Reject(customer_id, updated, f"contract: {error}"))
-                continue
-            self.records += 1
-            self._inventory(metafields)
-            complete.append((parsed.content, observed_at))
-        return complete
-
-    def _inventory(self, metafields: Sequence[JsonObject]) -> None:
-        seen: set[tuple[str, str, str]] = set()
-        for item in metafields:
-            key = (
-                required_str(item, "namespace"),
-                required_str(item, "key"),
-                required_str(item, "type"),
-            )
-            if key in seen:
-                continue
-            seen.add(key)
-            entry = self.seen_metafields.setdefault(
-                key,
-                [
-                    0,
-                    int(
-                        metafield_is_collected(key[0], key[1], self.approved_metafields)
-                    ),
-                ],
-            )
-            entry[0] += 1
-
-    def _follow(
-        self, parent_id: str, name: str, root: JsonObject, document: str
-    ) -> list[JsonObject] | None:
-        """Every node of one connection, or None if the customer vanished."""
-        return follow(
-            self.client, parent_id, name, root, document, f"customer_page:{name}"
+                if roles is None:
+                    return None
+                contacts.append((contact, roles))
+        return parse_customer(
+            self.shop.shop_id,
+            node,
+            self.groups,
+            children["addressesV2"],
+            children["metafields"],
+            contacts,
+            approved_metafields=self.approved,
         )
 
-    def _contacts(
-        self, root: JsonObject
-    ) -> list[tuple[JsonObject, list[JsonObject]]] | None:
-        result: list[tuple[JsonObject, list[JsonObject]]] = []
-        for contact in objects(root.get("companyContactProfiles"), "contacts"):
-            contact_id = required_str(contact, "id")
-            roles = self._follow(
-                contact_id, "roleAssignments", contact, role_page_query()
-            )
-            if roles is None:
-                return None
-            result.append((contact, roles))
-        return result
 
-
-@dataclass
-class RunReport(CycleReport):
-    """The customers run report: the shared counts plus field access and the
-    metafield inventory."""
-
-    RECORDS_KEY: ClassVar[str] = "customers"
-
-    access: dict[str, str] = field(default_factory=dict)
-    inventory: Inventory = field(default_factory=dict)
-
-    def extra_metadata(self) -> Mapping[str, MetaValue]:
-        denied = sorted(g for g, s in self.access.items() if s == "access_denied")
-        unsupported = sorted(g for g, s in self.access.items() if s == "unsupported")
-        return {
-            "access_denied_groups": ",".join(denied),
-            "unsupported_groups": ",".join(unsupported),
-        }
-
-
-def build_pipeline(settings: Settings) -> Pipeline:
-    """The customers pipeline; its state lives in the destination."""
-    return pipeline(settings, "customers")
-
-
-def load_customers(
-    settings: Settings,
-    run: CustomersRun,
-    transport: Transport | None = None,
-    limits: ExecutionLimits | None = None,
-    sleeper: Callable[[float], None] = time.sleep,
-    collect_tax_id: bool = False,
-    approved_metafields: ApprovedMetafields = frozenset(),
-) -> RunReport:
-    """Read and load one run; source failures surface as ShopifyIngestionError."""
-    connection = connect(
-        settings,
-        REQUIRED_SCOPES,
-        limits=limits or READER_LIMITS,
-        transport=transport,
-        sleeper=sleeper,
-    )
-    shop_id = connection.shop_id
-    report = RunReport(run.run_id, run.kind)
-    report.access = probe_groups(connection.client(), collect_tax_id)
-    groups = frozenset(
-        g for g, status in report.access.items() if status == "available"
-    )
-    pipeline = build_pipeline(settings)
-
-    def evidence() -> list[DltResource]:
-        return [
-            evidence_resource(run, shop_id, report),
-            access_resource(run, shop_id, report),
-            inventory_resource(run, shop_id, report),
-        ]
-
-    run_load_cycle(
-        pipeline,
-        connection,
-        Run(
-            run.run_id, run.kind, READ_MODES[run.kind], "updated_at", run.start, run.end
+@dlt.source(name=SOURCE)
+def customers(reader: Reader, start: datetime, end: datetime) -> list[DltResource]:
+    window = search_window("updated_at", start, end)
+    return [
+        table_resource(
+            TABLES[0], CUSTOMER_COLUMNS, reader.customers(window), NESTED_TABLES
         ),
-        CUSTOMER_TABLES,
-        report,
-        reader=lambda: CustomerReader(
-            connection.client(),
-            shop_id,
-            groups,
-            approved_metafields=approved_metafields,
-            inventory=report.inventory,
-        ),
-        evidence=evidence,
-    )
-    publish_coverage(pipeline, "shopify.customers", report)
-    return report
-
-
-def evidence_resource(
-    run: CustomersRun, shop_id: str, report: RunReport
-) -> DltResource:
-    """Loaded only after the customers load succeeds, so a row proves coverage."""
-    row: Row = {
-        "shop_id": shop_id,
-        "batch_id": run.run_id,
-        "kind": run.kind,
-        "window_field": "updated_at",
-        "window_start": report.window_start,
-        "window_end": report.window_end,
-        "status": "complete",
-        "completeness": "partial" if report.moved else "complete",
-        "is_full_sweep": run.kind == "sweep",
-        "observed_started_at": report.observed_started_at,
-        "observed_finished_at": report.observed_finished_at,
-        "completed_at": datetime.now(UTC),
-        "customers_observed": report.records,
-        # Suppressed duplicate reject events still leave unresolved profiles.
-        "rejects": max(report.rejects, report.open_rejects),
-        "pages": report.pages,
-        "load_ids": ",".join(report.load_ids),
-        "api_version": API_VERSION,
-        "query_version": CUSTOMER_QUERY_VERSION,
-        "extraction_revision": EXTRACTION_REVISION,
-    }
-    return append_resource(EVIDENCE_TABLE, [row], EVIDENCE_COLUMNS)
-
-
-def access_resource(run: CustomersRun, shop_id: str, report: RunReport) -> DltResource:
-    checked = datetime.now(UTC)
-    rows: list[Row] = [
-        {
-            "shop_id": shop_id,
-            "batch_id": run.run_id,
-            "field_group": group,
-            "status": report.access.get(group, "unsupported"),
-            "checked_at": checked,
-        }
-        for group in ALL_RECORDED_GROUPS
+        table_resource(TABLES[1], ID_COLUMNS, reader.ids()),
+        table_resource(TABLES[2], ACCESS_COLUMNS, reader.field_access()),
     ]
-    return append_resource(ACCESS_TABLE, rows, ACCESS_COLUMNS)
-
-
-def inventory_resource(
-    run: CustomersRun, shop_id: str, report: RunReport
-) -> DltResource:
-    rows: list[Row] = [
-        {
-            "shop_id": shop_id,
-            "batch_id": run.run_id,
-            "namespace": namespace,
-            "key": key,
-            "type": kind,
-            "customers": count,
-            "collected": bool(collected),
-        }
-        for (namespace, key, kind), (count, collected) in sorted(
-            report.inventory.items()
-        )
-    ]
-    return append_resource(INVENTORY_TABLE, rows, INVENTORY_COLUMNS)

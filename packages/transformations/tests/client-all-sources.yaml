@@ -11,27 +11,61 @@ sources:
       dataset: exports
       billing_project: billing-project
       location: US
+      history_start: 2024-01-01
       tables:
-        inventory_by_item: {mode: snapshot}
+        inventory_by_item: {keep_history: true}
+  fairing:
+    history_start: 2024-01-01
   ga4:
     history_start: 2024-01-01
   google_ads:
+    history_start: 2024-01-01
   google_sheets:
     sheets:
-      - {table: products, spreadsheet_id: fixture, sheet_id: 0, columns: {SKU: sku}}
+      - {table: products, spreadsheet_id: fixture, tab: Products}
   impact_radius:
+    history_start: 2024-01-01
   klaviyo:
+    history_start: 2024-01-01
   loop_returns:
     shop_id: gid://shopify/Shop/1
-    history_start: 2024-01-01T00:00:00Z
+    history_start: 2024-01-01
   meta_ads:
+    history_start: 2024-01-01
+  okendo:
+  postscript:
+    history_start: 2024-01-01
   roster:
+    history_start: 2024-01-01
+  gorgias:
+    history_start: 2024-01-01
+  northbeam:
+    history_start: 2024-01-01
   shopify_costs:
+    history_start: 2024-01-01
   shopify_customers:
+    history_start: 2024-01-01
   shopify_discounts:
+    history_start: 2024-01-01
+  shopify_gift_cards:
+    history_start: 2024-01-01
   shopify_inventory:
+  shopify_inventory_history:
+    history_start: 2024-01-01
   shopify_landing_pages:
+    history_start: 2024-01-01
   shopify_orders:
+    history_start: 2024-01-01
   shopify_products:
   shopify_sessions:
+    history_start: 2024-01-01
+  shopify_store_credit_summaries:
+    history_start: 2024-01-01
+  shopify_store_credit_transactions:
+    history_start: 2024-01-01
+  shopify_subscriptions:
+    history_start: 2024-01-01
   tiktok_ads:
+    history_start: 2024-01-01
+  veracore:
+    history_start: 2024-01-01

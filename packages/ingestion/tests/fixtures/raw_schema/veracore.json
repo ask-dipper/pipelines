@@ -1,0 +1,508 @@
+{
+  "canceled_orders": {
+    "current_order_status": {
+      "data_type": "text",
+      "description": "The order's status when it was read.",
+      "nullable": true
+    },
+    "order_classification__order_processing_stream": {
+      "data_type": "text",
+      "description": "The order processing stream.",
+      "nullable": true
+    },
+    "order_classification__rush_order": {
+      "data_type": "text",
+      "description": "Whether the order is a rush order, 0 or 1.",
+      "nullable": true
+    },
+    "order_classification__source": {
+      "data_type": "text",
+      "description": "The order's source.",
+      "nullable": true
+    },
+    "order_classification__source_type": {
+      "data_type": "text",
+      "description": "The order's source type.",
+      "nullable": true
+    },
+    "order_dates__utc_complete_date": {
+      "data_type": "text",
+      "description": "When the order was completed or canceled.",
+      "nullable": true
+    },
+    "order_dates__utc_order_date": {
+      "data_type": "text",
+      "description": "When the order was placed.",
+      "nullable": true
+    },
+    "order_dates__utc_release_date": {
+      "data_type": "text",
+      "description": "When the order was released to the warehouse.",
+      "nullable": true
+    },
+    "order_dates__utc_upload_date": {
+      "data_type": "text",
+      "description": "When the order reached VeraCore.",
+      "nullable": true
+    },
+    "order_id": {
+      "data_type": "text",
+      "description": "VeraCore order ID.",
+      "nullable": false
+    },
+    "purchase_order": {
+      "data_type": "text",
+      "description": "Purchase order number.",
+      "nullable": true
+    },
+    "reference_number": {
+      "data_type": "text",
+      "description": "Reference number, usually the store's order name.",
+      "nullable": true
+    }
+  },
+  "canceled_orders__items": {
+    "canceled_quantity": {
+      "data_type": "bigint",
+      "description": "Quantity canceled.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Offer ID.",
+      "nullable": true
+    },
+    "order_line_number": {
+      "data_type": "bigint",
+      "description": "Line number on the order.",
+      "nullable": true
+    },
+    "order_quantity": {
+      "data_type": "bigint",
+      "description": "Quantity ordered on the line.",
+      "nullable": true
+    },
+    "shipped_quantity": {
+      "data_type": "bigint",
+      "description": "Quantity shipped before the cancellation.",
+      "nullable": true
+    },
+    "title": {
+      "data_type": "text",
+      "description": "Offer description.",
+      "nullable": true
+    }
+  },
+  "inventory": {
+    "id": {
+      "data_type": "text",
+      "description": "Offer ID; the key.",
+      "nullable": false
+    },
+    "title": {
+      "data_type": "text",
+      "description": "Offer description.",
+      "nullable": true
+    },
+    "unit_of_measure": {
+      "data_type": "text",
+      "description": "Unit of measure.",
+      "nullable": true
+    }
+  },
+  "inventory__warehouse_balances": {
+    "available": {
+      "data_type": "bigint",
+      "description": "On hand less marked and unavailable pieces.",
+      "nullable": true
+    },
+    "available_with_reserved": {
+      "data_type": "bigint",
+      "description": "On hand less unavailable pieces, so it counts pieces marked for orders.",
+      "nullable": true
+    },
+    "warehouse_name": {
+      "data_type": "text",
+      "description": "The warehouse's name.",
+      "nullable": true
+    },
+    "warehouse_system_id": {
+      "data_type": "text",
+      "description": "The warehouse system's six-character ID.",
+      "nullable": true
+    }
+  },
+  "offers": {
+    "bill_of_materials_type": {
+      "data_type": "text",
+      "description": "Product List, Custom Assembly or another.",
+      "nullable": true
+    },
+    "category_paths": {
+      "data_type": "json",
+      "description": "The offer's sort categories, as VeraCore lists them.",
+      "nullable": true
+    },
+    "custom_categories": {
+      "data_type": "json",
+      "description": "The offer's custom categories and options.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Offer ID; the key.",
+      "nullable": false
+    },
+    "offer_created_server_date_time": {
+      "data_type": "text",
+      "description": "When the offer was created, in the server's time.",
+      "nullable": true
+    },
+    "status__end_date": {
+      "data_type": "text",
+      "description": "Last orderable date.",
+      "nullable": true
+    },
+    "status__inactive__indicator": {
+      "data_type": "text",
+      "description": "Whether the offer is inactive.",
+      "nullable": true
+    },
+    "status__start_date": {
+      "data_type": "text",
+      "description": "First orderable date.",
+      "nullable": true
+    },
+    "title": {
+      "data_type": "text",
+      "description": "Offer description.",
+      "nullable": true
+    },
+    "unit_of_measure": {
+      "data_type": "text",
+      "description": "Unit of measure, such as Each.",
+      "nullable": true
+    }
+  },
+  "packages": {
+    "order__current_order_status": {
+      "data_type": "text",
+      "description": "The order's status when it was read.",
+      "nullable": true
+    },
+    "order__order_classification__order_processing_stream": {
+      "data_type": "text",
+      "description": "The order processing stream.",
+      "nullable": true
+    },
+    "order__order_classification__rush_order": {
+      "data_type": "text",
+      "description": "Whether the order is a rush order, 0 or 1.",
+      "nullable": true
+    },
+    "order__order_classification__source": {
+      "data_type": "text",
+      "description": "The order's source.",
+      "nullable": true
+    },
+    "order__order_classification__source_type": {
+      "data_type": "text",
+      "description": "The order's source type.",
+      "nullable": true
+    },
+    "order__order_dates__utc_complete_date": {
+      "data_type": "text",
+      "description": "When the order was completed or canceled.",
+      "nullable": true
+    },
+    "order__order_dates__utc_order_date": {
+      "data_type": "text",
+      "description": "When the order was placed.",
+      "nullable": true
+    },
+    "order__order_dates__utc_release_date": {
+      "data_type": "text",
+      "description": "When the order was released to the warehouse.",
+      "nullable": true
+    },
+    "order__order_dates__utc_upload_date": {
+      "data_type": "text",
+      "description": "When the order reached VeraCore.",
+      "nullable": true
+    },
+    "order__order_id": {
+      "data_type": "text",
+      "description": "VeraCore order ID.",
+      "nullable": true
+    },
+    "order__purchase_order": {
+      "data_type": "text",
+      "description": "Purchase order number.",
+      "nullable": true
+    },
+    "order__reference_number": {
+      "data_type": "text",
+      "description": "Reference number, usually the store's order name.",
+      "nullable": true
+    },
+    "packing__package_type": {
+      "data_type": "text",
+      "description": "Package type.",
+      "nullable": true
+    },
+    "packing__package_weight": {
+      "data_type": "decimal",
+      "description": "Package weight.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "packing__weight_type": {
+      "data_type": "text",
+      "description": "Weight unit, such as LBS.",
+      "nullable": true
+    },
+    "pick_slip_id": {
+      "data_type": "text",
+      "description": "Pick slip ID of the shipping order.",
+      "nullable": true
+    },
+    "shipping__freight__actual_freight": {
+      "data_type": "decimal",
+      "description": "Negotiated freight cost.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "shipping__freight__marked_up_freight": {
+      "data_type": "decimal",
+      "description": "Marked-up freight charge.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "shipping__freight__published_freight": {
+      "data_type": "decimal",
+      "description": "Published freight cost.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "shipping__freight_carrier": {
+      "data_type": "text",
+      "description": "Carrier name, such as UPS.",
+      "nullable": true
+    },
+    "shipping__freight_code": {
+      "data_type": "text",
+      "description": "VeraCore carrier code, such as U11.",
+      "nullable": true
+    },
+    "shipping__freight_service": {
+      "data_type": "text",
+      "description": "Carrier service.",
+      "nullable": true
+    },
+    "shipping__ship_from__warehouse_system_id": {
+      "data_type": "text",
+      "description": "The warehouse system that shipped it.",
+      "nullable": true
+    },
+    "shipping__ship_to__city": {
+      "data_type": "text",
+      "description": "Ship-to city.",
+      "nullable": true
+    },
+    "shipping__ship_to__country": {
+      "data_type": "text",
+      "description": "Ship-to country.",
+      "nullable": true
+    },
+    "shipping__ship_to__postal_code": {
+      "data_type": "text",
+      "description": "Ship-to postal code.",
+      "nullable": true
+    },
+    "shipping__ship_to__state": {
+      "data_type": "text",
+      "description": "Ship-to state or province.",
+      "nullable": true
+    },
+    "shipping__tracking_number": {
+      "data_type": "text",
+      "description": "Tracking number.",
+      "nullable": true
+    },
+    "shipping__utc_recorded_as_shipped": {
+      "data_type": "text",
+      "description": "When the package was recorded as shipped; the window field.",
+      "nullable": true
+    },
+    "shipping__utc_shipped_date_time": {
+      "data_type": "text",
+      "description": "The ship date on the package.",
+      "nullable": true
+    },
+    "store_id": {
+      "data_type": "text",
+      "description": "Store ID from the order.",
+      "nullable": true
+    },
+    "utc_void_date": {
+      "data_type": "text",
+      "description": "When the package was voided.",
+      "nullable": true
+    },
+    "void_indicator": {
+      "data_type": "text",
+      "description": "Whether the package was voided, 0 or 1.",
+      "nullable": true
+    }
+  },
+  "packages__items": {
+    "id": {
+      "data_type": "text",
+      "description": "Offer ID.",
+      "nullable": true
+    },
+    "order_line_number": {
+      "data_type": "bigint",
+      "description": "Line number on the order.",
+      "nullable": true
+    },
+    "order_quantity": {
+      "data_type": "bigint",
+      "description": "Quantity ordered on the line.",
+      "nullable": true
+    },
+    "shipping_unit_quantity": {
+      "data_type": "bigint",
+      "description": "Quantity in this package.",
+      "nullable": true
+    },
+    "title": {
+      "data_type": "text",
+      "description": "Offer description.",
+      "nullable": true
+    }
+  },
+  "warehouse_orders": {
+    "drop_ship__indicator": {
+      "data_type": "text",
+      "description": "Whether it is a drop shipment, 0 or 1.",
+      "nullable": true
+    },
+    "facility__id": {
+      "data_type": "text",
+      "description": "The warehouse system's six-character ID.",
+      "nullable": true
+    },
+    "facility__name": {
+      "data_type": "text",
+      "description": "The warehouse's name.",
+      "nullable": true
+    },
+    "order__current_order_status": {
+      "data_type": "text",
+      "description": "The order's status when it was read.",
+      "nullable": true
+    },
+    "order__order_classification__order_processing_stream": {
+      "data_type": "text",
+      "description": "The order processing stream.",
+      "nullable": true
+    },
+    "order__order_classification__rush_order": {
+      "data_type": "text",
+      "description": "Whether the order is a rush order, 0 or 1.",
+      "nullable": true
+    },
+    "order__order_classification__source": {
+      "data_type": "text",
+      "description": "The order's source.",
+      "nullable": true
+    },
+    "order__order_classification__source_type": {
+      "data_type": "text",
+      "description": "The order's source type.",
+      "nullable": true
+    },
+    "order__order_dates__utc_complete_date": {
+      "data_type": "text",
+      "description": "When the order was completed or canceled.",
+      "nullable": true
+    },
+    "order__order_dates__utc_order_date": {
+      "data_type": "text",
+      "description": "When the order was placed.",
+      "nullable": true
+    },
+    "order__order_dates__utc_release_date": {
+      "data_type": "text",
+      "description": "When the order was released to the warehouse.",
+      "nullable": true
+    },
+    "order__order_dates__utc_upload_date": {
+      "data_type": "text",
+      "description": "When the order reached VeraCore.",
+      "nullable": true
+    },
+    "order__order_id": {
+      "data_type": "text",
+      "description": "VeraCore order ID.",
+      "nullable": true
+    },
+    "order__purchase_order": {
+      "data_type": "text",
+      "description": "Purchase order number.",
+      "nullable": true
+    },
+    "order__reference_number": {
+      "data_type": "text",
+      "description": "Reference number, usually the store's order name.",
+      "nullable": true
+    },
+    "pick_slip_id": {
+      "data_type": "text",
+      "description": "Pick slip ID, which packages also carry.",
+      "nullable": true
+    },
+    "warehouse_order_id": {
+      "data_type": "text",
+      "description": "Shipping order ID; merge key.",
+      "nullable": false
+    },
+    "warehouse_order_utc_created_date": {
+      "data_type": "text",
+      "description": "When the shipping order was created; the window field.",
+      "nullable": true
+    }
+  },
+  "warehouse_orders__items": {
+    "id": {
+      "data_type": "text",
+      "description": "Offer ID.",
+      "nullable": true
+    },
+    "order_line_number": {
+      "data_type": "bigint",
+      "description": "Line number on the order.",
+      "nullable": true
+    },
+    "order_quantity": {
+      "data_type": "bigint",
+      "description": "Quantity ordered on the line.",
+      "nullable": true
+    },
+    "quantity_to_ship": {
+      "data_type": "bigint",
+      "description": "Quantity this shipping order ships.",
+      "nullable": true
+    },
+    "title": {
+      "data_type": "text",
+      "description": "Offer description.",
+      "nullable": true
+    }
+  }
+}

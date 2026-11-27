@@ -79,6 +79,16 @@
       "description": "Ad creative identity; merge key.",
       "nullable": false
     },
+    "image_hash": {
+      "data_type": "text",
+      "description": "Library image the creative shows; matches ad_images.hash.",
+      "nullable": true
+    },
+    "image_url": {
+      "data_type": "text",
+      "description": "Link to the creative's image; Meta may expire it.",
+      "nullable": true
+    },
     "link_url": {
       "data_type": "text",
       "description": "Destination link.",
@@ -104,6 +114,11 @@
       "description": "Creative status, such as ACTIVE or DELETED.",
       "nullable": true
     },
+    "thumbnail_url": {
+      "data_type": "text",
+      "description": "Link to a thumbnail of the creative; Meta may expire it.",
+      "nullable": true
+    },
     "title": {
       "data_type": "text",
       "description": "Headline text.",
@@ -112,6 +127,90 @@
     "url_tags": {
       "data_type": "text",
       "description": "Query string Meta appends to the destination link.",
+      "nullable": true
+    },
+    "video_id": {
+      "data_type": "text",
+      "description": "Library video the creative shows; matches ad_videos.id.",
+      "nullable": true
+    }
+  },
+  "ad_ids": {
+    "id": {
+      "data_type": "text",
+      "description": "Identity of a ad Meta lists now.",
+      "nullable": false
+    },
+    "listed_at": {
+      "data_type": "timestamp",
+      "description": "Listing start; a ad read before it and not listed was deleted.",
+      "nullable": true
+    }
+  },
+  "ad_images": {
+    "account_id": {
+      "data_type": "text",
+      "description": "Ad account number without the act_ prefix.",
+      "nullable": true
+    },
+    "created_time": {
+      "data_type": "timestamp",
+      "description": "When the image was uploaded.",
+      "nullable": true
+    },
+    "hash": {
+      "data_type": "text",
+      "description": "Image hash that creatives use to name the image.",
+      "nullable": true
+    },
+    "height": {
+      "data_type": "bigint",
+      "description": "Height in pixels as Meta serves it.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Image identity, the account number and hash; merge key.",
+      "nullable": false
+    },
+    "name": {
+      "data_type": "text",
+      "description": "Image file name at upload.",
+      "nullable": true
+    },
+    "original_height": {
+      "data_type": "bigint",
+      "description": "Height in pixels as uploaded.",
+      "nullable": true
+    },
+    "original_width": {
+      "data_type": "bigint",
+      "description": "Width in pixels as uploaded.",
+      "nullable": true
+    },
+    "permalink_url": {
+      "data_type": "text",
+      "description": "Lasting link to the image.",
+      "nullable": true
+    },
+    "status": {
+      "data_type": "text",
+      "description": "Image status, such as ACTIVE or DELETED.",
+      "nullable": true
+    },
+    "updated_time": {
+      "data_type": "timestamp",
+      "description": "When the image last changed.",
+      "nullable": true
+    },
+    "url": {
+      "data_type": "text",
+      "description": "Link to the image file; Meta may expire it.",
+      "nullable": true
+    },
+    "width": {
+      "data_type": "bigint",
+      "description": "Width in pixels as Meta serves it.",
       "nullable": true
     }
   },
@@ -216,6 +315,53 @@
     "unique_clicks": {
       "data_type": "bigint",
       "description": "People who clicked the ad.",
+      "nullable": true
+    },
+    "video_30_sec_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays of at least 30 seconds, or to the end of a shorter video.",
+      "nullable": true
+    },
+    "video_avg_time_watched_actions": {
+      "data_type": "decimal",
+      "description": "Average seconds watched per play.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "video_p100_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached the video's end.",
+      "nullable": true
+    },
+    "video_p25_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 25% of the video.",
+      "nullable": true
+    },
+    "video_p50_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 50% of the video.",
+      "nullable": true
+    },
+    "video_p75_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 75% of the video.",
+      "nullable": true
+    },
+    "video_p95_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 95% of the video.",
+      "nullable": true
+    },
+    "video_play_actions": {
+      "data_type": "bigint",
+      "description": "Times the video started playing, replays included.",
+      "nullable": true
+    },
+    "video_thruplay_watched_actions": {
+      "data_type": "bigint",
+      "description": "ThruPlays: plays to the end, or of at least 15 seconds.",
       "nullable": true
     }
   },
@@ -322,6 +468,635 @@
       "nullable": true,
       "precision": 38,
       "scale": 9
+    }
+  },
+  "ad_insights_age_gender": {
+    "account_currency": {
+      "data_type": "text",
+      "description": "ISO currency code of the money values.",
+      "nullable": true
+    },
+    "account_id": {
+      "data_type": "text",
+      "description": "Ad account number without the act_ prefix.",
+      "nullable": true
+    },
+    "ad_id": {
+      "data_type": "text",
+      "description": "Ad the row measures; merge key with date_start.",
+      "nullable": false
+    },
+    "adset_id": {
+      "data_type": "text",
+      "description": "Ad set that holds the ad.",
+      "nullable": true
+    },
+    "age": {
+      "data_type": "text",
+      "description": "Age range of the people reached, such as 25-34; merge key.",
+      "nullable": false
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign that holds the ad.",
+      "nullable": true
+    },
+    "clicks": {
+      "data_type": "bigint",
+      "description": "All clicks on the ad.",
+      "nullable": true
+    },
+    "date_start": {
+      "data_type": "date",
+      "description": "Day measured, in the ad account's time zone; merge key.",
+      "nullable": false
+    },
+    "date_stop": {
+      "data_type": "date",
+      "description": "Last day measured; equals date_start for daily rows.",
+      "nullable": true
+    },
+    "gender": {
+      "data_type": "text",
+      "description": "Gender of the people reached: female, male or unknown; merge key.",
+      "nullable": false
+    },
+    "impressions": {
+      "data_type": "bigint",
+      "description": "Times the ad was on screen.",
+      "nullable": true
+    },
+    "inline_link_clicks": {
+      "data_type": "bigint",
+      "description": "Clicks on links that lead to destinations.",
+      "nullable": true
+    },
+    "spend": {
+      "data_type": "decimal",
+      "description": "Amount spent, in the account currency.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "video_30_sec_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays of at least 30 seconds, or to the end of a shorter video.",
+      "nullable": true
+    },
+    "video_avg_time_watched_actions": {
+      "data_type": "decimal",
+      "description": "Average seconds watched per play.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "video_p100_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached the video's end.",
+      "nullable": true
+    },
+    "video_p25_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 25% of the video.",
+      "nullable": true
+    },
+    "video_p50_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 50% of the video.",
+      "nullable": true
+    },
+    "video_p75_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 75% of the video.",
+      "nullable": true
+    },
+    "video_p95_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 95% of the video.",
+      "nullable": true
+    },
+    "video_play_actions": {
+      "data_type": "bigint",
+      "description": "Times the video started playing, replays included.",
+      "nullable": true
+    },
+    "video_thruplay_watched_actions": {
+      "data_type": "bigint",
+      "description": "ThruPlays: plays to the end, or of at least 15 seconds.",
+      "nullable": true
+    }
+  },
+  "ad_insights_age_gender__action_values": {
+    "action_type": {
+      "data_type": "text",
+      "description": "Action type, such as purchase or link_click.",
+      "nullable": false
+    },
+    "click_1d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 1 day of a click.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "click_7d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 7 days of a click.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "value": {
+      "data_type": "decimal",
+      "description": "Meta's headline figure for the action type.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "view_1d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 1 day of a view.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "ad_insights_age_gender__actions": {
+    "action_type": {
+      "data_type": "text",
+      "description": "Action type, such as purchase or link_click.",
+      "nullable": false
+    },
+    "click_1d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 1 day of a click.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "click_7d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 7 days of a click.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "value": {
+      "data_type": "decimal",
+      "description": "Meta's headline figure for the action type.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "view_1d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 1 day of a view.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "ad_insights_device": {
+    "account_currency": {
+      "data_type": "text",
+      "description": "ISO currency code of the money values.",
+      "nullable": true
+    },
+    "account_id": {
+      "data_type": "text",
+      "description": "Ad account number without the act_ prefix.",
+      "nullable": true
+    },
+    "ad_id": {
+      "data_type": "text",
+      "description": "Ad the row measures; merge key with date_start.",
+      "nullable": false
+    },
+    "adset_id": {
+      "data_type": "text",
+      "description": "Ad set that holds the ad.",
+      "nullable": true
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign that holds the ad.",
+      "nullable": true
+    },
+    "clicks": {
+      "data_type": "bigint",
+      "description": "All clicks on the ad.",
+      "nullable": true
+    },
+    "date_start": {
+      "data_type": "date",
+      "description": "Day measured, in the ad account's time zone; merge key.",
+      "nullable": false
+    },
+    "date_stop": {
+      "data_type": "date",
+      "description": "Last day measured; equals date_start for daily rows.",
+      "nullable": true
+    },
+    "device_platform": {
+      "data_type": "text",
+      "description": "Device the ad was seen on: mobile_app, mobile_web or desktop; merge key.",
+      "nullable": false
+    },
+    "impressions": {
+      "data_type": "bigint",
+      "description": "Times the ad was on screen.",
+      "nullable": true
+    },
+    "inline_link_clicks": {
+      "data_type": "bigint",
+      "description": "Clicks on links that lead to destinations.",
+      "nullable": true
+    },
+    "spend": {
+      "data_type": "decimal",
+      "description": "Amount spent, in the account currency.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "video_30_sec_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays of at least 30 seconds, or to the end of a shorter video.",
+      "nullable": true
+    },
+    "video_avg_time_watched_actions": {
+      "data_type": "decimal",
+      "description": "Average seconds watched per play.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "video_p100_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached the video's end.",
+      "nullable": true
+    },
+    "video_p25_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 25% of the video.",
+      "nullable": true
+    },
+    "video_p50_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 50% of the video.",
+      "nullable": true
+    },
+    "video_p75_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 75% of the video.",
+      "nullable": true
+    },
+    "video_p95_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 95% of the video.",
+      "nullable": true
+    },
+    "video_play_actions": {
+      "data_type": "bigint",
+      "description": "Times the video started playing, replays included.",
+      "nullable": true
+    },
+    "video_thruplay_watched_actions": {
+      "data_type": "bigint",
+      "description": "ThruPlays: plays to the end, or of at least 15 seconds.",
+      "nullable": true
+    }
+  },
+  "ad_insights_device__action_values": {
+    "action_type": {
+      "data_type": "text",
+      "description": "Action type, such as purchase or link_click.",
+      "nullable": false
+    },
+    "click_1d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 1 day of a click.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "click_7d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 7 days of a click.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "value": {
+      "data_type": "decimal",
+      "description": "Meta's headline figure for the action type.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "view_1d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 1 day of a view.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "ad_insights_device__actions": {
+    "action_type": {
+      "data_type": "text",
+      "description": "Action type, such as purchase or link_click.",
+      "nullable": false
+    },
+    "click_1d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 1 day of a click.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "click_7d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 7 days of a click.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "value": {
+      "data_type": "decimal",
+      "description": "Meta's headline figure for the action type.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "view_1d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 1 day of a view.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "ad_insights_hourly": {
+    "account_currency": {
+      "data_type": "text",
+      "description": "ISO currency code of the money values.",
+      "nullable": true
+    },
+    "account_id": {
+      "data_type": "text",
+      "description": "Ad account number without the act_ prefix.",
+      "nullable": true
+    },
+    "ad_id": {
+      "data_type": "text",
+      "description": "Ad the row measures; merge key with date_start.",
+      "nullable": false
+    },
+    "adset_id": {
+      "data_type": "text",
+      "description": "Ad set that holds the ad.",
+      "nullable": true
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign that holds the ad.",
+      "nullable": true
+    },
+    "clicks": {
+      "data_type": "bigint",
+      "description": "All clicks on the ad.",
+      "nullable": true
+    },
+    "date_start": {
+      "data_type": "date",
+      "description": "Day measured, in the ad account's time zone; merge key.",
+      "nullable": false
+    },
+    "date_stop": {
+      "data_type": "date",
+      "description": "Last day measured; equals date_start for daily rows.",
+      "nullable": true
+    },
+    "hourly_stats_aggregated_by_advertiser_time_zone": {
+      "data_type": "text",
+      "description": "Hour measured in account time, as 13:00:00 - 13:59:59; merge key.",
+      "nullable": false
+    },
+    "impressions": {
+      "data_type": "bigint",
+      "description": "Times the ad was on screen.",
+      "nullable": true
+    },
+    "inline_link_clicks": {
+      "data_type": "bigint",
+      "description": "Clicks on links that lead to destinations.",
+      "nullable": true
+    },
+    "spend": {
+      "data_type": "decimal",
+      "description": "Amount spent, in the account currency.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "ad_insights_placement": {
+    "account_currency": {
+      "data_type": "text",
+      "description": "ISO currency code of the money values.",
+      "nullable": true
+    },
+    "account_id": {
+      "data_type": "text",
+      "description": "Ad account number without the act_ prefix.",
+      "nullable": true
+    },
+    "ad_id": {
+      "data_type": "text",
+      "description": "Ad the row measures; merge key with date_start.",
+      "nullable": false
+    },
+    "adset_id": {
+      "data_type": "text",
+      "description": "Ad set that holds the ad.",
+      "nullable": true
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign that holds the ad.",
+      "nullable": true
+    },
+    "clicks": {
+      "data_type": "bigint",
+      "description": "All clicks on the ad.",
+      "nullable": true
+    },
+    "date_start": {
+      "data_type": "date",
+      "description": "Day measured, in the ad account's time zone; merge key.",
+      "nullable": false
+    },
+    "date_stop": {
+      "data_type": "date",
+      "description": "Last day measured; equals date_start for daily rows.",
+      "nullable": true
+    },
+    "impressions": {
+      "data_type": "bigint",
+      "description": "Times the ad was on screen.",
+      "nullable": true
+    },
+    "inline_link_clicks": {
+      "data_type": "bigint",
+      "description": "Clicks on links that lead to destinations.",
+      "nullable": true
+    },
+    "platform_position": {
+      "data_type": "text",
+      "description": "Placement on that platform, such as feed or instagram_reels; merge key.",
+      "nullable": false
+    },
+    "publisher_platform": {
+      "data_type": "text",
+      "description": "Where the ad ran, such as facebook or instagram; merge key.",
+      "nullable": false
+    },
+    "spend": {
+      "data_type": "decimal",
+      "description": "Amount spent, in the account currency.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "video_30_sec_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays of at least 30 seconds, or to the end of a shorter video.",
+      "nullable": true
+    },
+    "video_avg_time_watched_actions": {
+      "data_type": "decimal",
+      "description": "Average seconds watched per play.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "video_p100_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached the video's end.",
+      "nullable": true
+    },
+    "video_p25_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 25% of the video.",
+      "nullable": true
+    },
+    "video_p50_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 50% of the video.",
+      "nullable": true
+    },
+    "video_p75_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 75% of the video.",
+      "nullable": true
+    },
+    "video_p95_watched_actions": {
+      "data_type": "bigint",
+      "description": "Plays that reached 95% of the video.",
+      "nullable": true
+    },
+    "video_play_actions": {
+      "data_type": "bigint",
+      "description": "Times the video started playing, replays included.",
+      "nullable": true
+    },
+    "video_thruplay_watched_actions": {
+      "data_type": "bigint",
+      "description": "ThruPlays: plays to the end, or of at least 15 seconds.",
+      "nullable": true
+    }
+  },
+  "ad_insights_placement__action_values": {
+    "action_type": {
+      "data_type": "text",
+      "description": "Action type, such as purchase or link_click.",
+      "nullable": false
+    },
+    "click_1d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 1 day of a click.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "click_7d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 7 days of a click.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "value": {
+      "data_type": "decimal",
+      "description": "Meta's headline figure for the action type.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "view_1d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 1 day of a view.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "ad_insights_placement__actions": {
+    "action_type": {
+      "data_type": "text",
+      "description": "Action type, such as purchase or link_click.",
+      "nullable": false
+    },
+    "click_1d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 1 day of a click.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "click_7d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 7 days of a click.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "value": {
+      "data_type": "decimal",
+      "description": "Meta's headline figure for the action type.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "view_1d": {
+      "data_type": "decimal",
+      "description": "Figure for actions within 1 day of a view.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    }
+  },
+  "ad_set_ids": {
+    "id": {
+      "data_type": "text",
+      "description": "Identity of a ad set Meta lists now.",
+      "nullable": false
+    },
+    "listed_at": {
+      "data_type": "timestamp",
+      "description": "Listing start; a ad set read before it and not listed was deleted.",
+      "nullable": true
     }
   },
   "ad_sets": {
@@ -431,6 +1206,50 @@
       "nullable": true
     }
   },
+  "ad_videos": {
+    "created_time": {
+      "data_type": "timestamp",
+      "description": "When the video was uploaded.",
+      "nullable": true
+    },
+    "description": {
+      "data_type": "text",
+      "description": "Video description.",
+      "nullable": true
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Video identity; merge key.",
+      "nullable": false
+    },
+    "length": {
+      "data_type": "decimal",
+      "description": "Video length in seconds.",
+      "nullable": true,
+      "precision": 38,
+      "scale": 9
+    },
+    "permalink_url": {
+      "data_type": "text",
+      "description": "Path of the video on Facebook, after facebook.com.",
+      "nullable": true
+    },
+    "picture": {
+      "data_type": "text",
+      "description": "Link to a thumbnail of the video; Meta may expire it.",
+      "nullable": true
+    },
+    "title": {
+      "data_type": "text",
+      "description": "Video title.",
+      "nullable": true
+    },
+    "updated_time": {
+      "data_type": "timestamp",
+      "description": "When the video last changed.",
+      "nullable": true
+    }
+  },
   "ads": {
     "account_id": {
       "data_type": "text",
@@ -485,6 +1304,18 @@
     "updated_time": {
       "data_type": "timestamp",
       "description": "When the ad last changed.",
+      "nullable": true
+    }
+  },
+  "campaign_ids": {
+    "id": {
+      "data_type": "text",
+      "description": "Identity of a campaign Meta lists now.",
+      "nullable": false
+    },
+    "listed_at": {
+      "data_type": "timestamp",
+      "description": "Listing start; a campaign read before it and not listed was deleted.",
       "nullable": true
     }
   },

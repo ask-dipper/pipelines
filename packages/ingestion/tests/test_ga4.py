@@ -1,36 +1,37 @@
-"""GA4 daily reports against an offline Data API fake and local DuckDB."""
+"""GA4 reads one window of report days, their evidence and the catalog,
+against an offline fake of the Data API behind dlt's own HTTP session."""
 
 import json
-import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import cast
-from unittest.mock import ANY
-from zoneinfo import ZoneInfo
+from urllib.parse import urlsplit
 
 import dagster as dg
 import pytest
-import requests
-from dlt.pipeline.pipeline import Pipeline
-from urllib3.util.retry import Retry
+from google.oauth2.credentials import Credentials
+from requests import PreparedRequest
 
-from analytics_ingestion.client import client_config
 from analytics_ingestion.defs.ga4 import build_definitions
-from analytics_ingestion.ga4.client import HttpApi, retrying
+from analytics_ingestion.ga4 import source
 from analytics_ingestion.ga4.model import DATE, REPORTS, Report
-from analytics_ingestion.ga4.source import load_ga4, window
-from tests.client_files import attach_only, write_client
-from tests.duckdb_reads import coverage, raw_rows
-from tests.source_environment import PROPERTY, write_environment
+from analytics_ingestion.ga4.source import LATE_DAYS, TABLES, windowed
+from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
+from analytics_ingestion.kit.windowed import Metadata, load
+from tests.client_files import attach_only, client
+from tests.conftest import ThrottledAdapter
+from tests.duckdb_reads import raw_rows
+from tests.source_environment import PROPERTY, write_settings
 
-# 03:00 UTC on 14 November is still 13 November in New York, so yesterday in
-# the property's time zone is 12 November.
-NOW = datetime(2026, 11, 14, 3, 0, tzinfo=UTC)
-YESTERDAY = date(2026, 11, 12)
+HOST = "analyticsdata.googleapis.com"
+START = datetime(2026, 11, 1, tzinfo=UTC)
+END = datetime(2026, 11, 4, tzinfo=UTC)
+DAYS = ["2026-11-01", "2026-11-02", "2026-11-03"]
+DATABASE = "state/ga4/local/ga4.duckdb"
+ACCESS_TOKEN = "fixture-access-token"
 Values = tuple[list[str], list[str]]
-SLEEPS: list[int] = []
 
 
 def report_named(table: str) -> Report:
@@ -46,39 +47,59 @@ def default_values(report: Report) -> list[Values]:
     ]
 
 
+def body_of(request: PreparedRequest) -> dict[str, object]:
+    raw = cast(bytes, request.body or b"{}")
+    return cast(dict[str, object], json.loads(raw))
+
+
+def day_of(body: Mapping[str, object]) -> str:
+    return cast(list[dict[str, str]], body["dateRanges"])[0]["startDate"]
+
+
+@dataclass
 class Ga4:
-    """Answers runReport like the Data API, from per-report, per-day rows."""
+    """Answers runReport and getMetadata like the Data API, from per-report,
+    per-day rows; ``statuses`` answer the first requests, then 200."""
 
-    def __init__(self, zone: str = "America/New_York") -> None:
-        self.zone = zone
-        self.rows: dict[tuple[str, str], list[Values]] = {}
-        self.metadata_flags: dict[tuple[str, str], dict[str, object]] = {}
-        self.bodies: list[Mapping[str, object]] = []
-        self.fail_day: str | None = None
+    rows: dict[tuple[str, str], list[Values]] = field(default_factory=dict)
+    flags: dict[tuple[str, str], dict[str, object]] = field(default_factory=dict)
+    statuses: list[int] = field(default_factory=list)
+    requests: list[PreparedRequest] = field(default_factory=list)
+    timeouts: list[object] = field(default_factory=list)
+    last: int = 200
 
-    def run_report(self, body: Mapping[str, object]) -> dict[str, object]:
-        self.bodies.append(body)
-        ranges = cast(list[dict[str, str]], body["dateRanges"])
-        day = ranges[0]["startDate"]
-        meta: dict[str, object] = {"timeZone": self.zone, "currencyCode": "USD"}
-        if day == "yesterday":
-            return {"metadata": meta, "kind": "analyticsData#runReport"}
-        if day == self.fail_day:
-            raise ValueError("GA4 runReport failed: HTTP 503: unavailable")
+    def install(self, adapter: ThrottledAdapter) -> "Ga4":
+        self.timeouts = adapter(HOST, self.answer, self.status)
+        return self
+
+    def status(self, request: PreparedRequest) -> int:
+        self.requests.append(request)
+        self.last = self.statuses.pop(0) if self.statuses else 200
+        return self.last
+
+    def answer(self, request: PreparedRequest) -> str:
+        path = urlsplit(request.url or "").path
+        if path.endswith("/metadata"):
+            return json.dumps(METADATA)
+        if not path.endswith(":runReport"):
+            return json.dumps({"error": {"message": "Not found"}})
+        if self.last != 200:
+            return json.dumps({"error": {"message": "Quota exhausted"}})
+        body = body_of(request)
+        day = day_of(body)
         names = [d["name"] for d in cast(list[dict[str, str]], body["dimensions"])]
         report = next(
             r for r in REPORTS if [DATE.api, *(d.api for d in r.dimensions)] == names
         )
         rows = self.rows.get((report.table, day), default_values(report))
-        offset = cast(int, body["offset"])
+        offset = cast(int, body.get("offset", 0))
         page = rows[offset : offset + cast(int, body["limit"])]
         compact = day.replace("-", "")
+        meta = {"timeZone": "America/New_York", "currencyCode": "USD"}
         response: dict[str, object] = {
             "dimensionHeaders": [{"name": name} for name in names],
-            "metricHeaders": [
-                {"name": m.api, "type": "TYPE_INTEGER"} for m in report.metrics
-            ],
-            "metadata": meta | self.metadata_flags.get((report.table, day), {}),
+            "metricHeaders": [{"name": m.api} for m in report.metrics],
+            "metadata": meta | self.flags.get((report.table, day), {}),
         }
         if rows:
             response["rowCount"] = len(rows)
@@ -89,97 +110,76 @@ class Ga4:
                 }
                 for dims, metrics in page
             ]
-        return response
+        return json.dumps(response)
 
-    def metadata(self) -> dict[str, object]:
-        return {
-            "dimensions": [
-                {"apiName": "date", "uiName": "Date", "category": "Time"},
-                {
-                    "apiName": "customEvent:plan",
-                    "uiName": "Plan",
-                    "customDefinition": True,
-                },
-            ],
-            "metrics": [
-                {
-                    "apiName": "purchaseRevenue",
-                    "type": "TYPE_CURRENCY",
-                    "deprecatedApiNames": ["totalRevenue"],
-                }
-            ],
-        }
+    def reads(self) -> list[dict[str, object]]:
+        """The report reads, leaving out the one-row evidence reads."""
+        return [
+            body
+            for r in self.requests
+            if (body := body_of(r)) and body.get("limit") != 1
+        ]
 
     def days(self) -> list[str]:
-        return sorted(
-            {
-                cast(list[dict[str, str]], body["dateRanges"])[0]["startDate"]
-                for body in self.bodies
-            }
-            - {"yesterday"}
-        )
+        return sorted({day_of(body) for body in self.reads()})
 
 
-def environment(
-    root: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    history_start: str = "2026-11-01",
-    settings: dict[str, object] | None = None,
-) -> dict[str, str]:
-    return write_environment(
-        monkeypatch,
-        root,
-        f"sources:\n  ga4:\n    history_start: {history_start}\n",
-        None if settings is None else {"ga4": settings},
-    )
+METADATA = {
+    "dimensions": [
+        {"apiName": "date", "uiName": "Date", "category": "Time"},
+        {"apiName": "customEvent:plan", "uiName": "Plan", "customDefinition": True},
+    ],
+    "metrics": [
+        {
+            "apiName": "purchaseRevenue",
+            "type": "TYPE_CURRENCY",
+            "deprecatedApiNames": ["totalRevenue"],
+        }
+    ],
+}
+
+
+def fake_credentials(*_: object) -> Credentials:
+    return Credentials(token=ACCESS_TOKEN)
+
+
+@pytest.fixture
+def env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, str]:
+    monkeypatch.setattr(source, "service_account_credentials", fake_credentials)
+    return write_settings(tmp_path)
+
+
+def read(
+    env: dict[str, str],
+    window: tuple[datetime, datetime] = (START, END),
+    tables: Collection[str] | None = None,
+    time_zone: str = "UTC",
+) -> Metadata:
+    return load(windowed(time_zone), env, window, tables)
 
 
 def query(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / "state/ga4/local/ga4.duckdb", sql)
+    return raw_rows(root / DATABASE, sql)
 
 
-def attached(root: Path) -> Pipeline:
-    return attach_only(root / "state/ga4/local")
-
-
-def iso(start: date, end: date) -> list[str]:
-    return [
-        (start + timedelta(days=n)).isoformat() for n in range((end - start).days + 1)
-    ]
-
-
-def test_window_rereads_recent_days_and_bounds_catch_up() -> None:
-    start = date(2026, 1, 1)
-    assert window(start, None, date(2026, 1, 3)) == [
-        date(2026, 1, 1),
-        date(2026, 1, 2),
-        date(2026, 1, 3),
-    ]
-    first = window(start, None, date(2026, 11, 12))
-    assert (first[0], first[-1], len(first)) == (start, date(2026, 3, 31), 90)
-    again = window(start, date(2026, 3, 31), date(2026, 11, 12))
-    assert again[0] == date(2026, 3, 18)
-    assert window(start, date(2026, 11, 12), date(2026, 11, 12))[0] == date(
-        2026, 10, 30
-    )
-    assert window(date(2026, 12, 1), None, date(2026, 11, 12)) == []
-
-
-def test_first_run_loads_every_report_from_history_start_to_yesterday(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_a_window_reads_every_report_day_its_evidence_and_the_catalog(
+    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
-    ga4 = Ga4()
+    ga4 = Ga4().install(throttled_adapter)
 
-    report = load_ga4(environment(tmp_path, monkeypatch), api=ga4, now=NOW)
+    report = read(env)
 
-    days = iso(date(2026, 11, 1), YESTERDAY)
-    assert ga4.days() == days
-    assert (report["window_start"], report["window_end"]) == (days[0], days[-1])
-    assert report["row_count"] == len(REPORTS) * len(days)
+    assert ga4.days() == DAYS
     for item in REPORTS:
-        assert query(tmp_path, f"select count(*) from raw_ga4.{item.table}") == [
-            (len(days),)
-        ]
+        assert report[f"{item.table}_rows"] == len(DAYS)
+    assert report["report_evidence_rows"] == len(REPORTS) * len(DAYS)
+    assert {r.headers["Authorization"] for r in ga4.requests} == {
+        f"Bearer {ACCESS_TOKEN}"
+    }
+    assert {urlsplit(r.url or "").path for r in ga4.requests} == {
+        f"/v1beta/properties/{PROPERTY}:runReport",
+        f"/v1beta/properties/{PROPERTY}/metadata",
+    }
     assert query(
         tmp_path,
         "select session_source, sessions, purchase_revenue, key_events "
@@ -187,9 +187,9 @@ def test_first_run_loads_every_report_from_history_start_to_yesterday(
     ) == [("x", 1, pytest.approx(2.5), pytest.approx(2.5))]
     assert query(
         tmp_path,
-        "select count(*), count(distinct run_id), min(time_zone), "
-        "min(currency_code), min(property_id) from raw_ga4.report_evidence",
-    ) == [(len(REPORTS) * len(days), 1, "America/New_York", "USD", PROPERTY)]
+        "select count(*), min(time_zone), min(currency_code), min(property_id), "
+        "min(row_count) from raw_ga4.report_evidence",
+    ) == [(len(REPORTS) * len(DAYS), "America/New_York", "USD", PROPERTY, 1)]
     assert query(
         tmp_path,
         "select api_name, custom_definition from raw_ga4.dimensions order by 1",
@@ -199,86 +199,111 @@ def test_first_run_loads_every_report_from_history_start_to_yesterday(
     ]
 
 
-def test_rerun_replaces_reread_days_without_duplicates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_the_manifest_has_windowed_reports_and_evidence_and_a_snapshot_catalog() -> (
+    None
+):
+    windows = {table.name: table.window_field for table in TABLES}
+    assert windows == {
+        **{report.table: "date" for report in REPORTS},
+        "report_evidence": "date",
+        "dimensions": None,
+        "metrics": None,
+    }
+    assert next(t for t in TABLES if t.name == "events").primary_key == (
+        "date",
+        "event_name",
+    )
+
+
+def test_a_window_reads_the_days_it_touches_in_the_time_zone(
+    env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
-    env = environment(tmp_path, monkeypatch)
-    _ = load_ga4(env, api=Ga4(), now=NOW)
+    ga4 = Ga4().install(throttled_adapter)
+    # 03:00 UTC on 14 November is still 13 November in New York.
+    window = (
+        datetime(2026, 11, 13, 5, tzinfo=UTC),
+        datetime(2026, 11, 14, 3, tzinfo=UTC),
+    )
+    _ = read(env, window, ["events"], time_zone="America/New_York")
+    assert ga4.days() == ["2026-11-13"]
+
+
+def test_only_the_tables_asked_for_are_read(
+    env: dict[str, str], throttled_adapter: ThrottledAdapter
+) -> None:
+    ga4 = Ga4().install(throttled_adapter)
+    report = read(env, tables=["dimensions"])
+    assert [urlsplit(r.url or "").path for r in ga4.requests] == [
+        f"/v1beta/properties/{PROPERTY}/metadata"
+    ]
+    assert report["dimensions_rows"] == 2
+
+
+def test_rereading_a_day_replaces_its_rows(
+    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
+) -> None:
+    _ = Ga4().install(throttled_adapter)
+    _ = read(env)
     ga4 = Ga4()
     # A day's dimension values can change on a reread, such as (not set)
     # resolving to a real source; the old row must not survive.
-    ga4.rows[("traffic_acquisition", "2026-11-05")] = [
+    ga4.rows[("traffic_acquisition", "2026-11-02")] = [
         (["google", "cpc", "brand", "Paid Search"], ["3"] * 3 + ["1"] * 6),
         (["(direct)", "(none)", "(not set)", "Direct"], ["2"] * 3 + ["1"] * 6),
     ]
+    _ = ga4.install(throttled_adapter)
 
-    _ = load_ga4(env, api=ga4, now=NOW + timedelta(days=1))
+    _ = read(env)
 
-    assert ga4.days() == iso(date(2026, 11, 1), date(2026, 11, 13))
     assert query(
         tmp_path,
         "select session_source, sessions from raw_ga4.traffic_acquisition "
-        "where date = '2026-11-05' order by 1",
+        "where date = '2026-11-02' order by 1",
     ) == [("(direct)", 2), ("google", 3)]
     assert query(
+        tmp_path, "select count(*), count(distinct date) from raw_ga4.events"
+    ) == [(3, 3)]
+    assert query(tmp_path, "select count(*) from raw_ga4.report_evidence") == [
+        (len(REPORTS) * len(DAYS),)
+    ]
+
+
+def test_an_empty_reread_day_keeps_its_older_rows(
+    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
+) -> None:
+    _ = Ga4().install(throttled_adapter)
+    _ = read(env)
+    ga4 = Ga4()
+    ga4.rows[("events", "2026-11-03")] = []
+    _ = ga4.install(throttled_adapter)
+
+    _ = read(env)
+
+    assert query(
+        tmp_path, "select count(*) from raw_ga4.events where date = '2026-11-03'"
+    ) == [(1,)]
+    assert query(
         tmp_path,
-        "select count(*), count(distinct date) from raw_ga4.events",
-    ) == [(13, 13)]
-
-
-def test_rereads_only_the_last_fourteen_days(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    env = environment(tmp_path, monkeypatch, history_start="2026-10-01")
-    _ = load_ga4(env, api=Ga4(), now=NOW)
-    ga4 = Ga4()
-
-    _ = load_ga4(env, api=ga4, now=NOW + timedelta(days=1))
-
-    assert ga4.days() == iso(date(2026, 10, 30), date(2026, 11, 13))
-
-
-def test_long_history_catches_up_in_bounded_runs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    env = environment(tmp_path, monkeypatch, history_start="2026-01-01")
-    first = Ga4()
-    report = load_ga4(env, api=first, now=NOW)
-    assert first.days() == iso(date(2026, 1, 1), date(2026, 3, 31))
-    assert report["load_ids"] == [ANY] * 13
-
-    second = Ga4()
-    _ = load_ga4(env, api=second, now=NOW)
-    assert second.days() == iso(date(2026, 3, 18), date(2026, 6, 15))
-
-
-def test_moving_history_start_reloads_from_the_new_start(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _ = load_ga4(environment(tmp_path, monkeypatch), api=Ga4(), now=NOW)
-    ga4 = Ga4()
-    env = environment(tmp_path, monkeypatch, history_start="2026-10-01")
-
-    _ = load_ga4(env, api=ga4, now=NOW)
-
-    assert ga4.days() == iso(date(2026, 10, 1), YESTERDAY)
+        "select row_count from raw_ga4.report_evidence "
+        "where report = 'events' and date = '2026-11-03'",
+    ) == [(0,)]
 
 
 def test_reads_every_page_of_a_day(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    env: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    throttled_adapter: ThrottledAdapter,
 ) -> None:
     ga4 = Ga4()
     ga4.rows[("events", "2026-11-01")] = [([n], ["1", "1", "0"]) for n in "abcde"]
+    _ = ga4.install(throttled_adapter)
+    monkeypatch.setattr(source, "PAGE_SIZE", 2)
 
-    monkeypatch.setattr("analytics_ingestion.ga4.source.PAGE_SIZE", 2)
-    _ = load_ga4(environment(tmp_path, monkeypatch), api=ga4, now=NOW)
+    _ = read(env, tables=["events"])
 
     offsets = [
-        body["offset"]
-        for body in ga4.bodies
-        if cast(list[dict[str, str]], body["dateRanges"])[0]["startDate"]
-        == "2026-11-01"
-        and body["dimensions"] == [{"name": "date"}, {"name": "eventName"}]
+        body.get("offset") for body in ga4.reads() if day_of(body) == "2026-11-01"
     ]
     assert offsets == [0, 2, 4]
     assert query(
@@ -287,20 +312,22 @@ def test_reads_every_page_of_a_day(
     ) == [("a",), ("b",), ("c",), ("d",), ("e",)]
 
 
-def test_evidence_records_gaps_ga4_reports(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_evidence_records_what_ga4_withheld(
+    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
     ga4 = Ga4()
-    ga4.metadata_flags[("landing_pages", "2026-11-02")] = {
+    ga4.flags[("landing_pages", "2026-11-02")] = {
         "subjectToThresholding": True,
         "dataLossFromOtherRow": True,
         "samplingMetadatas": [{"samplesReadCount": "10", "samplingSpaceSize": "99"}],
         "dataTruncationReasons": ["DATA_TRUNCATION_TYPE_PROPERTY"],
     }
     ga4.rows[("events", "2026-11-03")] = []
+    _ = ga4.install(throttled_adapter)
 
-    _ = load_ga4(environment(tmp_path, monkeypatch), api=ga4, now=NOW)
+    _ = read(env, tables=["report_evidence"])
 
+    assert not ga4.reads()
     assert query(
         tmp_path,
         "select report, date::varchar, row_count, subject_to_thresholding, "
@@ -321,76 +348,27 @@ def test_evidence_records_gaps_ga4_reports(
     ]
 
 
-def test_an_empty_reread_day_keeps_its_older_rows(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    env = environment(tmp_path, monkeypatch)
-    _ = load_ga4(env, api=Ga4(), now=NOW)
-    ga4 = Ga4()
-    ga4.rows[("events", "2026-11-03")] = []
-
-    _ = load_ga4(env, api=ga4, now=NOW)
-
-    assert query(
-        tmp_path, "select count(*) from raw_ga4.events where date = '2026-11-03'"
-    ) == [(1,)]
-
-
-def test_a_failed_read_keeps_earlier_batches_and_retries_the_rest(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    env = environment(tmp_path, monkeypatch, history_start="2026-10-01")
-    ga4 = Ga4()
-    ga4.fail_day = "2026-10-20"
-
-    with pytest.raises(ValueError, match="HTTP 503"):
-        _ = load_ga4(env, api=ga4, now=NOW)
-
-    # Batches of seven days: 1-7 and 8-14 committed; 15-21 failed.
-    assert query(tmp_path, "select max(date)::varchar from raw_ga4.events") == [
-        ("2026-10-14",)
-    ]
-    retry = Ga4()
-    _ = load_ga4(env, api=retry, now=NOW)
-    assert retry.days()[0] == "2026-10-01"
-    assert query(
-        tmp_path, "select count(*), count(distinct date) from raw_ga4.events"
-    ) == [(43, 43)]
-
-
-def test_a_failed_load_is_finished_before_reading_again(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    env = environment(tmp_path, monkeypatch)
-    real_load = Pipeline.load
-    calls: list[int] = []
-
-    def failing_load(self: Pipeline, *args: object, **kwargs: object) -> object:
-        calls.append(1)
-        if len(calls) == 2:
-            raise RuntimeError("warehouse unavailable")
-        return real_load(self, *args, **kwargs)  # pyright: ignore[reportArgumentType]  # The wrapper forwards untyped object arguments to Pipeline.load.
-
-    monkeypatch.setattr(Pipeline, "load", failing_load)
-    with pytest.raises(Exception, match="warehouse unavailable"):
-        _ = load_ga4(env, api=Ga4(), now=NOW)
-    assert attached(tmp_path).has_pending_data
-
-    _ = load_ga4(env, api=Ga4(), now=NOW)
-
-    assert not attached(tmp_path).has_pending_data
-    assert query(
-        tmp_path, "select count(*), count(distinct date) from raw_ga4.events"
-    ) == [(12, 12)]
-
-
-def test_a_non_integer_count_fails_the_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_a_non_integer_count_fails_the_load(
+    env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
     ga4 = Ga4()
     ga4.rows[("events", "2026-11-01")] = [(["a"], ["1.5", "1", "0"])]
-    with pytest.raises(ValueError, match=r"events\.event_count is not an integer"):
-        _ = load_ga4(environment(tmp_path, monkeypatch), api=ga4, now=NOW)
+    _ = ga4.install(throttled_adapter)
+    with pytest.raises(Exception, match=r"events\.event_count is not an integer"):
+        _ = read(env, tables=["events"])
+
+
+def test_rate_limits_are_retried_and_other_errors_fail_with_googles_message(
+    env: dict[str, str], throttled_adapter: ThrottledAdapter
+) -> None:
+    ga4 = Ga4(statuses=[429]).install(throttled_adapter)
+    report = read(env, tables=["events"])
+    assert report["events_rows"] == len(DAYS)
+    assert all(timeout is not None for timeout in ga4.timeouts)
+
+    _ = Ga4(statuses=[403]).install(throttled_adapter)
+    with pytest.raises(Exception, match="HTTP 403: Quota exhausted"):
+        _ = read(env, tables=["events"])
 
 
 @pytest.mark.parametrize(
@@ -403,149 +381,82 @@ def test_a_non_integer_count_fails_the_run(
 )
 def test_settings_are_checked_before_any_request(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    throttled_adapter: ThrottledAdapter,
     settings: dict[str, object],
     message: str,
 ) -> None:
-    ga4 = Ga4()
+    ga4 = Ga4().install(throttled_adapter)
     with pytest.raises(ValueError, match=message):
-        _ = load_ga4(
-            environment(tmp_path, monkeypatch, settings=settings), api=ga4, now=NOW
-        )
-    assert not ga4.bodies
+        _ = read(write_settings(tmp_path, {"ga4": settings}))
+    assert not ga4.requests
 
 
-def test_every_loaded_table_and_column_is_described(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_every_table_and_column_is_described(
+    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
-    _ = load_ga4(environment(tmp_path, monkeypatch), api=Ga4(), now=NOW)
-    schema = attached(tmp_path).default_schema
-    problems: list[str] = []
+    _ = Ga4().install(throttled_adapter)
+    _ = read(env)
+    schema = attach_only(tmp_path / "state/ga4/local").default_schema
     tables = {str(table.get("name")): table for table in schema.data_tables()}
+    assert set(tables) == {table.name for table in TABLES}
     for name, table in tables.items():
-        if not str(table.get("description", "")).strip():
-            problems.append(name)
-        problems.extend(
-            f"{name}.{column}"
-            for column, hints in table.get("columns", {}).items()
-            if not column.startswith("_dlt")
-            and not str(hints.get("description", "")).strip()
-        )
-    assert problems == []
-    assert {item.table for item in REPORTS} < set(tables)
+        assert str(table.get("description", "")).strip(), name
+        for column, hints in table.get("columns", {}).items():
+            if not column.startswith("_dlt"):
+                assert str(hints.get("description", "")).strip(), f"{name}.{column}"
 
 
-class _Handler(BaseHTTPRequestHandler):
-    statuses: list[int] = []
-    seen: list[tuple[str, str, object]] = []
-
-    def do_POST(self) -> None:
-        length = int(self.headers.get("Content-Length", "0"))
-        body: object = json.loads(self.rfile.read(length))  # pyright: ignore[reportAny]  # json.loads returns Any; the test keeps it as an object.
-        self.seen.append(("POST", self.path, body))
-        self._answer()
-
-    def do_GET(self) -> None:
-        self.seen.append(("GET", self.path, None))
-        self._answer()
-
-    def _answer(self) -> None:
-        status = self.statuses.pop(0)
-        payload: dict[str, object] = (
-            {"rows": []}
-            if status == 200
-            else {"error": {"code": status, "message": f"problem {status}"}}
-        )
-        data = json.dumps(payload).encode()
-        self.send_response(status)
-        self.send_header("Retry-After", "0")
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        _ = self.wfile.write(data)
-
-    def log_message(self, format: str, *args: object) -> None:
-        pass
+SCHEDULED = """
+sources:
+  ga4:
+    history_start: "2026-01-01"
+    schedule: {refresh: daily}
+"""
 
 
-@pytest.fixture
-def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-    """A local Data API stand-in; retry waits are recorded, not slept."""
-
-    def record(_: Retry, _response: object = None) -> None:
-        SLEEPS.append(1)
-
-    monkeypatch.setattr(Retry, "sleep", record)
-    SLEEPS.clear()
-    _Handler.statuses = []
-    _Handler.seen = []
-    httpd = HTTPServer(("127.0.0.1", 0), _Handler)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    thread.start()
-    yield f"http://127.0.0.1:{httpd.server_port}/v1beta"
-    httpd.shutdown()
-    httpd.server_close()
-
-
-def test_http_api_retries_rate_limits_then_reads(server: str) -> None:
-    _Handler.statuses = [429, 503, 200, 200]
-    api = HttpApi(retrying(requests.Session()), PROPERTY, server)
-
-    assert api.run_report({"limit": 1}) == {"rows": []}
-    assert api.metadata() == {"rows": []}
-    assert [(method, path) for method, path, _ in _Handler.seen] == [
-        ("POST", f"/v1beta/properties/{PROPERTY}:runReport"),
-    ] * 3 + [("GET", f"/v1beta/properties/{PROPERTY}/metadata")]
-    assert _Handler.seen[0][2] == {"limit": 1}
-
-
-def test_http_api_fails_with_googles_message(server: str) -> None:
-    _Handler.statuses = [400]
-    api = HttpApi(retrying(requests.Session()), PROPERTY, server)
-    with pytest.raises(ValueError, match="HTTP 400: problem 400"):
-        _ = api.run_report({})
-
-
-def test_http_api_stops_after_bounded_retries(server: str) -> None:
-    _Handler.statuses = [429] * 5
-    api = HttpApi(retrying(requests.Session()), PROPERTY, server)
-    with pytest.raises(ValueError, match="HTTP 429"):
-        _ = api.run_report({})
-    assert len(_Handler.seen) == 5
-    assert len(SLEEPS) == 4
-
-
-def test_job_is_serialized_and_scheduled_only_with_a_schedule_block(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_the_reference_consumer_has_one_asset_per_table_and_rereads_late_days(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    env: dict[str, str],
+    throttled_adapter: ThrottledAdapter,
 ) -> None:
-    env = environment(tmp_path, monkeypatch)
-    manual = build_definitions(client_config(), env)
-    job = manual.resolve_job_def("ga4_reports_load")
-    assert job.tags["analytics/exclusive-resource"] == "ga4"
-    assert job.tags["dagster/max_runtime"] == "1800"
-    assert manual.schedules is None
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    ga4 = Ga4().install(throttled_adapter)
+    defs = build_definitions(client(monkeypatch, tmp_path, SCHEDULED), env)
 
-    body = (
-        "sources:\n  ga4:\n    history_start: 2026-11-01\n"
-        "    schedule: {refresh: daily}\n"
+    with dg.instance_for_test() as instance:
+        result = defs.resolve_job_def("ga4_load").execute_in_process(
+            instance=instance,
+            tags={RANGE_START: "2026-11-01", RANGE_END: "2026-11-02"},
+        )
+        loaded = {
+            event.asset_key: event.materialization.metadata["dagster/row_count"].value
+            for event in result.get_asset_materialization_events()
+        }
+        [schedule] = list(defs.schedules or [])
+        assert isinstance(schedule, dg.ScheduleDefinition)
+        with dg.build_schedule_context(
+            instance=instance,
+            scheduled_execution_time=datetime(2026, 11, 20, 1, tzinfo=UTC),
+        ) as context:
+            data = schedule.evaluate_tick(context)
+
+    keys = {dg.AssetKey(["raw", "ga4", table.name]) for table in TABLES}
+    assert set(loaded) == keys
+    assert loaded[dg.AssetKey(["raw", "ga4", "events"])] == 2
+    assert ga4.days() == ["2026-11-01", "2026-11-02"]
+    assert schedule.name == "ga4_refresh_schedule"
+    [request] = data.run_requests or []
+    today = date(2026, 11, 20)
+    assert (request.tags[RANGE_START], request.tags[RANGE_END]) == (
+        (today - timedelta(days=LATE_DAYS)).isoformat(),
+        today.isoformat(),
     )
-    _ = write_client(monkeypatch, tmp_path, body)
-    (timer,) = build_definitions(client_config(), env).schedules or []
-    assert isinstance(timer, dg.ScheduleDefinition)
-    assert timer.name == "ga4_reports_refresh_schedule"
-    assert timer.job_name == "ga4_reports_load"
-    assert timer.cron_schedule == "12 6 * * *"
 
 
-def test_coverage_ends_with_yesterday_in_the_property_time_zone(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_an_unlisted_source_registers_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str]
 ) -> None:
-    """GA4 reports through yesterday, so today's events are never claimed."""
-    ga4 = Ga4()
-
-    _ = load_ga4(environment(tmp_path, monkeypatch), api=ga4, now=NOW)
-
-    [until] = coverage(tmp_path / "state/ga4/local/ga4.duckdb").values()
-    zone = ZoneInfo(ga4.zone)
-    assert until == datetime(2026, 11, 13, tzinfo=zone).astimezone(UTC)
-    assert until <= NOW
+    config = client(monkeypatch, tmp_path, "sources:\n  shopify_products:\n")
+    assert build_definitions(config, env).assets is None

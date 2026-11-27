@@ -1,0 +1,64 @@
+sources:
+- name: shopify_store_credit_summaries
+  description: Raw store credit balance totals Shopify reports through ShopifyQL, by shop-local day and currency.
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_shopify_store_credit_summaries'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
+  # lookups match case.
+  schema: '{{ env_var(''SHOPIFY_STORE_CREDIT_SUMMARIES_DATASET'', ''SHOPIFY_STORE_CREDIT_SUMMARIES_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_STORE_CREDIT_SUMMARIES_DATASET'', ''SHOPIFY_STORE_CREDIT_SUMMARIES_RAW'') }}'
+  config:
+    meta: {raw_file: shopify_store_credit_summaries/local/shopify_store_credit_summaries.duckdb}
+  tables:
+  - name: store_credit_summaries
+    description: 'Shopify''s store credit balance totals by shop, shop-local day and store credit currency.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: day
+      config:
+        meta: {pii: false}
+      description: 'Calendar date in the shop''s Shopify time zone.'
+      data_type: date
+    - name: shop_time_zone
+      config:
+        meta: {pii: false}
+      description: 'Shopify IANA time zone of the shop, which defines day.'
+      data_type: text
+    - name: day_start
+      config:
+        meta: {pii: false}
+      description: 'UTC instant of the shop-local midnight that starts day.'
+      data_type: timestamp with time zone
+    - name: day_end
+      config:
+        meta: {pii: false}
+      description: 'UTC instant of the shop-local midnight that ends day.'
+      data_type: timestamp with time zone
+    - name: is_day_closed
+      config:
+        meta: {pii: false}
+      description: 'Whether day had ended when it was read; an open day''s figures are partial. Shopify can still revise a closed day.'
+      data_type: bool
+    - name: currency_code
+      config:
+        meta: {pii: false}
+      description: 'Currency the row''s totals are grouped by and its amounts are in.'
+      data_type: text
+    - name: starting_store_credit_balance
+      config:
+        meta: {pii: false}
+      description: 'Outstanding store credit across customers at the start of the day, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)
+    - name: ending_store_credit_balance
+      config:
+        meta: {pii: false}
+      description: 'Outstanding store credit across customers at the day''s end, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)
+    - name: store_credit_balance_net_change
+      config:
+        meta: {pii: false}
+      description: 'Ending minus starting store credit balance for the day, in currency_code; null when Shopify gives none.'
+      data_type: decimal(38, 9)

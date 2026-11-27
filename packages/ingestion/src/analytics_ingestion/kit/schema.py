@@ -8,10 +8,21 @@ from collections.abc import Callable, Collection, Iterator, Mapping
 
 import dlt
 from dlt.common.data_types import TDataType
-from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
+from dlt.common.schema.typing import (
+    TColumnSchema,
+    TSchemaContract,
+    TTableSchemaColumns,
+)
 
 DECIMAL_PRECISION = 38
 DECIMAL_SCALE = 9
+# For a source that keeps only its declared columns: a column or type that
+# differs from them is a bug, so it fails the load.
+DECLARED_ONLY: TSchemaContract = {
+    "tables": "evolve",
+    "columns": "freeze",
+    "data_type": "freeze",
+}
 
 
 def column(

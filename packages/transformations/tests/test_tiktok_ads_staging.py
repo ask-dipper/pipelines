@@ -16,6 +16,7 @@ pytestmark = pytest.mark.dbt(
     "+stg_tiktok_ads__ad_groups",
     "+stg_tiktok_ads__ads",
     "+stg_tiktok_ads__ad_daily_report",
+    "+stg_tiktok_ads__ad_hourly_report",
     "+stg_tiktok_ads__ad_age_gender_daily_report",
     "+stg_tiktok_ads__ad_platform_daily_report",
     "+stg_tiktok_ads__ad_placement_daily_report",
@@ -109,6 +110,13 @@ select '7001' as advertiser_id, '111' as ad_id, day as stat_time_day,
 from (
     values ('2026-11-18 00:00:00', '1.50'), ('2026-11-19 00:00:00', '0')
 ) as rows(day, spend);
+
+create table raw_tiktok_ads.ad_hourly_report as
+select '7001' as advertiser_id, '111' as ad_id, hour as stat_time_hour,
+    {AUDIENCE}, '1' as complete_payment
+from (
+    values ('2026-11-18 09:00:00'), ('2026-11-18 23:00:00')
+) as hours(hour);
 
 create table raw_tiktok_ads.ad_age_gender_daily_report as
 select '7001' as advertiser_id, '111' as ad_id,
@@ -226,6 +234,16 @@ def test_breakdowns_creatives_and_spark_posts_join_back_to_ads(
         "profile_visits from tiktok_staging.stg_tiktok_ads__ad_daily_report "
         "order by report_date limit 1",
     ) == [(date(2026, 11, 18), 20, 10, 9, Decimal("4.25"), Decimal("6.1"), 1, 3)]
+    # An hour is the advertiser's own: its day and hour of the day.
+    assert rows(
+        raw,
+        "select report_date, report_hour, spend_amount, complete_payments, "
+        "video_views_2s, typeof(report_hour) "
+        "from tiktok_staging.stg_tiktok_ads__ad_hourly_report order by report_hour",
+    ) == [
+        (date(2026, 11, 18), 9, Decimal("0.75"), 1, 20, "BIGINT"),
+        (date(2026, 11, 18), 23, Decimal("0.75"), 1, 20, "BIGINT"),
+    ]
     assert rows(
         raw,
         "select age_band, gender, spend_amount, video_views_p75 "

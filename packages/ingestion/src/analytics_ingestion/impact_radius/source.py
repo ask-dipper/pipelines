@@ -1,42 +1,53 @@
-"""Impact Radius Actions through dlt's declarative REST API source.
+"""Impact Radius actions for one window of action dates (ADR 0058).
 
-Contract: the Impact v14 ``Actions`` list for one advertiser account and
-program (Impact requires the campaign), filtered by action date over a rolling
-recent window. Pages are numbered from one until ``@numpages``. Rows merge on
-the action ``Id``: a rerun updates only the actions it returns. Older actions
-that change upstream are not revisited, a gap of more than one window between
-runs is not backfilled, and nothing is deleted. Only the fields below are
-kept; others (customer contact details and network data) are dropped before
-normalization. All values stay source text.
-Local target only: warehouse activation needs separate authority.
+``windowed()`` is the source's public interface: its manifest, ``TABLES``,
+and ``kit.windowed.load``. It imports no orchestrator.
+
+``read`` is the whole source: dlt's REST client on the Impact v14
+``Actions`` list of one advertiser account and program (Impact requires the
+program), read twice a window: the actions whose action date,
+``EventDate``, falls in ``[start, end)``, then those whose ``LockingDate``
+does. Impact never deletes an action; it reverses or changes it until its
+locking date, so the second read lands every action at its final state,
+reversals included, without rereading old windows. dlt numbers pages from
+one up to ``@numpages``, retries, and merges rows on the action ``Id``, so
+an action read again lands once, at its latest state. Impact's date bounds
+are inclusive; merge makes the shared instant harmless.
+Only the fields below are kept; others (customer contact details and network
+data) are dropped before normalization. All values stay source text.
+
+``impact_radius.json`` holds the account SID, auth token and program.
 """
 
-from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime
 from urllib.parse import quote
 
-import requests
+import dlt
+from dlt.extract.resource import DltResource
+from dlt.extract.source import DltSource
+from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.auth import HttpBasicAuth
+from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
-from dlt.sources.rest_api import rest_api_source
-from dlt.sources.rest_api.typing import RESTAPIConfig
 
-from analytics_ingestion.kit.dagster import Metadata
+from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.writes import open_writes, row_counts
+from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.settings_forms import IMPACT_RADIUS
 
 SOURCE = "impact_radius"
 DATASET = "raw_impact_radius"
-# Impact limits one Actions date filter to 30 days; a short window keeps the
-# manual run small while merge-on-Id absorbs overlap between runs.
-WINDOW = timedelta(days=3)
+ACTIONS_TABLE = "actions"
 API = "https://api.impact.com/Advertisers/"
 API_VERSION = "14"
-# Impact's largest page.
+# Impact's default and largest documented page.
 PAGE_SIZE = 20000
+# The dates a window reads actions by: when they happened, and when they
+# locked, after which Impact changes them no more.
+FILTERS = ("ActionDate", "LockingDate")
 FIELDS: dict[str, str] = {
     "Id": "Impact action identity; merge key.",
     "CampaignId": "Impact program (campaign) identity.",
@@ -46,7 +57,7 @@ FIELDS: dict[str, str] = {
     "MediaPartnerName": "Media partner name at extraction.",
     "ActionTrackerId": "Event type (action tracker) identity.",
     "ActionTrackerName": "Event type name at extraction.",
-    "EventDate": "Source event time text with its UTC offset.",
+    "EventDate": "Action date: source event time text with its UTC offset.",
     "LockingDate": "Time after which the action can no longer be modified.",
     "Currency": "Currency of the amount and payout fields.",
     "ClientCost": "Total cost to the advertiser, as source text.",
@@ -64,73 +75,80 @@ FIELDS: dict[str, str] = {
     "CustomerRegion": "Customer region recorded by Impact.",
 }
 COLUMNS = text_columns(FIELDS, ("Id",))
+# The manifest: what this source can load, for any orchestrator. Names are
+# the loaded table's, which dlt writes in snake case.
+TABLES = (
+    Table(
+        ACTIONS_TABLE,
+        ("id",),
+        window_field="event_date",
+        description="Impact actions by action date, each at its latest state.",
+    ),
+)
 
 
-def keep(row: dict[str, object]) -> dict[str, object]:
-    return {name: row.get(name) for name in FIELDS}
+def windowed() -> WindowedSource:
+    """Impact Radius behind the ``kit.windowed`` interface."""
+    return WindowedSource(SOURCE, TABLES, pipeline, read)
 
 
-def load_actions(
-    env: Mapping[str, str],
-    *,
-    session: requests.Session | None = None,
-    now: datetime | None = None,
-) -> Metadata:
-    """Manual run over ``[now - WINDOW, now]``; tests supply ``session``."""
-    destination = target(env, SOURCE, local_only=True)
+def pipeline(env: Mapping[str, str]) -> Pipeline:
+    """The program's pipeline; its state belongs to the program and destination."""
+    campaign = text_value(IMPACT_RADIUS.read(env), "campaign_id")
+    return target(env, SOURCE).source_pipeline(DATASET, scope=campaign)
+
+
+def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+    """Every action whose action date, or locking date, falls in
+    ``[start, end)``. Settings fail before any request."""
     settings = IMPACT_RADIUS.read(env)
     sid = text_value(settings, "account_sid")
-    token = text_value(settings, "auth_token")
-    campaign = text_value(settings, "campaign_id")
-    # Impact rejects fractional seconds.
-    end = (now or datetime.now(UTC)).astimezone(UTC).replace(microsecond=0)
-    start = (end - WINDOW).isoformat()
-    params: dict[str, object] = {
-        "CampaignId": campaign,
-        "ActionDateStart": start,
-        "ActionDateEnd": end.isoformat(),
-        "PageSize": PAGE_SIZE,
-    }
-    config: RESTAPIConfig = {
-        "client": {
-            "base_url": f"{API}{quote(sid, safe='')}/",
-            "auth": HttpBasicAuth(sid, token),
-            "headers": {"Accept": "application/json", "IR-Version": API_VERSION},
-            "paginator": PageNumberPaginator(
-                base_page=1, page_param="Page", total_path="['@numpages']"
-            ),
-        },
-        "resources": [
-            {
-                "name": "actions",
-                "primary_key": "Id",
-                "write_disposition": "merge",
-                "columns": COLUMNS,
-                "processing_steps": [{"map": keep}],
-                "endpoint": {
-                    "path": "Actions",
-                    "data_selector": "Actions",
-                    "params": params,
-                },
-            }
-        ],
-    }
-    if session is not None:
-        # Live runs keep dlt's default session, which retries and times out.
-        config["client"]["session"] = session
-    pipeline = destination.source_pipeline(DATASET, scope=campaign)
-    writes = open_writes(pipeline)
-    source = rest_api_source(config)
-    source.resources["actions"].apply_hints(
-        additional_table_hints={
-            "description": "Impact actions from recent windows, merged on Id."
-        }
+    client = RESTClient(
+        base_url=f"{API}{quote(sid, safe='')}/",
+        auth=HttpBasicAuth(sid, text_value(settings, "auth_token")),
+        headers={"Accept": "application/json", "IR-Version": API_VERSION},
     )
-    info = writes.run(source)
-    counts = row_counts(pipeline)
-    return {
-        "row_count": counts.get("actions", 0),
-        "window_start": start,
-        "window_end": end.isoformat(),
-        "load_ids": list(info.loads_ids),
-    }
+    return impact_radius(client, text_value(settings, "campaign_id"), start, end)
+
+
+@dlt.source(name=SOURCE)
+def impact_radius(
+    client: RESTClient, campaign: str, start: datetime, end: datetime
+) -> DltResource:
+    def actions() -> Iterator[list[dict[str, object]]]:
+        for date in FILTERS:
+            params = {
+                "CampaignId": campaign,
+                f"{date}Start": _instant(start),
+                f"{date}End": _instant(end),
+                "PageSize": PAGE_SIZE,
+            }
+            for page in client.paginate(
+                "Actions",
+                params=params,
+                paginator=PageNumberPaginator(
+                    base_page=1, page_param="Page", total_path="['@numpages']"
+                ),
+                data_selector="Actions",
+            ):
+                yield [keep(row) for row in list[object](page)]
+
+    return dlt.resource(
+        actions,
+        name=ACTIONS_TABLE,
+        primary_key="Id",
+        write_disposition="merge",
+        columns=COLUMNS,
+    )
+
+
+def keep(row: object) -> dict[str, object]:
+    action = json_object(row)
+    if action is None:
+        raise ValueError("Impact returned an action that is not an object")
+    return {name: action.get(name) for name in FIELDS}
+
+
+def _instant(moment: datetime) -> str:
+    """UTC ISO 8601 with an explicit offset; Impact rejects fractional seconds."""
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00")

@@ -1,17 +1,12 @@
 {
   "account": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "contact_information": {
       "data_type": "json",
       "description": "Sender name and email, organization name, street address and website, as Klaviyo returns them."
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo account id; merge key.",
+      "description": "Klaviyo account id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -40,12 +35,129 @@
       "description": "IANA time zone Klaviyo uses to display the account's dates."
     }
   },
-  "custom_metrics": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
+  "campaign_messages": {
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign the message belongs to.",
+      "nullable": false,
+      "primary_key": true
     },
+    "created": {
+      "data_type": "timestamp",
+      "description": "When the record was created in Klaviyo."
+    },
+    "definition": {
+      "data_type": "json",
+      "description": "Name, status, send and tracking options and A/B test settings, as Klaviyo returns them."
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Klaviyo campaign-message id; primary key.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "updated": {
+      "data_type": "timestamp",
+      "description": "When Klaviyo last updated the record."
+    }
+  },
+  "campaign_values": {
+    "bounced": {
+      "data_type": "double",
+      "description": "Messages that bounced."
+    },
+    "campaign_id": {
+      "data_type": "text",
+      "description": "Campaign the message belongs to.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "campaign_message_id": {
+      "data_type": "text",
+      "description": "Campaign message the figures describe.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "clicks": {
+      "data_type": "double",
+      "description": "Clicks, counting repeats."
+    },
+    "clicks_unique": {
+      "data_type": "double",
+      "description": "Recipients who clicked."
+    },
+    "conversion_uniques": {
+      "data_type": "double",
+      "description": "Recipients with an attributed conversion."
+    },
+    "conversion_value": {
+      "data_type": "double",
+      "description": "Value of attributed conversions, in the account's currency."
+    },
+    "conversions": {
+      "data_type": "double",
+      "description": "Conversion events attributed to the message."
+    },
+    "delivered": {
+      "data_type": "double",
+      "description": "Messages delivered."
+    },
+    "failed": {
+      "data_type": "double",
+      "description": "Messages that failed to send."
+    },
+    "opens": {
+      "data_type": "double",
+      "description": "Opens, counting repeats."
+    },
+    "opens_unique": {
+      "data_type": "double",
+      "description": "Recipients who opened."
+    },
+    "recipients": {
+      "data_type": "double",
+      "description": "Recipients the message was sent to."
+    },
+    "send_channel": {
+      "data_type": "text",
+      "description": "Channel: email, sms, push-notification or whatsapp.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "spam_complaints": {
+      "data_type": "double",
+      "description": "Spam complaints."
+    },
+    "unsubscribe_uniques": {
+      "data_type": "double",
+      "description": "Recipients who unsubscribed."
+    },
+    "unsubscribes": {
+      "data_type": "double",
+      "description": "Unsubscribes, counting repeats."
+    }
+  },
+  "campaigns": {
+    "created_at": {
+      "data_type": "timestamp",
+      "description": "When the campaign was created."
+    },
+    "definition": {
+      "data_type": "json",
+      "description": "Name, builder, archived flag, description and send settings, as Klaviyo returns them."
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Klaviyo campaign id; primary key.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "updated_at": {
+      "data_type": "timestamp",
+      "description": "When the campaign was last updated."
+    }
+  },
+  "custom_metrics": {
     "created": {
       "data_type": "timestamp",
       "description": "When the record was created in Klaviyo."
@@ -56,7 +168,7 @@
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo custom-metric id; merge key.",
+      "description": "Klaviyo custom-metric id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -69,41 +181,244 @@
       "description": "When Klaviyo last updated the record."
     }
   },
-  "klaviyo_batch_evidence": {
-    "entity": {
+  "event_attributions": {
+    "attributed_event_id": {
       "data_type": "text",
-      "description": "Table the read loaded, such as metrics.",
-      "nullable": false
+      "description": "Event credited, such as a click."
     },
-    "row_count": {
-      "data_type": "bigint",
-      "description": "Records the read returned.",
-      "nullable": false
-    },
-    "run_id": {
+    "campaign_id": {
       "data_type": "text",
-      "description": "Load run that read every record of the entity.",
-      "nullable": false
+      "description": "Campaign credited; null for a flow."
     },
-    "seen_at": {
+    "campaign_message_id": {
+      "data_type": "text",
+      "description": "Campaign message credited."
+    },
+    "event_id": {
+      "data_type": "text",
+      "description": "Event the attribution is for, such as a Placed Order.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "flow_id": {
+      "data_type": "text",
+      "description": "Flow credited; null for a campaign."
+    },
+    "flow_message_id": {
+      "data_type": "text",
+      "description": "Flow message credited."
+    },
+    "flow_message_variation_id": {
+      "data_type": "text",
+      "description": "A/B variation."
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Klaviyo attribution id.",
+      "nullable": false,
+      "primary_key": true
+    }
+  },
+  "events": {
+    "datetime": {
       "data_type": "timestamp",
-      "description": "Run start; the _seen_at of every row this read loaded.",
-      "nullable": false
+      "description": "When the event happened."
+    },
+    "event_properties": {
+      "data_type": "json",
+      "description": "Free-form properties the sender attached, such as order value and items; may hold personal data."
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Klaviyo event id; primary key.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "metric_id": {
+      "data_type": "text",
+      "description": "Metric (event type) id."
+    },
+    "profile_id": {
+      "data_type": "text",
+      "description": "Profile the event is for."
+    },
+    "uuid": {
+      "data_type": "text",
+      "description": "Klaviyo's unique identifier for the event."
+    }
+  },
+  "flow_daily": {
+    "bounced": {
+      "data_type": "double",
+      "description": "Messages that bounced."
+    },
+    "clicks": {
+      "data_type": "double",
+      "description": "Clicks, counting repeats."
+    },
+    "clicks_unique": {
+      "data_type": "double",
+      "description": "Recipients who clicked."
+    },
+    "conversion_uniques": {
+      "data_type": "double",
+      "description": "Recipients with an attributed conversion."
+    },
+    "conversion_value": {
+      "data_type": "double",
+      "description": "Value of attributed conversions, in the account's currency."
+    },
+    "conversions": {
+      "data_type": "double",
+      "description": "Conversion events attributed to the message."
+    },
+    "day": {
+      "data_type": "date",
+      "description": "Calendar day in the Klaviyo account's time zone.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "delivered": {
+      "data_type": "double",
+      "description": "Messages delivered."
+    },
+    "failed": {
+      "data_type": "double",
+      "description": "Messages that failed to send."
+    },
+    "flow_id": {
+      "data_type": "text",
+      "description": "Flow the message belongs to.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "flow_message_id": {
+      "data_type": "text",
+      "description": "Flow message the figures describe.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "flow_message_name": {
+      "data_type": "text",
+      "description": "Flow message name."
+    },
+    "flow_name": {
+      "data_type": "text",
+      "description": "Flow name."
+    },
+    "opens": {
+      "data_type": "double",
+      "description": "Opens, counting repeats."
+    },
+    "opens_unique": {
+      "data_type": "double",
+      "description": "Recipients who opened."
+    },
+    "recipients": {
+      "data_type": "double",
+      "description": "Recipients the message was sent to."
+    },
+    "send_channel": {
+      "data_type": "text",
+      "description": "Channel: email, sms, push-notification or whatsapp.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "spam_complaints": {
+      "data_type": "double",
+      "description": "Spam complaints."
+    },
+    "unsubscribe_uniques": {
+      "data_type": "double",
+      "description": "Recipients who unsubscribed."
+    },
+    "unsubscribes": {
+      "data_type": "double",
+      "description": "Unsubscribes, counting repeats."
+    }
+  },
+  "flows": {
+    "archived": {
+      "data_type": "bool",
+      "description": "Whether the flow is archived."
+    },
+    "created": {
+      "data_type": "timestamp",
+      "description": "When the record was created in Klaviyo."
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Klaviyo flow id; primary key.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "name": {
+      "data_type": "text",
+      "description": "Name shown in Klaviyo."
+    },
+    "status": {
+      "data_type": "text",
+      "description": "Flow status, such as live, manual or draft."
+    },
+    "trigger_type": {
+      "data_type": "text",
+      "description": "What starts the flow, such as Metric or Added to List."
+    },
+    "updated": {
+      "data_type": "timestamp",
+      "description": "When Klaviyo last updated the record."
+    }
+  },
+  "list_members": {
+    "joined_group_at": {
+      "data_type": "timestamp",
+      "description": "When the profile most recently joined the list or segment."
+    },
+    "list_id": {
+      "data_type": "text",
+      "description": "List the profile is on.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "profile_id": {
+      "data_type": "text",
+      "description": "Klaviyo profile id; primary key.",
+      "nullable": false,
+      "primary_key": true
+    }
+  },
+  "lists": {
+    "created": {
+      "data_type": "timestamp",
+      "description": "When the record was created in Klaviyo."
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Klaviyo list id; primary key.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "name": {
+      "data_type": "text",
+      "description": "Name shown in Klaviyo."
+    },
+    "opt_in_process": {
+      "data_type": "text",
+      "description": "double_opt_in or single_opt_in."
+    },
+    "updated": {
+      "data_type": "timestamp",
+      "description": "When Klaviyo last updated the record."
     }
   },
   "mapped_metrics": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "custom_metric_id": {
       "data_type": "text",
       "description": "Mapped custom metric id; null if none."
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo mapped-metric id; merge key.",
+      "description": "Klaviyo mapped-metric id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -117,18 +432,13 @@
     }
   },
   "metrics": {
-    "_seen_at": {
-      "data_type": "timestamp",
-      "description": "Start of the last run that read this record. Older than the entity's latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.",
-      "nullable": false
-    },
     "created": {
       "data_type": "timestamp",
       "description": "When the record was created in Klaviyo."
     },
     "id": {
       "data_type": "text",
-      "description": "Klaviyo metric id; merge key.",
+      "description": "Klaviyo metric id; primary key.",
       "nullable": false,
       "primary_key": true
     },
@@ -139,6 +449,136 @@
     "name": {
       "data_type": "text",
       "description": "Metric name, such as Opened Email."
+    },
+    "updated": {
+      "data_type": "timestamp",
+      "description": "When Klaviyo last updated the record."
+    }
+  },
+  "profile_ids": {
+    "id": {
+      "data_type": "text",
+      "description": "Identity of a profile Klaviyo has now.",
+      "nullable": false,
+      "primary_key": true
+    }
+  },
+  "profiles": {
+    "created": {
+      "data_type": "timestamp",
+      "description": "When the profile was created."
+    },
+    "email": {
+      "data_type": "text",
+      "description": "Email address."
+    },
+    "external_id": {
+      "data_type": "text",
+      "description": "Id the brand's own systems use."
+    },
+    "first_name": {
+      "data_type": "text",
+      "description": "First name."
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Klaviyo profile id; primary key.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "image": {
+      "data_type": "text",
+      "description": "URL of a profile image."
+    },
+    "last_event_date": {
+      "data_type": "timestamp",
+      "description": "When the profile's last event was."
+    },
+    "last_name": {
+      "data_type": "text",
+      "description": "Last name."
+    },
+    "locale": {
+      "data_type": "text",
+      "description": "IETF BCP 47 locale, such as en-US."
+    },
+    "location": {
+      "data_type": "json",
+      "description": "Address, city, region, country, zip and zone."
+    },
+    "organization": {
+      "data_type": "text",
+      "description": "Company or organization."
+    },
+    "phone_number": {
+      "data_type": "text",
+      "description": "Phone number in E.164 format."
+    },
+    "properties": {
+      "data_type": "json",
+      "description": "Custom properties, as the brand set them."
+    },
+    "subscriptions": {
+      "data_type": "json",
+      "description": "Email, SMS and push consent, with suppressions, as Klaviyo returns it."
+    },
+    "title": {
+      "data_type": "text",
+      "description": "Job title."
+    },
+    "updated": {
+      "data_type": "timestamp",
+      "description": "When the profile was last updated."
+    }
+  },
+  "segment_members": {
+    "joined_group_at": {
+      "data_type": "timestamp",
+      "description": "When the profile most recently joined the list or segment."
+    },
+    "profile_id": {
+      "data_type": "text",
+      "description": "Klaviyo profile id; primary key.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "segment_id": {
+      "data_type": "text",
+      "description": "Segment the profile is in.",
+      "nullable": false,
+      "primary_key": true
+    }
+  },
+  "segments": {
+    "created": {
+      "data_type": "timestamp",
+      "description": "When the record was created in Klaviyo."
+    },
+    "definition": {
+      "data_type": "json",
+      "description": "Conditions a profile must meet."
+    },
+    "id": {
+      "data_type": "text",
+      "description": "Klaviyo segment id; primary key.",
+      "nullable": false,
+      "primary_key": true
+    },
+    "is_active": {
+      "data_type": "bool",
+      "description": "Whether Klaviyo keeps the segment's membership up to date."
+    },
+    "is_processing": {
+      "data_type": "bool",
+      "description": "Whether membership is being rebuilt."
+    },
+    "is_starred": {
+      "data_type": "bool",
+      "description": "Whether the segment is starred in Klaviyo."
+    },
+    "name": {
+      "data_type": "text",
+      "description": "Name shown in Klaviyo."
     },
     "updated": {
       "data_type": "timestamp",

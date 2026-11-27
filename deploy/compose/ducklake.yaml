@@ -3,7 +3,14 @@
 # Postgres; the data files live in the `lake` volume. Both services mount the
 # lake at the same path, because the catalog records it. A read-only login,
 # `ducklake_reader`, lets a reader outside the stack, such as Cube, read it.
+# The catalog takes concurrent writers and each load writes its own tables'
+# Parquet files, so loads of different sources, a build and a check of a
+# draft run together: four runs at once, as on Snowflake (ADR 0059).
+x-runs-at-once: &runs-at-once
+  ANALYTICS_MAX_CONCURRENT_RUNS: "4"
+
 x-lake-settings: &lake-settings
+  <<: *runs-at-once
   DUCKLAKE_CATALOG_HOST: postgres
   DUCKLAKE_CATALOG_PORT: "5432"
   DUCKLAKE_CATALOG_DATABASE: ducklake
@@ -51,6 +58,12 @@ services:
   transformations:
     environment: *lake-settings
     volumes: [*catalog-password, *lake]
+
+  webserver:
+    environment: *runs-at-once
+
+  daemon:
+    environment: *runs-at-once
 
 volumes:
   lake:

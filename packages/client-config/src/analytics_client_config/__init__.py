@@ -13,7 +13,7 @@ never falls back to a default silently.
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Literal, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -24,9 +24,8 @@ from analytics_client_config.lanes import CADENCES, FASTEST, LANES, Cadence, Lan
 from analytics_client_config.pipes import Pipe, parse_pipes
 from analytics_client_config.platform import Alerts, Dbt, SlackAlerts, alerts, dbt
 from analytics_client_config.reader import ConfigError, Reader
+from analytics_client_config.schedules import Refresh, refresh
 from analytics_client_config.tables import (
-    BIGQUERY_MODES,
-    BigQueryMode,
     BigQueryTable,
     SheetTab,
     bigquery_table,
@@ -41,9 +40,6 @@ VERSION = 1
 Warehouse = Literal["ducklake", "snowflake"]
 WAREHOUSES: tuple[Warehouse, ...] = ("ducklake", "snowflake")
 
-# How a Shopify orders lookback reads its window.
-Lookback = Literal["reread", "compare"]
-LOOKBACKS: tuple[Lookback, ...] = ("reread", "compare")
 _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _SHOP_ID = re.compile(r"gid://shopify/Shop/[0-9]+")
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
@@ -62,64 +58,26 @@ _ConfigLoader.add_constructor(
 
 
 @dataclass(frozen=True)
-class Schedule:
-    """Turns on a source's schedules. ``refresh`` is how often the client
-    wants its load to run, no faster than the source's lane."""
-
-    start: datetime
-    refresh: Cadence
-
-
-@dataclass(frozen=True)
-class Refresh:
-    """Turns on the schedule of a source that needs no start instant.
-    ``refresh`` is how often the client wants its load to run, no faster than
-    the source's lane."""
-
-    refresh: Cadence
-
-
-@dataclass(frozen=True)
-class ShopifyOrders:
-    """``history_start`` turns on weekly history loads from that instant's
-    week; None registers none. ``lookback`` says how a lookback reads its
-    window: ``reread`` reads every order changed in it, ``compare`` lists
-    their change times first and reads only the orders raw lacks or holds at
-    an older one."""
-
-    schedule: Schedule | None
-    refresh_workers: int
-    history_start: datetime | None
-    lookback: Lookback = "reread"
-
-
-@dataclass(frozen=True)
 class ShopifyCustomers:
-    schedule: Schedule | None
+    # The first day of customer updates, in the reporting time zone.
+    history_start: date
+    schedule: Refresh | None
     collect_tax_id: bool
     # Exact (namespace, key) pairs; empty collects no metafield values.
     approved_metafields: frozenset[tuple[str, str]]
 
 
 @dataclass(frozen=True)
-class Scheduled:
-    """Options of a source whose only setting is its ``schedule``."""
+class Refreshed:
+    """A source of snapshot tables: only how often its schedule refreshes."""
 
-    schedule: Schedule | None
-
-
-@dataclass(frozen=True)
-class ShopifyReport:
-    """Daily report history uses shop-local date labels, not instants."""
-
-    schedule: Schedule | None
-    history_start: date | None
+    schedule: Refresh | None
 
 
 @dataclass(frozen=True)
-class Ga4:
-    """``history_start`` is the first day of reports, in the GA4 property's
-    time zone."""
+class Windowed:
+    """A source read in daily windows from ``history_start``, its first day:
+    in the ad account's time zone for Meta Ads, else the reporting time zone."""
 
     history_start: date
     schedule: Refresh | None
@@ -128,34 +86,31 @@ class Ga4:
 @dataclass(frozen=True)
 class LoopReturns:
     shop_id: str
-    history_start: datetime
-    max_removed_rows: int
+    # The first day of returns, in the reporting time zone.
+    history_start: date
+    schedule: Refresh | None
 
 
 @dataclass(frozen=True)
 class BigQueryConnection:
     """One BigQuery dataset, read with its own service account and loaded into
-    ``raw_<connection name>``. Tables load by their source names."""
+    ``raw_<connection name>``. Tables load by their source names; windowed
+    ones from ``history_start``, a day in the reporting time zone."""
 
     project: str
     dataset: str
     billing_project: str
     location: str
-    schedule: Schedule | None
+    history_start: date
+    schedule: Refresh | None
     tables: Mapping[str, BigQueryTable]
 
 
 @dataclass(frozen=True)
 class GoogleSheets:
-    """The tabs to capture, each into ``<table>_rows`` and
-    ``<table>_captures``."""
+    """The tabs to load, each replacing its own table."""
 
     sheets: tuple[SheetTab, ...]
-    schedule: Refresh | None
-
-
-@dataclass(frozen=True)
-class Roster:
     schedule: Refresh | None
 
 
@@ -163,26 +118,37 @@ class Roster:
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
-    shopify_orders: ShopifyOrders | None
+    shopify_orders: Windowed | None
     shopify_customers: ShopifyCustomers | None
-    shopify_products: Scheduled | None
-    shopify_inventory: Scheduled | None
-    shopify_sessions: ShopifyReport | None
-    shopify_landing_pages: ShopifyReport | None
-    shopify_costs: ShopifyReport | None
-    shopify_discounts: Scheduled | None
-    klaviyo: Scheduled | None
+    shopify_products: Refreshed | None
+    shopify_inventory: Refreshed | None
+    shopify_sessions: Windowed | None
+    shopify_landing_pages: Windowed | None
+    shopify_costs: Windowed | None
+    shopify_gift_cards: Windowed | None
+    shopify_store_credit_summaries: Windowed | None
+    shopify_store_credit_transactions: Windowed | None
+    shopify_subscriptions: Windowed | None
+    shopify_inventory_history: Windowed | None
+    shopify_discounts: Windowed | None
+    klaviyo: Windowed | None
     loop_returns: LoopReturns | None
-    tiktok_ads: Scheduled | None
-    ga4: Ga4 | None
-    google_ads: Scheduled | None
+    tiktok_ads: Windowed | None
+    ga4: Windowed | None
+    google_ads: Windowed | None
     # ``schedule.start`` is the first insights day, in the ad account's zone.
-    meta_ads: Scheduled | None
+    meta_ads: Windowed | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
     google_sheets: GoogleSheets | None
-    impact_radius: bool
-    roster: Roster | None
+    impact_radius: Windowed | None
+    roster: Windowed | None
+    fairing: Windowed | None
+    okendo: Refreshed | None
+    veracore: Windowed | None
+    gorgias: Windowed | None
+    postscript: Windowed | None
+    northbeam: Windowed | None
 
     @property
     def enabled(self) -> tuple[str, ...]:
@@ -214,41 +180,6 @@ class ClientConfig:
 SOURCE_NAMES = tuple(sorted(field.name for field in fields(Sources)))
 
 
-def _schedule(source: Reader, lane: Lane) -> Schedule | None:
-    if not source.has("schedule"):
-        return None
-    reader = source.child("schedule")
-    reader.only("start", "refresh")
-    return Schedule(reader.instant("start"), reader.cadence("refresh", lane))
-
-
-def _refresh(source: Reader, lane: Lane) -> Refresh | None:
-    if not source.has("schedule"):
-        return None
-    reader = source.child("schedule")
-    reader.only("refresh")
-    return Refresh(reader.cadence("refresh", lane))
-
-
-def _refreshed[T](
-    sources: Reader, name: str, kind: Callable[[Refresh | None], T]
-) -> T | None:
-    """A listed source whose only setting is a ``schedule`` without a start."""
-    if not sources.has(name):
-        return None
-    source = sources.child(name)
-    source.only("schedule")
-    return kind(_refresh(source, LANES[name]))
-
-
-def _lookback(reader: Reader) -> Lookback:
-    value = reader.raw("lookback") if reader.has("lookback") else "reread"
-    for lookback in LOOKBACKS:
-        if value == lookback:
-            return lookback
-    raise reader.error(f"must be one of {', '.join(LOOKBACKS)}", "lookback")
-
-
 def _metafields(reader: Reader) -> frozenset[tuple[str, str]]:
     value: object = reader.raw("approved_metafields") or []
     if not isinstance(value, list):
@@ -275,7 +206,13 @@ def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
             raise reader.error("must not reuse a source name", name)
         source = reader.child(name)
         source.only(
-            "project", "dataset", "billing_project", "location", "schedule", "tables"
+            "project",
+            "dataset",
+            "billing_project",
+            "location",
+            "history_start",
+            "schedule",
+            "tables",
         )
         tables = source.child("tables")
         if not tables.values:
@@ -286,18 +223,13 @@ def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
             if not _NAME.fullmatch(table):
                 raise tables.error(f"must match {_NAME.pattern}", table)
             parsed[table] = bigquery_table(tables.child(table))
-        for table, spec in parsed.items():
-            if spec.mode == "snapshot" and captures_table(table) in parsed:
-                raise tables.error(
-                    f"conflicts with the capture table of {table}",
-                    captures_table(table),
-                )
         connections[name] = BigQueryConnection(
             project=source.text("project", _PROJECT),
             dataset=source.text("dataset", _COLUMN),
             billing_project=source.text("billing_project", _PROJECT),
             location=source.text("location", _LOCATION),
-            schedule=_schedule(source, LANES["bigquery"]),
+            history_start=source.day("history_start"),
+            schedule=refresh(source, LANES["bigquery"]),
             tables=parsed,
         )
     return connections
@@ -305,53 +237,36 @@ def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
 
 def _google_sheets(source: Reader) -> GoogleSheets:
     source.only("sheets", "schedule")
-    return GoogleSheets(sheet_tabs(source), _refresh(source, LANES["google_sheets"]))
-
-
-def _shopify_orders(source: Reader) -> ShopifyOrders:
-    source.only("schedule", "refresh_workers", "history_start", "lookback")
-    return ShopifyOrders(
-        _schedule(source, LANES["shopify_orders"]),
-        source.integer("refresh_workers", 4, minimum=1),
-        source.instant("history_start") if source.has("history_start") else None,
-        _lookback(source),
-    )
+    return GoogleSheets(sheet_tabs(source), refresh(source, LANES["google_sheets"]))
 
 
 def _shopify_customers(source: Reader) -> ShopifyCustomers:
-    source.only("schedule", "collect_tax_id", "approved_metafields")
+    source.only("history_start", "schedule", "collect_tax_id", "approved_metafields")
     return ShopifyCustomers(
-        _schedule(source, LANES["shopify_customers"]),
+        source.day("history_start"),
+        refresh(source, LANES["shopify_customers"]),
         source.boolean("collect_tax_id", False),
         _metafields(source),
     )
 
 
 def _loop_returns(source: Reader) -> LoopReturns:
-    source.only("shop_id", "history_start", "max_removed_rows")
+    source.only("shop_id", "history_start", "schedule")
     return LoopReturns(
         source.text("shop_id", _SHOP_ID),
-        source.instant("history_start"),
-        source.integer("max_removed_rows", 0, minimum=0),
+        source.day("history_start"),
+        refresh(source, LANES["loop_returns"]),
     )
 
 
-def _ga4(source: Reader) -> Ga4:
+def _windowed(source: Reader, lane: Lane) -> Windowed:
     source.only("history_start", "schedule")
-    return Ga4(source.day("history_start"), _refresh(source, LANES["ga4"]))
+    return Windowed(source.day("history_start"), refresh(source, lane))
 
 
-def _scheduled(source: Reader, lane: Lane) -> Scheduled:
+def _refreshed(source: Reader, lane: Lane) -> Refreshed:
     source.only("schedule")
-    return Scheduled(_schedule(source, lane))
-
-
-def _report(source: Reader, lane: Lane) -> ShopifyReport:
-    source.only("schedule", "history_start")
-    return ShopifyReport(
-        _schedule(source, lane),
-        source.shop_day("history_start") if source.has("history_start") else None,
-    )
+    return Refreshed(refresh(source, lane))
 
 
 def _sources(reader: Reader) -> Sources:
@@ -360,43 +275,48 @@ def _sources(reader: Reader) -> Sources:
     def parsed[T](name: str, parse: Callable[[Reader], T]) -> T | None:
         return parse(reader.child(name)) if reader.has(name) else None
 
-    def scheduled(name: str) -> Scheduled | None:
-        return parsed(name, lambda source: _scheduled(source, LANES[name]))
+    def windowed(name: str) -> Windowed | None:
+        return parsed(name, lambda source: _windowed(source, LANES[name]))
 
-    def report(name: str) -> ShopifyReport | None:
-        return parsed(name, lambda source: _report(source, LANES[name]))
-
-    def listed(name: str) -> bool:
-        """A source without options; listing it enables it."""
-        if reader.has(name):
-            reader.child(name).only()
-        return reader.has(name)
+    def refreshed(name: str) -> Refreshed | None:
+        return parsed(name, lambda source: _refreshed(source, LANES[name]))
 
     # Parsed ahead of the call, which fixes the order errors and settings appear in.
-    orders = parsed("shopify_orders", _shopify_orders)
+    orders = windowed("shopify_orders")
     customers = parsed("shopify_customers", _shopify_customers)
+    products = refreshed("shopify_products")
     loop = parsed("loop_returns", _loop_returns)
-    ga4 = parsed("ga4", _ga4)
     sheets = parsed("google_sheets", _google_sheets)
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
-        shopify_products=scheduled("shopify_products"),
-        shopify_inventory=scheduled("shopify_inventory"),
-        shopify_sessions=report("shopify_sessions"),
-        shopify_landing_pages=report("shopify_landing_pages"),
-        shopify_costs=report("shopify_costs"),
-        shopify_discounts=scheduled("shopify_discounts"),
-        klaviyo=scheduled("klaviyo"),
+        shopify_products=products,
+        shopify_inventory=refreshed("shopify_inventory"),
+        shopify_sessions=windowed("shopify_sessions"),
+        shopify_landing_pages=windowed("shopify_landing_pages"),
+        shopify_costs=windowed("shopify_costs"),
+        shopify_gift_cards=windowed("shopify_gift_cards"),
+        shopify_store_credit_summaries=windowed("shopify_store_credit_summaries"),
+        shopify_store_credit_transactions=windowed("shopify_store_credit_transactions"),
+        shopify_subscriptions=windowed("shopify_subscriptions"),
+        shopify_inventory_history=windowed("shopify_inventory_history"),
+        shopify_discounts=windowed("shopify_discounts"),
+        klaviyo=windowed("klaviyo"),
         loop_returns=loop,
-        tiktok_ads=scheduled("tiktok_ads"),
-        ga4=ga4,
-        google_ads=scheduled("google_ads"),
-        meta_ads=scheduled("meta_ads"),
+        tiktok_ads=windowed("tiktok_ads"),
+        ga4=windowed("ga4"),
+        google_ads=windowed("google_ads"),
+        meta_ads=windowed("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
-        impact_radius=listed("impact_radius"),
-        roster=_refreshed(reader, "roster", Roster),
+        impact_radius=windowed("impact_radius"),
+        roster=windowed("roster"),
+        fairing=windowed("fairing"),
+        okendo=refreshed("okendo"),
+        veracore=windowed("veracore"),
+        gorgias=windowed("gorgias"),
+        postscript=windowed("postscript"),
+        northbeam=windowed("northbeam"),
     )
 
 
@@ -485,31 +405,24 @@ __all__ = [
     "SOURCE_NAMES",
     "WAREHOUSES",
     "Alerts",
-    "BIGQUERY_MODES",
     "BigQueryConnection",
-    "BigQueryMode",
     "BigQueryTable",
     "Cadence",
     "ClientConfig",
     "ConfigError",
     "Dbt",
-    "Ga4",
     "GoogleSheets",
     "Lane",
-    "Lookback",
     "LoopReturns",
     "Pipe",
     "Refresh",
-    "Roster",
-    "Schedule",
-    "Scheduled",
+    "Refreshed",
     "ShopifyCustomers",
-    "ShopifyOrders",
-    "ShopifyReport",
     "SheetTab",
     "SlackAlerts",
     "Sources",
     "Warehouse",
+    "Windowed",
     "accepted_settings",
     "captures_table",
     "config_path",

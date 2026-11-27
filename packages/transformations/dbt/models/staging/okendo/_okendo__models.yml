@@ -1,0 +1,192 @@
+models:
+- name: stg_okendo__reviews
+  description: 'Every Okendo review of every moderation status, as last read. A review deleted in Okendo is gone after the next load, since each load replaces the raw table.'
+  config:
+    meta:
+      grain: One row per Okendo review
+      key:
+      - review_id
+  columns:
+  - name: review_id
+    data_type: varchar
+    description: 'Okendo review identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: okendo_product_id
+    data_type: varchar
+    description: 'Product reviewed as Okendo names it, its platform first, such as shopify-123.'
+    config:
+      meta: {pii: false}
+  - name: shopify_product_id
+    data_type: bigint
+    description: 'Shopify product ID of the product reviewed; null for a product outside Shopify.'
+    config:
+      meta: {pii: false}
+  - name: shopify_variant_id
+    data_type: bigint
+    description: 'Shopify variant ID of the product reviewed, when the review names one.'
+    config:
+      meta: {pii: false}
+  - name: product_name
+    data_type: varchar
+    description: 'Product name when the review was written.'
+    config:
+      meta: {pii: false}
+  - name: variant_name
+    data_type: varchar
+    description: 'Variant name when the review was written.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Moderation status: approved, pending or rejected. Only approved reviews show on the store.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values: [approved, pending, rejected]
+  - name: rating
+    data_type: bigint
+    description: 'Star rating, 1 to 5.'
+    config:
+      meta: {pii: false}
+  - name: title
+    data_type: varchar
+    description: 'Review title.'
+    config:
+      meta: {pii: true}
+  - name: body
+    data_type: varchar
+    description: 'Review text.'
+    config:
+      meta: {pii: true}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the review was written.'
+    config:
+      meta: {pii: false}
+  - name: is_recommended
+    data_type: boolean
+    description: 'Whether the reviewer recommends the product.'
+    config:
+      meta: {pii: false}
+  - name: is_incentivized
+    data_type: boolean
+    description: 'Whether the review was incentivized.'
+    config:
+      meta: {pii: false}
+  - name: contains_profanity
+    data_type: boolean
+    description: 'Whether Okendo found profanity.'
+    config:
+      meta: {pii: false}
+  - name: sentiment
+    data_type: varchar
+    description: 'Okendo''s sentiment: positive, negative, neutral or mixed.'
+    config:
+      meta: {pii: false}
+  - name: helpful_count
+    data_type: bigint
+    description: 'Helpful votes.'
+    config:
+      meta: {pii: false}
+  - name: unhelpful_count
+    data_type: bigint
+    description: 'Unhelpful votes.'
+    config:
+      meta: {pii: false}
+  - name: tags
+    data_type: json
+    description: 'Tags on the review, a JSON list.'
+    config:
+      meta: {pii: false}
+  - name: media
+    data_type: json
+    description: 'Photos and videos, a JSON list of their URLs and types.'
+    config:
+      meta: {pii: true}
+  - name: attributes_with_rating
+    data_type: json
+    description: 'Rated attributes such as fit, a JSON list.'
+    config:
+      meta: {pii: false}
+  - name: product_attributes
+    data_type: json
+    description: 'Answered product questions, a JSON list.'
+    config:
+      meta: {pii: false}
+  - name: shopify_order_id
+    data_type: bigint
+    description: 'Shopify order ID the review is verified by, when it has one.'
+    config:
+      meta: {pii: false}
+  - name: order_number
+    data_type: varchar
+    description: 'Shopify order name, such as #1001.'
+    config:
+      meta: {pii: false}
+  - name: reviewer_name
+    data_type: varchar
+    description: 'Reviewer''s name.'
+    config:
+      meta: {pii: true}
+  - name: reviewer_display_name
+    data_type: varchar
+    description: 'Name shown on the review.'
+    config:
+      meta: {pii: true}
+  - name: reviewer_email
+    data_type: varchar
+    description: 'Reviewer''s email address.'
+    config:
+      meta: {pii: true}
+  - name: reviewer_is_verified
+    data_type: boolean
+    description: 'Whether Okendo verified the reviewer.'
+    config:
+      meta: {pii: false}
+  - name: reviewer_verified_status
+    data_type: varchar
+    description: 'Verified Buyer or Verified Reviewer.'
+    config:
+      meta: {pii: false}
+  - name: reviewer_country_code
+    data_type: varchar
+    description: 'Reviewer''s country code.'
+    config:
+      meta: {pii: false}
+  - name: reviewer_zone_code
+    data_type: varchar
+    description: 'Reviewer''s region code.'
+    config:
+      meta: {pii: false}
+  - name: reply_body
+    data_type: varchar
+    description: 'The store''s reply, as HTML.'
+    config:
+      meta: {pii: true}
+  - name: replied_at
+    data_type: timestamp
+    description: 'UTC instant the store replied.'
+    config:
+      meta: {pii: false}
+  - name: reply_is_private
+    data_type: boolean
+    description: 'Whether the reply was sent privately.'
+    config:
+      meta: {pii: false}
+  - name: reward_type
+    data_type: varchar
+    description: 'Reward for the review: coupon, points or event.'
+    config:
+      meta: {pii: false}
+  - name: reward_value
+    data_type: varchar
+    description: 'The reward''s value.'
+    config:
+      meta: {pii: false}

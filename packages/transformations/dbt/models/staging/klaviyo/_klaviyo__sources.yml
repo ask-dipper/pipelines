@@ -1,6 +1,6 @@
 sources:
 - name: klaviyo
-  description: Raw Klaviyo account and metric definitions as the REST API returned them, merged on Klaviyo id, with one evidence row per entity for every completed read.
+  description: Raw Klaviyo records as the REST API returned them. Definitions, list and segment membership and campaign values are snapshots, replaced in full by every load that reads them; events, their attributions, conversion profiles and flow figures merge on their keys per window.
   # Local only (ADR 0029): read the loader's raw file attached read-only.
   database: '{{ ''raw_klaviyo'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
@@ -14,7 +14,7 @@ sources:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo account id; merge key.'
+      description: 'Klaviyo account id; primary key.'
       data_type: text
     - name: test_account
       config:
@@ -51,18 +51,13 @@ sources:
         meta: {pii: false}
       description: 'Locale for the account''s region and language.'
       data_type: text
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: metrics
     description: 'Event types (metrics), such as Opened Email or Placed Order.'
     columns:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo metric id; merge key.'
+      description: 'Klaviyo metric id; primary key.'
       data_type: text
     - name: name
       config:
@@ -84,18 +79,13 @@ sources:
         meta: {pii: false}
       description: 'The integration that sends the metric''s events, such as Shopify or Klaviyo itself; null for custom API metrics.'
       data_type: json
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: custom_metrics
     description: 'Custom metrics: named combinations of metrics.'
     columns:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo custom-metric id; merge key.'
+      description: 'Klaviyo custom-metric id; primary key.'
       data_type: text
     - name: name
       config:
@@ -117,18 +107,13 @@ sources:
         meta: {pii: false}
       description: 'Aggregation method and metric groups, with their metric ids and filters.'
       data_type: json
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
   - name: mapped_metrics
     description: 'Klaviyo''s built-in metric roles, such as revenue, and the metric or custom metric mapped to each.'
     columns:
     - name: id
       config:
         meta: {pii: false}
-      description: 'Klaviyo mapped-metric id; merge key.'
+      description: 'Klaviyo mapped-metric id; primary key.'
       data_type: text
     - name: updated
       config:
@@ -145,31 +130,549 @@ sources:
         meta: {pii: false}
       description: 'Mapped custom metric id; null if none.'
       data_type: text
-    - name: _seen_at
-      config:
-        meta: {pii: false}
-      description: 'Start of the last run that read this record. Older than the entity''s latest sweep in klaviyo_batch_evidence means Klaviyo no longer returns it.'
-      data_type: timestamp with time zone
-  - name: klaviyo_batch_evidence
-    description: 'One row per entity per completed read, in the same load package as its rows.'
+  - name: campaigns
+    description: 'Campaigns of every channel, archived ones included.'
     columns:
-    - name: run_id
+    - name: id
       config:
         meta: {pii: false}
-      description: 'Load run that read every record of the entity.'
+      description: 'Klaviyo campaign id; primary key.'
       data_type: text
-    - name: entity
+    - name: created_at
       config:
         meta: {pii: false}
-      description: 'Table the read loaded, such as metrics.'
-      data_type: text
-    - name: seen_at
-      config:
-        meta: {pii: false}
-      description: 'Run start; the _seen_at of every row this read loaded.'
+      description: 'When the campaign was created.'
       data_type: timestamp with time zone
-    - name: row_count
+    - name: updated_at
       config:
         meta: {pii: false}
-      description: 'Records the read returned.'
-      data_type: bigint
+      description: 'When the campaign was last updated.'
+      data_type: timestamp with time zone
+    - name: definition
+      config:
+        meta: {pii: false}
+      description: 'Name, builder, archived flag, description and send settings, as Klaviyo returns them.'
+      data_type: json
+  - name: campaign_messages
+    description: 'The messages of each campaign, one per channel and variation.'
+    columns:
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign the message belongs to.'
+      data_type: text
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo campaign-message id; primary key.'
+      data_type: text
+    - name: created
+      config:
+        meta: {pii: false}
+      description: 'When the record was created in Klaviyo.'
+      data_type: timestamp with time zone
+    - name: updated
+      config:
+        meta: {pii: false}
+      description: 'When Klaviyo last updated the record.'
+      data_type: timestamp with time zone
+    - name: definition
+      config:
+        meta: {pii: false}
+      description: 'Name, status, send and tracking options and A/B test settings, as Klaviyo returns them.'
+      data_type: json
+  - name: flows
+    description: 'Flows (automations), archived ones included.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo flow id; primary key.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Name shown in Klaviyo.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Flow status, such as live, manual or draft.'
+      data_type: text
+    - name: archived
+      config:
+        meta: {pii: false}
+      description: 'Whether the flow is archived.'
+      data_type: boolean
+    - name: created
+      config:
+        meta: {pii: false}
+      description: 'When the record was created in Klaviyo.'
+      data_type: timestamp with time zone
+    - name: updated
+      config:
+        meta: {pii: false}
+      description: 'When Klaviyo last updated the record.'
+      data_type: timestamp with time zone
+    - name: trigger_type
+      config:
+        meta: {pii: false}
+      description: 'What starts the flow, such as Metric or Added to List.'
+      data_type: text
+  - name: lists
+    description: 'Lists: profiles added by sign-up, import or API.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo list id; primary key.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Name shown in Klaviyo.'
+      data_type: text
+    - name: created
+      config:
+        meta: {pii: false}
+      description: 'When the record was created in Klaviyo.'
+      data_type: timestamp with time zone
+    - name: updated
+      config:
+        meta: {pii: false}
+      description: 'When Klaviyo last updated the record.'
+      data_type: timestamp with time zone
+    - name: opt_in_process
+      config:
+        meta: {pii: false}
+      description: 'double_opt_in or single_opt_in.'
+      data_type: text
+  - name: segments
+    description: 'Segments: profiles that match a definition.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo segment id; primary key.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Name shown in Klaviyo.'
+      data_type: text
+    - name: definition
+      config:
+        meta: {pii: false}
+      description: 'Conditions a profile must meet.'
+      data_type: json
+    - name: created
+      config:
+        meta: {pii: false}
+      description: 'When the record was created in Klaviyo.'
+      data_type: timestamp with time zone
+    - name: updated
+      config:
+        meta: {pii: false}
+      description: 'When Klaviyo last updated the record.'
+      data_type: timestamp with time zone
+    - name: is_active
+      config:
+        meta: {pii: false}
+      description: 'Whether Klaviyo keeps the segment''s membership up to date.'
+      data_type: boolean
+    - name: is_processing
+      config:
+        meta: {pii: false}
+      description: 'Whether membership is being rebuilt.'
+      data_type: boolean
+    - name: is_starred
+      config:
+        meta: {pii: false}
+      description: 'Whether the segment is starred in Klaviyo.'
+      data_type: boolean
+  - name: list_members
+    description: 'Profiles on each list, replaced in full by every load.'
+    columns:
+    - name: list_id
+      config:
+        meta: {pii: false}
+      description: 'List the profile is on.'
+      data_type: text
+    - name: profile_id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo profile id; primary key.'
+      data_type: text
+    - name: joined_group_at
+      config:
+        meta: {pii: false}
+      description: 'When the profile most recently joined the list or segment.'
+      data_type: timestamp with time zone
+  - name: segment_members
+    description: 'Profiles in each segment, replaced in full by every load.'
+    columns:
+    - name: segment_id
+      config:
+        meta: {pii: false}
+      description: 'Segment the profile is in.'
+      data_type: text
+    - name: profile_id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo profile id; primary key.'
+      data_type: text
+    - name: joined_group_at
+      config:
+        meta: {pii: false}
+      description: 'When the profile most recently joined the list or segment.'
+      data_type: timestamp with time zone
+  - name: campaign_values
+    description: 'Campaign performance over the last 365 days, per message and channel.'
+    columns:
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign the message belongs to.'
+      data_type: text
+    - name: campaign_message_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign message the figures describe.'
+      data_type: text
+    - name: send_channel
+      config:
+        meta: {pii: false}
+      description: 'Channel: email, sms, push-notification or whatsapp.'
+      data_type: text
+    - name: recipients
+      config:
+        meta: {pii: false}
+      description: 'Recipients the message was sent to.'
+      data_type: double
+    - name: delivered
+      config:
+        meta: {pii: false}
+      description: 'Messages delivered.'
+      data_type: double
+    - name: bounced
+      config:
+        meta: {pii: false}
+      description: 'Messages that bounced.'
+      data_type: double
+    - name: failed
+      config:
+        meta: {pii: false}
+      description: 'Messages that failed to send.'
+      data_type: double
+    - name: opens
+      config:
+        meta: {pii: false}
+      description: 'Opens, counting repeats.'
+      data_type: double
+    - name: opens_unique
+      config:
+        meta: {pii: false}
+      description: 'Recipients who opened.'
+      data_type: double
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks, counting repeats.'
+      data_type: double
+    - name: clicks_unique
+      config:
+        meta: {pii: false}
+      description: 'Recipients who clicked.'
+      data_type: double
+    - name: conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversion events attributed to the message.'
+      data_type: double
+    - name: conversion_uniques
+      config:
+        meta: {pii: false}
+      description: 'Recipients with an attributed conversion.'
+      data_type: double
+    - name: conversion_value
+      config:
+        meta: {pii: false}
+      description: 'Value of attributed conversions, in the account''s currency.'
+      data_type: double
+    - name: unsubscribes
+      config:
+        meta: {pii: false}
+      description: 'Unsubscribes, counting repeats.'
+      data_type: double
+    - name: unsubscribe_uniques
+      config:
+        meta: {pii: false}
+      description: 'Recipients who unsubscribed.'
+      data_type: double
+    - name: spam_complaints
+      config:
+        meta: {pii: false}
+      description: 'Spam complaints.'
+      data_type: double
+  - name: events
+    description: 'Events, such as Placed Order or Opened Email, by their datetime.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo event id; primary key.'
+      data_type: text
+    - name: datetime
+      config:
+        meta: {pii: false}
+      description: 'When the event happened.'
+      data_type: timestamp with time zone
+    - name: uuid
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo''s unique identifier for the event.'
+      data_type: text
+    - name: event_properties
+      config:
+        meta: {pii: true}
+      description: 'Free-form properties the sender attached, such as order value and items; may hold personal data.'
+      data_type: json
+    - name: metric_id
+      config:
+        meta: {pii: false}
+      description: 'Metric (event type) id.'
+      data_type: text
+    - name: profile_id
+      config:
+        meta: {pii: false}
+      description: 'Profile the event is for.'
+      data_type: text
+  - name: event_attributions
+    description: 'The campaign or flow message Klaviyo credits with each event.'
+    columns:
+    - name: event_id
+      config:
+        meta: {pii: false}
+      description: 'Event the attribution is for, such as a Placed Order.'
+      data_type: text
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo attribution id.'
+      data_type: text
+    - name: attributed_event_id
+      config:
+        meta: {pii: false}
+      description: 'Event credited, such as a click.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign credited; null for a flow.'
+      data_type: text
+    - name: campaign_message_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign message credited.'
+      data_type: text
+    - name: flow_id
+      config:
+        meta: {pii: false}
+      description: 'Flow credited; null for a campaign.'
+      data_type: text
+    - name: flow_message_id
+      config:
+        meta: {pii: false}
+      description: 'Flow message credited.'
+      data_type: text
+    - name: flow_message_variation_id
+      config:
+        meta: {pii: false}
+      description: 'A/B variation.'
+      data_type: text
+  - name: profiles
+    description: 'Profiles the loaded events are for. Personal data.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Klaviyo profile id; primary key.'
+      data_type: text
+    - name: email
+      config:
+        meta: {pii: true}
+      description: 'Email address.'
+      data_type: text
+    - name: phone_number
+      config:
+        meta: {pii: true}
+      description: 'Phone number in E.164 format.'
+      data_type: text
+    - name: external_id
+      config:
+        meta: {pii: true}
+      description: 'Id the brand''s own systems use.'
+      data_type: text
+    - name: first_name
+      config:
+        meta: {pii: true}
+      description: 'First name.'
+      data_type: text
+    - name: last_name
+      config:
+        meta: {pii: true}
+      description: 'Last name.'
+      data_type: text
+    - name: organization
+      config:
+        meta: {pii: true}
+      description: 'Company or organization.'
+      data_type: text
+    - name: locale
+      config:
+        meta: {pii: false}
+      description: 'IETF BCP 47 locale, such as en-US.'
+      data_type: text
+    - name: title
+      config:
+        meta: {pii: true}
+      description: 'Job title.'
+      data_type: text
+    - name: image
+      config:
+        meta: {pii: true}
+      description: 'URL of a profile image.'
+      data_type: text
+    - name: created
+      config:
+        meta: {pii: false}
+      description: 'When the profile was created.'
+      data_type: timestamp with time zone
+    - name: updated
+      config:
+        meta: {pii: false}
+      description: 'When the profile was last updated.'
+      data_type: timestamp with time zone
+    - name: last_event_date
+      config:
+        meta: {pii: false}
+      description: 'When the profile''s last event was.'
+      data_type: timestamp with time zone
+    - name: location
+      config:
+        meta: {pii: true}
+      description: 'Address, city, region, country, zip and zone.'
+      data_type: json
+    - name: properties
+      config:
+        meta: {pii: true}
+      description: 'Custom properties, as the brand set them.'
+      data_type: json
+    - name: subscriptions
+      config:
+        meta: {pii: true}
+      description: 'Email, SMS and push consent, with suppressions, as Klaviyo returns it.'
+      data_type: json
+  - name: flow_daily
+    description: 'Flow performance by day, per message and channel.'
+    columns:
+    - name: flow_id
+      config:
+        meta: {pii: false}
+      description: 'Flow the message belongs to.'
+      data_type: text
+    - name: flow_message_id
+      config:
+        meta: {pii: false}
+      description: 'Flow message the figures describe.'
+      data_type: text
+    - name: send_channel
+      config:
+        meta: {pii: false}
+      description: 'Channel: email, sms, push-notification or whatsapp.'
+      data_type: text
+    - name: flow_name
+      config:
+        meta: {pii: false}
+      description: 'Flow name.'
+      data_type: text
+    - name: flow_message_name
+      config:
+        meta: {pii: false}
+      description: 'Flow message name.'
+      data_type: text
+    - name: day
+      config:
+        meta: {pii: false}
+      description: 'Calendar day in the Klaviyo account''s time zone.'
+      data_type: date
+    - name: recipients
+      config:
+        meta: {pii: false}
+      description: 'Recipients the message was sent to.'
+      data_type: double
+    - name: delivered
+      config:
+        meta: {pii: false}
+      description: 'Messages delivered.'
+      data_type: double
+    - name: bounced
+      config:
+        meta: {pii: false}
+      description: 'Messages that bounced.'
+      data_type: double
+    - name: failed
+      config:
+        meta: {pii: false}
+      description: 'Messages that failed to send.'
+      data_type: double
+    - name: opens
+      config:
+        meta: {pii: false}
+      description: 'Opens, counting repeats.'
+      data_type: double
+    - name: opens_unique
+      config:
+        meta: {pii: false}
+      description: 'Recipients who opened.'
+      data_type: double
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks, counting repeats.'
+      data_type: double
+    - name: clicks_unique
+      config:
+        meta: {pii: false}
+      description: 'Recipients who clicked.'
+      data_type: double
+    - name: conversions
+      config:
+        meta: {pii: false}
+      description: 'Conversion events attributed to the message.'
+      data_type: double
+    - name: conversion_uniques
+      config:
+        meta: {pii: false}
+      description: 'Recipients with an attributed conversion.'
+      data_type: double
+    - name: conversion_value
+      config:
+        meta: {pii: false}
+      description: 'Value of attributed conversions, in the account''s currency.'
+      data_type: double
+    - name: unsubscribes
+      config:
+        meta: {pii: false}
+      description: 'Unsubscribes, counting repeats.'
+      data_type: double
+    - name: unsubscribe_uniques
+      config:
+        meta: {pii: false}
+      description: 'Recipients who unsubscribed.'
+      data_type: double
+    - name: spam_complaints
+      config:
+        meta: {pii: false}
+      description: 'Spam complaints.'
+      data_type: double

@@ -1,45 +1,241 @@
 {
   "schema": "<DBT_NAMESPACE>_staging",
   "by_source": {
-    "goodday": {
-      "stg_goodday__inventory_captures": [
+    "fairing": {
+      "stg_fairing__questions": [
         {
-          "name": "inventory_capture_id",
-          "type": "varchar"
-        },
-        {
-          "name": "inventory_load_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_relation",
-          "type": "varchar"
-        },
-        {
-          "name": "inventory_row_count",
+          "name": "question_id",
           "type": "bigint"
         },
         {
-          "name": "captured_at",
+          "name": "prompt",
+          "type": "varchar"
+        },
+        {
+          "name": "question_type",
+          "type": "varchar"
+        },
+        {
+          "name": "customer_type",
+          "type": "varchar"
+        },
+        {
+          "name": "frequency_type",
+          "type": "varchar"
+        },
+        {
+          "name": "allows_other",
+          "type": "boolean"
+        },
+        {
+          "name": "other_placeholder",
+          "type": "varchar"
+        },
+        {
+          "name": "randomizes_options",
+          "type": "boolean"
+        },
+        {
+          "name": "submit_text",
+          "type": "varchar"
+        },
+        {
+          "name": "answer_options",
+          "type": "varchar"
+        },
+        {
+          "name": "inserted_at",
           "type": "timestamp"
         },
         {
-          "name": "observed_at",
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "published_at",
           "type": "timestamp"
         }
       ],
-      "stg_goodday__inventory_items": [
+      "stg_fairing__responses": [
         {
-          "name": "inventory_capture_id",
+          "name": "response_id",
+          "type": "varchar"
+        },
+        {
+          "name": "question_id",
+          "type": "bigint"
+        },
+        {
+          "name": "question_prompt",
+          "type": "varchar"
+        },
+        {
+          "name": "question_type",
+          "type": "varchar"
+        },
+        {
+          "name": "answer",
+          "type": "varchar"
+        },
+        {
+          "name": "answer_option_id",
+          "type": "bigint"
+        },
+        {
+          "name": "is_other",
+          "type": "boolean"
+        },
+        {
+          "name": "other_answer",
+          "type": "varchar"
+        },
+        {
+          "name": "answer_options",
+          "type": "varchar"
+        },
+        {
+          "name": "answer_position",
+          "type": "bigint"
+        },
+        {
+          "name": "submit_delay_ms",
+          "type": "bigint"
+        },
+        {
+          "name": "is_clarification",
+          "type": "boolean"
+        },
+        {
+          "name": "referring_question",
+          "type": "varchar"
+        },
+        {
+          "name": "referring_question_id",
+          "type": "bigint"
+        },
+        {
+          "name": "referring_answer",
+          "type": "varchar"
+        },
+        {
+          "name": "referring_answer_option_id",
+          "type": "bigint"
+        },
+        {
+          "name": "original_answer",
+          "type": "varchar"
+        },
+        {
+          "name": "inserted_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "answered_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "customer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "customer_order_count",
+          "type": "bigint"
+        },
+        {
+          "name": "email",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_number",
+          "type": "varchar"
+        },
+        {
+          "name": "order_platform",
+          "type": "varchar"
+        },
+        {
+          "name": "order_source",
+          "type": "varchar"
+        },
+        {
+          "name": "order_total_amount",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "order_total_usd_amount",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "coupon_code",
+          "type": "varchar"
+        },
+        {
+          "name": "coupon_value",
+          "type": "varchar"
+        },
+        {
+          "name": "coupon_type",
+          "type": "varchar"
+        },
+        {
+          "name": "landing_page_path",
+          "type": "varchar"
+        },
+        {
+          "name": "referring_site",
+          "type": "varchar"
+        },
+        {
+          "name": "utm_campaign",
+          "type": "varchar"
+        },
+        {
+          "name": "utm_content",
+          "type": "varchar"
+        },
+        {
+          "name": "utm_medium",
+          "type": "varchar"
+        },
+        {
+          "name": "utm_source",
+          "type": "varchar"
+        },
+        {
+          "name": "utm_term",
+          "type": "varchar"
+        }
+      ]
+    },
+    "goodday": {
+      "stg_goodday__inventory_daily": [
+        {
+          "name": "inventory_date",
+          "type": "date"
+        },
+        {
+          "name": "snapshot_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "inventory_row_id",
           "type": "varchar"
         },
         {
           "name": "inventory_load_id",
           "type": "varchar"
-        },
-        {
-          "name": "inventory_row_number",
-          "type": "bigint"
         },
         {
           "name": "merchant_id",
@@ -544,10 +740,506 @@
         {
           "name": "all_conversions_value_amount",
           "type": "decimal(38, 9)"
+        }
+      ]
+    },
+    "gorgias": {
+      "stg_gorgias__customers": [
+        {
+          "name": "customer_id",
+          "type": "bigint"
         },
         {
-          "name": "view_through_conversions",
+          "name": "external_id",
+          "type": "varchar"
+        },
+        {
+          "name": "email",
+          "type": "varchar"
+        },
+        {
+          "name": "name",
+          "type": "varchar"
+        },
+        {
+          "name": "first_name",
+          "type": "varchar"
+        },
+        {
+          "name": "last_name",
+          "type": "varchar"
+        },
+        {
+          "name": "language",
+          "type": "varchar"
+        },
+        {
+          "name": "time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "note",
+          "type": "varchar"
+        },
+        {
+          "name": "channels",
+          "type": "json"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__events": [
+        {
+          "name": "event_id",
           "type": "bigint"
+        },
+        {
+          "name": "event_type",
+          "type": "varchar"
+        },
+        {
+          "name": "object_type",
+          "type": "varchar"
+        },
+        {
+          "name": "object_id",
+          "type": "bigint"
+        },
+        {
+          "name": "user_id",
+          "type": "bigint"
+        },
+        {
+          "name": "survey_score",
+          "type": "bigint"
+        },
+        {
+          "name": "survey_comment_text",
+          "type": "varchar"
+        },
+        {
+          "name": "merged_id",
+          "type": "bigint"
+        },
+        {
+          "name": "context",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__merges": [
+        {
+          "name": "object_type",
+          "type": "varchar"
+        },
+        {
+          "name": "merged_id",
+          "type": "bigint"
+        },
+        {
+          "name": "survivor_id",
+          "type": "bigint"
+        },
+        {
+          "name": "merged_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__messages": [
+        {
+          "name": "message_id",
+          "type": "bigint"
+        },
+        {
+          "name": "ticket_id",
+          "type": "bigint"
+        },
+        {
+          "name": "original_ticket_id",
+          "type": "bigint"
+        },
+        {
+          "name": "external_id",
+          "type": "varchar"
+        },
+        {
+          "name": "channel",
+          "type": "varchar"
+        },
+        {
+          "name": "via",
+          "type": "varchar"
+        },
+        {
+          "name": "is_from_agent",
+          "type": "boolean"
+        },
+        {
+          "name": "is_public",
+          "type": "boolean"
+        },
+        {
+          "name": "sender_id",
+          "type": "bigint"
+        },
+        {
+          "name": "sender_email",
+          "type": "varchar"
+        },
+        {
+          "name": "receiver_id",
+          "type": "bigint"
+        },
+        {
+          "name": "receiver_email",
+          "type": "varchar"
+        },
+        {
+          "name": "source",
+          "type": "json"
+        },
+        {
+          "name": "integration_id",
+          "type": "bigint"
+        },
+        {
+          "name": "rule_id",
+          "type": "bigint"
+        },
+        {
+          "name": "subject",
+          "type": "varchar"
+        },
+        {
+          "name": "body_text",
+          "type": "varchar"
+        },
+        {
+          "name": "stripped_text",
+          "type": "varchar"
+        },
+        {
+          "name": "attachments",
+          "type": "json"
+        },
+        {
+          "name": "macros",
+          "type": "json"
+        },
+        {
+          "name": "intents",
+          "type": "json"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "failed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "opened_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__satisfaction_surveys": [
+        {
+          "name": "survey_id",
+          "type": "bigint"
+        },
+        {
+          "name": "ticket_id",
+          "type": "bigint"
+        },
+        {
+          "name": "customer_id",
+          "type": "bigint"
+        },
+        {
+          "name": "score",
+          "type": "bigint"
+        },
+        {
+          "name": "comment_text",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "send_due_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "scored_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__tags": [
+        {
+          "name": "tag_id",
+          "type": "bigint"
+        },
+        {
+          "name": "tag_name",
+          "type": "varchar"
+        },
+        {
+          "name": "description",
+          "type": "varchar"
+        },
+        {
+          "name": "ticket_count",
+          "type": "bigint"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__teams": [
+        {
+          "name": "team_id",
+          "type": "bigint"
+        },
+        {
+          "name": "team_name",
+          "type": "varchar"
+        },
+        {
+          "name": "description",
+          "type": "varchar"
+        },
+        {
+          "name": "members",
+          "type": "json"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__tickets": [
+        {
+          "name": "ticket_id",
+          "type": "bigint"
+        },
+        {
+          "name": "external_id",
+          "type": "varchar"
+        },
+        {
+          "name": "status",
+          "type": "varchar"
+        },
+        {
+          "name": "priority",
+          "type": "varchar"
+        },
+        {
+          "name": "channel",
+          "type": "varchar"
+        },
+        {
+          "name": "via",
+          "type": "varchar"
+        },
+        {
+          "name": "is_from_agent",
+          "type": "boolean"
+        },
+        {
+          "name": "is_spam",
+          "type": "boolean"
+        },
+        {
+          "name": "language",
+          "type": "varchar"
+        },
+        {
+          "name": "subject",
+          "type": "varchar"
+        },
+        {
+          "name": "customer_id",
+          "type": "bigint"
+        },
+        {
+          "name": "customer_email",
+          "type": "varchar"
+        },
+        {
+          "name": "assignee_user_id",
+          "type": "bigint"
+        },
+        {
+          "name": "assignee_team_id",
+          "type": "bigint"
+        },
+        {
+          "name": "tags",
+          "type": "json"
+        },
+        {
+          "name": "custom_fields",
+          "type": "json"
+        },
+        {
+          "name": "meta",
+          "type": "json"
+        },
+        {
+          "name": "integrations",
+          "type": "json"
+        },
+        {
+          "name": "message_count",
+          "type": "bigint"
+        },
+        {
+          "name": "is_unread",
+          "type": "boolean"
+        },
+        {
+          "name": "is_trashed",
+          "type": "boolean"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "opened_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "last_received_message_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "last_message_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "closed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "trashed_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "snoozed_until",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_gorgias__users": [
+        {
+          "name": "user_id",
+          "type": "bigint"
+        },
+        {
+          "name": "external_id",
+          "type": "varchar"
+        },
+        {
+          "name": "email",
+          "type": "varchar"
+        },
+        {
+          "name": "name",
+          "type": "varchar"
+        },
+        {
+          "name": "first_name",
+          "type": "varchar"
+        },
+        {
+          "name": "last_name",
+          "type": "varchar"
+        },
+        {
+          "name": "user_role",
+          "type": "varchar"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean"
+        },
+        {
+          "name": "time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "language",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "deactivated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "source_last_seen_at",
+          "type": "timestamp"
         }
       ]
     },
@@ -580,9 +1272,127 @@
         {
           "name": "public_api_key",
           "type": "varchar"
+        }
+      ],
+      "stg_klaviyo__campaign_messages": [
+        {
+          "name": "campaign_message_id",
+          "type": "varchar"
         },
         {
-          "name": "source_last_seen_at",
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "message_name",
+          "type": "varchar"
+        },
+        {
+          "name": "message_status",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_klaviyo__campaign_values": [
+        {
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_message_id",
+          "type": "varchar"
+        },
+        {
+          "name": "send_channel",
+          "type": "varchar"
+        },
+        {
+          "name": "recipients",
+          "type": "bigint"
+        },
+        {
+          "name": "delivered",
+          "type": "bigint"
+        },
+        {
+          "name": "bounced",
+          "type": "bigint"
+        },
+        {
+          "name": "failed",
+          "type": "bigint"
+        },
+        {
+          "name": "opens",
+          "type": "bigint"
+        },
+        {
+          "name": "opens_unique",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks_unique",
+          "type": "bigint"
+        },
+        {
+          "name": "conversions",
+          "type": "bigint"
+        },
+        {
+          "name": "conversion_uniques",
+          "type": "bigint"
+        },
+        {
+          "name": "conversion_value",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "unsubscribes",
+          "type": "bigint"
+        },
+        {
+          "name": "unsubscribe_uniques",
+          "type": "bigint"
+        },
+        {
+          "name": "spam_complaints",
+          "type": "bigint"
+        }
+      ],
+      "stg_klaviyo__campaigns": [
+        {
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_name",
+          "type": "varchar"
+        },
+        {
+          "name": "is_archived",
+          "type": "boolean"
+        },
+        {
+          "name": "builder",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
           "type": "timestamp"
         }
       ],
@@ -606,9 +1416,213 @@
         {
           "name": "definition",
           "type": "json"
+        }
+      ],
+      "stg_klaviyo__event_attributions": [
+        {
+          "name": "event_id",
+          "type": "varchar"
         },
         {
-          "name": "source_last_seen_at",
+          "name": "attribution_id",
+          "type": "varchar"
+        },
+        {
+          "name": "attributed_event_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_message_id",
+          "type": "varchar"
+        },
+        {
+          "name": "flow_id",
+          "type": "varchar"
+        },
+        {
+          "name": "flow_message_id",
+          "type": "varchar"
+        },
+        {
+          "name": "flow_message_variation_id",
+          "type": "varchar"
+        }
+      ],
+      "stg_klaviyo__events": [
+        {
+          "name": "event_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metric_id",
+          "type": "varchar"
+        },
+        {
+          "name": "profile_id",
+          "type": "varchar"
+        },
+        {
+          "name": "occurred_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "event_uuid",
+          "type": "varchar"
+        },
+        {
+          "name": "event_properties",
+          "type": "json"
+        }
+      ],
+      "stg_klaviyo__flow_daily": [
+        {
+          "name": "flow_id",
+          "type": "varchar"
+        },
+        {
+          "name": "flow_message_id",
+          "type": "varchar"
+        },
+        {
+          "name": "send_channel",
+          "type": "varchar"
+        },
+        {
+          "name": "flow_name",
+          "type": "varchar"
+        },
+        {
+          "name": "flow_message_name",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "recipients",
+          "type": "bigint"
+        },
+        {
+          "name": "delivered",
+          "type": "bigint"
+        },
+        {
+          "name": "bounced",
+          "type": "bigint"
+        },
+        {
+          "name": "failed",
+          "type": "bigint"
+        },
+        {
+          "name": "opens",
+          "type": "bigint"
+        },
+        {
+          "name": "opens_unique",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks_unique",
+          "type": "bigint"
+        },
+        {
+          "name": "conversions",
+          "type": "bigint"
+        },
+        {
+          "name": "conversion_uniques",
+          "type": "bigint"
+        },
+        {
+          "name": "conversion_value",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "unsubscribes",
+          "type": "bigint"
+        },
+        {
+          "name": "unsubscribe_uniques",
+          "type": "bigint"
+        },
+        {
+          "name": "spam_complaints",
+          "type": "bigint"
+        }
+      ],
+      "stg_klaviyo__flows": [
+        {
+          "name": "flow_id",
+          "type": "varchar"
+        },
+        {
+          "name": "flow_name",
+          "type": "varchar"
+        },
+        {
+          "name": "flow_status",
+          "type": "varchar"
+        },
+        {
+          "name": "is_archived",
+          "type": "boolean"
+        },
+        {
+          "name": "trigger_type",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_klaviyo__list_members": [
+        {
+          "name": "list_id",
+          "type": "varchar"
+        },
+        {
+          "name": "profile_id",
+          "type": "varchar"
+        },
+        {
+          "name": "joined_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_klaviyo__lists": [
+        {
+          "name": "list_id",
+          "type": "varchar"
+        },
+        {
+          "name": "list_name",
+          "type": "varchar"
+        },
+        {
+          "name": "opt_in_process",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
           "type": "timestamp"
         }
       ],
@@ -627,10 +1641,6 @@
         },
         {
           "name": "updated_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_last_seen_at",
           "type": "timestamp"
         }
       ],
@@ -662,9 +1672,99 @@
         {
           "name": "integration_category",
           "type": "varchar"
+        }
+      ],
+      "stg_klaviyo__profiles": [
+        {
+          "name": "profile_id",
+          "type": "varchar"
         },
         {
-          "name": "source_last_seen_at",
+          "name": "email",
+          "type": "varchar"
+        },
+        {
+          "name": "phone_number",
+          "type": "varchar"
+        },
+        {
+          "name": "external_id",
+          "type": "varchar"
+        },
+        {
+          "name": "first_name",
+          "type": "varchar"
+        },
+        {
+          "name": "last_name",
+          "type": "varchar"
+        },
+        {
+          "name": "locale",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "last_event_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "location",
+          "type": "json"
+        },
+        {
+          "name": "properties",
+          "type": "json"
+        },
+        {
+          "name": "subscriptions",
+          "type": "json"
+        }
+      ],
+      "stg_klaviyo__segment_members": [
+        {
+          "name": "segment_id",
+          "type": "varchar"
+        },
+        {
+          "name": "profile_id",
+          "type": "varchar"
+        },
+        {
+          "name": "joined_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_klaviyo__segments": [
+        {
+          "name": "segment_id",
+          "type": "varchar"
+        },
+        {
+          "name": "segment_name",
+          "type": "varchar"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean"
+        },
+        {
+          "name": "is_starred",
+          "type": "boolean"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
           "type": "timestamp"
         }
       ]
@@ -722,52 +1822,6 @@
         {
           "name": "upsell_amount",
           "type": "decimal(38, 9)"
-        },
-        {
-          "name": "snapshot_id",
-          "type": "varchar"
-        },
-        {
-          "name": "snapshot_ended_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "is_snapshot_complete",
-          "type": "boolean"
-        }
-      ],
-      "stg_loop_returns__snapshots": [
-        {
-          "name": "shop_id",
-          "type": "varchar"
-        },
-        {
-          "name": "snapshot_id",
-          "type": "varchar"
-        },
-        {
-          "name": "snapshot_load_id",
-          "type": "varchar"
-        },
-        {
-          "name": "snapshot_ended_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "extraction_completed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "expected_return_count",
-          "type": "bigint"
-        },
-        {
-          "name": "current_return_count",
-          "type": "bigint"
-        },
-        {
-          "name": "is_snapshot_complete",
-          "type": "boolean"
         }
       ]
     },
@@ -862,6 +1916,76 @@
         {
           "name": "asset_feed_spec",
           "type": "json"
+        },
+        {
+          "name": "image_hash",
+          "type": "varchar"
+        },
+        {
+          "name": "image_url",
+          "type": "varchar"
+        },
+        {
+          "name": "video_id",
+          "type": "varchar"
+        },
+        {
+          "name": "thumbnail_url",
+          "type": "varchar"
+        }
+      ],
+      "stg_meta_ads__ad_images": [
+        {
+          "name": "ad_image_id",
+          "type": "varchar"
+        },
+        {
+          "name": "image_hash",
+          "type": "varchar"
+        },
+        {
+          "name": "account_id",
+          "type": "varchar"
+        },
+        {
+          "name": "image_name",
+          "type": "varchar"
+        },
+        {
+          "name": "status",
+          "type": "varchar"
+        },
+        {
+          "name": "width",
+          "type": "bigint"
+        },
+        {
+          "name": "height",
+          "type": "bigint"
+        },
+        {
+          "name": "original_width",
+          "type": "bigint"
+        },
+        {
+          "name": "original_height",
+          "type": "bigint"
+        },
+        {
+          "name": "permalink_url",
+          "type": "varchar"
+        },
+        {
+          "name": "image_url",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
         }
       ],
       "stg_meta_ads__ad_insight_action_values": [
@@ -921,6 +2045,92 @@
         },
         {
           "name": "view_1d_value",
+          "type": "decimal(38, 9)"
+        }
+      ],
+      "stg_meta_ads__ad_insight_actions_by_age_gender": [
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "age",
+          "type": "varchar"
+        },
+        {
+          "name": "gender",
+          "type": "varchar"
+        },
+        {
+          "name": "action_type",
+          "type": "varchar"
+        },
+        {
+          "name": "action_quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "action_value_amount",
+          "type": "decimal(38, 9)"
+        }
+      ],
+      "stg_meta_ads__ad_insight_actions_by_device": [
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "device_platform",
+          "type": "varchar"
+        },
+        {
+          "name": "action_type",
+          "type": "varchar"
+        },
+        {
+          "name": "action_quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "action_value_amount",
+          "type": "decimal(38, 9)"
+        }
+      ],
+      "stg_meta_ads__ad_insight_actions_by_placement": [
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "publisher_platform",
+          "type": "varchar"
+        },
+        {
+          "name": "platform_position",
+          "type": "varchar"
+        },
+        {
+          "name": "action_type",
+          "type": "varchar"
+        },
+        {
+          "name": "action_quantity",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "action_value_amount",
           "type": "decimal(38, 9)"
         }
       ],
@@ -1022,6 +2232,342 @@
         {
           "name": "cpp_amount",
           "type": "decimal(38, 9)"
+        },
+        {
+          "name": "video_plays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_thruplays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p25_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p50_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p75_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p95_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p100_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_30s_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_avg_watch_seconds",
+          "type": "decimal(38, 9)"
+        }
+      ],
+      "stg_meta_ads__ad_insights_by_age_gender": [
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "age",
+          "type": "varchar"
+        },
+        {
+          "name": "gender",
+          "type": "varchar"
+        },
+        {
+          "name": "account_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_set_id",
+          "type": "varchar"
+        },
+        {
+          "name": "account_currency",
+          "type": "varchar"
+        },
+        {
+          "name": "spend_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "inline_link_clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "video_plays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_thruplays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p25_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p50_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p75_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p95_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p100_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_30s_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_avg_watch_seconds",
+          "type": "decimal(38, 9)"
+        }
+      ],
+      "stg_meta_ads__ad_insights_by_device": [
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "device_platform",
+          "type": "varchar"
+        },
+        {
+          "name": "account_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_set_id",
+          "type": "varchar"
+        },
+        {
+          "name": "account_currency",
+          "type": "varchar"
+        },
+        {
+          "name": "spend_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "inline_link_clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "video_plays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_thruplays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p25_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p50_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p75_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p95_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p100_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_30s_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_avg_watch_seconds",
+          "type": "decimal(38, 9)"
+        }
+      ],
+      "stg_meta_ads__ad_insights_by_hour": [
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "report_hour",
+          "type": "bigint"
+        },
+        {
+          "name": "account_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_set_id",
+          "type": "varchar"
+        },
+        {
+          "name": "account_currency",
+          "type": "varchar"
+        },
+        {
+          "name": "spend_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "inline_link_clicks",
+          "type": "bigint"
+        }
+      ],
+      "stg_meta_ads__ad_insights_by_placement": [
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "publisher_platform",
+          "type": "varchar"
+        },
+        {
+          "name": "platform_position",
+          "type": "varchar"
+        },
+        {
+          "name": "account_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_set_id",
+          "type": "varchar"
+        },
+        {
+          "name": "account_currency",
+          "type": "varchar"
+        },
+        {
+          "name": "spend_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "inline_link_clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "video_plays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_thruplays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p25_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p50_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p75_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p95_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_p100_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_30s_watched",
+          "type": "bigint"
+        },
+        {
+          "name": "video_avg_watch_seconds",
+          "type": "decimal(38, 9)"
         }
       ],
       "stg_meta_ads__ad_sets": [
@@ -1100,6 +2646,40 @@
         {
           "name": "end_at",
           "type": "timestamp"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_meta_ads__ad_videos": [
+        {
+          "name": "video_id",
+          "type": "varchar"
+        },
+        {
+          "name": "video_title",
+          "type": "varchar"
+        },
+        {
+          "name": "video_description",
+          "type": "varchar"
+        },
+        {
+          "name": "length_seconds",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "permalink_url",
+          "type": "varchar"
+        },
+        {
+          "name": "thumbnail_url",
+          "type": "varchar"
         },
         {
           "name": "created_at",
@@ -1224,6 +2804,316 @@
         {
           "name": "updated_at",
           "type": "timestamp"
+        }
+      ]
+    },
+    "northbeam": {
+      "stg_northbeam__ad_attribution_daily": [
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_name",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_set_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_set_name",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_name",
+          "type": "varchar"
+        },
+        {
+          "name": "traffic_kind",
+          "type": "varchar"
+        },
+        {
+          "name": "platform",
+          "type": "varchar"
+        },
+        {
+          "name": "attribution_model_id",
+          "type": "varchar"
+        },
+        {
+          "name": "attribution_model_name",
+          "type": "varchar"
+        },
+        {
+          "name": "attribution_window",
+          "type": "varchar"
+        },
+        {
+          "name": "spend_amount",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "visits",
+          "type": "bigint"
+        },
+        {
+          "name": "new_visits",
+          "type": "bigint"
+        },
+        {
+          "name": "attributed_orders",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "first_time_attributed_orders",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "revenue_amount",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "first_time_revenue_amount",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "ad_status",
+          "type": "varchar"
+        },
+        {
+          "name": "accounting_mode",
+          "type": "varchar"
+        }
+      ]
+    },
+    "okendo": {
+      "stg_okendo__reviews": [
+        {
+          "name": "review_id",
+          "type": "varchar"
+        },
+        {
+          "name": "okendo_product_id",
+          "type": "varchar"
+        },
+        {
+          "name": "shopify_product_id",
+          "type": "bigint"
+        },
+        {
+          "name": "shopify_variant_id",
+          "type": "bigint"
+        },
+        {
+          "name": "product_name",
+          "type": "varchar"
+        },
+        {
+          "name": "variant_name",
+          "type": "varchar"
+        },
+        {
+          "name": "status",
+          "type": "varchar"
+        },
+        {
+          "name": "rating",
+          "type": "bigint"
+        },
+        {
+          "name": "title",
+          "type": "varchar"
+        },
+        {
+          "name": "body",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_recommended",
+          "type": "boolean"
+        },
+        {
+          "name": "is_incentivized",
+          "type": "boolean"
+        },
+        {
+          "name": "contains_profanity",
+          "type": "boolean"
+        },
+        {
+          "name": "sentiment",
+          "type": "varchar"
+        },
+        {
+          "name": "helpful_count",
+          "type": "bigint"
+        },
+        {
+          "name": "unhelpful_count",
+          "type": "bigint"
+        },
+        {
+          "name": "tags",
+          "type": "json"
+        },
+        {
+          "name": "media",
+          "type": "json"
+        },
+        {
+          "name": "attributes_with_rating",
+          "type": "json"
+        },
+        {
+          "name": "product_attributes",
+          "type": "json"
+        },
+        {
+          "name": "shopify_order_id",
+          "type": "bigint"
+        },
+        {
+          "name": "order_number",
+          "type": "varchar"
+        },
+        {
+          "name": "reviewer_name",
+          "type": "varchar"
+        },
+        {
+          "name": "reviewer_display_name",
+          "type": "varchar"
+        },
+        {
+          "name": "reviewer_email",
+          "type": "varchar"
+        },
+        {
+          "name": "reviewer_is_verified",
+          "type": "boolean"
+        },
+        {
+          "name": "reviewer_verified_status",
+          "type": "varchar"
+        },
+        {
+          "name": "reviewer_country_code",
+          "type": "varchar"
+        },
+        {
+          "name": "reviewer_zone_code",
+          "type": "varchar"
+        },
+        {
+          "name": "reply_body",
+          "type": "varchar"
+        },
+        {
+          "name": "replied_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "reply_is_private",
+          "type": "boolean"
+        },
+        {
+          "name": "reward_type",
+          "type": "varchar"
+        },
+        {
+          "name": "reward_value",
+          "type": "varchar"
+        }
+      ]
+    },
+    "postscript": {
+      "stg_postscript__keywords": [
+        {
+          "name": "keyword_id",
+          "type": "varchar"
+        },
+        {
+          "name": "keyword",
+          "type": "varchar"
+        },
+        {
+          "name": "triggered_count",
+          "type": "bigint"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_postscript__subscribers": [
+        {
+          "name": "subscriber_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ps_id",
+          "type": "bigint"
+        },
+        {
+          "name": "email",
+          "type": "varchar"
+        },
+        {
+          "name": "phone_number",
+          "type": "varchar"
+        },
+        {
+          "name": "shopify_customer_id",
+          "type": "bigint"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "can_send_promotional",
+          "type": "boolean"
+        },
+        {
+          "name": "can_send_transactional",
+          "type": "boolean"
+        },
+        {
+          "name": "properties",
+          "type": "json"
+        },
+        {
+          "name": "subscriber_data",
+          "type": "json"
+        },
+        {
+          "name": "tags",
+          "type": "json"
         }
       ]
     },
@@ -1636,6 +3526,22 @@
           "type": "date"
         },
         {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
+        },
+        {
           "name": "sale_id",
           "type": "varchar"
         },
@@ -1646,22 +3552,6 @@
         {
           "name": "currency_code",
           "type": "varchar"
-        },
-        {
-          "name": "source_run_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_observed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_api_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_revision",
-          "type": "bigint"
         }
       ]
     },
@@ -1860,39 +3750,7 @@
           "type": "varchar"
         },
         {
-          "name": "shopify_lifetime_spent_currency_code",
-          "type": "varchar"
-        },
-        {
-          "name": "shopify_last_order_id",
-          "type": "varchar"
-        },
-        {
-          "name": "shopify_predicted_spend_tier",
-          "type": "varchar"
-        },
-        {
-          "name": "shopify_rfm_group",
-          "type": "varchar"
-        },
-        {
           "name": "tax_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_batch_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_kind",
-          "type": "varchar"
-        },
-        {
-          "name": "source_query_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_api_version",
           "type": "varchar"
         },
         {
@@ -1905,10 +3763,6 @@
         },
         {
           "name": "email_marketing_updated_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_observed_at",
           "type": "timestamp"
         },
         {
@@ -1926,18 +3780,6 @@
         {
           "name": "is_email_format_valid",
           "type": "boolean"
-        },
-        {
-          "name": "shopify_order_count",
-          "type": "bigint"
-        },
-        {
-          "name": "shopify_lifetime_spent_amount",
-          "type": "decimal(38, 9)"
-        },
-        {
-          "name": "source_extraction_revision",
-          "type": "bigint"
         },
         {
           "name": "sms_marketing_state",
@@ -1986,20 +3828,12 @@
           "type": "varchar"
         },
         {
-          "name": "batch_id",
-          "type": "varchar"
-        },
-        {
           "name": "field_group",
           "type": "varchar"
         },
         {
           "name": "status",
           "type": "varchar"
-        },
-        {
-          "name": "checked_at",
-          "type": "timestamp"
         }
       ],
       "stg_shopify_customers__metafields": [
@@ -2046,10 +3880,6 @@
           "type": "varchar"
         },
         {
-          "name": "batch_id",
-          "type": "varchar"
-        },
-        {
           "name": "profile_access_status",
           "type": "varchar"
         },
@@ -2071,14 +3901,6 @@
         },
         {
           "name": "addresses_access_status",
-          "type": "varchar"
-        },
-        {
-          "name": "summaries_access_status",
-          "type": "varchar"
-        },
-        {
-          "name": "statistics_access_status",
           "type": "varchar"
         },
         {
@@ -2139,7 +3961,455 @@
         }
       ]
     },
+    "shopify_discounts": {
+      "stg_shopify_discounts__discount_buyers": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "buyer_position",
+          "type": "bigint"
+        },
+        {
+          "name": "buyer_id",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_discounts__discount_classes": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "class_position",
+          "type": "bigint"
+        },
+        {
+          "name": "discount_class",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_discounts__discount_codes": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "code_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "code",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "created_by_app_id",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_discounts__discount_countries": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "country_position",
+          "type": "bigint"
+        },
+        {
+          "name": "country_code",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_discounts__discount_items": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "side",
+          "type": "varchar"
+        },
+        {
+          "name": "item_position",
+          "type": "bigint"
+        },
+        {
+          "name": "item_id",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_discounts__discount_metafields": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_namespace",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_key",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_type",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_value",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_shopify_discounts__discount_tags": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "tag_position",
+          "type": "bigint"
+        },
+        {
+          "name": "tag",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_discounts__discounts": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_id",
+          "type": "varchar"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "method",
+          "type": "varchar"
+        },
+        {
+          "name": "discount_type",
+          "type": "varchar"
+        },
+        {
+          "name": "title",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "starts_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "ends_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "combines_with_order_discounts",
+          "type": "boolean"
+        },
+        {
+          "name": "combines_with_product_discounts",
+          "type": "boolean"
+        },
+        {
+          "name": "combines_with_shipping_discounts",
+          "type": "boolean"
+        },
+        {
+          "name": "buyer_selection",
+          "type": "varchar"
+        },
+        {
+          "name": "applies_once_per_customer",
+          "type": "boolean"
+        },
+        {
+          "name": "usage_limit",
+          "type": "bigint"
+        },
+        {
+          "name": "recurring_cycle_limit",
+          "type": "bigint"
+        },
+        {
+          "name": "uses_per_order_limit",
+          "type": "bigint"
+        },
+        {
+          "name": "applies_on_one_time_purchase",
+          "type": "boolean"
+        },
+        {
+          "name": "applies_on_subscription",
+          "type": "boolean"
+        },
+        {
+          "name": "gets_value_type",
+          "type": "varchar"
+        },
+        {
+          "name": "gets_percentage",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "gets_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "gets_currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "gets_applies_on_each_item",
+          "type": "boolean"
+        },
+        {
+          "name": "gets_effect_type",
+          "type": "varchar"
+        },
+        {
+          "name": "gets_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "gets_items_type",
+          "type": "varchar"
+        },
+        {
+          "name": "buys_value_type",
+          "type": "varchar"
+        },
+        {
+          "name": "buys_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "buys_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "buys_is_one_time_purchase",
+          "type": "boolean"
+        },
+        {
+          "name": "buys_is_subscription",
+          "type": "boolean"
+        },
+        {
+          "name": "buys_items_type",
+          "type": "varchar"
+        },
+        {
+          "name": "minimum_type",
+          "type": "varchar"
+        },
+        {
+          "name": "minimum_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "minimum_subtotal_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "minimum_subtotal_currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "max_shipping_price_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "max_shipping_price_currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_type",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_includes_rest_of_world",
+          "type": "boolean"
+        },
+        {
+          "name": "destination_all_countries",
+          "type": "boolean"
+        },
+        {
+          "name": "app_id",
+          "type": "varchar"
+        },
+        {
+          "name": "app_title",
+          "type": "varchar"
+        },
+        {
+          "name": "app_key",
+          "type": "varchar"
+        },
+        {
+          "name": "app_function_id",
+          "type": "varchar"
+        },
+        {
+          "name": "app_discount_title",
+          "type": "varchar"
+        },
+        {
+          "name": "app_discount_description",
+          "type": "varchar"
+        }
+      ]
+    },
+    "shopify_gift_cards": {
+      "stg_shopify_gift_cards__daily_totals": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
+        },
+        {
+          "name": "currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "starting_balance_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "issued_balance_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "sold_balance_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "adjusted_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "disabled_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "ending_balance_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "net_change_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "gift_cards_issued",
+          "type": "bigint"
+        },
+        {
+          "name": "gift_cards_adjusted",
+          "type": "bigint"
+        },
+        {
+          "name": "gift_cards_disabled",
+          "type": "bigint"
+        }
+      ]
+    },
     "shopify_inventory": {
+      "stg_shopify_inventory__inventory_item_country_codes": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "inventory_item_id",
+          "type": "varchar"
+        },
+        {
+          "name": "code_position",
+          "type": "bigint"
+        },
+        {
+          "name": "country_code",
+          "type": "varchar"
+        },
+        {
+          "name": "harmonized_system_code",
+          "type": "varchar"
+        }
+      ],
       "stg_shopify_inventory__inventory_items": [
         {
           "name": "shop_id",
@@ -2151,10 +4421,6 @@
         },
         {
           "name": "updated_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "shopify_updated_at",
           "type": "timestamp"
         },
         {
@@ -2208,38 +4474,602 @@
         {
           "name": "created_at",
           "type": "timestamp"
-        },
+        }
+      ],
+      "stg_shopify_inventory__inventory_levels": [
         {
-          "name": "source_batch_id",
+          "name": "shop_id",
           "type": "varchar"
         },
         {
-          "name": "source_observed_at",
+          "name": "inventory_level_id",
+          "type": "varchar"
+        },
+        {
+          "name": "updated_at",
           "type": "timestamp"
         },
         {
-          "name": "source_extraction_kind",
+          "name": "inventory_item_id",
           "type": "varchar"
         },
         {
-          "name": "content_hash",
+          "name": "location_id",
           "type": "varchar"
         },
         {
-          "name": "source_query_version",
-          "type": "varchar"
+          "name": "is_active",
+          "type": "boolean"
         },
         {
-          "name": "source_extraction_revision",
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "available_quantity",
           "type": "bigint"
         },
         {
-          "name": "source_api_version",
+          "name": "available_updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "committed_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "committed_updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "damaged_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "damaged_updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "incoming_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "incoming_updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "on_hand_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "on_hand_updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "quality_control_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "quality_control_updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "reserved_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "reserved_updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "safety_stock_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "safety_stock_updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_shopify_inventory__locations": [
+        {
+          "name": "shop_id",
           "type": "varchar"
         },
         {
-          "name": "source_last_observed_at",
+          "name": "location_id",
+          "type": "varchar"
+        },
+        {
+          "name": "updated_at",
           "type": "timestamp"
+        },
+        {
+          "name": "legacy_id",
+          "type": "varchar"
+        },
+        {
+          "name": "name",
+          "type": "varchar"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean"
+        },
+        {
+          "name": "address_verified",
+          "type": "boolean"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "deactivated_at",
+          "type": "varchar"
+        },
+        {
+          "name": "fulfills_online_orders",
+          "type": "boolean"
+        },
+        {
+          "name": "is_fulfillment_service",
+          "type": "boolean"
+        },
+        {
+          "name": "ships_inventory",
+          "type": "boolean"
+        },
+        {
+          "name": "fulfillment_service_id",
+          "type": "varchar"
+        },
+        {
+          "name": "fulfillment_service_handle",
+          "type": "varchar"
+        },
+        {
+          "name": "fulfillment_service_name",
+          "type": "varchar"
+        },
+        {
+          "name": "address1",
+          "type": "varchar"
+        },
+        {
+          "name": "address2",
+          "type": "varchar"
+        },
+        {
+          "name": "city",
+          "type": "varchar"
+        },
+        {
+          "name": "province",
+          "type": "varchar"
+        },
+        {
+          "name": "province_code",
+          "type": "varchar"
+        },
+        {
+          "name": "country",
+          "type": "varchar"
+        },
+        {
+          "name": "country_code",
+          "type": "varchar"
+        },
+        {
+          "name": "zip",
+          "type": "varchar"
+        },
+        {
+          "name": "phone",
+          "type": "varchar"
+        },
+        {
+          "name": "latitude",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "longitude",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "local_pickup_instructions",
+          "type": "varchar"
+        },
+        {
+          "name": "local_pickup_time",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_inventory__shipment_line_items": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "inventory_shipment_id",
+          "type": "varchar"
+        },
+        {
+          "name": "line_item_id",
+          "type": "varchar"
+        },
+        {
+          "name": "inventory_item_id",
+          "type": "varchar"
+        },
+        {
+          "name": "quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "accepted_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "rejected_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "canceled_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "unreceived_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_shopify_inventory__shipments": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "inventory_shipment_id",
+          "type": "varchar"
+        },
+        {
+          "name": "name",
+          "type": "varchar"
+        },
+        {
+          "name": "barcode",
+          "type": "varchar"
+        },
+        {
+          "name": "status",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "shipped_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "received_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "line_item_total_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "total_accepted_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "total_canceled_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "total_received_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "total_rejected_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "tracking_company",
+          "type": "varchar"
+        },
+        {
+          "name": "tracking_number",
+          "type": "varchar"
+        },
+        {
+          "name": "tracking_url",
+          "type": "varchar"
+        },
+        {
+          "name": "tracking_arrives_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_shopify_inventory__transfer_line_items": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "inventory_transfer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "line_item_id",
+          "type": "varchar"
+        },
+        {
+          "name": "title",
+          "type": "varchar"
+        },
+        {
+          "name": "inventory_item_id",
+          "type": "varchar"
+        },
+        {
+          "name": "total_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "shipped_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "picked_for_shipment_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "processable_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "shippable_quantity",
+          "type": "bigint"
+        }
+      ],
+      "stg_shopify_inventory__transfer_shipments": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "inventory_transfer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "shipment_position",
+          "type": "bigint"
+        },
+        {
+          "name": "inventory_shipment_id",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_inventory__transfer_tags": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "inventory_transfer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "tag_position",
+          "type": "bigint"
+        },
+        {
+          "name": "tag",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_inventory__transfers": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "inventory_transfer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "name",
+          "type": "varchar"
+        },
+        {
+          "name": "reference_name",
+          "type": "varchar"
+        },
+        {
+          "name": "status",
+          "type": "varchar"
+        },
+        {
+          "name": "note",
+          "type": "varchar"
+        },
+        {
+          "name": "has_timeline_comment",
+          "type": "boolean"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "total_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "received_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "origin_name",
+          "type": "varchar"
+        },
+        {
+          "name": "origin_location_id",
+          "type": "varchar"
+        },
+        {
+          "name": "origin_snapshotted_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "origin_address1",
+          "type": "varchar"
+        },
+        {
+          "name": "origin_address2",
+          "type": "varchar"
+        },
+        {
+          "name": "origin_city",
+          "type": "varchar"
+        },
+        {
+          "name": "origin_province",
+          "type": "varchar"
+        },
+        {
+          "name": "origin_province_code",
+          "type": "varchar"
+        },
+        {
+          "name": "origin_country",
+          "type": "varchar"
+        },
+        {
+          "name": "origin_country_code",
+          "type": "varchar"
+        },
+        {
+          "name": "origin_zip",
+          "type": "varchar"
+        },
+        {
+          "name": "origin_phone",
+          "type": "varchar"
+        },
+        {
+          "name": "origin_latitude",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "origin_longitude",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "destination_name",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_location_id",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_snapshotted_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "destination_address1",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_address2",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_city",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_province",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_province_code",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_country",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_country_code",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_zip",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_phone",
+          "type": "varchar"
+        },
+        {
+          "name": "destination_latitude",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "destination_longitude",
+          "type": "decimal(38, 9)"
+        }
+      ]
+    },
+    "shopify_inventory_history": {
+      "stg_shopify_inventory_history__daily_levels": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
+        },
+        {
+          "name": "inventory_item_id",
+          "type": "varchar"
+        },
+        {
+          "name": "location_id",
+          "type": "varchar"
+        },
+        {
+          "name": "starting_units",
+          "type": "bigint"
+        },
+        {
+          "name": "ending_units",
+          "type": "bigint"
         }
       ]
     },
@@ -2254,8 +5084,20 @@
           "type": "date"
         },
         {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
           "name": "day_started_at",
           "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
         },
         {
           "name": "landing_page_type",
@@ -2287,22 +5129,6 @@
         },
         {
           "name": "sessions_that_completed_checkout",
-          "type": "bigint"
-        },
-        {
-          "name": "source_run_id",
-          "type": "varchar"
-        },
-        {
-          "name": "source_observed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "source_api_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_revision",
           "type": "bigint"
         }
       ]
@@ -2612,70 +5438,236 @@
           "type": "decimal(38, 9)"
         }
       ],
-      "stg_shopify_orders__ingestion_batches": [
+      "stg_shopify_orders__fulfillment_lines": [
         {
           "name": "shop_id",
           "type": "varchar"
         },
         {
-          "name": "batch_id",
+          "name": "order_id",
           "type": "varchar"
         },
         {
-          "name": "batch_kind",
+          "name": "fulfillment_id",
           "type": "varchar"
         },
         {
-          "name": "window_field",
+          "name": "fulfillment_line_item_id",
           "type": "varchar"
         },
         {
-          "name": "window_started_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "window_ended_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "observation_started_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "observation_finished_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "completed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "status",
+          "name": "line_item_id",
           "type": "varchar"
         },
         {
-          "name": "completeness",
+          "name": "quantity",
+          "type": "bigint"
+        }
+      ],
+      "stg_shopify_orders__fulfillment_order_holds": [
+        {
+          "name": "shop_id",
           "type": "varchar"
         },
         {
-          "name": "exception_count",
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "fulfillment_order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "hold_position",
           "type": "bigint"
         },
         {
-          "name": "observed_order_count",
-          "type": "bigint"
-        },
-        {
-          "name": "extraction_revision",
-          "type": "bigint"
-        },
-        {
-          "name": "source_query_version",
+          "name": "hold_reason",
           "type": "varchar"
         },
         {
-          "name": "is_coverage_verified",
-          "type": "boolean"
+          "name": "hold_reason_notes",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_orders__fulfillment_order_lines": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "fulfillment_order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "fulfillment_order_line_item_id",
+          "type": "varchar"
+        },
+        {
+          "name": "line_item_id",
+          "type": "varchar"
+        },
+        {
+          "name": "total_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "remaining_quantity",
+          "type": "bigint"
+        }
+      ],
+      "stg_shopify_orders__fulfillment_orders": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "fulfillment_order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "fulfillment_order_status",
+          "type": "varchar"
+        },
+        {
+          "name": "request_status",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "fulfill_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "fulfill_by",
+          "type": "timestamp"
+        },
+        {
+          "name": "assigned_location_id",
+          "type": "varchar"
+        },
+        {
+          "name": "assigned_location_name",
+          "type": "varchar"
+        },
+        {
+          "name": "delivery_method_type",
+          "type": "varchar"
+        },
+        {
+          "name": "delivery_service_code",
+          "type": "varchar"
+        },
+        {
+          "name": "delivery_presented_name",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_orders__fulfillment_tracking": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "fulfillment_id",
+          "type": "varchar"
+        },
+        {
+          "name": "tracking_position",
+          "type": "bigint"
+        },
+        {
+          "name": "tracking_company",
+          "type": "varchar"
+        },
+        {
+          "name": "tracking_number",
+          "type": "varchar"
+        },
+        {
+          "name": "tracking_url",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_orders__fulfillments": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "fulfillment_id",
+          "type": "varchar"
+        },
+        {
+          "name": "fulfillment_name",
+          "type": "varchar"
+        },
+        {
+          "name": "fulfillment_status",
+          "type": "varchar"
+        },
+        {
+          "name": "display_status",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "delivered_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "estimated_delivery_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "in_transit_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "total_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "location_id",
+          "type": "varchar"
+        },
+        {
+          "name": "service_handle",
+          "type": "varchar"
+        },
+        {
+          "name": "service_name",
+          "type": "varchar"
         }
       ],
       "stg_shopify_orders__line_discount_allocations": [
@@ -2759,6 +5751,190 @@
         },
         {
           "name": "tax_price_presentment_currency_code",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_orders__order_attribution": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "note",
+          "type": "varchar"
+        },
+        {
+          "name": "source_identifier",
+          "type": "varchar"
+        },
+        {
+          "name": "app_id",
+          "type": "varchar"
+        },
+        {
+          "name": "app_name",
+          "type": "varchar"
+        },
+        {
+          "name": "channel_id",
+          "type": "varchar"
+        },
+        {
+          "name": "channel_app_id",
+          "type": "varchar"
+        },
+        {
+          "name": "channel_app_title",
+          "type": "varchar"
+        },
+        {
+          "name": "journey_ready",
+          "type": "boolean"
+        },
+        {
+          "name": "journey_customer_order_index",
+          "type": "bigint"
+        },
+        {
+          "name": "journey_days_to_conversion",
+          "type": "bigint"
+        },
+        {
+          "name": "journey_moments_count",
+          "type": "bigint"
+        },
+        {
+          "name": "journey_moments_count_precision",
+          "type": "varchar"
+        },
+        {
+          "name": "first_visit_id",
+          "type": "varchar"
+        },
+        {
+          "name": "first_visit_occurred_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "first_visit_source",
+          "type": "varchar"
+        },
+        {
+          "name": "first_visit_source_type",
+          "type": "varchar"
+        },
+        {
+          "name": "first_visit_source_description",
+          "type": "varchar"
+        },
+        {
+          "name": "first_visit_landing_page",
+          "type": "varchar"
+        },
+        {
+          "name": "first_visit_referrer_url",
+          "type": "varchar"
+        },
+        {
+          "name": "first_visit_referral_code",
+          "type": "varchar"
+        },
+        {
+          "name": "first_visit_utm_source",
+          "type": "varchar"
+        },
+        {
+          "name": "first_visit_utm_medium",
+          "type": "varchar"
+        },
+        {
+          "name": "first_visit_utm_campaign",
+          "type": "varchar"
+        },
+        {
+          "name": "first_visit_utm_content",
+          "type": "varchar"
+        },
+        {
+          "name": "first_visit_utm_term",
+          "type": "varchar"
+        },
+        {
+          "name": "last_visit_id",
+          "type": "varchar"
+        },
+        {
+          "name": "last_visit_occurred_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "last_visit_source",
+          "type": "varchar"
+        },
+        {
+          "name": "last_visit_source_type",
+          "type": "varchar"
+        },
+        {
+          "name": "last_visit_source_description",
+          "type": "varchar"
+        },
+        {
+          "name": "last_visit_landing_page",
+          "type": "varchar"
+        },
+        {
+          "name": "last_visit_referrer_url",
+          "type": "varchar"
+        },
+        {
+          "name": "last_visit_referral_code",
+          "type": "varchar"
+        },
+        {
+          "name": "last_visit_utm_source",
+          "type": "varchar"
+        },
+        {
+          "name": "last_visit_utm_medium",
+          "type": "varchar"
+        },
+        {
+          "name": "last_visit_utm_campaign",
+          "type": "varchar"
+        },
+        {
+          "name": "last_visit_utm_content",
+          "type": "varchar"
+        },
+        {
+          "name": "last_visit_utm_term",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_orders__order_custom_attributes": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "attribute_position",
+          "type": "bigint"
+        },
+        {
+          "name": "attribute_key",
+          "type": "varchar"
+        },
+        {
+          "name": "attribute_value",
           "type": "varchar"
         }
       ],
@@ -2856,6 +6032,44 @@
         {
           "name": "discounted_total_presentment_amount",
           "type": "decimal(38, 9)"
+        }
+      ],
+      "stg_shopify_orders__order_metafields": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_namespace",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_key",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_type",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_value",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
         }
       ],
       "stg_shopify_orders__order_tags": [
@@ -3142,24 +6356,12 @@
           "type": "varchar"
         },
         {
-          "name": "source_query_version",
-          "type": "varchar"
-        },
-        {
           "name": "transactions_count",
           "type": "bigint"
         },
         {
           "name": "transactions_count_precision",
           "type": "varchar"
-        },
-        {
-          "name": "source_observed_at",
-          "type": "timestamp"
-        },
-        {
-          "name": "extraction_revision",
-          "type": "bigint"
         }
       ],
       "stg_shopify_orders__refund_adjustments": [
@@ -3656,6 +6858,346 @@
       ]
     },
     "shopify_products": {
+      "stg_shopify_products__collection_metafields": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "collection_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_namespace",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_key",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_type",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_value",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_shopify_products__collection_products": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "collection_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_position",
+          "type": "bigint"
+        }
+      ],
+      "stg_shopify_products__collection_publications": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "collection_id",
+          "type": "varchar"
+        },
+        {
+          "name": "publication_id",
+          "type": "varchar"
+        },
+        {
+          "name": "is_published",
+          "type": "boolean"
+        },
+        {
+          "name": "published_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_shopify_products__collection_rules": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "collection_id",
+          "type": "varchar"
+        },
+        {
+          "name": "rule_position",
+          "type": "bigint"
+        },
+        {
+          "name": "rule_column",
+          "type": "varchar"
+        },
+        {
+          "name": "relation",
+          "type": "varchar"
+        },
+        {
+          "name": "condition",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_definition_id",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_products__collections": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "collection_id",
+          "type": "varchar"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "legacy_id",
+          "type": "varchar"
+        },
+        {
+          "name": "title",
+          "type": "varchar"
+        },
+        {
+          "name": "handle",
+          "type": "varchar"
+        },
+        {
+          "name": "description_html",
+          "type": "varchar"
+        },
+        {
+          "name": "sort_order",
+          "type": "varchar"
+        },
+        {
+          "name": "template_suffix",
+          "type": "varchar"
+        },
+        {
+          "name": "seo_title",
+          "type": "varchar"
+        },
+        {
+          "name": "seo_description",
+          "type": "varchar"
+        },
+        {
+          "name": "image_url",
+          "type": "varchar"
+        },
+        {
+          "name": "image_alt_text",
+          "type": "varchar"
+        },
+        {
+          "name": "is_smart",
+          "type": "boolean"
+        },
+        {
+          "name": "are_rules_disjunctive",
+          "type": "boolean"
+        },
+        {
+          "name": "product_count",
+          "type": "bigint"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_shopify_products__product_media": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_id",
+          "type": "varchar"
+        },
+        {
+          "name": "media_id",
+          "type": "varchar"
+        },
+        {
+          "name": "media_position",
+          "type": "bigint"
+        },
+        {
+          "name": "media_content_type",
+          "type": "varchar"
+        },
+        {
+          "name": "media_status",
+          "type": "varchar"
+        },
+        {
+          "name": "alt_text",
+          "type": "varchar"
+        },
+        {
+          "name": "source_url",
+          "type": "varchar"
+        },
+        {
+          "name": "preview_image_url",
+          "type": "varchar"
+        },
+        {
+          "name": "width",
+          "type": "bigint"
+        },
+        {
+          "name": "height",
+          "type": "bigint"
+        }
+      ],
+      "stg_shopify_products__product_metafields": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_namespace",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_key",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_type",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_value",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_shopify_products__product_option_values": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_id",
+          "type": "varchar"
+        },
+        {
+          "name": "option_id",
+          "type": "varchar"
+        },
+        {
+          "name": "option_name",
+          "type": "varchar"
+        },
+        {
+          "name": "option_position",
+          "type": "bigint"
+        },
+        {
+          "name": "option_value_id",
+          "type": "varchar"
+        },
+        {
+          "name": "option_value",
+          "type": "varchar"
+        },
+        {
+          "name": "option_value_position",
+          "type": "bigint"
+        },
+        {
+          "name": "has_variants",
+          "type": "boolean"
+        }
+      ],
+      "stg_shopify_products__product_publications": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_id",
+          "type": "varchar"
+        },
+        {
+          "name": "publication_id",
+          "type": "varchar"
+        },
+        {
+          "name": "is_published",
+          "type": "boolean"
+        },
+        {
+          "name": "published_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_shopify_products__product_tags": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_id",
+          "type": "varchar"
+        },
+        {
+          "name": "tag_position",
+          "type": "bigint"
+        },
+        {
+          "name": "tag",
+          "type": "varchar"
+        }
+      ],
       "stg_shopify_products__products": [
         {
           "name": "shop_id",
@@ -3804,37 +7346,115 @@
         {
           "name": "featured_media_id",
           "type": "varchar"
-        },
+        }
+      ],
+      "stg_shopify_products__publication_channels": [
         {
-          "name": "source_batch_id",
+          "name": "shop_id",
           "type": "varchar"
         },
         {
-          "name": "source_observed_at",
+          "name": "publication_id",
+          "type": "varchar"
+        },
+        {
+          "name": "channel_id",
+          "type": "varchar"
+        },
+        {
+          "name": "name",
+          "type": "varchar"
+        },
+        {
+          "name": "handle",
+          "type": "varchar"
+        },
+        {
+          "name": "app_id",
+          "type": "varchar"
+        },
+        {
+          "name": "app_title",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_products__publications": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "publication_id",
+          "type": "varchar"
+        },
+        {
+          "name": "name",
+          "type": "varchar"
+        },
+        {
+          "name": "is_auto_publish",
+          "type": "boolean"
+        },
+        {
+          "name": "supports_future_publishing",
+          "type": "boolean"
+        },
+        {
+          "name": "catalog_id",
+          "type": "varchar"
+        },
+        {
+          "name": "catalog_type",
+          "type": "varchar"
+        },
+        {
+          "name": "catalog_title",
+          "type": "varchar"
+        },
+        {
+          "name": "catalog_status",
+          "type": "varchar"
+        }
+      ],
+      "stg_shopify_products__variant_metafields": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "product_id",
+          "type": "varchar"
+        },
+        {
+          "name": "variant_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_id",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_namespace",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_key",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_type",
+          "type": "varchar"
+        },
+        {
+          "name": "metafield_value",
+          "type": "varchar"
+        },
+        {
+          "name": "created_at",
           "type": "timestamp"
         },
         {
-          "name": "source_extraction_kind",
-          "type": "varchar"
-        },
-        {
-          "name": "content_hash",
-          "type": "varchar"
-        },
-        {
-          "name": "source_query_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_extraction_revision",
-          "type": "bigint"
-        },
-        {
-          "name": "source_api_version",
-          "type": "varchar"
-        },
-        {
-          "name": "source_last_observed_at",
+          "name": "updated_at",
           "type": "timestamp"
         }
       ],
@@ -3846,10 +7466,6 @@
         {
           "name": "product_id",
           "type": "varchar"
-        },
-        {
-          "name": "product_updated_at",
-          "type": "timestamp"
         },
         {
           "name": "variant_id",
@@ -3880,10 +7496,6 @@
         {
           "name": "product_id",
           "type": "varchar"
-        },
-        {
-          "name": "product_updated_at",
-          "type": "timestamp"
         },
         {
           "name": "variant_id",
@@ -4002,6 +7614,22 @@
           "type": "date"
         },
         {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
+        },
+        {
           "name": "hour_started_at",
           "type": "timestamp"
         },
@@ -4040,21 +7668,169 @@
         {
           "name": "sessions_that_completed_checkout",
           "type": "bigint"
-        },
+        }
+      ]
+    },
+    "shopify_store_credit_summaries": {
+      "stg_shopify_store_credit_summaries__daily_balances": [
         {
-          "name": "source_run_id",
+          "name": "shop_id",
           "type": "varchar"
         },
         {
-          "name": "source_observed_at",
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
           "type": "timestamp"
         },
         {
-          "name": "source_api_version",
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
+        },
+        {
+          "name": "currency_code",
           "type": "varchar"
         },
         {
-          "name": "source_extraction_revision",
+          "name": "starting_balance_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "ending_balance_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "net_change_amount",
+          "type": "decimal(38, 9)"
+        }
+      ]
+    },
+    "shopify_store_credit_transactions": {
+      "stg_shopify_store_credit_transactions__transactions": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
+        },
+        {
+          "name": "transaction_id",
+          "type": "varchar"
+        },
+        {
+          "name": "occurred_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "event_type",
+          "type": "varchar"
+        },
+        {
+          "name": "made_by",
+          "type": "varchar"
+        },
+        {
+          "name": "currency_code",
+          "type": "varchar"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "customer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "company_id",
+          "type": "varchar"
+        },
+        {
+          "name": "company_location_id",
+          "type": "varchar"
+        },
+        {
+          "name": "credited_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "debited_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "expired_amount",
+          "type": "decimal(38, 9)"
+        }
+      ]
+    },
+    "shopify_subscriptions": {
+      "stg_shopify_subscriptions__daily_counts": [
+        {
+          "name": "shop_id",
+          "type": "varchar"
+        },
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "shop_time_zone",
+          "type": "varchar"
+        },
+        {
+          "name": "day_started_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "day_ended_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_day_closed",
+          "type": "boolean"
+        },
+        {
+          "name": "active_subscriptions",
+          "type": "bigint"
+        },
+        {
+          "name": "subscriptions_added",
+          "type": "bigint"
+        },
+        {
+          "name": "subscriptions_canceled",
           "type": "bigint"
         }
       ]
@@ -4300,6 +8076,80 @@
         {
           "name": "updated_at",
           "type": "timestamp"
+        }
+      ],
+      "stg_tiktok_ads__ad_hourly_report": [
+        {
+          "name": "advertiser_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "report_hour",
+          "type": "bigint"
+        },
+        {
+          "name": "spend_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "reach",
+          "type": "bigint"
+        },
+        {
+          "name": "conversions",
+          "type": "bigint"
+        },
+        {
+          "name": "complete_payments",
+          "type": "bigint"
+        },
+        {
+          "name": "video_plays",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_2s",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_6s",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p25",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p50",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p75",
+          "type": "bigint"
+        },
+        {
+          "name": "video_views_p100",
+          "type": "bigint"
+        },
+        {
+          "name": "average_play_seconds",
+          "type": "decimal(38, 9)"
         }
       ],
       "stg_tiktok_ads__ad_images": [
@@ -4766,6 +8616,384 @@
         {
           "name": "updated_at",
           "type": "timestamp"
+        }
+      ]
+    },
+    "veracore": {
+      "stg_veracore__canceled_order_items": [
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "item_index",
+          "type": "bigint"
+        },
+        {
+          "name": "order_line_number",
+          "type": "bigint"
+        },
+        {
+          "name": "offer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_title",
+          "type": "varchar"
+        },
+        {
+          "name": "quantity_ordered",
+          "type": "bigint"
+        },
+        {
+          "name": "quantity_canceled",
+          "type": "bigint"
+        },
+        {
+          "name": "quantity_shipped",
+          "type": "bigint"
+        }
+      ],
+      "stg_veracore__canceled_orders": [
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "reference_number",
+          "type": "varchar"
+        },
+        {
+          "name": "purchase_order",
+          "type": "varchar"
+        },
+        {
+          "name": "ordered_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "canceled_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "order_processing_stream",
+          "type": "varchar"
+        },
+        {
+          "name": "order_source",
+          "type": "varchar"
+        },
+        {
+          "name": "order_source_type",
+          "type": "varchar"
+        }
+      ],
+      "stg_veracore__inventory": [
+        {
+          "name": "offer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "warehouse_system_id",
+          "type": "varchar"
+        },
+        {
+          "name": "warehouse_name",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_title",
+          "type": "varchar"
+        },
+        {
+          "name": "unit_of_measure",
+          "type": "varchar"
+        },
+        {
+          "name": "available_quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "available_with_reserved_quantity",
+          "type": "bigint"
+        }
+      ],
+      "stg_veracore__offers": [
+        {
+          "name": "offer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_title",
+          "type": "varchar"
+        },
+        {
+          "name": "unit_of_measure",
+          "type": "varchar"
+        },
+        {
+          "name": "bill_of_materials_type",
+          "type": "varchar"
+        },
+        {
+          "name": "category_paths",
+          "type": "json"
+        },
+        {
+          "name": "custom_categories",
+          "type": "json"
+        },
+        {
+          "name": "orderable_from",
+          "type": "timestamp"
+        },
+        {
+          "name": "orderable_until",
+          "type": "timestamp"
+        },
+        {
+          "name": "created_at_server_time",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_inactive",
+          "type": "boolean"
+        }
+      ],
+      "stg_veracore__package_items": [
+        {
+          "name": "package_id",
+          "type": "varchar"
+        },
+        {
+          "name": "item_index",
+          "type": "bigint"
+        },
+        {
+          "name": "order_line_number",
+          "type": "bigint"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_title",
+          "type": "varchar"
+        },
+        {
+          "name": "quantity_ordered",
+          "type": "bigint"
+        },
+        {
+          "name": "quantity_in_package",
+          "type": "bigint"
+        }
+      ],
+      "stg_veracore__packages": [
+        {
+          "name": "package_id",
+          "type": "varchar"
+        },
+        {
+          "name": "pick_slip_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "reference_number",
+          "type": "varchar"
+        },
+        {
+          "name": "store_id",
+          "type": "varchar"
+        },
+        {
+          "name": "warehouse_system_id",
+          "type": "varchar"
+        },
+        {
+          "name": "recorded_as_shipped_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "shipped_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "carrier",
+          "type": "varchar"
+        },
+        {
+          "name": "carrier_service",
+          "type": "varchar"
+        },
+        {
+          "name": "carrier_code",
+          "type": "varchar"
+        },
+        {
+          "name": "tracking_number",
+          "type": "varchar"
+        },
+        {
+          "name": "ship_to_city",
+          "type": "varchar"
+        },
+        {
+          "name": "ship_to_state",
+          "type": "varchar"
+        },
+        {
+          "name": "ship_to_postal_code",
+          "type": "varchar"
+        },
+        {
+          "name": "ship_to_country",
+          "type": "varchar"
+        },
+        {
+          "name": "actual_freight_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "published_freight_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "marked_up_freight_amount",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "package_type",
+          "type": "varchar"
+        },
+        {
+          "name": "package_weight",
+          "type": "decimal(38, 9)"
+        },
+        {
+          "name": "package_weight_unit",
+          "type": "varchar"
+        }
+      ],
+      "stg_veracore__warehouse_order_items": [
+        {
+          "name": "warehouse_order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "item_index",
+          "type": "bigint"
+        },
+        {
+          "name": "order_line_number",
+          "type": "bigint"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_id",
+          "type": "varchar"
+        },
+        {
+          "name": "offer_title",
+          "type": "varchar"
+        },
+        {
+          "name": "quantity_ordered",
+          "type": "bigint"
+        },
+        {
+          "name": "quantity_to_ship",
+          "type": "bigint"
+        }
+      ],
+      "stg_veracore__warehouse_orders": [
+        {
+          "name": "warehouse_order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "pick_slip_id",
+          "type": "varchar"
+        },
+        {
+          "name": "order_id",
+          "type": "varchar"
+        },
+        {
+          "name": "reference_number",
+          "type": "varchar"
+        },
+        {
+          "name": "purchase_order",
+          "type": "varchar"
+        },
+        {
+          "name": "warehouse_system_id",
+          "type": "varchar"
+        },
+        {
+          "name": "warehouse_name",
+          "type": "varchar"
+        },
+        {
+          "name": "order_status_when_read",
+          "type": "varchar"
+        },
+        {
+          "name": "order_processing_stream",
+          "type": "varchar"
+        },
+        {
+          "name": "order_source",
+          "type": "varchar"
+        },
+        {
+          "name": "order_source_type",
+          "type": "varchar"
+        },
+        {
+          "name": "canceled_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "ordered_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "uploaded_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "released_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "is_drop_ship",
+          "type": "boolean"
+        },
+        {
+          "name": "is_rush_order",
+          "type": "boolean"
+        },
+        {
+          "name": "is_canceled",
+          "type": "boolean"
         }
       ]
     }

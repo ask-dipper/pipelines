@@ -22,7 +22,7 @@
     },
     "clicks": {
       "data_type": "text",
-      "description": "Destination clicks that day, as source text.",
+      "description": "Destination clicks, as source text.",
       "nullable": true
     },
     "conversion": {
@@ -37,17 +37,17 @@
     },
     "impressions": {
       "data_type": "text",
-      "description": "Times the ad was shown that day, as source text.",
+      "description": "Times the ad was shown, as source text.",
       "nullable": true
     },
     "reach": {
       "data_type": "text",
-      "description": "Unique users who saw the ad that day, as source text; not additive across days or breakdown values.",
+      "description": "Unique users who saw the ad in the row's day or hour, as source text; not additive across days, hours or breakdown values.",
       "nullable": true
     },
     "spend": {
       "data_type": "text",
-      "description": "Amount spent that day in the account currency, as source text.",
+      "description": "Amount spent in the account currency, as source text.",
       "nullable": true
     },
     "stat_time_day": {
@@ -57,12 +57,12 @@
     },
     "video_play_actions": {
       "data_type": "text",
-      "description": "Video plays that day, as source text.",
+      "description": "Video plays, as source text.",
       "nullable": true
     },
     "video_views_p100": {
       "data_type": "text",
-      "description": "Video plays to completion that day, as source text.",
+      "description": "Video plays to completion, as source text.",
       "nullable": true
     },
     "video_views_p25": {
@@ -82,12 +82,12 @@
     },
     "video_watched_2s": {
       "data_type": "text",
-      "description": "Plays of at least 2 seconds that day, as source text.",
+      "description": "Plays of at least 2 seconds, as source text.",
       "nullable": true
     },
     "video_watched_6s": {
       "data_type": "text",
-      "description": "Plays of at least 6 seconds that day, as source text.",
+      "description": "Plays of at least 6 seconds, as source text.",
       "nullable": true
     }
   },
@@ -114,12 +114,12 @@
     },
     "clicks": {
       "data_type": "text",
-      "description": "Destination clicks that day, as source text.",
+      "description": "Destination clicks, as source text.",
       "nullable": true
     },
     "comments": {
       "data_type": "text",
-      "description": "Comments on the ad that day, as source text.",
+      "description": "Comments on the ad, as source text.",
       "nullable": true
     },
     "complete_payment": {
@@ -139,12 +139,12 @@
     },
     "impressions": {
       "data_type": "text",
-      "description": "Times the ad was shown that day, as source text.",
+      "description": "Times the ad was shown, as source text.",
       "nullable": true
     },
     "likes": {
       "data_type": "text",
-      "description": "Likes on the ad that day, as source text.",
+      "description": "Likes on the ad, as source text.",
       "nullable": true
     },
     "profile_visits": {
@@ -154,17 +154,17 @@
     },
     "reach": {
       "data_type": "text",
-      "description": "Unique users who saw the ad that day, as source text; not additive across days or breakdown values.",
+      "description": "Unique users who saw the ad in the row's day or hour, as source text; not additive across days, hours or breakdown values.",
       "nullable": true
     },
     "shares": {
       "data_type": "text",
-      "description": "Shares of the ad that day, as source text.",
+      "description": "Shares of the ad, as source text.",
       "nullable": true
     },
     "spend": {
       "data_type": "text",
-      "description": "Amount spent that day in the account currency, as source text.",
+      "description": "Amount spent in the account currency, as source text.",
       "nullable": true
     },
     "stat_time_day": {
@@ -174,12 +174,12 @@
     },
     "video_play_actions": {
       "data_type": "text",
-      "description": "Video plays that day, as source text.",
+      "description": "Video plays, as source text.",
       "nullable": true
     },
     "video_views_p100": {
       "data_type": "text",
-      "description": "Video plays to completion that day, as source text.",
+      "description": "Video plays to completion, as source text.",
       "nullable": true
     },
     "video_views_p25": {
@@ -199,12 +199,12 @@
     },
     "video_watched_2s": {
       "data_type": "text",
-      "description": "Plays of at least 2 seconds that day, as source text.",
+      "description": "Plays of at least 2 seconds, as source text.",
       "nullable": true
     },
     "video_watched_6s": {
       "data_type": "text",
-      "description": "Plays of at least 6 seconds that day, as source text.",
+      "description": "Plays of at least 6 seconds, as source text.",
       "nullable": true
     }
   },
@@ -300,7 +300,7 @@
       "nullable": true
     }
   },
-  "ad_placement_daily_report": {
+  "ad_hourly_report": {
     "ad_id": {
       "data_type": "text",
       "description": "Ad the metrics belong to; part of the merge key.",
@@ -318,7 +318,12 @@
     },
     "clicks": {
       "data_type": "text",
-      "description": "Destination clicks that day, as source text.",
+      "description": "Destination clicks, as source text.",
+      "nullable": true
+    },
+    "complete_payment": {
+      "data_type": "text",
+      "description": "Purchase events attributed to the ad, as source text.",
       "nullable": true
     },
     "conversion": {
@@ -328,37 +333,32 @@
     },
     "impressions": {
       "data_type": "text",
-      "description": "Times the ad was shown that day, as source text.",
+      "description": "Times the ad was shown, as source text.",
       "nullable": true
-    },
-    "placement": {
-      "data_type": "text",
-      "description": "Placement, such as PLACEMENT_TIKTOK or PLACEMENT_PANGLE; part of the merge key.",
-      "nullable": false
     },
     "reach": {
       "data_type": "text",
-      "description": "Unique users who saw the ad that day, as source text; not additive across days or breakdown values.",
+      "description": "Unique users who saw the ad in the row's day or hour, as source text; not additive across days, hours or breakdown values.",
       "nullable": true
     },
     "spend": {
       "data_type": "text",
-      "description": "Amount spent that day in the account currency, as source text.",
+      "description": "Amount spent in the account currency, as source text.",
       "nullable": true
     },
-    "stat_time_day": {
+    "stat_time_hour": {
       "data_type": "text",
-      "description": "Day text in the advertiser account's time zone; part of the merge key.",
+      "description": "Start of the hour, as text in the advertiser account's time zone; part of the merge key.",
       "nullable": false
     },
     "video_play_actions": {
       "data_type": "text",
-      "description": "Video plays that day, as source text.",
+      "description": "Video plays, as source text.",
       "nullable": true
     },
     "video_views_p100": {
       "data_type": "text",
-      "description": "Video plays to completion that day, as source text.",
+      "description": "Video plays to completion, as source text.",
       "nullable": true
     },
     "video_views_p25": {
@@ -378,12 +378,99 @@
     },
     "video_watched_2s": {
       "data_type": "text",
-      "description": "Plays of at least 2 seconds that day, as source text.",
+      "description": "Plays of at least 2 seconds, as source text.",
       "nullable": true
     },
     "video_watched_6s": {
       "data_type": "text",
-      "description": "Plays of at least 6 seconds that day, as source text.",
+      "description": "Plays of at least 6 seconds, as source text.",
+      "nullable": true
+    }
+  },
+  "ad_placement_daily_report": {
+    "ad_id": {
+      "data_type": "text",
+      "description": "Ad the metrics belong to; part of the merge key.",
+      "nullable": false
+    },
+    "advertiser_id": {
+      "data_type": "text",
+      "description": "Advertiser account the report was read for.",
+      "nullable": true
+    },
+    "average_video_play": {
+      "data_type": "text",
+      "description": "Average seconds watched per play, as source text.",
+      "nullable": true
+    },
+    "clicks": {
+      "data_type": "text",
+      "description": "Destination clicks, as source text.",
+      "nullable": true
+    },
+    "conversion": {
+      "data_type": "text",
+      "description": "Conversions for the ad group's optimization event, as source text.",
+      "nullable": true
+    },
+    "impressions": {
+      "data_type": "text",
+      "description": "Times the ad was shown, as source text.",
+      "nullable": true
+    },
+    "placement": {
+      "data_type": "text",
+      "description": "Placement, such as PLACEMENT_TIKTOK or PLACEMENT_PANGLE; part of the merge key.",
+      "nullable": false
+    },
+    "reach": {
+      "data_type": "text",
+      "description": "Unique users who saw the ad in the row's day or hour, as source text; not additive across days, hours or breakdown values.",
+      "nullable": true
+    },
+    "spend": {
+      "data_type": "text",
+      "description": "Amount spent in the account currency, as source text.",
+      "nullable": true
+    },
+    "stat_time_day": {
+      "data_type": "text",
+      "description": "Day text in the advertiser account's time zone; part of the merge key.",
+      "nullable": false
+    },
+    "video_play_actions": {
+      "data_type": "text",
+      "description": "Video plays, as source text.",
+      "nullable": true
+    },
+    "video_views_p100": {
+      "data_type": "text",
+      "description": "Video plays to completion, as source text.",
+      "nullable": true
+    },
+    "video_views_p25": {
+      "data_type": "text",
+      "description": "Plays to at least 25% of the video, as source text.",
+      "nullable": true
+    },
+    "video_views_p50": {
+      "data_type": "text",
+      "description": "Plays to at least 50% of the video, as source text.",
+      "nullable": true
+    },
+    "video_views_p75": {
+      "data_type": "text",
+      "description": "Plays to at least 75% of the video, as source text.",
+      "nullable": true
+    },
+    "video_watched_2s": {
+      "data_type": "text",
+      "description": "Plays of at least 2 seconds, as source text.",
+      "nullable": true
+    },
+    "video_watched_6s": {
+      "data_type": "text",
+      "description": "Plays of at least 6 seconds, as source text.",
       "nullable": true
     }
   },
@@ -405,7 +492,7 @@
     },
     "clicks": {
       "data_type": "text",
-      "description": "Destination clicks that day, as source text.",
+      "description": "Destination clicks, as source text.",
       "nullable": true
     },
     "conversion": {
@@ -415,7 +502,7 @@
     },
     "impressions": {
       "data_type": "text",
-      "description": "Times the ad was shown that day, as source text.",
+      "description": "Times the ad was shown, as source text.",
       "nullable": true
     },
     "platform": {
@@ -425,12 +512,12 @@
     },
     "reach": {
       "data_type": "text",
-      "description": "Unique users who saw the ad that day, as source text; not additive across days or breakdown values.",
+      "description": "Unique users who saw the ad in the row's day or hour, as source text; not additive across days, hours or breakdown values.",
       "nullable": true
     },
     "spend": {
       "data_type": "text",
-      "description": "Amount spent that day in the account currency, as source text.",
+      "description": "Amount spent in the account currency, as source text.",
       "nullable": true
     },
     "stat_time_day": {
@@ -440,12 +527,12 @@
     },
     "video_play_actions": {
       "data_type": "text",
-      "description": "Video plays that day, as source text.",
+      "description": "Video plays, as source text.",
       "nullable": true
     },
     "video_views_p100": {
       "data_type": "text",
-      "description": "Video plays to completion that day, as source text.",
+      "description": "Video plays to completion, as source text.",
       "nullable": true
     },
     "video_views_p25": {
@@ -465,12 +552,12 @@
     },
     "video_watched_2s": {
       "data_type": "text",
-      "description": "Plays of at least 2 seconds that day, as source text.",
+      "description": "Plays of at least 2 seconds, as source text.",
       "nullable": true
     },
     "video_watched_6s": {
       "data_type": "text",
-      "description": "Plays of at least 6 seconds that day, as source text.",
+      "description": "Plays of at least 6 seconds, as source text.",
       "nullable": true
     }
   },

@@ -1,91 +1,120 @@
-"""Each BigQuery connection registers a serialized job and, optionally, a schedule."""
+"""BigQuery in the reference Dagster consumer: each connection is a source,
+with one asset per table."""
 
-from datetime import UTC, datetime
 from pathlib import Path
 
 import dagster as dg
 import pytest
 
-from analytics_ingestion.client import client_config
 from analytics_ingestion.defs.bigquery import build_definitions
 from analytics_ingestion.kit.dagster import cron
-from tests.dagster_runs import tick
-from tests.test_bigquery_runtime import CLIENT, environment, local_environment
+from tests.bigquery_fakes import FakeBigQuery, environment, raw_file
+from tests.client_files import client
+from tests.duckdb_reads import coverage, raw_rows
 
-SCHEDULED = CLIENT.replace(
-    "      tables:\n",
-    '      schedule: {start: "2026-06-01T00:00:00Z", refresh: weekly}\n      tables:\n',
+JOB = "bigquery_goodday_load"
+LISTED = """\
+sources:
+  bigquery:
+    goodday:
+      project: source-project
+      dataset: merchant_fixture
+      billing_project: billing-project
+      location: US
+      history_start: 2026-01-01
+      tables:
+        inventory_by_item:
+        orders: {window_column: updated_at, primary_key: [order_id]}
+"""
+SCHEDULED = LISTED.replace(
+    "      tables:\n", "      schedule: {refresh: weekly}\n      tables:\n"
 )
 
 
-def definitions(env: dict[str, str]) -> dg.Definitions:
-    return build_definitions(client_config(), env)
+def definitions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str = LISTED
+) -> dg.Definitions:
+    """The connection's definitions, with the process environment a run reads."""
+    env = environment(tmp_path)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    return build_definitions(client(monkeypatch, tmp_path, body), env)
 
 
-def use(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> dict[str, str]:
-    monkeypatch.setenv("ANALYTICS_CLIENT_CONFIG", env["ANALYTICS_CLIENT_CONFIG"])
-    return env
+def key(table: str) -> dg.AssetKey:
+    return dg.AssetKey(["raw", "bigquery", "goodday", table])
 
 
-def test_connection_job_is_serialized_and_unscheduled_by_default(
+def test_each_table_is_an_asset_and_a_table_without_a_window_a_snapshot(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    defs = definitions(use(monkeypatch, local_environment(tmp_path)))
-    job = defs.resolve_job_def("bigquery_goodday_load")
+    loaded = definitions(monkeypatch, tmp_path)
+    graph = loaded.resolve_asset_graph()
+
+    assert set(graph.get_all_asset_keys()) == {
+        key("inventory_by_item"),
+        key("orders"),
+        key("orders_keys"),
+    }
+    assert graph.get(key("orders")).is_partitioned
+    assert not graph.get(key("inventory_by_item")).is_partitioned
+    assert not graph.get(key("orders_keys")).is_partitioned
+    job = loaded.resolve_job_def(JOB)
     assert job.tags["analytics/exclusive-resource"] == "bigquery-goodday"
-    assert job.tags["dagster/retry_on_asset_or_op_failure"] == "false"
-    assert not defs.schedules
-    asset = defs.resolve_assets_def(dg.AssetKey(["raw", "bigquery", "goodday"]))
-    assert "inventory_by_item (snapshot)" in str(asset.descriptions_by_key)
+    assert job.tags["analytics/dataset"] == "raw_goodday"
+    assert not loaded.schedules
 
 
-def scheduled(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dg.ScheduleDefinition:
-    env = local_environment(tmp_path)
-    (tmp_path / "client.yaml").write_text(SCHEDULED)
-    defs = definitions(use(monkeypatch, env))
-    return defs.resolve_schedule_def("bigquery_goodday_refresh_schedule")
-
-
-def test_schedule_runs_at_its_cadence_and_skips_before_start(
+def test_a_run_of_one_day_loads_that_day_and_the_snapshot(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    schedule = scheduled(monkeypatch, tmp_path)
-    assert schedule.cron_schedule == cron("weekly", "bigquery_goodday_refresh_schedule")
-    assert tick(schedule, datetime(2026, 5, 1, tzinfo=UTC)).skip_message
-    assert len(tick(schedule, datetime(2026, 7, 1, tzinfo=UTC)).requests) == 1
-
-
-@pytest.mark.parametrize(
-    "status", [dg.DagsterRunStatus.STARTED, dg.DagsterRunStatus.CANCELING]
-)
-def test_schedule_skips_while_a_run_is_active_or_canceling(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, status: dg.DagsterRunStatus
-) -> None:
-    schedule = scheduled(monkeypatch, tmp_path)
-    result = tick(
-        schedule,
-        datetime(2026, 7, 1, tzinfo=UTC),
-        running="bigquery_goodday_load",
-        status=status,
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    fake.run(
+        "insert into inventory_by_item values (1, 3)",
+        "insert into orders values (1, 'open', '2026-01-08 12:00:00.000000'),"
+        " (2, 'open', '2026-01-09 12:00:00.000000')",
     )
-    assert not result.requests and result.skip_message
+    job = definitions(monkeypatch, tmp_path).resolve_job_def(JOB)
+
+    with dg.instance_for_test() as instance:
+        days = job.execute_in_process(
+            instance=instance,
+            partition_key="2026-01-09",
+            asset_selection=[key("orders")],
+        )
+        snapshot = job.execute_in_process(
+            instance=instance, asset_selection=[key("inventory_by_item")]
+        )
+
+    assert days.success and snapshot.success
+    assert raw_rows(raw_file(tmp_path), "select order_id from raw_goodday.orders") == [
+        (2,)
+    ]
+    assert raw_rows(
+        raw_file(tmp_path), "select item_id from raw_goodday.inventory_by_item"
+    ) == [(1,)]
+    # Days before the 9th are missing, so nothing is claimed complete.
+    assert "bigquery.goodday" not in coverage(raw_file(tmp_path))
 
 
-def test_remote_activation_requires_a_readable_snowflake_key(
+def test_a_schedule_block_adds_a_stopped_refresh_at_its_cadence(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = use(monkeypatch, environment(tmp_path))
-    (tmp_path / "key.pem").write_text("fixture")
-    assert definitions(env).resolve_job_def("bigquery_goodday_load")
-    env["SNOWFLAKE_PRIVATE_KEY_PATH"] = "/dev/null"
-    with pytest.raises(ValueError, match="SNOWFLAKE_PRIVATE_KEY_PATH"):
-        _ = definitions(env)
+    loaded = definitions(monkeypatch, tmp_path, SCHEDULED)
+    schedule = loaded.resolve_schedule_def("bigquery_goodday_refresh_schedule")
+
+    assert schedule.cron_schedule == cron("weekly", schedule.name)
+    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
+    assert schedule.tags["analytics/cadence-setting"] == (
+        "sources.bigquery.goodday.schedule.refresh"
+    )
 
 
-def test_activation_requires_the_key_file(
+def test_a_connection_needs_its_settings_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = use(monkeypatch, local_environment(tmp_path))
+    env = environment(tmp_path)
+    assert not build_definitions(client(monkeypatch, tmp_path), env).jobs
     (tmp_path / "secrets" / "bigquery_goodday.json").unlink()
-    with pytest.raises(ValueError, match="bigquery_goodday.json"):
-        _ = definitions(env)
+    with pytest.raises(ValueError, match="bigquery_goodday.json must be readable"):
+        _ = build_definitions(client(monkeypatch, tmp_path, LISTED), env)

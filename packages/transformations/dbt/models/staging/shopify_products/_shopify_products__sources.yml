@@ -1,6 +1,6 @@
 sources:
 - name: shopify_products
-  description: 'Raw Shopify products with their variants and options, kept as versions, with the last read of each product and the evidence of each run.'
+  description: 'Raw Shopify product catalog: every product, collection and publication Shopify has now, with complete children, replaced by each load.'
   # Local only (ADR 0029): read the loader's raw file attached read-only.
   database: '{{ ''raw_shopify_products'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
@@ -10,7 +10,7 @@ sources:
     meta: {raw_file: shopify_products/local/shopify_products.duckdb}
   tables:
   - name: products
-    description: 'One row per (shop_id, product_id, updated_at): a product version, loaded when a run read content that differed from the content last read.'
+    description: 'One row per (shop_id, product_id): each product Shopify has.'
     columns:
     - name: shop_id
       config:
@@ -25,7 +25,7 @@ sources:
     - name: updated_at
       config:
         meta: {pii: false}
-      description: 'Shopify updated_at of the product when this content was first read.'
+      description: 'UTC instant Shopify last changed the product.'
       data_type: timestamp with time zone
     - name: legacy_id
       config:
@@ -197,43 +197,8 @@ sources:
         meta: {pii: false}
       description: 'Shopify global ID of the featured media.'
       data_type: text
-    - name: _batch_id
-      config:
-        meta: {pii: false}
-      description: 'Dagster run ID of the run that loaded the row.'
-      data_type: text
-    - name: _observed_at
-      config:
-        meta: {pii: false}
-      description: 'UTC instant ingestion read the product.'
-      data_type: timestamp with time zone
-    - name: _extraction_kind
-      config:
-        meta: {pii: false}
-      description: 'How the run selected the product: refresh, reextract or sweep.'
-      data_type: text
-    - name: content_hash
-      config:
-        meta: {pii: false}
-      description: 'SHA-256 of the product''s parsed fields and children, without updated_at fields.'
-      data_type: text
-    - name: _query_version
-      config:
-        meta: {pii: false}
-      description: 'Fingerprint of the GraphQL query documents used.'
-      data_type: text
-    - name: _extraction_revision
-      config:
-        meta: {pii: false}
-      description: 'Raw contract revision that parsed the product.'
-      data_type: bigint
-    - name: _api_version
-      config:
-        meta: {pii: false}
-      description: 'Shopify Admin API version that served the product.'
-      data_type: text
-  - name: product_observations
-    description: 'One row per product: the content hash and time of the last read.'
+  - name: products__tags
+    description: 'One row per tag of a product, by position.'
     columns:
     - name: shop_id
       config:
@@ -245,131 +210,172 @@ sources:
         meta: {pii: false}
       description: 'Shopify global ID of the product.'
       data_type: text
+    - name: position
+      config:
+        meta: {pii: false}
+      description: 'Zero-based position in the source list; not a durable ID.'
+      data_type: bigint
+    - name: tag
+      config:
+        meta: {pii: false}
+      description: 'Product tag as entered.'
+      data_type: text
+  - name: products__option_values
+    description: 'One row per option value of a product.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: product_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the product.'
+      data_type: text
+    - name: option_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the option, such as Size.'
+      data_type: text
+    - name: option_name
+      config:
+        meta: {pii: false}
+      description: 'Option name.'
+      data_type: text
+    - name: option_position
+      config:
+        meta: {pii: false}
+      description: 'One-based position of the option.'
+      data_type: bigint
+    - name: option_value_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the option value.'
+      data_type: text
+    - name: option_value
+      config:
+        meta: {pii: false}
+      description: 'Option value, such as Large.'
+      data_type: text
+    - name: position
+      config:
+        meta: {pii: false}
+      description: 'Zero-based position of the value in its option.'
+      data_type: bigint
+    - name: has_variants
+      config:
+        meta: {pii: false}
+      description: 'Whether any variant uses the value.'
+      data_type: bool
+  - name: products__media
+    description: 'One row per image, video or 3D model of a product.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: product_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the product.'
+      data_type: text
+    - name: media_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the media.'
+      data_type: text
+    - name: position
+      config:
+        meta: {pii: false}
+      description: 'Zero-based position in the source list; not a durable ID.'
+      data_type: bigint
+    - name: media_content_type
+      config:
+        meta: {pii: false}
+      description: 'IMAGE, VIDEO, EXTERNAL_VIDEO or MODEL_3D.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Media processing status, such as READY.'
+      data_type: text
+    - name: alt_text
+      config:
+        meta: {pii: false}
+      description: 'Alternative text.'
+      data_type: text
+    - name: source_url
+      config:
+        meta: {pii: false}
+      description: 'URL of the image, or of the original video or model.'
+      data_type: text
+    - name: preview_image_url
+      config:
+        meta: {pii: false}
+      description: 'URL of the preview image.'
+      data_type: text
+    - name: width
+      config:
+        meta: {pii: false}
+      description: 'Width in pixels of the image or preview image.'
+      data_type: bigint
+    - name: height
+      config:
+        meta: {pii: false}
+      description: 'Height in pixels of the image or preview image.'
+      data_type: bigint
+  - name: products__metafields
+    description: 'One row per metafield of a product.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: product_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the product.'
+      data_type: text
+    - name: metafield_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the metafield.'
+      data_type: text
+    - name: namespace
+      config:
+        meta: {pii: false}
+      description: 'Metafield namespace.'
+      data_type: text
+    - name: key
+      config:
+        meta: {pii: false}
+      description: 'Metafield key within its namespace.'
+      data_type: text
+    - name: type
+      config:
+        meta: {pii: false}
+      description: 'Metafield value type, such as single_line_text_field.'
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Value of the product metafield as Shopify serializes it.'
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the metafield was created.'
+      data_type: timestamp with time zone
     - name: updated_at
       config:
         meta: {pii: false}
-      description: 'Shopify updated_at of the product when a run last read it.'
+      description: 'UTC instant the metafield last changed.'
       data_type: timestamp with time zone
-    - name: _batch_id
-      config:
-        meta: {pii: false}
-      description: 'Dagster run ID of the run that loaded the row.'
-      data_type: text
-    - name: _observed_at
-      config:
-        meta: {pii: false}
-      description: 'UTC instant ingestion read the product.'
-      data_type: timestamp with time zone
-    - name: _extraction_kind
-      config:
-        meta: {pii: false}
-      description: 'How the run selected the product: refresh, reextract or sweep.'
-      data_type: text
-    - name: content_hash
-      config:
-        meta: {pii: false}
-      description: 'SHA-256 of the product''s parsed fields and children, without updated_at fields.'
-      data_type: text
-  - name: product_batch_evidence
-    description: 'One row per entity per successful run, written after its records load.'
-    columns:
-    - name: shop_id
-      config:
-        meta: {pii: false}
-      description: 'Shopify global ID of the shop the row was read from.'
-      data_type: text
-    - name: batch_id
-      config:
-        meta: {pii: false}
-      description: 'Dagster run ID of the ingestion run.'
-      data_type: text
-    - name: entity
-      config:
-        meta: {pii: false}
-      description: 'What the row covers: products or collections.'
-      data_type: text
-    - name: kind
-      config:
-        meta: {pii: false}
-      description: 'Run kind: refresh, reextract or sweep.'
-      data_type: text
-    - name: window_start
-      config:
-        meta: {pii: false}
-      description: 'Inclusive UTC start of the covered updated_at window.'
-      data_type: timestamp with time zone
-    - name: window_end
-      config:
-        meta: {pii: false}
-      description: 'Exclusive UTC end of the covered updated_at window.'
-      data_type: timestamp with time zone
-    - name: completeness
-      config:
-        meta: {pii: false}
-      description: 'complete, or partial when records changed during the read and were skipped, or records are still rejected.'
-      data_type: text
-    - name: is_full_sweep
-      config:
-        meta: {pii: false}
-      description: 'Whether the run read every record of the entity.'
-      data_type: bool
-    - name: observed_started_at
-      config:
-        meta: {pii: false}
-      description: 'UTC instant extraction started.'
-      data_type: timestamp with time zone
-    - name: observed_finished_at
-      config:
-        meta: {pii: false}
-      description: 'UTC instant extraction finished.'
-      data_type: timestamp with time zone
-    - name: completed_at
-      config:
-        meta: {pii: false}
-      description: 'UTC instant the run recorded this evidence after its load.'
-      data_type: timestamp with time zone
-    - name: records_observed
-      config:
-        meta: {pii: false}
-      description: 'Complete records the run read.'
-      data_type: bigint
-    - name: versions_loaded
-      config:
-        meta: {pii: false}
-      description: 'Records whose content had changed, loaded as versions.'
-      data_type: bigint
-    - name: rejects
-      config:
-        meta: {pii: false}
-      description: 'Records still rejected after the run, including older rejects.'
-      data_type: bigint
-    - name: pages
-      config:
-        meta: {pii: false}
-      description: 'Source pages the run read.'
-      data_type: bigint
-    - name: load_ids
-      config:
-        meta: {pii: false}
-      description: 'Comma-separated dlt load IDs the run committed.'
-      data_type: text
-    - name: api_version
-      config:
-        meta: {pii: false}
-      description: 'Shopify Admin API version the run used.'
-      data_type: text
-    - name: query_version
-      config:
-        meta: {pii: false}
-      description: 'Fingerprint of the GraphQL query documents used.'
-      data_type: text
-    - name: extraction_revision
-      config:
-        meta: {pii: false}
-      description: 'Raw contract revision of the run''s parser.'
-      data_type: bigint
-  - name: products__variants
-    description: 'One row per variant of a product version.'
+  - name: products__publications
+    description: 'One row per publication a product is listed on, published or not.'
     columns:
     - name: shop_id
       config:
@@ -381,11 +387,34 @@ sources:
         meta: {pii: false}
       description: 'Shopify global ID of the product.'
       data_type: text
-    - name: product_updated_at
+    - name: publication_id
       config:
         meta: {pii: false}
-      description: 'updated_at of the product version.'
+      description: 'Shopify global ID of the publication.'
+      data_type: text
+    - name: is_published
+      config:
+        meta: {pii: false}
+      description: 'Whether the product is published there now.'
+      data_type: bool
+    - name: published_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the product was or will be published there.'
       data_type: timestamp with time zone
+  - name: products__variants
+    description: 'One row per variant of a product.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: product_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the product.'
+      data_type: text
     - name: variant_id
       config:
         meta: {pii: false}
@@ -509,10 +538,10 @@ sources:
     - name: updated_at
       config:
         meta: {pii: false}
-      description: 'Shopify updated_at of the variant when this version was read.'
+      description: 'UTC instant Shopify last changed the variant.'
       data_type: timestamp with time zone
   - name: products__variants__selected_options
-    description: 'One row per option value a variant of a product version selects.'
+    description: 'One row per option value a variant selects.'
     columns:
     - name: shop_id
       config:
@@ -524,11 +553,6 @@ sources:
         meta: {pii: false}
       description: 'Shopify global ID of the product.'
       data_type: text
-    - name: product_updated_at
-      config:
-        meta: {pii: false}
-      description: 'updated_at of the product version.'
-      data_type: timestamp with time zone
     - name: variant_id
       config:
         meta: {pii: false}
@@ -553,4 +577,368 @@ sources:
       config:
         meta: {pii: false}
       description: 'Shopify global ID of the option value.'
+      data_type: text
+  - name: products__variants__metafields
+    description: 'One row per metafield of a variant.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: product_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the product.'
+      data_type: text
+    - name: variant_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the variant.'
+      data_type: text
+    - name: metafield_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the metafield.'
+      data_type: text
+    - name: namespace
+      config:
+        meta: {pii: false}
+      description: 'Metafield namespace.'
+      data_type: text
+    - name: key
+      config:
+        meta: {pii: false}
+      description: 'Metafield key within its namespace.'
+      data_type: text
+    - name: type
+      config:
+        meta: {pii: false}
+      description: 'Metafield value type, such as single_line_text_field.'
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Value of the variant metafield as Shopify serializes it.'
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the metafield was created.'
+      data_type: timestamp with time zone
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the metafield last changed.'
+      data_type: timestamp with time zone
+  - name: collections
+    description: 'One row per (shop_id, collection_id): each collection Shopify has.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: collection_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the collection.'
+      data_type: text
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant Shopify last changed the collection.'
+      data_type: timestamp with time zone
+    - name: legacy_id
+      config:
+        meta: {pii: false}
+      description: 'Numeric collection ID shown in Shopify admin URLs.'
+      data_type: text
+    - name: title
+      config:
+        meta: {pii: false}
+      description: 'Collection title.'
+      data_type: text
+    - name: handle
+      config:
+        meta: {pii: false}
+      description: 'URL handle of the collection.'
+      data_type: text
+    - name: description_html
+      config:
+        meta: {pii: false}
+      description: 'Collection description as HTML.'
+      data_type: text
+    - name: sort_order
+      config:
+        meta: {pii: false}
+      description: 'How products are ordered, such as MANUAL or BEST_SELLING.'
+      data_type: text
+    - name: template_suffix
+      config:
+        meta: {pii: false}
+      description: 'Theme template suffix of the collection page.'
+      data_type: text
+    - name: seo_title
+      config:
+        meta: {pii: false}
+      description: 'Search engine title.'
+      data_type: text
+    - name: seo_description
+      config:
+        meta: {pii: false}
+      description: 'Search engine description.'
+      data_type: text
+    - name: image_url
+      config:
+        meta: {pii: false}
+      description: 'URL of the collection image.'
+      data_type: text
+    - name: image_alt_text
+      config:
+        meta: {pii: false}
+      description: 'Alternative text of the collection image.'
+      data_type: text
+    - name: is_smart
+      config:
+        meta: {pii: false}
+      description: 'Whether rules, not a manual list, choose the products.'
+      data_type: bool
+    - name: are_rules_disjunctive
+      config:
+        meta: {pii: false}
+      description: 'Whether a product matching any rule is included; null without rules.'
+      data_type: bool
+    - name: product_count
+      config:
+        meta: {pii: false}
+      description: 'Shopify''s count of products in the collection.'
+      data_type: bigint
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant Shopify created the collection.'
+      data_type: timestamp with time zone
+  - name: collections__rules
+    description: 'One row per rule of a smart collection.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: collection_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the collection.'
+      data_type: text
+    - name: position
+      config:
+        meta: {pii: false}
+      description: 'Zero-based position in the source list; not a durable ID.'
+      data_type: bigint
+    - name: rule_column
+      config:
+        meta: {pii: false}
+      description: 'Product attribute the rule tests, such as TAG.'
+      data_type: text
+    - name: relation
+      config:
+        meta: {pii: false}
+      description: 'Comparison, such as EQUALS or CONTAINS.'
+      data_type: text
+    - name: condition
+      config:
+        meta: {pii: false}
+      description: 'Value the attribute is compared with.'
+      data_type: text
+    - name: metafield_definition_id
+      config:
+        meta: {pii: false}
+      description: 'Metafield definition a metafield rule tests; null for other rules.'
+      data_type: text
+  - name: collections__metafields
+    description: 'One row per metafield of a collection.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: collection_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the collection.'
+      data_type: text
+    - name: metafield_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the metafield.'
+      data_type: text
+    - name: namespace
+      config:
+        meta: {pii: false}
+      description: 'Metafield namespace.'
+      data_type: text
+    - name: key
+      config:
+        meta: {pii: false}
+      description: 'Metafield key within its namespace.'
+      data_type: text
+    - name: type
+      config:
+        meta: {pii: false}
+      description: 'Metafield value type, such as single_line_text_field.'
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Value of the collection metafield as Shopify serializes it.'
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the metafield was created.'
+      data_type: timestamp with time zone
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the metafield last changed.'
+      data_type: timestamp with time zone
+  - name: collections__products
+    description: 'One row per product in a collection, in order.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: collection_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the collection.'
+      data_type: text
+    - name: product_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the product.'
+      data_type: text
+    - name: position
+      config:
+        meta: {pii: false}
+      description: 'Zero-based position in the collection''s order.'
+      data_type: bigint
+  - name: collections__publications
+    description: 'One row per publication a collection is listed on.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: collection_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the collection.'
+      data_type: text
+    - name: publication_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the publication.'
+      data_type: text
+    - name: is_published
+      config:
+        meta: {pii: false}
+      description: 'Whether the collection is published there now.'
+      data_type: bool
+    - name: published_at
+      config:
+        meta: {pii: false}
+      description: 'UTC instant the collection was or will be published there.'
+      data_type: timestamp with time zone
+  - name: publications
+    description: 'One row per (shop_id, publication_id): each publication of the shop.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: publication_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the publication.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Publication name, such as Online Store.'
+      data_type: text
+    - name: is_auto_publish
+      config:
+        meta: {pii: false}
+      description: 'Whether new products are published there by default.'
+      data_type: bool
+    - name: supports_future_publishing
+      config:
+        meta: {pii: false}
+      description: 'Whether a product can be scheduled for publishing there.'
+      data_type: bool
+    - name: catalog_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the catalog the publication serves.'
+      data_type: text
+    - name: catalog_type
+      config:
+        meta: {pii: false}
+      description: 'AppCatalog, MarketCatalog or CompanyLocationCatalog.'
+      data_type: text
+    - name: catalog_title
+      config:
+        meta: {pii: false}
+      description: 'Catalog title.'
+      data_type: text
+    - name: catalog_status
+      config:
+        meta: {pii: false}
+      description: 'Catalog status, such as ACTIVE.'
+      data_type: text
+  - name: publications__channels
+    description: 'One row per sales channel of a publication.'
+    columns:
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the shop the row was read from.'
+      data_type: text
+    - name: publication_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the publication.'
+      data_type: text
+    - name: channel_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the sales channel.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Channel name.'
+      data_type: text
+    - name: handle
+      config:
+        meta: {pii: false}
+      description: 'Channel handle, such as online_store; some channels have none.'
+      data_type: text
+    - name: app_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify global ID of the app that runs the channel.'
+      data_type: text
+    - name: app_title
+      config:
+        meta: {pii: false}
+      description: 'Title of the app that runs the channel.'
       data_type: text

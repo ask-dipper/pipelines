@@ -11,30 +11,21 @@ staging gives each its type. A list or object in a text column is kept as
 JSON text.
 """
 
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
 from dlt.common.data_types import TDataType
 from dlt.common.normalizers.naming.snake_case import NamingConvention
-from dlt.common.schema.typing import TSchemaContract, TTableSchemaColumns
+from dlt.common.schema.typing import TTableSchemaColumns
 
-from analytics_ingestion.kit.parse import json_object
+from analytics_ingestion.kit import windowed
+from analytics_ingestion.kit.parse import declared, json_object, json_text
 from analytics_ingestion.kit.schema import column, columns
 
 SYNCED_AT = "_synced_at"
-DELETIONS = "deletions"
-CONTRACT: TSchemaContract = {
-    "tables": "evolve",
-    "columns": "freeze",
-    "data_type": "freeze",
-}
 _NAMING = NamingConvention()
-_SYNCED_AT_DESCRIPTION = (
-    "Start of the last run that read this row from Roster. Older than the "
-    "row's confirmed_at in deletions means Roster has deleted the row."
-)
+_SYNCED_AT_DESCRIPTION = "When the last read that returned this row from Roster began."
 
 Fields = Mapping[str, tuple[TDataType, str]]
 
@@ -53,16 +44,24 @@ class Table:
     page_size: int
     description: str
     fields: Fields
-    # The time Roster filters by, as ``<cursor>Min`` and ``<cursor>Max``.
-    cursor: str | None = None
+    # The time Roster filters by, as ``<filter>Min`` and ``<filter>Max``;
+    # None reads every row, as a snapshot.
+    filter: str | None = None
     # Where a response holds its page count; without it, read to an empty page.
     total_path: str | None = None
+    # Query parameters every read sends, beyond the page and the window.
+    params: tuple[tuple[str, str], ...] = ()
+    # Roster ignores the page index, so each request ends at the oldest
+    # ``filter`` time the last one returned (``source.WalkBack``).
+    walks_back: bool = False
 
     @property
-    def cursor_column(self) -> str | None:
-        return (
-            None if self.cursor is None else _NAMING.normalize_identifier(self.cursor)
+    def manifest(self) -> windowed.Table:
+        """The table as the source's manifest lists it."""
+        field = (
+            None if self.filter is None else _NAMING.normalize_identifier(self.filter)
         )
+        return windowed.Table(self.name, (self.key_column,), field, self.description)
 
     def columns(self) -> TTableSchemaColumns:
         declared = columns(self.fields, (self.key_column,))
@@ -76,34 +75,15 @@ class Table:
         record = json_object(item)
         if record is None:
             raise ValueError(f"Roster {self.path} returned a malformed record")
-        found: dict[str, object] = {}
-        _flatten(record, "", self.fields, found)
-        if found.get(self.key_column) is None:
+        found = declared(record, self.fields)
+        if found[self.key_column] is None:
             raise ValueError(f"Roster {self.path} returned a record without {self.key}")
         row: dict[str, object] = {
-            name: found.get(name) if kind != "text" else _text(found.get(name))
+            name: found[name] if kind != "text" else json_text(found[name])
             for name, (kind, _) in self.fields.items()
         }
         row[SYNCED_AT] = synced_at
         return row
-
-
-def _flatten(
-    record: Mapping[str, object], prefix: str, wanted: Fields, found: dict[str, object]
-) -> None:
-    """Collect the ``wanted`` columns of ``record`` and its nested objects."""
-    for key, value in record.items():
-        name = prefix + _NAMING.normalize_identifier(key)
-        if name in wanted:
-            found[name] = value
-        elif (nested := json_object(value)) is not None:
-            _flatten(nested, f"{name}__", wanted, found)
-
-
-def _text(value: object) -> str | None:
-    if value is None or isinstance(value, str):
-        return value
-    return json.dumps(value)
 
 
 def _ambassador(of: str) -> Fields:
@@ -135,10 +115,10 @@ ATTRIBUTIONS = Table(
     # Roster rejects page sizes above 250 everywhere except attributions.
     page_size=5000,
     description=(
-        "Orders Roster credits to an ambassador, merged on attribution_id. "
-        "Roster deletes attributions; deletions lists those confirmed gone."
+        "Orders Roster credits to an ambassador, by update time, merged on "
+        "attribution_id. An attribution Roster deletes stays."
     ),
-    cursor="updatedAt",
+    filter="updatedAt",
     total_path="result.pagination.totalPages",
     fields={
         "attribution_id": ("bigint", "Roster attribution identity; merge key."),
@@ -181,13 +161,15 @@ REFERRAL_REWARDS = Table(
     key="referralRewardId",
     key_column="referral_reward_id",
     selector="result.data",
-    page_size=250,
+    # Roster can take a second or more per reward row it returns, and a page
+    # that needs over 120 seconds times out (seen 2026-11-17). Ten rows a page
+    # stays well inside that.
+    page_size=10,
     description=(
-        "Commission or points an ambassador earned for a referral, merged on "
-        "referral_reward_id. Roster deletes rewards; deletions lists those "
-        "confirmed gone."
+        "Commission or points an ambassador earned for a referral, by update "
+        "time, merged on referral_reward_id. A reward Roster deletes stays."
     ),
-    cursor="updatedAt",
+    filter="updatedAt",
     total_path="result.pagination.totalPages",
     fields={
         "referral_reward_id": ("bigint", "Roster reward identity; merge key."),
@@ -221,8 +203,10 @@ CLICKS = Table(
     key_column="click_id",
     selector="result",
     page_size=250,
-    description="Clicks on ambassador referral links, merged on click_id.",
-    cursor="createdAt",
+    description=(
+        "Clicks on ambassador referral links, by click time, merged on click_id."
+    ),
+    filter="createdAt",
     fields={
         "click_id": ("bigint", "Roster click identity; merge key."),
         **_ambassador("whose link was clicked"),
@@ -242,10 +226,7 @@ CONTACTS = Table(
     key_column="contact_id",
     selector="result",
     page_size=250,
-    description=(
-        "Ambassador profiles, read in full each run and merged on contact_id. "
-        "A contact Roster no longer returns stays."
-    ),
+    description="Every ambassador profile Roster holds, replaced in full by each read.",
     fields={
         "contact_id": ("bigint", "Roster contact identity; merge key."),
         "first_name": ("text", "The contact's first name."),
@@ -279,23 +260,41 @@ CONTACTS = Table(
         "date_added": ("text", "When the contact was added to Roster."),
     },
 )
-TABLES: tuple[Table, ...] = (ATTRIBUTIONS, REFERRAL_REWARDS, CLICKS, CONTACTS)
-
-DELETIONS_DESCRIPTION = (
-    "Rows a reread looked up by id and Roster answered were gone, merged on "
-    "table_name and row_id. The rows stay in their tables."
-)
-DELETION_COLUMNS: TTableSchemaColumns = columns(
-    {
-        "table_name": ("text", "Table the deleted row is in, such as attributions."),
-        "row_id": ("bigint", "The deleted row's key in that table."),
-        "confirmed_at": (
-            "timestamp",
-            (
-                "Start of the reread that confirmed the deletion. A row read "
-                "again after it has a later _synced_at and is live again."
-            ),
+# Roster keeps no deleted row, but its events feed records each delete of an
+# attribution or a referral reward. The feed starts in 2024.
+DELETE_EVENTS = Table(
+    # Not ``deletions``: before the move to windows, a reread kept confirmed
+    # deletions under that name in another shape, which no column can join.
+    name="delete_events",
+    path="/v2/events",
+    key="eventId",
+    key_column="event_id",
+    selector="result.data",
+    # Roster answers at most 50 events a request, whatever size is asked for.
+    page_size=50,
+    description=(
+        "Attributions and referral rewards Roster deleted, one row per delete "
+        "event, by delete time, merged on event_id. Roster's feed starts in "
+        "2024, so earlier deletes are not here."
+    ),
+    filter="createdAt",
+    params=(("verb", "deleted"),),
+    walks_back=True,
+    fields={
+        "event_id": ("bigint", "Roster event identity; merge key."),
+        "subject_type": (
+            "text",
+            "What was deleted: attribution or referralReward.",
         ),
+        "subject_id": (
+            "bigint",
+            "The deleted row's attribution_id or referral_reward_id.",
+        ),
+        "message": ("text", "Roster's description of the event."),
+        "created_at": ("text", "When Roster deleted the row, as UTC text."),
     },
-    ("table_name", "row_id", "confirmed_at"),
 )
+TABLES: Mapping[str, Table] = {
+    table.name: table
+    for table in (ATTRIBUTIONS, REFERRAL_REWARDS, CLICKS, CONTACTS, DELETE_EVENTS)
+}

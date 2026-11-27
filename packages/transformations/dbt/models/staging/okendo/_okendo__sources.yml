@@ -1,0 +1,228 @@
+sources:
+- name: okendo
+  description: 'Raw Okendo reviews: every review of every moderation status Okendo has now, replaced by each load, so a deleted review leaves with the next load.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_okendo'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_okendo
+  config:
+    meta: {raw_file: okendo/local/okendo.duckdb}
+  tables:
+  - name: reviews
+    description: 'Every Okendo review, approved, pending and rejected, at its current state; each read replaces the table.'
+    columns:
+    - name: review_id
+      config:
+        meta: {pii: false}
+      description: 'Okendo review identity; the key.'
+      data_type: text
+    - name: subscriber_id
+      config:
+        meta: {pii: false}
+      description: 'The store''s Okendo user ID.'
+      data_type: text
+    - name: product_id
+      config:
+        meta: {pii: false}
+      description: 'Product reviewed, prefixed by its platform, such as shopify-123.'
+      data_type: text
+    - name: product_name
+      config:
+        meta: {pii: false}
+      description: 'Product name when the review was written.'
+      data_type: text
+    - name: variant_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify variant ID of the product reviewed.'
+      data_type: text
+    - name: variant_name
+      config:
+        meta: {pii: false}
+      description: 'Variant name when the review was written.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Moderation status: approved, pending or rejected.'
+      data_type: text
+    - name: rating
+      config:
+        meta: {pii: false}
+      description: 'Star rating, 1 to 5.'
+      data_type: bigint
+    - name: title
+      config:
+        meta: {pii: true}
+      description: 'Review title.'
+      data_type: text
+    - name: body
+      config:
+        meta: {pii: true}
+      description: 'Review text.'
+      data_type: text
+    - name: date_created
+      config:
+        meta: {pii: false}
+      description: 'When the review was written.'
+      data_type: timestamp with time zone
+    - name: is_recommended
+      config:
+        meta: {pii: false}
+      description: 'Whether the reviewer recommends the product.'
+      data_type: bool
+    - name: is_incentivized
+      config:
+        meta: {pii: false}
+      description: 'Whether the review was incentivized.'
+      data_type: bool
+    - name: contains_profanity
+      config:
+        meta: {pii: false}
+      description: 'Whether Okendo found profanity.'
+      data_type: bool
+    - name: sentiment
+      config:
+        meta: {pii: false}
+      description: 'Okendo''s sentiment: positive, negative, neutral or mixed.'
+      data_type: text
+    - name: helpful_count
+      config:
+        meta: {pii: false}
+      description: 'Helpful votes.'
+      data_type: bigint
+    - name: unhelpful_count
+      config:
+        meta: {pii: false}
+      description: 'Unhelpful votes.'
+      data_type: bigint
+    - name: tags
+      config:
+        meta: {pii: false}
+      description: 'Tags on the review, a JSON list.'
+      data_type: json
+    - name: media
+      config:
+        meta: {pii: true}
+      description: 'Photos and videos, a JSON list.'
+      data_type: json
+    - name: attributes_with_rating
+      config:
+        meta: {pii: false}
+      description: 'Rated attributes such as fit, a JSON list.'
+      data_type: json
+    - name: product_attributes
+      config:
+        meta: {pii: false}
+      description: 'Answered product questions, a JSON list.'
+      data_type: json
+    - name: order__order_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify order ID the review is verified by.'
+      data_type: text
+    - name: order__order_number
+      config:
+        meta: {pii: false}
+      description: 'Shopify order number.'
+      data_type: text
+    - name: reviewer__name
+      config:
+        meta: {pii: true}
+      description: 'Reviewer''s name.'
+      data_type: text
+    - name: reviewer__display_name
+      config:
+        meta: {pii: true}
+      description: 'Name shown on the review.'
+      data_type: text
+    - name: reviewer__email
+      config:
+        meta: {pii: true}
+      description: 'Reviewer''s email address.'
+      data_type: text
+    - name: reviewer__avatar_url
+      config:
+        meta: {pii: true}
+      description: 'Reviewer''s avatar image.'
+      data_type: text
+    - name: reviewer__is_verified
+      config:
+        meta: {pii: false}
+      description: 'Whether Okendo verified the reviewer.'
+      data_type: bool
+    - name: reviewer__verified_status
+      config:
+        meta: {pii: false}
+      description: 'Verified Buyer or Verified Reviewer.'
+      data_type: text
+    - name: reviewer__social_connection
+      config:
+        meta: {pii: false}
+      description: 'Social sign-in used: facebook or google.'
+      data_type: text
+    - name: reviewer__location__country__code
+      config:
+        meta: {pii: false}
+      description: 'Reviewer''s country code.'
+      data_type: text
+    - name: reviewer__location__country__name
+      config:
+        meta: {pii: false}
+      description: 'Reviewer''s country.'
+      data_type: text
+    - name: reviewer__location__zone_code
+      config:
+        meta: {pii: false}
+      description: 'Reviewer''s region code.'
+      data_type: text
+    - name: reviewer__attributes
+      config:
+        meta: {pii: true}
+      description: 'Reviewer profile answers, a JSON list.'
+      data_type: json
+    - name: reply__body
+      config:
+        meta: {pii: true}
+      description: 'The store''s reply, as HTML.'
+      data_type: text
+    - name: reply__raw_body
+      config:
+        meta: {pii: true}
+      description: 'The store''s reply as written.'
+      data_type: text
+    - name: reply__date_created
+      config:
+        meta: {pii: false}
+      description: 'When the store replied.'
+      data_type: timestamp with time zone
+    - name: reply__is_private
+      config:
+        meta: {pii: false}
+      description: 'Whether the reply was sent privately.'
+      data_type: bool
+    - name: reward__type
+      config:
+        meta: {pii: false}
+      description: 'Reward for the review: coupon, points or event.'
+      data_type: text
+    - name: reward__value
+      config:
+        meta: {pii: false}
+      description: 'The reward''s value.'
+      data_type: text
+    - name: reward__description
+      config:
+        meta: {pii: false}
+      description: 'The reward''s description.'
+      data_type: text
+    - name: reward__integration
+      config:
+        meta: {pii: false}
+      description: 'Integration that issued the reward.'
+      data_type: text
+    - name: reward__is_coupon_upgrade
+      config:
+        meta: {pii: false}
+      description: 'Whether the reward upgraded a coupon.'
+      data_type: bool

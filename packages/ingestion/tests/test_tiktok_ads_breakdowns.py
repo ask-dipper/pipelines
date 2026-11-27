@@ -1,28 +1,63 @@
-"""TikTok Ads audience reports, creative library, identities and Spark Ads
-posts, against the offline fake of v1.3 in ``test_tiktok_ads``."""
+"""TikTok Ads hourly and audience reports, creative library, identities and
+Spark Ads posts, against the offline fake of v1.3 in ``test_tiktok_ads``."""
 
 from datetime import date
 from pathlib import Path
 from typing import cast
 
-import pytest
-
-from analytics_ingestion.tiktok_ads.source import load_tiktok_ads
+from tests.conftest import ThrottledAdapter
+from tests.source_environment import write_settings
 from tests.test_tiktok_ads import (
-    NOW,
     Row,
     TikTok,
     ad_row,
+    daily,
     endpoint,
-    environment,
     names,
     query,
+    read,
     rows,
 )
 
 
+def test_the_hourly_report_reads_each_day_of_the_window_on_its_own(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
+) -> None:
+    def hourly(start: date, end: date) -> list[Row]:
+        assert start == end  # TikTok reads hourly reports one day at a time.
+        row = ad_row("111", start)
+        return [
+            {
+                "dimensions": {"ad_id": "111", "stat_time_hour": f"{start} {hour}"},
+                "metrics": cast(dict[str, object], row["metrics"]),
+            }
+            for hour in ("09:00:00", "10:00:00")
+        ]
+
+    tiktok = TikTok(report=hourly).install(throttled_adapter)
+
+    report = read(write_settings(tmp_path), tables=["ad_hourly_report"])
+
+    # [13 Nov, 21 Nov) touches eight days: one request each.
+    assert tiktok.report_ranges("ad_hourly_report") == [
+        (f"2026-11-{day}", f"2026-11-{day}") for day in range(13, 21)
+    ]
+    assert report["ad_hourly_report_rows"] == 16
+    [first, *_] = tiktok.requests
+    assert query(first)["report_type"] == "BASIC"
+    assert "video_watched_2s" in names(query(first)["metrics"])
+    assert rows(
+        tmp_path,
+        "select ad_id, stat_time_hour, spend from raw_tiktok_ads.ad_hourly_report "
+        "order by stat_time_hour limit 2",
+    ) == [
+        ("111", "2026-11-13 09:00:00", "1.50"),
+        ("111", "2026-11-13 10:00:00", "1.50"),
+    ]
+
+
 def test_audience_reports_split_each_ad_day_by_their_dimension(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     def by_audience(start: date, _end: date) -> list[Row]:
         row = ad_row("111", start)
@@ -36,37 +71,24 @@ def test_audience_reports_split_each_ad_day_by_their_dimension(
             for age, watched in (("AGE_18_24", "30"), ("AGE_25_34", "12"))
         ]
 
-    tiktok = TikTok(report=by_audience)
-    report = load_tiktok_ads(
-        environment(monkeypatch, tmp_path), session=tiktok, now=NOW
-    )
+    tiktok = TikTok(report=by_audience).install(throttled_adapter)
+    audience = [
+        "ad_age_gender_daily_report",
+        "ad_platform_daily_report",
+        "ad_placement_daily_report",
+    ]
 
-    audience = {
-        tuple(names(query(r)["dimensions"])): query(r)
-        for r in tiktok.requests
-        if endpoint(r) == "report/integrated/get/"
-    }
-    assert set(audience) == {
-        ("ad_id", "stat_time_day"),
-        ("ad_id", "stat_time_day", "age", "gender"),
-        ("ad_id", "stat_time_day", "platform"),
-        ("ad_id", "stat_time_day", "placement"),
-    }
-    for dimensions, params in audience.items():
-        assert params["report_type"] == (
-            "BASIC" if len(dimensions) == 2 else "AUDIENCE"
-        )
+    report = read(write_settings(tmp_path), tables=audience)
+
+    for table in audience:
+        assert tiktok.report_ranges(table) == [("2026-11-13", "2026-11-20")]
+    for request in tiktok.requests:
+        params = query(request)
+        assert params["report_type"] == "AUDIENCE"
         assert params["data_level"] == "AUCTION_AD"
         assert {"video_watched_2s", "video_views_p25", "average_video_play"} <= set(
             names(params["metrics"])
         )
-    # Every report in a run reads the same days.
-    assert (
-        tiktok.report_ranges()
-        == tiktok.report_ranges("age")
-        == tiktok.report_ranges("platform")
-        == tiktok.report_ranges("placement")
-    )
     assert report["ad_age_gender_daily_report_rows"] == 2
     assert rows(
         tmp_path,
@@ -82,53 +104,47 @@ def test_audience_reports_split_each_ad_day_by_their_dimension(
 
 
 def test_reads_the_creative_library_identities_and_spark_posts(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
+    ad: Row = {
+        "ad_id": "111",
+        "video_id": "v1",
+        "image_ids": ["i1", "i2"],
+        "identity_type": "AUTH_CODE",
+        "tiktok_item_id": "7300",
+    }
+    post: Row = {
+        "item_info": {"item_id": "7300", "text": "Cozy"},
+        "user_info": {"identity_id": "id1", "tiktok_name": "fixture"},
+        "auth_info": {"ad_auth_status": "AUTHORIZED"},
+        "video_info": {"duration": 9.5},
+    }
+    video: Row = {"video_id": "v1", "duration": 15.2, "displayable": True}
+    image: Row = {"image_id": "i1", "width": 720}
+    identity: Row = {"identity_id": "id1", "identity_type": "AUTH_CODE"}
     tiktok = TikTok(
         entities={
-            "ad/get/": [
-                [
-                    {
-                        "ad_id": "111",
-                        "video_id": "v1",
-                        "image_ids": ["i1", "i2"],
-                        "identity_type": "AUTH_CODE",
-                        "tiktok_item_id": "7300",
-                    }
-                ]
-            ],
-            "file/video/ad/search/": [
-                [{"video_id": "v1", "duration": 15.2, "displayable": True}]
-            ],
-            "file/image/ad/search/": [[{"image_id": "i1", "width": 720}]],
-            "identity/get/": [[{"identity_id": "id1", "identity_type": "AUTH_CODE"}]],
-            "tt_video/list/": [
-                [
-                    {
-                        "item_info": {"item_id": "7300", "text": "Cozy"},
-                        "user_info": {"identity_id": "id1", "tiktok_name": "fixture"},
-                        "auth_info": {"ad_auth_status": "AUTHORIZED"},
-                        "video_info": {"duration": 9.5},
-                    }
-                ]
-            ],
-        }
-    )
+            "ad/get/": [[ad]],
+            "file/video/ad/search/": [[video]],
+            "file/image/ad/search/": [[image]],
+            "identity/get/": [[identity]],
+            "tt_video/list/": [[post]],
+        },
+        report=daily("111"),
+    ).install(throttled_adapter)
+    tables = ["ads", "videos", "images", "identities", "spark_ad_posts"]
 
-    report = load_tiktok_ads(
-        environment(monkeypatch, tmp_path), session=tiktok, now=NOW
-    )
+    report = read(write_settings(tmp_path), tables=tables)
 
     sizes = {endpoint(r): query(r)["page_size"] for r in tiktok.requests}
-    assert sizes["file/video/ad/search/"] == "100"
-    assert sizes["file/image/ad/search/"] == "100"
-    assert sizes["identity/get/"] == "100"
-    assert sizes["tt_video/list/"] == "50"
-    assert {k: report[f"{k}_rows"] for k in ("videos", "images", "identities")} == {
-        "videos": 1,
-        "images": 1,
-        "identities": 1,
+    assert sizes == {
+        "ad/get/": "1000",
+        "file/video/ad/search/": "100",
+        "file/image/ad/search/": "100",
+        "identity/get/": "100",
+        "tt_video/list/": "50",
     }
+    assert {name: report[f"{name}_rows"] for name in tables} == dict.fromkeys(tables, 1)
     assert rows(
         tmp_path, "select video_id, duration, displayable from raw_tiktok_ads.videos"
     ) == [("v1", "15.2", "True")]

@@ -53,20 +53,31 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 
 | Source (`client.yaml` name) | Models |
 | --- | --- |
-| Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, ingestion batches |
-| Shopify customers (`shopify_customers`) | `stg_shopify_customers__*`: customers, addresses, tags, metafields, tax exemptions, company contacts, field and profile access evidence |
-| Shopify products (`shopify_products`) | `stg_shopify_products__*`: products, variants and variant options, each at the product's current version |
-| Shopify inventory (`shopify_inventory`) | `stg_shopify_inventory__inventory_items`, at each item's current version |
+| Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, order attribution, custom attributes and metafields, fulfillment orders with their lines and holds, fulfillments with their lines and tracking, ingestion batches |
+| Shopify customers (`shopify_customers`) | `stg_shopify_customers__*`: customers, addresses, tags, metafields, tax exemptions, company contacts, and field and profile access |
+| Shopify products (`shopify_products`) | `stg_shopify_products__*`: products with their tags, option values, media, metafields and publications; variants with their options and metafields; collections with their rules, metafields, products and publications; and the shop's publications and their sales channels, each as the latest load read them |
+| Shopify discounts (`shopify_discounts`) | `stg_shopify_discounts__*`: code and automatic discounts with their tags, classes, buyers, items, countries and metafields, and their redeem codes, as the latest load read them, leaving out discounts Shopify no longer has |
+| Shopify inventory (`shopify_inventory`) | `stg_shopify_inventory__*`: inventory items and their country customs codes, locations, inventory levels, transfers with their line items, tags and shipments, and shipments with their line items |
+| Shopify inventory history (`shopify_inventory_history`) | `stg_shopify_inventory_history__daily_levels`: each item's units at each location at the start and end of each shop-local day |
 | Shopify sessions (`shopify_sessions`) | `stg_shopify_sessions__sessions` |
 | Shopify landing pages (`shopify_landing_pages`) | `stg_shopify_landing_pages__landing_pages` |
 | Shopify sale costs (`shopify_costs`) | `stg_shopify_costs__sale_costs` |
-| Klaviyo (`klaviyo`) | `stg_klaviyo__accounts`, `stg_klaviyo__metrics`, `stg_klaviyo__custom_metrics`, `stg_klaviyo__mapped_metrics`: account and metric definitions only, since that is all the loader reads |
-| TikTok Ads (`tiktok_ads`) | `stg_tiktok_ads__*`: campaigns, ad groups, ads, the creative library's videos and images (with `ad_images` linking ads to images), identities, Spark Ads posts, the daily ad report with video engagement, and daily audience reports by age and gender, device platform and placement; TikTok's text values given their real types |
+| Shopify gift cards (`shopify_gift_cards`) | `stg_shopify_gift_cards__daily_totals` |
+| Shopify store credit summaries (`shopify_store_credit_summaries`) | `stg_shopify_store_credit_summaries__daily_balances` |
+| Shopify store credit transactions (`shopify_store_credit_transactions`) | `stg_shopify_store_credit_transactions__transactions` |
+| Shopify subscriptions (`shopify_subscriptions`) | `stg_shopify_subscriptions__daily_counts` |
+| Klaviyo (`klaviyo`) | `stg_klaviyo__accounts`, `stg_klaviyo__metrics`, `stg_klaviyo__custom_metrics`, `stg_klaviyo__mapped_metrics`, `stg_klaviyo__campaigns`, `stg_klaviyo__campaign_messages`, `stg_klaviyo__flows`, `stg_klaviyo__lists`, `stg_klaviyo__segments`, `stg_klaviyo__list_members`, `stg_klaviyo__segment_members`, `stg_klaviyo__campaign_values`, `stg_klaviyo__flow_daily`, `stg_klaviyo__events`, `stg_klaviyo__event_attributions`, `stg_klaviyo__profiles`. `stg_klaviyo__event_attributions` ties an event, such as Placed Order, to the campaign or flow message Klaviyo credits |
+| TikTok Ads (`tiktok_ads`) | `stg_tiktok_ads__*`: campaigns, ad groups, ads, the creative library's videos and images (with `ad_images` linking ads to images), identities, Spark Ads posts, the daily and hourly ad reports with video engagement, and daily audience reports by age and gender, device platform and placement; TikTok's text values given their real types |
 | Google Ads (`google_ads`) | `stg_google_ads__*`: customers, campaigns, ad groups, ads, and daily reports by campaign, ad, shopping product, keyword and country; Google's text values given their real types and micros turned into currency amounts |
 | Meta Ads (`meta_ads`) | `stg_meta_ads__*`: ad accounts, campaigns, ad sets, ads, ad creatives, daily ad insights, and the actions, action values and costs per action of each insights row, one row per action type |
-| Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster deleted, which stay in raw |
-| Loop Returns (`loop_returns`) | `stg_loop_returns__headers`, `stg_loop_returns__snapshots` |
-| GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_captures`, `stg_goodday__inventory_items` |
+| Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster's delete events name, which stay in raw |
+| Fairing (`fairing`) | `stg_fairing__responses`, `stg_fairing__questions`: Fairing's text values given their real types; a response Fairing deleted is gone from raw after the next load of `response_ids` |
+| Postscript (`postscript`) | `stg_postscript__subscribers`, `stg_postscript__keywords`: subscribers, opted out ones included, with their opt-in flags, UTC times and a Shopify customer ID only when linked; a subscriber Postscript no longer lists is gone from raw after the next weekly load of `subscriber_ids` |
+| Northbeam (`northbeam`) | `stg_northbeam__ad_attribution_daily`: cash and the 1, 7 and 30 day accrual windows, each row's revenue from the metric Northbeam fills for its mode, Northbeam's text values given their real types and accounting modes named `cash` and `accrual`; each reread day replaces all of its raw rows, so restated numbers and dropped rows never linger |
+| VeraCore (`veracore`) | `stg_veracore__*`: warehouse orders and their lines, shipped packages and their lines, fully canceled orders and their lines, offers, and stock by offer and warehouse; times and flags typed, warehouse orders of fully canceled orders marked `is_canceled`, voided packages left out (raw keeps them) |
+| Gorgias (`gorgias`) | `stg_gorgias__tickets`, `stg_gorgias__messages`, `stg_gorgias__customers`, `stg_gorgias__events`, `stg_gorgias__merges`, `stg_gorgias__satisfaction_surveys`, `stg_gorgias__users`, `stg_gorgias__teams`, `stg_gorgias__tags`: merged-away tickets and customers are left out, and their messages, surveys and tickets point at the record they merged into; surveys take their send and answer from events |
+| Loop Returns (`loop_returns`) | `stg_loop_returns__headers` |
+| GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_daily` |
 
 `dbt_project.yml` gates each source folder's sources, models and singular tests
 with `'<source>' in env_var('ANALYTICS_ENABLED_SOURCES').split(',')`. The
@@ -74,15 +85,19 @@ explicitly named Shopify customer column tests repeat it, because dbt keeps them
 enabled otherwise. A client model that reads an optional source uses the same
 expression in its `enabled` config.
 
-The product and inventory sources keep every version of a record and never
-remove a row. Their staging models show each record once, at its latest
-version.
+The product and inventory sources replace each table with what Shopify has
+now, so their staging models read raw straight through.
 
-Staging leaves out records the source has deleted; raw keeps them. A product
-or inventory item is deleted when it was last read before the latest complete
-full sweep started, a Klaviyo record when the latest sweep of its entity did
-not read it, and a Roster attribution or reward when a reread confirmed it
-by ID. Until a source's first sweep or reread, nothing is left out.
+Staging leaves out records the source has deleted; raw keeps them. A Roster
+attribution or reward is deleted when a delete event names it, and a Gorgias
+ticket or customer when a merge event records it merged into another. Sources
+whose snapshot of current ids prunes raw (Fairing, Shopify customers and
+orders, Klaviyo profiles, BigQuery windowed tables) need nothing here. A Meta
+campaign, ad set or ad that Meta no longer lists keeps its row, for the
+insights that name it, with its status `DELETED`. A voided VeraCore package
+is left out, and a VeraCore warehouse order whose order was canceled in full
+is kept and marked `is_canceled`. Until a source's first sweep, nothing is
+left out.
 
 Staging keeps source identities, exact decimal money with its currency, UTC
 instants and evidence columns such as extraction revision and load identity.
@@ -94,7 +109,7 @@ counts those orders.
 Shopify staging casts quantities, positions and indexes to their declared
 `bigint` types, so DuckDB and Snowflake resolve the same type. Staging reads
 every raw column it selects directly; a raw table that lacks one fails the
-build. Loop amounts keep their own currency label. GoodDay captures join only successful dlt loads.
+build. Loop amounts keep their own currency label. GoodDay inventory keeps each reporting day's last read of the vendor's view.
 
 ## Settings
 
@@ -158,14 +173,25 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `shopify_orders` | `raw_shopify_orders` | `shopify_orders/local/shopify_orders.duckdb` |
 | `shopify_customers` | `raw_shopify_customers` | `shopify_customers/local/shopify_customers.duckdb` |
 | `shopify_products` | `raw_shopify_products` | `shopify_products/local/shopify_products.duckdb` |
+| `shopify_discounts` | `raw_shopify_discounts` | `shopify_discounts/local/shopify_discounts.duckdb` |
 | `shopify_inventory` | `raw_shopify_inventory` | `shopify_inventory/local/shopify_inventory.duckdb` |
 | `shopify_sessions` | `raw_shopify_sessions` | `shopify_sessions/local/shopify_sessions.duckdb` |
 | `shopify_landing_pages` | `raw_shopify_landing_pages` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
 | `shopify_costs` | `raw_shopify_costs` | `shopify_costs/local/shopify_costs.duckdb` |
+| `shopify_gift_cards` | `raw_shopify_gift_cards` | `shopify_gift_cards/local/shopify_gift_cards.duckdb` |
+| `shopify_store_credit_summaries` | `raw_shopify_store_credit_summaries` | `shopify_store_credit_summaries/local/shopify_store_credit_summaries.duckdb` |
+| `shopify_store_credit_transactions` | `raw_shopify_store_credit_transactions` | `shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb` |
+| `shopify_subscriptions` | `raw_shopify_subscriptions` | `shopify_subscriptions/local/shopify_subscriptions.duckdb` |
+| `shopify_inventory_history` | `raw_shopify_inventory_history` | `shopify_inventory_history/local/shopify_inventory_history.duckdb` |
 | `google_ads` | `raw_google_ads` | `google_ads/local/google_ads.duckdb` |
 | `klaviyo` | `raw_klaviyo` | `klaviyo/local/klaviyo.duckdb` |
 | `tiktok_ads` | `raw_tiktok_ads` | `tiktok_ads/local/tiktok_ads.duckdb` |
 | `roster` | `raw_roster` | `roster/local/roster.duckdb` |
+| `fairing` | `raw_fairing` | `fairing/local/fairing.duckdb` |
+| `postscript` | `raw_postscript` | `postscript/local/postscript.duckdb` |
+| `northbeam` | `raw_northbeam` | `northbeam/local/northbeam.duckdb` |
+| `veracore` | `raw_veracore` | `veracore/local/veracore.duckdb` |
+| `gorgias` | `raw_gorgias` | `gorgias/local/gorgias.duckdb` |
 | `loop_returns` | `raw_loop_returns` | `loop_returns/local/loop_returns.duckdb` |
 | `meta_ads` | `raw_meta_ads` | `meta_ads/local/meta_ads.duckdb` |
 | `bigquery.goodday` | `raw_goodday` | `goodday/local/goodday.duckdb` |
@@ -439,32 +465,16 @@ a change cannot affect
 Snowflake connection settings are set. It creates and removes only its own
 disposable schemas. Ordinary checks never connect to Snowflake.
 
-## Raw Shopify evidence
+## Shopify customer access
 
-`stg_shopify_orders__ingestion_batches` keeps the window evidence and marks
-verified windows explicitly. Verification requires complete status and
-pagination, zero rejects, a known nonnegative order count, query lineage and
-valid window chronology. A successful zero-order extraction still counts. The
-evidence table must exist; the build fails without it.
-
-## Shopify customer evidence
-
-When `client.yaml` enables `shopify_customers`, the
-`shopify_customers.customer_batch_evidence` source holds one row per completed
-customer run. Shopify summaries can change without advancing `updatedAt`, so
-their coverage comes from full sweeps. Per-field-group access statuses
-distinguish a real null from `access_denied`, `unsupported`, `excluded` or
-`unknown`.
-
-### Customer activation
-
-1. Set `SHOPIFY_CUSTOMERS_DATASET` and the customer seed, then run the first
-   ingestion sweep. See the [ingestion guide](../ingestion/README.md).
-2. Measure the full sweep and refresh durations, including scheduler wait.
-3. Check the access evidence in `stg_shopify_customers__field_access`.
-4. Add `shopify_customers` to the client's `client.yaml` and redeploy, so the
-   customer models and checks exist.
-5. Start the refresh, sweep and reconciliation schedules in Dagster.
+`stg_shopify_customers__customers` has no Shopify order count, spend or
+statistics; order metrics come from orders. A customer deleted in Shopify is
+removed from raw by the next load that lists `customer_ids`
+([source page](../ingestion/docs/sources/shopify-customers.md)). Orders do the
+same through `order_ids` ([source page](../ingestion/docs/sources/shopify-orders.md)).
+`stg_shopify_customers__field_access` holds each field group's access in the
+latest load, which distinguishes a real null from `access_denied`,
+`unsupported` or `excluded`.
 
 ## Building after loads
 

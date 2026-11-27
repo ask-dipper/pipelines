@@ -125,59 +125,11 @@ models:
     data_type: varchar
     description: Current source phone number, as reported by Shopify; no platform
       enrichment.
-  - name: shopify_lifetime_spent_currency_code
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Currency of the lifetime spending amount reported by Shopify.
-  - name: shopify_last_order_id
-    data_type: varchar
-    description: Current source shopify last order id, as reported by Shopify; no
-      platform enrichment.
-    config:
-      meta:
-        pii: false
-  - name: shopify_predicted_spend_tier
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Current source shopify predicted spend tier, as reported by Shopify;
-      no platform enrichment.
-  - name: shopify_rfm_group
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Current source shopify rfm group, as reported by Shopify; no platform
-      enrichment.
   - name: tax_id
     config:
       meta: {pii: true}
     data_type: varchar
     description: Current source tax id, as reported by Shopify; no platform enrichment.
-  - name: source_batch_id
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Current source source batch id, as reported by Shopify; no platform
-      enrichment.
-  - name: source_extraction_kind
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Current source source extraction kind, as reported by Shopify; no
-      platform enrichment.
-  - name: source_query_version
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Current source source query version, as reported by Shopify; no platform
-      enrichment.
-  - name: source_api_version
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Current source source api version, as reported by Shopify; no platform
-      enrichment.
   - name: created_at
     data_type: timestamp
     description: Current source created at, as reported by Shopify; no platform enrichment.
@@ -200,15 +152,6 @@ models:
     data_type: timestamp
     description: Current source email marketing updated at, as reported by Shopify;
       no platform enrichment.
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
-  - name: source_observed_at
-    data_type: timestamp
-    description: UTC instant at which ingestion observes this source record.
     config:
       meta:
         pii: false
@@ -239,27 +182,6 @@ models:
     data_type: boolean
     description: Current source is email format valid, as reported by Shopify; no
       platform enrichment.
-  - name: shopify_order_count
-    config:
-      meta: {pii: false}
-    data_type: bigint
-    description: Order count reported by Shopify, without platform eligibility filters;
-      not a governed platform metric.
-  - name: shopify_lifetime_spent_amount
-    data_type: decimal(38, 9)
-    description: Lifetime spending reported by Shopify, without platform revenue adjustments;
-      not governed lifetime value.
-    config:
-      meta:
-        pii: false
-        currency:
-          column: shopify_lifetime_spent_currency_code
-  - name: source_extraction_revision
-    config:
-      meta: {pii: false}
-    data_type: bigint
-    description: Current source source extraction revision, as reported by Shopify;
-      no platform enrichment.
   - name: sms_marketing_state
     config:
       meta: {pii: false}
@@ -790,13 +712,11 @@ models:
   description: Current Shopify field access source values, without behavioral enrichment.
   config:
     meta:
-      purpose: Normalize source names and UTC timestamps for current Shopify field
-        access.
+      purpose: Normalize source names for current Shopify field access.
       owner: Analytics Platform
-      grain: One row per shop_id, batch_id, field_group
+      grain: One row per shop_id, field_group
       key: &id007
       - shop_id
-      - batch_id
       - field_group
   data_tests:
   - unique_combination:
@@ -816,18 +736,6 @@ models:
         name: stg_shopify_customers_field_access_shop_id_not_null
         config:
           enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
-  - name: batch_id
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Current source batch id, as reported by Shopify; no platform enrichment.
-    constraints:
-    - type: not_null
-    data_tests:
-    - not_null:
-        name: stg_shopify_customers_field_access_batch_id_not_null
-        config:
-          enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
   - name: field_group
     config:
       meta: {pii: false}
@@ -845,29 +753,14 @@ models:
       meta: {pii: false}
     data_type: varchar
     description: Current source status, as reported by Shopify; no platform enrichment.
-  - name: checked_at
-    data_type: timestamp
-    description: Current source checked at, as reported by Shopify; no platform enrichment.
-    config:
-      meta:
-        pii: false
-        temporal:
-          kind: instant
-          timezone: UTC
 - name: stg_shopify_customers__profile_access
-  description: One row per shop and batch, preserving field-group access evidence
-    without customer values.
+  description: One row per shop, with each field group's access in the latest load
+    and no customer values.
   config:
     meta:
-      grain: One row per shop and extraction batch
-      key: &id008
+      grain: One row per shop
+      key:
       - shop_id
-      - batch_id
-  data_tests:
-  - unique_combination:
-      name: shopify_customers_profile_access_unique_key
-      arguments:
-        columns: *id008
   columns:
   - name: shop_id
     config:
@@ -879,14 +772,8 @@ models:
         name: stg_shopify_customers_profile_access_shop_id_not_null
         config:
           enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
-  - name: batch_id
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: Source-scoped batch id.
-    data_tests:
-    - not_null:
-        name: stg_shopify_customers_profile_access_batch_id_not_null
+    - unique:
+        name: stg_shopify_customers_profile_access_shop_id_unique
         config:
           enabled: "{{ 'shopify_customers' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
   - name: profile_access_status
@@ -923,18 +810,6 @@ models:
       meta: {pii: false}
     data_type: varchar
     description: 'Access result for addresses: available, access_denied, unsupported,
-      or excluded. Missing evidence remains unknown downstream.'
-  - name: summaries_access_status
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: 'Access result for summaries: available, access_denied, unsupported,
-      or excluded. Missing evidence remains unknown downstream.'
-  - name: statistics_access_status
-    config:
-      meta: {pii: false}
-    data_type: varchar
-    description: 'Access result for statistics: available, access_denied, unsupported,
       or excluded. Missing evidence remains unknown downstream.'
   - name: tags_access_status
     config:
