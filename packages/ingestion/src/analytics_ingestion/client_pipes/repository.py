@@ -108,6 +108,29 @@ def read_pipe_file(env: Mapping[str, str], ref: str, name: str) -> PipeFile:
         )
 
 
+def ever_published(env: Mapping[str, str], name: str) -> bool:
+    """Whether the client repository's latest commit, or any commit before
+    it, has pipe ``name``'s file: a pipe removed since is still the client's.
+    False without a repository."""
+    repository = env.get(REPO_VARIABLE, "").strip()
+    if not repository:
+        return False
+    path = _folder(env.get(FOLDER_VARIABLE, DEFAULT_FOLDER)) / f"{name}.yaml"
+    try:
+        repo = Repo(str(Path(repository)))
+    except NotGitRepository:
+        raise PipeFileError(
+            f"{REPO_VARIABLE}: {repository} is not a git repository"
+        ) from None
+    with repo:
+        try:
+            head = parse_commit(repo, "HEAD")
+        except KeyError:
+            return False
+        walker = repo.get_walker(include=[head.id], paths=[str(path).encode()])
+        return next(iter(walker), None) is not None
+
+
 def _text(blob: Blob, path: PurePosixPath) -> str:
     raw = blob.as_raw_string()
     if len(raw) > MAX_BYTES:

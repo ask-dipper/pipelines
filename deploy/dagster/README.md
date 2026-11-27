@@ -23,12 +23,12 @@ locations have it and the run launcher passes it to each run. Raising a limit
 requires a measured, reviewed change.
 
 Every job but the diagnostic declares a lane, the `analytics/run-lane` run
-tag: `work` for loads, history, reconciliation, builds, docs and
-`dbt_model_drop`, `check` for `source_check`, `raw_look`, `dbt_check` and the
-drops of their scratch (`source_check_drop`, `dbt_check_drop`), and `rules`
-for `dbt_rules`. The
-queued coordinator admits three work runs, one check and one rules check, so
-long loads never hold every place against a check, and two checks take turns.
+tag: `work` for loads, history, reconciliation, builds, docs, `source_drop`
+and `dbt_model_drop`, `check` for `source_check`, `raw_look`, `dbt_check` and
+the drops of their scratch (`source_check_drop`, `dbt_check_drop`), and
+`rules` for `dbt_rules`. The queued coordinator admits three work runs, one
+check and one rules check, so long loads never hold every place against a
+check, and two checks take turns.
 Jobs in `work` and `check` also carry `analytics/uses-warehouse: true`, which
 the instance limits to the warehouse's writers; `dbt_rules` only parses, so it
 opens no warehouse and runs beside a load even on DuckDB.
@@ -37,7 +37,8 @@ Jobs that share writable state declare the `analytics/exclusive-resource` run
 tag with the same value. The queued coordinator admits only one run per unique
 resource value, including named jobs launched manually, so the rule still holds
 where the instance has room for several. The dbt build, the docs job and
-`dbt_model_drop` share the value `dbt_project`. Declare
+`dbt_model_drop` share the value `dbt_project`; `source_drop` holds
+`source-drop`, so two drops never run at once. Declare
 these tags in the owning package; instance configuration stays source-agnostic.
 Use the existing queue priorities to choose the next waiting run; running work
 is not preempted. Long snapshots can still delay other runs.

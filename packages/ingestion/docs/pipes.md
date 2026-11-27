@@ -36,6 +36,11 @@ resources:
   name is queued or running
   ([ADR 0061](../../../docs/adrs/0061-delete-data-through-named-jobs.md)).
   Run again, it finds nothing and says so.
+- **Deleting a pipe's data.** Once a pipe is off, removed from `client.yaml`
+  and from the repository, `source_drop` with the pipe's name deletes
+  `raw_<name>`, `check_<name>`, its state and its assets' materializations.
+  The repository's history is how it knows the name; the client's own models
+  of the pipe are dropped with `dbt_model_drop`.
 - **Python where the settings fall short.** A resource may name a function
   in `pipes/<name>.py` instead of an endpoint
   ([ADR 0051](../../../docs/adrs/0051-run-a-pipes-python-in-a-process-of-its-own.md)):

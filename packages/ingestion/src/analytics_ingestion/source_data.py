@@ -1,0 +1,111 @@
+"""What a source owns in the warehouse and on disk, and its deletion (ADR 0061).
+
+``source_drop`` deletes what a source turned off left behind. It finds what
+the source owns from the toolkit's registry of sources and the client
+repository's pipes, not from loaded jobs, so it works once the source is
+off: client.yaml no longer lists it, and its jobs are gone.
+"""
+
+import re
+import shutil
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from analytics_client_config import SOURCE_NAMES
+
+from analytics_ingestion.bigquery.source import dataset_name as bigquery_dataset
+from analytics_ingestion.client_pipes.check import dataset_name as check_dataset
+from analytics_ingestion.client_pipes.load import dataset_name as pipe_dataset
+from analytics_ingestion.client_pipes.pipe import NAME as PIPE_NAME
+from analytics_ingestion.client_pipes.repository import ever_published
+from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging
+from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.loop_returns.settings import dataset_name as loop_dataset
+from analytics_ingestion.shopify.settings import dataset_name as shopify_dataset
+
+CONNECTION = re.compile(r"bigquery\.([a-z][a-z0-9_]*)")
+
+
+@dataclass(frozen=True)
+class Owned:
+    """What source ``source`` owns, as its jobs name it."""
+
+    source: str
+    # Its kit target: the state folder, and on the local target its DuckDB file.
+    target: str
+    # Its raw dataset, and for a pipe the scratch its checks load.
+    datasets: tuple[str, ...]
+    # The toolkit's staging views are stg_<staging>__<entity>; None for a pipe.
+    staging: str | None
+    # The exclusive-resource tag of its loads and reconciliations.
+    resource: str
+    # Its assets' keys start with this.
+    assets: tuple[str, ...]
+    pipe: bool
+
+
+@dataclass(frozen=True)
+class Dropped:
+    """What a drop deleted, by kind."""
+
+    datasets: list[str]
+    staging: list[str]
+    coverage: int
+    state: bool
+
+
+def _registry_dataset(env: Mapping[str, str], source: str) -> str:
+    if source.startswith("shopify_"):
+        return shopify_dataset(env, source).lower()
+    if source == "loop_returns":
+        return loop_dataset(env).lower()
+    return f"raw_{source}"
+
+
+def owned(env: Mapping[str, str], source: str) -> Owned | None:
+    """What ``source`` owns: a source of the toolkit's, a BigQuery connection
+    ``bigquery.<name>``, or a pipe the client repository has or once had.
+    None for a name the toolkit doesn't know."""
+    resource = re.sub(r"[._]", "-", source)
+    assets = ("raw", *source.split("."))
+    if source in SOURCE_NAMES and source != "bigquery":
+        dataset = _registry_dataset(env, source)
+        return Owned(source, source, (dataset,), source, resource, assets, pipe=False)
+    connection = CONNECTION.fullmatch(source)
+    if connection is not None and connection[1] not in SOURCE_NAMES:
+        name = connection[1]
+        datasets = (bigquery_dataset(name),)
+        return Owned(source, name, datasets, name, resource, assets, pipe=False)
+    if PIPE_NAME.fullmatch(source) and ever_published(env, source):
+        return pipe_owned(source)
+    return None
+
+
+def pipe_owned(pipe: str) -> Owned:
+    """What client pipe ``pipe`` owns."""
+    datasets = (pipe_dataset(pipe), check_dataset(pipe))
+    resource = f"pipe-{pipe.replace('_', '-')}"
+    return Owned(pipe, pipe, datasets, None, resource, ("raw", pipe), pipe=True)
+
+
+def drop_source(env: Mapping[str, str], what: Owned) -> Dropped:
+    """Delete what ``what`` owns in the warehouse and its state folder.
+    Raises ``DropFailed`` when the warehouse refuses."""
+    where = target(env, what.target)
+    datasets: list[str] = []
+    staging: list[str] = []
+    coverage = 0
+    # On the local target everything is in the source's DuckDB file; opening
+    # a missing one would create it.
+    if where.warehouse is not None or where.duckdb_path.is_file():
+        destination = where.destination()
+        datasets = [d for d in what.datasets if drop_dataset(destination, d)]
+        coverage = drop_coverage(destination, what.source)
+        # On the local target dbt's views are in a file of its own.
+        if where.warehouse is not None and what.staging is not None:
+            schema = f"{where.environment}_staging"
+            staging = drop_staging(destination, schema, what.staging)
+    state = where.root.is_dir()
+    if state:
+        shutil.rmtree(where.root)
+    return Dropped(datasets, staging, coverage, state)

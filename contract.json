@@ -11709,6 +11709,25 @@
           "dataset",
           "dropped"
         ]
+      },
+      "source_drop": {
+        "settings": {
+          "drop_source": {
+            "source": {
+              "type": "String",
+              "required": true
+            }
+          }
+        },
+        "lane": "work",
+        "metadata": [
+          "source",
+          "datasets",
+          "staging",
+          "coverage",
+          "state",
+          "assets"
+        ]
       }
     }
   }

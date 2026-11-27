@@ -15,4 +15,8 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANALYTICS_CLIENT_CONFIG", str(CHECKS))
     loaded = defs()
     Definitions.validate_loadable(loaded)
-    assert {job.name for job in loaded.jobs or []} == {"raw_look", "scaffold_check"}
+    assert {job.name for job in loaded.jobs or []} == {
+        "raw_look",
+        "scaffold_check",
+        "source_drop",
+    }
