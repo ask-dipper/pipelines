@@ -17,6 +17,7 @@ fields of each file are in `contract.json` under `secrets_folder.forms`.
 | Google Sheets | `google_sheets.json` | [Google Sheets](google-sheets.md) |
 | Gorgias | `gorgias.json` | [Gorgias](gorgias.md) |
 | BigQuery, one file per connection | `bigquery_<connection>.json` | [BigQuery](bigquery.md) |
+| Snowflake tables and shares, one file per connection | `snowflake_<connection>.json` | [Snowflake](snowflake.md) |
 | Impact | `impact_radius.json` | [Impact](impact.md) |
 | Roster | `roster.json` | [Roster](roster.md) |
 | Fairing | `fairing.json` | [Fairing](fairing.md) |

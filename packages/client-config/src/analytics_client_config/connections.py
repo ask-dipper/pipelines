@@ -1,0 +1,111 @@
+"""Named connections in client.yaml: BigQuery datasets and Snowflake schemas,
+each a block of tables read with its own credentials (ADR 0058)."""
+
+import re
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass
+from datetime import date
+from typing import cast
+
+from analytics_client_config.lanes import LANES
+from analytics_client_config.reader import Reader
+from analytics_client_config.schedules import Refresh, refresh
+from analytics_client_config.tables import SqlTable, sql_table
+
+# Sources whose every entry is a named connection, enabled as
+# ``<source>.<connection>``. A connection's name names its raw dataset and
+# state folder, so no two connections and no source share one.
+CONNECTION_SOURCES = ("bigquery", "snowflake")
+# Settings every connection takes beside its own.
+_SHARED = ("history_start", "schedule", "tables")
+_NAME = re.compile(r"[a-z][a-z0-9_]*")
+_COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+_LOCATION = re.compile(r"[A-Za-z0-9-]+")
+# A Snowflake identifier as written unquoted, which Snowflake reads uppercase.
+_SNOWFLAKE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
+
+
+@dataclass(frozen=True)
+class BigQueryConnection:
+    """One BigQuery dataset, read with its own service account and loaded into
+    ``raw_<connection name>``. Tables load by their source names; windowed
+    ones from ``history_start``, a day in the reporting time zone."""
+
+    project: str
+    dataset: str
+    billing_project: str
+    location: str
+    history_start: date
+    schedule: Refresh | None
+    tables: Mapping[str, SqlTable]
+
+
+@dataclass(frozen=True)
+class SnowflakeConnection:
+    """One schema of a Snowflake database, read with its own key pair and
+    warehouse and loaded into ``raw_<connection name>``. A data share, such
+    as a vendor's export, is read as the database it is mounted as. Tables
+    load by their source names; windowed ones from ``history_start``, a day
+    in the reporting time zone."""
+
+    database: str
+    schema: str
+    warehouse: str
+    history_start: date
+    schedule: Refresh | None
+    tables: Mapping[str, SqlTable]
+
+
+def connections[T](
+    reader: Reader, reserved: Collection[str], parse: Callable[[Reader], T]
+) -> dict[str, T]:
+    """The named connections under ``reader``, each parsed by ``parse``. A
+    name may not be one of the ``reserved`` source names."""
+    found: dict[str, T] = {}
+    for key in reader.values:
+        name = cast(str, key)
+        if not _NAME.fullmatch(name):
+            raise reader.error(f"must match {_NAME.pattern}", name)
+        if name in reserved:
+            raise reader.error("must not reuse a source name", name)
+        found[name] = parse(reader.child(name))
+    return found
+
+
+def _tables(source: Reader) -> dict[str, SqlTable]:
+    tables = source.child("tables")
+    if not tables.values:
+        raise source.error("must be a nonempty mapping of table names", "tables")
+    parsed: dict[str, SqlTable] = {}
+    for table_key in tables.values:
+        table = cast(str, table_key)
+        if not _NAME.fullmatch(table):
+            raise tables.error(f"must match {_NAME.pattern}", table)
+        parsed[table] = sql_table(tables.child(table))
+    return parsed
+
+
+def bigquery_connection(source: Reader) -> BigQueryConnection:
+    source.only("project", "dataset", "billing_project", "location", *_SHARED)
+    return BigQueryConnection(
+        project=source.text("project", _PROJECT),
+        dataset=source.text("dataset", _COLUMN),
+        billing_project=source.text("billing_project", _PROJECT),
+        location=source.text("location", _LOCATION),
+        history_start=source.day("history_start"),
+        schedule=refresh(source, LANES["bigquery"]),
+        tables=_tables(source),
+    )
+
+
+def snowflake_connection(source: Reader) -> SnowflakeConnection:
+    source.only("database", "schema", "warehouse", *_SHARED)
+    return SnowflakeConnection(
+        database=source.text("database", _SNOWFLAKE_NAME),
+        schema=source.text("schema", _SNOWFLAKE_NAME),
+        warehouse=source.text("warehouse", _SNOWFLAKE_NAME),
+        history_start=source.day("history_start"),
+        schedule=refresh(source, LANES["snowflake"]),
+        tables=_tables(source),
+    )

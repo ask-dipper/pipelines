@@ -20,15 +20,22 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
+from analytics_client_config.connections import (
+    CONNECTION_SOURCES,
+    BigQueryConnection,
+    SnowflakeConnection,
+    bigquery_connection,
+    connections,
+    snowflake_connection,
+)
 from analytics_client_config.lanes import CADENCES, FASTEST, LANES, Cadence, Lane
 from analytics_client_config.pipes import Pipe, parse_pipes
 from analytics_client_config.platform import Alerts, Dbt, SlackAlerts, alerts, dbt
 from analytics_client_config.reader import ConfigError, Reader
 from analytics_client_config.schedules import Refresh, refresh
 from analytics_client_config.tables import (
-    BigQueryTable,
     SheetTab,
-    bigquery_table,
+    SqlTable,
     captures_table,
     sheet_tabs,
 )
@@ -42,10 +49,6 @@ WAREHOUSES: tuple[Warehouse, ...] = ("ducklake", "snowflake")
 
 _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _SHOP_ID = re.compile(r"gid://shopify/Shop/[0-9]+")
-_NAME = re.compile(r"[a-z][a-z0-9_]*")
-_COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
-_LOCATION = re.compile(r"[A-Za-z0-9-]+")
 
 
 class _ConfigLoader(yaml.SafeLoader):
@@ -92,21 +95,6 @@ class LoopReturns:
 
 
 @dataclass(frozen=True)
-class BigQueryConnection:
-    """One BigQuery dataset, read with its own service account and loaded into
-    ``raw_<connection name>``. Tables load by their source names; windowed
-    ones from ``history_start``, a day in the reporting time zone."""
-
-    project: str
-    dataset: str
-    billing_project: str
-    location: str
-    history_start: date
-    schedule: Refresh | None
-    tables: Mapping[str, BigQueryTable]
-
-
-@dataclass(frozen=True)
 class GoogleSheets:
     """The tabs to load, each replacing its own table."""
 
@@ -141,6 +129,8 @@ class Sources:
     meta_ads: Windowed | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
     bigquery: Mapping[str, BigQueryConnection]
+    # Snowflake connections by name; each is enabled as ``snowflake.<name>``.
+    snowflake: Mapping[str, SnowflakeConnection]
     google_sheets: GoogleSheets | None
     impact_radius: Windowed | None
     roster: Windowed | None
@@ -155,12 +145,21 @@ class Sources:
     @property
     def enabled(self) -> tuple[str, ...]:
         """Names of the enabled sources, sorted."""
-        names = [f"bigquery.{name}" for name in self.bigquery]
+        names = [f"{source}.{name}" for source, name in self.connections]
         for name in SOURCE_NAMES:
             value = cast(object, getattr(self, name))
-            if name != "bigquery" and value not in (None, False):
+            if name not in CONNECTION_SOURCES and value not in (None, False):
                 names.append(name)
         return tuple(sorted(names))
+
+    @property
+    def connections(self) -> tuple[tuple[str, str], ...]:
+        """Each named connection as (source, connection name)."""
+        return tuple(
+            (source, name)
+            for source in CONNECTION_SOURCES
+            for name in cast(Mapping[str, object], getattr(self, source))
+        )
 
 
 @dataclass(frozen=True)
@@ -196,45 +195,6 @@ def _metafields(reader: Reader) -> frozenset[tuple[str, str]]:
             raise entry.error("must name one exact metafield, without wildcards")
         pairs.add((namespace, key))
     return frozenset(pairs)
-
-
-def _bigquery(reader: Reader) -> dict[str, BigQueryConnection]:
-    connections: dict[str, BigQueryConnection] = {}
-    for key in reader.values:
-        name = cast(str, key)
-        if not _NAME.fullmatch(name):
-            raise reader.error(f"must match {_NAME.pattern}", name)
-        if name in SOURCE_NAMES:
-            raise reader.error("must not reuse a source name", name)
-        source = reader.child(name)
-        source.only(
-            "project",
-            "dataset",
-            "billing_project",
-            "location",
-            "history_start",
-            "schedule",
-            "tables",
-        )
-        tables = source.child("tables")
-        if not tables.values:
-            raise source.error("must be a nonempty mapping of table names", "tables")
-        parsed: dict[str, BigQueryTable] = {}
-        for table_key in tables.values:
-            table = cast(str, table_key)
-            if not _NAME.fullmatch(table):
-                raise tables.error(f"must match {_NAME.pattern}", table)
-            parsed[table] = bigquery_table(tables.child(table))
-        connections[name] = BigQueryConnection(
-            project=source.text("project", _PROJECT),
-            dataset=source.text("dataset", _COLUMN),
-            billing_project=source.text("billing_project", _PROJECT),
-            location=source.text("location", _LOCATION),
-            history_start=source.day("history_start"),
-            schedule=refresh(source, LANES["bigquery"]),
-            tables=parsed,
-        )
-    return connections
 
 
 def _google_sheets(source: Reader) -> GoogleSheets:
@@ -289,6 +249,11 @@ def _sources(reader: Reader) -> Sources:
     products = refreshed("shopify_products")
     loop = parsed("loop_returns", _loop_returns)
     sheets = parsed("google_sheets", _google_sheets)
+    bigquery = connections(reader.child("bigquery"), SOURCE_NAMES, bigquery_connection)
+    listed = reader.child("snowflake")
+    snowflake = connections(listed, SOURCE_NAMES, snowflake_connection)
+    if shared := sorted(bigquery.keys() & snowflake.keys()):
+        raise listed.error("must not reuse a BigQuery connection's name", shared[0])
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
@@ -310,7 +275,8 @@ def _sources(reader: Reader) -> Sources:
         google_ads=windowed("google_ads"),
         google_search_console=windowed("google_search_console"),
         meta_ads=windowed("meta_ads"),
-        bigquery=_bigquery(reader.child("bigquery")),
+        bigquery=bigquery,
+        snowflake=snowflake,
         google_sheets=sheets,
         impact_radius=windowed("impact_radius"),
         roster=windowed("roster"),
@@ -368,7 +334,7 @@ def _parse(
         raise root.error(f"must be one of {', '.join(WAREHOUSES)}", "warehouse")
     sources = _sources(root.child("sources"))
     # "shopify" names the settings file every Shopify source shares.
-    taken = {*SOURCE_NAMES, *sources.bigquery, "shopify"}
+    taken = {*SOURCE_NAMES, *(name for _, name in sources.connections), "shopify"}
     return ClientConfig(
         client=root.text("client", _SLUG),
         reporting_time_zone=zone,
@@ -403,6 +369,7 @@ def load(env: Mapping[str, str]) -> ClientConfig:
 __all__ = [
     "CADENCES",
     "CONFIG_VARIABLE",
+    "CONNECTION_SOURCES",
     "DEFAULT_PATH",
     "FASTEST",
     "LANES",
@@ -410,7 +377,6 @@ __all__ = [
     "WAREHOUSES",
     "Alerts",
     "BigQueryConnection",
-    "BigQueryTable",
     "Cadence",
     "ClientConfig",
     "ConfigError",
@@ -424,7 +390,9 @@ __all__ = [
     "ShopifyCustomers",
     "SheetTab",
     "SlackAlerts",
+    "SnowflakeConnection",
     "Sources",
+    "SqlTable",
     "Warehouse",
     "Windowed",
     "accepted_settings",

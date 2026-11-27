@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 from analytics_client_config import FASTEST, LANES
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from tests.client_files import write_client
 
@@ -38,6 +40,16 @@ NORTHBEAM_KEY = "northbeam-fixture-key-not-a-secret"
 NORTHBEAM_CLIENT = "northbeam-fixture-client"
 
 SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
+# A key made for the tests, so no key is checked in.
+SNOWFLAKE_KEY = (
+    rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    .private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    .decode()
+)
 
 # Each settings file by its name under ANALYTICS_SOURCE_SECRETS_ROOT, without
 # the .json suffix.
@@ -77,6 +89,12 @@ SETTINGS: dict[str, dict[str, object]] = {
     },
     "tiktok_ads": {"access_token": TIKTOK_TOKEN, "advertiser_id": ADVERTISER},
     "bigquery_goodday": {"service_account": SERVICE_ACCOUNT},
+    "snowflake_heap": {
+        "account": "myorg-vendor",
+        "user": "LOADER",
+        "role": "HEAP_READER",
+        "private_key": SNOWFLAKE_KEY,
+    },
     "veracore": {
         "host": VERACORE_HOST,
         "username": "fixture-user",
@@ -151,6 +169,19 @@ SOURCES: dict[str, object] = {
             "tables": {
                 "inventory_by_item": None,
                 "items": {"window_column": "updated_at", "primary_key": ["id"]},
+            },
+        }
+    },
+    "snowflake": {
+        "heap": {
+            "database": "HEAP_SHARE",
+            "schema": "main",
+            "warehouse": "LOADING",
+            "history_start": "2026-01-01",
+            "schedule": {"refresh": FASTEST[LANES["snowflake"]]},
+            "tables": {
+                "users": None,
+                "all_events": {"window_column": "time", "primary_key": ["event_id"]},
             },
         }
     },

@@ -10,7 +10,7 @@ from analytics_client_config import LANES
 from analytics_client_config.lanes import allowed
 
 from analytics_ingestion.kit.dagster import CADENCE_SETTING, CADENCES_ALLOWED
-from tests.test_contract import CONNECTION
+from tests.test_contract import CONNECTIONS
 from tests.test_source_contract import load
 
 
@@ -35,7 +35,7 @@ def test_each_source_with_a_lane_tags_its_schedules_with_its_setting_and_cadence
     found = tagged(load(monkeypatch, tmp_path))
 
     listings = {
-        source: f"{source}.{CONNECTION}" if source == "bigquery" else source
+        source: f"{source}.{CONNECTIONS[source]}" if source in CONNECTIONS else source
         for source in LANES
     }
     expected = {

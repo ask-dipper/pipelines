@@ -73,8 +73,10 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Connectors exist for Shopify orders, customers, products, inventory,
   discounts, sessions and landing pages, Loop Returns, Impact Radius,
   Klaviyo account and metrics, Roster, Gorgias, Northbeam, TikTok Ads, Google Ads, Meta Ads, GA4
-  daily reports, Google Sheets and BigQuery tables, such as GoodDay inventory,
-  each windowed on a column or read in full as a snapshot. GA4 has not had a live read yet.
+  daily reports, Google Sheets, BigQuery tables, such as GoodDay inventory, and
+  Snowflake tables and data shares, such as Heap's export,
+  each windowed on a column or read in full as a snapshot. GA4 and Snowflake
+  have not had a live read yet.
   All stay in the toolkit.
 - Shopify order history loads up to seven reporting-zone days per run.
   Readers split large windows by order count to balance busy sales periods.

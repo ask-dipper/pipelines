@@ -370,7 +370,7 @@ Schedules start stopped. Launch each load by hand in the local Dagster UI, or
 start a source's schedule there.
 
 Every source reads its credentials and settings from one folder of JSON
-files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `bigquery_<connection>.json` (one per BigQuery connection),
+files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `bigquery_<connection>.json` (one per BigQuery connection), `snowflake_<connection>.json` (one per Snowflake connection),
 `google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`, `okendo.json`, `postscript.json`, `rivo.json`, `veracore.json`, `gorgias.json`, `northbeam.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json`, `google_search_console.json` and `meta_ads.json`. [Getting source credentials](../../packages/ingestion/docs/credentials/README.md)
 lists each file's keys and how to get them.
 
@@ -427,6 +427,7 @@ sharing.
 | Shopify discounts | `shopify.json` | `shopify_discounts_load` | `shopify_discounts/local/shopify_discounts.duckdb` |
 | Loop Returns headers | `loop_returns.json` | `loop_returns_load` | `loop_returns/local/loop_returns.duckdb` |
 | BigQuery connection `<name>`, such as GoodDay | `bigquery_<name>.json` | `bigquery_<name>_load` | `<name>/local/<name>.duckdb` |
+| Snowflake connection `<name>`, such as a Heap share | `snowflake_<name>.json` | `snowflake_<name>_load` | `<name>/local/<name>.duckdb` |
 | Google Sheets | `google_sheets.json` | `google_sheets_load` | `google_sheets/local/google_sheets.duckdb` |
 | Impact Radius actions | `impact_radius.json` | `impact_radius_load` | `impact_radius/local/impact_radius.duckdb` |
 | TikTok Ads | `tiktok_ads.json` | `tiktok_ads_load` | `tiktok_ads/local/tiktok_ads.duckdb` |
@@ -467,6 +468,12 @@ service-account key under `service_account`; `client.yaml` holds the project, da
 Each table read is one billed BigQuery query with no per-query cost cap. dbt
 builds the GoodDay inventory models when `client.yaml` lists the `goodday`
 connection.
+
+A Snowflake connection's `snowflake_<name>.json` holds its account, user,
+role and private key; `client.yaml` holds the database, schema, warehouse and
+tables, as the
+[Snowflake guide](../../packages/ingestion/docs/sources/snowflake.md#snowflake-tables-and-shares)
+describes. Each table read is one query on that warehouse.
 
 `google_sheets.json` holds a service-account credential under
 `service_account`; `client.yaml` lists the tabs to load, as the
