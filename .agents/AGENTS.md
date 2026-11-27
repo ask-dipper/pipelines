@@ -24,8 +24,7 @@ Dipper's `pnpm e2e` verifies compatibility and does not gate Pipelines merges.
 
 - Make breaking changes freely when they produce a simpler design. Do not keep
   shims, fallbacks, deprecated paths or migration windows for existing users.
-- Prefer strict, uniform checks. A failing check costs a local rerun, not an
-  outage.
+- Prefer strict, uniform checks: a failure costs a local rerun, not an outage.
 - Keep building the release and compatibility safeguards that
   accepted ADRs describe; they are part of the product. Do not weaken a design
   to protect current behavior or data.
@@ -42,6 +41,10 @@ Dipper's `pnpm e2e` verifies compatibility and does not gate Pipelines merges.
   schedules, partitions, progress state or client-specific code.
 - The Dagster here is a reference consumer that proves the sources; it picks
   tables, windows and timing. Keep sources simple and lean on dlt.
+- Dipper is a consumer, never a design input: no behavior here depends on it,
+  and every job is one a person running Pipelines alone would start by hand.
+- A caller tells a job what to do, such as which source to remove, never how:
+  no SQL or relation names come in from outside.
 
 ## Working and validating changes
 
@@ -65,16 +68,13 @@ Dipper's `pnpm e2e` verifies compatibility and does not gate Pipelines merges.
 
 ## Shared agent configuration
 
-- `.agents/` is the one canonical place for skills, MCP configuration and agent
-  instructions; never create `.agent/`. `.pi/` and `.claude/` link into it.
-  Edit the canonical files and check that the links still resolve.
-- Skills live in `.agents/skills/`, where Codex finds them; `.pi/skills` and
-  `.claude/skills` link there.
+- `.agents/` is the one canonical place for skills (`.agents/skills/`), MCP
+  configuration and agent instructions; never create `.agent/`. `.pi/` and
+  `.claude/` link into it. Edit the canonical files and check the links resolve.
 - Folder guides live in `.agents/instructions/`, mirroring the folder paths.
   Each owning folder has an `AGENTS.md` symlink to its guide and a `CLAUDE.md`
   symlink beside it, since Claude Code reads only `CLAUDE.md`.
   `scripts/agents_md.py` holds every guide to 80 lines and checks the links.
 - `REVIEW.md` holds review guidance. Keep it a regular file at the root:
   review tools read it from the base branch and reject linked guidance.
-- Apply the work-tracking policy in `engineering-standards.md` (Documentation
-  and work tracking) before making changes.
+- Apply `engineering-standards.md`'s work-tracking policy before making changes.
