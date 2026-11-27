@@ -13,7 +13,7 @@ import pytest
 from analytics_client_config import Refresh
 
 from analytics_ingestion.kit.incremental import READ_FROM
-from analytics_ingestion.kit.partitioned import RANGE_END, RANGE_START
+from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import Table
 from tests.duckdb_reads import coverage
 from tests.source_environment import write_settings

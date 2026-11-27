@@ -16,6 +16,7 @@ import requests
 from requests.adapters import HTTPAdapter
 
 from analytics_ingestion.defs.northbeam import JOB_NAME, build_definitions
+from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.northbeam import source as northbeam
 from analytics_ingestion.northbeam.source import CSV_FIELDS, windowed
@@ -124,10 +125,17 @@ class FakeNorthbeam:
         return [r for r in self.asked if urlsplit(r.url or "").hostname == host]
 
     def body(self) -> dict[str, object]:
-        [created] = [r for r in self.asked if (r.url or "").endswith("/data-export")]
-        found = cast(object, json.loads(cast(bytes, created.body)))
-        assert isinstance(found, dict)
-        return cast(dict[str, object], found)
+        [found] = self.bodies()
+        return found
+
+    def bodies(self) -> list[dict[str, object]]:
+        created = [r for r in self.asked if (r.url or "").endswith("/data-export")]
+        found: list[dict[str, object]] = []
+        for request in created:
+            body = cast(object, json.loads(cast(bytes, request.body)))
+            assert isinstance(body, dict)
+            found.append(cast(dict[str, object], body))
+        return found
 
 
 @pytest.fixture(autouse=True)
@@ -162,6 +170,19 @@ def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
 
 
 SOURCE = windowed(ZONE)
+
+
+def ticked(schedule: dg.ScheduleDefinition, at: datetime) -> dg.RunRequest:
+    """The one run ``schedule`` asks for at ``at``."""
+    with (
+        dg.instance_for_test() as instance,
+        dg.build_schedule_context(
+            instance=instance, scheduled_execution_time=at
+        ) as context,
+    ):
+        data = schedule.evaluate_tick(context)
+    [request] = data.run_requests or []
+    return request
 
 
 def test_a_window_exports_its_local_days_and_loads_every_file(
@@ -211,6 +232,35 @@ def test_a_window_exports_its_local_days_and_loads_every_file(
         (date(2026, 11, 2), "a1", "2004.4100000000003", "1.5", ""),
         (date(2026, 11, 2), "a2", "2004.4100000000003", "1.5", ""),
     ]
+
+
+def test_the_long_windows_are_their_own_export_and_table(
+    tmp_path: Path, fake: Fake
+) -> None:
+    northbeam_api = fake([[sale("2026-11-01", attribution_window="90")]])
+
+    report = load(SOURCE, write_settings(tmp_path), (START, END))
+
+    assert report["sales_rows"] == report["sales_long_windows_rows"] == 1
+    assert sorted(
+        json.dumps(body["attribution_options"]) for body in northbeam_api.bodies()
+    ) == [
+        json.dumps(
+            {
+                "attribution_models": ["last_touch", "northbeam_custom__va"],
+                "accounting_modes": modes,
+                "attribution_windows": windows,
+            }
+        )
+        for modes, windows in (
+            (["accrual"], ["14", "30", "90"]),
+            (["cash", "accrual"], ["1", "7"]),
+        )
+    ]
+    assert rows(
+        tmp_path,
+        "select date, attribution_window from raw_northbeam.sales_long_windows",
+    ) == [(date(2026, 11, 1), "90")]
 
 
 def test_a_day_read_again_replaces_all_of_its_rows(tmp_path: Path, fake: Fake) -> None:
@@ -304,19 +354,39 @@ def test_missing_settings_fail_before_any_request(tmp_path: Path, fake: Fake) ->
     assert not northbeam_api.asked
 
 
-def test_sales_are_one_daily_partitioned_asset(
+def test_both_tables_are_daily_assets_and_sunday_rereads_the_long_windows(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     env = write_settings(tmp_path)
-    body = "sources:\n  northbeam: {history_start: 2026-01-01}\n"
+    body = (
+        "sources:\n  northbeam:\n    history_start: 2026-01-01\n"
+        "    schedule: {refresh: daily}\n"
+    )
     loaded = build_definitions(client(monkeypatch, tmp_path, body, ZONE), env)
     graph = loaded.resolve_asset_graph()
 
     def key(table: str) -> dg.AssetKey:
         return dg.AssetKey(["raw", "northbeam", table])
 
-    assert set(graph.get_all_asset_keys()) == {key("sales")}
-    assert graph.get(key("sales")).is_partitioned
+    tables = {key("sales"), key("sales_long_windows")}
+    assert set(graph.get_all_asset_keys()) == tables
+    assert all(graph.get(found).is_partitioned for found in tables)
+    sunday = datetime(2026, 11, 22, 9, 20, tzinfo=UTC)
+    refresh, weekly = (
+        ticked(loaded.resolve_schedule_def(f"northbeam_{name}_schedule"), sunday)
+        for name in ("refresh", "weekly")
+    )
+    assert refresh.asset_selection is None
+    assert (refresh.tags[RANGE_START], refresh.tags[RANGE_END]) == (
+        "2026-11-15",
+        "2026-11-22",
+    )
+    assert weekly.asset_selection == [key("sales_long_windows")]
+    # 90 days, and the 6 until next Sunday, before today.
+    assert (weekly.tags[RANGE_START], weekly.tags[RANGE_END]) == (
+        "2026-08-18",
+        "2026-11-22",
+    )
     job = loaded.resolve_job_def(JOB_NAME)
     assert job.tags["analytics/dataset"] == "raw_northbeam"
     assert job.tags.get("analytics/startable") == "true"
