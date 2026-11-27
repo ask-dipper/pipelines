@@ -16,6 +16,8 @@ keeps the record equal to the code:
   ``client.yaml`` accepts.
 * ``packages/transformations/tests/fixtures/contract/jobs.json``: the dbt jobs
   that are safe to start by hand, with their run settings.
+* ``packages/transformations/tests/fixtures/contract/drop_jobs.json``: which
+  of those dbt jobs delete, joined with ingestion's under ``drop_jobs``.
 
 ``contract.json`` at the repository root joins them, so a release ships one
 file. Raw tables are not in it: staging is what users read, and ``raw_look``
@@ -39,6 +41,9 @@ RECORDS = {
     "ingestion": Path("packages/ingestion/tests/fixtures/contract.json"),
     "staging": Path("packages/transformations/tests/fixtures/contract/staging.json"),
     "dbt_jobs": Path("packages/transformations/tests/fixtures/contract/jobs.json"),
+    "dbt_drop_jobs": Path(
+        "packages/transformations/tests/fixtures/contract/drop_jobs.json"
+    ),
 }
 # Bump when the layout of contract.json itself changes.
 FORMAT = 1
@@ -68,9 +73,21 @@ def build(root: Path) -> str:
         "secrets_folder": ingestion["secrets_folder"],
         "client_pipes": ingestion["client_pipes"],
         "raw_look": ingestion["raw_look"],
-        "drop_jobs": ingestion["drop_jobs"],
+        "drop_jobs": _drop_jobs(ingestion["drop_jobs"], root),
     }
     return json.dumps(contract, indent=2) + "\n"
+
+
+def _drop_jobs(ingestion: object, root: Path) -> dict[str, object]:
+    """Ingestion's drop jobs and the dbt ones, under one tag, by name."""
+    if not isinstance(ingestion, dict):
+        raise ValueError(f"{RECORDS['ingestion']}: drop_jobs is not an object")
+    record = cast(dict[str, object], ingestion)
+    jobs = record.get("jobs")
+    if not isinstance(jobs, dict):
+        raise ValueError(f"{RECORDS['ingestion']}: drop_jobs has no jobs")
+    merged = {**cast(dict[str, object], jobs), **_read(root / RECORDS["dbt_drop_jobs"])}
+    return {**record, "jobs": dict(sorted(merged.items()))}
 
 
 def main(arguments: list[str]) -> int:

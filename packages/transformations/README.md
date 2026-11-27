@@ -582,9 +582,16 @@ even on a DuckDB target
 ([ADR 0060](../../docs/adrs/0060-check-a-drafts-rules-beside-any-run.md)). It
 never retries, carries the startable tag, and `contract.json` lists it.
 
-A later check with the same name replaces that build. Nothing removes a
-scratch namespace, which holds a copy of the client's models, so its schemas
-need the same access care as the real ones.
+A later check with the same name replaces that build. A scratch namespace
+holds a copy of the client's models, so its schemas need the same access care
+as the real ones. `dbt_check_drop` removes one
+([ADR 0061](../../docs/adrs/0061-delete-data-through-named-jobs.md)): it takes
+the check's `name` and drops every schema of `<environment>_check_<name>`,
+working the schemas out from the toolkit's naming on the client project's
+latest commit, and refuses while a `dbt_check` of that name is queued or
+running. Its metadata names the namespace and each schema it `dropped`; run
+again, it drops nothing and succeeds. It queues in the `check` lane, never
+retries, and `contract.json` lists it under `drop_jobs`.
 
 ## dbt documentation site
 

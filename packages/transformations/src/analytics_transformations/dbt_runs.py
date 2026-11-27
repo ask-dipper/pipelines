@@ -10,6 +10,7 @@ contract's mismatched columns. That text is dbt's and the warehouse's, so it
 can quote a value; a consumer shows it only to the people who may read the
 models (Dipper: developers)."""
 
+import json
 import re
 import subprocess
 import sys
@@ -92,17 +93,32 @@ def _tee(args: list[str], env: Mapping[str, str], verb: str) -> tuple[str, int]:
 def run_dbt(env: Mapping[str, str], verb: str, where: Where) -> None:
     """Run ``dbt <verb>``; raise RuntimeError when it fails or runs too long.
     The artifacts, such as ``run_results.json``, stay even when it fails."""
+    _ = _run(command(env, verb, where), env, verb, where)
+
+
+def run_operation(
+    env: Mapping[str, str], macro: str, arguments: Mapping[str, str], where: Where
+) -> str:
+    """Run the macro ``macro`` with ``arguments`` through ``dbt
+    run-operation`` and return what it printed; raise as ``run_dbt`` does."""
+    verb = "run-operation"
+    args = [*command(env, verb, where), macro, "--args", json.dumps(arguments)]
+    return _run(args, env, verb, where)
+
+
+def _run(args: list[str], env: Mapping[str, str], verb: str, where: Where) -> str:
     run_env = {
         **env,
         "DBT_NAMESPACE": where.namespace,
         "DBT_LOG_PATH": str(where.target / "logs"),
         "DO_NOT_TRACK": "1",
     }
-    output, returncode = _tee(command(env, verb, where), run_env, verb)
+    output, returncode = _tee(args, run_env, verb)
     if returncode != 0:
         message = f"dbt {verb} failed with exit code {returncode}"
         error = dbt_error(output)
         raise RuntimeError(f"{message}: {error}" if error else message)
+    return output
 
 
 def dbt_build(

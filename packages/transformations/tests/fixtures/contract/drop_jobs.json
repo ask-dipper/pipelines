@@ -1,0 +1,17 @@
+{
+  "dbt_check_drop": {
+    "settings": {
+      "drop_dbt_check": {
+        "name": {
+          "type": "String",
+          "required": true
+        }
+      }
+    },
+    "lane": "check",
+    "metadata": [
+      "namespace",
+      "dropped"
+    ]
+  }
+}
