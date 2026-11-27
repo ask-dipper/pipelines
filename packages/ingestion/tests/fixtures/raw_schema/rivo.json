@@ -45,13 +45,6 @@
       "description": "The customer's last name.",
       "nullable": true
     },
-    "lifetime_earnings_tally": {
-      "data_type": "decimal",
-      "description": "Points the customer has earned in all.",
-      "nullable": true,
-      "precision": 38,
-      "scale": 9
-    },
     "loyalty_status": {
       "data_type": "text",
       "description": "Program status: member, guest or excluded.",
@@ -62,19 +55,14 @@
       "description": "When the program status last changed.",
       "nullable": true
     },
-    "next_vip_tier": {
-      "data_type": "json",
-      "description": "The next VIP tier, as Rivo describes it.",
-      "nullable": true
-    },
     "orders_count": {
       "data_type": "bigint",
       "description": "Orders the customer has placed.",
       "nullable": true
     },
     "points_expire_at": {
-      "data_type": "timestamp",
-      "description": "When the customer's points expire.",
+      "data_type": "date",
+      "description": "The day the customer's points expire.",
       "nullable": true
     },
     "points_tally": {
@@ -515,7 +503,7 @@
     },
     "referred_customer_id": {
       "data_type": "bigint",
-      "description": "Rivo's identity of the referred friend, once a customer.",
+      "description": "Shopify customer ID of the referred friend, once a customer.",
       "nullable": true
     },
     "referred_discount_code": {
@@ -540,7 +528,7 @@
     },
     "referrer_customer_id": {
       "data_type": "bigint",
-      "description": "Rivo's identity of the referring customer.",
+      "description": "Shopify customer ID of the referring customer.",
       "nullable": true
     },
     "referrer_discount_code": {
@@ -733,7 +721,7 @@
   "vip_tier_memberships": {
     "customer_id": {
       "data_type": "bigint",
-      "description": "Rivo's identity of the customer.",
+      "description": "Shopify customer ID of the customer.",
       "nullable": true
     },
     "ended_at": {
@@ -822,7 +810,7 @@
     },
     "customer_id": {
       "data_type": "bigint",
-      "description": "Rivo's identity of the customer, if known.",
+      "description": "Shopify customer ID of the customer, if known.",
       "nullable": true
     },
     "id": {

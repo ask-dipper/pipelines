@@ -3358,15 +3358,7 @@
             "type": "decimal(38, 9)"
           },
           {
-            "name": "lifetime_points_earned",
-            "type": "decimal(38, 9)"
-          },
-          {
             "name": "vip_tier",
-            "type": "json"
-          },
-          {
-            "name": "next_vip_tier",
             "type": "json"
           },
           {
@@ -3382,8 +3374,8 @@
             "type": "json"
           },
           {
-            "name": "points_expire_at",
-            "type": "timestamp"
+            "name": "points_expire_on",
+            "type": "date"
           },
           {
             "name": "date_of_birth_updated_at",
@@ -3682,11 +3674,11 @@
             "type": "bigint"
           },
           {
-            "name": "referrer_rivo_customer_id",
+            "name": "referrer_customer_id",
             "type": "bigint"
           },
           {
-            "name": "referred_rivo_customer_id",
+            "name": "referred_customer_id",
             "type": "bigint"
           },
           {
@@ -3878,7 +3870,7 @@
             "type": "bigint"
           },
           {
-            "name": "rivo_customer_id",
+            "name": "customer_id",
             "type": "bigint"
           },
           {
@@ -3942,7 +3934,7 @@
             "type": "varchar"
           },
           {
-            "name": "rivo_customer_id",
+            "name": "customer_id",
             "type": "bigint"
           },
           {

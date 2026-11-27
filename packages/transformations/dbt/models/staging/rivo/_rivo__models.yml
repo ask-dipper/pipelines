@@ -272,19 +272,9 @@ models:
     description: 'The customer''s store credit balance now.'
     config:
       meta: {pii: false}
-  - name: lifetime_points_earned
-    data_type: decimal(38, 9)
-    description: 'Points the customer has earned in all, when Rivo reports it.'
-    config:
-      meta: {pii: false}
   - name: vip_tier
     data_type: json
     description: 'The customer''s VIP tier, as Rivo describes it.'
-    config:
-      meta: {pii: false}
-  - name: next_vip_tier
-    data_type: json
-    description: 'The next VIP tier, as Rivo describes it.'
     config:
       meta: {pii: false}
   - name: referral_code
@@ -302,9 +292,9 @@ models:
     description: 'Earning rules the customer completed, a JSON list.'
     config:
       meta: {pii: false}
-  - name: points_expire_at
-    data_type: timestamp
-    description: 'UTC instant the customer''s points expire.'
+  - name: points_expire_on
+    data_type: date
+    description: 'The day the customer''s points expire.'
     config:
       meta: {pii: false}
   - name: date_of_birth_updated_at
@@ -343,14 +333,14 @@ models:
     description: 'The referral campaign.'
     config:
       meta: {pii: false}
-  - name: referrer_rivo_customer_id
+  - name: referrer_customer_id
     data_type: bigint
-    description: 'Rivo''s identity of the referring customer.'
+    description: 'Shopify customer ID of the referring customer.'
     config:
       meta: {pii: false}
-  - name: referred_rivo_customer_id
+  - name: referred_customer_id
     data_type: bigint
-    description: 'Rivo''s identity of the referred friend, once a customer.'
+    description: 'Shopify customer ID of the referred friend, once a customer.'
     config:
       meta: {pii: false}
   - name: referred_email
@@ -459,9 +449,9 @@ models:
     data_tests:
     - not_null
     - unique
-  - name: rivo_customer_id
+  - name: customer_id
     data_type: bigint
-    description: 'Rivo''s identity of the customer.'
+    description: 'Shopify customer ID of the customer.'
     config:
       meta: {pii: false}
   - name: vip_tier_id
@@ -515,9 +505,9 @@ models:
     data_tests:
     - not_null
     - unique
-  - name: rivo_customer_id
+  - name: customer_id
     data_type: bigint
-    description: 'Rivo''s identity of the customer, if known.'
+    description: 'Shopify customer ID of the customer, if known.'
     config:
       meta: {pii: false}
   - name: widget_type

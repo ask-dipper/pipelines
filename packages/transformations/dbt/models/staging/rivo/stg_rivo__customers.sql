@@ -17,13 +17,11 @@ select
     source.loyalty_status,
     source.points_tally as points_balance,
     cast(source.credits_tally as decimal(38, 9)) as credits_balance,
-    source.lifetime_earnings_tally as lifetime_points_earned,
     source.vip_tier,
-    source.next_vip_tier,
     source.referral_code,
     source.referral_url,
     source.completed_earning_rule_ids,
-    {{ utc_timestamp('source.points_expire_at') }} as points_expire_at,
+    source.points_expire_at as points_expire_on,
     {{ utc_timestamp('source.dob_last_updated_at') }}
         as date_of_birth_updated_at,
     {{ utc_timestamp('source.loyalty_status_last_changed_at') }}

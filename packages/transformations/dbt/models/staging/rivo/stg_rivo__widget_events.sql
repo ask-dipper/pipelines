@@ -5,7 +5,7 @@ with source as (
 
 select
     source.id as widget_event_id,
-    source.customer_id as rivo_customer_id,
+    source.customer_id,
     source.app_widget_type as widget_type,
     source.action_type,
     source.source as event_source,
