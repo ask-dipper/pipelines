@@ -50,7 +50,9 @@ def source(name: str, connection: SnowflakeConnection) -> windowed.WindowedSourc
 
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         engine = connect(env, name, connection)
-        return sql.read_tables(engine, connection.schema, tables, (start, end), _types)
+        return sql.read_tables(
+            engine, connection.schema, tables, (start, end), generic_type
+        )
 
     label = f"{SOURCE}.{name}"
     manifest = sql.manifest(label, tables, relation)
@@ -105,7 +107,7 @@ def _private_key(file: str, values: Mapping[str, Value]) -> bytes:
     )
 
 
-def _types(sql_type: TypeEngineAny) -> TypeEngineAny:
+def generic_type(sql_type: TypeEngineAny) -> TypeEngineAny:
     """Snowflake's own column types, by the name the driver gives each, as
     generic ones dlt maps. TIMESTAMP_TZ and TIMESTAMP_LTZ are instants;
     TIMESTAMP_NTZ is a wall-clock time. VARIANT, OBJECT, ARRAY and the other

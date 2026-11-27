@@ -135,7 +135,7 @@ def snowflake_type(name: str) -> TypeEngineAny:
 
 def test_snowflake_types_load_as_generic_ones() -> None:
     def adapted(name: str) -> TypeEngineAny:
-        return module._types(snowflake_type(name))  # pyright: ignore[reportPrivateUsage]  # the adapter is the unit under test.
+        return module.generic_type(snowflake_type(name))
 
     for name in ("TIMESTAMP_TZ", "TIMESTAMP_LTZ"):
         found = adapted(name)
@@ -152,7 +152,7 @@ def test_a_window_compares_each_timestamp_kind_as_snowflake_stores_it() -> None:
     now = datetime(2026, 1, 6, 9, 30, tzinfo=UTC)
 
     def window(name: str) -> object:
-        return bounds(module._types(snowflake_type(name)), START, now)  # pyright: ignore[reportPrivateUsage]  # the adapter is the unit under test.
+        return bounds(module.generic_type(snowflake_type(name)), START, now)
 
     assert window("TIMESTAMP_LTZ") == (START, now)
     assert window("TIMESTAMP_TZ") == (START, now)
