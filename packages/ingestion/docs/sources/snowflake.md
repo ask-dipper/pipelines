@@ -32,8 +32,8 @@ snapshots, exactly as a [BigQuery connection's](bigquery.md#connections):
 - **Windowed**: it names a `window_column` and a `primary_key`. A load of
   `[start, end)` reads `where <window_column> >= start and <window_column> <
   end` and merges the rows on the primary key, so reading a window twice is
-  harmless. Its `<table>_keys` snapshot reads only the primary key of every
-  row and prunes the windowed table (`kit.prune`), so a row deleted at the
+  harmless. Its `<table>_keys` snapshot reads each distinct primary key,
+  once, and prunes the windowed table (`kit.prune`), so a row deleted at the
   source leaves raw at the next read of its keys, unless its window column
   is at or after that read's start. A keys read scans every key the table
   has; for a table too large to list each run, `prune_deletes: false` drops

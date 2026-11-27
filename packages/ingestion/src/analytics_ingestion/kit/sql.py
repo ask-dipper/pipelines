@@ -5,8 +5,8 @@ dlt's ``sql_database`` does the work: it reflects each table's column types
 and streams the query result in chunks. A table with a ``window_column`` is
 windowed: its query keeps the rows where ``window_column >= start and
 window_column < end`` and they merge on its primary key, so reading a window
-twice is harmless. Its ``<table>_keys`` snapshot reads only the primary key
-of every row the table has now and prunes it (``kit.prune``): a row deleted
+twice is harmless. Its ``<table>_keys`` snapshot reads each primary key the
+table has now, once, and prunes it (``kit.prune``): a row deleted
 at the source is deleted from raw at the next read of its keys. A table too
 large to list sets ``prune_deletes`` off and has no keys snapshot. Any other
 table is a snapshot, read in full and replaced; with ``keep_history`` each
@@ -173,13 +173,15 @@ def _lists_keys(spec: SqlTable) -> bool:
 
 def _key_listing(database: Database, name: str, spec: SqlTable) -> DltResource:
     """``<name>_keys``: the primary key of every row of table ``name``, a
-    query of only those columns."""
+    query of only those columns. It lists each key once, since a source may
+    hold exact copies of a row, which the windowed table merges into one."""
     return (
         sql_table(
             credentials=database.engine,
             table=name,
             schema=database.schema,
             included_columns=list(spec.primary_key),
+            query_adapter_callback=_distinct,
             chunk_size=CHUNK_SIZE,
             reflection_level="full_with_precision",
             defer_table_reflect=True,
@@ -193,6 +195,10 @@ def _key_listing(database: Database, name: str, spec: SqlTable) -> DltResource:
             schema_contract=CONTRACT,
         )
     )
+
+
+def _distinct(query: SelectAny, _table: sa.Table) -> SelectAny:
+    return query.distinct()
 
 
 def _keep_history(resource: DltResource, read_at: datetime) -> DltResource:
