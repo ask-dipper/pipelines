@@ -106,7 +106,8 @@ python -m analytics_ingestion.kit.coverage_check
 Four processes publish at once to a `pipelines_coverage_check` schema, which
 the check drops afterwards. It exits with an error if a publish fails or a row
 is wrong. Run it after a change to `kit.coverage`, and before a client's first
-load on a new kind of warehouse. Nothing prunes `coverage_records` yet.
+load on a new kind of warehouse. Nothing prunes `coverage_records` yet;
+`source_drop` deletes the records of a source it deletes.
 
 ## Jobs that may be started by hand
 
@@ -119,11 +120,37 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 | Tagged | Jobs |
 | --- | --- |
 | Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
+| Yes, deletions | `source_drop`, below |
 | No | `scaffold_check` |
 
-A tagged job is a load that is safe to repeat. Every tagged job has a
-description, and each of its run settings has one. A source that `client.yaml`
-does not list registers no job. `tests/test_contract.py` holds the list.
+A tagged job is a load that is safe to repeat, or a deletion that refuses
+while what it deletes is in use. Every tagged job has a description, and each
+of its run settings has one. A source that `client.yaml` does not list
+registers no job. `tests/test_contract.py` holds the list.
+
+## Deleting a source turned off
+
+A source turned off keeps its raw data, dlt's state and its coverage, so it
+would resume, not start over, if turned on again. The startable job
+`source_drop` takes the `source`'s name: a source of the toolkit's such as
+`klaviyo`, `bigquery.<connection>`, or a client pipe that the client
+repository's latest commit, or any commit before it, has
+([ADR 0061](../../docs/adrs/0061-delete-data-through-named-jobs.md)). It finds
+what the source owns in `analytics_ingestion.source_data`, never from loaded
+jobs, and deletes its raw dataset, the toolkit's staging views of it
+(`stg_<source>__<entity>` in `<environment>_staging`), dlt's state folder, its
+rows in `pipelines.coverage_records` and its assets' materializations; for a
+pipe also its check scratch `check_<name>`. The coverage view then has no row
+for the source, and a new load publishes a first claim, as a new source does.
+On the local target it deletes the source's DuckDB file; dbt's views there are
+in dbt's own file and stay.
+
+It refuses a name it doesn't know, a source `client.yaml` turns on, a source
+another one turned on writes beside, and a source with a run of its jobs, or
+for a pipe a `source_check` of it, queued or running. Its run metadata says
+what it deleted, by kind; run again, it finds nothing and says so. It queues
+in the work lane under its own exclusive resource, `source-drop`, never
+retries, and `contract.json` lists it under `drop_jobs`.
 
 ## Contract record
 

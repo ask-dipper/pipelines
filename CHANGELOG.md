@@ -449,4 +449,9 @@ First toolkit version: the toolkit and its clients are separate.
   and refuses while one is queued or running. `dbt_model_drop` drops the
   relations a model the client removed left in the environment's staging,
   intermediate and marts schemas, and refuses while the client project's
-  latest commit, or the toolkit, has a model of that name.
+  latest commit, or the toolkit, has a model of that name. `source_drop`
+  deletes a turned-off source's raw dataset, the toolkit's staging views of
+  it, dlt's state, its coverage records and its assets' materializations, and
+  for a client pipe its check scratch; it refuses a name it doesn't know, a
+  source `client.yaml` turns on, and one with a run queued or running. A
+  pipe removed from the client repository is still known by its history.

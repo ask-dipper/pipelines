@@ -36,7 +36,7 @@ from analytics_ingestion.client_pipes.repository import (
 )
 from analytics_ingestion.defs import client_pipes as pipe_defs
 from analytics_ingestion.defs import raw_look as raw_look_defs
-from analytics_ingestion.defs import source_check, source_check_drop
+from analytics_ingestion.defs import source_check, source_check_drop, source_drop
 from analytics_ingestion.kit import coverage, raw_look
 from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
@@ -84,6 +84,7 @@ STARTABLE_JOBS = {
     "shopify_store_credit_summaries_load",
     "shopify_store_credit_transactions_load",
     "shopify_subscriptions_load",
+    "source_drop",
     "tiktok_ads_load",
     "veracore_load",
 }
@@ -144,12 +145,12 @@ def describe(loaded: dg.Definitions, name: str) -> Described:
     }
 
 
-def test_only_loads_and_the_raw_look_are_marked_safe_to_start_by_hand(
+def test_only_loads_the_raw_look_and_source_drop_are_marked_startable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Reconciliation marks and purges records, history loads need a
     partition and the recovery trial is a development tool; none is marked.
-    ``raw_look`` only reads."""
+    ``raw_look`` only reads, and ``source_drop`` refuses a source still on."""
     assert startable(load(monkeypatch, tmp_path)) == STARTABLE_JOBS
 
 
@@ -267,7 +268,10 @@ def typed(settings: dict[str, dict[str, Setting]]) -> dict[str, object]:
 def drop_jobs() -> dict[str, object]:
     """The jobs that delete what a source or a check wrote (ADR 0061): a
     caller offers them as deletions, never as loads."""
-    loaded = source_check_drop.build_definitions({REPO_VARIABLE: "/srv/client"})
+    loaded = dg.Definitions.merge(
+        source_check_drop.build_definitions({REPO_VARIABLE: "/srv/client"}),
+        dg.Definitions(jobs=[source_drop.job]),
+    )
     jobs = {
         name: {
             "settings": typed(describe(loaded, name)["settings"]),
@@ -276,6 +280,7 @@ def drop_jobs() -> dict[str, object]:
         }
         for name, metadata in (
             (source_check_drop.JOB_NAME, source_check_drop.METADATA),
+            (source_drop.JOB_NAME, source_drop.METADATA),
         )
     }
     return {"tag": STARTABLE, "jobs": jobs}

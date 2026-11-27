@@ -28,16 +28,22 @@ def test_only_listed_sources_register(
         "loop_returns_load",
         "raw_look",
         "scaffold_check",
+        "source_drop",
     }
     assert list(loaded.schedules or []) == []
     assert list(loaded.sensors or []) == []
 
 
-def test_no_listed_source_leaves_only_the_jobs_that_write_nothing(
+def test_no_listed_source_leaves_the_jobs_that_load_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """``source_drop`` stays: it deletes what a source turned off left."""
     _ = write_client(monkeypatch, tmp_path)
-    assert {job.name for job in defs().jobs or []} == {"raw_look", "scaffold_check"}
+    assert {job.name for job in defs().jobs or []} == {
+        "raw_look",
+        "scaffold_check",
+        "source_drop",
+    }
 
 
 def test_invalid_configuration_names_the_file_and_field(

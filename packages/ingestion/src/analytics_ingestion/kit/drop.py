@@ -5,9 +5,15 @@ own definitions, so no relation or SQL comes from outside. Deleting what is
 already gone does nothing and says so, so a drop is safe to repeat.
 """
 
+import re
+from collections.abc import Sequence
+
 import dlt
 from dlt.common.destination import TDestinationReferenceArg
+from dlt.common.destination.exceptions import DestinationUndefinedEntity
 from dlt.destinations.exceptions import DatabaseException
+
+from analytics_ingestion.kit.coverage import RECORDS, SCHEMA
 
 
 class DropFailed(Exception):
@@ -26,3 +32,57 @@ def drop_dataset(destination: TDestinationReferenceArg, dataset: str) -> bool:
     except DatabaseException as error:
         raise DropFailed(f"The warehouse refused to drop {dataset}: {error}") from None
     return True
+
+
+def drop_coverage(destination: TDestinationReferenceArg, source: str) -> int:
+    """Delete ``source``'s coverage records, so the coverage view has no
+    claim for it; how many there were."""
+    client = dlt.dataset(destination, SCHEMA).sql_client
+    try:
+        with client:
+            records = client.make_qualified_table_name(RECORDS)
+            try:
+                rows: Sequence[Sequence[object]] | None = client.execute_sql(
+                    f"select count(*) from {records} where source = %s", source
+                )
+            except DestinationUndefinedEntity:
+                return 0
+            _ = client.execute_sql(f"delete from {records} where source = %s", source)
+    except DatabaseException as error:
+        raise DropFailed(f"The warehouse refused to delete coverage: {error}") from None
+    [(count,)] = rows or [(0,)]
+    return int(str(count))
+
+
+def staging_view(key: str) -> re.Pattern[str]:
+    """The names of the toolkit's staging models of source folder ``key``:
+    ``stg_<key>__<entity>``, the entity without a double underscore, so one
+    key never matches another's models."""
+    return re.compile(rf"stg_{re.escape(key)}__(?!.*__)[a-z0-9_]+", re.IGNORECASE)
+
+
+def drop_staging(
+    destination: TDestinationReferenceArg, schema: str, key: str
+) -> list[str]:
+    """Drop the staging models of source folder ``key`` from ``schema``;
+    the names dropped, sorted."""
+    names = staging_view(key)
+    client = dlt.dataset(destination, schema).sql_client
+    dropped: list[str] = []
+    try:
+        with client:
+            rows: Sequence[Sequence[object]] | None = client.execute_sql(
+                "select table_name, table_type from information_schema.tables "
+                "where table_catalog = current_database() and table_schema = %s",
+                client.capabilities.casefold_identifier(schema),
+            )
+            for name, kind in sorted((str(n), str(k)) for n, k in rows or []):
+                if not names.fullmatch(name):
+                    continue
+                relation = client.make_qualified_table_name(name)
+                what = "view" if "VIEW" in kind.upper() else "table"
+                _ = client.execute_sql(f"drop {what} if exists {relation}")
+                dropped.append(name.lower())
+    except DatabaseException as error:
+        raise DropFailed(f"The warehouse refused to drop staging: {error}") from None
+    return dropped
