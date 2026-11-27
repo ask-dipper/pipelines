@@ -24,7 +24,9 @@ A source that loads only the columns it declares reuses the kit rather than
 its own copies: `kit.parse.declared` picks those columns from a record, its
 nested objects flattened as dlt names them; `kit.parse.json_text` keeps a
 value as text in JSON's spelling; and `kit.schema.DECLARED_ONLY` is the
-schema contract that fails a load on any other column or type.
+schema contract that fails a load on any other column or type. It declares
+those columns as a `kit.schema.Fields`, `name -> (dlt type, description)`,
+and writes a window bound into a request with `kit.windowed.utc_text`.
 `load` describes each table in the warehouse with its `Table.description`,
 so a source sets no description hints of its own.
 

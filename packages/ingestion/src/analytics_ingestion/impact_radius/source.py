@@ -20,7 +20,7 @@ data) are dropped before normalization. All values stay source text.
 """
 
 from collections.abc import Iterator, Mapping
-from datetime import UTC, datetime
+from datetime import datetime
 from urllib.parse import quote
 
 import dlt
@@ -35,7 +35,7 @@ from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource
+from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
 from analytics_ingestion.settings_forms import IMPACT_RADIUS
 
 SOURCE = "impact_radius"
@@ -119,8 +119,8 @@ def impact_radius(
         for date in FILTERS:
             params = {
                 "CampaignId": campaign,
-                f"{date}Start": _instant(start),
-                f"{date}End": _instant(end),
+                f"{date}Start": utc_text(start, "+00:00"),
+                f"{date}End": utc_text(end, "+00:00"),
                 "PageSize": PAGE_SIZE,
             }
             for page in client.paginate(
@@ -147,8 +147,3 @@ def keep(row: object) -> dict[str, object]:
     if action is None:
         raise ValueError("Impact returned an action that is not an object")
     return {name: action.get(name) for name in FIELDS}
-
-
-def _instant(moment: datetime) -> str:
-    """UTC ISO 8601 with an explicit offset; Impact rejects fractional seconds."""
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00")

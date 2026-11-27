@@ -81,6 +81,12 @@ class WindowedSource:
         raise ValueError(f"{self.name} declares no table {name!r}")
 
 
+def utc_text(moment: datetime, offset: str = "Z") -> str:
+    """``moment`` as most APIs take a window bound: UTC ISO 8601 in whole
+    seconds, ending in ``offset``, ``Z`` or ``+00:00``."""
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S") + offset
+
+
 def local_days(start: datetime, end: datetime, time_zone: str) -> tuple[date, date]:
     """The first and last calendar day ``[start, end)`` touches in
     ``time_zone``, for a source whose API reads whole days."""

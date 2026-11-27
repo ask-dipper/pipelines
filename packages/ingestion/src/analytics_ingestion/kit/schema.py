@@ -14,6 +14,9 @@ from dlt.common.schema.typing import (
     TTableSchemaColumns,
 )
 
+# A table's declared columns: ``name -> (dlt type, description)``.
+Fields = Mapping[str, tuple[TDataType, str]]
+
 DECIMAL_PRECISION = 38
 DECIMAL_SCALE = 9
 # For a source that keeps only its declared columns: a column or type that
@@ -38,9 +41,7 @@ def column(
     return hint
 
 
-def columns(
-    fields: Mapping[str, tuple[TDataType, str]], keys: Collection[str] = ()
-) -> TTableSchemaColumns:
+def columns(fields: Fields, keys: Collection[str] = ()) -> TTableSchemaColumns:
     """Hints for ``name -> (type, description)``; only ``keys`` are not null."""
     return {
         name: column(name, data_type, nullable=name not in keys, description=about)
