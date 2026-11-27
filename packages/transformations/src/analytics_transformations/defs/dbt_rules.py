@@ -19,7 +19,7 @@ from collections.abc import Mapping
 import dagster as dg
 from analytics_client_config.run_tags import RULES_LANE, STARTABLE
 
-from analytics_transformations.defs.dbt_check import CheckConfig, Report, check
+from analytics_transformations.defs.dbt_check import CheckConfig, Report, run_check
 
 JOB_NAME = "dbt_rules"
 
@@ -33,7 +33,8 @@ def rules(
 ) -> Report:
     """Parse the draft at ``ref`` and run the model checks; raise
     ``dg.Failure`` with the report when either fails."""
-    return check(env, ref, name, config_from_ref=config_from_ref, build=False)
+    draft = CheckConfig(ref=ref, name=name, config_from_ref=config_from_ref)
+    return run_check(env, draft, build=False)
 
 
 @dg.op(

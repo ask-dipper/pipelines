@@ -120,16 +120,18 @@ def scratch_namespace(env: Mapping[str, str], name: str) -> str:
 
 
 def check(
-    env: Mapping[str, str],
-    ref: str,
-    name: str,
-    *,
-    config_from_ref: bool = False,
-    build: bool = True,
+    env: Mapping[str, str], ref: str, name: str, *, config_from_ref: bool = False
 ) -> Report:
     """Parse, check and build the draft at ``ref``; raise ``dg.Failure`` with
-    the report when any step fails. ``build=False`` stops after the model
-    checks, so the warehouse is never opened."""
+    the report when any step fails."""
+    draft = CheckConfig(ref=ref, name=name, config_from_ref=config_from_ref)
+    return run_check(env, draft, build=True)
+
+
+def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Report:
+    """As ``check``; ``build=False`` stops after the model checks, so the
+    warehouse is never opened."""
+    ref, name, config_from_ref = draft.ref, draft.name, draft.config_from_ref
     namespace = scratch_namespace(env, name)
     with (
         client_project(env, ref, config_from_ref=config_from_ref) as project,
