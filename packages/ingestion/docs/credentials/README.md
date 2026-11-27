@@ -13,6 +13,7 @@ fields of each file are in `contract.json` under `secrets_folder.forms`.
 | Loop Returns | `loop_returns.json` | [Loop Returns](loop-returns.md) |
 | GA4 | `ga4.json` | [GA4](ga4.md) |
 | Google Ads | `google_ads.json` | [Google Ads](google-ads.md) |
+| Google Search Console | `google_search_console.json` | [Google Search Console](google-search-console.md) |
 | Google Sheets | `google_sheets.json` | [Google Sheets](google-sheets.md) |
 | Gorgias | `gorgias.json` | [Gorgias](gorgias.md) |
 | BigQuery, one file per connection | `bigquery_<connection>.json` | [BigQuery](bigquery.md) |
@@ -24,7 +25,7 @@ fields of each file are in `contract.json` under `secrets_folder.forms`.
 | Postscript | `postscript.json` | [Postscript](postscript.md) |
 | VeraCore | `veracore.json` | [VeraCore](veracore.md) |
 
-The four Google systems share one way of making a credential:
+The five Google systems share one way of making a credential:
 [Google service accounts](google-service-account.md).
 
 ## Where the files go

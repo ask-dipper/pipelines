@@ -69,6 +69,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Klaviyo (`klaviyo`) | `stg_klaviyo__accounts`, `stg_klaviyo__metrics`, `stg_klaviyo__custom_metrics`, `stg_klaviyo__mapped_metrics`, `stg_klaviyo__campaigns`, `stg_klaviyo__campaign_messages`, `stg_klaviyo__flows`, `stg_klaviyo__lists`, `stg_klaviyo__segments`, `stg_klaviyo__list_members`, `stg_klaviyo__segment_members`, `stg_klaviyo__campaign_values`, `stg_klaviyo__flow_daily`, `stg_klaviyo__events`, `stg_klaviyo__event_attributions`, `stg_klaviyo__profiles`. `stg_klaviyo__event_attributions` ties an event, such as Placed Order, to the campaign or flow message Klaviyo credits |
 | TikTok Ads (`tiktok_ads`) | `stg_tiktok_ads__campaigns`, `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads`, `stg_tiktok_ads__ad_daily_report`: TikTok's text values given their real types |
 | Google Ads (`google_ads`) | `stg_google_ads__*`: customers, campaigns, ad groups, ads, and daily reports by campaign, ad, shopping product, keyword and country; Google's text values given their real types and micros turned into currency amounts |
+| Google Search Console (`google_search_console`) | `stg_google_search_console__*`: daily clicks, impressions, CTR and position by country and device, by page, by query and by search appearance, and the property's sitemaps |
 | Meta Ads (`meta_ads`) | `stg_meta_ads__*`: ad accounts, campaigns, ad sets, ads, ad creatives, daily ad insights, and the actions, action values and costs per action of each insights row, one row per action type |
 | Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster's delete events name, which stay in raw |
 | Fairing (`fairing`) | `stg_fairing__responses`, `stg_fairing__questions`: Fairing's text values given their real types; a response Fairing deleted is gone from raw after the next load of `response_ids` |
@@ -184,6 +185,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `shopify_subscriptions` | `raw_shopify_subscriptions` | `shopify_subscriptions/local/shopify_subscriptions.duckdb` |
 | `shopify_inventory_history` | `raw_shopify_inventory_history` | `shopify_inventory_history/local/shopify_inventory_history.duckdb` |
 | `google_ads` | `raw_google_ads` | `google_ads/local/google_ads.duckdb` |
+| `google_search_console` | `raw_google_search_console` | `google_search_console/local/google_search_console.duckdb` |
 | `klaviyo` | `raw_klaviyo` | `klaviyo/local/klaviyo.duckdb` |
 | `tiktok_ads` | `raw_tiktok_ads` | `tiktok_ads/local/tiktok_ads.duckdb` |
 | `roster` | `raw_roster` | `roster/local/roster.duckdb` |

@@ -20,8 +20,8 @@ First toolkit version: the toolkit and its clients are separate.
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
   `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`,
   `okendo.json`, `postscript.json`, `veracore.json`, `gorgias.json`,
-  `northbeam.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and
-  `meta_ads.json`.
+  `northbeam.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json`,
+  `google_search_console.json` and `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
@@ -38,6 +38,13 @@ First toolkit version: the toolkit and its clients are separate.
   `schedule` block refreshes today and the 30 days before it.
   `google_ads.json` has no `developer_token`: Google retired them, and the
   service account's Cloud project now sets API access.
+- Google Search Console loads one property's daily clicks, impressions, CTR
+  and position by country and device, by page, by query and by search
+  appearance, replacing each Pacific day it reads, and the property and its
+  sitemaps as snapshot tables (ADR 0058). Its assets are
+  `raw/google_search_console/<table>`; a `schedule` block refreshes today and
+  the 4 days before it. `google_search_console.json` names the property
+  (`site_url`) and holds the service account key.
 - Meta Ads loads one ad account on the ADR 0058 interface, as
   `raw/meta_ads/<table>` assets: campaigns, ad sets and ads changed in each
   day (Meta's `updated_time`), the creatives, images and videos those ads
