@@ -73,6 +73,8 @@ class FakeNorthbeam:
     files: list[list[Row]]
     status: str = "SUCCESS"
     pending: int = 1
+    # An answer Northbeam refuses an export with, such as a 422.
+    refused: tuple[int, str] | None = None
     header: list[str] = field(default_factory=lambda: list(CSV_FIELDS))
     asked: list[requests.PreparedRequest] = field(
         default_factory=list[requests.PreparedRequest]
@@ -85,6 +87,8 @@ class FakeNorthbeam:
             self.asked.append(request)
             response = requests.Response()
             response.status_code = 200
+            if self.refused and (request.url or "").endswith("/data-export"):
+                response.status_code = self.refused[0]
             response.request = request
             response.url = request.url or ""
             response.raw = io.BytesIO(self.answer(request).encode())
@@ -101,6 +105,8 @@ class FakeNorthbeam:
         path = url.path.removeprefix("/v1/exports/")
         if path == "attribution-models":
             return json.dumps({"attribution_models": MODELS})
+        if path == "data-export" and self.refused:
+            return self.refused[1]
         if path == "data-export":
             return json.dumps({"id": "export-1"})
         assert path == "data-export/result/export-1"
@@ -211,11 +217,13 @@ def test_a_window_exports_its_local_days_and_loads_every_file(
     assert body["attribution_options"] == {
         "attribution_models": ["last_touch", "northbeam_custom__va"],
         "accounting_modes": ["cash", "accrual"],
-        "attribution_windows": ["1", "7"],
+        "attribution_windows": ["1", "7", "30"],
     }
     metrics = body["metrics"]
     assert isinstance(metrics, list)
     assert {"id": "txns", "label": "transactions"} in metrics
+    # Accrual rows carry their revenue in revAttributed, cash rows in rev.
+    assert {"id": "revAttributed", "label": "revenue_attributed"} in metrics
     for request in northbeam_api.to(API):
         assert request.headers["Authorization"] == NORTHBEAM_KEY
         assert request.headers["Data-Client-ID"] == NORTHBEAM_CLIENT
@@ -234,33 +242,13 @@ def test_a_window_exports_its_local_days_and_loads_every_file(
     ]
 
 
-def test_the_long_windows_are_their_own_export_and_table(
-    tmp_path: Path, fake: Fake
-) -> None:
-    northbeam_api = fake([[sale("2026-11-01", attribution_window="90")]])
+def test_a_refused_export_names_northbeams_reason(tmp_path: Path, fake: Fake) -> None:
+    northbeam_api = fake([[]])
+    reason = '{"detail": "attribution_windows must be one of 1, 3, 7"}'
+    northbeam_api.refused = (422, reason)
 
-    report = load(SOURCE, write_settings(tmp_path), (START, END))
-
-    assert report["sales_rows"] == report["sales_long_windows_rows"] == 1
-    assert sorted(
-        json.dumps(body["attribution_options"]) for body in northbeam_api.bodies()
-    ) == [
-        json.dumps(
-            {
-                "attribution_models": ["last_touch", "northbeam_custom__va"],
-                "accounting_modes": modes,
-                "attribution_windows": windows,
-            }
-        )
-        for modes, windows in (
-            (["accrual"], ["14", "30", "90"]),
-            (["cash", "accrual"], ["1", "7"]),
-        )
-    ]
-    assert rows(
-        tmp_path,
-        "select date, attribution_window from raw_northbeam.sales_long_windows",
-    ) == [(date(2026, 11, 1), "90")]
+    with pytest.raises(Exception, match="HTTP 422.*must be one of 1, 3, 7"):
+        _ = load(SOURCE, write_settings(tmp_path), (START, END), ["sales"])
 
 
 def test_a_day_read_again_replaces_all_of_its_rows(tmp_path: Path, fake: Fake) -> None:
@@ -354,7 +342,7 @@ def test_missing_settings_fail_before_any_request(tmp_path: Path, fake: Fake) ->
     assert not northbeam_api.asked
 
 
-def test_both_tables_are_daily_assets_and_sunday_rereads_the_long_windows(
+def test_sales_are_daily_and_sunday_rereads_the_30_day_window(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     env = write_settings(tmp_path)
@@ -368,9 +356,8 @@ def test_both_tables_are_daily_assets_and_sunday_rereads_the_long_windows(
     def key(table: str) -> dg.AssetKey:
         return dg.AssetKey(["raw", "northbeam", table])
 
-    tables = {key("sales"), key("sales_long_windows")}
-    assert set(graph.get_all_asset_keys()) == tables
-    assert all(graph.get(found).is_partitioned for found in tables)
+    assert set(graph.get_all_asset_keys()) == {key("sales")}
+    assert graph.get(key("sales")).is_partitioned
     sunday = datetime(2026, 11, 22, 9, 20, tzinfo=UTC)
     refresh, weekly = (
         ticked(loaded.resolve_schedule_def(f"northbeam_{name}_schedule"), sunday)
@@ -381,10 +368,10 @@ def test_both_tables_are_daily_assets_and_sunday_rereads_the_long_windows(
         "2026-11-15",
         "2026-11-22",
     )
-    assert weekly.asset_selection == [key("sales_long_windows")]
-    # 90 days, and the 6 until next Sunday, before today.
+    assert weekly.asset_selection == [key("sales")]
+    # 30 days, and the 6 until next Sunday, before today.
     assert (weekly.tags[RANGE_START], weekly.tags[RANGE_END]) == (
-        "2026-08-18",
+        "2026-10-17",
         "2026-11-22",
     )
     job = loaded.resolve_job_def(JOB_NAME)

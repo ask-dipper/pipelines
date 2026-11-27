@@ -8,27 +8,26 @@ Contract: Northbeam's Data Export API (``api.northbeam.io/v1/exports``),
 read with an API key and the account's client id. Only the exports, their
 results and the attribution models are read.
 
-* ``sales`` and ``sales_long_windows`` are Northbeam's sales attribution
-  export at ad level, one row per day, campaign, ad set, ad, traffic kind,
-  platform, accounting mode, attribution model and attribution window,
-  windowed on ``date``. ``sales`` has cash and the 1 and 7 day accrual
-  windows, ``sales_long_windows`` the 14, 30 and 90 day accrual windows
-  (``EXPORTS``), so a caller can reread the long windows far back less
-  often than the short ones. A window ``[start, end)`` reads every day it
-  touches in ``time_zone``, the caller's reporting time zone, which should
-  be the Northbeam account's: one export per table and window,
-  ``period_ending_at`` the last second of the last day, because Northbeam
-  includes the day ``period_ending_at`` falls on. Every enabled attribution
-  model is read. A day read again replaces every row of that day in its
-  table (merge, delete-insert on ``date``), so a number Northbeam restates,
-  or a row it no longer reports, such as a deleted ad's, is replaced too; a
-  day Northbeam now returns empty keeps its older rows. Accrual revenue
-  keeps arriving for as long as the window, so a caller rereads each
-  table's ``LATE_DAYS`` before today. The export names each model; the
-  source adds the model's id, ``attribution_model_id``, from Northbeam's
-  list of the models it asked for. An export's rows are unique on the key,
-  so the merge skips deduplicating them, which a long window of wide rows
-  would not fit in memory for.
+* ``sales`` is Northbeam's sales attribution export at ad level, one row per
+  day, campaign, ad set, ad, traffic kind, platform, accounting mode,
+  attribution model and attribution window, windowed on ``date``. A window
+  ``[start, end)`` reads every day it touches in ``time_zone``, the
+  caller's reporting time zone, which should be the Northbeam account's: one
+  export per window, ``period_ending_at`` the last second of the last day,
+  because Northbeam includes the day ``period_ending_at`` falls on. Every
+  enabled attribution model is read, with both accounting modes and the
+  ``ATTRIBUTION_WINDOWS``; Northbeam returns only the windows turned on in
+  the account, without an error for the others. A day read again replaces
+  every row of that day (merge, delete-insert on ``date``), so a number
+  Northbeam restates, or a row it no longer reports, such as a deleted
+  ad's, is replaced too; a day Northbeam now returns empty keeps its older
+  rows. Accrual revenue keeps arriving for as long as the window, so a
+  caller rereads the ``LATE_DAYS`` before today. The export names each
+  model; the source adds the model's id, ``attribution_model_id``, from
+  Northbeam's list of the models it asked for. Cash rows carry revenue in
+  ``rev`` and accrual rows in ``revAttributed``, so both are read. An
+  export's rows are unique on the key, so the merge skips deduplicating
+  them, which a long window of wide rows may not fit in memory for.
 
 An export runs on Northbeam's side: the source creates it, polls its result
 every ``POLL_SECONDS`` for up to ``EXPORT_TIMEOUT_SECONDS``, then streams
@@ -41,7 +40,6 @@ metric labels the export asks for name, so a changed export fails the load.
 import csv
 import time
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
 from datetime import date, datetime
 from typing import cast
 from urllib.parse import urlsplit
@@ -68,27 +66,11 @@ SOURCE = "northbeam"
 DATASET = "raw_northbeam"
 BASE_URL = "https://api.northbeam.io/v1/exports/"
 SALES = "sales"
-SALES_LONG_WINDOWS = "sales_long_windows"
-
-
-@dataclass(frozen=True)
-class Export:
-    """The accounting modes and accrual windows, in days, of one table's
-    export; cash rows have one window, ``lifetime``."""
-
-    accounting_modes: tuple[str, ...]
-    attribution_windows: tuple[str, ...]
-
-
-EXPORTS: Mapping[str, Export] = {
-    SALES: Export(("cash", "accrual"), ("1", "7")),
-    SALES_LONG_WINDOWS: Export(("accrual",), ("14", "30", "90")),
-}
+ACCOUNTING_MODES = ("cash", "accrual")
+# Accrual windows, in days; cash rows have one window, ``lifetime``.
+ATTRIBUTION_WINDOWS = ("1", "7", "30")
 # Days before today whose accrual numbers still change: the longest window.
-LATE_DAYS: Mapping[str, int] = {
-    name: max(int(window) for window in export.attribution_windows)
-    for name, export in EXPORTS.items()
-}
+LATE_DAYS = max(int(window) for window in ATTRIBUTION_WINDOWS)
 POLL_SECONDS = 5.0
 EXPORT_TIMEOUT_SECONDS = 1800.0
 
@@ -124,8 +106,16 @@ METRICS: Mapping[str, tuple[str, str]] = {
     "new_visits": ("newVisits", "Visits by first-time visitors."),
     "transactions": ("txns", "Attributed orders; fractional under shared credit."),
     "transactions_first_time": ("txnsFt", "Attributed first orders of customers."),
-    "revenue": ("rev", "Attributed revenue; empty for none."),
-    "revenue_first_time": ("revFt", "Attributed revenue of first orders."),
+    "revenue": ("rev", "Revenue of cash rows; empty on accrual rows."),
+    "revenue_first_time": ("revFt", "Revenue of first orders, on cash rows."),
+    "revenue_attributed": (
+        "revAttributed",
+        "Revenue of accrual rows; empty on cash rows.",
+    ),
+    "revenue_attributed_first_time": (
+        "revAttributedFt",
+        "Revenue of first orders, on accrual rows.",
+    ),
 }
 # The export's columns, in order.
 CSV_FIELDS: Fields = {
@@ -159,17 +149,8 @@ TABLES = (
         SALES,
         SALES_KEY,
         "date",
-        "Northbeam attributed ad performance per day, model, mode and window, "
-        "cash and the 1 and 7 day accrual windows; a day read again replaces "
-        "all of its rows.",
-    ),
-    Table(
-        SALES_LONG_WINDOWS,
-        SALES_KEY,
-        "date",
-        "Northbeam attributed ad performance per day, model and window, the "
-        "14, 30 and 90 day accrual windows; a day read again replaces all of "
-        "its rows.",
+        "Northbeam attributed ad performance per day, model, mode and window; "
+        "a day read again replaces all of its rows.",
     ),
 )
 
@@ -210,25 +191,23 @@ def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:
         },
     )
 
-    def sales(export: Export) -> Iterator[object]:
+    def sales() -> Iterator[object]:
         yield dlt.mark.materialize_table_schema()
         models = _models(api)
-        body = export_body(between, list(models.values()), export)
-        for link in _export(api, body):
+        for link in _export(api, export_body(between, list(models.values()))):
             yield from _rows(link, between, models)
 
     return northbeam(
         [
             dlt.resource(
-                sales(export),
-                name=name,
+                sales,
+                name=SALES,
                 primary_key=SALES_KEY,
                 merge_key="date",
                 write_disposition=MERGE,
                 columns=columns(SALES_FIELDS, SALES_KEY),
                 schema_contract=DECLARED_ONLY,
-            )
-            for name, export in EXPORTS.items()
+            ),
         ]
     )
 
@@ -238,9 +217,7 @@ def northbeam(resources: list[DltResource]) -> list[DltResource]:
     return resources
 
 
-def export_body(
-    between: tuple[date, date], models: list[str], export: Export
-) -> dict[str, object]:
+def export_body(between: tuple[date, date], models: list[str]) -> dict[str, object]:
     """The sales attribution export of the days ``between``, both included."""
     first, last = between
     return {
@@ -262,8 +239,8 @@ def export_body(
         },
         "attribution_options": {
             "attribution_models": models,
-            "accounting_modes": list(export.accounting_modes),
-            "attribution_windows": list(export.attribution_windows),
+            "accounting_modes": list(ACCOUNTING_MODES),
+            "attribution_windows": list(ATTRIBUTION_WINDOWS),
         },
         "metrics": [
             {"id": metric, "label": label} for label, (metric, _) in METRICS.items()
@@ -273,15 +250,13 @@ def export_body(
 
 def _export(api: RESTClient, body: dict[str, object]) -> list[str]:
     """Create an export, wait for it, and return the links to its files."""
-    created = json_object(cast(object, api.post("data-export", json=body).json()))
+    created = _answer(api.post("data-export", json=body), "export")
     export_id = (created or {}).get("id")
     if not isinstance(export_id, str) or not export_id:
         raise ValueError("Northbeam created an export without an id")
     deadline = time.monotonic() + EXPORT_TIMEOUT_SECONDS
     while True:
-        found = json_object(
-            cast(object, api.get(f"data-export/result/{export_id}").json())
-        )
+        found = _answer(api.get(f"data-export/result/{export_id}"), "export result")
         status = (found or {}).get("status")
         if status == "SUCCESS":
             return _links((found or {}).get("result"))
@@ -295,6 +270,17 @@ def _export(api: RESTClient, body: dict[str, object]) -> list[str]:
         time.sleep(POLL_SECONDS)
 
 
+def _answer(response: requests.Response, what: str) -> dict[str, object] | None:
+    """The JSON object Northbeam answered with; Northbeam's own reason when
+    it refused, such as a 422 naming the windows it accepts."""
+    if not response.ok:
+        raise RuntimeError(
+            f"Northbeam refused the {what} with HTTP {response.status_code}: "
+            f"{response.text[:1000]}"
+        )
+    return json_object(cast(object, response.json()))
+
+
 def _links(result: object) -> list[str]:
     if not isinstance(result, list) or not result:
         raise ValueError("Northbeam's finished export links to no file")
@@ -306,7 +292,7 @@ def _links(result: object) -> list[str]:
 
 def _models(api: RESTClient) -> dict[str, str]:
     """The account's attribution models: each name to its id."""
-    found = json_object(cast(object, api.get("attribution-models").json()))
+    found = _answer(api.get("attribution-models"), "attribution model list")
     listed = (found or {}).get("attribution_models")
     if not isinstance(listed, list) or not listed:
         raise ValueError("Northbeam listed no attribution models")
