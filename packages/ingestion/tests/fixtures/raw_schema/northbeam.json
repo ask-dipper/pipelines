@@ -77,12 +77,22 @@
     },
     "revenue": {
       "data_type": "text",
-      "description": "Attributed revenue; empty for none.",
+      "description": "Revenue of cash rows; empty on accrual rows.",
+      "nullable": true
+    },
+    "revenue_attributed": {
+      "data_type": "text",
+      "description": "Revenue of accrual rows; empty on cash rows.",
+      "nullable": true
+    },
+    "revenue_attributed_first_time": {
+      "data_type": "text",
+      "description": "Revenue of first orders, on accrual rows.",
       "nullable": true
     },
     "revenue_first_time": {
       "data_type": "text",
-      "description": "Attributed revenue of first orders.",
+      "description": "Revenue of first orders, on cash rows.",
       "nullable": true
     },
     "spend": {
@@ -189,12 +199,22 @@
     },
     "revenue": {
       "data_type": "text",
-      "description": "Attributed revenue; empty for none.",
+      "description": "Revenue of cash rows; empty on accrual rows.",
+      "nullable": true
+    },
+    "revenue_attributed": {
+      "data_type": "text",
+      "description": "Revenue of accrual rows; empty on cash rows.",
+      "nullable": true
+    },
+    "revenue_attributed_first_time": {
+      "data_type": "text",
+      "description": "Revenue of first orders, on accrual rows.",
       "nullable": true
     },
     "revenue_first_time": {
       "data_type": "text",
-      "description": "Attributed revenue of first orders.",
+      "description": "Revenue of first orders, on cash rows.",
       "nullable": true
     },
     "spend": {

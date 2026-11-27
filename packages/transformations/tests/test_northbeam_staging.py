@@ -43,7 +43,9 @@ SALE = {
     "transactions": "'1.5'",
     "transactions_first_time": "'0.5'",
     "revenue": "''",
-    "revenue_first_time": "'40.25'",
+    "revenue_first_time": "''",
+    "revenue_attributed": "'55.5'",
+    "revenue_attributed_first_time": "'40.25'",
 }
 
 
@@ -91,6 +93,11 @@ def test_text_becomes_typed_and_keyed(
         "accounting_mode": "'Cash snapshot'",
         "attribution_window": "'lifetime'",
         "status": "''",
+        # Cash rows carry revenue in rev, accrual rows in revAttributed.
+        "revenue": "'60'",
+        "revenue_first_time": "'41'",
+        "revenue_attributed": "''",
+        "revenue_attributed_first_time": "''",
     }
     write_raw(raw, cash)
 
@@ -107,10 +114,10 @@ def test_text_becomes_typed_and_keyed(
     ) == [
         (date(2026, 11, 21), "s1", "", "Active", "accrual", "northbeam_custom__va")
         + ("1", Decimal("2004.41"), "DECIMAL(38,9)", 1500, 12, 7, Decimal("1.5"))
-        + (Decimal("0.5"), None, Decimal("40.25")),
+        + (Decimal("0.5"), Decimal("55.5"), Decimal("40.25")),
         (date(2026, 11, 21), "s1", "", None, "cash", "northbeam_custom__va")
         + ("lifetime", Decimal("2004.41"), "DECIMAL(38,9)", 1500, 12, 7)
-        + (Decimal("1.5"), Decimal("0.5"), None, Decimal("40.25")),
+        + (Decimal("1.5"), Decimal("0.5"), Decimal("60"), Decimal("41")),
     ]
 
 
@@ -118,7 +125,9 @@ def test_the_long_windows_join_the_short_ones(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "northbeam.duckdb"
-    write_raw(raw, long=({"attribution_window": "'90'", "revenue": "'99.5'"},))
+    write_raw(
+        raw, long=({"attribution_window": "'90'", "revenue_attributed": "'99.5'"},)
+    )
 
     build(raw, monkeypatch)
 
@@ -127,7 +136,7 @@ def test_the_long_windows_join_the_short_ones(
         "select accounting_mode, attribution_window, revenue_amount "
         "from northbeam_staging.stg_northbeam__ad_attribution_daily "
         "order by attribution_window",
-    ) == [("accrual", "1", None), ("accrual", "90", Decimal("99.5"))]
+    ) == [("accrual", "1", Decimal("55.5")), ("accrual", "90", Decimal("99.5"))]
 
 
 def test_a_repeated_row_across_the_tables_fails_the_build(

@@ -45,6 +45,16 @@ ad level, daily, with `export_aggregation: DATE`:
    the API key. Its header must equal the declared columns, and every row's
    day must be in the window, or the load fails. The source adds each row's
    `attribution_model_id` from the model list, since the export names models.
+   It keeps only rows of the modes and windows the table asked for:
+   Northbeam sends cash rows to an accrual-only export too.
+
+Northbeam fills revenue in a different metric per mode: cash rows carry it
+in `rev` and `revFt` (`revenue`, `revenue_first_time`), accrual rows in
+`revAttributed` and `revAttributedFt` (`revenue_attributed`,
+`revenue_attributed_first_time`); the other pair is empty. Both are read,
+and staging takes whichever the row has. Orders (`txns`, `txnsFt`) are
+filled in both modes. A refused export fails with Northbeam's own reason,
+such as a 422 listing the windows it accepts.
 
 Each table merges with dlt's delete-insert on `date`: every row of each day
 in the load replaces every older row of that day in that table. An export's
@@ -114,6 +124,10 @@ In `client.yaml`, under `sources.northbeam`:
   for a fresher figure.
 - Northbeam's other windows (3 and 60 days) and hourly granularity are not
   read.
+- Northbeam returns only the accrual windows turned on in the account's
+  attribution settings, and accepts a request for any other without an
+  error. On 2026-11-27 Lola's account had 1, 7 and 30 days, so
+  `sales_long_windows` held 30 days only until 14 and 90 were turned on.
 
 ## Checked live
 

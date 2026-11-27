@@ -26,7 +26,11 @@ results and the attribution models are read.
   keeps arriving for as long as the window, so a caller rereads each
   table's ``LATE_DAYS`` before today. The export names each model; the
   source adds the model's id, ``attribution_model_id``, from Northbeam's
-  list of the models it asked for. An export's rows are unique on the key,
+  list of the models it asked for. Northbeam also sends cash rows to an
+  accrual-only export, and leaves out accrual windows the account has not
+  turned on; the source keeps only the rows of the modes and windows a
+  table asks for. Cash rows carry revenue in ``rev`` and accrual rows in
+  ``revAttributed``, so both are read. An export's rows are unique on the key,
   so the merge skips deduplicating them, which a long window of wide rows
   would not fit in memory for.
 
@@ -69,6 +73,8 @@ DATASET = "raw_northbeam"
 BASE_URL = "https://api.northbeam.io/v1/exports/"
 SALES = "sales"
 SALES_LONG_WINDOWS = "sales_long_windows"
+# How the export names the cash accounting mode.
+CASH_LABEL = "Cash snapshot"
 
 
 @dataclass(frozen=True)
@@ -78,6 +84,13 @@ class Export:
 
     accounting_modes: tuple[str, ...]
     attribution_windows: tuple[str, ...]
+
+    def keeps(self, row: Mapping[str, object]) -> bool:
+        """Whether ``row`` is of a mode and window this export asks for.
+        Northbeam sends cash rows to an accrual-only export too."""
+        if row["accounting_mode"] == CASH_LABEL:
+            return "cash" in self.accounting_modes
+        return row["attribution_window"] in self.attribution_windows
 
 
 EXPORTS: Mapping[str, Export] = {
@@ -124,8 +137,16 @@ METRICS: Mapping[str, tuple[str, str]] = {
     "new_visits": ("newVisits", "Visits by first-time visitors."),
     "transactions": ("txns", "Attributed orders; fractional under shared credit."),
     "transactions_first_time": ("txnsFt", "Attributed first orders of customers."),
-    "revenue": ("rev", "Attributed revenue; empty for none."),
-    "revenue_first_time": ("revFt", "Attributed revenue of first orders."),
+    "revenue": ("rev", "Revenue of cash rows; empty on accrual rows."),
+    "revenue_first_time": ("revFt", "Revenue of first orders, on cash rows."),
+    "revenue_attributed": (
+        "revAttributed",
+        "Revenue of accrual rows; empty on cash rows.",
+    ),
+    "revenue_attributed_first_time": (
+        "revAttributedFt",
+        "Revenue of first orders, on accrual rows.",
+    ),
 }
 # The export's columns, in order.
 CSV_FIELDS: Fields = {
@@ -215,7 +236,9 @@ def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:
         models = _models(api)
         body = export_body(between, list(models.values()), export)
         for link in _export(api, body):
-            yield from _rows(link, between, models)
+            yield from (
+                row for row in _rows(link, between, models) if export.keeps(row)
+            )
 
     return northbeam(
         [
@@ -273,15 +296,13 @@ def export_body(
 
 def _export(api: RESTClient, body: dict[str, object]) -> list[str]:
     """Create an export, wait for it, and return the links to its files."""
-    created = json_object(cast(object, api.post("data-export", json=body).json()))
+    created = _answer(api.post("data-export", json=body), "export")
     export_id = (created or {}).get("id")
     if not isinstance(export_id, str) or not export_id:
         raise ValueError("Northbeam created an export without an id")
     deadline = time.monotonic() + EXPORT_TIMEOUT_SECONDS
     while True:
-        found = json_object(
-            cast(object, api.get(f"data-export/result/{export_id}").json())
-        )
+        found = _answer(api.get(f"data-export/result/{export_id}"), "export result")
         status = (found or {}).get("status")
         if status == "SUCCESS":
             return _links((found or {}).get("result"))
@@ -295,6 +316,17 @@ def _export(api: RESTClient, body: dict[str, object]) -> list[str]:
         time.sleep(POLL_SECONDS)
 
 
+def _answer(response: requests.Response, what: str) -> dict[str, object] | None:
+    """The JSON object Northbeam answered with; Northbeam's own reason when
+    it refused, such as a 422 naming the windows it accepts."""
+    if not response.ok:
+        raise RuntimeError(
+            f"Northbeam refused the {what} with HTTP {response.status_code}: "
+            f"{response.text[:1000]}"
+        )
+    return json_object(cast(object, response.json()))
+
+
 def _links(result: object) -> list[str]:
     if not isinstance(result, list) or not result:
         raise ValueError("Northbeam's finished export links to no file")
@@ -306,7 +338,7 @@ def _links(result: object) -> list[str]:
 
 def _models(api: RESTClient) -> dict[str, str]:
     """The account's attribution models: each name to its id."""
-    found = json_object(cast(object, api.get("attribution-models").json()))
+    found = _answer(api.get("attribution-models"), "attribution model list")
     listed = (found or {}).get("attribution_models")
     if not isinstance(listed, list) or not listed:
         raise ValueError("Northbeam listed no attribution models")

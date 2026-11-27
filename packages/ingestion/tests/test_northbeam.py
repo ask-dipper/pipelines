@@ -73,6 +73,8 @@ class FakeNorthbeam:
     files: list[list[Row]]
     status: str = "SUCCESS"
     pending: int = 1
+    # An answer Northbeam refuses an export with, such as a 422.
+    refused: tuple[int, str] | None = None
     header: list[str] = field(default_factory=lambda: list(CSV_FIELDS))
     asked: list[requests.PreparedRequest] = field(
         default_factory=list[requests.PreparedRequest]
@@ -85,6 +87,8 @@ class FakeNorthbeam:
             self.asked.append(request)
             response = requests.Response()
             response.status_code = 200
+            if self.refused and (request.url or "").endswith("/data-export"):
+                response.status_code = self.refused[0]
             response.request = request
             response.url = request.url or ""
             response.raw = io.BytesIO(self.answer(request).encode())
@@ -101,6 +105,8 @@ class FakeNorthbeam:
         path = url.path.removeprefix("/v1/exports/")
         if path == "attribution-models":
             return json.dumps({"attribution_models": MODELS})
+        if path == "data-export" and self.refused:
+            return self.refused[1]
         if path == "data-export":
             return json.dumps({"id": "export-1"})
         assert path == "data-export/result/export-1"
@@ -216,6 +222,8 @@ def test_a_window_exports_its_local_days_and_loads_every_file(
     metrics = body["metrics"]
     assert isinstance(metrics, list)
     assert {"id": "txns", "label": "transactions"} in metrics
+    # Accrual rows carry their revenue in revAttributed, cash rows in rev.
+    assert {"id": "revAttributed", "label": "revenue_attributed"} in metrics
     for request in northbeam_api.to(API):
         assert request.headers["Authorization"] == NORTHBEAM_KEY
         assert request.headers["Data-Client-ID"] == NORTHBEAM_CLIENT
@@ -237,7 +245,14 @@ def test_a_window_exports_its_local_days_and_loads_every_file(
 def test_the_long_windows_are_their_own_export_and_table(
     tmp_path: Path, fake: Fake
 ) -> None:
-    northbeam_api = fake([[sale("2026-11-01", attribution_window="90")]])
+    northbeam_api = fake(
+        [
+            [
+                sale("2026-11-01", attribution_window="7"),
+                sale("2026-11-01", attribution_window="90"),
+            ]
+        ]
+    )
 
     report = load(SOURCE, write_settings(tmp_path), (START, END))
 
@@ -261,6 +276,42 @@ def test_the_long_windows_are_their_own_export_and_table(
         tmp_path,
         "select date, attribution_window from raw_northbeam.sales_long_windows",
     ) == [(date(2026, 11, 1), "90")]
+
+
+def test_rows_of_modes_and_windows_not_asked_for_are_left_out(
+    tmp_path: Path, fake: Fake
+) -> None:
+    cash = {"accounting_mode": "Cash snapshot", "attribution_window": "lifetime"}
+    # Northbeam sends cash rows even to an accrual-only export, and leaves
+    # out windows the account has not turned on.
+    _ = fake(
+        [
+            [
+                sale("2026-11-01", **cash),
+                sale("2026-11-01", attribution_window="30"),
+                sale("2026-11-01", attribution_window="7"),
+            ]
+        ]
+    )
+
+    report = load(SOURCE, write_settings(tmp_path), (START, END))
+
+    assert report["sales_rows"] == 2
+    assert report["sales_long_windows_rows"] == 1
+    assert rows(
+        tmp_path,
+        "select accounting_mode, attribution_window "
+        "from raw_northbeam.sales_long_windows",
+    ) == [("Accrual performance", "30")]
+
+
+def test_a_refused_export_names_northbeams_reason(tmp_path: Path, fake: Fake) -> None:
+    northbeam_api = fake([[]])
+    reason = '{"detail": "attribution_windows must be one of 1, 3, 7"}'
+    northbeam_api.refused = (422, reason)
+
+    with pytest.raises(Exception, match="HTTP 422.*must be one of 1, 3, 7"):
+        _ = load(SOURCE, write_settings(tmp_path), (START, END), ["sales"])
 
 
 def test_a_day_read_again_replaces_all_of_its_rows(tmp_path: Path, fake: Fake) -> None:

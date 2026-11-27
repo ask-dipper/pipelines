@@ -210,7 +210,8 @@ First toolkit version: the toolkit and its clients are separate.
   before it, and `northbeam_weekly_schedule` rereads the long windows for
   the 96 days before each Sunday. `northbeam.json` holds `api_key` and
   `client_id`. Staging model: `stg_northbeam__ad_attribution_daily`, both
-  tables in one.
+  tables in one, with each row's revenue from `rev` (cash) or
+  `revAttributed` (accrual), since Northbeam fills only one per mode.
 - A windowed table whose late data outlasts a source's `rerun_days` can be
   reread weekly (`Plan.weekly_rereads`): the refresh reads it as usual and
   the weekly schedule reads it again over the days given.

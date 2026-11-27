@@ -865,6 +865,8 @@
     "transactions_first_time",
     "revenue",
     "revenue_first_time",
+    "revenue_attributed",
+    "revenue_attributed_first_time",
     "attribution_model_id"
   ],
   "source.analytics_toolkit.northbeam.sales_long_windows": [
@@ -889,6 +891,8 @@
     "transactions_first_time",
     "revenue",
     "revenue_first_time",
+    "revenue_attributed",
+    "revenue_attributed_first_time",
     "attribution_model_id"
   ],
   "source.analytics_toolkit.okendo.reviews": [

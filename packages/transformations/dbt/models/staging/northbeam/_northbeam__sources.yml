@@ -109,12 +109,22 @@ sources:
     - name: revenue
       config:
         meta: {pii: false}
-      description: 'Attributed revenue; empty for none.'
+      description: 'Revenue of cash rows; empty on accrual rows.'
       data_type: text
     - name: revenue_first_time
       config:
         meta: {pii: false}
-      description: 'Attributed revenue of first orders.'
+      description: 'Revenue of first orders, on cash rows.'
+      data_type: text
+    - name: revenue_attributed
+      config:
+        meta: {pii: false}
+      description: 'Revenue of accrual rows; empty on cash rows.'
+      data_type: text
+    - name: revenue_attributed_first_time
+      config:
+        meta: {pii: false}
+      description: 'Revenue of first orders, on accrual rows.'
       data_type: text
     - name: attribution_model_id
       config:
@@ -222,12 +232,22 @@ sources:
     - name: revenue
       config:
         meta: {pii: false}
-      description: 'Attributed revenue; empty for none.'
+      description: 'Revenue of cash rows; empty on accrual rows.'
       data_type: text
     - name: revenue_first_time
       config:
         meta: {pii: false}
-      description: 'Attributed revenue of first orders.'
+      description: 'Revenue of first orders, on cash rows.'
+      data_type: text
+    - name: revenue_attributed
+      config:
+        meta: {pii: false}
+      description: 'Revenue of accrual rows; empty on cash rows.'
+      data_type: text
+    - name: revenue_attributed_first_time
+      config:
+        meta: {pii: false}
+      description: 'Revenue of first orders, on accrual rows.'
       data_type: text
     - name: attribution_model_id
       config:
