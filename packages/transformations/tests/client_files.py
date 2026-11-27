@@ -18,6 +18,7 @@ _OPTIONS = {
     ),
     "fairing": "    history_start: 2024-01-01\n",
     "google_ads": "    history_start: 2024-01-01\n",
+    "google_search_console": "    history_start: 2025-08-01\n",
     "loop_returns": (
         "    shop_id: gid://shopify/Shop/1\n    history_start: 2024-01-01\n"
     ),

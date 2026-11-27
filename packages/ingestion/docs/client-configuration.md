@@ -103,6 +103,9 @@ sources:
   ga4:
     history_start: 2024-01-01
     schedule: {refresh: daily}
+  google_search_console:
+    history_start: 2025-08-01
+    schedule: {refresh: daily}
   meta_ads:
     history_start: 2026-01-01  # the first insights day, in the account's zone
     schedule: {refresh: daily}
@@ -189,6 +192,7 @@ cadences the source accepts.
 | | | `gorgias` | A refresh rereads yesterday's and today's changed tickets, messages, customers, events and surveys, and every user, team and tag |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
 | | | `ga4` | Reports are per day; a refresh rereads today and the 13 days before it |
+| | | `google_search_console` | Google publishes days two to three days late; a refresh rereads today and the 4 days before it |
 | | | BigQuery connections | One billed query job per table; a refresh rereads yesterday and today and every snapshot |
 
 The lanes are estimates from each load's cost and its source's limits, not measurements

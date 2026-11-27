@@ -78,6 +78,23 @@ GOOGLE_ADS = SettingsFile(
     ),
 )
 
+GOOGLE_SEARCH_CONSOLE = SettingsFile(
+    "google_search_console",
+    ("www.googleapis.com", _GOOGLE_TOKEN_HOST),
+    (
+        Field(
+            "site_url",
+            "Property",
+            "The Search Console property: sc-domain:example.com for a domain "
+            "property, or a URL prefix ending in /, such as https://www.example.com/.",
+            secret=False,
+            pattern=r"sc-domain:[a-z0-9.-]+|https?://\S+/",
+            rule="sc-domain:<domain> or a URL prefix ending in /",
+        ),
+        _service_account("the property, added as a user in Search Console"),
+    ),
+)
+
 GOOGLE_SHEETS = SettingsFile(
     "google_sheets",
     ("sheets.googleapis.com", _GOOGLE_TOKEN_HOST),
@@ -355,6 +372,7 @@ FORMS: dict[str, SettingsFile] = {
         FAIRING,
         GA4,
         GOOGLE_ADS,
+        GOOGLE_SEARCH_CONSOLE,
         GOOGLE_SHEETS,
         GORGIAS,
         IMPACT_RADIUS,

@@ -23,9 +23,9 @@ from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.postscript.source import DATASET, POSTSCRIPT
 
 JOB_NAME = "postscript_load"
-# A backfill run reads a week of days; one shop changed about 20,000
-# subscribers a day in November 2026, 800 requests.
-MAX_RUNTIME = timedelta(hours=2)
+# A backfill run reads a week of days. One shop changed about 20,000
+# subscribers an hour on a send evening in November 2026, 800 requests.
+MAX_RUNTIME = timedelta(hours=4)
 WEEKLY = frozenset({"subscriber_ids"})
 
 

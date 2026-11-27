@@ -6,6 +6,22 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+@dataclass(frozen=True, order=True)
+class Problem:
+    """One broken rule: the rule's module, the resource it is about, and what
+    to change, as the rule says it."""
+
+    rule: str
+    node: str
+    message: str
+
+
+def first(problems: list[Problem]) -> None:
+    """Raise ValueError with the first problem, for a caller that stops there."""
+    if problems:
+        raise ValueError(problems[0].message)
+
+
 def mapping(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
         raise ValueError("Expected a JSON object")

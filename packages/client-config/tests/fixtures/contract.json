@@ -20,6 +20,7 @@
     "fairing": "daily",
     "ga4": "daily",
     "google_ads": "daily",
+    "google_search_console": "daily",
     "google_sheets": "sub_hourly",
     "gorgias": "daily",
     "impact_radius": "hourly",
@@ -78,6 +79,7 @@
       "fairing",
       "ga4",
       "google_ads",
+      "google_search_console",
       "google_sheets",
       "gorgias",
       "impact_radius",
@@ -141,6 +143,13 @@
       "schedule"
     ],
     "sources.google_ads.schedule": [
+      "refresh"
+    ],
+    "sources.google_search_console": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.google_search_console.schedule": [
       "refresh"
     ],
     "sources.google_sheets": [
@@ -505,6 +514,36 @@
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
           "description": "The first day of reports, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.google_search_console": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of performance data, a Pacific day. Search Console keeps 16 months. A date, YYYY-MM-DD."
         },
         "schedule": {
           "type": "object",

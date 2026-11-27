@@ -37,6 +37,9 @@ LANES: Mapping[str, Lane] = {
     "google_ads": "daily",
     "meta_ads": "daily",
     "tiktok_ads": "daily",
+    # Google publishes performance data once a day, two to three days late,
+    # and each run rereads the last four days.
+    "google_search_console": "daily",
     # A capture is a few bounded reads of the configured tabs.
     "google_sheets": "sub_hourly",
     # A refresh rereads yesterday's and today's events, hundreds of thousands

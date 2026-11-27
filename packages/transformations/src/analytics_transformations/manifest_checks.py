@@ -10,6 +10,9 @@ The package check runs it on each parsed manifest variant:
 Each rule governs the root project, which is the toolkit's or a client's dbt
 project, and the toolkit package it installs (``governed_projects``).
 
+Every rule runs, and the gate reports every problem at once, so a draft is
+fixed in one pass rather than one check per problem.
+
 Run after ``dbt parse``, with the namespace the manifest was parsed with:
 
     DBT_NAMESPACE=check python -m analytics_transformations.manifest_checks \
@@ -20,31 +23,54 @@ import os
 import sys
 from pathlib import Path
 
-from analytics_transformations.column_declarations import check_column_declarations
+from analytics_transformations.column_declarations import column_problems
 from analytics_transformations.layer_dependencies import (
     check,
     governed_projects,
     parse_manifest,
 )
-from analytics_transformations.manifest_values import read_json
+from analytics_transformations.manifest_values import Problem, read_json
 from analytics_transformations.model_declarations import (
-    check_documentation,
-    declarations,
+    declaration_problems,
+    documentation_problems,
 )
-from analytics_transformations.pii import check_pii
+from analytics_transformations.pii import pii_problems
+
+
+class ManifestProblems(ValueError):
+    """The manifest broke one or more rules; ``problems`` lists every one."""
+
+    def __init__(self, problems: list[Problem]) -> None:
+        self.problems: tuple[Problem, ...] = tuple(problems)
+        count = len(problems)
+        heading = (
+            "1 model check failed" if count == 1 else f"{count} model checks failed"
+        )
+        super().__init__(f"{heading}: " + "; ".join(p.message for p in problems))
+
+
+def manifest_problems(data: object, *, namespace: str) -> list[Problem]:
+    """Every broken rule in the manifest, rule by rule, in a stable order."""
+    layers = [
+        Problem("layers", violation.resource, f"Naming/layer violation: {violation}")
+        for violation in check(
+            parse_manifest(data), governed_projects(data), namespace=namespace
+        )
+    ]
+    return [
+        *layers,
+        *declaration_problems(data),
+        *column_problems(data),
+        *documentation_problems(data),
+        *pii_problems(data),
+    ]
 
 
 def check_manifest(data: object, *, namespace: str) -> None:
-    """Raise ValueError on the first failed rule."""
-    violations = check(
-        parse_manifest(data), governed_projects(data), namespace=namespace
-    )
-    if violations:
-        raise ValueError("Naming/layer violations: " + "; ".join(map(str, violations)))
-    _ = declarations(data)
-    check_column_declarations(data)
-    check_documentation(data)
-    check_pii(data)
+    """Raise ManifestProblems listing every failed rule."""
+    problems = manifest_problems(data, namespace=namespace)
+    if problems:
+        raise ManifestProblems(problems)
 
 
 def main() -> None:

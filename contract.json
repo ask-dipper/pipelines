@@ -745,6 +745,190 @@
           }
         ]
       },
+      "google_search_console": {
+        "stg_google_search_console__page_daily": [
+          {
+            "name": "site_url",
+            "type": "varchar"
+          },
+          {
+            "name": "page_url",
+            "type": "varchar"
+          },
+          {
+            "name": "device_type",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "click_through_rate",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "average_position",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "country_code",
+            "type": "varchar"
+          }
+        ],
+        "stg_google_search_console__query_daily": [
+          {
+            "name": "site_url",
+            "type": "varchar"
+          },
+          {
+            "name": "search_query",
+            "type": "varchar"
+          },
+          {
+            "name": "page_url",
+            "type": "varchar"
+          },
+          {
+            "name": "device_type",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "click_through_rate",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "average_position",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "country_code",
+            "type": "varchar"
+          }
+        ],
+        "stg_google_search_console__search_appearance_daily": [
+          {
+            "name": "site_url",
+            "type": "varchar"
+          },
+          {
+            "name": "search_appearance",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "click_through_rate",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "average_position",
+            "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_google_search_console__site_daily": [
+          {
+            "name": "site_url",
+            "type": "varchar"
+          },
+          {
+            "name": "device_type",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "clicks",
+            "type": "bigint"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "click_through_rate",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "average_position",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "country_code",
+            "type": "varchar"
+          }
+        ],
+        "stg_google_search_console__sitemaps": [
+          {
+            "name": "site_url",
+            "type": "varchar"
+          },
+          {
+            "name": "sitemap_url",
+            "type": "varchar"
+          },
+          {
+            "name": "sitemap_type",
+            "type": "varchar"
+          },
+          {
+            "name": "is_sitemaps_index",
+            "type": "boolean"
+          },
+          {
+            "name": "is_pending",
+            "type": "boolean"
+          },
+          {
+            "name": "last_submitted_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "last_downloaded_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "warning_count",
+            "type": "bigint"
+          },
+          {
+            "name": "error_count",
+            "type": "bigint"
+          }
+        ]
+      },
       "gorgias": {
         "stg_gorgias__customers": [
           {
@@ -9163,6 +9347,9 @@
       "google_ads": {
         "google_ads_load": {}
       },
+      "google_search_console": {
+        "google_search_console_load": {}
+      },
       "google_sheets": {
         "google_sheets_load": {}
       },
@@ -9256,6 +9443,9 @@
           "days_per_run": 7
         },
         "google_ads_load": {
+          "days_per_run": 7
+        },
+        "google_search_console_load": {
           "days_per_run": 7
         },
         "gorgias_load": {
@@ -9384,6 +9574,7 @@
       "fairing": "daily",
       "ga4": "daily",
       "google_ads": "daily",
+      "google_search_console": "daily",
       "google_sheets": "sub_hourly",
       "gorgias": "daily",
       "impact_radius": "hourly",
@@ -9442,6 +9633,7 @@
         "fairing",
         "ga4",
         "google_ads",
+        "google_search_console",
         "google_sheets",
         "gorgias",
         "impact_radius",
@@ -9505,6 +9697,13 @@
         "schedule"
       ],
       "sources.google_ads.schedule": [
+        "refresh"
+      ],
+      "sources.google_search_console": [
+        "history_start",
+        "schedule"
+      ],
+      "sources.google_search_console.schedule": [
         "refresh"
       ],
       "sources.google_sheets": [
@@ -9869,6 +10068,36 @@
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "description": "The first day of reports, in the reporting time zone. A date, YYYY-MM-DD."
+          },
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "refresh"
+            ]
+          }
+        },
+        "required": [
+          "history_start"
+        ]
+      },
+      "sources.google_search_console": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of performance data, a Pacific day. Search Console keeps 16 months. A date, YYYY-MM-DD."
           },
           "schedule": {
             "type": "object",
@@ -10770,6 +10999,7 @@
       "fairing": "fairing.json",
       "ga4": "ga4.json",
       "google_ads": "google_ads.json",
+      "google_search_console": "google_search_console.json",
       "google_sheets": "google_sheets.json",
       "gorgias": "gorgias.json",
       "impact_radius": "impact_radius.json",
@@ -10885,6 +11115,32 @@
             "name": "service_account",
             "label": "Service account key",
             "description": "The JSON key of a Google service account that may read the Ads account.",
+            "secret": true,
+            "kind": "json",
+            "required": true
+          }
+        ]
+      },
+      "google_search_console.json": {
+        "hosts": [
+          "www.googleapis.com",
+          "oauth2.googleapis.com"
+        ],
+        "fields": [
+          {
+            "name": "site_url",
+            "label": "Property",
+            "description": "The Search Console property: sc-domain:example.com for a domain property, or a URL prefix ending in /, such as https://www.example.com/.",
+            "secret": false,
+            "kind": "text",
+            "required": true,
+            "pattern": "sc-domain:[a-z0-9.-]+|https?://\\S+/",
+            "rule": "sc-domain:<domain> or a URL prefix ending in /"
+          },
+          {
+            "name": "service_account",
+            "label": "Service account key",
+            "description": "The JSON key of a Google service account that may read the property, added as a user in Search Console.",
             "secret": true,
             "kind": "json",
             "required": true

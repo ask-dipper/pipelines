@@ -21,7 +21,7 @@ First toolkit version: the toolkit and its clients are separate.
   `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`,
   `okendo.json`, `postscript.json`, `rivo.json`, `veracore.json`,
   `gorgias.json`, `northbeam.json`, `tiktok_ads.json`, `google_ads.json`,
-  `ga4.json` and `meta_ads.json`.
+  `ga4.json`, `google_search_console.json` and `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
@@ -38,6 +38,13 @@ First toolkit version: the toolkit and its clients are separate.
   `schedule` block refreshes today and the 30 days before it.
   `google_ads.json` has no `developer_token`: Google retired them, and the
   service account's Cloud project now sets API access.
+- Google Search Console loads one property's daily clicks, impressions, CTR
+  and position by country and device, by page, by query and by search
+  appearance, replacing each Pacific day it reads, and the property and its
+  sitemaps as snapshot tables (ADR 0058). Its assets are
+  `raw/google_search_console/<table>`; a `schedule` block refreshes today and
+  the 4 days before it. `google_search_console.json` names the property
+  (`site_url`) and holds the service account key.
 - Meta Ads loads one ad account on the ADR 0058 interface, as
   `raw/meta_ads/<table>` assets: campaigns, ad sets and ads changed in each
   day (Meta's `updated_time`), the creatives, images and videos those ads
@@ -218,9 +225,10 @@ First toolkit version: the toolkit and its clients are separate.
   snapshot table, `raw/okendo/reviews`, replaced by each read so a deleted
   review leaves; a `schedule` block refreshes it daily. Staging model:
   `stg_okendo__reviews`.
-- Postscript loads SMS subscribers by update time, an hour at a time and
-  several hours at once, merged on their id, as daily partitions from a
-  `YYYY-MM-DD` `history_start`, and the shop's keywords as a snapshot.
+- Postscript loads SMS subscribers by update time, five minutes at a time
+  and several slices at once, each read by keyset on `ps_id`, merged on
+  their id, as daily partitions from a `YYYY-MM-DD` `history_start`, and the
+  shop's keywords as a snapshot.
   `subscriber_ids` lists every subscriber Postscript has, weekly, and
   deletes the ones it no longer lists from raw. Its assets are
   `raw/postscript/<table>`, on the ADR 0058 interface; a `schedule` block
@@ -358,7 +366,10 @@ First toolkit version: the toolkit and its clients are separate.
   outcome, with dbt's own message for each one that did not succeed, and may
   be started by hand. A message can quote a value from the warehouse, so a
   consumer shows it only to the people who may read the models. A failed
-  check's reason ends with each failed model's and test's message.
+  check's reason ends with each failed model's and test's message. A failed
+  check names the step that stopped it (`parse`, `rules` or `build`), and the
+  model checks report every problem at once, each with its rule and node, as
+  the `problems` metadata entry.
 - `contract.json` lists, under `secrets_folder.forms`, each settings file a
   person may fill in from a form: its fields, which are secret, how each must
   look and the hosts the loader sends them to

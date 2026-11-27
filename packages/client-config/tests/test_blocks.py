@@ -104,6 +104,10 @@ GOOD: list[tuple[str, Block]] = [
         {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
     ),
     ("sources.gorgias", {"history_start": "2024-01-01"}),
+    (
+        "sources.google_search_console",
+        {"history_start": "2025-08-01", "schedule": {"refresh": "daily"}},
+    ),
     ("sources.northbeam", {"history_start": "2024-01-01"}),
     ("sources.roster", {"history_start": "2024-01-01"}),
     ("sources.fairing", {"history_start": "2024-01-01"}),
@@ -225,6 +229,11 @@ BAD: list[tuple[str, Block]] = [
         },
     ),
     ("sources.ga4", {"schedule": {"refresh": "daily"}}),
+    ("sources.google_search_console", {"site_url": "sc-domain:example.com"}),
+    (
+        "sources.google_search_console",
+        {"history_start": "2025-08-01", "schedule": {"refresh": "hourly"}},
+    ),
     ("sources.google_sheets", None),
     ("sources.google_sheets", {"sheets": []}),
     ("sources.google_sheets", {"sheets": [SHEET | {"table": "T"}]}),

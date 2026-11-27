@@ -136,6 +136,7 @@ class Sources:
     tiktok_ads: Windowed | None
     ga4: Windowed | None
     google_ads: Windowed | None
+    google_search_console: Windowed | None
     # ``schedule.start`` is the first insights day, in the ad account's zone.
     meta_ads: Windowed | None
     # BigQuery connections by name; each is enabled as ``bigquery.<name>``.
@@ -307,6 +308,7 @@ def _sources(reader: Reader) -> Sources:
         tiktok_ads=windowed("tiktok_ads"),
         ga4=windowed("ga4"),
         google_ads=windowed("google_ads"),
+        google_search_console=windowed("google_search_console"),
         meta_ads=windowed("meta_ads"),
         bigquery=_bigquery(reader.child("bigquery")),
         google_sheets=sheets,
