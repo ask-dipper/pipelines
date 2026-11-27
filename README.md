@@ -27,8 +27,10 @@ client's loads, schedules, custom pipes and dbt checks through this toolkit's
 Dagster. What Dipper relies on is written down:
 
 - `contract.json` lists the staging models, the jobs that are safe to start by
-  hand, the shape of each `client.yaml` block and settings file, and where a
-  client's own pipes live ([ADR 0042](docs/adrs/0042-ship-a-contract-with-each-release.md)).
+  hand, the jobs that delete data by name, the shape of each `client.yaml`
+  block and settings file, and where a client's own pipes live
+  ([ADR 0042](docs/adrs/0042-ship-a-contract-with-each-release.md),
+  [ADR 0061](docs/adrs/0061-delete-data-through-named-jobs.md)).
   `python3 scripts/contract.py` keeps it equal to the code.
 - Job, schedule and run tags name what Dipper may start, the dataset a load
   writes, a schedule's cadence setting and a run's lane

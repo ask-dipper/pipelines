@@ -438,3 +438,10 @@ First toolkit version: the toolkit and its clients are separate.
   extract pool, five by default) while it lists the next, and logs its
   Shopify request counts, throttling and query cost every minute and when
   its last page is read.
+- Startable jobs delete, by name, what a source or a check wrote
+  ([ADR 0061](docs/adrs/0061-delete-data-through-named-jobs.md)), each
+  refusing while what it deletes is in use. `contract.json` lists them under
+  `drop_jobs`, with each one's setting, lane and run metadata, so a caller
+  offers them as deletions and never as loads. `source_check_drop` drops the
+  scratch dataset `check_<name>` a `source_check` left, and refuses while a
+  `source_check` of that name is queued or running.

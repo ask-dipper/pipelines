@@ -248,6 +248,21 @@ class Target:
         ``replace_strategy`` sets how ``replace`` tables load; dlt's default
         applies when it is unset."""
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        return dlt.pipeline(
+            pipeline_name=name,
+            pipelines_dir=str(self.root),
+            destination=self.destination(replace_strategy),
+            dataset_name=dataset,
+            progress=ProgressLog(),
+        )
+
+    def destination(
+        self, replace_strategy: TLoaderReplaceStrategy | None = None
+    ) -> (
+        dlt.destinations.duckdb | dlt.destinations.snowflake | dlt.destinations.ducklake
+    ):
+        """The dlt destination of this target. On the local target, opening
+        it creates the DuckDB file when there is none."""
         # An explicit None would hide dlt's environment configuration.
         options: _DestinationOptions = {}
         if replace_strategy is not None:
@@ -257,22 +272,15 @@ class Target:
                 credentials = DuckDbCredentials(
                     str(self.duckdb_path), global_config=_duckdb_settings(self.root)
                 )
-                destination = dlt.destinations.duckdb(credentials, **options)
+                return dlt.destinations.duckdb(credentials, **options)
             case Snowflake():
-                destination = dlt.destinations.snowflake(
+                return dlt.destinations.snowflake(
                     credentials=self.warehouse.credentials(), **options
                 )
             case DuckLake():
                 lake = self.warehouse.credentials()
                 lake.global_config = _duckdb_settings(self.root)
-                destination = dlt.destinations.ducklake(credentials=lake, **options)
-        return dlt.pipeline(
-            pipeline_name=name,
-            pipelines_dir=str(self.root),
-            destination=destination,
-            dataset_name=dataset,
-            progress=ProgressLog(),
-        )
+                return dlt.destinations.ducklake(credentials=lake, **options)
 
 
 def _required(env: Mapping[str, str], name: str) -> str:

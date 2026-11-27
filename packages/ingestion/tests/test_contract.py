@@ -13,13 +13,14 @@ regenerate with::
 
 import json
 import os
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TypedDict, cast
 
 import dagster as dg
 import pytest
 from analytics_client_config.lanes import PIPE_LANE, in_lane
-from analytics_client_config.run_tags import STARTABLE
+from analytics_client_config.run_tags import RUN_LANE, STARTABLE
 from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
@@ -35,7 +36,7 @@ from analytics_ingestion.client_pipes.repository import (
 )
 from analytics_ingestion.defs import client_pipes as pipe_defs
 from analytics_ingestion.defs import raw_look as raw_look_defs
-from analytics_ingestion.defs import source_check
+from analytics_ingestion.defs import source_check, source_check_drop
 from analytics_ingestion.kit import coverage, raw_look
 from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
@@ -251,9 +252,46 @@ def raw_look_job() -> dict[str, object]:
     }
 
 
-def test_the_check_job_says_what_it_does_and_what_each_setting_means() -> None:
-    loaded = source_check.build_definitions({REPO_VARIABLE: "/srv/client"})
-    described = describe(loaded, source_check.JOB_NAME)
+def typed(settings: dict[str, dict[str, Setting]]) -> dict[str, object]:
+    """Each op's settings as the contract records them: type and whether
+    required. Descriptions are read from Dagster."""
+    return {
+        op: {
+            field: {"type": found["type"], "required": found["required"]}
+            for field, found in fields.items()
+        }
+        for op, fields in settings.items()
+    }
+
+
+def drop_jobs() -> dict[str, object]:
+    """The jobs that delete what a source or a check wrote (ADR 0061): a
+    caller offers them as deletions, never as loads."""
+    loaded = source_check_drop.build_definitions({REPO_VARIABLE: "/srv/client"})
+    jobs = {
+        name: {
+            "settings": typed(describe(loaded, name)["settings"]),
+            "lane": loaded.resolve_job_def(name).tags[RUN_LANE],
+            "metadata": list(metadata),
+        }
+        for name, metadata in (
+            (source_check_drop.JOB_NAME, source_check_drop.METADATA),
+        )
+    }
+    return {"tag": STARTABLE, "jobs": jobs}
+
+
+@pytest.mark.parametrize(
+    ("build", "name"),
+    [
+        (source_check.build_definitions, source_check.JOB_NAME),
+        (source_check_drop.build_definitions, source_check_drop.JOB_NAME),
+    ],
+)
+def test_a_client_repository_job_says_what_it_does_and_what_each_setting_means(
+    build: Callable[[Mapping[str, str]], dg.Definitions], name: str
+) -> None:
+    described = describe(build({REPO_VARIABLE: "/srv/client"}), name)
     assert str(described["description"] or "").strip()
     for fields in described["settings"].values():
         assert all(str(found["description"] or "").strip() for found in fields.values())
@@ -328,6 +366,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
         "schedule_tags": {"setting": CADENCE_SETTING, "cadences": CADENCES_ALLOWED},
         "client_pipes": client_pipes(),
         "raw_look": raw_look_job(),
+        "drop_jobs": drop_jobs(),
         "secrets_folder": {
             "variable": SECRETS_ROOT_VARIABLE,
             "default": SECRETS_ROOT,

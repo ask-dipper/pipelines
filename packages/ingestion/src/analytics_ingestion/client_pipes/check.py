@@ -11,6 +11,9 @@ The report names the commit and dataset and, for each table that loaded, its
 row count, the columns and types dlt found, and up to ``SAMPLE_ROWS`` rows, so
 a tool such as Dipper can show a preview and draft staging. Sample rows are
 raw source rows and may hold personal data; the tool decides who sees them.
+
+``drop_check`` deletes ``check_<pipe>`` (ADR 0061). On the local target it
+lives in the pipe's own DuckDB file, beside the pipe's raw dataset.
 """
 
 import shutil
@@ -26,6 +29,7 @@ from analytics_ingestion.client_pipes.failure import RunFailed, explain
 from analytics_ingestion.client_pipes.pipe import parse_pipe
 from analytics_ingestion.client_pipes.repository import read_pipe_file
 from analytics_ingestion.client_pipes.source import pipe_source, read_secrets
+from analytics_ingestion.kit.drop import drop_dataset
 from analytics_ingestion.kit.runtime import target
 
 MAX_ROWS = 1000
@@ -112,3 +116,11 @@ def check_pipe(env: Mapping[str, str], ref: str, name: str) -> Report:
         raise CheckFailed(explain(error, list(secrets.values()))) from None
     finally:
         shutil.rmtree(pipeline.working_dir, ignore_errors=True)
+
+
+def drop_check(env: Mapping[str, str], name: str) -> bool:
+    """Drop pipe ``name``'s scratch dataset; False when there was none."""
+    where = target(env, name)
+    if where.warehouse is None and not where.duckdb_path.is_file():
+        return False
+    return drop_dataset(where.destination(), dataset_name(name))
