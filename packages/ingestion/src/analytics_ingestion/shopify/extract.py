@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from functools import cached_property
 
 from analytics_ingestion.shopify.client import (
@@ -18,9 +19,10 @@ from analytics_ingestion.shopify.jsonvalue import (
     as_object,
     gid,
     objects,
+    required_instant,
     required_str,
 )
-from analytics_ingestion.shopify.queries import SHOP_IDENTITY
+from analytics_ingestion.shopify.queries import SHOP_IDENTITY, format_instant
 from analytics_ingestion.shopify.settings import Settings
 
 # Fulfillment orders are filtered by these scopes rather than refused, so a
@@ -33,6 +35,16 @@ REQUIRED_SCOPES = frozenset(
         "read_third_party_fulfillment_orders",
     }
 )
+
+# Nodes one search reads before a new one starts, below Shopify's 25,000-node
+# cursor limit by more than a page.
+RESTART_AFTER = 20_000
+# Where a node of each connection listed by creation time holds it.
+CREATED_AT = {
+    "orders": ("createdAt",),
+    "discountNodes": ("discount", "createdAt"),
+    "codeDiscountNodes": ("discount", "createdAt"),
+}
 
 
 def shop_identity(
@@ -104,28 +116,84 @@ def next_cursor(page: JsonObject, seen: set[str], label: str) -> str | None:
 def listing(
     client: ShopifyClient, document: str, label: str, search: str
 ) -> Iterator[JsonObject]:
-    """Every node of the ``label`` connection matching ``search``, in ID order;
-    each page is a new search after the last ID read."""
-    last = 0
+    """Every node of the ``label`` connection matching ``search``, once each.
+
+    A document sorts the connections in ``CREATED_AT`` by creation time, which
+    their IDs do not follow, and others by ID. A search follows its cursor,
+    and after ``RESTART_AFTER`` nodes, below Shopify's 25,000-node cursor
+    limit, a new search starts after the last ID read (``id:>N``) or at the
+    last creation second read (``created_at:>=``), skipping the nodes of that
+    second already read. A node out of that order, or a search that brings no
+    new node, fails the read rather than skip a node or read forever.
+    """
+
+    def fetch(term: str, after: str | None) -> JsonObject:
+        variables = {"search": f"{search} {term}".strip(), "after": after}
+        data = client.query(document, variables, path=f"{label}_page")
+        return as_object(data.get(label), label)
+
+    path = CREATED_AT.get(label)
+    if path is None:
+        return _sorted(fetch, label, lambda node: _number(node, label), _after_id)
+    return _sorted(fetch, label, lambda node: _created(node, path), _from_second)
+
+
+def _sorted[K: (int, datetime)](
+    fetch: Callable[[str, str | None], JsonObject],
+    label: str,
+    key: Callable[[JsonObject], K],
+    restart: Callable[[K | None], str],
+) -> Iterator[JsonObject]:
+    """The nodes of searches sorted by ``key``, each search narrowed by
+    ``restart(last key read)``; ``read`` holds the IDs read with that key."""
+    top: K | None = None
+    read: set[str] = set()
     while True:
-        data = client.query(
-            document, {"search": f"{search} id:>{last}".strip()}, path=f"{label}_page"
-        )
-        page = as_object(data.get(label), label)
-        nodes = objects(page.get("nodes"), label)
-        for node in nodes:
-            last = _after(node, last, label)
-            yield node
-        if next_cursor(page, set(), label) is None:
-            return
-        if not nodes:
-            raise SourceError(f"A page of {label} was empty but not the last")
+        term, after, cursors = restart(top), None, set[str]()
+        listed, fresh = 0, False
+        while listed < RESTART_AFTER:
+            page = fetch(term, after)
+            nodes = objects(page.get("nodes"), label)
+            for node in nodes:
+                identity, value = required_str(node, "id"), key(node)
+                if top is not None and value < top:
+                    raise SourceError(f"{label} did not come in sorted order")
+                if value != top:
+                    top, read = value, set()
+                elif identity in read:
+                    continue
+                read.add(identity)
+                fresh = True
+                yield node
+            after = next_cursor(page, cursors, label)
+            if after is None:
+                return
+            if not nodes:
+                raise SourceError(f"A page of {label} was empty but not the last")
+            listed += len(nodes)
+        if not fresh:
+            raise SourceError(f"A search of {label} brought no new node")
 
 
-def _after(node: JsonObject, last: int, label: str) -> int:
-    """The ID number of ``node``, which must follow ``last``: each page reads
-    after the last ID, so any other order could read forever."""
+def _after_id(top: int | None) -> str:
+    return f"id:>{top or 0}"
+
+
+def _from_second(top: datetime | None) -> str:
+    """Every node created in or after ``top``'s second."""
+    if top is None:
+        return ""
+    return f'created_at:>="{format_instant(top.replace(microsecond=0))}"'
+
+
+def _created(node: JsonObject, path: tuple[str, ...]) -> datetime:
+    for name in path[:-1]:
+        node = as_object(node.get(name), name)
+    return required_instant(node, path[-1])
+
+
+def _number(node: JsonObject, label: str) -> int:
     number = required_str(node, "id").rsplit("/", 1)[-1]
-    if not number.isdecimal() or int(number) <= last:
-        raise SourceError(f"{label} did not come in ascending ID order")
+    if not number.isdecimal():
+        raise SourceError(f"Invalid {label} ID")
     return int(number)

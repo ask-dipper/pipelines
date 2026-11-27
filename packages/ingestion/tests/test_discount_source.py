@@ -10,7 +10,9 @@ import pytest
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import Metadata, load
+from analytics_ingestion.shopify import extract
 from analytics_ingestion.shopify.discount_source import TABLES, windowed
+from analytics_ingestion.shopify.jsonvalue import as_object
 from tests.customer_fakes import metafield
 from tests.discount_fakes import (
     FakeDiscountShop,
@@ -277,6 +279,25 @@ def test_a_bulk_discount_reads_its_codes_page_after_page(tmp_path: Path) -> None
 
     assert codes(tmp_path) == [f"CODE{n}" for n in range(1, 6)]
     assert shop.calls.count("codes") == 3
+
+
+def test_discounts_whose_ids_do_not_follow_creation_are_each_read_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Each search reads three discounts; the next restarts at second 2.
+    monkeypatch.setattr(extract, "RESTART_AFTER", 3)
+    shop = FakeDiscountShop(page_size=1)
+    for number, second in [(5, 1), (2, 2), (4, 2), (1, 3), (3, 4)]:
+        data = basic_code(number)
+        data["discount"] = {
+            **as_object(data["discount"], "discount"),
+            "createdAt": f"2026-09-01T00:00:0{second}Z",
+        }
+        shop.add(data)
+
+    report = run(tmp_path, shop, ["discounts", "discount_ids"])
+
+    assert (report["discounts_rows"], report["discount_ids_rows"]) == (5, 5)
 
 
 def test_a_discount_deleted_during_the_read_is_left_out(tmp_path: Path) -> None:

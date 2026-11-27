@@ -14,9 +14,11 @@
 * ``discount_ids`` is a snapshot of every discount's ID, replaced by each
   load, so staging can leave out the discounts Shopify no longer has.
 
-Every listing is sorted by ID and each page is a new search after the last
-ID read, as are the rest of a discount's codes, so no read relies on a cursor
-past Shopify's 25,000-node limit. A discount deleted during the read is left
+Every listing is sorted by creation time, which Shopify's ID order does not
+follow, and restarts from the last second read (``extract.listing``); the
+rest of a discount's codes are sorted by ID and each page is a new search
+after the last ID read. So no read relies on a cursor past Shopify's
+25,000-node limit. A discount deleted during the read is left
 out. A node that breaks the field contract fails the load, since it means the
 API changed.
 """
