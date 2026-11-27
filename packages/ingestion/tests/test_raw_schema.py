@@ -162,10 +162,7 @@ DECLARED: dict[str, Schema] = {
         }
     ),
     northbeam.SOURCE: schema(
-        {
-            table: columns(northbeam.SALES_FIELDS, northbeam.SALES_KEY)
-            for table in (northbeam.SALES, northbeam.SALES_LONG_WINDOWS)
-        }
+        {northbeam.SALES: columns(northbeam.SALES_FIELDS, northbeam.SALES_KEY)}
     ),
 }
 

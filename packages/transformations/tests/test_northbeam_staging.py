@@ -43,7 +43,9 @@ SALE = {
     "transactions": "'1.5'",
     "transactions_first_time": "'0.5'",
     "revenue": "''",
-    "revenue_first_time": "'40.25'",
+    "revenue_first_time": "''",
+    "revenue_attributed": "'55.5'",
+    "revenue_attributed_first_time": "'40.25'",
 }
 
 
@@ -57,24 +59,14 @@ def select(values: dict[str, str]) -> str:
     return "select " + ", ".join(f"{values[name]} as {name}" for name in names)
 
 
-def write_raw(
-    raw: Path, *more: dict[str, str], long: tuple[dict[str, str], ...] = ()
-) -> None:
-    """``SALE`` and ``more`` in sales, ``long`` in sales_long_windows."""
+def write_raw(raw: Path, *more: dict[str, str]) -> None:
     with duckdb.connect(str(raw)) as db:
         _ = db.execute(
             "create schema raw_northbeam;\n"
             f"create table raw_northbeam.sales as {select(SALE)};\n"
-            "create table raw_northbeam.sales_long_windows as "
-            f"{select(SALE)} limit 0;\n"
             + "".join(
                 f"insert into raw_northbeam.sales {select(SALE | values)};\n"
                 for values in more
-            )
-            + "".join(
-                f"insert into raw_northbeam.sales_long_windows "
-                f"{select(SALE | values)};\n"
-                for values in long
             )
         )
 
@@ -91,6 +83,11 @@ def test_text_becomes_typed_and_keyed(
         "accounting_mode": "'Cash snapshot'",
         "attribution_window": "'lifetime'",
         "status": "''",
+        # Cash rows carry revenue in rev, accrual rows in revAttributed.
+        "revenue": "'60'",
+        "revenue_first_time": "'41'",
+        "revenue_attributed": "''",
+        "revenue_attributed_first_time": "''",
     }
     write_raw(raw, cash)
 
@@ -107,37 +104,11 @@ def test_text_becomes_typed_and_keyed(
     ) == [
         (date(2026, 11, 21), "s1", "", "Active", "accrual", "northbeam_custom__va")
         + ("1", Decimal("2004.41"), "DECIMAL(38,9)", 1500, 12, 7, Decimal("1.5"))
-        + (Decimal("0.5"), None, Decimal("40.25")),
+        + (Decimal("0.5"), Decimal("55.5"), Decimal("40.25")),
         (date(2026, 11, 21), "s1", "", None, "cash", "northbeam_custom__va")
         + ("lifetime", Decimal("2004.41"), "DECIMAL(38,9)", 1500, 12, 7)
-        + (Decimal("1.5"), Decimal("0.5"), None, Decimal("40.25")),
+        + (Decimal("1.5"), Decimal("0.5"), Decimal("60"), Decimal("41")),
     ]
-
-
-def test_the_long_windows_join_the_short_ones(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "northbeam.duckdb"
-    write_raw(raw, long=({"attribution_window": "'90'", "revenue": "'99.5'"},))
-
-    build(raw, monkeypatch)
-
-    assert rows(
-        raw,
-        "select accounting_mode, attribution_window, revenue_amount "
-        "from northbeam_staging.stg_northbeam__ad_attribution_daily "
-        "order by attribution_window",
-    ) == [("accrual", "1", None), ("accrual", "90", Decimal("99.5"))]
-
-
-def test_a_repeated_row_across_the_tables_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "northbeam.duckdb"
-    write_raw(raw, long=({},))
-
-    with pytest.raises(RuntimeError, match="northbeam_ad_attribution_daily_unique_key"):
-        build(raw, monkeypatch)
 
 
 def test_an_unknown_accounting_mode_fails_the_build(

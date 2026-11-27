@@ -3,16 +3,21 @@
 dbt reads the client's settings from client.yaml, writes its artifacts to a
 folder the caller chooses, and runs with usage tracking off. A failed or
 too-long command raises with a message; dbt's output goes to the run's logs.
-A failed parse's message also holds dbt's error, such as a model that names a
-source the project lacks: parse reads no warehouse, so its error holds no row.
-No other command's message holds output of dbt's own."""
+A failed command's message also holds the error dbt printed last, such as a
+model that names a source the project lacks. Each node's result keeps dbt's
+own message when it did not succeed, such as a database error or an enforced
+contract's mismatched columns. That text is dbt's and the warehouse's, so it
+can quote a value; a consumer shows it only to the people who may read the
+models (Dipper: developers)."""
 
 import re
 import subprocess
 import sys
+import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import IO
 
 from analytics_transformations.client_dbt import executable
 from analytics_transformations.manifest_values import mapping, read_json, sequence, text
@@ -22,6 +27,10 @@ TIMEOUT_SECONDS = 3 * 60 * 60
 ERROR_START = "Encountered an error:"
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
 ERROR_LENGTH = 2000
+# Where a node's message is cut. A contract's mismatch table fits.
+MESSAGE_LENGTH = 4000
+# The statuses whose message says what went wrong.
+UNSUCCESSFUL = frozenset({"error", "fail", "warn", "skipped"})
 
 
 @dataclass(frozen=True)
@@ -55,6 +64,31 @@ def dbt_error(output: str) -> str:
     return " ".join(error.split())[:ERROR_LENGTH] if found else ""
 
 
+def _tee(args: list[str], env: Mapping[str, str], verb: str) -> tuple[str, int]:
+    """Run ``args``, passing each line of output on to the run's logs as it
+    comes, and return the whole output and the exit code."""
+    lines: list[str] = []
+    process: subprocess.Popen[str] = subprocess.Popen(
+        args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+    )
+    with process:
+        timer = threading.Timer(TIMEOUT_SECONDS, process.kill)
+        timer.start()
+        try:
+            stdout: IO[str] | None = process.stdout
+            for line in stdout or []:
+                _ = sys.stdout.write(line)
+                lines.append(line)
+            returncode = process.wait()
+        finally:
+            timed_out = not timer.is_alive()
+            timer.cancel()
+    if timed_out:
+        message = f"dbt {verb} ran longer than {TIMEOUT_SECONDS} seconds"
+        raise RuntimeError(message)
+    return "".join(lines), returncode
+
+
 def run_dbt(env: Mapping[str, str], verb: str, where: Where) -> None:
     """Run ``dbt <verb>``; raise RuntimeError when it fails or runs too long.
     The artifacts, such as ``run_results.json``, stay even when it fails."""
@@ -64,25 +98,9 @@ def run_dbt(env: Mapping[str, str], verb: str, where: Where) -> None:
         "DBT_LOG_PATH": str(where.target / "logs"),
         "DO_NOT_TRACK": "1",
     }
-    # Only a parse's output is read, for its error; it still reaches the logs.
-    read = verb == "parse"
-    try:
-        done = subprocess.run(
-            command(env, verb, where),
-            env=run_env,
-            timeout=TIMEOUT_SECONDS,
-            check=False,
-            stdout=subprocess.PIPE if read else None,
-            stderr=subprocess.STDOUT if read else None,
-            text=True,
-        )
-    except subprocess.TimeoutExpired:
-        message = f"dbt {verb} ran longer than {TIMEOUT_SECONDS} seconds"
-        raise RuntimeError(message) from None
-    output = done.stdout if read else ""
-    _ = sys.stdout.write(output)
-    if done.returncode != 0:
-        message = f"dbt {verb} failed with exit code {done.returncode}"
+    output, returncode = _tee(command(env, verb, where), run_env, verb)
+    if returncode != 0:
+        message = f"dbt {verb} failed with exit code {returncode}"
         error = dbt_error(output)
         raise RuntimeError(f"{message}: {error}" if error else message)
 
@@ -105,6 +123,9 @@ class NodeResult:
     rows: int | None
     # Rows a test found that break it; 0 for a passing test.
     failures: int | None
+    # dbt's own words for a node that did not succeed, on one line, without
+    # color, cut at MESSAGE_LENGTH; None for one that did.
+    message: str | None = None
 
 
 @dataclass(frozen=True)
@@ -156,12 +177,34 @@ def results(target: Path) -> list[NodeResult]:
     for item in sequence(mapping(read_json(path))["results"]):
         result = mapping(item)
         response = mapping(result.get("adapter_response") or {})
+        status = str(result["status"])
         found.append(
             NodeResult(
                 node=str(result["unique_id"]),
-                status=str(result["status"]),
+                status=status,
                 rows=_count(response.get("rows_affected")),
                 failures=_count(result.get("failures")),
+                message=_message(result.get("message"))
+                if status in UNSUCCESSFUL
+                else None,
             )
         )
     return found
+
+
+def _message(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    line = " ".join(COLOR.sub("", value).split())
+    return line[:MESSAGE_LENGTH] or None
+
+
+def failure_reason(error: str, nodes: Sequence[NodeResult]) -> str:
+    """The failure's message, followed by each failed node's own message, so
+    the reason says what broke and why without the log."""
+    said = [
+        f"{node.node}: {node.message}"
+        for node in nodes
+        if node.status in ("error", "fail") and node.message
+    ]
+    return "; ".join([error, *said]) if said else error
