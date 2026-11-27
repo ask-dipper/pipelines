@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from analytics_client_config import SOURCE_NAMES
+from analytics_client_config import CONNECTION_SOURCES, SOURCE_NAMES
 
 from tests import dbt_selection
 
@@ -191,6 +191,11 @@ def test_selection_enables_every_source() -> None:
         "veracore",
     }
     enabled = dbt_selection.ENV["ANALYTICS_ENABLED_SOURCES"].split(",")
+    # Snowflake connections hold the client's own tables, which no toolkit
+    # model reads.
     assert enabled == sorted(
-        ["bigquery.goodday", *(name for name in SOURCE_NAMES if name != "bigquery")]
+        [
+            "bigquery.goodday",
+            *(name for name in SOURCE_NAMES if name not in CONNECTION_SOURCES),
+        ]
     )

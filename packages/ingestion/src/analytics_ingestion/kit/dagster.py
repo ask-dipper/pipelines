@@ -72,7 +72,7 @@ def cron(cadence: Cadence, name: str, hour: int = REFRESH_HOUR) -> str:
 
 def cadence_tags(listing: str) -> dict[str, str]:
     """The tags of the schedule that ``sources.<listing>.schedule.refresh``
-    times, where ``listing`` is a source or ``bigquery.<connection>``."""
+    times, where ``listing`` is a source or ``<source>.<connection>``."""
     return {
         CADENCE_SETTING: f"sources.{listing}.schedule.refresh",
         CADENCES_ALLOWED: " ".join(allowed(listing.split(".")[0])),

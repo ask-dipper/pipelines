@@ -1,5 +1,5 @@
-"""The tables a source's settings name: BigQuery tables and Google Sheets tabs,
-and how client.yaml's reader parses each."""
+"""The tables a source's settings name: the tables of a BigQuery or Snowflake
+connection and Google Sheets tabs, and how client.yaml's reader parses each."""
 
 import re
 from dataclasses import dataclass
@@ -18,10 +18,11 @@ def captures_table(table: str) -> str:
 
 
 @dataclass(frozen=True)
-class BigQueryTable:
-    """How one BigQuery table or view loads (ADR 0058).
+class SqlTable:
+    """How one table or view of a BigQuery or Snowflake connection loads
+    (ADR 0058).
 
-    With ``window_column``, a DATE, DATETIME or TIMESTAMP column, the table is
+    With ``window_column``, a date or timestamp column, the table is
     windowed: a load reads the rows whose column falls in its window and
     merges them on ``primary_key``. Without, it is a snapshot: every load
     reads it in full and replaces it, or, with ``keep_history``, adds it as
@@ -36,16 +37,16 @@ class BigQueryTable:
         return self.window_column is not None
 
 
-def bigquery_table(reader: Reader) -> BigQueryTable:
+def sql_table(reader: Reader) -> SqlTable:
     """A table with no settings is a snapshot, which ``keep_history`` keeps
     every read of; a windowed one sets both ``window_column`` and
     ``primary_key``."""
     reader.only("window_column", "primary_key", "keep_history")
     if reader.has("keep_history"):
         reader.only("keep_history")
-        return BigQueryTable(keep_history=reader.boolean("keep_history", False))
+        return SqlTable(keep_history=reader.boolean("keep_history", False))
     if not reader.values:
-        return BigQueryTable()
+        return SqlTable()
     window_column = reader.text("window_column", _COLUMN)
     value = reader.raw("primary_key")
     if not isinstance(value, list) or not value:
@@ -53,7 +54,7 @@ def bigquery_table(reader: Reader) -> BigQueryTable:
     columns = cast(list[object], value)
     if not all(isinstance(c, str) and _COLUMN.fullmatch(c) for c in columns):
         raise reader.error(f"columns must match {_COLUMN.pattern}", "primary_key")
-    return BigQueryTable(window_column, tuple(cast(list[str], columns)))
+    return SqlTable(window_column, tuple(cast(list[str], columns)))
 
 
 @dataclass(frozen=True)

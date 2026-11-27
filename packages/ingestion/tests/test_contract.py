@@ -50,8 +50,9 @@ from tests.source_environment import SOURCES
 from tests.test_source_contract import load
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
-# The fixture client's one BigQuery connection; a client names its own.
-CONNECTION = "goodday"
+# The fixture client's connection of each connection source; a client names
+# its own.
+CONNECTIONS = {"bigquery": "goodday", "snowflake": "heap"}
 STARTABLE_JOBS = {
     "bigquery_goodday_load",
     "fairing_load",
@@ -83,9 +84,17 @@ STARTABLE_JOBS = {
     "shopify_store_credit_summaries_load",
     "shopify_store_credit_transactions_load",
     "shopify_subscriptions_load",
+    "snowflake_heap_load",
     "tiktok_ads_load",
     "veracore_load",
 }
+
+
+def general(job: str) -> str:
+    """A job's name with the fixture's connection names made general."""
+    for source, name in CONNECTIONS.items():
+        job = job.replace(f"{source}_{name}_", f"{source}_<connection>_")
+    return job
 
 
 def startable(loaded: dg.Definitions) -> set[str]:
@@ -273,7 +282,7 @@ def history(loaded: dg.Definitions) -> dict[str, object]:
         # Users read only daily keys.
         assert isinstance(partitions, dg.DailyPartitionsDefinition), name
         formats.add(partitions.fmt)
-        by_job[name.replace(CONNECTION, "<connection>")] = {
+        by_job[general(name)] = {
             "days_per_run": job.backfill_policy.max_partitions_per_run
         }
     [key_format] = formats
@@ -296,7 +305,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
         # Names, setting types and whether each is required are the
         # contract. Descriptions vary by client and are read from Dagster.
         jobs[source] = {
-            name.replace(CONNECTION, "<connection>"): {
+            general(name): {
                 op: {
                     field: {"type": found["type"], "required": found["required"]}
                     for field, found in fields.items()
@@ -309,7 +318,8 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
         if source.startswith("shopify_"):
             files[source] = f"{SHOPIFY_SETTINGS}.json"
     files["loop_returns"] = f"{LOOP_SETTINGS}.json"
-    files["bigquery"] = "bigquery_<connection>.json"
+    for source in CONNECTIONS:
+        files[source] = f"{source}_<connection>.json"
     return {
         "coverage": {
             "schema": coverage.SCHEMA,
