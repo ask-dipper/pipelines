@@ -19,8 +19,8 @@ First toolkit version: the toolkit and its clients are separate.
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
   `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`,
-  `okendo.json`, `veracore.json`, `gorgias.json`, `tiktok_ads.json`,
-  `google_ads.json`, `ga4.json` and `meta_ads.json`.
+  `okendo.json`, `veracore.json`, `gorgias.json`, `northbeam.json`,
+  `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
@@ -198,6 +198,15 @@ First toolkit version: the toolkit and its clients are separate.
   `raw/fairing/<table>`, on the ADR 0058 interface; a `schedule` block
   refreshes yesterday and today. Staging models: `stg_fairing__responses`
   and `stg_fairing__questions`.
+- Northbeam loads attributed ad performance per ad and day, for every
+  attribution model, cash and accrual, and accrual windows of 1 and 7 days,
+  as daily partitions from a `YYYY-MM-DD` `history_start`, read through one
+  Data Export API export per window. Each day read again replaces all of its
+  rows, so restated numbers and rows Northbeam drops are replaced; a
+  `schedule` block rereads today and the 7 days before it. Its asset is
+  `raw/northbeam/sales`, on the ADR 0058 interface; `northbeam.json` holds
+  `api_key` and `client_id`. Staging model:
+  `stg_northbeam__ad_attribution_daily`.
 - Okendo loads every product review of every moderation status as one
   snapshot table, `raw/okendo/reviews`, replaced by each read so a deleted
   review leaves; a `schedule` block refreshes it daily. Staging model:

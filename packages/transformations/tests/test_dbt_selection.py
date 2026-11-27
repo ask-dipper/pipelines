@@ -170,6 +170,7 @@ def test_selection_enables_every_source() -> None:
         "roster",
         "fairing",
         "gorgias",
+        "northbeam",
         "loop_returns",
         "shopify_costs",
         "shopify_customers",

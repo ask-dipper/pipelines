@@ -104,6 +104,7 @@ GOOD: list[tuple[str, Block]] = [
         {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
     ),
     ("sources.gorgias", {"history_start": "2024-01-01"}),
+    ("sources.northbeam", {"history_start": "2024-01-01"}),
     ("sources.roster", {"history_start": "2024-01-01"}),
     ("sources.fairing", {"history_start": "2024-01-01"}),
     (
@@ -171,6 +172,11 @@ BAD: list[tuple[str, Block]] = [
         {"history_start": "2024-01-01", "schedule": {"refresh": "every_5_minutes"}},
     ),
     ("sources.gorgias", None),
+    ("sources.northbeam", {"schedule": {"refresh": "daily"}}),
+    (
+        "sources.northbeam",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
+    ),
     ("sources.gorgias", {"schedule": {"refresh": "daily"}}),
     ("sources.roster", None),
     ("sources.fairing", {"schedule": {"refresh": "daily"}}),

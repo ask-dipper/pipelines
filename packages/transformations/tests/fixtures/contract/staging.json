@@ -2807,6 +2807,98 @@
         }
       ]
     },
+    "northbeam": {
+      "stg_northbeam__ad_attribution_daily": [
+        {
+          "name": "report_date",
+          "type": "date"
+        },
+        {
+          "name": "campaign_id",
+          "type": "varchar"
+        },
+        {
+          "name": "campaign_name",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_set_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_set_name",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ad_name",
+          "type": "varchar"
+        },
+        {
+          "name": "traffic_kind",
+          "type": "varchar"
+        },
+        {
+          "name": "platform",
+          "type": "varchar"
+        },
+        {
+          "name": "attribution_model_id",
+          "type": "varchar"
+        },
+        {
+          "name": "attribution_model_name",
+          "type": "varchar"
+        },
+        {
+          "name": "attribution_window",
+          "type": "varchar"
+        },
+        {
+          "name": "spend_amount",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "visits",
+          "type": "bigint"
+        },
+        {
+          "name": "new_visits",
+          "type": "bigint"
+        },
+        {
+          "name": "attributed_orders",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "first_time_attributed_orders",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "revenue_amount",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "first_time_revenue_amount",
+          "type": "decimal(38,9)"
+        },
+        {
+          "name": "ad_status",
+          "type": "varchar"
+        },
+        {
+          "name": "accounting_mode",
+          "type": "varchar"
+        }
+      ]
+    },
     "okendo": {
       "stg_okendo__reviews": [
         {
