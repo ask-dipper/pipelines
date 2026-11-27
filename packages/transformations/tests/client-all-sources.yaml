@@ -37,6 +37,8 @@ sources:
   okendo:
   postscript:
     history_start: 2024-01-01
+  rivo:
+    history_start: 2024-01-01
   roster:
     history_start: 2024-01-01
   gorgias:

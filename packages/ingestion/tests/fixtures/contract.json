@@ -65,6 +65,9 @@
       "postscript": {
         "postscript_load": {}
       },
+      "rivo": {
+        "rivo_load": {}
+      },
       "roster": {
         "roster_load": {}
       },
@@ -152,6 +155,9 @@
           "days_per_run": 7
         },
         "postscript_load": {
+          "days_per_run": 7
+        },
+        "rivo_load": {
           "days_per_run": 7
         },
         "roster_load": {
@@ -349,6 +355,7 @@
       "northbeam": "northbeam.json",
       "okendo": "okendo.json",
       "postscript": "postscript.json",
+      "rivo": "rivo.json",
       "roster": "roster.json",
       "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
@@ -713,6 +720,21 @@
             "name": "api_key",
             "label": "Private API key",
             "description": "The shop's Postscript private API key, sk_..., from Settings > API.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          }
+        ]
+      },
+      "rivo.json": {
+        "hosts": [
+          "developer-api.rivo.io"
+        ],
+        "fields": [
+          {
+            "name": "api_key",
+            "label": "REST API key",
+            "description": "The shop's Rivo REST API key, from Rivo's Integrations page.",
             "secret": true,
             "kind": "text",
             "required": true

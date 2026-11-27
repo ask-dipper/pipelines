@@ -74,6 +74,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster's delete events name, which stay in raw |
 | Fairing (`fairing`) | `stg_fairing__responses`, `stg_fairing__questions`: Fairing's text values given their real types; a response Fairing deleted is gone from raw after the next load of `response_ids` |
 | Postscript (`postscript`) | `stg_postscript__subscribers`, `stg_postscript__keywords`: subscribers, opted out ones included, with their opt-in flags, UTC times and a Shopify customer ID only when linked; a subscriber Postscript no longer lists is gone from raw after the next weekly load of `subscriber_ids` |
+| Rivo (`rivo`) | `stg_rivo__points_events`, `stg_rivo__points_redemptions`, `stg_rivo__customers`, `stg_rivo__referrals`, `stg_rivo__vip_tier_memberships`, `stg_rivo__widget_events`, `stg_rivo__metrics`, `stg_rivo__rewards`, `stg_rivo__vip_tiers`, `stg_rivo__earning_rules`, `stg_rivo__referral_campaigns`: the points ledger with revocations flagged, leaving out the events of customers Rivo no longer lists; customers, redemptions, referrals and memberships as they are now, since each load replaces them |
 | Northbeam (`northbeam`) | `stg_northbeam__ad_attribution_daily`: cash and the 1, 7 and 30 day accrual windows, each row's revenue from the metric Northbeam fills for its mode, Northbeam's text values given their real types and accounting modes named `cash` and `accrual`; each reread day replaces all of its raw rows, so restated numbers and dropped rows never linger |
 | VeraCore (`veracore`) | `stg_veracore__*`: warehouse orders and their lines, shipped packages and their lines, fully canceled orders and their lines, offers, and stock by offer and warehouse; times and flags typed, warehouse orders of fully canceled orders marked `is_canceled`, voided packages left out (raw keeps them) |
 | Gorgias (`gorgias`) | `stg_gorgias__tickets`, `stg_gorgias__messages`, `stg_gorgias__customers`, `stg_gorgias__events`, `stg_gorgias__merges`, `stg_gorgias__satisfaction_surveys`, `stg_gorgias__users`, `stg_gorgias__teams`, `stg_gorgias__tags`: merged-away tickets and customers are left out, and their messages, surveys and tickets point at the record they merged into; surveys take their send and answer from events |
@@ -191,6 +192,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `roster` | `raw_roster` | `roster/local/roster.duckdb` |
 | `fairing` | `raw_fairing` | `fairing/local/fairing.duckdb` |
 | `postscript` | `raw_postscript` | `postscript/local/postscript.duckdb` |
+| `rivo` | `raw_rivo` | `rivo/local/rivo.duckdb` |
 | `northbeam` | `raw_northbeam` | `northbeam/local/northbeam.duckdb` |
 | `veracore` | `raw_veracore` | `veracore/local/veracore.duckdb` |
 | `gorgias` | `raw_gorgias` | `gorgias/local/gorgias.duckdb` |

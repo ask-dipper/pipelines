@@ -68,6 +68,7 @@ STARTABLE_JOBS = {
     "okendo_load",
     "postscript_load",
     "raw_look",
+    "rivo_load",
     "roster_load",
     "shopify_costs_load",
     "shopify_customers_load",
