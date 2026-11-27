@@ -193,6 +193,25 @@ def test_a_window_loads_its_rows_and_the_keys_prune_deleted_ones(
     assert rows(tmp_path, "select event_id from raw_heap.all_events") == [(Decimal(3),)]
 
 
+def test_the_keys_list_each_key_once_when_the_source_repeats_a_row(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeSnowflake(tmp_path).install(monkeypatch)
+    # Heap's exports hold some exact copies of a row.
+    fake.run(
+        "insert into all_events values (1, 10, '2026-01-05 01:00:00.000000'),"
+        " (1, 10, '2026-01-05 01:00:00.000000'),"
+        " (2, 10, '2026-01-05 02:00:00.000000')"
+    )
+    env = environment(tmp_path)
+
+    _ = load(heap(), env, (START, END), ["all_events_keys"])
+
+    assert rows(
+        tmp_path, "select event_id from raw_heap.all_events_keys order by 1"
+    ) == [(Decimal(1),), (Decimal(2),)]
+
+
 def test_a_table_too_large_to_list_skips_its_keys(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
