@@ -1,0 +1,101 @@
+sources:
+- name: postscript
+  description: 'Raw Postscript SMS subscribers merged on their id by update time, every subscriber id Postscript has now, and the shop''s keywords.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_postscript'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_postscript
+  config:
+    meta: {raw_file: postscript/local/postscript.duckdb}
+  tables:
+  - name: subscribers
+    description: 'Postscript SMS subscribers by update time, each at its latest state, opted out ones included. A subscriber Postscript no longer lists is deleted by the next load of subscriber_ids.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Postscript subscriber identity; merge key.'
+      data_type: text
+    - name: ps_id
+      config:
+        meta: {pii: false}
+      description: 'Postscript''s on-site tracking ID for the subscriber.'
+      data_type: bigint
+    - name: email
+      config:
+        meta: {pii: true}
+      description: 'The subscriber''s email address.'
+      data_type: text
+    - name: phone_number
+      config:
+        meta: {pii: true}
+      description: 'The subscriber''s phone number, E.164.'
+      data_type: text
+    - name: shopify_customer_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify customer ID; 0 when there is none.'
+      data_type: bigint
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'When the subscriber joined.'
+      data_type: timestamp with time zone
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'When Postscript last changed them; the window.'
+      data_type: timestamp with time zone
+    - name: subscriptions__promotional__can_send
+      config:
+        meta: {pii: false}
+      description: 'Whether the shop may send them marketing messages.'
+      data_type: bool
+    - name: subscriptions__transactional__can_send
+      config:
+        meta: {pii: false}
+      description: 'Whether the shop may send them transactional messages.'
+      data_type: bool
+    - name: properties
+      config:
+        meta: {pii: true}
+      description: 'Subscriber properties, a JSON object.'
+      data_type: json
+    - name: data
+      config:
+        meta: {pii: true}
+      description: 'Other subscriber data, a JSON object.'
+      data_type: json
+    - name: tags
+      config:
+        meta: {pii: false}
+      description: 'Tags on the subscriber, a JSON list.'
+      data_type: json
+  - name: keywords
+    description: 'The shop''s Postscript keywords as they are now; each load replaces the table.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Postscript keyword identity.'
+      data_type: text
+    - name: keyword
+      config:
+        meta: {pii: false}
+      description: 'The keyword subscribers text in.'
+      data_type: text
+    - name: triggered_count
+      config:
+        meta: {pii: false}
+      description: 'Times the keyword was texted.'
+      data_type: bigint
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'When the keyword was created.'
+      data_type: timestamp with time zone
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'When the keyword last changed.'
+      data_type: timestamp with time zone

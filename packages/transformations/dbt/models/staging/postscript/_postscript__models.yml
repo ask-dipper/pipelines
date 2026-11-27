@@ -1,0 +1,110 @@
+models:
+- name: stg_postscript__subscribers
+  description: 'Every Postscript SMS subscriber, promotional and transactional, at the latest state read, opted out ones included. A subscriber Postscript no longer lists is gone after the next load of subscriber_ids. Filter on can_send_promotional for the subscribers the shop may market to.'
+  config:
+    meta:
+      grain: One row per Postscript subscriber
+      key:
+      - subscriber_id
+  columns:
+  - name: subscriber_id
+    data_type: varchar
+    description: 'Postscript subscriber identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: ps_id
+    data_type: bigint
+    description: 'Postscript''s on-site tracking ID for the subscriber, from its ps_id cookie.'
+    config:
+      meta: {pii: false}
+  - name: email
+    data_type: varchar
+    description: 'The subscriber''s email address, when Postscript has one.'
+    config:
+      meta: {pii: true}
+  - name: phone_number
+    data_type: varchar
+    description: 'The subscriber''s phone number, E.164.'
+    config:
+      meta: {pii: true}
+  - name: shopify_customer_id
+    data_type: bigint
+    description: 'Shopify customer ID of the subscriber; null when Postscript links none.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the subscriber joined.'
+    config:
+      meta: {pii: false}
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant Postscript last changed the subscriber.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: can_send_promotional
+    data_type: boolean
+    description: 'Whether the shop may send the subscriber marketing messages; false once they opt out.'
+    config:
+      meta: {pii: false}
+  - name: can_send_transactional
+    data_type: boolean
+    description: 'Whether the shop may send the subscriber transactional messages.'
+    config:
+      meta: {pii: false}
+  - name: properties
+    data_type: json
+    description: 'Subscriber properties, such as birthday and purchase history, a JSON object.'
+    config:
+      meta: {pii: true}
+  - name: subscriber_data
+    data_type: json
+    description: 'Other data Postscript holds on the subscriber, a JSON object.'
+    config:
+      meta: {pii: true}
+  - name: tags
+    data_type: json
+    description: 'Tags on the subscriber, a JSON list.'
+    config:
+      meta: {pii: false}
+- name: stg_postscript__keywords
+  description: 'Every keyword the shop has in Postscript now. Each load replaces the raw table, so a deleted keyword leaves with the next load.'
+  config:
+    meta:
+      grain: One row per Postscript keyword
+      key:
+      - keyword_id
+  columns:
+  - name: keyword_id
+    data_type: varchar
+    description: 'Postscript keyword identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: keyword
+    data_type: varchar
+    description: 'The keyword subscribers text in to join.'
+    config:
+      meta: {pii: false}
+  - name: triggered_count
+    data_type: bigint
+    description: 'Times the keyword was texted.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the keyword was created.'
+    config:
+      meta: {pii: false}
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the keyword last changed.'
+    config:
+      meta: {pii: false}

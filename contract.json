@@ -2953,6 +2953,80 @@
           }
         ]
       },
+      "postscript": {
+        "stg_postscript__keywords": [
+          {
+            "name": "keyword_id",
+            "type": "varchar"
+          },
+          {
+            "name": "keyword",
+            "type": "varchar"
+          },
+          {
+            "name": "triggered_count",
+            "type": "bigint"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_postscript__subscribers": [
+          {
+            "name": "subscriber_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ps_id",
+            "type": "bigint"
+          },
+          {
+            "name": "email",
+            "type": "varchar"
+          },
+          {
+            "name": "phone_number",
+            "type": "varchar"
+          },
+          {
+            "name": "shopify_customer_id",
+            "type": "bigint"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp"
+          },
+          {
+            "name": "can_send_promotional",
+            "type": "boolean"
+          },
+          {
+            "name": "can_send_transactional",
+            "type": "boolean"
+          },
+          {
+            "name": "properties",
+            "type": "json"
+          },
+          {
+            "name": "subscriber_data",
+            "type": "json"
+          },
+          {
+            "name": "tags",
+            "type": "json"
+          }
+        ]
+      },
       "roster": {
         "stg_roster__attributions": [
           {
@@ -8346,6 +8420,9 @@
       "okendo": {
         "okendo_load": {}
       },
+      "postscript": {
+        "postscript_load": {}
+      },
       "roster": {
         "roster_load": {}
       },
@@ -8405,7 +8482,13 @@
         "fairing_load": {
           "days_per_run": 7
         },
+        "ga4_load": {
+          "days_per_run": 7
+        },
         "google_ads_load": {
+          "days_per_run": 7
+        },
+        "gorgias_load": {
           "days_per_run": 7
         },
         "impact_radius_load": {
@@ -8418,6 +8501,9 @@
           "days_per_run": 7
         },
         "meta_ads_load": {
+          "days_per_run": 7
+        },
+        "postscript_load": {
           "days_per_run": 7
         },
         "roster_load": {
@@ -8454,6 +8540,9 @@
           "days_per_run": 7
         },
         "shopify_subscriptions_load": {
+          "days_per_run": 7
+        },
+        "tiktok_ads_load": {
           "days_per_run": 7
         },
         "veracore_load": {
@@ -8526,6 +8615,7 @@
       "loop_returns": "hourly",
       "meta_ads": "daily",
       "okendo": "daily",
+      "postscript": "daily",
       "roster": "daily",
       "shopify_costs": "hourly",
       "shopify_customers": "daily",
@@ -8581,6 +8671,7 @@
         "loop_returns",
         "meta_ads",
         "okendo",
+        "postscript",
         "roster",
         "shopify_costs",
         "shopify_customers",
@@ -8688,6 +8779,13 @@
         "schedule"
       ],
       "sources.okendo.schedule": [
+        "refresh"
+      ],
+      "sources.postscript": [
+        "history_start",
+        "schedule"
+      ],
+      "sources.postscript.schedule": [
         "refresh"
       ],
       "sources.roster": [
@@ -9240,6 +9338,36 @@
             ]
           }
         }
+      },
+      "sources.postscript": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of SMS subscriber changes, in the reporting time zone. A date, YYYY-MM-DD."
+          },
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "refresh"
+            ]
+          }
+        },
+        "required": [
+          "history_start"
+        ]
       },
       "sources.gorgias": {
         "type": "object",
@@ -9795,6 +9923,7 @@
       "loop_returns": "loop_returns.json",
       "meta_ads": "meta_ads.json",
       "okendo": "okendo.json",
+      "postscript": "postscript.json",
       "roster": "roster.json",
       "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
@@ -10094,6 +10223,21 @@
             "name": "api_key",
             "label": "API key",
             "description": "The 32-character Merchant REST API key from the same page.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          }
+        ]
+      },
+      "postscript.json": {
+        "hosts": [
+          "api.postscript.io"
+        ],
+        "fields": [
+          {
+            "name": "api_key",
+            "label": "Private API key",
+            "description": "The shop's Postscript private API key, sk_..., from Settings > API.",
             "secret": true,
             "kind": "text",
             "required": true

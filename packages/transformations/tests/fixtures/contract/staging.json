@@ -2951,6 +2951,80 @@
         }
       ]
     },
+    "postscript": {
+      "stg_postscript__keywords": [
+        {
+          "name": "keyword_id",
+          "type": "varchar"
+        },
+        {
+          "name": "keyword",
+          "type": "varchar"
+        },
+        {
+          "name": "triggered_count",
+          "type": "bigint"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "stg_postscript__subscribers": [
+        {
+          "name": "subscriber_id",
+          "type": "varchar"
+        },
+        {
+          "name": "ps_id",
+          "type": "bigint"
+        },
+        {
+          "name": "email",
+          "type": "varchar"
+        },
+        {
+          "name": "phone_number",
+          "type": "varchar"
+        },
+        {
+          "name": "shopify_customer_id",
+          "type": "bigint"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "can_send_promotional",
+          "type": "boolean"
+        },
+        {
+          "name": "can_send_transactional",
+          "type": "boolean"
+        },
+        {
+          "name": "properties",
+          "type": "json"
+        },
+        {
+          "name": "subscriber_data",
+          "type": "json"
+        },
+        {
+          "name": "tags",
+          "type": "json"
+        }
+      ]
+    },
     "roster": {
       "stg_roster__attributions": [
         {

@@ -53,6 +53,9 @@ LANES: Mapping[str, Lane] = {
     # A refresh rereads yesterday's and today's changed tickets, messages,
     # customers, events and surveys, and every user, team and tag.
     "gorgias": "daily",
+    # A refresh rereads yesterday's and today's changed subscribers, then
+    # lists every subscriber's ID, a page at a time at 15 requests a second.
+    "postscript": "daily",
     # A refresh rereads yesterday's and today's changed returns, a few pages.
     "loop_returns": "hourly",
     # A refresh rereads yesterday's and today's changed discounts with every

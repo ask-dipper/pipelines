@@ -41,6 +41,7 @@ Each source has a page of its own in `docs/sources/`:
 - [Roster](docs/sources/roster.md)
 - [Fairing](docs/sources/fairing.md)
 - [Okendo reviews](docs/sources/okendo.md)
+- [Postscript](docs/sources/postscript.md)
 - [VeraCore](docs/sources/veracore.md)
 - [Gorgias](docs/sources/gorgias.md)
 - [Google Ads](docs/sources/google-ads.md)

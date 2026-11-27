@@ -888,6 +888,27 @@
     "variant_id",
     "variant_name"
   ],
+  "source.analytics_toolkit.postscript.keywords": [
+    "created_at",
+    "id",
+    "keyword",
+    "triggered_count",
+    "updated_at"
+  ],
+  "source.analytics_toolkit.postscript.subscribers": [
+    "created_at",
+    "data",
+    "email",
+    "id",
+    "phone_number",
+    "properties",
+    "ps_id",
+    "shopify_customer_id",
+    "subscriptions__promotional__can_send",
+    "subscriptions__transactional__can_send",
+    "tags",
+    "updated_at"
+  ],
   "source.analytics_toolkit.roster.attributions": [
     "_synced_at",
     "ambassador__contact_id",

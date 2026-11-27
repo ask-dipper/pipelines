@@ -72,6 +72,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Meta Ads (`meta_ads`) | `stg_meta_ads__*`: ad accounts, campaigns, ad sets, ads, ad creatives, daily ad insights, and the actions, action values and costs per action of each insights row, one row per action type |
 | Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster's delete events name, which stay in raw |
 | Fairing (`fairing`) | `stg_fairing__responses`, `stg_fairing__questions`: Fairing's text values given their real types; a response Fairing deleted is gone from raw after the next load of `response_ids` |
+| Postscript (`postscript`) | `stg_postscript__subscribers`, `stg_postscript__keywords`: subscribers of both subscription types with their opt-in flags, UTC times and a Shopify customer ID only when linked; a subscriber Postscript no longer lists is gone from raw after the next load of `subscriber_ids` |
 | VeraCore (`veracore`) | `stg_veracore__*`: warehouse orders and their lines, shipped packages and their lines, fully canceled orders and their lines, offers, and stock by offer and warehouse; times and flags typed, warehouse orders of fully canceled orders marked `is_canceled`, voided packages left out (raw keeps them) |
 | Gorgias (`gorgias`) | `stg_gorgias__tickets`, `stg_gorgias__messages`, `stg_gorgias__customers`, `stg_gorgias__events`, `stg_gorgias__merges`, `stg_gorgias__satisfaction_surveys`, `stg_gorgias__users`, `stg_gorgias__teams`, `stg_gorgias__tags`: merged-away tickets and customers are left out, and their messages, surveys and tickets point at the record they merged into; surveys take their send and answer from events |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers` |
@@ -186,6 +187,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `tiktok_ads` | `raw_tiktok_ads` | `tiktok_ads/local/tiktok_ads.duckdb` |
 | `roster` | `raw_roster` | `roster/local/roster.duckdb` |
 | `fairing` | `raw_fairing` | `fairing/local/fairing.duckdb` |
+| `postscript` | `raw_postscript` | `postscript/local/postscript.duckdb` |
 | `veracore` | `raw_veracore` | `veracore/local/veracore.duckdb` |
 | `gorgias` | `raw_gorgias` | `gorgias/local/gorgias.duckdb` |
 | `loop_returns` | `raw_loop_returns` | `loop_returns/local/loop_returns.duckdb` |

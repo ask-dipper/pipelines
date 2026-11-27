@@ -56,6 +56,9 @@
       "okendo": {
         "okendo_load": {}
       },
+      "postscript": {
+        "postscript_load": {}
+      },
       "roster": {
         "roster_load": {}
       },
@@ -115,7 +118,13 @@
         "fairing_load": {
           "days_per_run": 7
         },
+        "ga4_load": {
+          "days_per_run": 7
+        },
         "google_ads_load": {
+          "days_per_run": 7
+        },
+        "gorgias_load": {
           "days_per_run": 7
         },
         "impact_radius_load": {
@@ -128,6 +137,9 @@
           "days_per_run": 7
         },
         "meta_ads_load": {
+          "days_per_run": 7
+        },
+        "postscript_load": {
           "days_per_run": 7
         },
         "roster_load": {
@@ -164,6 +176,9 @@
           "days_per_run": 7
         },
         "shopify_subscriptions_load": {
+          "days_per_run": 7
+        },
+        "tiktok_ads_load": {
           "days_per_run": 7
         },
         "veracore_load": {
@@ -319,6 +334,7 @@
       "loop_returns": "loop_returns.json",
       "meta_ads": "meta_ads.json",
       "okendo": "okendo.json",
+      "postscript": "postscript.json",
       "roster": "roster.json",
       "shopify_costs": "shopify.json",
       "shopify_customers": "shopify.json",
@@ -618,6 +634,21 @@
             "name": "api_key",
             "label": "API key",
             "description": "The 32-character Merchant REST API key from the same page.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          }
+        ]
+      },
+      "postscript.json": {
+        "hosts": [
+          "api.postscript.io"
+        ],
+        "fields": [
+          {
+            "name": "api_key",
+            "label": "Private API key",
+            "description": "The shop's Postscript private API key, sk_..., from Settings > API.",
             "secret": true,
             "kind": "text",
             "required": true

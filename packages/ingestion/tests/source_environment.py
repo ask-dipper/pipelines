@@ -28,6 +28,7 @@ OKENDO_USER = "123e4567-e89b-12d3-a456-426614174000"
 OKENDO_KEY = "okendo-fixture-key-not-a-secret"
 LOOP_KEY = "loop-fixture-key-not-a-secret"
 FAIRING_KEY = "fairing-fixture-key"
+POSTSCRIPT_KEY = "sk_postscript_fixture_key"
 VERACORE_HOST = "rhu000.veracore.com"
 GORGIAS_DOMAIN = "fixture.gorgias.com"
 GORGIAS_EMAIL = "api@example.com"
@@ -39,6 +40,7 @@ SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
 # the .json suffix.
 SETTINGS: dict[str, dict[str, object]] = {
     "fairing": {"api_key": FAIRING_KEY},
+    "postscript": {"api_key": POSTSCRIPT_KEY},
     "ga4": {"property_id": PROPERTY, "service_account": {"type": "x"}},
     "google_ads": {
         "customer_id": CUSTOMER,
@@ -146,6 +148,10 @@ SOURCES: dict[str, object] = {
     "fairing": {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["fairing"]]},
+    },
+    "postscript": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["postscript"]]},
     },
     "ga4": {
         "history_start": "2026-11-01",

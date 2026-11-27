@@ -33,6 +33,8 @@ sources:
   meta_ads:
     history_start: 2024-01-01
   okendo:
+  postscript:
+    history_start: 2024-01-01
   roster:
     history_start: 2024-01-01
   gorgias:

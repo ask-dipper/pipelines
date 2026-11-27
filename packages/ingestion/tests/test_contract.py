@@ -64,6 +64,7 @@ STARTABLE_JOBS = {
     "loop_returns_load",
     "meta_ads_load",
     "okendo_load",
+    "postscript_load",
     "raw_look",
     "roster_load",
     "shopify_costs_load",
