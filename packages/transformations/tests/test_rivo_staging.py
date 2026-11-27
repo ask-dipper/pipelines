@@ -120,7 +120,8 @@ TABLES = {
 ROWS = """
 insert into raw_rivo.customers by name
 select 5550001 as id, 'member' as loyalty_status, 120 as points_tally,
-    '2.5' as credits_tally, date '2027-10-06' as points_expire_at, cast('["vip"]' as json) as shopify_tags,
+    '2.5' as credits_tally, date '2027-10-06' as points_expire_at,
+    cast('["vip"]' as json) as shopify_tags,
     timestamptz '2026-10-06 20:31:20+00' as remote_updated_at;
 insert into raw_rivo.points_events by name
 select * from (values
