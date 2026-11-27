@@ -53,7 +53,7 @@ from analytics_ingestion.veracore.tables import TABLES, Table
 SOURCE = "veracore"
 DATASET = "raw_veracore"
 PAGE_SIZE = 1000
-# VeraCore's answer to a range holding 5,000 or more orders.
+# VeraCore's 400 answer to a range holding 5,000 or more orders.
 CAP = "5000+ orders"
 REQUEST_TIMEOUT_SECONDS = 180
 
@@ -227,8 +227,14 @@ def refuse_errors(response: Response, *_: object, **__: object) -> Response:
 
 
 def halved_on_cap(response: Response, *_: object, **__: object) -> Response:
-    """Like ``refuse_errors``, but leave a refused range to ``HalvingPaginator``."""
-    return response if capped(response) else refuse_errors(response)
+    """Like ``refuse_errors``, but leave a refused range to ``HalvingPaginator``.
+
+    VeraCore refuses it with a 400, which dlt would raise after this hook, so
+    the refusal is passed on as a 200 that answers no rows."""
+    if not capped(response):
+        return refuse_errors(response)
+    response.status_code = 200
+    return response
 
 
 VERACORE = windowed.WindowedSource(
