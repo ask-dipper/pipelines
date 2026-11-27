@@ -19,6 +19,7 @@ fields of each file are in `contract.json` under `secrets_folder.forms`.
 | Impact | `impact_radius.json` | [Impact](impact.md) |
 | Roster | `roster.json` | [Roster](roster.md) |
 | Fairing | `fairing.json` | [Fairing](fairing.md) |
+| Northbeam | `northbeam.json` | [Northbeam](northbeam.md) |
 | Okendo | `okendo.json` | [Okendo](okendo.md) |
 | VeraCore | `veracore.json` | [VeraCore](veracore.md) |
 

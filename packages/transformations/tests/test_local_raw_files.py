@@ -408,4 +408,11 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_gorgias",
             "gorgias/local/gorgias.duckdb",
         ),
+        # So does the Northbeam loader.
+        (
+            "northbeam",
+            "raw_northbeam",
+            "raw_northbeam",
+            "northbeam/local/northbeam.duckdb",
+        ),
     }

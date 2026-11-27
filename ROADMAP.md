@@ -72,7 +72,7 @@ The reporting layer stays out of the toolkit under ADR 0039.
 - Containers, Dagster code locations, dlt loaders and package checks work locally.
 - Connectors exist for Shopify orders, customers, products, inventory,
   discounts, sessions and landing pages, Loop Returns, Impact Radius,
-  Klaviyo account and metrics, Roster, Gorgias, TikTok Ads, Google Ads, Meta Ads, GA4
+  Klaviyo account and metrics, Roster, Gorgias, Northbeam, TikTok Ads, Google Ads, Meta Ads, GA4
   daily reports, Google Sheets and BigQuery tables, such as GoodDay inventory,
   each windowed on a column or read in full as a snapshot. GA4 has not had a live read yet.
   All stay in the toolkit.

@@ -40,6 +40,7 @@ Each source has a page of its own in `docs/sources/`:
 - [Klaviyo](docs/sources/klaviyo.md)
 - [Roster](docs/sources/roster.md)
 - [Fairing](docs/sources/fairing.md)
+- [Northbeam](docs/sources/northbeam.md)
 - [Okendo reviews](docs/sources/okendo.md)
 - [VeraCore](docs/sources/veracore.md)
 - [Gorgias](docs/sources/gorgias.md)

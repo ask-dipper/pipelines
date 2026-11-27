@@ -38,6 +38,7 @@ COVERED = {
     "okendo": "okendo",
     "veracore": "veracore",
     "gorgias": "gorgias",
+    "northbeam": "northbeam",
     "shopify_orders": "shopify_orders",
     "shopify_customers": "shopify_customers",
     "loop_return_headers": "loop_returns",
