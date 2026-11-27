@@ -8394,6 +8394,72 @@
       "veracore": {
         "veracore_load": {}
       }
+    },
+    "history": {
+      "partitions": "daily",
+      "key_format": "%Y-%m-%d",
+      "by_job": {
+        "bigquery_<connection>_load": {
+          "days_per_run": 7
+        },
+        "fairing_load": {
+          "days_per_run": 7
+        },
+        "google_ads_load": {
+          "days_per_run": 7
+        },
+        "impact_radius_load": {
+          "days_per_run": 7
+        },
+        "klaviyo_load": {
+          "days_per_run": 7
+        },
+        "loop_returns_load": {
+          "days_per_run": 7
+        },
+        "meta_ads_load": {
+          "days_per_run": 7
+        },
+        "roster_load": {
+          "days_per_run": 7
+        },
+        "shopify_costs_load": {
+          "days_per_run": 7
+        },
+        "shopify_customers_load": {
+          "days_per_run": 7
+        },
+        "shopify_discounts_load": {
+          "days_per_run": 7
+        },
+        "shopify_gift_cards_load": {
+          "days_per_run": 7
+        },
+        "shopify_inventory_history_load": {
+          "days_per_run": 7
+        },
+        "shopify_landing_pages_load": {
+          "days_per_run": 7
+        },
+        "shopify_orders_load": {
+          "days_per_run": 7
+        },
+        "shopify_sessions_load": {
+          "days_per_run": 7
+        },
+        "shopify_store_credit_summaries_load": {
+          "days_per_run": 7
+        },
+        "shopify_store_credit_transactions_load": {
+          "days_per_run": 7
+        },
+        "shopify_subscriptions_load": {
+          "days_per_run": 7
+        },
+        "veracore_load": {
+          "days_per_run": 7
+        }
+      }
     }
   },
   "schedule_tags": {

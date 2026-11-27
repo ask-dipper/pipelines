@@ -50,7 +50,7 @@ Roster's quirks, each seen against one account on 2026-11-16 and 17:
   ignored, a deleted row's lookup by id answers 404, and a reward is never
   `rejected` in place of being deleted. Seen 2026-11-25.
 - **Wide windows are slow.** Roster slows as a date window widens, so read
-  history a day or a few at a time, as the reference consumer's backfills do.
+  history a week or less at a time, as the reference consumer's backfills do.
 
 ## How it runs
 

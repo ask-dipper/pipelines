@@ -1,6 +1,7 @@
 """What users of the toolkit may rely on from ingestion: the jobs that are
-safe to start by hand, the tags on schedules whose cadence client.yaml sets,
-the coverage relation and the settings files.
+safe to start by hand and which of them load history by day, the tags on
+schedules whose cadence client.yaml sets, the coverage relation and the
+settings files.
 
 ``tests/fixtures/contract.json`` is the reviewed record. The repository's
 ``contract.json`` is built from it and from the other packages' records
@@ -254,6 +255,31 @@ def test_the_check_job_says_what_it_does_and_what_each_setting_means() -> None:
         assert all(str(found["description"] or "").strip() for found in fields.values())
 
 
+def history(loaded: dg.Definitions) -> dict[str, object]:
+    """The startable jobs that load history by day, and the most days one run
+    of a backfill takes. A user backfills a job over its daily partition keys;
+    a job without partitions is absent."""
+    by_job: dict[str, dict[str, int | None]] = {}
+    formats: set[str] = set()
+    for name in startable(loaded):
+        job = loaded.resolve_job_def(name)
+        partitions = job.partitions_def
+        if partitions is None:
+            continue
+        # Users read only daily keys.
+        assert isinstance(partitions, dg.DailyPartitionsDefinition), name
+        formats.add(partitions.fmt)
+        by_job[name.replace(CONNECTION, "<connection>")] = {
+            "days_per_run": job.backfill_policy.max_partitions_per_run
+        }
+    [key_format] = formats
+    return {
+        "partitions": "daily",
+        "key_format": key_format,
+        "by_job": dict(sorted(by_job.items())),
+    }
+
+
 def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
     """Ingestion's part of the contract. A job belongs to the source whose
     removal from client.yaml removes it."""
@@ -289,7 +315,12 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
                 for name, (kind, _) in coverage.COLUMNS.items()
             ],
         },
-        "startable_jobs": {"tag": STARTABLE, "dataset_tag": DATASET, "by_source": jobs},
+        "startable_jobs": {
+            "tag": STARTABLE,
+            "dataset_tag": DATASET,
+            "by_source": jobs,
+            "history": history(loaded),
+        },
         "schedule_tags": {"setting": CADENCE_SETTING, "cadences": CADENCES_ALLOWED},
         "client_pipes": client_pipes(),
         "raw_look": raw_look_job(),
