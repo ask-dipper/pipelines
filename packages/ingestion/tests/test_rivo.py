@@ -2,7 +2,7 @@
 every list by id."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -124,6 +124,7 @@ def customer(key: int, points: int = 120) -> Record:
         total_spent=189.5,
         shopify_tags=["vip"],
         remote_updated_at="2026-11-01T00:00:00.000Z",
+        points_expire_at="October 06, 2027",
     )
 
 
@@ -201,12 +202,14 @@ def test_snapshots_ignore_the_window_and_drop_what_rivo_no_longer_has(
     assert report["customers_rows"] == 2
     asked = fake.queries("customers")
     assert all(not any(k.startswith("filters") for k in q) for q in asked)
-    assert asked[0]["fields"] == ["next_vip_tier,lifetime_earnings_tally"]
     assert rows(
         tmp_path,
-        "select id, points_tally, total_spent, shopify_tags "
+        "select id, points_tally, total_spent, shopify_tags, points_expire_at "
         "from raw_rivo.customers order by id",
-    ) == [(5550001, 80, 189.5, '["vip"]'), (5550003, 120, 189.5, '["vip"]')]
+    ) == [
+        (5550001, 80, 189.5, '["vip"]', date(2027, 10, 6)),
+        (5550003, 120, 189.5, '["vip"]', date(2027, 10, 6)),
+    ]
 
 
 def test_widget_events_page_by_their_uuid(

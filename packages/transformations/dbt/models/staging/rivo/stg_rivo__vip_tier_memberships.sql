@@ -5,7 +5,7 @@ with source as (
 
 select
     source.id as vip_tier_membership_id,
-    source.customer_id as rivo_customer_id,
+    source.customer_id,
     source.vip_tier_id,
     source.source as membership_source,
     source.external_note,

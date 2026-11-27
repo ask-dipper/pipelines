@@ -7,7 +7,8 @@ here load: a field Rivo adds is dropped until it is declared. An object is
 flattened into columns (``customer__id``); a list, or an object keyed by
 names Rivo's users choose (``multi_balance_settings_by_tiers``), stays JSON.
 Points events and redemptions embed their whole customer; only the
-customer's id is kept. Times are UTC.
+customer's id is kept. Times are UTC. A day Rivo writes in words
+(``October 06, 2027``) loads as a date.
 """
 
 from collections.abc import Mapping
@@ -26,6 +27,7 @@ _TIME: TDataType = "timestamp"
 _BOOL: TDataType = "bool"
 _JSON: TDataType = "json"
 _NUMBER: TDataType = "decimal"
+_DAY: TDataType = "date"
 
 
 @dataclass(frozen=True)
@@ -37,8 +39,6 @@ class Spec:
     fields: Fields
     description: str
     window: str | None = None
-    # Extra query parameters, such as the optional customer fields.
-    params: Mapping[str, str] | None = None
 
     @property
     def manifest(self) -> windowed.Table:
@@ -103,16 +103,14 @@ CUSTOMER_FIELDS: Fields = {
     "loyalty_status": (_TEXT, "Program status: member, guest or excluded."),
     "points_tally": (_ID, "The customer's points balance now."),
     "credits_tally": (_TEXT, "The customer's store credit balance, as Rivo writes it."),
-    "lifetime_earnings_tally": (_NUMBER, "Points the customer has earned in all."),
     "vip_tier": (_JSON, "The customer's VIP tier, as Rivo describes it."),
-    "next_vip_tier": (_JSON, "The next VIP tier, as Rivo describes it."),
     "referral_code": (_TEXT, "The customer's referral code."),
     "referral_url": (_TEXT, "The customer's referral link."),
     "completed_earning_rule_ids": (
         _JSON,
         "Earning rules the customer completed, a JSON list.",
     ),
-    "points_expire_at": (_TIME, "When the customer's points expire."),
+    "points_expire_at": (_DAY, "The day the customer's points expire."),
     "dob_last_updated_at": (_TIME, "When the date of birth last changed."),
     "loyalty_status_last_changed_at": (_TIME, "When the program status last changed."),
     "remote_updated_at": (_TIME, "When Shopify last changed the customer."),
@@ -120,10 +118,10 @@ CUSTOMER_FIELDS: Fields = {
 REFERRAL_FIELDS: Fields = {
     "id": (_ID, "Rivo referral identity."),
     "referral_campaign_id": (_ID, "The referral campaign."),
-    "referrer_customer_id": (_ID, "Rivo's identity of the referring customer."),
+    "referrer_customer_id": (_ID, "Shopify customer ID of the referring customer."),
     "referred_customer_id": (
         _ID,
-        "Rivo's identity of the referred friend, once a customer.",
+        "Shopify customer ID of the referred friend, once a customer.",
     ),
     "referred_email": (_TEXT, "The referred friend's email address."),
     "status": (
@@ -234,7 +232,7 @@ REFERRAL_CAMPAIGN_FIELDS: Fields = {
 }
 VIP_TIER_MEMBERSHIP_FIELDS: Fields = {
     "id": (_ID, "Rivo VIP tier membership identity."),
-    "customer_id": (_ID, "Rivo's identity of the customer."),
+    "customer_id": (_ID, "Shopify customer ID of the customer."),
     "vip_tier_id": (_ID, "The VIP tier."),
     "source": (_TEXT, "How the customer entered the tier, such as earned."),
     "external_note": (_TEXT, "The note shown to the customer."),
@@ -245,7 +243,7 @@ VIP_TIER_MEMBERSHIP_FIELDS: Fields = {
 WIDGET_EVENT_FIELDS: Fields = {
     "id": (_TEXT, "Rivo widget event identity, a UUID; merge key."),
     "uid": (_TEXT, "Rivo's other identity of the event."),
-    "customer_id": (_ID, "Rivo's identity of the customer, if known."),
+    "customer_id": (_ID, "Shopify customer ID of the customer, if known."),
     "app_widget_type": (_TEXT, "The widget, such as advocate_signup_panel."),
     "action_type": (_TEXT, "What the visitor did: view, click or dismiss."),
     "source": (_TEXT, "Where the event came from."),
@@ -295,7 +293,6 @@ SPECS = (
         CUSTOMER_FIELDS,
         "Every Rivo customer now, members and guests, with points balance "
         "and VIP tier.",
-        params={"fields": "next_vip_tier,lifetime_earnings_tally"},
     ),
     Spec(
         "points_redemptions",
