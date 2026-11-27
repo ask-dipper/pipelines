@@ -11,7 +11,7 @@ from typing import cast
 
 import pytest
 
-from analytics_transformations.manifest_checks import check_manifest
+from analytics_transformations.manifest_checks import ManifestProblems, check_manifest
 from analytics_transformations.manifest_values import read_json
 
 # The synthetic sample project with copies of the real macros (ADR 0026).
@@ -100,7 +100,7 @@ def test_fixture_passes_every_check(parsed: Manifest) -> None:
     [
         (_layer, "unknown-layer"),
         (_key, "key must name"),
-        (_declaration, "owner and grain"),
+        (_declaration, "declare meta owner"),
         (_column_description, "column description"),
         (_documentation, "schema_description"),
         (_pii, "config.meta.pii"),
@@ -118,3 +118,29 @@ def test_every_rule_runs(
 def test_namespace_is_checked(parsed: Manifest) -> None:
     with pytest.raises(ValueError, match="resource-schema"):
         _ = check_manifest(parsed, namespace="other")
+
+
+def test_every_broken_rule_is_reported_at_once(parsed: Manifest) -> None:
+    data = copy.deepcopy(parsed)
+    for breakage in (_key, _declaration, _documentation, _pii):
+        breakage(data)
+    with pytest.raises(ManifestProblems) as raised:
+        _ = check_manifest(data, namespace=NAMESPACE)
+
+    found = {(problem.rule, problem.node) for problem in raised.value.problems}
+    assert ("model_declarations", MART) in found
+    assert ("model_declarations", STAGING) in found
+    assert ("documentation", STAGING) in found
+    assert ("pii", STAGING) in found
+    message = str(raised.value)
+    assert message.startswith(f"{len(raised.value.problems)} model checks failed: ")
+    assert "declare meta owner" in message
+    assert "schema_description" in message
+    assert "config.meta.pii" in message
+
+
+def test_a_missing_owner_is_named_apart_from_the_grain(parsed: Manifest) -> None:
+    data = copy.deepcopy(parsed)
+    _declaration(data)
+    with pytest.raises(ValueError, match=r"declare meta owner(?! and grain)"):
+        _ = check_manifest(data, namespace=NAMESPACE)

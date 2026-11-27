@@ -10,7 +10,10 @@ runs of underscores each brought to one: schemas such as
 apart from the ones people read. It reports each model's and test's outcome
 as run metadata, which Dagster's API returns: a status, the rows the warehouse
 says a statement wrote where it says, how many rows broke each failed test,
-and dbt's own message for each node that did not succeed. A message is dbt's
+and dbt's own message for each node that did not succeed. A failed check
+also names the step that stopped it (parse, rules or build) and, when the
+model checks did, every problem they found, each with its rule and the node it
+is about, so the draft is fixed in one pass. A message is dbt's
 and the warehouse's text, which can quote a value, so a consumer shows it only
 to the people who may read the models. The run fails when a check or the
 build does, and its reason ends with each failed node's message.
@@ -42,8 +45,8 @@ from analytics_transformations.dbt_runs import (
     run_dbt,
 )
 from analytics_transformations.defs.dbt_docs import docs_namespace
-from analytics_transformations.manifest_checks import check_manifest
-from analytics_transformations.manifest_values import read_json
+from analytics_transformations.manifest_checks import ManifestProblems, check_manifest
+from analytics_transformations.manifest_values import Problem, read_json
 
 JOB_NAME = "dbt_check"
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -80,6 +83,10 @@ class Report:
     nodes: Sequence[NodeResult]
     config_from_ref: bool
     relations: Sequence[BuiltRelation] = ()
+    # The step that stopped a failed check: parse, rules or build.
+    step: str = ""
+    # Each broken model check, when the rules step stopped it.
+    problems: Sequence[Problem] = ()
 
     def metadata(
         self,
@@ -96,6 +103,8 @@ class Report:
             "relations": dg.MetadataValue.json(
                 [asdict(each) for each in self.relations]
             ),
+            "step": dg.MetadataValue.text(self.step),
+            "problems": dg.MetadataValue.json([asdict(each) for each in self.problems]),
         }
 
 
@@ -122,15 +131,26 @@ def check(
     ):
         where = Where(project.path, namespace, Path(folder))
         dbt_env = project.environment(env)
+        step = "parse"
         try:
             run_dbt(dbt_env, "parse", where)
+            step = "rules"
             check_manifest(
                 read_json(where.target / "manifest.json"), namespace=namespace
             )
+            step = "build"
             run_dbt(dbt_env, "build", where)
         except (RuntimeError, ValueError) as error:
             nodes = results(where.target)
-            report = Report(project.commit, namespace, nodes, config_from_ref)
+            problems = error.problems if isinstance(error, ManifestProblems) else ()
+            report = Report(
+                project.commit,
+                namespace,
+                nodes,
+                config_from_ref,
+                step=step,
+                problems=problems,
+            )
             reason = failure_reason(str(error), nodes)
             raise dg.Failure(reason, metadata=report.metadata()) from None
         nodes = results(where.target)
