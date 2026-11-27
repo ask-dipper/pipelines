@@ -1,10 +1,13 @@
-"""The runs still to finish, which a drop must not delete from under
-(ADR 0061)."""
+"""What the jobs that drop dbt relations share (ADR 0061): the runs still to
+finish, which a drop must not delete from under, and what the drop macros
+(``dbt/macros/drops.sql``) say they dropped."""
 
 import dagster as dg
 
 from analytics_transformations.manifest_values import mapping
 
+# The line the drop macros print for each schema or relation they drop.
+DROPPED = "analytics-dropped "
 ACTIVE = [
     dg.DagsterRunStatus.QUEUED,
     dg.DagsterRunStatus.NOT_STARTED,
@@ -29,3 +32,13 @@ def run_setting(run: dg.DagsterRun, op: str, name: str) -> object:
         return mapping(mapping(ops.get(op)).get("config")).get(name)
     except ValueError:
         return None
+
+
+def dropped(output: str) -> list[str]:
+    """What a drop macro says it dropped, in order."""
+    found: list[str] = []
+    for line in output.splitlines():
+        _, marked, name = line.partition(DROPPED)
+        if marked and name.strip():
+            found.append(name.strip())
+    return found

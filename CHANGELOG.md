@@ -446,4 +446,7 @@ First toolkit version: the toolkit and its clients are separate.
   scratch dataset `check_<name>` a `source_check` left, and refuses while a
   `source_check` of that name is queued or running. `dbt_check_drop` drops
   every schema of the scratch namespace a `dbt_check` of that name built in,
-  and refuses while one is queued or running.
+  and refuses while one is queued or running. `dbt_model_drop` drops the
+  relations a model the client removed left in the environment's staging,
+  intermediate and marts schemas, and refuses while the client project's
+  latest commit, or the toolkit, has a model of that name.
