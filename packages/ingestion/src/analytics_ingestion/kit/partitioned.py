@@ -13,6 +13,8 @@ a source knows this module exists.
   reporting time zone, from the client's first day. Today is a partition
   too, read up to the moment the run starts. A run of a range of days reads
   them as one window.
+* **History.** A backfill of days runs up to ``DAYS_PER_RUN`` of them per
+  run, each run's range read as one window.
 * **Snapshots.** A snapshot table is unpartitioned: every run that includes
   it reads it in full, so a refresh of days also refreshes the snapshots. It
   runs on its own without days.
@@ -83,6 +85,10 @@ EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 RETRY = dg.RetryPolicy(max_retries=2, delay=30, backoff=dg.Backoff.EXPONENTIAL)
 # Run monitoring stops a weekly run after a day.
 WEEKLY_MAX_RUNTIME = timedelta(days=1)
+# A backfill of history runs up to this many days per run, read as one
+# window: fewer runs to start than one a day, few enough days to fit a
+# load's max runtime.
+DAYS_PER_RUN = 7
 
 
 @dataclass(frozen=True)
@@ -218,6 +224,7 @@ def windowed_assets(
         specs=[spec(source.table(name), key, daily) for name, key in keys.items()],
         can_subset=True,
         retry_policy=RETRY,
+        backfill_policy=dg.BackfillPolicy.multi_run(DAYS_PER_RUN),
     )
     def materialize(
         context: dg.AssetExecutionContext,

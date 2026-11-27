@@ -6,8 +6,9 @@ keeps the record equal to the code:
 * ``packages/transformations/tests/fixtures/contract/staging.json``: every
   staging model with its columns and types.
 * ``packages/ingestion/tests/fixtures/contract.json``: the coverage relation,
-  the jobs that are safe to start by hand, the tags on schedules whose
-  cadence client.yaml sets, the settings file of each source, and where a
+  the jobs that are safe to start by hand, which loads take history by day
+  and how many days a run takes, the tags on schedules whose cadence
+  client.yaml sets, the settings file of each source, and where a
   client's own pipes live with the jobs that check a draft and load a
   published pipe, and the job that looks at a raw dataset.
 * ``packages/client-config/tests/fixtures/contract.json``: every setting

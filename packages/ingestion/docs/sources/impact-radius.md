@@ -57,8 +57,10 @@ reversals included, without rereading older partitions. Until then an
 action holds the state of its last read.
 
 Impact errors when one request matches more than ten pages, and may limit
-the length of one date filter. Load a long history as a backfill of daily
-runs rather than one run over the whole range.
+the length of one date filter. Load a long history as a backfill, which
+reads up to seven days per run, rather than one run over the whole range.
+A run of more than ten pages of actions fails; backfill such busy days in
+shorter ranges.
 
 ## Settings
 
