@@ -63,6 +63,7 @@ STARTABLE_JOBS = {
     "klaviyo_load",
     "loop_returns_load",
     "meta_ads_load",
+    "northbeam_load",
     "okendo_load",
     "postscript_load",
     "raw_look",

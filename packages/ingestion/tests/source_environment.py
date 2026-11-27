@@ -33,6 +33,8 @@ VERACORE_HOST = "rhu000.veracore.com"
 GORGIAS_DOMAIN = "fixture.gorgias.com"
 GORGIAS_EMAIL = "api@example.com"
 GORGIAS_KEY = "gorgias-fixture-key-not-a-secret"
+NORTHBEAM_KEY = "northbeam-fixture-key-not-a-secret"
+NORTHBEAM_CLIENT = "northbeam-fixture-client"
 
 SERVICE_ACCOUNT: dict[str, object] = {"type": "service_account"}
 
@@ -60,6 +62,7 @@ SETTINGS: dict[str, dict[str, object]] = {
     "klaviyo": {"api_key": KLAVIYO_KEY, "conversion_metric_id": KLAVIYO_CONVERSION},
     "loop_returns": {"api_key": LOOP_KEY},
     "meta_ads": {"access_token": "secret-token", "ad_account_id": ACCOUNT},
+    "northbeam": {"api_key": NORTHBEAM_KEY, "client_id": NORTHBEAM_CLIENT},
     "okendo": {"user_id": OKENDO_USER, "api_key": OKENDO_KEY},
     "roster": {"api_token": ROSTER_TOKEN},
     "shopify": {
@@ -174,6 +177,10 @@ SOURCES: dict[str, object] = {
     "gorgias": {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["gorgias"]]},
+    },
+    "northbeam": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["northbeam"]]},
     },
     "impact_radius": {
         "history_start": "2026-01-01",

@@ -84,6 +84,9 @@ sources:
   fairing:
     history_start: 2024-01-01
     schedule: {refresh: daily}
+  northbeam:
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
   okendo:
   postscript:
     history_start: 2024-01-01
@@ -175,6 +178,7 @@ cadences the source accepts.
 | | | `klaviyo` | A refresh rereads yesterday's and today's events and every snapshot, membership included, over an hour on a large account |
 | | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
 | | | `fairing` | A refresh rereads yesterday's and today's changed responses and lists every response's ID, a thousand a request at 100 requests a minute |
+| | | `northbeam` | A refresh exports the last week of attributed ad performance, which Northbeam reprocesses a few times a day; one export, then its files |
 | | | `okendo` | Every run reads every review, 100 a request at two requests a second |
 | | | `postscript` | A refresh rereads yesterday's and today's changed subscribers, 25 a request, about 1,600 requests on a large shop; every subscriber's ID is listed weekly |
 | | | `veracore` | A refresh rereads yesterday's and today's warehouse orders, packages and cancellations, and every offer and its stock; VeraCore asks that stock be read after the day's orders, not through the day |

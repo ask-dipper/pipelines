@@ -53,6 +53,9 @@
       "meta_ads": {
         "meta_ads_load": {}
       },
+      "northbeam": {
+        "northbeam_load": {}
+      },
       "okendo": {
         "okendo_load": {}
       },
@@ -137,6 +140,9 @@
           "days_per_run": 7
         },
         "meta_ads_load": {
+          "days_per_run": 7
+        },
+        "northbeam_load": {
           "days_per_run": 7
         },
         "postscript_load": {
@@ -333,6 +339,7 @@
       "klaviyo": "klaviyo.json",
       "loop_returns": "loop_returns.json",
       "meta_ads": "meta_ads.json",
+      "northbeam": "northbeam.json",
       "okendo": "okendo.json",
       "postscript": "postscript.json",
       "roster": "roster.json",
@@ -612,6 +619,30 @@
             "required": true,
             "pattern": "act_[0-9]+",
             "rule": "an ad account ID like act_1234"
+          }
+        ]
+      },
+      "northbeam.json": {
+        "hosts": [
+          "api.northbeam.io",
+          "storage.googleapis.com"
+        ],
+        "fields": [
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "A Northbeam API key, from Settings > API Keys.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "client_id",
+            "label": "Client ID",
+            "description": "The account's Data-Client-ID, shown beside the API key.",
+            "secret": true,
+            "kind": "text",
+            "required": true
           }
         ]
       },

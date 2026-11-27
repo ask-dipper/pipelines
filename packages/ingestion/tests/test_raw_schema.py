@@ -30,6 +30,7 @@ from analytics_ingestion.kit.schema import columns, text_columns
 from analytics_ingestion.klaviyo import source as klaviyo
 from analytics_ingestion.loop_returns import source as loop_returns
 from analytics_ingestion.meta_ads import source as meta_ads
+from analytics_ingestion.northbeam import source as northbeam
 from analytics_ingestion.okendo import source as okendo
 from analytics_ingestion.postscript import source as postscript
 from analytics_ingestion.roster import source as roster
@@ -158,6 +159,12 @@ DECLARED: dict[str, Schema] = {
                 postscript.SUBSCRIBER_ID_FIELDS, postscript.KEY
             ),
             postscript.KEYWORDS: columns(postscript.KEYWORD_FIELDS, postscript.KEY),
+        }
+    ),
+    northbeam.SOURCE: schema(
+        {
+            table: columns(northbeam.SALES_FIELDS, northbeam.SALES_KEY)
+            for table in (northbeam.SALES, northbeam.SALES_LONG_WINDOWS)
         }
     ),
 }

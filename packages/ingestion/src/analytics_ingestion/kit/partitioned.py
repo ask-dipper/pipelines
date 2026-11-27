@@ -35,7 +35,10 @@ a source knows this module exists.
   are ``weekly``: the refresh leaves them out, and a second schedule,
   ``<job without _load>_weekly_schedule``, reads only them early on Sunday,
   with up to ``WEEKLY_MAX_RUNTIME``. It queues behind a running load rather
-  than skip, since it runs once a week.
+  than skip, since it runs once a week. Windowed tables whose late data
+  outlasts ``rerun_days``, such as Northbeam's long attribution windows,
+  have ``weekly_rereads``: the refresh reads them as usual, and the weekly
+  run reads them again over the days given before the current one.
 * **Evidence.** Rows on each table's materialization, and source coverage
   (``kit.coverage``) only when every table is complete through the claim, so
   a gap, in time or in tables, is never claimed as complete. A windowed run
@@ -51,75 +54,34 @@ a source knows this module exists.
 import os
 import re
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, datetime, time
 from zoneinfo import ZoneInfo
 
 import dagster as dg
-from analytics_client_config import Refresh
 
 from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import (
-    ACTIVE,
-    BACKGROUND_PRIORITY,
-    DEFAULT_MAX_RUNTIME,
-    NIGHTLY_HOUR,
-    REFRESH_PRIORITY,
-    Load,
-    cadence_tags,
-    cron,
     dataset_tag,
     job_tags,
     load_job,
     require_files,
-    tick,
 )
-from analytics_ingestion.kit.incremental import READ_FROM, read_on_from
+from analytics_ingestion.kit.incremental import READ_FROM
+from analytics_ingestion.kit.partitioned_schedules import (
+    refresh_schedule,
+    weekly_schedule,
+)
+from analytics_ingestion.kit.plan import Plan, snapshot_keys, windowed_keys
 from analytics_ingestion.kit.windowed import Metadata, Table, WindowedSource, load
 
-RANGE_START = "dagster/asset_partition_range_start"
-RANGE_END = "dagster/asset_partition_range_end"
 # A failed window or snapshot reads the same again, so retrying it is safe.
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 RETRY = dg.RetryPolicy(max_retries=2, delay=30, backoff=dg.Backoff.EXPONENTIAL)
-# Run monitoring stops a weekly run after a day.
-WEEKLY_MAX_RUNTIME = timedelta(days=1)
 # A backfill of history runs up to this many days per run, read as one
 # window: fewer runs to start than one a day, few enough days to fit a
 # load's max runtime.
 DAYS_PER_RUN = 7
-
-
-@dataclass(frozen=True)
-class Plan:
-    """How this client runs a source: its first day, its job and the
-    client.yaml ``schedule``. A source of snapshot tables only has no first
-    day; its reads start at the Unix epoch."""
-
-    first_day: date | None
-    job: Load
-    schedule: Refresh | None
-    # Days before the current one that each scheduled run reads again.
-    rerun_days: int = 1
-    max_runtime: timedelta = DEFAULT_MAX_RUNTIME
-    # The settings file's name, when it is not the source's, such as
-    # ``shopify`` for every Shopify source.
-    settings: str | None = None
-    # Whether scheduled runs after a day's first read on from the last one.
-    incremental: bool = False
-    # Snapshot tables the refresh leaves to a weekly run of their own.
-    weekly: frozenset[str] = frozenset()
-
-
-def table_keys(
-    source: WindowedSource, tables: Iterable[Table] | None = None
-) -> dict[str, dg.AssetKey]:
-    """Each table's asset key, for ``tables`` or all of the source's."""
-    return {
-        table.name: dg.AssetKey(["raw", *source.name.split("."), table.name])
-        for table in (source.tables if tables is None else tables)
-    }
 
 
 def slug(source: WindowedSource) -> str:
@@ -141,24 +103,6 @@ def require_source_files(
         require_files(env, source.name, settings=settings)
 
 
-def snapshot_keys(
-    source: WindowedSource, weekly: frozenset[str] | None = None
-) -> dict[str, dg.AssetKey]:
-    """The snapshot tables' keys: all of them, or those not ``weekly``."""
-    return table_keys(
-        source,
-        (
-            t
-            for t in source.tables
-            if not t.windowed and (weekly is None or t.name not in weekly)
-        ),
-    )
-
-
-def windowed_keys(source: WindowedSource) -> dict[str, dg.AssetKey]:
-    return table_keys(source, (t for t in source.tables if t.windowed))
-
-
 def partitioned_capture(
     config: ClientConfig, env: Mapping[str, str], source: WindowedSource, plan: Plan
 ) -> dg.Definitions:
@@ -169,6 +113,8 @@ def partitioned_capture(
     require_source_files(env, source, plan.settings)
     if plan.weekly - snapshot_keys(source).keys():
         raise ValueError(f"{source.name}: only snapshot tables can be weekly")
+    if plan.weekly_rereads.keys() - windowed_keys(source).keys():
+        raise ValueError(f"{source.name}: only windowed tables can be reread weekly")
     zone = config.reporting_time_zone
     daily = None
     assets: list[dg.AssetsDefinition] = []
@@ -200,8 +146,8 @@ def partitioned_capture(
     if plan.schedule is None:
         return dg.Definitions(assets=assets, jobs=[capture])
     timers = [refresh_schedule(source, plan, daily, zone)]
-    if plan.weekly:
-        timers.append(weekly_schedule(source, plan, zone))
+    if plan.weekly or plan.weekly_rereads:
+        timers.append(weekly_schedule(source, plan, daily, zone))
     return dg.Definitions(assets=assets, jobs=[capture], schedules=timers)
 
 
@@ -351,109 +297,4 @@ def gap_free(
         (before if key in context.selected_asset_keys else through)
         <= context.instance.get_materialized_partitions(key)
         for key in keys
-    )
-
-
-def refresh_schedule(
-    source: WindowedSource,
-    plan: Plan,
-    daily: dg.DailyPartitionsDefinition | None,
-    time_zone: str,
-) -> dg.ScheduleDefinition:
-    """``<job without _load>_refresh_schedule``: one run of every table but
-    the weekly ones, for the current partition and the ``rerun_days`` before
-    it when the source has windowed tables, stopped at first."""
-    job = plan.job.name
-    cadence = plan.schedule or Refresh("daily")
-    weekly = table_keys(source, (t for t in source.tables if t.name in plan.weekly))
-    chosen = None
-    if weekly:
-        chosen = [k for k in table_keys(source).values() if k not in weekly.values()]
-
-    def evaluate(
-        context: dg.ScheduleEvaluationContext,
-    ) -> Iterator[dg.RunRequest | dg.SkipReason]:
-        now = tick(context)
-        if context.instance.get_run_records(
-            filters=dg.RunsFilter(job_name=job, statuses=ACTIVE), limit=1
-        ):
-            yield dg.SkipReason(f"A {job} run is queued, running or canceling")
-            return
-        run_key = f"{job}:{now.isoformat()}"
-        if daily is None:
-            yield dg.RunRequest(
-                run_key=run_key, asset_selection=chosen, tags=REFRESH_PRIORITY
-            )
-            return
-        keys = daily.get_partition_keys(current_time=now)
-        if not keys:
-            yield dg.SkipReason("Before the source's first day")
-            return
-        today = keys[-1]
-        since = None
-        if plan.incremental:
-            began = daily.time_window_for_partition_key(today).start
-            since = read_on_from(
-                context.instance,
-                snapshot_keys(source, plan.weekly).values(),
-                windowed_keys(source).values(),
-                (today, began.astimezone(UTC)),
-            )
-        if since is not None:
-            yield dg.RunRequest(
-                run_key=run_key,
-                asset_selection=list(windowed_keys(source).values()),
-                tags={
-                    RANGE_START: today,
-                    RANGE_END: today,
-                    READ_FROM: since.isoformat(),
-                    **REFRESH_PRIORITY,
-                },
-            )
-            return
-        first = keys[max(0, len(keys) - 1 - plan.rerun_days)]
-        yield dg.RunRequest(
-            run_key=run_key,
-            asset_selection=chosen,
-            tags={RANGE_START: first, RANGE_END: keys[-1], **REFRESH_PRIORITY},
-        )
-
-    name = f"{job.removesuffix('_load')}_refresh_schedule"
-    return dg.ScheduleDefinition(
-        name=name,
-        job_name=job,
-        cron_schedule=cron(cadence.refresh, name),
-        execution_timezone=time_zone,
-        execution_fn=evaluate,
-        tags=cadence_tags(source.name),
-        default_status=dg.DefaultScheduleStatus.STOPPED,
-    )
-
-
-def weekly_schedule(
-    source: WindowedSource, plan: Plan, time_zone: str
-) -> dg.ScheduleDefinition:
-    """``<job without _load>_weekly_schedule``: one run of the weekly tables
-    early each Sunday, stopped at first. It queues behind a running load."""
-    job = plan.job.name
-    weekly = table_keys(source, (t for t in source.tables if t.name in plan.weekly))
-    tags = {
-        "dagster/max_runtime": str(int(WEEKLY_MAX_RUNTIME.total_seconds())),
-        **BACKGROUND_PRIORITY,
-    }
-
-    def evaluate(context: dg.ScheduleEvaluationContext) -> dg.RunRequest:
-        run_key = f"{job}:weekly:{tick(context).isoformat()}"
-        return dg.RunRequest(
-            run_key=run_key, asset_selection=list(weekly.values()), tags=tags
-        )
-
-    name = f"{job.removesuffix('_load')}_weekly_schedule"
-    return dg.ScheduleDefinition(
-        name=name,
-        job_name=job,
-        cron_schedule=cron("weekly", name, NIGHTLY_HOUR),
-        execution_timezone=time_zone,
-        execution_fn=evaluate,
-        default_status=dg.DefaultScheduleStatus.STOPPED,
     )

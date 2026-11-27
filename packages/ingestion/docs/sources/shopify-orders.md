@@ -50,6 +50,15 @@ each child connection, then:
   and every refund's lines, adjustments, shipping and transactions for fifty;
 - merges each order as Shopify has it now.
 
+The search lists one page after another, and each page's follow-up reads
+run in dlt's extract thread pool (`@dlt.defer`, `extract.workers`, five by
+default), so several pages complete at once while the next is listed. The
+reads wait on Shopify's responses, not its rate limit: a page of 50 costs
+about 311 actual points, of the 1,000 a Plus store restores each second. The client
+logs its request counts by kind, throttled requests, query cost and the
+lowest available points to `analytics_ingestion.shopify` every minute, and
+once more when the load's last page is read.
+
 `order_ids` lists every order's ID, 250 a request, whatever the window. Any
 caller loads it with `kit.windowed.load(windowed(), env, (start, end),
 tables)`; it imports no orchestrator and keeps no cursor, version or evidence.

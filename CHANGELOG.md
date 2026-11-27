@@ -19,8 +19,9 @@ First toolkit version: the toolkit and its clients are separate.
   files, one per system: `shopify.json` (all Shopify sources),
   `loop_returns.json`, `bigquery_<connection>.json`, `google_sheets.json`,
   `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`,
-  `okendo.json`, `postscript.json`, `veracore.json`, `gorgias.json`, `tiktok_ads.json`,
-  `google_ads.json`, `ga4.json` and `meta_ads.json`.
+  `okendo.json`, `postscript.json`, `veracore.json`, `gorgias.json`,
+  `northbeam.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and
+  `meta_ads.json`.
 - Shopify sessions and landing pages load independently, replacing each complete
   shop-local day, including empty results. Each source supports an optional
   `schedule` and a `YYYY-MM-DD` `history_start` for daily history loads.
@@ -198,6 +199,21 @@ First toolkit version: the toolkit and its clients are separate.
   `raw/fairing/<table>`, on the ADR 0058 interface; a `schedule` block
   refreshes yesterday and today. Staging models: `stg_fairing__responses`
   and `stg_fairing__questions`.
+- Northbeam loads attributed ad performance per ad and day, for every
+  attribution model, cash, and accrual windows of 1, 7, 14, 30 and 90 days,
+  as daily partitions from a `YYYY-MM-DD` `history_start`, read through one
+  Data Export API export per table and window. Each day read again replaces
+  all of its rows, so restated numbers and rows Northbeam drops are
+  replaced. Its assets are `raw/northbeam/sales` (cash, 1 and 7 days) and
+  `raw/northbeam/sales_long_windows` (14, 30 and 90 days), on the ADR 0058
+  interface; a `schedule` block rereads both for today and the 7 days
+  before it, and `northbeam_weekly_schedule` rereads the long windows for
+  the 96 days before each Sunday. `northbeam.json` holds `api_key` and
+  `client_id`. Staging model: `stg_northbeam__ad_attribution_daily`, both
+  tables in one.
+- A windowed table whose late data outlasts a source's `rerun_days` can be
+  reread weekly (`Plan.weekly_rereads`): the refresh reads it as usual and
+  the weekly schedule reads it again over the days given.
 - Okendo loads every product review of every moderation status as one
   snapshot table, `raw/okendo/reviews`, replaced by each read so a deleted
   review leaves; a `schedule` block refreshes it daily. Staging model:
@@ -385,3 +401,7 @@ First toolkit version: the toolkit and its clients are separate.
   reading its days as one window, in place of one run per day.
   `contract.json` lists the loads that take history by day, with the days a
   run takes, under `startable_jobs.history`.
+- A Shopify orders load completes several pages of orders at once (dlt's
+  extract pool, five by default) while it lists the next, and logs its
+  Shopify request counts, throttling and query cost every minute and when
+  its last page is read.
