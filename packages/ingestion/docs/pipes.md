@@ -31,6 +31,11 @@ resources:
   commit, hosts and each table's rows, columns and types and up to 5 sample
   rows; errors never quote a secret. Sample rows are raw and may hold personal
   data.
+  The startable job `source_check_drop` takes the pipe's `name` and drops
+  `check_<name>` and everything in it, refusing while a `source_check` of that
+  name is queued or running
+  ([ADR 0061](../../../docs/adrs/0061-delete-data-through-named-jobs.md)).
+  Run again, it finds nothing and says so.
 - **Python where the settings fall short.** A resource may name a function
   in `pipes/<name>.py` instead of an endpoint
   ([ADR 0051](../../../docs/adrs/0051-run-a-pipes-python-in-a-process-of-its-own.md)):

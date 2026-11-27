@@ -29,6 +29,7 @@ from dagster._core.definitions.unresolved_asset_job_definition import (
     UnresolvedAssetJobDefinition,
 )
 
+from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import (
     SECRETS_ROOT_VARIABLE,
     readable,
@@ -197,3 +198,24 @@ def tick(context: dg.ScheduleEvaluationContext) -> datetime:
     now = datetime.now(UTC)
     tick = min(context.scheduled_execution_time or now, now)
     return tick.astimezone(UTC).replace(microsecond=0)
+
+
+def run_setting(run: dg.DagsterRun, op: str, name: str) -> object:
+    """The value a run's configuration gives ``op``'s setting ``name``, or None."""
+    ops = json_object(run.run_config.get("ops")) or {}
+    config = json_object((json_object(ops.get(op)) or {}).get("config")) or {}
+    return config.get(name)
+
+
+def active_runs(
+    instance: dg.DagsterInstance,
+    *,
+    job: str | None = None,
+    tags: Mapping[str, str] | None = None,
+) -> list[dg.DagsterRun]:
+    """The runs of ``job``, or with ``tags``, that are queued, starting,
+    running or canceling."""
+    records = instance.get_run_records(
+        filters=dg.RunsFilter(job_name=job, tags=tags, statuses=ACTIVE)
+    )
+    return [record.dagster_run for record in records]

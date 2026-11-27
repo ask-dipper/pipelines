@@ -11642,5 +11642,27 @@
       "dataset",
       "tables"
     ]
+  },
+  "drop_jobs": {
+    "tag": {
+      "analytics/startable": "true"
+    },
+    "jobs": {
+      "source_check_drop": {
+        "settings": {
+          "drop_source_check": {
+            "name": {
+              "type": "String",
+              "required": true
+            }
+          }
+        },
+        "lane": "check",
+        "metadata": [
+          "dataset",
+          "dropped"
+        ]
+      }
+    }
   }
 }
