@@ -21,12 +21,15 @@ from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
 from analytics_transformations.definitions import defs
-from analytics_transformations.defs import dbt_check_drop
+from analytics_transformations.defs import dbt_check_drop, dbt_model_drop
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract" / "jobs.json"
 DROPS = SNAPSHOT.with_name("drop_jobs.json")
 # Each drop job and what its run reports.
-DROP_METADATA = {dbt_check_drop.JOB_NAME: dbt_check_drop.METADATA}
+DROP_METADATA = {
+    dbt_check_drop.JOB_NAME: dbt_check_drop.METADATA,
+    dbt_model_drop.JOB_NAME: dbt_model_drop.METADATA,
+}
 
 
 def type_name(kind: ConfigType) -> str:

@@ -35,6 +35,14 @@
         }
       }
     },
+    "dbt_model_drop": {
+      "drop_dbt_model": {
+        "model": {
+          "type": "String",
+          "required": true
+        }
+      }
+    },
     "dbt_rules": {
       "check_dbt_rules": {
         "ref": {

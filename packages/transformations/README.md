@@ -545,6 +545,22 @@ GraphQL, read the `ExecutionStepOutputEvent` with that `stepKey` and
 run with this exact approved commit ID; do not rely on logs or a moving
 branch or tag.
 
+### Dropping a removed model
+
+dbt never drops the table or view of a model that is gone. Once a model is
+removed from the client project, the startable job `dbt_model_drop` takes its
+name as `model` and drops the relation of that name in the environment's
+`<environment>_staging`, `_intermediate` and `_marts` schemas
+([ADR 0061](../../docs/adrs/0061-delete-data-through-named-jobs.md)). It first
+parses the project at the latest commit, read as `dbt_build` reads it, and
+fails with the reason while any node there, enabled or not, is called or
+aliased `model`: a model the client still has, or any model of the toolkit's
+package, stays. Its metadata names the `model`, each relation it `dropped`,
+and the `commit` it checked when the client repository is mounted; run again,
+it drops nothing and succeeds. It holds the `dbt_project` exclusive resource,
+so it never runs during a build, queues in the `work` lane, never retries, and
+`contract.json` lists it under `drop_jobs`.
+
 ## Checking a draft
 
 `dbt_check` checks a draft of the client's dbt project before it is published,

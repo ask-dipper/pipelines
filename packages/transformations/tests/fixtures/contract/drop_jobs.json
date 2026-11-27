@@ -13,5 +13,21 @@
       "namespace",
       "dropped"
     ]
+  },
+  "dbt_model_drop": {
+    "settings": {
+      "drop_dbt_model": {
+        "model": {
+          "type": "String",
+          "required": true
+        }
+      }
+    },
+    "lane": "work",
+    "metadata": [
+      "commit",
+      "model",
+      "dropped"
+    ]
   }
 }

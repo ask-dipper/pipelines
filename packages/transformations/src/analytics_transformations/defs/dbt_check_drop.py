@@ -19,15 +19,13 @@ import dagster as dg
 from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
 from pydantic import Field
 
-from analytics_transformations.active_runs import active_runs, run_setting
 from analytics_transformations.client_project import ProjectError, client_project
 from analytics_transformations.dbt_runs import Where, run_operation
 from analytics_transformations.defs import dbt_check
+from analytics_transformations.drops import active_runs, dropped, run_setting
 
 JOB_NAME = "dbt_check_drop"
 MACRO = "analytics_drop_namespace"
-# The line the drop macros print for each schema or relation they drop.
-DROPPED = "analytics-dropped "
 # What a run reports: the namespace, and each schema dropped from it.
 METADATA = ("namespace", "dropped")
 
@@ -41,16 +39,6 @@ class CheckDropConfig(dg.Config):
             "scratch namespace <environment>_check_<name> is dropped."
         )
     )
-
-
-def dropped(output: str) -> list[str]:
-    """What a drop macro says it dropped, in order."""
-    found: list[str] = []
-    for line in output.splitlines():
-        _, marked, name = line.partition(DROPPED)
-        if marked and name.strip():
-            found.append(name.strip())
-    return found
 
 
 def drop_namespace(env: Mapping[str, str], namespace: str) -> list[str]:
