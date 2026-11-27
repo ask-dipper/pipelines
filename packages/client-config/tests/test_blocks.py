@@ -112,6 +112,7 @@ GOOD: list[tuple[str, Block]] = [
     ("sources.roster", {"history_start": "2024-01-01"}),
     ("sources.fairing", {"history_start": "2024-01-01"}),
     ("sources.postscript", {"history_start": "2024-01-01"}),
+    ("sources.rivo", {"history_start": "2024-01-01"}),
     (
         "sources.roster",
         {"history_start": "2024-01-01", "schedule": {"refresh": "daily"}},
@@ -186,6 +187,11 @@ BAD: list[tuple[str, Block]] = [
     ("sources.roster", None),
     ("sources.fairing", {"schedule": {"refresh": "daily"}}),
     ("sources.postscript", {"schedule": {"refresh": "daily"}}),
+    ("sources.rivo", {"schedule": {"refresh": "daily"}}),
+    (
+        "sources.rivo",
+        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
+    ),
     (
         "sources.postscript",
         {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},

@@ -91,6 +91,9 @@ sources:
   postscript:
     history_start: 2024-01-01
     schedule: {refresh: daily}
+  rivo:
+    history_start: 2024-01-01
+    schedule: {refresh: daily}
   veracore:
     history_start: 2024-01-01
     schedule: {refresh: daily}
@@ -121,7 +124,7 @@ pipes:
   whose source is no longer listed fails before it reads anything.
 - **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
   TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Roster, Okendo,
-  Postscript, Gorgias, Impact Radius, VeraCore, Google Sheets or a BigQuery
+  Postscript, Rivo, Gorgias, Impact Radius, VeraCore, Google Sheets or a BigQuery
   connection, all stopped at first; without one the source has none. Every
   schedule runs in `reporting_time_zone`, the calendar dbt uses for dates.
   See [schedules and lanes](#schedules-and-lanes).
@@ -184,6 +187,7 @@ cadences the source accepts.
 | | | `northbeam` | A refresh exports the last week of attributed ad performance, which Northbeam reprocesses a few times a day; one export, then its files |
 | | | `okendo` | Every run reads every review, 100 a request at two requests a second |
 | | | `postscript` | A refresh rereads yesterday's and today's changed subscribers, 25 a request, about 1,600 requests on a large shop; every subscriber's ID is listed weekly |
+| | | `rivo` | A refresh rereads the last three days of points events, widget events and metrics, which Rivo recomputes, and every customer, redemption, referral and setting, 250 a request; points events are reread weekly for revocations |
 | | | `veracore` | A refresh rereads yesterday's and today's warehouse orders, packages and cancellations, and every offer and its stock; VeraCore asks that stock be read after the day's orders, not through the day |
 | | | `gorgias` | A refresh rereads yesterday's and today's changed tickets, messages, customers, events and surveys, and every user, team and tag |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |

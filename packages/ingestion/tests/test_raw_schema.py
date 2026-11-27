@@ -34,6 +34,7 @@ from analytics_ingestion.meta_ads import source as meta_ads
 from analytics_ingestion.northbeam import source as northbeam
 from analytics_ingestion.okendo import source as okendo
 from analytics_ingestion.postscript import source as postscript
+from analytics_ingestion.rivo import tables as rivo_tables
 from analytics_ingestion.roster import source as roster
 from analytics_ingestion.roster import tables as roster_tables
 from analytics_ingestion.shopify.pipeline import column_hints
@@ -172,6 +173,9 @@ DECLARED: dict[str, Schema] = {
             ),
             postscript.KEYWORDS: columns(postscript.KEYWORD_FIELDS, postscript.KEY),
         }
+    ),
+    "rivo": schema(
+        {spec.name: columns(spec.fields, rivo_tables.KEY) for spec in rivo_tables.SPECS}
     ),
     northbeam.SOURCE: schema(
         {northbeam.SALES: columns(northbeam.SALES_FIELDS, northbeam.SALES_KEY)}

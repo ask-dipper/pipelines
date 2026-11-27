@@ -1,0 +1,878 @@
+sources:
+- name: rivo
+  description: 'Raw Rivo loyalty data: the points ledger, widget events and program metrics merged on their ids by time, and snapshots of customers, redemptions, referrals, VIP tier memberships and the program''s settings.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_rivo'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_rivo
+  config:
+    meta: {raw_file: rivo/local/rivo.duckdb}
+  tables:
+  - name: points_events
+    description: 'Rivo''s points ledger by time applied: every earn, spend, expiry and revocation, one row an event. Raw keeps every event read; staging leaves out the events of customers Rivo no longer lists.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Rivo points event identity; merge key.'
+      data_type: bigint
+    - name: customer__id
+      config:
+        meta: {pii: false}
+      description: 'Shopify customer ID of the customer.'
+      data_type: bigint
+    - name: points_amount
+      config:
+        meta: {pii: false}
+      description: 'Points the event is worth, unsigned.'
+      data_type: bigint
+    - name: points_diff
+      config:
+        meta: {pii: false}
+      description: 'Change to the customer''s balance: earned positive, spent negative.'
+      data_type: bigint
+    - name: credits_amount
+      config:
+        meta: {pii: false}
+      description: 'Store credit the event is worth, as Rivo writes it.'
+      data_type: text
+    - name: source
+      config:
+        meta: {pii: false}
+      description: 'What caused the event, such as order_placed, points_purchase or revoked.'
+      data_type: text
+    - name: title
+      config:
+        meta: {pii: false}
+      description: 'The event''s title as the customer sees it.'
+      data_type: text
+    - name: internal_note
+      config:
+        meta: {pii: false}
+      description: 'The merchant''s note on the event.'
+      data_type: text
+    - name: external_note
+      config:
+        meta: {pii: false}
+      description: 'The note shown to the customer.'
+      data_type: text
+    - name: custom_action_name
+      config:
+        meta: {pii: false}
+      description: 'The custom action''s name, for source custom_action.'
+      data_type: text
+    - name: order_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify order ID behind the event, if any.'
+      data_type: bigint
+    - name: points_purchases_id
+      config:
+        meta: {pii: false}
+      description: 'The redemption the points were spent on, if any.'
+      data_type: bigint
+    - name: earning_rule_id
+      config:
+        meta: {pii: false}
+      description: 'The earning rule that awarded the points, if any.'
+      data_type: bigint
+    - name: sourceable_id
+      config:
+        meta: {pii: false}
+      description: 'Rivo''s identity of the record that caused the event.'
+      data_type: bigint
+    - name: hidden
+      config:
+        meta: {pii: false}
+      description: 'Whether the event is hidden from the customer.'
+      data_type: bool
+    - name: applied_at
+      config:
+        meta: {pii: false}
+      description: 'When the points applied; the window.'
+      data_type: timestamp with time zone
+    - name: approved_at
+      config:
+        meta: {pii: false}
+      description: 'When the points were approved.'
+      data_type: timestamp with time zone
+    - name: revoked_at
+      config:
+        meta: {pii: false}
+      description: 'When the event was revoked, if it was.'
+      data_type: timestamp with time zone
+    - name: per_event_expiration_at
+      config:
+        meta: {pii: false}
+      description: 'When these points expire, if they do.'
+      data_type: timestamp with time zone
+  - name: widget_events
+    description: 'Views, clicks and dismissals of Rivo''s referral widgets, by time.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Rivo widget event identity, a UUID; merge key.'
+      data_type: text
+    - name: uid
+      config:
+        meta: {pii: false}
+      description: 'Rivo''s other identity of the event.'
+      data_type: text
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Rivo''s identity of the customer, if known.'
+      data_type: bigint
+    - name: app_widget_type
+      config:
+        meta: {pii: false}
+      description: 'The widget, such as advocate_signup_panel.'
+      data_type: text
+    - name: action_type
+      config:
+        meta: {pii: false}
+      description: 'What the visitor did: view, click or dismiss.'
+      data_type: text
+    - name: source
+      config:
+        meta: {pii: false}
+      description: 'Where the event came from.'
+      data_type: text
+    - name: url_path
+      config:
+        meta: {pii: false}
+      description: 'The page path.'
+      data_type: text
+    - name: visitor_token
+      config:
+        meta: {pii: true}
+      description: 'Rivo''s token of the visitor''s browser.'
+      data_type: text
+    - name: properties
+      config:
+        meta: {pii: true}
+      description: 'The event''s properties, JSON; may hold an email address.'
+      data_type: json
+    - name: shop_id
+      config:
+        meta: {pii: false}
+      description: 'Rivo''s identity of the shop.'
+      data_type: bigint
+    - name: time_at
+      config:
+        meta: {pii: false}
+      description: 'When it happened; the window.'
+      data_type: timestamp with time zone
+  - name: metrics
+    description: 'Rivo''s program analytics by period start, such as participation rate and member AOV, at their latest computation.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Rivo metric identity; merge key.'
+      data_type: bigint
+    - name: metric_type
+      config:
+        meta: {pii: false}
+      description: 'The metric, such as participation_rate.'
+      data_type: text
+    - name: time_threshold
+      config:
+        meta: {pii: false}
+      description: 'The period the score covers: hour, day or month.'
+      data_type: text
+    - name: score
+      config:
+        meta: {pii: false}
+      description: 'The metric''s value, as Rivo writes it.'
+      data_type: text
+    - name: started_at
+      config:
+        meta: {pii: false}
+      description: 'When the period began; the window.'
+      data_type: timestamp with time zone
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'When Rivo computed it.'
+      data_type: timestamp with time zone
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'When Rivo last recomputed it.'
+      data_type: timestamp with time zone
+  - name: customers
+    description: 'Every Rivo customer now, members and guests, with points balance and VIP tier. Each load replaces the table.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Shopify customer ID; Rivo''s customer identity.'
+      data_type: bigint
+    - name: email
+      config:
+        meta: {pii: true}
+      description: 'The customer''s email address.'
+      data_type: text
+    - name: first_name
+      config:
+        meta: {pii: true}
+      description: 'The customer''s first name.'
+      data_type: text
+    - name: last_name
+      config:
+        meta: {pii: true}
+      description: 'The customer''s last name.'
+      data_type: text
+    - name: dob
+      config:
+        meta: {pii: true}
+      description: 'The customer''s date of birth, as they gave it.'
+      data_type: text
+    - name: accepts_marketing
+      config:
+        meta: {pii: false}
+      description: 'Whether the customer accepts email marketing.'
+      data_type: bool
+    - name: verified_email
+      config:
+        meta: {pii: false}
+      description: 'Whether the email address is verified.'
+      data_type: bool
+    - name: orders_count
+      config:
+        meta: {pii: false}
+      description: 'Orders the customer has placed.'
+      data_type: bigint
+    - name: total_spent
+      config:
+        meta: {pii: false}
+      description: 'What the customer has spent, in the shop''s currency.'
+      data_type: decimal(38, 9)
+    - name: shopify_tags
+      config:
+        meta: {pii: false}
+      description: 'The customer''s Shopify tags, a JSON list.'
+      data_type: json
+    - name: loyalty_status
+      config:
+        meta: {pii: false}
+      description: 'Program status: member, guest or excluded.'
+      data_type: text
+    - name: points_tally
+      config:
+        meta: {pii: false}
+      description: 'The customer''s points balance now.'
+      data_type: bigint
+    - name: credits_tally
+      config:
+        meta: {pii: false}
+      description: 'The customer''s store credit balance, as Rivo writes it.'
+      data_type: text
+    - name: lifetime_earnings_tally
+      config:
+        meta: {pii: false}
+      description: 'Points the customer has earned in all.'
+      data_type: decimal(38, 9)
+    - name: vip_tier
+      config:
+        meta: {pii: false}
+      description: 'The customer''s VIP tier, as Rivo describes it.'
+      data_type: json
+    - name: next_vip_tier
+      config:
+        meta: {pii: false}
+      description: 'The next VIP tier, as Rivo describes it.'
+      data_type: json
+    - name: referral_code
+      config:
+        meta: {pii: false}
+      description: 'The customer''s referral code.'
+      data_type: text
+    - name: referral_url
+      config:
+        meta: {pii: false}
+      description: 'The customer''s referral link.'
+      data_type: text
+    - name: completed_earning_rule_ids
+      config:
+        meta: {pii: false}
+      description: 'Earning rules the customer completed, a JSON list.'
+      data_type: json
+    - name: points_expire_at
+      config:
+        meta: {pii: false}
+      description: 'When the customer''s points expire.'
+      data_type: timestamp with time zone
+    - name: dob_last_updated_at
+      config:
+        meta: {pii: false}
+      description: 'When the date of birth last changed.'
+      data_type: timestamp with time zone
+    - name: loyalty_status_last_changed_at
+      config:
+        meta: {pii: false}
+      description: 'When the program status last changed.'
+      data_type: timestamp with time zone
+    - name: remote_updated_at
+      config:
+        meta: {pii: false}
+      description: 'When Shopify last changed the customer.'
+      data_type: timestamp with time zone
+  - name: points_redemptions
+    description: 'Every reward redeemed with points, with its code and whether it was used, refunded or revoked, as it is now. Each load replaces the table.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Rivo redemption identity.'
+      data_type: bigint
+    - name: customer__id
+      config:
+        meta: {pii: false}
+      description: 'Shopify customer ID of the customer.'
+      data_type: bigint
+    - name: reward__id
+      config:
+        meta: {pii: false}
+      description: 'The reward redeemed.'
+      data_type: bigint
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'The reward as redeemed, such as $5 off coupon.'
+      data_type: text
+    - name: code
+      config:
+        meta: {pii: false}
+      description: 'The discount code issued.'
+      data_type: text
+    - name: points_amount
+      config:
+        meta: {pii: false}
+      description: 'Points spent.'
+      data_type: bigint
+    - name: credits_amount
+      config:
+        meta: {pii: false}
+      description: 'Store credit spent, as Rivo writes it.'
+      data_type: text
+    - name: applied_at
+      config:
+        meta: {pii: false}
+      description: 'When the customer redeemed.'
+      data_type: timestamp with time zone
+    - name: expires_at
+      config:
+        meta: {pii: false}
+      description: 'When the code expires, if it does.'
+      data_type: timestamp with time zone
+    - name: used_at
+      config:
+        meta: {pii: false}
+      description: 'When the code was used on an order, if it was.'
+      data_type: timestamp with time zone
+    - name: refunded_at
+      config:
+        meta: {pii: false}
+      description: 'When the redemption was refunded, if it was.'
+      data_type: timestamp with time zone
+    - name: revoked_at
+      config:
+        meta: {pii: false}
+      description: 'When the redemption was revoked, if it was.'
+      data_type: timestamp with time zone
+  - name: referrals
+    description: 'Every referral, with its status and codes, as it is now. Each load replaces the table.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Rivo referral identity.'
+      data_type: bigint
+    - name: referral_campaign_id
+      config:
+        meta: {pii: false}
+      description: 'The referral campaign.'
+      data_type: bigint
+    - name: referrer_customer_id
+      config:
+        meta: {pii: false}
+      description: 'Rivo''s identity of the referring customer.'
+      data_type: bigint
+    - name: referred_customer_id
+      config:
+        meta: {pii: false}
+      description: 'Rivo''s identity of the referred friend, once a customer.'
+      data_type: bigint
+    - name: referred_email
+      config:
+        meta: {pii: true}
+      description: 'The referred friend''s email address.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Referral status, such as unclaimed, pending, completed or blocked.'
+      data_type: text
+    - name: block_reason
+      config:
+        meta: {pii: false}
+      description: 'Why Rivo blocked the referral.'
+      data_type: text
+    - name: advocate_reward_status
+      config:
+        meta: {pii: false}
+      description: 'Status of the referrer''s reward.'
+      data_type: text
+    - name: referrer_discount_code
+      config:
+        meta: {pii: false}
+      description: 'The referrer''s discount code.'
+      data_type: text
+    - name: referred_discount_code
+      config:
+        meta: {pii: false}
+      description: 'The friend''s discount code.'
+      data_type: text
+    - name: referrer_order_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify order ID of the referrer''s order with their code.'
+      data_type: bigint
+    - name: referred_order_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify order ID of the friend''s order.'
+      data_type: bigint
+    - name: additional_details
+      config:
+        meta: {pii: false}
+      description: 'Other details Rivo keeps, JSON.'
+      data_type: json
+    - name: signup_ip
+      config:
+        meta: {pii: true}
+      description: 'IP address the friend signed up from.'
+      data_type: text
+    - name: visitor_token
+      config:
+        meta: {pii: true}
+      description: 'Rivo''s token of the friend''s browser.'
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'When the referral was made.'
+      data_type: timestamp with time zone
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'When Rivo last changed the referral.'
+      data_type: timestamp with time zone
+    - name: claimed_at
+      config:
+        meta: {pii: false}
+      description: 'When the friend claimed it.'
+      data_type: timestamp with time zone
+    - name: status_last_changed_at
+      config:
+        meta: {pii: false}
+      description: 'When the status last changed.'
+      data_type: timestamp with time zone
+    - name: referrer_discount_code_used_at
+      config:
+        meta: {pii: false}
+      description: 'When the referrer used their code.'
+      data_type: timestamp with time zone
+    - name: referred_discount_code_used_at
+      config:
+        meta: {pii: false}
+      description: 'When the friend used their code.'
+      data_type: timestamp with time zone
+    - name: advocate_reward_status_last_updated_at
+      config:
+        meta: {pii: false}
+      description: 'When the referrer''s reward status last changed.'
+      data_type: timestamp with time zone
+  - name: vip_tier_memberships
+    description: 'Every customer''s VIP tier memberships, current and ended. Each load replaces the table.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Rivo VIP tier membership identity.'
+      data_type: bigint
+    - name: customer_id
+      config:
+        meta: {pii: false}
+      description: 'Rivo''s identity of the customer.'
+      data_type: bigint
+    - name: vip_tier_id
+      config:
+        meta: {pii: false}
+      description: 'The VIP tier.'
+      data_type: bigint
+    - name: source
+      config:
+        meta: {pii: false}
+      description: 'How the customer entered the tier, such as earned.'
+      data_type: text
+    - name: external_note
+      config:
+        meta: {pii: false}
+      description: 'The note shown to the customer.'
+      data_type: text
+    - name: started_at
+      config:
+        meta: {pii: false}
+      description: 'When the membership began.'
+      data_type: timestamp with time zone
+    - name: ended_at
+      config:
+        meta: {pii: false}
+      description: 'When it ended; null while current.'
+      data_type: timestamp with time zone
+    - name: revoked_at
+      config:
+        meta: {pii: false}
+      description: 'When it was revoked, if it was.'
+      data_type: timestamp with time zone
+  - name: rewards
+    description: 'The program''s rewards as they are now. Each load replaces the table.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Rivo reward identity.'
+      data_type: bigint
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'The reward''s name.'
+      data_type: text
+    - name: enabled
+      config:
+        meta: {pii: false}
+      description: 'Whether customers can redeem it.'
+      data_type: bool
+    - name: reward_type
+      config:
+        meta: {pii: false}
+      description: 'Reward type, such as a fixed or percentage discount.'
+      data_type: text
+    - name: source
+      config:
+        meta: {pii: false}
+      description: 'How it is earned: points, vip_tier and so on.'
+      data_type: text
+    - name: points_type
+      config:
+        meta: {pii: false}
+      description: 'Whether its points cost is fixed or variable.'
+      data_type: text
+    - name: points_amount
+      config:
+        meta: {pii: false}
+      description: 'Points it costs.'
+      data_type: bigint
+    - name: reward_value
+      config:
+        meta: {pii: false}
+      description: 'The discount it gives.'
+      data_type: decimal(38, 9)
+    - name: customer_points_get
+      config:
+        meta: {pii: false}
+      description: 'Value a variable reward gives per point.'
+      data_type: decimal(38, 9)
+    - name: increment_points_value
+      config:
+        meta: {pii: false}
+      description: 'Step of a variable reward''s points.'
+      data_type: bigint
+    - name: min_points_to_redeem_value
+      config:
+        meta: {pii: false}
+      description: 'Fewest points a variable reward takes.'
+      data_type: bigint
+    - name: max_points_to_spend_value
+      config:
+        meta: {pii: false}
+      description: 'Most points a variable reward takes.'
+      data_type: bigint
+    - name: pretty_display_rewards
+      config:
+        meta: {pii: false}
+      description: 'The reward as the customer sees it.'
+      data_type: text
+    - name: purchase_type
+      config:
+        meta: {pii: false}
+      description: 'Orders it applies to: one_time, subscription or both.'
+      data_type: text
+    - name: min_order_value_in_cents
+      config:
+        meta: {pii: false}
+      description: 'Smallest order it applies to, in cents.'
+      data_type: bigint
+    - name: min_order_quantity
+      config:
+        meta: {pii: false}
+      description: 'Fewest items it applies to.'
+      data_type: bigint
+    - name: expiry_months
+      config:
+        meta: {pii: false}
+      description: 'Months until an issued code expires.'
+      data_type: bigint
+    - name: recurring_cycle_limit
+      config:
+        meta: {pii: false}
+      description: 'Subscription orders it applies to.'
+      data_type: bigint
+    - name: product_id
+      config:
+        meta: {pii: false}
+      description: 'Shopify product it gives or applies to, if any.'
+      data_type: bigint
+    - name: variant_ids
+      config:
+        meta: {pii: false}
+      description: 'Shopify variants it applies to, JSON.'
+      data_type: json
+    - name: min_vip_tier_id
+      config:
+        meta: {pii: false}
+      description: 'Lowest VIP tier that may redeem it.'
+      data_type: bigint
+    - name: redeemed_count
+      config:
+        meta: {pii: false}
+      description: 'Times it was redeemed.'
+      data_type: bigint
+    - name: icon_url
+      config:
+        meta: {pii: false}
+      description: 'Its icon.'
+      data_type: text
+    - name: terms_of_service__reward_type
+      config:
+        meta: {pii: false}
+      description: 'Its terms: reward type.'
+      data_type: text
+    - name: terms_of_service__applies_to
+      config:
+        meta: {pii: false}
+      description: 'Its terms: what it applies to.'
+      data_type: text
+    - name: terms_of_service__show_tos
+      config:
+        meta: {pii: false}
+      description: 'Whether its terms are shown.'
+      data_type: bool
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'When it was created.'
+      data_type: timestamp with time zone
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'When it last changed.'
+      data_type: timestamp with time zone
+  - name: vip_tiers
+    description: 'The program''s VIP tiers as they are now. Each load replaces the table.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Rivo VIP tier identity.'
+      data_type: bigint
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'The tier''s name.'
+      data_type: text
+    - name: threshold
+      config:
+        meta: {pii: false}
+      description: 'What a customer needs to enter the tier.'
+      data_type: bigint
+    - name: perks
+      config:
+        meta: {pii: false}
+      description: 'The tier''s perks, a JSON list.'
+      data_type: json
+    - name: icon_url
+      config:
+        meta: {pii: false}
+      description: 'Its icon.'
+      data_type: text
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'When it was created.'
+      data_type: timestamp with time zone
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'When it last changed.'
+      data_type: timestamp with time zone
+  - name: earning_rules
+    description: 'The program''s ways to earn points as they are now. Each load replaces the table.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Rivo earning rule identity.'
+      data_type: bigint
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'The rule''s name.'
+      data_type: text
+    - name: title
+      config:
+        meta: {pii: false}
+      description: 'The rule as the customer sees it.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Whether the rule is active.'
+      data_type: text
+    - name: trigger
+      config:
+        meta: {pii: false}
+      description: 'What earns the points, such as order_placed.'
+      data_type: text
+    - name: points_type
+      config:
+        meta: {pii: false}
+      description: 'Whether points are fixed or per amount spent.'
+      data_type: text
+    - name: points_amount
+      config:
+        meta: {pii: false}
+      description: 'Points it gives.'
+      data_type: bigint
+    - name: credits_amount
+      config:
+        meta: {pii: false}
+      description: 'Store credit it gives.'
+      data_type: decimal(38, 9)
+    - name: balance_amount
+      config:
+        meta: {pii: false}
+      description: 'Points per currency_base_amount spent.'
+      data_type: bigint
+    - name: currency_base_amount
+      config:
+        meta: {pii: false}
+      description: 'Amount spent that balance_amount is per.'
+      data_type: bigint
+    - name: multi_balance_settings_by_tiers
+      config:
+        meta: {pii: false}
+      description: 'Points per VIP tier, JSON keyed by tier name.'
+      data_type: json
+    - name: multipliers
+      config:
+        meta: {pii: false}
+      description: 'Points multipliers, a JSON list.'
+      data_type: json
+    - name: pretty_earnings_text
+      config:
+        meta: {pii: false}
+      description: 'The earning as the customer sees it.'
+      data_type: text
+    - name: description
+      config:
+        meta: {pii: false}
+      description: 'The rule''s description.'
+      data_type: text
+    - name: button_text
+      config:
+        meta: {pii: false}
+      description: 'Its button''s text.'
+      data_type: text
+    - name: url
+      config:
+        meta: {pii: false}
+      description: 'Its link.'
+      data_type: text
+    - name: card_click_method
+      config:
+        meta: {pii: false}
+      description: 'What clicking its card does.'
+      data_type: text
+    - name: hidden_from_ui
+      config:
+        meta: {pii: false}
+      description: 'Whether it is hidden from customers.'
+      data_type: bool
+    - name: creation_source
+      config:
+        meta: {pii: false}
+      description: 'How the rule was created.'
+      data_type: text
+    - name: translations
+      config:
+        meta: {pii: false}
+      description: 'Its translations, a JSON list.'
+      data_type: json
+  - name: referral_campaigns
+    description: 'The program''s referral campaigns as they are now. Each load replaces the table.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Rivo referral campaign identity.'
+      data_type: bigint
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'The campaign''s name.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Whether the campaign is active.'
+      data_type: text
+    - name: display_type
+      config:
+        meta: {pii: false}
+      description: 'How the campaign is shown.'
+      data_type: text
+    - name: advocate_reward_id
+      config:
+        meta: {pii: false}
+      description: 'The referrer''s reward.'
+      data_type: bigint
+    - name: friend_reward_id
+      config:
+        meta: {pii: false}
+      description: 'The friend''s reward.'
+      data_type: bigint
+    - name: completion_minimum_spend_in_cents
+      config:
+        meta: {pii: false}
+      description: 'Smallest friend order that completes a referral, in cents.'
+      data_type: bigint
+    - name: expires_at
+      config:
+        meta: {pii: false}
+      description: 'When the campaign ends, if it does.'
+      data_type: timestamp with time zone
+    - name: created_at
+      config:
+        meta: {pii: false}
+      description: 'When it was created.'
+      data_type: timestamp with time zone
+    - name: updated_at
+      config:
+        meta: {pii: false}
+      description: 'When it last changed.'
+      data_type: timestamp with time zone

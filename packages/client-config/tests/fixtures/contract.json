@@ -30,6 +30,7 @@
     "northbeam": "daily",
     "okendo": "daily",
     "postscript": "daily",
+    "rivo": "daily",
     "roster": "daily",
     "shopify_costs": "hourly",
     "shopify_customers": "daily",
@@ -88,6 +89,7 @@
       "northbeam",
       "okendo",
       "postscript",
+      "rivo",
       "roster",
       "shopify_costs",
       "shopify_customers",
@@ -216,6 +218,13 @@
       "schedule"
     ],
     "sources.postscript.schedule": [
+      "refresh"
+    ],
+    "sources.rivo": [
+      "history_start",
+      "schedule"
+    ],
+    "sources.rivo.schedule": [
       "refresh"
     ],
     "sources.roster": [
@@ -837,6 +846,36 @@
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
           "description": "The first day of SMS subscriber changes, in the reporting time zone. A date, YYYY-MM-DD."
+        },
+        "schedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refresh": {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "description": "How often the load runs, no faster than the source's lane."
+            }
+          },
+          "required": [
+            "refresh"
+          ]
+        }
+      },
+      "required": [
+        "history_start"
+      ]
+    },
+    "sources.rivo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "history_start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The first day of loyalty points, redemptions, referrals and widget events, in the reporting time zone. A date, YYYY-MM-DD."
         },
         "schedule": {
           "type": "object",
