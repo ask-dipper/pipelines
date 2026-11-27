@@ -21,6 +21,7 @@ fields of each file are in `contract.json` under `secrets_folder.forms`.
 | Fairing | `fairing.json` | [Fairing](fairing.md) |
 | Northbeam | `northbeam.json` | [Northbeam](northbeam.md) |
 | Okendo | `okendo.json` | [Okendo](okendo.md) |
+| Postscript | `postscript.json` | [Postscript](postscript.md) |
 | VeraCore | `veracore.json` | [VeraCore](veracore.md) |
 
 The four Google systems share one way of making a credential:

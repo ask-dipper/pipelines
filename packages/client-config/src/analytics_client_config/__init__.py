@@ -147,6 +147,7 @@ class Sources:
     okendo: Refreshed | None
     veracore: Windowed | None
     gorgias: Windowed | None
+    postscript: Windowed | None
     northbeam: Windowed | None
 
     @property
@@ -314,6 +315,7 @@ def _sources(reader: Reader) -> Sources:
         okendo=refreshed("okendo"),
         veracore=windowed("veracore"),
         gorgias=windowed("gorgias"),
+        postscript=windowed("postscript"),
         northbeam=windowed("northbeam"),
     )
 

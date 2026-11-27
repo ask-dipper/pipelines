@@ -293,6 +293,18 @@ TIKTOK_ADS = SettingsFile(
     ),
 )
 
+POSTSCRIPT = SettingsFile(
+    "postscript",
+    ("api.postscript.io",),
+    (
+        Field(
+            "api_key",
+            "Private API key",
+            "The shop's Postscript private API key, sk_..., from Settings > API.",
+        ),
+    ),
+)
+
 VERACORE = SettingsFile(
     "veracore",
     ("{host}",),
@@ -339,6 +351,7 @@ FORMS: dict[str, SettingsFile] = {
         META_ADS,
         NORTHBEAM,
         OKENDO,
+        POSTSCRIPT,
         ROSTER,
         SHOPIFY,
         TIKTOK_ADS,

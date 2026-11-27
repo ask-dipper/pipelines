@@ -394,6 +394,12 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_okendo",
             "okendo/local/okendo.duckdb",
         ),
+        (
+            "postscript",
+            "raw_postscript",
+            "raw_postscript",
+            "postscript/local/postscript.duckdb",
+        ),
         # The VeraCore loader names its dataset itself too.
         (
             "veracore",
