@@ -368,7 +368,7 @@ start a source's schedule there.
 
 Every source reads its credentials and settings from one folder of JSON
 files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `bigquery_<connection>.json` (one per BigQuery connection),
-`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`, `okendo.json`, `veracore.json`, `gorgias.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`. [Getting source credentials](../../packages/ingestion/docs/credentials/README.md)
+`google_sheets.json`, `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`, `okendo.json`, `veracore.json`, `gorgias.json`, `northbeam.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json` and `meta_ads.json`. [Getting source credentials](../../packages/ingestion/docs/credentials/README.md)
 lists each file's keys and how to get them.
 
 Keep the folder outside the checkout, readable only by you. Put each file in
@@ -432,6 +432,7 @@ sharing.
 | Klaviyo | `klaviyo.json` | `klaviyo_load` | `klaviyo/local/klaviyo.duckdb` |
 | Roster | `roster.json` | `roster_load` | `roster/local/roster.duckdb` |
 | Fairing | `fairing.json` | `fairing_load` | `fairing/local/fairing.duckdb` |
+| Northbeam | `northbeam.json` | `northbeam_load` | `northbeam/local/northbeam.duckdb` |
 | Okendo reviews | `okendo.json` | `okendo_load` | `okendo/local/okendo.duckdb` |
 | VeraCore | `veracore.json` | `veracore_load` | `veracore/local/veracore.duckdb` |
 | Gorgias | `gorgias.json` | `gorgias_load` | `gorgias/local/gorgias.duckdb` |

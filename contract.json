@@ -2809,6 +2809,98 @@
           }
         ]
       },
+      "northbeam": {
+        "stg_northbeam__ad_attribution_daily": [
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "campaign_id",
+            "type": "varchar"
+          },
+          {
+            "name": "campaign_name",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_set_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_set_name",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_id",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_name",
+            "type": "varchar"
+          },
+          {
+            "name": "traffic_kind",
+            "type": "varchar"
+          },
+          {
+            "name": "platform",
+            "type": "varchar"
+          },
+          {
+            "name": "ad_status",
+            "type": "varchar"
+          },
+          {
+            "name": "accounting_mode",
+            "type": "varchar"
+          },
+          {
+            "name": "attribution_model_id",
+            "type": "varchar"
+          },
+          {
+            "name": "attribution_model_name",
+            "type": "varchar"
+          },
+          {
+            "name": "attribution_window",
+            "type": "varchar"
+          },
+          {
+            "name": "spend_amount",
+            "type": "decimal(38,9)"
+          },
+          {
+            "name": "impressions",
+            "type": "bigint"
+          },
+          {
+            "name": "visits",
+            "type": "bigint"
+          },
+          {
+            "name": "new_visits",
+            "type": "bigint"
+          },
+          {
+            "name": "transactions",
+            "type": "decimal(38,9)"
+          },
+          {
+            "name": "first_time_transactions",
+            "type": "decimal(38,9)"
+          },
+          {
+            "name": "revenue_amount",
+            "type": "decimal(38,9)"
+          },
+          {
+            "name": "first_time_revenue_amount",
+            "type": "decimal(38,9)"
+          }
+        ]
+      },
       "okendo": {
         "stg_okendo__reviews": [
           {
@@ -8343,6 +8435,9 @@
       "meta_ads": {
         "meta_ads_load": {}
       },
+      "northbeam": {
+        "northbeam_load": {}
+      },
       "okendo": {
         "okendo_load": {}
       },
@@ -8405,7 +8500,13 @@
         "fairing_load": {
           "days_per_run": 7
         },
+        "ga4_load": {
+          "days_per_run": 7
+        },
         "google_ads_load": {
+          "days_per_run": 7
+        },
+        "gorgias_load": {
           "days_per_run": 7
         },
         "impact_radius_load": {
@@ -8418,6 +8519,9 @@
           "days_per_run": 7
         },
         "meta_ads_load": {
+          "days_per_run": 7
+        },
+        "northbeam_load": {
           "days_per_run": 7
         },
         "roster_load": {
@@ -8454,6 +8558,9 @@
           "days_per_run": 7
         },
         "shopify_subscriptions_load": {
+          "days_per_run": 7
+        },
+        "tiktok_ads_load": {
           "days_per_run": 7
         },
         "veracore_load": {
@@ -8525,6 +8632,7 @@
       "klaviyo": "daily",
       "loop_returns": "hourly",
       "meta_ads": "daily",
+      "northbeam": "daily",
       "okendo": "daily",
       "roster": "daily",
       "shopify_costs": "hourly",
@@ -8580,6 +8688,7 @@
         "klaviyo",
         "loop_returns",
         "meta_ads",
+        "northbeam",
         "okendo",
         "roster",
         "shopify_costs",
@@ -8682,6 +8791,13 @@
         "schedule"
       ],
       "sources.meta_ads.schedule": [
+        "refresh"
+      ],
+      "sources.northbeam": [
+        "history_start",
+        "schedule"
+      ],
+      "sources.northbeam.schedule": [
         "refresh"
       ],
       "sources.okendo": [
@@ -9194,6 +9310,36 @@
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "description": "The first day of insights, in the ad account's time zone. A date, YYYY-MM-DD."
+          },
+          "schedule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "daily",
+                  "weekly"
+                ],
+                "description": "How often the load runs, no faster than the source's lane."
+              }
+            },
+            "required": [
+              "refresh"
+            ]
+          }
+        },
+        "required": [
+          "history_start"
+        ]
+      },
+      "sources.northbeam": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "history_start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The first day of attributed ad performance, in the Northbeam account's time zone. A date, YYYY-MM-DD."
           },
           "schedule": {
             "type": "object",
@@ -9794,6 +9940,7 @@
       "klaviyo": "klaviyo.json",
       "loop_returns": "loop_returns.json",
       "meta_ads": "meta_ads.json",
+      "northbeam": "northbeam.json",
       "okendo": "okendo.json",
       "roster": "roster.json",
       "shopify_costs": "shopify.json",
@@ -10072,6 +10219,30 @@
             "required": true,
             "pattern": "act_[0-9]+",
             "rule": "an ad account ID like act_1234"
+          }
+        ]
+      },
+      "northbeam.json": {
+        "hosts": [
+          "api.northbeam.io",
+          "storage.googleapis.com"
+        ],
+        "fields": [
+          {
+            "name": "api_key",
+            "label": "API key",
+            "description": "A Northbeam API key, from Settings > API Keys.",
+            "secret": true,
+            "kind": "text",
+            "required": true
+          },
+          {
+            "name": "client_id",
+            "label": "Client ID",
+            "description": "The account's Data-Client-ID, shown beside the API key.",
+            "secret": true,
+            "kind": "text",
+            "required": true
           }
         ]
       },

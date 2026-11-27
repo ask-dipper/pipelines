@@ -1,0 +1,310 @@
+"""Northbeam exports one window of days, waits for the export, reads its CSV
+files and replaces every row of each day it read."""
+
+import csv
+import io
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import cast
+from urllib.parse import urlsplit
+
+import dagster as dg
+import pytest
+import requests
+from requests.adapters import HTTPAdapter
+
+from analytics_ingestion.defs.northbeam import JOB_NAME, build_definitions
+from analytics_ingestion.kit.windowed import load
+from analytics_ingestion.northbeam import source as northbeam
+from analytics_ingestion.northbeam.source import CSV_FIELDS, windowed
+from tests.client_files import client
+from tests.duckdb_reads import raw_rows
+from tests.source_environment import NORTHBEAM_CLIENT, NORTHBEAM_KEY, write_settings
+
+API = "api.northbeam.io"
+FILES = "storage.googleapis.com"
+ZONE = "America/Los_Angeles"
+# 2026-11-01 and 2026-11-02 in Los Angeles.
+START = datetime(2026, 11, 1, 7, tzinfo=UTC)
+END = datetime(2026, 11, 3, 8, tzinfo=UTC)
+DATABASE = "state/northbeam/local/northbeam.duckdb"
+MODELS = [
+    {"id": "last_touch", "name": "Last touch"},
+    {"id": "northbeam_custom__va", "name": "Clicks + Modeled Views"},
+]
+Row = dict[str, str]
+
+
+def sale(day: str, ad_id: str = "a1", **values: str) -> Row:
+    row = dict.fromkeys(CSV_FIELDS, "")
+    return (
+        row
+        | {
+            "date": day,
+            "campaign_name": "Holiday",
+            "campaign_id": "c1",
+            "adset_name": "Prospecting",
+            "adset_id": "s1",
+            "ad_name": "Video",
+            "ad_id": ad_id,
+            "kind": "",
+            "platform": "fb",
+            "status": "Active",
+            "accounting_mode": "Accrual performance",
+            "attribution_model": "Last touch",
+            "attribution_window": "1",
+            "spend": "2004.4100000000003",
+            "transactions": "1.5",
+            "revenue": "",
+        }
+        | values
+    )
+
+
+@dataclass
+class FakeNorthbeam:
+    """Northbeam's export API and the storage its files are served from.
+    Each export finishes after ``pending`` polls with ``status`` and links
+    to one file per entry of ``files``."""
+
+    files: list[list[Row]]
+    status: str = "SUCCESS"
+    pending: int = 1
+    header: list[str] = field(default_factory=lambda: list(CSV_FIELDS))
+    asked: list[requests.PreparedRequest] = field(
+        default_factory=list[requests.PreparedRequest]
+    )
+
+    def install(self, monkeypatch: pytest.MonkeyPatch) -> "FakeNorthbeam":
+        def send(
+            _: HTTPAdapter, request: requests.PreparedRequest, **__: object
+        ) -> requests.Response:
+            self.asked.append(request)
+            response = requests.Response()
+            response.status_code = 200
+            response.request = request
+            response.url = request.url or ""
+            response.raw = io.BytesIO(self.answer(request).encode())
+            return response
+
+        monkeypatch.setattr(HTTPAdapter, "send", send)
+        return self
+
+    def answer(self, request: requests.PreparedRequest) -> str:
+        url = urlsplit(request.url or "")
+        if url.hostname == FILES:
+            return self.csv(int(url.path.rsplit("-", 1)[1].removesuffix(".csv")))
+        assert url.hostname == API
+        path = url.path.removeprefix("/v1/exports/")
+        if path == "attribution-models":
+            return json.dumps({"attribution_models": MODELS})
+        if path == "data-export":
+            return json.dumps({"id": "export-1"})
+        assert path == "data-export/result/export-1"
+        if self.pending > 0:
+            self.pending -= 1
+            return json.dumps({"status": "PENDING", "result": []})
+        links = [
+            f"https://{FILES}/private/sales-{n}.csv?X-Goog-Signature=secret"
+            for n in range(len(self.files))
+        ]
+        return json.dumps({"status": self.status, "result": links})
+
+    def csv(self, n: int) -> str:
+        out = io.StringIO()
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow(self.header)
+        for row in self.files[n]:
+            writer.writerow([row[name] for name in self.header])
+        return out.getvalue()
+
+    def to(self, host: str) -> list[requests.PreparedRequest]:
+        return [r for r in self.asked if urlsplit(r.url or "").hostname == host]
+
+    def body(self) -> dict[str, object]:
+        [created] = [r for r in self.asked if (r.url or "").endswith("/data-export")]
+        found = cast(object, json.loads(cast(bytes, created.body)))
+        assert isinstance(found, dict)
+        return cast(dict[str, object], found)
+
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(northbeam, "POLL_SECONDS", 0.0)
+
+
+Fake = Callable[..., FakeNorthbeam]
+
+
+@pytest.fixture
+def fake(monkeypatch: pytest.MonkeyPatch) -> Fake:
+    def install(files: list[list[Row]], **options: object) -> FakeNorthbeam:
+        return FakeNorthbeam(files, **options).install(monkeypatch)  # pyright: ignore[reportArgumentType]
+
+    return install
+
+
+def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
+    return raw_rows(root / DATABASE, sql)
+
+
+SOURCE = windowed(ZONE)
+
+
+def test_a_window_exports_its_local_days_and_loads_every_file(
+    tmp_path: Path, fake: Fake
+) -> None:
+    files = [[sale("2026-11-01"), sale("2026-11-02")], [sale("2026-11-02", "a2")]]
+    northbeam_api = fake(files)
+
+    report = load(SOURCE, write_settings(tmp_path), (START, END), ["sales"])
+
+    assert report["sales_rows"] == 3
+    body = northbeam_api.body()
+    assert body["period_type"] == "FIXED"
+    assert body["period_options"] == {
+        "period_starting_at": "2026-11-01T00:00:00Z",
+        "period_ending_at": "2026-11-02T23:59:59Z",
+    }
+    assert body["level"] == "ad"
+    assert body["options"] == {
+        "export_aggregation": "DATE",
+        "remove_zero_spend": False,
+        "aggregate_data": False,
+        "include_ids": True,
+        "include_kind_and_platform": True,
+    }
+    assert body["attribution_options"] == {
+        "attribution_models": ["last_touch", "northbeam_custom__va"],
+        "accounting_modes": ["cash", "accrual"],
+        "attribution_windows": ["1", "7"],
+    }
+    assert {"id": "txns", "label": "transactions"} in body["metrics"]  # pyright: ignore[reportOperatorIssue]
+    for request in northbeam_api.to(API):
+        assert request.headers["Authorization"] == NORTHBEAM_KEY
+        assert request.headers["Data-Client-ID"] == NORTHBEAM_CLIENT
+    downloads = northbeam_api.to(FILES)
+    assert len(downloads) == 2
+    assert all("Authorization" not in r.headers for r in downloads)
+    assert all("Data-Client-ID" not in r.headers for r in downloads)
+    assert rows(
+        tmp_path,
+        "select date, ad_id, spend, transactions, revenue "
+        "from raw_northbeam.sales order by date, ad_id",
+    ) == [
+        (date(2026, 11, 1), "a1", "2004.4100000000003", "1.5", ""),
+        (date(2026, 11, 2), "a1", "2004.4100000000003", "1.5", ""),
+        (date(2026, 11, 2), "a2", "2004.4100000000003", "1.5", ""),
+    ]
+
+
+def test_a_day_read_again_replaces_all_of_its_rows(tmp_path: Path, fake: Fake) -> None:
+    env = write_settings(tmp_path)
+    _ = fake([[sale("2026-11-01"), sale("2026-11-02"), sale("2026-11-02", "a2")]])
+    _ = load(SOURCE, env, (START, END), ["sales"])
+    second = datetime(2026, 11, 2, 8, tzinfo=UTC)
+    _ = fake([[sale("2026-11-02", spend="10")]])
+
+    _ = load(SOURCE, env, (second, END), ["sales"])
+
+    assert rows(
+        tmp_path,
+        "select date, ad_id, spend from raw_northbeam.sales order by date, ad_id",
+    ) == [
+        (date(2026, 11, 1), "a1", "2004.4100000000003"),
+        (date(2026, 11, 2), "a1", "10"),
+    ]
+
+
+def test_each_model_mode_and_window_is_its_own_row(tmp_path: Path, fake: Fake) -> None:
+    cash = {"accounting_mode": "Cash snapshot", "attribution_window": "lifetime"}
+    _ = fake(
+        [
+            [
+                sale("2026-11-01"),
+                sale("2026-11-01", attribution_window="7"),
+                sale("2026-11-01", attribution_model="Clicks + Modeled Views"),
+                sale("2026-11-01", **cash),
+            ]
+        ]
+    )
+
+    report = load(SOURCE, write_settings(tmp_path), (START, END), ["sales"])
+
+    assert report["sales_rows"] == 4
+    assert rows(
+        tmp_path,
+        "select attribution_model_id, accounting_mode, attribution_window "
+        "from raw_northbeam.sales order by all",
+    ) == [
+        ("last_touch", "Accrual performance", "1"),
+        ("last_touch", "Accrual performance", "7"),
+        ("last_touch", "Cash snapshot", "lifetime"),
+        ("northbeam_custom__va", "Accrual performance", "1"),
+    ]
+
+
+def test_a_changed_header_fails_the_load_without_the_signed_query(
+    tmp_path: Path, fake: Fake
+) -> None:
+    header = [name for name in CSV_FIELDS if name != "revenue"] + ["rev"]
+    _ = fake([[]], header=header)
+
+    with pytest.raises(Exception, match="sales-0.csv has columns") as failed:
+        _ = load(SOURCE, write_settings(tmp_path), (START, END), ["sales"])
+
+    assert "X-Goog-Signature" not in str(failed.value)
+
+
+def test_a_row_outside_the_window_fails_the_load(tmp_path: Path, fake: Fake) -> None:
+    _ = fake([[sale("2026-11-03")]])
+
+    with pytest.raises(Exception, match="outside 2026-11-01 to 2026-11-02"):
+        _ = load(SOURCE, write_settings(tmp_path), (START, END), ["sales"])
+
+
+def test_a_failed_export_fails_the_load(tmp_path: Path, fake: Fake) -> None:
+    _ = fake([[]], status="ERROR")
+
+    with pytest.raises(Exception, match="export-1 ended ERROR"):
+        _ = load(SOURCE, write_settings(tmp_path), (START, END), ["sales"])
+
+
+def test_a_model_northbeam_does_not_list_fails_the_load(
+    tmp_path: Path, fake: Fake
+) -> None:
+    _ = fake([[sale("2026-11-01", attribution_model="Linear")]])
+
+    with pytest.raises(Exception, match="names attribution model 'Linear'"):
+        _ = load(SOURCE, write_settings(tmp_path), (START, END), ["sales"])
+
+
+def test_missing_settings_fail_before_any_request(tmp_path: Path, fake: Fake) -> None:
+    northbeam_api = fake([])
+    env = write_settings(tmp_path, {"northbeam": {"api_key": NORTHBEAM_KEY}})
+
+    with pytest.raises(ValueError, match="northbeam.json must set client_id"):
+        _ = load(SOURCE, env, (START, END))
+
+    assert not northbeam_api.asked
+
+
+def test_sales_are_one_daily_partitioned_asset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = write_settings(tmp_path)
+    body = "sources:\n  northbeam: {history_start: 2026-01-01}\n"
+    loaded = build_definitions(client(monkeypatch, tmp_path, body, ZONE), env)
+    graph = loaded.resolve_asset_graph()
+
+    def key(table: str) -> dg.AssetKey:
+        return dg.AssetKey(["raw", "northbeam", table])
+
+    assert set(graph.get_all_asset_keys()) == {key("sales")}
+    assert graph.get(key("sales")).is_partitioned
+    job = loaded.resolve_job_def(JOB_NAME)
+    assert job.tags["analytics/dataset"] == "raw_northbeam"
+    assert job.tags.get("analytics/startable") == "true"

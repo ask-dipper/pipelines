@@ -37,6 +37,8 @@ sources:
     history_start: 2024-01-01
   gorgias:
     history_start: 2024-01-01
+  northbeam:
+    history_start: 2024-01-01
   shopify_costs:
     history_start: 2024-01-01
   shopify_customers:
