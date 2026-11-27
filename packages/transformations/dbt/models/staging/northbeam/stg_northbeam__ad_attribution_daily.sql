@@ -2,9 +2,38 @@
 -- attribution model and window. Each load of a day replaces every raw row of
 -- that day, so numbers Northbeam restates and rows it no longer reports leave
 -- with the old load. Spend, impressions and visits repeat on every mode,
--- model and window of an ad's day: sum them over one of each.
+-- model and window of an ad's day: sum them over one of each. The short and
+-- the long attribution windows load as two raw tables of the same columns.
 with source as (
-    select * from {{ source('northbeam', 'sales') }}
+    {%- for table in ['sales', 'sales_long_windows'] %}
+        {%- if not loop.first %}
+            union all
+        {%- endif %}
+        select
+            date,
+            campaign_name,
+            campaign_id,
+            adset_name,
+            adset_id,
+            ad_name,
+            ad_id,
+            kind,
+            platform,
+            status,
+            accounting_mode,
+            attribution_model,
+            attribution_window,
+            spend,
+            impressions,
+            visits,
+            new_visits,
+            transactions,
+            transactions_first_time,
+            revenue,
+            revenue_first_time,
+            attribution_model_id
+        from {{ source('northbeam', table) }}
+    {%- endfor %}
 )
 
 select

@@ -19,13 +19,8 @@ from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.dagster import Load
-from analytics_ingestion.kit.partitioned import (
-    DAYS_PER_RUN,
-    RANGE_END,
-    RANGE_START,
-    Plan,
-    partitioned_capture,
-)
+from analytics_ingestion.kit.partitioned import DAYS_PER_RUN, Plan, partitioned_capture
+from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from tests.client_files import client
@@ -57,6 +52,8 @@ class Recorder:
         self.tables = tables
         self.first = first
         self.weekly = weekly
+        # Plan.weekly_rereads, set on the recorder for the tests of it.
+        self.weekly_rereads: Mapping[str, int] = {}
         # Plan.incremental for the definitions built on this source.
         self.incremental = incremental
         self.windows: list[tuple[datetime, datetime]] = []
@@ -121,6 +118,7 @@ def definitions(
         schedule,
         incremental=recorder.incremental,
         weekly=recorder.weekly,
+        weekly_rereads=recorder.weekly_rereads,
     )
     return partitioned_capture(config, dict(os.environ), source, plan)
 

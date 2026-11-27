@@ -150,7 +150,10 @@ DECLARED: dict[str, Schema] = {
     ),
     okendo.SOURCE: schema({okendo.REVIEWS: okendo.COLUMNS}),
     northbeam.SOURCE: schema(
-        {northbeam.SALES: columns(northbeam.SALES_FIELDS, northbeam.SALES_KEY)}
+        {
+            table: columns(northbeam.SALES_FIELDS, northbeam.SALES_KEY)
+            for table in (northbeam.SALES, northbeam.SALES_LONG_WINDOWS)
+        }
     ),
 }
 

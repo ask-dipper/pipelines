@@ -18,7 +18,7 @@ from analytics_ingestion.defs.ga4 import build_definitions
 from analytics_ingestion.ga4 import source
 from analytics_ingestion.ga4.model import DATE, REPORTS, Report
 from analytics_ingestion.ga4.source import LATE_DAYS, TABLES, windowed
-from analytics_ingestion.kit.partitioned import RANGE_END, RANGE_START
+from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import Metadata, load
 from tests.client_files import attach_only, client
 from tests.conftest import ThrottledAdapter

@@ -12,7 +12,7 @@ import pytest
 import requests
 
 from analytics_ingestion.defs.tiktok_ads import build_definitions
-from analytics_ingestion.kit.partitioned import RANGE_END, RANGE_START
+from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import Metadata, load
 from analytics_ingestion.tiktok_ads.source import (
     CHUNK_DAYS,
