@@ -4,11 +4,10 @@ files and replaces every row of each day it read."""
 import csv
 import io
 import json
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import cast
+from typing import Protocol, cast
 from urllib.parse import urlsplit
 
 import dagster as dg
@@ -136,13 +135,24 @@ def no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(northbeam, "POLL_SECONDS", 0.0)
 
 
-Fake = Callable[..., FakeNorthbeam]
+class Fake(Protocol):
+    def __call__(
+        self,
+        files: list[list[Row]],
+        status: str = "SUCCESS",
+        header: list[str] | None = None,
+    ) -> FakeNorthbeam: ...
 
 
 @pytest.fixture
 def fake(monkeypatch: pytest.MonkeyPatch) -> Fake:
-    def install(files: list[list[Row]], **options: object) -> FakeNorthbeam:
-        return FakeNorthbeam(files, **options).install(monkeypatch)  # pyright: ignore[reportArgumentType]
+    def install(
+        files: list[list[Row]],
+        status: str = "SUCCESS",
+        header: list[str] | None = None,
+    ) -> FakeNorthbeam:
+        found = FakeNorthbeam(files, status, header=header or list(CSV_FIELDS))
+        return found.install(monkeypatch)
 
     return install
 
@@ -182,7 +192,9 @@ def test_a_window_exports_its_local_days_and_loads_every_file(
         "accounting_modes": ["cash", "accrual"],
         "attribution_windows": ["1", "7"],
     }
-    assert {"id": "txns", "label": "transactions"} in body["metrics"]  # pyright: ignore[reportOperatorIssue]
+    metrics = body["metrics"]
+    assert isinstance(metrics, list)
+    assert {"id": "txns", "label": "transactions"} in metrics
     for request in northbeam_api.to(API):
         assert request.headers["Authorization"] == NORTHBEAM_KEY
         assert request.headers["Data-Client-ID"] == NORTHBEAM_CLIENT
