@@ -200,18 +200,17 @@ First toolkit version: the toolkit and its clients are separate.
   refreshes yesterday and today. Staging models: `stg_fairing__responses`
   and `stg_fairing__questions`.
 - Northbeam loads attributed ad performance per ad and day, for every
-  attribution model, cash, and accrual windows of 1, 7, 14, 30 and 90 days,
-  as daily partitions from a `YYYY-MM-DD` `history_start`, read through one
-  Data Export API export per table and window. Each day read again replaces
-  all of its rows, so restated numbers and rows Northbeam drops are
-  replaced. Its assets are `raw/northbeam/sales` (cash, 1 and 7 days) and
-  `raw/northbeam/sales_long_windows` (14, 30 and 90 days), on the ADR 0058
-  interface; a `schedule` block rereads both for today and the 7 days
-  before it, and `northbeam_weekly_schedule` rereads the long windows for
-  the 96 days before each Sunday. `northbeam.json` holds `api_key` and
-  `client_id`. Staging model: `stg_northbeam__ad_attribution_daily`, both
-  tables in one, with each row's revenue from `rev` (cash) or
-  `revAttributed` (accrual), since Northbeam fills only one per mode.
+  attribution model, cash, and accrual windows of 1, 7 and 30 days, as
+  daily partitions from a `YYYY-MM-DD` `history_start`, read through one
+  Data Export API export per window. Each day read again replaces all of
+  its rows, so restated numbers and rows Northbeam drops are replaced; a
+  `schedule` block rereads today and the 7 days before it, and
+  `northbeam_weekly_schedule` the 36 days before each Sunday. Its asset is
+  `raw/northbeam/sales`, on the ADR 0058 interface; `northbeam.json` holds
+  `api_key` and `client_id`. Staging model:
+  `stg_northbeam__ad_attribution_daily`, with each row's revenue from
+  `rev` (cash) or `revAttributed` (accrual), since Northbeam fills only one
+  per mode.
 - A windowed table whose late data outlasts a source's `rerun_days` can be
   reread weekly (`Plan.weekly_rereads`): the refresh reads it as usual and
   the weekly schedule reads it again over the days given.
