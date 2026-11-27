@@ -59,10 +59,17 @@ sources:
         users:                    # a snapshot, replaced
         sessions:                 # too large to list every key each run
           window_column: time
-          primary_key: [user_id, session_id]
+          primary_key: [session_id]
           prune_deletes: false
         pageviews: {window_column: time, primary_key: [event_id]}
 ```
+
+A windowed table keeps one row per primary key, so the key must name each
+row, or rows that share it collapse into one. Check it in Snowflake first:
+`count(*)` should equal `count(distinct <key columns>)`. Heap's
+`shopify_events_placed_order`, for one, records an order under two sessions
+about one time in ten, so its key is `[session_id, event_id]`, not
+`event_id` alone.
 
 Table names are lowercase, as `client.yaml` requires; Snowflake stores
 unquoted names uppercase, and the driver matches either. A table created with
