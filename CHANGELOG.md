@@ -370,6 +370,16 @@ First toolkit version: the toolkit and its clients are separate.
   check names the step that stopped it (`parse`, `rules` or `build`), and the
   model checks report every problem at once, each with its rule and node, as
   the `problems` metadata entry.
+- `dbt_rules` checks a draft against the model checks alone: it takes
+  `dbt_check`'s settings, runs `dbt parse` and the model checks, and builds
+  nothing. It reports `step` and `problems` as `dbt_check` does, queues in
+  the `rules` lane, and runs beside a load on every target, DuckDB included
+  ([ADR 0060](docs/adrs/0060-check-a-drafts-rules-beside-any-run.md)).
+- Jobs that open the warehouse carry `analytics/uses-warehouse: true`. Each
+  kind of warehouse has its own Dagster instance file, which `DAGSTER_HOME`
+  selects; `ANALYTICS_MAX_CONCURRENT_RUNS` is gone. Upgrade: a client's own
+  Compose overlay that set it sets `DAGSTER_HOME` to
+  `/opt/dagster/instances/duckdb` or `/opt/dagster/instances/concurrent-writers`.
 - `contract.json` lists, under `secrets_folder.forms`, each settings file a
   person may fill in from a form: its fields, which are secret, how each must
   look and the hosts the loader sends them to

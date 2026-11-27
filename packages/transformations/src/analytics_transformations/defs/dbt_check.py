@@ -124,6 +124,14 @@ def check(
 ) -> Report:
     """Parse, check and build the draft at ``ref``; raise ``dg.Failure`` with
     the report when any step fails."""
+    draft = CheckConfig(ref=ref, name=name, config_from_ref=config_from_ref)
+    return run_check(env, draft, build=True)
+
+
+def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Report:
+    """As ``check``; ``build=False`` stops after the model checks, so the
+    warehouse is never opened."""
+    ref, name, config_from_ref = draft.ref, draft.name, draft.config_from_ref
     namespace = scratch_namespace(env, name)
     with (
         client_project(env, ref, config_from_ref=config_from_ref) as project,
@@ -138,8 +146,9 @@ def check(
             check_manifest(
                 read_json(where.target / "manifest.json"), namespace=namespace
             )
-            step = "build"
-            run_dbt(dbt_env, "build", where)
+            if build:
+                step = "build"
+                run_dbt(dbt_env, "build", where)
         except (RuntimeError, ValueError) as error:
             nodes = results(where.target)
             problems = error.problems if isinstance(error, ManifestProblems) else ()

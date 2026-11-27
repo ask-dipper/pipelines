@@ -11,7 +11,7 @@ for entrypoint_command in dagster dagster-webserver dagster-daemon; do
 done
 export PATH="$entrypoint_fixture/bin:$PATH"
 
-# Run capacity lives in dagster.yaml; Dagster processes need only an explicit
+# Run capacity lives in the instance files; Dagster processes need only an explicit
 # environment.
 for entrypoint_command in dagster dagster-webserver dagster-daemon; do
     for entrypoint_environment in '' local ci development production invalid; do

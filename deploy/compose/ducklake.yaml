@@ -5,9 +5,10 @@
 # `ducklake_reader`, lets a reader outside the stack, such as Cube, read it.
 # The catalog takes concurrent writers and each load writes its own tables'
 # Parquet files, so loads of different sources, a build and a check of a
-# draft run together: four runs at once, as on Snowflake (ADR 0059).
+# draft run together: four runs at once, as on Snowflake (ADR 0059),
+# and a rules check of a draft beside them (ADR 0060).
 x-runs-at-once: &runs-at-once
-  ANALYTICS_MAX_CONCURRENT_RUNS: "4"
+  DAGSTER_HOME: /opt/dagster/instances/concurrent-writers
 
 x-lake-settings: &lake-settings
   <<: *runs-at-once

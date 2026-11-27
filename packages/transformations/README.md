@@ -573,6 +573,15 @@ model that built. It holds no row of data. A failed check fails the run with
 metadata as far as dbt got. The job never retries and carries the startable tag,
 and `contract.json` lists it with its settings.
 
+`dbt_rules` takes the same settings and stops after the model checks: it
+runs `dbt parse` and the model checks, builds nothing and opens no warehouse.
+It reports as `dbt_check` does, with `step` (`parse` or `rules`) and every
+problem at once, so a tool that saves a draft names everything the draft
+breaks in seconds. It queues in the `rules` lane, so it runs beside a load
+even on a DuckDB target
+([ADR 0060](../../docs/adrs/0060-check-a-drafts-rules-beside-any-run.md)). It
+never retries, carries the startable tag, and `contract.json` lists it.
+
 A later check with the same name replaces that build. Nothing removes a
 scratch namespace, which holds a copy of the client's models, so its schemas
 need the same access care as the real ones.

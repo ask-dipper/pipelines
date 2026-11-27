@@ -3,9 +3,10 @@
 # create schemas in that database. The private key is a file on the host,
 # mounted read-only; its contents never enter an environment value.
 # Snowflake takes concurrent writers, so loads of different sources, a build
-# and a check of a draft run together: four runs at once (ADR 0057).
+# and a check of a draft run together: four runs at once (ADR 0057),
+# and a rules check of a draft beside them (ADR 0060).
 x-runs-at-once: &runs-at-once
-  ANALYTICS_MAX_CONCURRENT_RUNS: "4"
+  DAGSTER_HOME: /opt/dagster/instances/concurrent-writers
 
 x-snowflake-settings: &snowflake-settings
   <<: *runs-at-once

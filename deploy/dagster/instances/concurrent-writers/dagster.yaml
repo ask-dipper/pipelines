@@ -1,3 +1,7 @@
+# The Dagster instance for a warehouse that takes concurrent writers (DuckLake
+# and Snowflake). instances/duckdb/ differs only in its run limits;
+# check-concurrency.py holds the two equal elsewhere. Compose picks the file
+# through DAGSTER_HOME (ADR 0060).
 storage:
   postgres:
     postgres_db:
@@ -24,22 +28,27 @@ run_coordinator:
   module: dagster._core.run_coordinator
   class: QueuedRunCoordinator
   config:
-    # One run at a time where runs share DuckDB files, and four where the
-    # warehouse takes concurrent writers (DuckLake and Snowflake), so loads of
-    # different sources, a build and a check run together (ADR 0004, ADR 0057,
-    # ADR 0059). Compose sets it for the target's warehouse.
-    max_concurrent_runs:
-      env: ANALYTICS_MAX_CONCURRENT_RUNS
+    # A warehouse that takes concurrent writers (ADR 0057, ADR 0059, ADR
+    # 0060): four runs that open it, so loads of different sources, a build
+    # and a check of a draft run together, and one rules check beside them.
+    max_concurrent_runs: 5
     tag_concurrency_limits:
+      # Every run but a rules check and the diagnostic opens the warehouse.
+      - key: analytics/uses-warehouse
+        value: "true"
+        limit: 4
       # Loads, history and builds share the "work" lane and take at most
       # three places, so one is always left for a check of a draft. Checks
-      # share "check" and take turns. On a target with one place, neither
-      # limit is ever reached.
+      # share "check" and take turns, as do rules checks in "rules"
+      # (ADR 0057).
       - key: analytics/run-lane
         value: work
         limit: 3
       - key: analytics/run-lane
         value: check
+        limit: 1
+      - key: analytics/run-lane
+        value: rules
         limit: 1
       # Runs that write the same thing never overlap: one dataset's loads,
       # or the dbt project's build and docs.
@@ -57,8 +66,8 @@ run_launcher:
     env_vars:
       - DAGSTER_POSTGRES_PASSWORD
       - ANALYTICS_ENVIRONMENT
-      # A run opens this instance too, so it needs what this file reads.
-      - ANALYTICS_MAX_CONCURRENT_RUNS
+      # A run opens this instance too, so it reads the same file.
+      - DAGSTER_HOME
     container_kwargs:
       user: "10001:10001"
       mem_limit: "2g"

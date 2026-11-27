@@ -26,6 +26,22 @@
           "required": false
         }
       }
+    },
+    "dbt_rules": {
+      "check_dbt_rules": {
+        "ref": {
+          "type": "String",
+          "required": true
+        },
+        "name": {
+          "type": "String",
+          "required": true
+        },
+        "config_from_ref": {
+          "type": "Bool",
+          "required": false
+        }
+      }
     }
   }
 }
