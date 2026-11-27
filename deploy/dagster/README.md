@@ -24,8 +24,8 @@ requires a measured, reviewed change.
 
 Every job but the diagnostic declares a lane, the `analytics/run-lane` run
 tag: `work` for loads, history, reconciliation, builds and docs, `check` for
-`source_check`, `raw_look`, `dbt_check` and `source_check_drop`, and `rules`
-for `dbt_rules`. The
+`source_check`, `raw_look`, `dbt_check` and the drops of their scratch
+(`source_check_drop`, `dbt_check_drop`), and `rules` for `dbt_rules`. The
 queued coordinator admits three work runs, one check and one rules check, so
 long loads never hold every place against a check, and two checks take turns.
 Jobs in `work` and `check` also carry `analytics/uses-warehouse: true`, which

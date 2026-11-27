@@ -18,9 +18,9 @@ and the warehouse's text, which can quote a value, so a consumer shows it only
 to the people who may read the models. The run fails when a check or the
 build does, and its reason ends with each failed node's message.
 
-Running again with the same name replaces that scratch build. Nothing removes
-a scratch namespace; it holds a copy of the client's models, so its schemas
-need the same care as the real ones.
+Running again with the same name replaces that scratch build. A scratch
+namespace holds a copy of the client's models, so its schemas need the same
+care as the real ones; ``dbt_check_drop`` removes it.
 """
 
 import os

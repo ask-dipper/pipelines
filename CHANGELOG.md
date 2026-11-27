@@ -444,4 +444,6 @@ First toolkit version: the toolkit and its clients are separate.
   `drop_jobs`, with each one's setting, lane and run metadata, so a caller
   offers them as deletions and never as loads. `source_check_drop` drops the
   scratch dataset `check_<name>` a `source_check` left, and refuses while a
-  `source_check` of that name is queued or running.
+  `source_check` of that name is queued or running. `dbt_check_drop` drops
+  every schema of the scratch namespace a `dbt_check` of that name built in,
+  and refuses while one is queued or running.

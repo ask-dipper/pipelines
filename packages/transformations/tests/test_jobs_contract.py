@@ -1,10 +1,12 @@
 """What users of the toolkit may rely on in the transformations code location:
-the jobs that may be started by hand, with each op's run settings.
+the jobs that may be started by hand, with each op's run settings, and which
+of them delete (ADR 0061).
 
-This test keeps ``tests/fixtures/contract/jobs.json``, the reviewed record,
-equal to the definitions; ``scripts/contract.py`` joins it into
-``contract.json`` as ``dbt_jobs``. After a deliberate change, review the diff
-and regenerate with::
+This test keeps ``tests/fixtures/contract/jobs.json`` and
+``tests/fixtures/contract/drop_jobs.json``, the reviewed records, equal to
+the definitions; ``scripts/contract.py`` joins them into ``contract.json`` as
+``dbt_jobs`` and, beside ingestion's, ``drop_jobs``. After a deliberate
+change, review the diff and regenerate with::
 
     UPDATE_CONTRACT=1 uv run pytest tests/test_jobs_contract.py
 """
@@ -14,13 +16,17 @@ import os
 from pathlib import Path
 from typing import cast
 
-from analytics_client_config.run_tags import STARTABLE
+from analytics_client_config.run_tags import RUN_LANE, STARTABLE
 from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
 from analytics_transformations.definitions import defs
+from analytics_transformations.defs import dbt_check_drop
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract" / "jobs.json"
+DROPS = SNAPSHOT.with_name("drop_jobs.json")
+# Each drop job and what its run reports.
+DROP_METADATA = {dbt_check_drop.JOB_NAME: dbt_check_drop.METADATA}
 
 
 def type_name(kind: ConfigType) -> str:
@@ -67,3 +73,23 @@ def test_the_jobs_record_matches_the_code() -> None:
         _ = SNAPSHOT.write_text(text)
     assert SNAPSHOT.is_file(), "No contract record; see this module's docstring"
     assert SNAPSHOT.read_text() == text
+
+
+def drop_jobs() -> dict[str, dict[str, object]]:
+    found = jobs()
+    return {
+        name: {
+            "settings": found[name],
+            "lane": defs().resolve_job_def(name).tags[RUN_LANE],
+            "metadata": list(metadata),
+        }
+        for name, metadata in sorted(DROP_METADATA.items())
+    }
+
+
+def test_the_drop_jobs_record_matches_the_code() -> None:
+    text = json.dumps(drop_jobs(), indent=2) + "\n"
+    if os.environ.get("UPDATE_CONTRACT"):
+        _ = DROPS.write_text(text)
+    assert DROPS.is_file(), "No contract record; see this module's docstring"
+    assert DROPS.read_text() == text

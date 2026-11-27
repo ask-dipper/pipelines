@@ -16,6 +16,7 @@ def test_every_job_but_the_diagnostic_queues_in_a_lane() -> None:
     lanes = {job.name: (job.tags or {}).get("analytics/run-lane") for job in jobs}
     assert lanes.pop("scaffold_check") is None
     assert lanes.pop("dbt_check") == "check"
+    assert lanes.pop("dbt_check_drop") == "check"
     assert lanes.pop("dbt_rules") == "rules"
     assert lanes
     assert set(lanes.values()) == {"work"}
