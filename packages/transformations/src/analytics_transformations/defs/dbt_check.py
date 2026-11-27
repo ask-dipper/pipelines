@@ -8,9 +8,12 @@ builds it, tests included, into ``<environment>_check_<name>``, the name's
 runs of underscores each brought to one: schemas such as
 ``development_check_orders_staging`` and ``development_check_orders_marts``,
 apart from the ones people read. It reports each model's and test's outcome
-as run metadata, which Dagster's API returns, and never any row: a status, the
-rows the warehouse says a statement wrote where it says, and how many rows
-broke each failed test. The run fails when a check or the build does.
+as run metadata, which Dagster's API returns: a status, the rows the warehouse
+says a statement wrote where it says, how many rows broke each failed test,
+and dbt's own message for each node that did not succeed. A message is dbt's
+and the warehouse's text, which can quote a value, so a consumer shows it only
+to the people who may read the models. The run fails when a check or the
+build does, and its reason ends with each failed node's message.
 
 Running again with the same name replaces that scratch build. Nothing removes
 a scratch namespace; it holds a copy of the client's models, so its schemas
@@ -34,6 +37,7 @@ from analytics_transformations.dbt_runs import (
     NodeResult,
     Where,
     built_relations,
+    failure_reason,
     results,
     run_dbt,
 )
@@ -125,10 +129,10 @@ def check(
             )
             run_dbt(dbt_env, "build", where)
         except (RuntimeError, ValueError) as error:
-            report = Report(
-                project.commit, namespace, results(where.target), config_from_ref
-            )
-            raise dg.Failure(str(error), metadata=report.metadata()) from None
+            nodes = results(where.target)
+            report = Report(project.commit, namespace, nodes, config_from_ref)
+            reason = failure_reason(str(error), nodes)
+            raise dg.Failure(reason, metadata=report.metadata()) from None
         nodes = results(where.target)
         relations = built_relations(where.target, nodes) if config_from_ref else ()
         return Report(project.commit, namespace, nodes, config_from_ref, relations)
