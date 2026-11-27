@@ -2,38 +2,9 @@
 -- attribution model and window. Each load of a day replaces every raw row of
 -- that day, so numbers Northbeam restates and rows it no longer reports leave
 -- with the old load. Spend, impressions and visits repeat on every mode,
--- model and window of an ad's day: sum them over one of each. The short and
--- the long attribution windows load as two raw tables of the same columns.
+-- model and window of an ad's day: sum them over one of each.
 with source as (
-    {%- for table in ['sales', 'sales_long_windows'] %}
-        {%- if not loop.first %}
-            union all
-        {%- endif %}
-        select
-            date,
-            campaign_name,
-            campaign_id,
-            adset_name,
-            adset_id,
-            ad_name,
-            ad_id,
-            kind,
-            platform,
-            status,
-            accounting_mode,
-            attribution_model,
-            attribution_window,
-            spend,
-            impressions,
-            visits,
-            new_visits,
-            transactions,
-            transactions_first_time,
-            revenue,
-            revenue_first_time,
-            attribution_model_id
-        from {{ source('northbeam', table) }}
-    {%- endfor %}
+    select * from {{ source('northbeam', 'sales') }}
 )
 
 select
@@ -57,9 +28,18 @@ select
         as attributed_orders,
     cast(nullif(source.transactions_first_time, '') as decimal(38, 9))
         as first_time_attributed_orders,
-    cast(nullif(source.revenue, '') as decimal(38, 9)) as revenue_amount,
-    cast(nullif(source.revenue_first_time, '') as decimal(38, 9))
-        as first_time_revenue_amount,
+    -- Cash rows carry revenue in rev, accrual rows in revAttributed.
+    cast(
+        coalesce(
+            nullif(source.revenue, ''), nullif(source.revenue_attributed, '')
+        ) as decimal(38, 9)
+    ) as revenue_amount,
+    cast(
+        coalesce(
+            nullif(source.revenue_first_time, ''),
+            nullif(source.revenue_attributed_first_time, '')
+        ) as decimal(38, 9)
+    ) as first_time_revenue_amount,
     nullif(source.status, '') as ad_status,
     case source.accounting_mode
         when 'Cash snapshot' then 'cash'
