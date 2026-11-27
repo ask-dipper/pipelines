@@ -115,7 +115,13 @@
         "fairing_load": {
           "days_per_run": 7
         },
+        "ga4_load": {
+          "days_per_run": 7
+        },
         "google_ads_load": {
+          "days_per_run": 7
+        },
+        "gorgias_load": {
           "days_per_run": 7
         },
         "impact_radius_load": {
@@ -164,6 +170,9 @@
           "days_per_run": 7
         },
         "shopify_subscriptions_load": {
+          "days_per_run": 7
+        },
+        "tiktok_ads_load": {
           "days_per_run": 7
         },
         "veracore_load": {
