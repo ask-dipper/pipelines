@@ -90,8 +90,8 @@ def test_text_becomes_typed_and_keyed(
         raw,
         "select report_date, ad_set_id, traffic_kind, ad_status, accounting_mode, "
         "attribution_model_id, attribution_window, spend_amount, "
-        "typeof(spend_amount), impressions, visits, new_visits, transactions, "
-        "first_time_transactions, revenue_amount, first_time_revenue_amount "
+        "typeof(spend_amount), impressions, visits, new_visits, attributed_orders, "
+        "first_time_attributed_orders, revenue_amount, first_time_revenue_amount "
         "from northbeam_staging.stg_northbeam__ad_attribution_daily "
         "order by accounting_mode",
     ) == [

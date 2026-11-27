@@ -2846,14 +2846,6 @@
           "type": "varchar"
         },
         {
-          "name": "ad_status",
-          "type": "varchar"
-        },
-        {
-          "name": "accounting_mode",
-          "type": "varchar"
-        },
-        {
           "name": "attribution_model_id",
           "type": "varchar"
         },
@@ -2882,11 +2874,11 @@
           "type": "bigint"
         },
         {
-          "name": "transactions",
+          "name": "attributed_orders",
           "type": "decimal(38,9)"
         },
         {
-          "name": "first_time_transactions",
+          "name": "first_time_attributed_orders",
           "type": "decimal(38,9)"
         },
         {
@@ -2896,6 +2888,14 @@
         {
           "name": "first_time_revenue_amount",
           "type": "decimal(38,9)"
+        },
+        {
+          "name": "ad_status",
+          "type": "varchar"
+        },
+        {
+          "name": "accounting_mode",
+          "type": "varchar"
         }
       ]
     },

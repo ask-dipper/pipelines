@@ -17,11 +17,6 @@ select
     source.ad_name,
     source.kind as traffic_kind,
     source.platform,
-    nullif(source.status, '') as ad_status,
-    case source.accounting_mode
-        when 'Cash snapshot' then 'cash'
-        when 'Accrual performance' then 'accrual'
-    end as accounting_mode,
     source.attribution_model_id,
     source.attribution_model as attribution_model_name,
     source.attribution_window,
@@ -29,10 +24,16 @@ select
     cast(nullif(source.impressions, '') as bigint) as impressions,
     cast(nullif(source.visits, '') as bigint) as visits,
     cast(nullif(source.new_visits, '') as bigint) as new_visits,
-    cast(nullif(source.transactions, '') as decimal(38, 9)) as transactions,
+    cast(nullif(source.transactions, '') as decimal(38, 9))
+        as attributed_orders,
     cast(nullif(source.transactions_first_time, '') as decimal(38, 9))
-        as first_time_transactions,
+        as first_time_attributed_orders,
     cast(nullif(source.revenue, '') as decimal(38, 9)) as revenue_amount,
     cast(nullif(source.revenue_first_time, '') as decimal(38, 9))
-        as first_time_revenue_amount
+        as first_time_revenue_amount,
+    nullif(source.status, '') as ad_status,
+    case source.accounting_mode
+        when 'Cash snapshot' then 'cash'
+        when 'Accrual performance' then 'accrual'
+    end as accounting_mode
 from source

@@ -86,18 +86,6 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-  - name: ad_status
-    data_type: varchar
-    description: 'The ad''s status on its platform, such as Active or Paused; null when none.'
-    config:
-      meta: {pii: false}
-  - name: accounting_mode
-    data_type: varchar
-    description: 'cash credits an order on its order day; accrual credits it on the day of the touchpoint.'
-    config:
-      meta: {pii: false}
-    data_tests:
-    - not_null
   - name: attribution_model_id
     data_type: varchar
     description: 'Attribution model identity, such as last_touch or northbeam_custom__va.'
@@ -137,12 +125,12 @@ models:
     description: 'Visits by first-time visitors.'
     config:
       meta: {pii: false}
-  - name: transactions
+  - name: attributed_orders
     data_type: decimal(38,9)
     description: 'Orders the model credits to the row; fractional where credit is shared.'
     config:
       meta: {pii: false}
-  - name: first_time_transactions
+  - name: first_time_attributed_orders
     data_type: decimal(38,9)
     description: 'First orders of new customers the model credits to the row.'
     config:
@@ -157,3 +145,15 @@ models:
     description: 'Revenue of new customers'' first orders the model credits to the row.'
     config:
       meta: {pii: false}
+  - name: ad_status
+    data_type: varchar
+    description: 'The ad''s status on its platform, such as Active or Paused; null when none.'
+    config:
+      meta: {pii: false}
+  - name: accounting_mode
+    data_type: varchar
+    description: 'cash credits an order on its order day; accrual credits it on the day of the touchpoint.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
