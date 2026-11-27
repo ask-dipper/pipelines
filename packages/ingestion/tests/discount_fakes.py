@@ -234,29 +234,39 @@ class FakeDiscountShop:
             return self._follow(query, variables)
         if "{ discountNodes(first" in query:
             self.calls.append("discountNodes_page")
-            search = str(variables["search"])
-            match = re.search(r"id:>(\d+)", search)
-            assert match is not None
-            matching = [
-                self._shape(n)
-                for n in sorted(self.discounts.values(), key=lambda n: _number(n["id"]))
-                if _number(n["id"]) > int(match[1]) and _matches(n, search)
-            ]
-            return {"discountNodes": nodes_page(matching, 0, self.page_size)}
+            listed = [self._shape(n) for n in self._listed(variables, codes=False)]
+            return {"discountNodes": self._page(listed, variables)}
         if "{ codeDiscountNodes(first" in query:
             self.calls.append("codeDiscountNodes_page")
-            search = str(variables["search"])
-            match = re.search(r"id:>(\d+)", search)
-            assert match is not None
             listed = [
                 _codes_shape(n, self.code_size)
-                for n in sorted(self.discounts.values(), key=lambda n: _number(n["id"]))
-                if "codes" in n
-                and _number(n["id"]) > int(match[1])
-                and _matches(n, search)
+                for n in self._listed(variables, codes=True)
             ]
-            return {"codeDiscountNodes": nodes_page(listed, 0, self.page_size)}
+            return {"codeDiscountNodes": self._page(listed, variables)}
         raise AssertionError(f"unrouted query: {query[:60]}")
+
+    def _listed(self, variables: JsonObject, codes: bool) -> list[JsonObject]:
+        """The discounts a search matches, sorted by creation as Shopify's
+        ``CREATED_AT`` is, from its ``created_at:>=`` second."""
+        search = str(variables["search"])
+        since = re.search(r'created_at:>="([^"]+)"', search)
+        return sorted(
+            (
+                n
+                for n in self.discounts.values()
+                if (not codes or "codes" in n)
+                and (since is None or _created(n) >= since[1])
+                and _matches(n, search)
+            ),
+            key=lambda n: (_created(n), _number(n["id"])),
+        )
+
+    def _page(self, listed: list[JsonObject], variables: JsonObject) -> JsonObject:
+        """A page of ``listed`` from its ``after`` cursor, an offset."""
+        after = variables.get("after")
+        return nodes_page(
+            listed, 0 if after is None else int(str(after)), self.page_size
+        )
 
     def _follow(self, query: str, variables: JsonObject) -> JsonObject:
         self.calls.append("follow")
@@ -332,6 +342,7 @@ def _codes_shape(data: JsonObject, size: int) -> JsonObject:
         "id": data["id"],
         "discount": {
             "__typename": discount["__typename"],
+            "createdAt": discount["createdAt"],
             "codes": nodes_page(objs(data["codes"])[::-1], 0, size),
         },
     }
@@ -339,6 +350,10 @@ def _codes_shape(data: JsonObject, size: int) -> JsonObject:
 
 def _discount(data: JsonObject) -> JsonObject:
     return as_object(data["discount"], "discount")
+
+
+def _created(data: JsonObject) -> str:
+    return str(_discount(data)["createdAt"])
 
 
 def _updated(data: JsonObject) -> str:

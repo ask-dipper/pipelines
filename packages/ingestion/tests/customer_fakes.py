@@ -258,7 +258,7 @@ class FakeCustomerShop:
             c
             for c in sorted(self.customers.values(), key=_number)
             if str(c["id"]) not in self.hidden
-            and _number(c) > int(match[1])
+            and _number(c) > max(int(match[1]), int(_after(variables) or 0))
             and matches_window(str(c["updatedAt"]), search)
         ]
         page = matching[: self.page_size]
@@ -269,7 +269,7 @@ class FakeCustomerShop:
                     "nodes": [self._shape(c, query) for c in page],
                     "pageInfo": {
                         "hasNextPage": more,
-                        "endCursor": "more" if more else None,
+                        "endCursor": str(_number(page[-1])) if more else None,
                     },
                 }
             }

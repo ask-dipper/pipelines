@@ -239,10 +239,10 @@ class FakeShop:
                     },
                 }
             }
-        if f"orders(first: {ID_PAGE_SIZE}, query: $search, sortKey: ID)" in query:
+        if f"orders(first: {ID_PAGE_SIZE}, after: $after, query: $search," in query:
             self.calls.append("ids_page")
             return {"orders": self._ids_page(variables)}
-        if f"orders(first: {PAGE_SIZE}, query: $search, sortKey: ID)" in query:
+        if f"orders(first: {PAGE_SIZE}, after: $after, query: $search," in query:
             self.calls.append("orders_page")
             return {"orders": self._orders_page(variables)}
         if "order(id: $id) { id lineItems(" in query:
@@ -269,8 +269,8 @@ class FakeShop:
         raise AssertionError(f"Unrouted fixture query: {query[:60]}")
 
     def _orders_page(self, variables: JsonObject) -> JsonObject:
-        """One page of the search, in ID order, with first child pages."""
-        page, more = self._listed(str(variables["search"]), PAGE_SIZE)
+        """One page of the search, by creation time, with first child pages."""
+        page, more = self._listed(variables, PAGE_SIZE)
         nodes: list[JsonObject] = [
             {
                 **{k: v for k, v in data.items() if k not in ORDER_CHILD_FIELDS},
@@ -291,23 +291,20 @@ class FakeShop:
         return {"nodes": nodes, "pageInfo": _info(page, more)}
 
     def _ids_page(self, variables: JsonObject) -> JsonObject:
-        page, more = self._listed(str(variables["search"]), ID_PAGE_SIZE)
-        nodes: list[JsonObject] = [{"id": identity} for identity, _ in page]
+        page, more = self._listed(variables, ID_PAGE_SIZE)
+        nodes = [{"id": i, "createdAt": d["createdAt"]} for i, d in page]
         return {"nodes": nodes, "pageInfo": _info(page, more)}
 
     def _listed(
-        self, search: str, size: int
+        self, variables: JsonObject, size: int
     ) -> tuple[list[tuple[str, JsonObject]], bool]:
-        """The first ``size`` orders the search matches, in ID order, and
-        whether more match."""
-        matching = sorted(self._matching(search), key=lambda item: _number(item[0]))
+        """The first ``size`` matches in ``CREATED_AT`` order; whether more match."""
+        matching = sorted(self._matching(variables), key=lambda item: _key(*item))
         return matching[:size], len(matching) > size
 
-    def _matching(self, search: str) -> list[tuple[str, JsonObject]]:
-        """Apply the quoted half-open timestamp search used by the source and
-        its ``id:>N`` paging term."""
-        after = re.search(r"id:>([0-9]+)", search)
-        last = int(after[1]) if after else 0
+    def _matching(self, variables: JsonObject) -> list[tuple[str, JsonObject]]:
+        """Orders in the search's timestamps, past its ``after`` cursor."""
+        search, after = str(variables["search"]), str(variables.get("after") or "")
         terms = [
             (str(found.group(1)), str(found.group(2)), str(found.group(3)))
             for found in re.finditer(r'(updated_at|created_at):(>=|<)"([^"]+)"', search)
@@ -315,7 +312,7 @@ class FakeShop:
         return [
             (identity, data)
             for identity, data in self.orders.items()
-            if _number(identity) > last
+            if _key(identity, data) > after
             and all(
                 (str(data[KEYS[name]]) >= value)
                 if operator == ">="
@@ -396,8 +393,13 @@ def _number(identity: str) -> int:
     return int(identity.rsplit("/", 1)[-1])
 
 
+def _key(identity: str, data: JsonObject) -> str:  # Creation time, then ID.
+    return f"{data['createdAt']}|{_number(identity):020d}"
+
+
 def _info(page: list[tuple[str, JsonObject]], more: bool) -> JsonObject:
-    return {"hasNextPage": more, "endCursor": page[-1][0] if page else None}
+    """Page info whose cursor is the last order's sort key, as Shopify's is."""
+    return {"hasNextPage": more, "endCursor": _key(*page[-1]) if page else None}
 
 
 def _ids(variables: JsonObject) -> list[object]:

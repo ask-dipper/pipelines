@@ -85,8 +85,10 @@ every customer's ID, 250 a request, whatever the window. Any caller loads it
 with `kit.windowed.load(windowed(...), env, (start, end), tables)`; it imports
 no orchestrator and keeps no cursor, version or evidence.
 
-Every page is a new search after the last ID read (`id:>N`, sorted by ID), so
-no read relies on a cursor past Shopify's 25,000-node limit. A customer
+The listing is sorted by ID, which for customers is numeric. A search follows
+its own cursor, and after 20,000 nodes, before Shopify's 25,000-node cursor
+limit, a new search starts after the last ID read (`id:>N`,
+`extract.listing`). A customer out of ID order fails the load. A customer
 deleted while its children are read is left out of that load. A customer that
 breaks the field contract fails the load, with an error that names the field
 and never the value. The source reads GraphQL with the Shopify client every

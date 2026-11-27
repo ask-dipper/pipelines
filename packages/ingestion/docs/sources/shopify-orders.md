@@ -54,8 +54,14 @@ each child connection, then:
 caller loads it with `kit.windowed.load(windowed(), env, (start, end),
 tables)`; it imports no orchestrator and keeps no cursor, version or evidence.
 
-Every page is a new search after the last ID read (`id:>N`, sorted by ID), so
-no read relies on a cursor past Shopify's 25,000-node limit. An order that
+The listing is sorted by creation time (`sortKey: CREATED_AT`). Order IDs do
+not follow creation time, so a listing sorted by ID cannot restart after the
+last ID read. A search follows its own cursor, and after 20,000 nodes, before
+Shopify's 25,000-node cursor limit, a new search starts at the second the last
+order read was created (`created_at:>=`) and skips the orders of that second
+already read (`extract.listing`). No order is skipped or read twice; an order
+out of creation order, or a search that brings no new order, fails the load.
+An order that
 changes or is deleted while its children are read is left out of that load;
 its change gives it an `updated_at` in a later window, which reads it. An
 order that breaks the field contract, whose transactions Shopify does not

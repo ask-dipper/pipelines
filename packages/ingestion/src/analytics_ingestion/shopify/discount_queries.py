@@ -2,10 +2,12 @@
 
 ``discountNodes`` lists code and automatic discounts, whole for a window or
 by ID alone for every discount; ``codeDiscountNodes`` lists code discounts
-with their newest redeem codes. Every listing is sorted by ID and each page is
-its own search after the last ID read (``id:>N``), as are the rest of a
-discount's codes (``id:>N`` going up, ``id:<N`` going down), so no read relies
-on a cursor past Shopify's 25,000-node limit. A listed ID names a
+with their newest redeem codes. Every listing is sorted by creation time and
+follows its ``$after`` cursor, restarting from the last second read
+(``created_at:>=``, ``extract.listing``). The rest of a discount's codes are
+sorted by ID, each page its own search after the last ID read (``id:>N`` going
+up, ``id:<N`` going down). So no read relies on a cursor past Shopify's
+25,000-node limit. A listed ID names a
 ``DiscountCodeNode`` or a ``DiscountAutomaticNode``; the item-list follow-ups
 select both, aliasing each one's discount as ``discount``.
 
@@ -167,18 +169,21 @@ def _by_node(fields: dict[str, str]) -> str:
 
 _WHOLE = {kind: f"{_COMMON} {fields}" for kind, fields in TYPE_FIELDS.items()}
 _NODE = f"id {METAFIELDS.select('metafields')}"
-# ``$search`` is the window's ``updated_at`` bounds and ``id:>N``.
+# ``$search`` is the window's ``updated_at`` bounds and ``created_at:>=``.
 DISCOUNTS = (
-    "query($search: String!) { discountNodes("
-    f"first: {DISCOUNT_PAGE_SIZE}, query: $search, sortKey: ID) "
+    "query($search: String!, $after: String) { discountNodes("
+    f"first: {DISCOUNT_PAGE_SIZE}, after: $after, query: $search, "
+    "sortKey: CREATED_AT) "
     f"{{ nodes {{ {_NODE} discount {{ __typename "
     f"{_members(list(TYPE_FIELDS), _WHOLE)} }} }} {PAGE_INFO} }} }}"
 )
-# The ID of every discount: ``$search`` is ``id:>N``.
+# The ID of every discount: ``$search`` is ``created_at:>=``.
 DISCOUNT_IDS = (
-    "query($search: String!) { discountNodes("
-    f"first: {ID_PAGE_SIZE}, query: $search, sortKey: ID) "
-    f"{{ nodes {{ id }} {PAGE_INFO} }} }}"
+    "query($search: String!, $after: String) { discountNodes("
+    f"first: {ID_PAGE_SIZE}, after: $after, query: $search, sortKey: CREATED_AT) "
+    "{ nodes { id discount { __typename "
+    f"{_members(list(TYPE_FIELDS), dict.fromkeys(TYPE_FIELDS, 'createdAt'))} }} }} "
+    f"{PAGE_INFO} }} }}"
 )
 METAFIELDS_FOLLOW = follow_query("HasMetafields", "metafields", METAFIELDS)
 
@@ -207,15 +212,17 @@ def _codes(first: int, order: str) -> str:
     page = f"codes(first: {first}, {order}) {{ nodes {{ {CODE_FIELDS} }} {PAGE_INFO} }}"
     return (
         "discount: codeDiscount { __typename "
-        + _members(CODE_TYPES, dict.fromkeys(CODE_TYPES, page))
+        + _members(CODE_TYPES, dict.fromkeys(CODE_TYPES, f"createdAt {page}"))
         + " }"
     )
 
 
-# Code discounts, each with its newest codes: ``$search`` ends in ``id:>N``.
+# Code discounts, each with its newest codes: ``$search`` ends in
+# ``created_at:>=``.
 CODE_DISCOUNTS = (
-    "query($search: String!) { codeDiscountNodes("
-    f"first: {CODE_DISCOUNT_PAGE_SIZE}, query: $search, sortKey: ID) "
+    "query($search: String!, $after: String) { codeDiscountNodes("
+    f"first: {CODE_DISCOUNT_PAGE_SIZE}, after: $after, query: $search, "
+    "sortKey: CREATED_AT) "
     f"{{ nodes {{ id {_codes(CODE_FIRST, 'sortKey: ID, reverse: true')} }} "
     f"{PAGE_INFO} }} }}"
 )
