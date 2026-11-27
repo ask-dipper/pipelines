@@ -18,11 +18,11 @@ TABLES = {
         "credits_tally varchar, dob varchar, "
         "dob_last_updated_at timestamptz, email varchar, "
         "first_name varchar, id bigint, last_name varchar, "
-        "lifetime_earnings_tally decimal(38, 9), "
+        ""
         "loyalty_status varchar, "
         "loyalty_status_last_changed_at timestamptz, "
-        "next_vip_tier json, orders_count bigint, "
-        "points_expire_at timestamptz, points_tally bigint, "
+        "orders_count bigint, "
+        "points_expire_at date, points_tally bigint, "
         "referral_code varchar, referral_url varchar, "
         "remote_updated_at timestamptz, shopify_tags json, "
         "total_spent decimal(38, 9), verified_email boolean, "
@@ -120,13 +120,14 @@ TABLES = {
 ROWS = """
 insert into raw_rivo.customers by name
 select 5550001 as id, 'member' as loyalty_status, 120 as points_tally,
-    '2.5' as credits_tally, cast('["vip"]' as json) as shopify_tags,
+    '2.5' as credits_tally, date '2027-10-06' as points_expire_at, cast('["vip"]' as json) as shopify_tags,
     timestamptz '2026-10-06 20:31:20+00' as remote_updated_at;
 insert into raw_rivo.points_events by name
 select * from (values
     (11, 5550001, 50, 'order_placed', null),
     (12, 5550001, -50, 'points_purchase', timestamptz '2026-11-25 00:00:00+00'),
-    (13, 5550002, 25, 'order_placed', null)
+    (13, 5550002, 25, 'order_placed', null),
+    (14, null, 10, 'manual', null)
 ) as e(id, customer__id, points_diff, source, revoked_at);
 update raw_rivo.points_events set credits_amount = '0.0',
     applied_at = timestamptz '2026-11-18 10:00:00+00';
@@ -163,12 +164,14 @@ def test_events_keep_revocations_and_drop_customers_rivo_no_longer_lists(
     ) == [
         (11, 5550001, 50, "order_placed", False, "2026-11-18 10:00:00"),
         (12, 5550001, -50, "points_purchase", True, "2026-11-18 10:00:00"),
+        (14, None, 10, "manual", False, "2026-11-18 10:00:00"),
     ]
     assert rows(
         raw,
         "select customer_id, loyalty_status, points_balance, credits_balance, "
-        "shopify_tags ->> 0 from rivo_staging.stg_rivo__customers",
-    ) == [(5550001, "member", 120, Decimal("2.5"), "vip")]
+        "shopify_tags ->> 0, cast(points_expire_on as varchar) "
+        "from rivo_staging.stg_rivo__customers",
+    ) == [(5550001, "member", 120, Decimal("2.5"), "vip", "2027-10-06")]
     assert rows(
         raw,
         "select metric_type, period, metric_value, "

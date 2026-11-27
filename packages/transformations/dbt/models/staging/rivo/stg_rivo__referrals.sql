@@ -6,8 +6,8 @@ with source as (
 select
     source.id as referral_id,
     source.referral_campaign_id,
-    source.referrer_customer_id as referrer_rivo_customer_id,
-    source.referred_customer_id as referred_rivo_customer_id,
+    source.referrer_customer_id,
+    source.referred_customer_id,
     source.referred_email,
     source.status as referral_status,
     source.block_reason,

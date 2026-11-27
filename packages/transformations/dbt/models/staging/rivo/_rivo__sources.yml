@@ -122,7 +122,7 @@ sources:
     - name: customer_id
       config:
         meta: {pii: false}
-      description: 'Rivo''s identity of the customer, if known.'
+      description: 'Shopify customer ID of the customer, if known.'
       data_type: bigint
     - name: app_widget_type
       config:
@@ -270,20 +270,10 @@ sources:
         meta: {pii: false}
       description: 'The customer''s store credit balance, as Rivo writes it.'
       data_type: text
-    - name: lifetime_earnings_tally
-      config:
-        meta: {pii: false}
-      description: 'Points the customer has earned in all.'
-      data_type: decimal(38, 9)
     - name: vip_tier
       config:
         meta: {pii: false}
       description: 'The customer''s VIP tier, as Rivo describes it.'
-      data_type: json
-    - name: next_vip_tier
-      config:
-        meta: {pii: false}
-      description: 'The next VIP tier, as Rivo describes it.'
       data_type: json
     - name: referral_code
       config:
@@ -303,8 +293,8 @@ sources:
     - name: points_expire_at
       config:
         meta: {pii: false}
-      description: 'When the customer''s points expire.'
-      data_type: timestamp with time zone
+      description: 'The day the customer''s points expire.'
+      data_type: date
     - name: dob_last_updated_at
       config:
         meta: {pii: false}
@@ -399,12 +389,12 @@ sources:
     - name: referrer_customer_id
       config:
         meta: {pii: false}
-      description: 'Rivo''s identity of the referring customer.'
+      description: 'Shopify customer ID of the referring customer.'
       data_type: bigint
     - name: referred_customer_id
       config:
         meta: {pii: false}
-      description: 'Rivo''s identity of the referred friend, once a customer.'
+      description: 'Shopify customer ID of the referred friend, once a customer.'
       data_type: bigint
     - name: referred_email
       config:
@@ -507,7 +497,7 @@ sources:
     - name: customer_id
       config:
         meta: {pii: false}
-      description: 'Rivo''s identity of the customer.'
+      description: 'Shopify customer ID of the customer.'
       data_type: bigint
     - name: vip_tier_id
       config:

@@ -31,7 +31,7 @@ Rivo states no rate limit; dlt retries 429s and server errors.
 """
 
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import cast, override
 
 from dlt.extract.source import DltSource
@@ -121,7 +121,7 @@ def _resource(spec: Spec, start: datetime, end: datetime) -> EndpointResource:
         "endpoint": {
             "path": spec.path,
             "data_selector": "data",
-            "params": {**params, **(spec.params or {})},
+            "params": params,
             "paginator": SinceId(),
         },
         "processing_steps": [{"map": _keep(spec.name, spec.fields)}],
@@ -137,9 +137,21 @@ def _keep(name: str, fields: Fields) -> Callable[[object], dict[str, object]]:
         attributes = None if record is None else json_object(record.get("attributes"))
         if record is None or record.get("id") is None or attributes is None:
             raise ValueError(f"Rivo {name} returned a record without an id")
-        return declared({**attributes, "id": record["id"]}, fields)
+        row = declared({**attributes, "id": record["id"]}, fields)
+        for field, (kind, _) in fields.items():
+            if kind == "date" and isinstance(day := row[field], str):
+                row[field] = _day(day)
+        return row
 
     return keep
+
+
+def _day(value: str) -> date:
+    """A day as Rivo writes it, ``October 06, 2027``, or ISO 8601."""
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return datetime.strptime(value, "%B %d, %Y").replace(tzinfo=UTC).date()
 
 
 def _iso(moment: datetime) -> str:
