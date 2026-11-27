@@ -134,6 +134,30 @@ def test_a_draft_that_breaks_the_model_checks_fails_with_a_report(
     )
 
 
+def test_a_draft_that_breaks_several_rules_lists_every_problem(
+    tmp_path: Path,
+) -> None:
+    repo = toolkit_repository(tmp_path)
+    model = repo / "transform" / "models" / "staging" / "stg_draft__rows.sql"
+    model.parent.mkdir(parents=True, exist_ok=True)
+    _ = model.write_text("select 1 as undeclared\n")
+    porcelain.add(str(repo), paths=[str(model)])
+    commit = porcelain.commit(str(repo), message=b"draft", author=AUTHOR, sign=False)
+
+    with pytest.raises(dg.Failure) as failure:
+        _ = module.check(mounted_env(tmp_path, repo), commit.decode(), "rules")
+
+    assert failure.value.metadata["step"] == dg.MetadataValue.text("rules")
+    problems = failure.value.metadata["problems"]
+    assert isinstance(problems, dg.JsonMetadataValue)
+    found = [mapping(problem) for problem in sequence(problems.data)]
+    draft = "model.analytics_toolkit.stg_draft__rows"
+    rules = {text(problem["rule"]) for problem in found if problem["node"] == draft}
+    # The owner, the description and the PII decisions are all named at once.
+    assert {"model_declarations", "documentation", "pii"} <= rules
+    assert str(failure.value).startswith(f"{len(found)} model checks failed: ")
+
+
 def test_a_draft_dbt_cannot_parse_fails_with_dbts_error(tmp_path: Path) -> None:
     repo = toolkit_repository(tmp_path)
     model = repo / "transform" / "models" / "staging" / "stg_draft.sql"
@@ -146,6 +170,7 @@ def test_a_draft_dbt_cannot_parse_fails_with_dbts_error(tmp_path: Path) -> None:
         _ = module.check(mounted_env(tmp_path, repo), commit.decode(), "unparsed")
 
     message = str(failure.value)
+    assert failure.value.metadata["step"] == dg.MetadataValue.text("parse")
     assert message.startswith("dbt parse failed with exit code 2: ")
     assert "stg_draft" in message
     assert "source named 'staging.stg_missing' which was not found" in message
