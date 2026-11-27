@@ -10,7 +10,8 @@ Dataset `raw_northbeam`:
 
 | Table | Content | Kind |
 | --- | --- | --- |
-| `sales` | Spend, impressions, visits, attributed orders and revenue per ad and day, for every attribution model, both accounting modes and each window | Windowed on `date`; a day read again replaces all of its rows |
+| `sales` | Spend, impressions, visits, attributed orders and revenue per ad and day, for every attribution model: cash, and accrual over 1 and 7 days | Windowed on `date`; a day read again replaces all of its rows |
+| `sales_long_windows` | The same columns for accrual over 14, 30 and 90 days | Windowed on `date`; a day read again replaces all of its rows |
 
 One row is a day, campaign, ad set, ad, traffic kind, platform, accounting
 mode, attribution model and attribution window. Northbeam reports traffic
@@ -18,7 +19,8 @@ from no ad platform too: email, SMS, organic and referrals carry their UTM
 values in the campaign, ad set and ad names, empty ids, and a `platform`
 that is their UTM medium and source as JSON text. Every value stays text as
 Northbeam writes it (`2004.4100000000003`, empty for none) except `date`;
-staging gives each its type.
+staging gives each its type. The two tables are split only so the long
+windows can be reread far back less often; staging unions them.
 
 Spend, impressions and visits repeat on every mode, model and window of an
 ad's day. Sum them over one of each, never over all rows.
@@ -27,14 +29,14 @@ ad's day. Sum them over one of each, never over all rows.
 
 `source.windowed(time_zone)` is the source. A window `[start, end)` reads
 every day it touches in the reporting time zone, which should be the
-Northbeam account's (Settings > Profile). It is one sales attribution export
-of `https://api.northbeam.io/v1/exports/data-export`, at ad level, daily,
-with `export_aggregation: DATE`:
+Northbeam account's (Settings > Profile). Each table is one sales
+attribution export of `https://api.northbeam.io/v1/exports/data-export`, at
+ad level, daily, with `export_aggregation: DATE`:
 
 1. `GET /attribution-models` lists the account's enabled models.
-2. `POST /data-export` asks for those models, `cash` and `accrual`, the
-   accrual windows in `ATTRIBUTION_WINDOWS` (1 and 7 days) and the metrics in
-   `METRICS`, each labelled with its column name. `period_ending_at` is the
+2. `POST /data-export` asks for those models, the table's accounting modes
+   and accrual windows in `EXPORTS` and the metrics in `METRICS`, each
+   labelled with its column name. `period_ending_at` is the
    last second of the last day, because Northbeam includes the day it falls
    on.
 3. `GET /data-export/result/<id>` is polled every 5 seconds, for up to 30
@@ -44,8 +46,11 @@ with `export_aggregation: DATE`:
    day must be in the window, or the load fails. The source adds each row's
    `attribution_model_id` from the model list, since the export names models.
 
-The table merges with dlt's delete-insert on `date`: every row of each day
-in the load replaces every older row of that day. Any caller loads it with
+Each table merges with dlt's delete-insert on `date`: every row of each day
+in the load replaces every older row of that day in that table. An export's
+rows are unique on the key, so the merge is told they are deduplicated and
+skips the deduplicating window function, which a long reread of these
+wide rows may not fit in memory for. Any caller loads it with
 `kit.windowed.load(windowed(zone), env, (start, end), tables)`; it imports no
 orchestrator and keeps no cursor. Errors name a file's path, never its
 signed query.
@@ -57,21 +62,29 @@ credits an order to the day of its touchpoint, so a day's accrual revenue
 grows for as long as its window. A row Northbeam stops reporting, such as
 a deleted ad's, has no delete feed. Both are handled by rereading days:
 the whole day is replaced, so restated numbers take the new value and a
-row Northbeam dropped leaves raw with the reread. `LATE_DAYS` (7, the longest
-window) is how far back a caller rereads. A day that Northbeam returns empty
+row Northbeam dropped leaves raw with the reread. `LATE_DAYS`, each table's
+longest window (7 for `sales`, 90 for `sales_long_windows`), is how far
+back a caller rereads it. A day that Northbeam returns empty
 keeps its older rows; a live day always has rows.
 
 ## How it runs
 
 In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
-- `raw/northbeam/sales` is daily-partitioned in the client's reporting time
-  zone, from `history_start` through today. A backfill reads up to seven
-  days per run, as one export.
-- `northbeam_load` is startable by hand for any days. A failed window is
-  retried twice.
-- A `schedule` block adds `northbeam_refresh_schedule`, stopped at first.
-  Each tick reads today and the 7 days before it.
+- `raw/northbeam/sales` and `raw/northbeam/sales_long_windows` are
+  daily-partitioned in the client's reporting time zone, from
+  `history_start` through today. A backfill reads up to seven days per run,
+  as one export per table.
+- `northbeam_load` is startable by hand for any days and either table. A
+  failed window is retried twice.
+- A `schedule` block adds two schedules, stopped at first.
+  `northbeam_refresh_schedule` reads both tables for today and the 7 days
+  before it. `northbeam_weekly_schedule`, early each Sunday, reads
+  `sales_long_windows` for today and the 96 days before it: 90 for the
+  window and 6 more, so every day is read once after its 90-day window has
+  closed, whichever weekday it falls on. That run is about 3.4 million rows
+  on Lola's account; rereading 90 days on every refresh would be that much
+  every day.
 
 Another orchestrator can call the same `load` with its own windows.
 
@@ -96,8 +109,11 @@ In `client.yaml`, under `sources.northbeam`:
   and CAC are left to models, which divide the sums.
 - Breakdowns (Northbeam's category, targeting and similar groupings) are
   not read.
-- A longer window, such as 30 days, means rereading 30 days on every
-  refresh, about 1.4 million rows on Lola's account.
+- Between Sundays, the 14, 30 and 90 day numbers of days more than a week
+  old lag by up to a week. Rerun `sales_long_windows` for those days by hand
+  for a fresher figure.
+- Northbeam's other windows (3 and 60 days) and hourly granularity are not
+  read.
 
 ## Checked live
 

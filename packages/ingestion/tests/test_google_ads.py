@@ -29,7 +29,7 @@ from analytics_ingestion.google_ads.source import (
 from analytics_ingestion.kit.google import (
     service_account_credentials as real_credentials,
 )
-from analytics_ingestion.kit.partitioned import RANGE_END, RANGE_START
+from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import Metadata, load
 from tests.client_files import attach_only, client
 from tests.conftest import ThrottledAdapter
