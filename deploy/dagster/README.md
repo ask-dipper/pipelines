@@ -3,27 +3,33 @@
 Owns the independent control-plane dependency project, instance configuration,
 and registration of the ingestion and transformation code locations.
 
-`dagster.yaml` uses PostgreSQL metadata storage, a queued run coordinator, and
+Each instance file, `instances/<kind>/dagster.yaml`, uses PostgreSQL metadata storage, a queued run coordinator, and
 DockerRunLauncher. Each run uses its code location's image, a non-root user,
 bounded memory/CPU, and a fresh temporary directory. Only the webserver and
 daemon receive the Docker socket. Code-location container contexts declare the
 volumes and additional environment values their runs receive.
 
-The instance runs one run at a time on a DuckDB target, because its runs share
-a working file, and four on DuckLake and Snowflake targets, so loads of
-different sources, a build and a check of a draft run together
+There is one instance per kind of warehouse, and they differ only in their run
+limits ([ADR 0060](../../docs/adrs/0060-check-a-drafts-rules-beside-any-run.md)).
+`instances/duckdb/` admits one run that opens the warehouse at a time, because
+a DuckDB target's runs share a working file. `instances/concurrent-writers/`,
+for DuckLake and Snowflake, admits four, so loads of different sources, a
+build and a check of a draft run together
 ([ADR 0057](../../docs/adrs/0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md),
-[ADR 0059](../../docs/adrs/0059-run-ducklake-loads-together.md)).
-`max_concurrent_runs` reads `ANALYTICS_MAX_CONCURRENT_RUNS`, which Compose sets
-for the target's warehouse. Every process that opens the instance reads it, so
-the code locations have it and the run launcher passes it to each run. Raising
-it requires a measured, reviewed change.
+[ADR 0059](../../docs/adrs/0059-run-ducklake-loads-together.md)). Both admit
+one rules check beside those runs. Compose sets `DAGSTER_HOME` to the target's
+instance. Every process that opens the instance reads it, so the code
+locations have it and the run launcher passes it to each run. Raising a limit
+requires a measured, reviewed change.
 
 Every job but the diagnostic declares a lane, the `analytics/run-lane` run
-tag: `work` for loads, history, reconciliation, builds and docs, and `check`
-for `source_check` and `dbt_check`. The queued coordinator admits three work
-runs and one check, so long loads never hold every place against a check, and
-two checks take turns.
+tag: `work` for loads, history, reconciliation, builds and docs, `check` for
+`source_check`, `raw_look` and `dbt_check`, and `rules` for `dbt_rules`. The
+queued coordinator admits three work runs, one check and one rules check, so
+long loads never hold every place against a check, and two checks take turns.
+Jobs in `work` and `check` also carry `analytics/uses-warehouse: true`, which
+the instance limits to the warehouse's writers; `dbt_rules` only parses, so it
+opens no warehouse and runs beside a load even on DuckDB.
 
 Jobs that share writable state declare the `analytics/exclusive-resource` run
 tag with the same value. The queued coordinator admits only one run per unique

@@ -4,6 +4,9 @@ Date: 2026-11-25
 
 ## Status
 
+Amended by [0060](0060-check-a-drafts-rules-beside-any-run.md), which sets
+the runs at once in a per-warehouse instance file instead of
+`ANALYTICS_MAX_CONCURRENT_RUNS`.
 Accepted on 2026-11-25 by the owner, after every source of a DuckLake client
 queued behind one another for one day's loads. Amends
 [0057](0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md),

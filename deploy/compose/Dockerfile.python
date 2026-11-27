@@ -56,7 +56,10 @@ RUN useradd --uid 10001 --create-home analytics && \
 COPY --from=build /opt/venv /opt/venv
 COPY --from=lineage /opt/lineage /opt/lineage
 ENV COLIBRI_EXECUTABLE=/opt/lineage/bin/colibri
-COPY deploy/dagster/dagster.yaml deploy/dagster/workspace.yaml /opt/dagster/
+# One instance per kind of warehouse; Compose picks one with DAGSTER_HOME
+# (ADR 0060).
+COPY --chown=analytics deploy/dagster/instances/ /opt/dagster/instances/
+COPY deploy/dagster/workspace.yaml /opt/dagster/
 COPY deploy/dagster/check-concurrency.py deploy/dagster/smoke-dagster.py /opt/dagster/
 COPY --chmod=755 scripts/container-entrypoint.sh /usr/local/bin/container-entrypoint
 # What users of this toolkit version may rely on (scripts/contract.py).
@@ -66,7 +69,6 @@ COPY contract.json /opt/analytics/contract.json
 # A client image adds its dbt project at DBT_PROJECT_DIR; this image alone has
 # none, so its dbt work fails until one is added.
 ENV PATH="/opt/venv/bin:${PATH}" \
-    DAGSTER_HOME=/opt/dagster \
     ANALYTICS_TOOLKIT_DBT=/opt/venv/lib/python3.12/site-packages/analytics_transformations/dbt \
     DBT_PROJECT_DIR=/opt/client/dbt \
     DBT_PROFILES_DIR=/opt/venv/lib/python3.12/site-packages/analytics_transformations/dbt \

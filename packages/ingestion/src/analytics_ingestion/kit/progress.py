@@ -8,8 +8,9 @@ a step that read rows ends, so a person or a tool reading the run's log sees
 how far it has come. It logs counts and table names, never a row.
 
 Lines go to the standard ``analytics_ingestion.progress`` logger, so a source
-needs no orchestrator: Dagster joins them to the run's log because
-``deploy/dagster/dagster.yaml`` manages the ``analytics_ingestion`` loggers.
+needs no orchestrator: Dagster joins them to the run's log because each
+instance file, ``deploy/dagster/instances/*/dagster.yaml``, manages the
+``analytics_ingestion`` loggers.
 """
 
 import logging
