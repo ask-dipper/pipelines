@@ -75,7 +75,6 @@ def test_backward_bypassing_and_misplaced_dependencies_fail(tmp_path: Path) -> N
         ("stg_shop__orders_enriched", "forbidden-dependency"),
         ("stg_other__orders", "cross-source-staging"),
         ("int_orders__raw", "forbidden-dependency"),
-        ("int_orders__countries", "forbidden-dependency"),
         ("int_orders__from_mart", "forbidden-dependency"),
         ("fct_orders", "hard-coded-relation"),
         ("stg_shop__misplaced", "prefix-mismatch"),
@@ -199,8 +198,8 @@ def test_installed_package_models_are_unchecked_staging_inputs() -> None:
         Violation(
             "fct_orders",
             "forbidden-dependency",
-            "reads package model orders; marts reads staging, intermediate, "
-            "and mart models",
+            "reads package model orders; marts reads seeds, snapshots, "
+            "staging, intermediate, and mart models",
         )
     ]
 

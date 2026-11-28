@@ -362,13 +362,16 @@ ADR 0022's direction:
 | Resource | Must live in | May read |
 | --- | --- | --- |
 | `stg_<source>__<entity>` model | `models/staging/` | Sources, seeds, snapshots, package models, and staging models of the same source |
-| `int_<entity>__<purpose>` model | `models/intermediate/` | Staging and intermediate models |
-| `fct_<entity>` or `dim_<entity>` model | `models/marts/` | Staging, intermediate, and mart models |
+| `int_<entity>__<purpose>` model | `models/intermediate/` | Seeds, snapshots, staging and intermediate models |
+| `fct_<entity>` or `dim_<entity>` model | `models/marts/` | Seeds, snapshots, staging, intermediate, and mart models |
 
 A model's folder and name prefix must name the same layer, and a model outside
 the three layer folders fails. Other resources may read anything. The root project's resources and the `analytics_toolkit`
 package's are checked; models from other installed dbt packages count as
-staging inputs, like sources. There are no per-model exceptions.
+staging inputs, like sources. Seeds and snapshots are already clean, typed
+tables, so every layer reads them
+([ADR 0062](../../docs/adrs/0062-read-seeds-and-snapshots-from-every-layer.md)).
+There are no per-model exceptions.
 
 Descriptive naming rules are review guidance. The checker keeps folder and
 prefix agreement and the staging source segment it needs for layer checks.
@@ -545,13 +548,17 @@ GraphQL, read the `ExecutionStepOutputEvent` with that `stepKey` and
 run with this exact approved commit ID; do not rely on logs or a moving
 branch or tag.
 
-### Dropping a removed model
+### Dropping a removed model, seed, or snapshot
 
-dbt never drops the table or view of a model that is gone. Once a model is
-removed from the client project, the startable job `dbt_model_drop` takes its
-name as `model` and drops the relation of that name in the environment's
-`<environment>_staging`, `_intermediate` and `_marts` schemas
-([ADR 0061](../../docs/adrs/0061-delete-data-through-named-jobs.md)). It first
+dbt never drops the table or view of a model, seed, or snapshot that is gone.
+Once one is removed from the client project, the startable job
+`dbt_model_drop` takes its name as `model` and drops the relation of that name
+in the environment's `<environment>_staging`, `_intermediate`, `_marts`,
+`_seeds` and `_snapshots` schemas
+([ADR 0061](../../docs/adrs/0061-delete-data-through-named-jobs.md),
+[ADR 0062](../../docs/adrs/0062-read-seeds-and-snapshots-from-every-layer.md)).
+A snapshot's table holds history nothing else can rebuild, so a caller
+confirms with a person before it starts the job for one. It first
 parses the project at the latest commit, read as `dbt_build` reads it, and
 fails with the reason while any node there, enabled or not, is called or
 aliased `model`: a model the client still has, or any model of the toolkit's

@@ -4,6 +4,9 @@ Date: 2026-11-27
 
 ## Status
 
+Amended by [0062](0062-read-seeds-and-snapshots-from-every-layer.md):
+`dbt_model_drop` also drops a removed seed or snapshot.
+
 Accepted on 2026-11-27 by the owner, so a source turned off can start over
 when it is turned on again. Amends
 [0041](0041-publish-source-coverage-from-ingestion.md): a source's coverage

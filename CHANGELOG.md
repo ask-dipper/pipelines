@@ -468,3 +468,8 @@ First toolkit version: the toolkit and its clients are separate.
   for a client pipe its check scratch; it refuses a name it doesn't know, a
   source `client.yaml` turns on, and one with a run queued or running. A
   pipe removed from the client repository is still known by its history.
+- Intermediate models and marts read seeds and snapshots directly, not only
+  staging models ([ADR 0062](docs/adrs/0062-read-seeds-and-snapshots-from-every-layer.md)).
+  `dbt_model_drop` also drops a removed seed's or snapshot's relation from the
+  environment's seeds and snapshots schemas, with the same refusal while any
+  node of that name remains.

@@ -16,10 +16,11 @@
 {% endmacro %}
 
 {% macro analytics_drop_model(model) %}
-    {#- The relation named model in each model schema of the namespace. The
-        job checks first that no node of the project is called that. -#}
+    {#- The relation named model in each model, seed, and snapshot schema of
+        the namespace. The job checks first that no node of the project is
+        called that. -#}
     {%- set namespace = env_var('DBT_NAMESPACE') -%}
-    {%- for suffix in ['staging', 'intermediate', 'marts'] -%}
+    {%- for suffix in ['staging', 'intermediate', 'marts', 'seeds', 'snapshots'] -%}
         {%- set found = adapter.get_relation(database=target.database, schema=namespace ~ '_' ~ suffix, identifier=model) -%}
         {%- if found is not none -%}
             {%- do adapter.drop_relation(found) -%}
