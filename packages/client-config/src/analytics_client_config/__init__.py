@@ -179,6 +179,13 @@ class ClientConfig:
 
 # The sources client.yaml may list, sorted.
 SOURCE_NAMES = tuple(sorted(field.name for field in fields(Sources)))
+# Each source's connector: the outside tool it loads from. Every Shopify source
+# reads one store with one key, so they share a connector and its settings file,
+# shopify.json. Any other source is a tool of its own.
+SHOPIFY = "shopify"
+CONNECTORS: Mapping[str, str] = {
+    name: SHOPIFY if name.startswith(f"{SHOPIFY}_") else name for name in SOURCE_NAMES
+}
 
 
 def _metafields(reader: Reader) -> frozenset[tuple[str, str]]:
@@ -334,7 +341,7 @@ def _parse(
         raise root.error(f"must be one of {', '.join(WAREHOUSES)}", "warehouse")
     sources = _sources(root.child("sources"))
     # "shopify" names the settings file every Shopify source shares.
-    taken = {*SOURCE_NAMES, *(name for _, name in sources.connections), "shopify"}
+    taken = {*SOURCE_NAMES, *(name for _, name in sources.connections), SHOPIFY}
     return ClientConfig(
         client=root.text("client", _SLUG),
         reporting_time_zone=zone,
@@ -370,6 +377,7 @@ __all__ = [
     "CADENCES",
     "CONFIG_VARIABLE",
     "CONNECTION_SOURCES",
+    "CONNECTORS",
     "DEFAULT_PATH",
     "FASTEST",
     "LANES",
