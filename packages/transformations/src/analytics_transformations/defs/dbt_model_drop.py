@@ -1,15 +1,17 @@
-"""Drop the relation a model the client removed left behind (ADR 0061).
+"""Drop the relation a model, seed, or snapshot the client removed left
+behind (ADR 0061, ADR 0062).
 
-dbt never drops a relation whose model is gone: deleting a model's file
-leaves its table or view in the warehouse. A person, or a tool that edits the
-client's models for one, starts ``dbt_model_drop`` with the ``model``'s name
-once the client repository's latest commit no longer has it. The run parses
-the client's project at that commit (``client_project``) and refuses while
-any node of it, enabled or not, is called or aliased ``model``, so it never
-drops a model of the toolkit's dbt package or a live one. Then it drops the
-relation of that name in each model schema of the environment's namespace
-(``<environment>_staging``, ``_intermediate`` and ``_marts``) through the
-macro in ``dbt/macros/drops.sql``. It holds the ``dbt_project`` exclusive
+dbt never drops a relation whose node is gone: deleting a model's, seed's, or
+snapshot's file leaves its table or view in the warehouse. A person, or a tool
+that edits the client's models for one, starts ``dbt_model_drop`` with the
+``model``'s name once the client repository's latest commit no longer has it.
+The run parses the client's project at that commit (``client_project``) and
+refuses while any node of it, enabled or not, is called or aliased ``model``,
+so it never drops a node of the toolkit's dbt package or a live one. Then it
+drops the relation of that name in each model, seed, and snapshot schema of
+the environment's namespace (``<environment>_staging``, ``_intermediate``,
+``_marts``, ``_seeds`` and ``_snapshots``) through the macro in
+``dbt/macros/drops.sql``. It holds the ``dbt_project`` exclusive
 resource, as ``dbt_build`` does, so it never runs during a build. Run again,
 it finds nothing and says so.
 """
@@ -45,10 +47,11 @@ class ModelDropConfig(dg.Config):
 
     model: str = Field(
         description=(
-            "The removed model's name, such as fct_old_orders: its relation is "
-            "dropped from the environment's staging, intermediate and marts "
-            "schemas. Refused while the client project's latest commit has a "
-            "model of that name, or the toolkit does."
+            "The removed model's, seed's, or snapshot's name, such as "
+            "fct_old_orders: its relation is dropped from the environment's "
+            "staging, intermediate, marts, seeds and snapshots schemas. Refused "
+            "while the client project's latest commit has a node of that name, "
+            "or the toolkit does."
         )
     )
 
@@ -108,7 +111,9 @@ def drop_model(env: Mapping[str, str], model: str) -> Dropped:
 
 
 @dg.op(
-    description="Drop the relation of a model the client project removed.",
+    description=(
+        "Drop the relation of a model, seed, or snapshot the client project removed."
+    ),
     out=dg.Out(dg.Nothing),
 )
 def drop_dbt_model(
@@ -132,10 +137,11 @@ def drop_dbt_model(
 job = dg.JobDefinition(
     graph_def=dg.GraphDefinition(name=JOB_NAME, node_defs=[drop_dbt_model]),
     description=(
-        "Drop the table or view a model left behind once the client removed "
-        "it: the relation of that name in the environment's staging, "
-        "intermediate and marts schemas. Refuses while the client project's "
-        "latest commit has a model of that name, or the toolkit does. Never "
+        "Drop the table or view a model, seed, or snapshot left behind once "
+        "the client removed it: the relation of that name in the environment's "
+        "staging, intermediate, marts, seeds and snapshots schemas. Refuses "
+        "while the client project's latest commit has a node of that name, or "
+        "the toolkit does. Never "
         "runs during a build. Run again, it finds nothing to drop and says so."
     ),
     executor_def=dg.in_process_executor,

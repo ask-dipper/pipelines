@@ -47,7 +47,9 @@ MODEL_READS: dict[Layer, frozenset[Layer]] = {
 # installs it as a package and is governed together with it.
 TOOLKIT_PROJECT = "analytics_toolkit"
 # Models from other installed packages sit outside these layers, like sources.
-STAGING_INPUTS = frozenset({"source", "seed", "snapshot", "package model"})
+STAGING_INPUTS = frozenset({"source", "package model"})
+# Seeds and snapshots are already clean, typed tables, so every layer reads them.
+SHARED_INPUTS = frozenset({"seed", "snapshot"})
 # Function resources are not relations, so any layer may call them.
 ALWAYS_ALLOWED = frozenset({"function"})
 AUXILIARY_SCHEMAS = {"seed": "seeds", "snapshot": "snapshots", "test": "test_failures"}
@@ -273,7 +275,7 @@ def _dependency_violations(
     violations: list[Violation] = []
     for dependency_id in model.dependencies:
         dependency_type = dependency_id.partition(".")[0]
-        if dependency_type in ALWAYS_ALLOWED:
+        if dependency_type in ALWAYS_ALLOWED | SHARED_INPUTS:
             continue
         dependency = by_id.get(dependency_id)
         dependency_layer = layers.get(dependency_id)
@@ -313,8 +315,8 @@ def _dependency_violations(
                 "sources, seeds, snapshots, package models, "
                 "and same-source staging models"
             ),
-            "intermediate": "staging and intermediate models",
-            "marts": "staging, intermediate, and mart models",
+            "intermediate": "seeds, snapshots, staging and intermediate models",
+            "marts": "seeds, snapshots, staging, intermediate, and mart models",
         }[layer]
         violations.append(
             Violation(

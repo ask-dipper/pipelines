@@ -12,9 +12,14 @@ from analytics_transformations.defs.dbt_docs import DBT_PROJECT
 from tests.client_repository import AUTHOR, DBT, mounted_env
 
 SAMPLE = DBT.parents[2] / "examples" / "sample-client" / "transform"
-# A removed model's relations, the sample client's live model, and a
-# relation another namespace holds under the removed name.
-REMOVED = ["local_intermediate.old_orders", "local_marts.old_orders"]
+# A removed model's, seed's, or snapshot's relations, the sample client's live
+# model, and a relation another namespace holds under the removed name.
+REMOVED = [
+    "local_intermediate.old_orders",
+    "local_marts.old_orders",
+    "local_seeds.old_orders",
+    "local_snapshots.old_orders",
+]
 KEPT = ["local_marts.fct_orders__daily", "local_check_orders_marts.old_orders"]
 
 
