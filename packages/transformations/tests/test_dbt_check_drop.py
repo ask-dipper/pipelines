@@ -8,6 +8,7 @@ from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
 from analytics_transformations.defs import dbt_check
 from analytics_transformations.defs import dbt_check_drop as module
 from tests.client_repository import mounted_env, toolkit_repository
+from tests.run_reports import report
 
 SCRATCH = [
     "local_check_orders_staging",
@@ -48,15 +49,6 @@ def _schemas(warehouse: Path) -> set[str]:
     return {str(name) for (name,) in rows}
 
 
-def _report(result: dg.ExecuteInProcessResult) -> dict[str, object]:
-    [output] = [
-        event.step_output_data.metadata
-        for event in result.all_events
-        if event.is_successful_output
-    ]
-    return {key: value.value for key, value in output.items()}
-
-
 def test_the_job_drops_every_schema_of_the_namespace_and_nothing_else(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -64,11 +56,11 @@ def test_the_job_drops_every_schema_of_the_namespace_and_nothing_else(
 
     result = module.job.execute_in_process(run_config=_settings("orders"))
 
-    assert _report(result) == {
+    assert report(result) == {
         "namespace": "local_check_orders",
         "dropped": SCRATCH[:3],
     }
-    assert set(_report(result)) == set(module.METADATA)
+    assert set(report(result)) == set(module.METADATA)
     found = _schemas(warehouse)
     assert not found & set(SCRATCH)
     assert set(KEPT) <= found
@@ -83,7 +75,7 @@ def test_a_second_drop_finds_nothing_and_succeeds(
     again = module.job.execute_in_process(run_config=_settings("orders"))
 
     assert again.success
-    assert _report(again)["dropped"] == []
+    assert report(again)["dropped"] == []
 
 
 def test_the_drop_waits_for_a_check_of_the_same_name(

@@ -25,6 +25,7 @@ from analytics_ingestion.client_pipes.check import (
 )
 from analytics_ingestion.client_pipes.pipe import PipeError
 from analytics_ingestion.client_pipes.repository import REPO_VARIABLE, PipeFileError
+from analytics_ingestion.kit.dagster import active_runs, run_setting
 
 JOB_NAME = "source_check"
 
@@ -72,6 +73,15 @@ def check_source_draft(
         raise dg.Failure(str(error)) from None
     context.log.info("Pipe %s loaded into %s", config.name, report.dataset)
     return dg.Output(None, metadata=metadata(report))
+
+
+def active_check(instance: dg.DagsterInstance, name: str) -> dg.DagsterRun | None:
+    """A check of pipe ``name`` that is queued or running, and so still
+    writes its scratch dataset; None when there is none."""
+    for run in active_runs(instance, job=JOB_NAME):
+        if run_setting(run, check_source_draft.name, "name") == name:
+            return run
+    return None
 
 
 job = dg.JobDefinition(

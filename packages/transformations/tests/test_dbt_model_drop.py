@@ -10,6 +10,7 @@ from dulwich import porcelain
 from analytics_transformations.defs import dbt_model_drop as module
 from analytics_transformations.defs.dbt_docs import DBT_PROJECT
 from tests.client_repository import AUTHOR, DBT, mounted_env
+from tests.run_reports import report
 
 SAMPLE = DBT.parents[2] / "examples" / "sample-client" / "transform"
 # A removed model's, seed's, or snapshot's relations, the sample client's live
@@ -57,15 +58,6 @@ def _settings(model: str) -> dict[str, object]:
     return {"ops": {"drop_dbt_model": {"config": {"model": model}}}}
 
 
-def _report(result: dg.ExecuteInProcessResult) -> dict[str, object]:
-    [output] = [
-        event.step_output_data.metadata
-        for event in result.all_events
-        if event.is_successful_output
-    ]
-    return {key: value.value for key, value in output.items()}
-
-
 def test_a_removed_models_relations_are_dropped_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -74,14 +66,14 @@ def test_a_removed_models_relations_are_dropped_once(
     result = module.job.execute_in_process(run_config=_settings("old_orders"))
     again = module.job.execute_in_process(run_config=_settings("old_orders"))
 
-    report = _report(result)
-    assert set(report) == set(module.METADATA)
-    assert report["model"] == "old_orders"
-    assert report["dropped"] == REMOVED
+    said = report(result)
+    assert set(said) == set(module.METADATA)
+    assert said["model"] == "old_orders"
+    assert said["dropped"] == REMOVED
     found = _relations(warehouse)
     assert not found & set(REMOVED)
     assert set(KEPT) <= found
-    assert _report(again)["dropped"] == []
+    assert report(again)["dropped"] == []
 
 
 @pytest.mark.parametrize(

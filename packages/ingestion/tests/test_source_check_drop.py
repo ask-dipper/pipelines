@@ -16,6 +16,7 @@ from analytics_ingestion.defs.source_check_drop import (
     job,
 )
 from analytics_ingestion.kit.drop import drop_dataset
+from tests.dagster_runs import report
 from tests.duckdb_reads import raw_rows
 from tests.pipe_fakes import PIPE as HELPDESK
 from tests.pipe_fakes import TOKEN, FakeApi, client_repo, commit
@@ -53,17 +54,8 @@ def _schemas(root: Path) -> set[str]:
     return {str(name) for (name,) in rows}
 
 
-def _report(result: dg.ExecuteInProcessResult) -> dict[str, object]:
-    [output] = [
-        event.step_output_data.metadata
-        for event in result.all_events
-        if event.is_successful_output
-    ]
-    return {key: value.value for key, value in output.items()}
-
-
 def _dropped(result: dg.ExecuteInProcessResult) -> object:
-    return _report(result)["dropped"]
+    return report(result)["dropped"]
 
 
 def test_the_job_drops_the_scratch_dataset_and_nothing_else(
@@ -75,7 +67,7 @@ def test_the_job_drops_the_scratch_dataset_and_nothing_else(
     result = job.execute_in_process(run_config=_settings("helpdesk"))
 
     assert _dropped(result) is True
-    assert set(_report(result)) == set(METADATA)
+    assert set(report(result)) == set(METADATA)
     assert "check_helpdesk" not in _schemas(tmp_path)
     assert "raw_helpdesk" in _schemas(tmp_path)
 

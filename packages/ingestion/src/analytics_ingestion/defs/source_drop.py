@@ -26,7 +26,7 @@ from pydantic import Field
 from analytics_ingestion import source_data
 from analytics_ingestion.client_pipes.repository import PipeFileError
 from analytics_ingestion.defs import source_check
-from analytics_ingestion.kit.dagster import active_runs, run_setting
+from analytics_ingestion.kit.dagster import active_runs
 from analytics_ingestion.kit.drop import DropFailed
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.source_data import Owned, owned, pipe_owned
@@ -71,12 +71,9 @@ def _config_refusal(env: Mapping[str, str], what: Owned) -> str | None:
 
 def _run_refusal(instance: dg.DagsterInstance, what: Owned) -> str | None:
     runs = active_runs(instance, tags={EXCLUSIVE_RESOURCE: what.resource})
-    if what.pipe:
-        runs += [
-            run
-            for run in active_runs(instance, job=source_check.JOB_NAME)
-            if run_setting(run, "check_source_draft", "name") == what.source
-        ]
+    check = source_check.active_check(instance, what.source) if what.pipe else None
+    if check is not None:
+        runs.append(check)
     if runs:
         return (
             f"A run of {what.source} is queued or running (run {runs[0].run_id}); "
