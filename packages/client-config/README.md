@@ -8,7 +8,7 @@ The [sample client](../../examples/sample-client/README.md) has a complete `clie
 
 | Module | What it holds |
 | --- | --- |
-| `__init__.py` | `ClientConfig`, `Sources`, and `parse` and `load`, which return the typed config or raise `ConfigError` naming the file and the setting |
+| `__init__.py` | `ClientConfig`, `Sources`, each source's connector (the outside tool it loads from), and `parse` and `load`, which return the typed config or raise `ConfigError` naming the file and the setting |
 | `reader.py` | The reader that walks a mapping and names each setting's path in its errors |
 | `lanes.py` | Each source's lane: the fastest cadence its load may run at ([ADR 0040](../../docs/adrs/0040-schedule-sources-by-lane.md)) |
 | `blocks.py` | Each source block's shape as JSON Schema, published in `contract.json` ([ADR 0048](../../docs/adrs/0048-publish-the-shape-of-each-source-block.md)) |

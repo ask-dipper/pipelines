@@ -18,6 +18,7 @@ from analytics_client_config import (
     CADENCES,
     CONFIG_VARIABLE,
     CONNECTION_SOURCES,
+    CONNECTORS,
     DEFAULT_PATH,
     LANES,
     SOURCE_NAMES,
@@ -112,6 +113,7 @@ def test_the_contract_record_matches_the_code() -> None:
         "warehouses": list(WAREHOUSES),
         "cadences": list(CADENCES),
         "lanes": dict(sorted(LANES.items())),
+        "connectors": dict(sorted(CONNECTORS.items())),
         "settings": settings(),
         "blocks": BLOCKS,
     }

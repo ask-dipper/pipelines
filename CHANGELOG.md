@@ -477,3 +477,7 @@ First toolkit version: the toolkit and its clients are separate.
   `dbt_model_drop` also drops a removed seed's or snapshot's relation from the
   environment's seeds and snapshots schemas, with the same refusal while any
   node of that name remains.
+- `contract.json` names each source's connector, the outside tool it loads
+  from, under `client_yaml.connectors`. Every Shopify source names
+  `shopify`; any other source names itself, so a caller can group one tool's
+  sources by it.
