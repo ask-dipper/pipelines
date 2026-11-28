@@ -165,7 +165,7 @@ In `client.yaml`, under `sources.shopify_<report>`:
 
 | Source | Fastest refresh | Default raw schema |
 | --- | --- | --- |
-| `shopify_sessions` | `hourly` | `SHOPIFY_SESSIONS_RAW` |
+| `shopify_sessions` | `every_15_minutes` | `SHOPIFY_SESSIONS_RAW` |
 | `shopify_landing_pages` | `daily` | `SHOPIFY_LANDING_PAGES_RAW` |
 | `shopify_costs` | `hourly` | `SHOPIFY_COSTS_RAW` |
 | `shopify_gift_cards` | `daily` | `SHOPIFY_GIFT_CARDS_RAW` |

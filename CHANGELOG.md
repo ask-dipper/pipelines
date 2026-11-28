@@ -481,3 +481,6 @@ First toolkit version: the toolkit and its clients are separate.
   from, under `client_yaml.connectors`. Every Shopify source names
   `shopify`; any other source names itself, so a caller can group one tool's
   sources by it.
+- Shopify sessions can refresh every 15 minutes. A new lane,
+  `quarter_hourly`, allows `every_15_minutes` and slower; `contract.json`
+  lists it under `client_yaml.lanes`.

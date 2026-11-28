@@ -41,7 +41,7 @@
     "shopify_landing_pages": "daily",
     "shopify_orders": "sub_hourly",
     "shopify_products": "hourly",
-    "shopify_sessions": "hourly",
+    "shopify_sessions": "quarter_hourly",
     "shopify_store_credit_summaries": "daily",
     "shopify_store_credit_transactions": "hourly",
     "shopify_subscriptions": "daily",
@@ -1908,6 +1908,7 @@
           "properties": {
             "refresh": {
               "enum": [
+                "every_15_minutes",
                 "hourly",
                 "daily",
                 "weekly"
@@ -1927,6 +1928,7 @@
             "properties": {
               "refresh": {
                 "enum": [
+                  "every_15_minutes",
                   "hourly"
                 ]
               }

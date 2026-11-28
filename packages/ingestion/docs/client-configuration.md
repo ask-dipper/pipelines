@@ -185,9 +185,9 @@ cadences the source accepts.
 | --- | --- | --- | --- |
 | `sub_hourly` | `every_5_minutes` | `shopify_orders` | Each tick reads the orders changed since the last read; a day's first rereads yesterday and today and lists every order ID |
 | | | `google_sheets` | A load is one read of each configured tab |
+| `quarter_hourly` | `every_15_minutes` | `shopify_sessions` | Hourly rows that Shopify fills in through the hour; a refresh rereads yesterday and today with a few ShopifyQL queries, against a budget all ShopifyQL sources share |
 | `hourly` | `hourly` | `shopify_products` | Every run reads the whole catalog |
 | | | `shopify_inventory` | Every run reads every location's inventory levels |
-| | | `shopify_sessions` | Hourly rows; a refresh rereads yesterday and today |
 | | | `shopify_costs` | A row per sale; a refresh rereads yesterday and today |
 | | | `shopify_store_credit_transactions` | A row per transaction; a refresh rereads yesterday and today |
 | | | `loop_returns` | A refresh rereads yesterday's and today's changed returns, a few pages |
