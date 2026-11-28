@@ -14,7 +14,11 @@ warehouse: ducklake
 """
 # Each report, how to read its options, its fastest refresh and one too fast.
 REPORTS: dict[str, tuple[Callable[[Sources], Windowed | None], str, str]] = {
-    "shopify_sessions": (lambda s: s.shopify_sessions, "hourly", "every_15_minutes"),
+    "shopify_sessions": (
+        lambda s: s.shopify_sessions,
+        "every_15_minutes",
+        "every_5_minutes",
+    ),
     "shopify_landing_pages": (lambda s: s.shopify_landing_pages, "daily", "hourly"),
     "shopify_costs": (lambda s: s.shopify_costs, "hourly", "every_15_minutes"),
     "shopify_inventory_history": (

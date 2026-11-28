@@ -19,9 +19,10 @@ CADENCES: tuple[Cadence, ...] = (
 )
 # How often a source's scheduled load can run for most brands. A lane is a
 # floor: a client may name its fastest cadence or any slower one.
-Lane = Literal["sub_hourly", "hourly", "daily", "weekly"]
+Lane = Literal["sub_hourly", "quarter_hourly", "hourly", "daily", "weekly"]
 FASTEST: Mapping[Lane, Cadence] = {
     "sub_hourly": "every_5_minutes",
+    "quarter_hourly": "every_15_minutes",
     "hourly": "hourly",
     "daily": "daily",
     "weekly": "weekly",
@@ -89,9 +90,12 @@ LANES: Mapping[str, Lane] = {
     "shopify_products": "hourly",
     # Every run reads every location's inventory levels.
     "shopify_inventory": "hourly",
-    # A refresh rereads yesterday and today; sessions are hourly rows, landing
-    # pages daily rows.
-    "shopify_sessions": "hourly",
+    # A refresh rereads yesterday and today. Sessions are hourly rows that
+    # Shopify fills in through the hour; each run is a few report queries
+    # against the shop's ShopifyQL budget, which every report shares and
+    # whose size Shopify does not publish.
+    "shopify_sessions": "quarter_hourly",
+    # Landing pages are daily rows.
     "shopify_landing_pages": "daily",
     # A refresh rereads yesterday and today, a page or two of sales a day.
     "shopify_costs": "hourly",
