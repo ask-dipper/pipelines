@@ -21,7 +21,6 @@ from analytics_ingestion.client_pipes.check import dataset_name, drop_check
 from analytics_ingestion.client_pipes.pipe import NAME
 from analytics_ingestion.client_pipes.repository import REPO_VARIABLE
 from analytics_ingestion.defs import source_check
-from analytics_ingestion.kit.dagster import active_runs, run_setting
 from analytics_ingestion.kit.drop import DropFailed
 
 JOB_NAME = "source_check_drop"
@@ -49,13 +48,13 @@ def refusal(instance: dg.DagsterInstance, name: str) -> str | None:
             f"{name!r} is not a pipe name: lowercase letters, digits and "
             "underscores, starting with a letter, at most 40 characters."
         )
-    for run in active_runs(instance, job=source_check.JOB_NAME):
-        if run_setting(run, "check_source_draft", "name") == name:
-            return (
-                f"A {source_check.JOB_NAME} of {name} is queued or running "
-                f"(run {run.run_id}); drop its scratch once it ends."
-            )
-    return None
+    run = source_check.active_check(instance, name)
+    if run is None:
+        return None
+    return (
+        f"A {source_check.JOB_NAME} of {name} is queued or running "
+        f"(run {run.run_id}); drop its scratch once it ends."
+    )
 
 
 @dg.op(

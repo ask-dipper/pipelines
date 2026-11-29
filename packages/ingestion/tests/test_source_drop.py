@@ -20,6 +20,7 @@ from analytics_ingestion.kit.drop import drop_coverage, drop_staging
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.source_data import owned
+from tests.dagster_runs import report
 from tests.pipe_fakes import PIPE, client_repo, commit
 from tests.source_environment import SOURCES, write_environment
 from tests.test_contract import CONNECTIONS
@@ -61,15 +62,6 @@ def _materialized(instance: dg.DagsterInstance, *keys: str) -> None:
         )
 
 
-def _report(result: dg.ExecuteInProcessResult) -> dict[str, object]:
-    [output] = [
-        event.step_output_data.metadata
-        for event in result.all_events
-        if event.is_successful_output
-    ]
-    return {key: value.value for key, value in output.items()}
-
-
 def test_a_drop_deletes_the_source_and_forgets_its_assets(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -83,7 +75,7 @@ def test_a_drop_deletes_the_source_and_forgets_its_assets(
             run_config=_settings("klaviyo"), instance=instance
         )
 
-        assert _report(result) == {
+        assert report(result) == {
             "source": "klaviyo",
             "datasets": ["raw_klaviyo"],
             "staging": [],
@@ -107,11 +99,11 @@ def test_a_second_drop_finds_nothing_and_succeeds(
 
     again = job.execute_in_process(run_config=_settings("klaviyo"))
 
-    report = _report(again)
-    assert set(report) == set(METADATA)
-    assert report["datasets"] == []
-    assert report["coverage"] == 0
-    assert report["state"] is False
+    said = report(again)
+    assert set(said) == set(METADATA)
+    assert said["datasets"] == []
+    assert said["coverage"] == 0
+    assert said["state"] is False
     assert not target(env, "klaviyo").duckdb_path.exists()
 
 
@@ -135,9 +127,9 @@ def test_a_pipe_removed_from_the_repository_is_still_dropped(
 
     result = job.execute_in_process(run_config=_settings("helpdesk"))
 
-    report = _report(result)
-    assert report["datasets"] == ["raw_helpdesk", "check_helpdesk"]
-    assert report["state"] is True
+    said = report(result)
+    assert said["datasets"] == ["raw_helpdesk", "check_helpdesk"]
+    assert said["state"] is True
     assert not root.exists()
 
 

@@ -22,7 +22,7 @@ from pydantic import Field
 from analytics_transformations.client_project import ProjectError, client_project
 from analytics_transformations.dbt_runs import Where, run_operation
 from analytics_transformations.defs import dbt_check
-from analytics_transformations.drops import active_runs, dropped, run_setting
+from analytics_transformations.drops import dropped
 
 JOB_NAME = "dbt_check_drop"
 MACRO = "analytics_drop_namespace"
@@ -53,13 +53,13 @@ def drop_namespace(env: Mapping[str, str], namespace: str) -> list[str]:
 
 def refusal(instance: dg.DagsterInstance, name: str) -> str | None:
     """Why ``name``'s scratch may not be dropped now, or None."""
-    for run in active_runs(instance, dbt_check.JOB_NAME):
-        if run_setting(run, "check_dbt_draft", "name") == name:
-            return (
-                f"A {dbt_check.JOB_NAME} of {name} is queued or running "
-                f"(run {run.run_id}); drop its scratch once it ends."
-            )
-    return None
+    run = dbt_check.active_check(instance, name)
+    if run is None:
+        return None
+    return (
+        f"A {dbt_check.JOB_NAME} of {name} is queued or running "
+        f"(run {run.run_id}); drop its scratch once it ends."
+    )
 
 
 @dg.op(
