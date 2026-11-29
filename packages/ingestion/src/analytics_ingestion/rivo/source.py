@@ -44,10 +44,10 @@ from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 
 from analytics_ingestion.kit.parse import declared, json_object
 from analytics_ingestion.kit.runtime import target
-from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
+from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.windowed import WindowedSource
-from analytics_ingestion.rivo.tables import KEY, SPECS, Fields, Spec
+from analytics_ingestion.kit.windowed import WindowedSource, utc_text
+from analytics_ingestion.rivo.tables import KEY, SPECS, Spec
 from analytics_ingestion.settings_forms import RIVO as SETTINGS
 
 SOURCE = "rivo"
@@ -109,8 +109,8 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
 def _resource(spec: Spec, start: datetime, end: datetime) -> EndpointResource:
     params: dict[str, object] = {SINCE_ID: "0", "pagination[limit]": PAGE_SIZE}
     if spec.window is not None:
-        params[f"filters[{spec.window}][gte]"] = _iso(start)
-        params[f"filters[{spec.window}][lt]"] = _iso(end)
+        params[f"filters[{spec.window}][gte]"] = utc_text(start)
+        params[f"filters[{spec.window}][lt]"] = utc_text(end)
     return {
         "name": spec.name,
         "primary_key": list(KEY),
@@ -152,11 +152,6 @@ def _day(value: str) -> date:
         return date.fromisoformat(value)
     except ValueError:
         return datetime.strptime(value, "%B %d, %Y").replace(tzinfo=UTC).date()
-
-
-def _iso(moment: datetime) -> str:
-    """UTC ISO 8601 with an explicit offset."""
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 RIVO = WindowedSource(SOURCE, TABLES, pipeline, read)

@@ -46,7 +46,6 @@ from datetime import UTC, datetime, timedelta
 from typing import cast
 
 import dlt
-from dlt.common.data_types import TDataType
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.auth import BearerTokenAuth
@@ -57,9 +56,9 @@ from requests import Request, Response
 
 from analytics_ingestion.kit.parse import declared, json_object
 from analytics_ingestion.kit.runtime import target
-from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
+from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource
+from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
 from analytics_ingestion.settings_forms import POSTSCRIPT as SETTINGS
 
 SOURCE = "postscript"
@@ -75,8 +74,6 @@ UPDATE_SLICE = timedelta(minutes=5)
 # shop through tomorrow, so a subscriber who joins during the listing is in it.
 JOIN_SLICE = timedelta(days=1)
 FIRST_JOIN = datetime(2018, 1, 1, tzinfo=UTC)
-
-Fields = Mapping[str, tuple[TDataType, str]]
 
 SUBSCRIBER_FIELDS: Fields = {
     "id": ("text", "Postscript subscriber identity; merge key."),
@@ -183,7 +180,7 @@ def _slices(
     found: list[Slice] = []
     at = start
     while at < end:
-        found.append({"gte": _iso(at), "lt": _iso(min(at + step, end))})
+        found.append({"gte": utc_text(at), "lt": utc_text(min(at + step, end))})
         at += step
 
     def slices() -> Iterator[list[Slice]]:
@@ -261,11 +258,6 @@ class PsIdPages(BasePaginator):
         if self.after is not None:
             params = cast(dict[str, str], request.params or {})
             request.params = {**params, "ps_id__gt": str(self.after)}
-
-
-def _iso(moment: datetime) -> str:
-    """UTC ISO 8601 with an explicit offset."""
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 POSTSCRIPT = WindowedSource(SOURCE, TABLES, pipeline, read)

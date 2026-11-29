@@ -21,7 +21,7 @@ exclusive; merge makes the overlap harmless.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 import dlt
 from dlt.common.schema.typing import TTableSchemaColumns
@@ -35,7 +35,7 @@ from dlt.sources.rest_api.typing import RESTAPIConfig
 
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import column
-from analytics_ingestion.kit.windowed import Table, WindowedSource
+from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
 from analytics_ingestion.loop_returns.contract import (
     RETURN_COLUMNS,
     parse_return,
@@ -126,8 +126,8 @@ def read(
                     "path": LIST_PATH,
                     "data_selector": "returns",
                     "params": {
-                        "from": _atom(start - PAD),
-                        "to": _atom(end + PAD),
+                        "from": utc_text(start - PAD, "+00:00"),
+                        "to": utc_text(end + PAD, "+00:00"),
                         "filter": FILTER,
                         "state": "{resources.return_states.state}",
                         "paginate": "true",
@@ -139,8 +139,3 @@ def read(
         ],
     }
     return rest_api_source(config, name=SOURCE, max_table_nesting=0)
-
-
-def _atom(moment: datetime) -> str:
-    """UTC ISO 8601 with an explicit offset, as the API's date validator expects."""
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00")
