@@ -45,6 +45,7 @@ from analytics_transformations.dbt_runs import (
     run_dbt,
 )
 from analytics_transformations.defs.dbt_docs import docs_namespace
+from analytics_transformations.drops import active_runs, run_setting
 from analytics_transformations.manifest_checks import ManifestProblems, check_manifest
 from analytics_transformations.manifest_values import Problem, read_json
 
@@ -179,6 +180,15 @@ def check_dbt_draft(
     )
     context.log.info("dbt check passed in %s", report.namespace)
     return dg.Output(None, metadata=report.metadata())
+
+
+def active_check(instance: dg.DagsterInstance, name: str) -> dg.DagsterRun | None:
+    """A check named ``name`` that is queued or running, and so still builds
+    into its scratch namespace; None when there is none."""
+    for run in active_runs(instance, JOB_NAME):
+        if run_setting(run, check_dbt_draft.name, "name") == name:
+            return run
+    return None
 
 
 job = dg.JobDefinition(
