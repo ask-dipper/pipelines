@@ -11,14 +11,13 @@ customer's id is kept. Times are UTC. A day Rivo writes in words
 (``October 06, 2027``) loads as a date.
 """
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 
 from dlt.common.data_types import TDataType
 
 from analytics_ingestion.kit import windowed
+from analytics_ingestion.kit.schema import Fields
 
-Fields = Mapping[str, tuple[TDataType, str]]
 KEY = ("id",)
 
 _ID: TDataType = "bigint"

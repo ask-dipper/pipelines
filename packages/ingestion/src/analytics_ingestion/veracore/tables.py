@@ -22,9 +22,7 @@ from dlt.common.schema.typing import TTableSchemaColumns
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import declared, json_object
-from analytics_ingestion.kit.schema import columns
-
-Fields = Mapping[str, tuple[TDataType, str]]
+from analytics_ingestion.kit.schema import Fields, columns
 
 
 @dataclass(frozen=True)

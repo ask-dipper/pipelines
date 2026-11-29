@@ -57,7 +57,7 @@ from dlt.sources.helpers.rest_client.client import RESTClient
 
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import target
-from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
+from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
 from analytics_ingestion.settings_forms import NORTHBEAM as SETTINGS
@@ -73,8 +73,6 @@ ATTRIBUTION_WINDOWS = ("1", "7", "30")
 LATE_DAYS = max(int(window) for window in ATTRIBUTION_WINDOWS)
 POLL_SECONDS = 5.0
 EXPORT_TIMEOUT_SECONDS = 1800.0
-
-Fields = Mapping[str, tuple[TDataType, str]]
 
 _TEXT: TDataType = "text"
 

@@ -15,19 +15,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
-from dlt.common.data_types import TDataType
 from dlt.common.normalizers.naming.snake_case import NamingConvention
 from dlt.common.schema.typing import TTableSchemaColumns
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import declared, json_object, json_text
-from analytics_ingestion.kit.schema import column, columns
+from analytics_ingestion.kit.schema import Fields, column, columns
 
 SYNCED_AT = "_synced_at"
 _NAMING = NamingConvention()
 _SYNCED_AT_DESCRIPTION = "When the last read that returned this row from Roster began."
-
-Fields = Mapping[str, tuple[TDataType, str]]
 
 
 @dataclass(frozen=True)

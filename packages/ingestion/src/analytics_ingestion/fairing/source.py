@@ -26,7 +26,7 @@ which the window and pruning compare.
 """
 
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from datetime import datetime
 
 from dlt.common.data_types import TDataType
 from dlt.common.schema.typing import TTableSchemaColumns
@@ -39,9 +39,9 @@ from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 
 from analytics_ingestion.kit.parse import json_object, json_text
 from analytics_ingestion.kit.runtime import target
-from analytics_ingestion.kit.schema import columns
+from analytics_ingestion.kit.schema import Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.kit.windowed import Table, WindowedSource
+from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
 from analytics_ingestion.settings_forms import FAIRING as SETTINGS
 
 SOURCE = "fairing"
@@ -53,8 +53,6 @@ RESPONSES = "responses"
 RESPONSE_IDS = "response_ids"
 QUESTIONS = "questions"
 KEY = ("id",)
-
-Fields = Mapping[str, tuple[TDataType, str]]
 
 _TEXT: TDataType = "text"
 _TIME: TDataType = "timestamp"
@@ -153,8 +151,8 @@ def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
     """Responses changed in ``[start, end)``, and every response id and
     question. Settings fail before any request."""
     window = {
-        "updated_at_min": _iso(start),
-        "updated_at_max": _iso(end),
+        "updated_at_min": utc_text(start),
+        "updated_at_max": utc_text(end),
         "sort": "updated_at_asc",
     }
     config: RESTAPIConfig = {
@@ -215,11 +213,6 @@ def _keep(name: str, fields: Fields) -> Callable[[object], dict[str, object]]:
         }
 
     return keep
-
-
-def _iso(moment: datetime) -> str:
-    """UTC ISO 8601 with an explicit offset."""
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 FAIRING = WindowedSource(SOURCE, TABLES, pipeline, read)
