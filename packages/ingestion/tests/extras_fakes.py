@@ -17,6 +17,7 @@ from analytics_ingestion.shopify.queries import (
     EXTRA_LINES,
     EXTRA_METAFIELD_PAGE,
     FULFILLMENT_LIMIT,
+    FULFILLMENT_ORDER_FULFILLMENT_PAGE,
 )
 
 EMPTY: JsonObject = {
@@ -176,6 +177,8 @@ def route_extras(
         ids = as_list(variables["ids"], "ids")
         found = [_full(orders, extras, str(item)) for item in ids]
         return {"nodes": [None if item is None else _served(item) for item in found]}
+    if "... on FulfillmentOrder { order { id updatedAt } fulfillments(" in query:
+        return _fulfillment_order_fulfillments_page(orders, extras, variables)
     if any(f"... on {kind} {{" in query for kind in EXTRA_LINES):
         return _lines_page(extras, query, variables)
     if "order(id: $id) { id updatedAt" not in query:
@@ -185,12 +188,23 @@ def route_extras(
         return {"order": None}
     head: JsonObject = {"id": full["id"], "updatedAt": full["updatedAt"]}
     if f"fulfillments(first: {FULFILLMENT_LIMIT})" in query:
-        items = objects(full["fulfillments"], "fulfillments")[:FULFILLMENT_LIMIT]
+        all_items = objects(full["fulfillments"], "fulfillments")
+        items = all_items[:FULFILLMENT_LIMIT]
         served = [
             {**item, "fulfillmentLineItems": _first(item, "fulfillmentLineItems")}
             for item in items
         ]
-        return {"order": {**head, "fulfillments": served}}
+        count = full.get(
+            "fulfillmentsCount",
+            {"count": len(all_items), "precision": "EXACT"},
+        )
+        return {
+            "order": {
+                **head,
+                "fulfillmentsCount": count,
+                "fulfillments": served,
+            }
+        }
     name = next(name for name in EXTRA_CONNECTIONS if f"{name}(first" in query)
     nodes = [
         {**item, "lineItems": _first(item, "lineItems")}
@@ -200,6 +214,36 @@ def route_extras(
     ]
     page = nodes_page(nodes, int(str(variables["after"])), EXTRA_FOLLOW_PAGE)
     return {"order": {**head, name: page}}
+
+
+def _fulfillment_order_fulfillments_page(
+    orders: Mapping[str, JsonObject],
+    extras: Mapping[str, JsonObject],
+    variables: JsonObject,
+) -> JsonObject:
+    start = 0 if variables.get("after") is None else int(str(variables["after"]))
+    for order_id, value in extras.items():
+        for fo in objects(value.get("fulfillmentOrders", []), "fulfillmentOrders"):
+            if fo["id"] == variables["id"]:
+                full = _full(orders, extras, order_id)
+                if full is None:
+                    return {"node": None}
+                raw = objects(fo.get("fulfillments", []), "fulfillments")
+                served = [
+                    {
+                        **item,
+                        "fulfillmentLineItems": _first(item, "fulfillmentLineItems"),
+                    }
+                    for item in raw
+                ]
+                page = nodes_page(served, start, FULFILLMENT_ORDER_FULFILLMENT_PAGE)
+                return {
+                    "node": {
+                        "order": {"id": full["id"], "updatedAt": full["updatedAt"]},
+                        "fulfillments": page,
+                    }
+                }
+    return {"node": None}
 
 
 def _lines_page(

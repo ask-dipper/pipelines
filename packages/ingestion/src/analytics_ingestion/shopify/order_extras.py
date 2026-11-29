@@ -21,6 +21,7 @@ from analytics_ingestion.shopify.jsonvalue import (
     as_object,
     gid,
     objects,
+    required_int,
     required_str,
 )
 from analytics_ingestion.shopify.queries import (
@@ -29,6 +30,7 @@ from analytics_ingestion.shopify.queries import (
     EXTRAS_PER_REQUEST,
     FULFILLMENT_LIMIT,
     extra_lines_query,
+    fulfillment_order_fulfillments_query,
     order_extra_page_query,
     order_extras_query,
     order_fulfillments_query,
@@ -78,7 +80,7 @@ class _Extras:
         ]
         fulfillments = [
             {**item, "fulfillmentLineItems": self._lines("Fulfillment", item)}
-            for item in self._fulfillments()
+            for item in self._fulfillments(orders)
         ]
         return {
             **{key: value for key, value in node.items() if key != "id"},
@@ -97,23 +99,60 @@ class _Extras:
             raise _Moved
         return data
 
-    def _fulfillments(self) -> list[JsonObject]:
+    def _fulfillments(
+        self, fulfillment_orders: Sequence[JsonObject]
+    ) -> list[JsonObject]:
         items = objects(self.node.get("fulfillments"), "fulfillments")
-        if len(items) >= EXTRA_FIRST_PAGE:
-            data = self.client.query(
-                order_fulfillments_query(),
-                {"id": self.order_id},
-                path="order_fulfillments",
+        if len(items) < EXTRA_FIRST_PAGE:
+            unique(items, "id", "fulfillments")
+            return items
+        data = self.client.query(
+            order_fulfillments_query(),
+            {"id": self.order_id},
+            path="order_fulfillments",
+        )
+        order = self._check(data.get("order"))
+        items = objects(order.get("fulfillments"), "fulfillments")
+        expected, precision = _fulfillments_count(order)
+        if precision == "EXACT" and len(items) == expected:
+            unique(items, "id", "fulfillments")
+            return items
+        if len(items) >= FULFILLMENT_LIMIT:
+            items = self._fulfillments_from_orders(fulfillment_orders)
+        if precision != "EXACT" or len(items) != expected:
+            raise SourceError(
+                f"Order {self.order_id} fulfillments could not be verified: "
+                f"read {len(items)}, expected {expected} ({precision})"
             )
-            order = self._check(data.get("order"))
-            items = objects(order.get("fulfillments"), "fulfillments")
-            if len(items) >= FULFILLMENT_LIMIT:
-                raise SourceError(
-                    f"Order {self.order_id} has at least {FULFILLMENT_LIMIT} "
-                    "fulfillments; the source reads fewer"
-                )
         unique(items, "id", "fulfillments")
         return items
+
+    def _fulfillments_from_orders(
+        self, fulfillment_orders: Sequence[JsonObject]
+    ) -> list[JsonObject]:
+        seen: dict[str, JsonObject] = {}
+        for fo in fulfillment_orders:
+            fo_id = required_str(fo, "id")
+            cursor: str | None = None
+            cursors: set[str] = set()
+            while True:
+                data = self.client.query(
+                    fulfillment_order_fulfillments_query(),
+                    {"id": fo_id, "after": cursor},
+                    path="order_fulfillments:fulfillment_order",
+                )
+                node = data.get("node")
+                if node is None:
+                    raise _Moved
+                fo_node = as_object(node, "FulfillmentOrder")
+                self._check(fo_node.get("order"))
+                page = as_object(fo_node.get("fulfillments"), "fulfillments")
+                for item in objects(page.get("nodes"), "fulfillments"):
+                    seen.setdefault(required_str(item, "id"), item)
+                cursor = next_cursor(page, cursors, "fulfillments")
+                if cursor is None:
+                    break
+        return list(seen.values())
 
     def _connection(self, name: str) -> list[JsonObject]:
         def fetch(cursor: str) -> JsonObject:
@@ -156,6 +195,14 @@ def _pages(
         nodes.extend(objects(page.get("nodes"), name))
     unique(nodes, "id", name)
     return nodes
+
+
+def _fulfillments_count(order: JsonObject) -> tuple[int, str]:
+    raw = order.get("fulfillmentsCount")
+    if raw is None:
+        raise SourceError("Order read missing fulfillmentsCount")
+    count_data = as_object(raw, "fulfillmentsCount")
+    return required_int(count_data, "count"), required_str(count_data, "precision")
 
 
 def unique(nodes: Sequence[JsonObject], key: str, label: str) -> None:
