@@ -9,7 +9,11 @@ import pytest
 from analytics_client_config import LANES
 from analytics_client_config.lanes import allowed
 
-from analytics_ingestion.kit.dagster import CADENCE_SETTING, CADENCES_ALLOWED
+from analytics_ingestion.kit.dagster import (
+    CADENCE_SETTING,
+    CADENCES_ALLOWED,
+    TIME_SETTING,
+)
 from tests.test_contract import CONNECTIONS
 from tests.test_source_contract import load
 
@@ -22,7 +26,7 @@ def tagged(loaded: dg.Definitions) -> dict[str, dict[str, str]]:
         tags = {
             key: value
             for key, value in (schedule.tags or {}).items()
-            if key in (CADENCE_SETTING, CADENCES_ALLOWED)
+            if key in (CADENCE_SETTING, CADENCES_ALLOWED, TIME_SETTING)
         }
         if tags:
             found[schedule.name] = tags
@@ -45,3 +49,7 @@ def test_each_source_with_a_lane_tags_its_schedules_with_its_setting_and_cadence
     assert {
         tags[CADENCE_SETTING]: tags[CADENCES_ALLOWED] for tags in found.values()
     } == expected
+    assert all(
+        tags[TIME_SETTING] == tags[CADENCE_SETTING].replace(".refresh", ".at")
+        for tags in found.values()
+    )

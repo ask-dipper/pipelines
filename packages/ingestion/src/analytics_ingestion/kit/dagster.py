@@ -9,17 +9,19 @@ schedule, ``<job without _load>_refresh_schedule``, at the cadence
 first. A tick skips while a run of the job is queued, running or canceling.
 
 Each schedule whose cadence client.yaml sets carries ``cadence_tags`` (ADR
-0046): the setting's path and the cadences its lane allows.
+0046): the setting's path, the cadences its lane allows, and the path of the
+setting that names its time of day (ADR 0063).
 
 The toolkit names no source's times (ADR 0040). client.yaml names the refresh
-cadence, no faster than the source's lane, and ``cron`` turns a cadence into a
-cron expression. Every cadence follows the client's reporting time zone, the
+cadence, no faster than the source's lane, and for a daily or weekly refresh
+may name the time of day it starts; ``cron`` turns them into a cron
+expression. Every cadence follows the client's reporting time zone, the
 calendar dbt uses."""
 
 import zlib
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 
 import dagster as dg
 from analytics_client_config import Cadence, Refresh
@@ -48,6 +50,9 @@ DATASET = "analytics/dataset"
 # fastest first and separated by spaces.
 CADENCE_SETTING = "analytics/cadence-setting"
 CADENCES_ALLOWED = "analytics/cadences"
+# The path of the setting that names a daily or weekly run's time of day, on
+# the same schedules (ADR 0063).
+TIME_SETTING = "analytics/time-setting"
 # The hour, in the reporting time zone, of each kind of daily or weekly run:
 # background runs early, and refreshes once the sources have settled the day
 # before.
@@ -56,11 +61,15 @@ REFRESH_HOUR = 6
 _STEP_MINUTES: Mapping[Cadence, int] = {"every_5_minutes": 5, "every_15_minutes": 15}
 
 
-def cron(cadence: Cadence, name: str, hour: int = REFRESH_HOUR) -> str:
+def cron(
+    cadence: Cadence, name: str, hour: int = REFRESH_HOUR, at: time | None = None
+) -> str:
     """The cron expression of the schedule ``name`` at ``cadence``.
 
-    The minute is a stable offset derived from the name, so schedules at one
-    cadence do not all start together. Weekly runs fall on Sunday."""
+    A daily or weekly run starts at ``at`` when the client names it.
+    Otherwise the minute is a stable offset derived from the name, so
+    schedules at one cadence do not all start together, in ``hour``. Weekly
+    runs fall on Sunday."""
     offset = zlib.crc32(name.encode())
     if cadence in _STEP_MINUTES:
         step = _STEP_MINUTES[cadence]
@@ -68,16 +77,31 @@ def cron(cadence: Cadence, name: str, hour: int = REFRESH_HOUR) -> str:
     minute = offset % 60
     if cadence == "hourly":
         return f"{minute} * * * *"
+    if at is not None:
+        minute, hour = at.minute, at.hour
     return f"{minute} {hour} * * {'0' if cadence == 'weekly' else '*'}"
 
 
-def cadence_tags(listing: str) -> dict[str, str]:
-    """The tags of the schedule that ``sources.<listing>.schedule.refresh``
-    times, where ``listing`` is a source or ``<source>.<connection>``."""
+def refresh_cron(schedule: Refresh, name: str) -> str:
+    """The cron expression of the refresh schedule ``name``: its cadence, at
+    the time of day client.yaml names, if any."""
+    return cron(schedule.refresh, name, at=schedule.at)
+
+
+def schedule_tags(block: str, cadences: tuple[Cadence, ...]) -> dict[str, str]:
+    """The tags of the schedule whose ``<block>.schedule`` client.yaml sets,
+    where ``cadences`` are the ones it may take, fastest first."""
     return {
-        CADENCE_SETTING: f"sources.{listing}.schedule.refresh",
-        CADENCES_ALLOWED: " ".join(allowed(listing.split(".")[0])),
+        CADENCE_SETTING: f"{block}.schedule.refresh",
+        CADENCES_ALLOWED: " ".join(cadences),
+        TIME_SETTING: f"{block}.schedule.at",
     }
+
+
+def cadence_tags(listing: str) -> dict[str, str]:
+    """The tags of the schedule that ``sources.<listing>.schedule`` times,
+    where ``listing`` is a source or ``<source>.<connection>``."""
+    return schedule_tags(f"sources.{listing}", allowed(listing.split(".")[0]))
 
 
 def dataset_tag(dataset: str) -> dict[str, str]:
@@ -151,7 +175,7 @@ def refresh_schedule(
     return dg.ScheduleDefinition(
         name=name,
         job_name=job,
-        cron_schedule=cron(schedule.refresh, name),
+        cron_schedule=refresh_cron(schedule, name),
         execution_timezone=time_zone,
         execution_fn=evaluate,
         tags=dict(tags),

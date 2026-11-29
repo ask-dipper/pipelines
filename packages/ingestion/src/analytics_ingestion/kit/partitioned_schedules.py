@@ -15,6 +15,7 @@ from analytics_ingestion.kit.dagster import (
     REFRESH_PRIORITY,
     cadence_tags,
     cron,
+    refresh_cron,
     tick,
 )
 from analytics_ingestion.kit.incremental import READ_FROM, read_on_from
@@ -95,7 +96,7 @@ def refresh_schedule(
     return dg.ScheduleDefinition(
         name=name,
         job_name=job,
-        cron_schedule=cron(cadence.refresh, name),
+        cron_schedule=refresh_cron(cadence, name),
         execution_timezone=time_zone,
         execution_fn=evaluate,
         tags=cadence_tags(source.name),

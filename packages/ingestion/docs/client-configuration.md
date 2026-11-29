@@ -168,8 +168,14 @@ client names how often it wants the load to run in `schedule.refresh`, which a
 | --- | --- |
 | `every_5_minutes`, `every_15_minutes` | At that interval |
 | `hourly` | Once an hour |
-| `daily` | Once a day, between 06:00 and 06:59 |
-| `weekly` | Sunday, between 06:00 and 06:59 |
+| `daily` | Once a day, at `schedule.at` or between 06:00 and 06:59 |
+| `weekly` | Sunday, at `schedule.at` or between 06:00 and 06:59 |
+
+A daily or weekly refresh may name the time of day it starts in
+`schedule.at`, quoted, on the 24-hour clock, in the reporting time zone, such
+as `at: "00:00"`
+([ADR 0063](../../../docs/adrs/0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md)).
+A faster cadence takes no `at`.
 
 A lane is a floor. A client may name the lane's fastest cadence or any slower
 one; a faster one fails when `client.yaml` is parsed, and the error lists the
@@ -208,16 +214,21 @@ cadences the source accepts.
 The lanes are estimates from each load's cost and its source's limits, not measurements
 across brands; they live in `LANES` in `packages/client-config`.
 
-The minute of every schedule is a stable offset derived from the schedule's
-name, so schedules at one cadence do not all start together. Dagster shows
+Unless `schedule.at` names it, the minute of every schedule is a stable
+offset derived from the schedule's name, so schedules at one cadence do not
+all start together. Dagster shows
 each schedule's cron expression.
 
-Each schedule whose cadence `client.yaml` sets carries two tags, so a tool such
-as Dipper can change the cadence without knowing the sources
-([ADR 0046](../../../docs/adrs/0046-tag-the-schedules-client-yaml-times.md)):
+Each schedule whose cadence `client.yaml` sets carries three tags, so a tool
+such as Dipper can change the cadence and the time of day without knowing the
+sources
+([ADR 0046](../../../docs/adrs/0046-tag-the-schedules-client-yaml-times.md),
+[ADR 0063](../../../docs/adrs/0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md)):
 `analytics/cadence-setting` names the setting, such as
-`sources.shopify_orders.schedule.refresh`, and `analytics/cadences` lists the
-cadences its lane allows, fastest first, separated by spaces. Klaviyo's two
+`sources.shopify_orders.schedule.refresh`, `analytics/cadences` lists the
+cadences its lane allows, fastest first, separated by spaces, and
+`analytics/time-setting` names where `at` goes, such as
+`sources.shopify_orders.schedule.at`, set or not. Klaviyo's two
 schedules follow one setting and both carry it.
 
 Each job a person may start by hand carries `analytics/dataset`, the name of

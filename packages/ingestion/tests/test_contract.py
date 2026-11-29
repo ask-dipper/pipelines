@@ -42,6 +42,7 @@ from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
     CADENCES_ALLOWED,
     DATASET,
+    TIME_SETTING,
 )
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
 from analytics_ingestion.loop_returns.settings import SOURCE as LOOP_SETTINGS
@@ -192,6 +193,7 @@ def pipe_load_job() -> dict[str, object]:
         "tag": STARTABLE,
         "schedule": f"{job.removesuffix('_load')}_refresh_schedule",
         "cadence_setting": tags[CADENCE_SETTING],
+        "time_setting": tags[TIME_SETTING],
         "cadences": list(in_lane(PIPE_LANE)),
         "ref": pipe_load.PUBLISHED,
         "dataset": pipe_load.dataset_name("<pipe>"),
@@ -378,7 +380,11 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
             "by_source": jobs,
             "history": history(loaded),
         },
-        "schedule_tags": {"setting": CADENCE_SETTING, "cadences": CADENCES_ALLOWED},
+        "schedule_tags": {
+            "setting": CADENCE_SETTING,
+            "cadences": CADENCES_ALLOWED,
+            "time_setting": TIME_SETTING,
+        },
         "client_pipes": client_pipes(),
         "raw_look": raw_look_job(),
         "drop_jobs": drop_jobs(),

@@ -73,7 +73,8 @@
       "schedule"
     ],
     "pipes.<pipe>.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources": [
       "bigquery",
@@ -119,7 +120,8 @@
       "tables"
     ],
     "sources.bigquery.<connection>.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.bigquery.<connection>.tables.<table>": [
       "window_column",
@@ -132,35 +134,40 @@
       "schedule"
     ],
     "sources.fairing.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.ga4": [
       "history_start",
       "schedule"
     ],
     "sources.ga4.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.google_ads": [
       "history_start",
       "schedule"
     ],
     "sources.google_ads.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.google_search_console": [
       "history_start",
       "schedule"
     ],
     "sources.google_search_console.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.google_sheets": [
       "sheets",
       "schedule"
     ],
     "sources.google_sheets.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.google_sheets.sheets[]": [
       "table",
@@ -172,21 +179,24 @@
       "schedule"
     ],
     "sources.gorgias.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.impact_radius": [
       "history_start",
       "schedule"
     ],
     "sources.impact_radius.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.klaviyo": [
       "history_start",
       "schedule"
     ],
     "sources.klaviyo.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.loop_returns": [
       "shop_id",
@@ -194,55 +204,63 @@
       "schedule"
     ],
     "sources.loop_returns.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.meta_ads": [
       "history_start",
       "schedule"
     ],
     "sources.meta_ads.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.northbeam": [
       "history_start",
       "schedule"
     ],
     "sources.northbeam.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.okendo": [
       "schedule"
     ],
     "sources.okendo.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.postscript": [
       "history_start",
       "schedule"
     ],
     "sources.postscript.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.rivo": [
       "history_start",
       "schedule"
     ],
     "sources.rivo.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.roster": [
       "history_start",
       "schedule"
     ],
     "sources.roster.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_costs": [
       "history_start",
       "schedule"
     ],
     "sources.shopify_costs.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_customers": [
       "history_start",
@@ -255,82 +273,94 @@
       "key"
     ],
     "sources.shopify_customers.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_discounts": [
       "history_start",
       "schedule"
     ],
     "sources.shopify_discounts.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_gift_cards": [
       "history_start",
       "schedule"
     ],
     "sources.shopify_gift_cards.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_inventory": [
       "schedule"
     ],
     "sources.shopify_inventory.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_inventory_history": [
       "history_start",
       "schedule"
     ],
     "sources.shopify_inventory_history.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_landing_pages": [
       "history_start",
       "schedule"
     ],
     "sources.shopify_landing_pages.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_orders": [
       "history_start",
       "schedule"
     ],
     "sources.shopify_orders.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_products": [
       "schedule"
     ],
     "sources.shopify_products.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_sessions": [
       "history_start",
       "schedule"
     ],
     "sources.shopify_sessions.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_store_credit_summaries": [
       "history_start",
       "schedule"
     ],
     "sources.shopify_store_credit_summaries.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_store_credit_transactions": [
       "history_start",
       "schedule"
     ],
     "sources.shopify_store_credit_transactions.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.shopify_subscriptions": [
       "history_start",
       "schedule"
     ],
     "sources.shopify_subscriptions.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.snowflake.<connection>": [
       "database",
@@ -341,7 +371,8 @@
       "tables"
     ],
     "sources.snowflake.<connection>.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.snowflake.<connection>.tables.<table>": [
       "window_column",
@@ -354,14 +385,16 @@
       "schedule"
     ],
     "sources.tiktok_ads.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ],
     "sources.veracore": [
       "history_start",
       "schedule"
     ],
     "sources.veracore.schedule": [
-      "refresh"
+      "refresh",
+      "at"
     ]
   },
   "blocks": {
@@ -383,11 +416,32 @@
                 "weekly"
               ],
               "description": "How often the pipe loads, hourly at the fastest."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
             "refresh"
-          ]
+          ],
+          "if": {
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "hourly"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "at"
+              ]
+            }
+          }
         }
       }
     },
@@ -430,6 +484,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -537,6 +596,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -628,6 +692,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -658,6 +727,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -688,6 +762,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -718,6 +797,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -777,11 +861,34 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
             "refresh"
-          ]
+          ],
+          "if": {
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "every_5_minutes",
+                  "every_15_minutes",
+                  "hourly"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "at"
+              ]
+            }
+          }
         }
       },
       "required": [
@@ -808,11 +915,32 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
             "refresh"
-          ]
+          ],
+          "if": {
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "hourly"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "at"
+              ]
+            }
+          }
         }
       },
       "required": [
@@ -838,6 +966,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -874,11 +1007,32 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
             "refresh"
-          ]
+          ],
+          "if": {
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "hourly"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "at"
+              ]
+            }
+          }
         }
       },
       "required": [
@@ -905,6 +1059,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -935,6 +1094,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -963,6 +1127,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -990,6 +1159,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -1020,6 +1194,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -1050,6 +1229,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -1080,6 +1264,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -1110,6 +1299,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -1141,11 +1335,32 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
             "refresh"
-          ]
+          ],
+          "if": {
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "hourly"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "at"
+              ]
+            }
+          }
         }
       },
       "required": [
@@ -1171,6 +1386,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -1201,6 +1421,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -1232,11 +1457,32 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
             "refresh"
-          ]
+          ],
+          "if": {
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "hourly"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "at"
+              ]
+            }
+          }
         }
       },
       "required": [
@@ -1262,6 +1508,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -1292,6 +1543,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -1350,6 +1606,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -1381,11 +1642,32 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
             "refresh"
-          ]
+          ],
+          "if": {
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "hourly"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "at"
+              ]
+            }
+          }
         }
       },
       "required": [
@@ -1410,11 +1692,32 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
             "refresh"
-          ]
+          ],
+          "if": {
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "hourly"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "at"
+              ]
+            }
+          }
         }
       }
     },
@@ -1437,6 +1740,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
@@ -1470,11 +1778,34 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
             "refresh"
-          ]
+          ],
+          "if": {
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "every_5_minutes",
+                  "every_15_minutes",
+                  "hourly"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "at"
+              ]
+            }
+          }
         }
       },
       "required": [
@@ -1499,11 +1830,32 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
             "refresh"
-          ]
+          ],
+          "if": {
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "hourly"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "at"
+              ]
+            }
+          }
         }
       }
     },
@@ -1527,11 +1879,32 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
             "refresh"
-          ]
+          ],
+          "if": {
+            "properties": {
+              "refresh": {
+                "enum": [
+                  "hourly"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "at"
+              ]
+            }
+          }
         }
       },
       "required": [
@@ -1557,6 +1930,11 @@
                 "weekly"
               ],
               "description": "How often the load runs, no faster than the source's lane."
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
             }
           },
           "required": [
