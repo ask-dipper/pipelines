@@ -48,7 +48,7 @@ rules for implementing those choices.
 | 0037 | [Build marts in place in the serving warehouse](0037-build-marts-in-place-in-the-serving-warehouse.md) | Accepted |
 | 0038 | [Serve each client from DuckLake or Snowflake](0038-serve-each-client-from-ducklake-or-snowflake.md) | Accepted |
 | 0039 | [Focus the toolkit on source pipelines](0039-focus-the-toolkit-on-source-pipelines.md) | Accepted; narrowed by 0049 |
-| 0040 | [Schedule sources by lane](0040-schedule-sources-by-lane.md) | Accepted |
+| 0040 | [Schedule sources by lane](0040-schedule-sources-by-lane.md) | Accepted; extended by 0063 |
 | 0041 | [Publish source coverage from ingestion](0041-publish-source-coverage-from-ingestion.md) | Accepted; amended by 0061 |
 | 0042 | [Ship a contract with each release](0042-ship-a-contract-with-each-release.md) | Accepted |
 | 0043 | [Let an orders lookback compare before it reads](0043-let-an-orders-lookback-compare-before-it-reads.md) | Superseded by 0058 |
@@ -71,6 +71,7 @@ rules for implementing those choices.
 | 0060 | [Check a draft's rules beside any run](0060-check-a-drafts-rules-beside-any-run.md) | Accepted |
 | 0061 | [Delete data through named jobs](0061-delete-data-through-named-jobs.md) | Accepted; amended by 0062 |
 | 0062 | [Read seeds and snapshots from every layer](0062-read-seeds-and-snapshots-from-every-layer.md) | Accepted |
+| 0063 | [Let a client name the time of day a daily load runs](0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md) | Accepted |
 
 ## Convention
 

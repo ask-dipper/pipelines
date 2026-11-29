@@ -11,6 +11,10 @@ First toolkit version: the toolkit and its clients are separate.
 
 - Each client keeps one `client.yaml` that turns on sources and sets
   schedules, the reporting time zone, the warehouse and Slack alerts.
+- A daily or weekly `schedule` may name its time of day, `at: "HH:MM"` in
+  the reporting time zone (ADR 0063). Schedules whose cadence `client.yaml`
+  sets carry `analytics/time-setting`, named in `contract.json` under
+  `schedule_tags.time_setting`.
 - A client's dbt project installs the toolkit's dbt project as the
   `analytics_toolkit` package and adds its own models on top.
 - A client's Cube models sit in their own folder beside the toolkit's.

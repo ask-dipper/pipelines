@@ -33,8 +33,9 @@ Dagster. What Dipper relies on is written down:
   [ADR 0061](docs/adrs/0061-delete-data-through-named-jobs.md)).
   `python3 scripts/contract.py` keeps it equal to the code.
 - Job, schedule and run tags name what Dipper may start, the dataset a load
-  writes, a schedule's cadence setting and a run's lane
+  writes, a schedule's cadence and time-of-day settings and a run's lane
   ([ADR 0046](docs/adrs/0046-tag-the-schedules-client-yaml-times.md),
+  [ADR 0063](docs/adrs/0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md),
   [ADR 0053](docs/adrs/0053-name-each-loads-dataset-on-its-job.md),
   [ADR 0054](docs/adrs/0054-run-a-check-beside-a-load-where-the-warehouse-allows.md)).
 

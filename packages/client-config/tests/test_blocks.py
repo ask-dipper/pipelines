@@ -342,6 +342,12 @@ BAD: list[tuple[str, Block]] = [
     ("pipes.<pipe>", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
     ("pipes.<pipe>", {"schedule": None}),
     ("pipes.<pipe>", {"hosts": ["api.example.com"]}),
+    ("sources.shopify_products", {"schedule": {"refresh": "hourly", "at": "00:00"}}),
+    ("pipes.<pipe>", {"schedule": {"refresh": "hourly", "at": "00:00"}}),
+    ("sources.shopify_products", {"schedule": {"refresh": "daily", "at": "24:00"}}),
+    ("sources.shopify_products", {"schedule": {"refresh": "daily", "at": "6:30"}}),
+    ("sources.shopify_products", {"schedule": {"refresh": "daily", "at": 390}}),
+    ("sources.shopify_products", {"at": "00:00"}),
 ]
 
 

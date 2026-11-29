@@ -2,7 +2,7 @@
 
 import json
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -232,11 +232,13 @@ SOURCE = "okendo"
 JOB = "fixture_capture"
 
 
-def timer(refresh: Cadence = "daily", time_zone: str = "UTC") -> dg.ScheduleDefinition:
+def timer(
+    refresh: Cadence = "daily", time_zone: str = "UTC", at: time | None = None
+) -> dg.ScheduleDefinition:
     return refresh_schedule(
         JOB,
         tags=cadence_tags(SOURCE),
-        schedule=Refresh(refresh),
+        schedule=Refresh(refresh, at),
         time_zone=time_zone,
     )
 
@@ -282,6 +284,7 @@ def test_a_schedule_runs_the_job_at_the_client_cadence() -> None:
     assert daily.tags == {
         "analytics/cadence-setting": "sources.okendo.schedule.refresh",
         "analytics/cadences": "daily weekly",
+        "analytics/time-setting": "sources.okendo.schedule.at",
     }
     assert timer("weekly").cron_schedule == "20 6 * * 0"
     assert timer(time_zone="America/New_York").execution_timezone == (
@@ -309,6 +312,14 @@ def test_schedules_at_one_cadence_start_at_different_minutes_and_named_hours() -
     names = [f"source_{index}_refresh_schedule" for index in range(20)]
     assert len({cron("hourly", name) for name in names}) > 10
     assert cron("daily", "fixture_capture_refresh_schedule", 1) == "20 1 * * *"
+
+
+def test_a_daily_or_weekly_schedule_starts_at_the_time_the_client_names() -> None:
+    assert timer(at=time(0, 0)).cron_schedule == "0 0 * * *"
+    assert timer("weekly", at=time(18, 5)).cron_schedule == "5 18 * * 0"
+    assert cron("hourly", "fixture_capture_refresh_schedule", at=time(0, 0)) == (
+        "20 * * * *"
+    )
 
 
 def test_every_derived_cron_is_one_dagster_accepts() -> None:

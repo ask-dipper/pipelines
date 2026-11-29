@@ -213,7 +213,8 @@
   },
   "schedule_tags": {
     "setting": "analytics/cadence-setting",
-    "cadences": "analytics/cadences"
+    "cadences": "analytics/cadences",
+    "time_setting": "analytics/time-setting"
   },
   "client_pipes": {
     "repository_variable": "ANALYTICS_CLIENT_REPO",
@@ -294,6 +295,7 @@
       },
       "schedule": "pipe_<pipe>_refresh_schedule",
       "cadence_setting": "pipes.<pipe>.schedule.refresh",
+      "time_setting": "pipes.<pipe>.schedule.at",
       "cadences": [
         "hourly",
         "daily",

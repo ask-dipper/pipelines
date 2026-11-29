@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, time
 from pathlib import Path
 
 import pytest
@@ -179,6 +179,40 @@ def test_ga4_keeps_iso_date_forms_alongside_shopify_reports(value: str) -> None:
     assert config.sources.ga4 == Windowed(date(2024, 3, 10), None)
     assert config.sources.shopify_sessions is not None
     assert config.sources.shopify_sessions.history_start == date(2024, 3, 10)
+
+
+def test_a_daily_or_weekly_schedule_may_name_its_time_of_day() -> None:
+    config = parse(
+        MINIMAL + "sources:\n"
+        "  shopify_products:\n    schedule: {refresh: daily, at: '00:00'}\n"
+        "  ga4:\n    history_start: 2024-01-01\n"
+        '    schedule: {refresh: weekly, at: "18:30"}\n'
+    )
+
+    assert config.sources.shopify_products == Refreshed(Refresh("daily", time(0, 0)))
+    assert config.sources.ga4 == Windowed(
+        date(2024, 1, 1), Refresh("weekly", time(18, 30))
+    )
+
+
+@pytest.mark.parametrize(
+    ("schedule", "message"),
+    [
+        (
+            "{refresh: hourly, at: '00:00'}",
+            r"schedule\.at needs a refresh of daily or weekly; hourly has no time",
+        ),
+        ("{refresh: daily, at: 6:30}", r"schedule\.at must be a quoted time of day"),
+        ("{refresh: daily, at: '6:30'}", r"schedule\.at must match"),
+        ("{refresh: daily, at: '24:00'}", r"schedule\.at must match"),
+        ("{refresh: daily, at: '12:00:00'}", r"schedule\.at must match"),
+    ],
+)
+def test_a_bad_time_of_day_names_the_setting(schedule: str, message: str) -> None:
+    with pytest.raises(ConfigError, match=message):
+        _ = parse(
+            MINIMAL + f"sources:\n  shopify_products:\n    schedule: {schedule}\n"
+        )
 
 
 def test_source_without_schedule_registers_none() -> None:

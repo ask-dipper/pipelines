@@ -2,7 +2,8 @@
 
 ``pipes`` in client.yaml lists them by name. Listing a pipe gives it a load
 job; a ``schedule`` also gives it a schedule at the cadence ``refresh`` names,
-no faster than ``PIPE_LANE``:
+no faster than ``PIPE_LANE``, and for a daily or weekly refresh at the time of
+day ``at`` names (ADR 0063):
 
 .. code-block:: yaml
 
@@ -10,6 +11,7 @@ no faster than ``PIPE_LANE``:
       helpdesk:
         schedule:
           refresh: daily
+          at: "00:00"
 
 The pipe itself, ``pipes/<name>.yaml`` in the client repository (ADR 0049), is
 read when a load runs, never here.
@@ -20,8 +22,9 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from typing import cast
 
-from analytics_client_config.lanes import PIPE_LANE, Cadence
+from analytics_client_config.lanes import PIPE_LANE
 from analytics_client_config.reader import Reader
+from analytics_client_config.schedules import Refresh, schedule
 
 # A pipe's name, as its file, its settings file and its dataset carry it.
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -29,10 +32,10 @@ NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 
 @dataclass(frozen=True)
 class Pipe:
-    """One listed pipe. ``refresh`` is how often its schedule runs; None gives
-    it no schedule, and its load runs only by hand."""
+    """One listed pipe. ``schedule`` is when its schedule runs; None gives it
+    no schedule, and its load runs only by hand."""
 
-    refresh: Cadence | None
+    schedule: Refresh | None
 
 
 def parse_pipes(reader: Reader, taken: Collection[str]) -> dict[str, Pipe]:
@@ -53,7 +56,5 @@ def parse_pipes(reader: Reader, taken: Collection[str]) -> dict[str, Pipe]:
         if not pipe.has("schedule"):
             pipes[name] = Pipe(None)
             continue
-        schedule = pipe.child("schedule")
-        schedule.only("refresh")
-        pipes[name] = Pipe(schedule.cadence("refresh", PIPE_LANE))
+        pipes[name] = Pipe(schedule(pipe.child("schedule"), PIPE_LANE))
     return pipes
