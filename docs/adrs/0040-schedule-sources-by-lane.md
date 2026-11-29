@@ -4,7 +4,9 @@ Date: 2026-11-15
 
 ## Status
 
-Accepted by the owner on 2026-11-15.
+Accepted by the owner on 2026-11-15. Extended by
+[0063](0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md), which
+lets a client name a daily or weekly refresh's time of day.
 
 ## Context
 

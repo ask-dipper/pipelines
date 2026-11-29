@@ -11,7 +11,11 @@ from dulwich import porcelain
 from analytics_ingestion.client_pipes.load import LoadFailed, load_pipe
 from analytics_ingestion.client_pipes.repository import PipeFileError
 from analytics_ingestion.defs.client_pipes import build_definitions
-from analytics_ingestion.kit.dagster import CADENCE_SETTING, CADENCES_ALLOWED
+from analytics_ingestion.kit.dagster import (
+    CADENCE_SETTING,
+    CADENCES_ALLOWED,
+    TIME_SETTING,
+)
 from tests.client_files import client
 from tests.duckdb_reads import raw_count
 from tests.pipe_fakes import PIPE, TOKEN, FakeApi, client_repo, commit
@@ -169,7 +173,19 @@ def test_a_pipe_with_a_cadence_gets_a_stopped_schedule_tagged_with_its_setting(
     assert schedule.tags == {
         CADENCE_SETTING: "pipes.helpdesk.schedule.refresh",
         CADENCES_ALLOWED: "hourly daily weekly",
+        TIME_SETTING: "pipes.helpdesk.schedule.at",
     }
+
+
+def test_a_pipe_runs_at_the_time_of_day_client_yaml_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    timed = LISTED.replace("{refresh: daily}", "{refresh: daily, at: '00:30'}")
+    loaded = _definitions(monkeypatch, tmp_path, timed)
+
+    (schedule,) = loaded.schedules or []
+    assert isinstance(schedule, dg.ScheduleDefinition)
+    assert schedule.cron_schedule == "30 0 * * *"
 
 
 def test_no_pipes_register_nothing_and_listed_pipes_need_the_repository(

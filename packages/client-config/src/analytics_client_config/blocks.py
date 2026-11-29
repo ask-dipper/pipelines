@@ -15,7 +15,8 @@ ones the parser accepts, and runs the parser and the schemas over the same
 good and bad blocks.
 """
 
-from analytics_client_config.lanes import LANES, PIPE_LANE, in_lane
+from analytics_client_config.lanes import LANES, PIPE_LANE, Cadence, in_lane
+from analytics_client_config.schedules import AT, TIMED
 
 type Schema = dict[str, object]
 
@@ -48,13 +49,28 @@ def _object(
     return schema
 
 
+def _timed(cadences: tuple[Cadence, ...], description: str) -> Schema:
+    """A ``schedule`` block: ``refresh`` among ``cadences`` and, when it is
+    daily or weekly, an optional time of day ``at`` (ADR 0063)."""
+    refresh: Schema = {"enum": list(cadences), "description": description}
+    at = _text(
+        f"^{AT.pattern}$",
+        "The time of day a daily or weekly run starts, in the reporting time "
+        'zone, on the 24-hour clock, such as "00:00". Unset, the toolkit picks it.',
+    )
+    schema = _object({"refresh": refresh, "at": at}, ("refresh",), empty=False)
+    untimed = [cadence for cadence in cadences if cadence not in TIMED]
+    if untimed:
+        schema["if"] = {"properties": {"refresh": {"enum": untimed}}}
+        schema["then"] = {"not": {"required": ["at"]}}
+    return schema
+
+
 def _schedule(source: str) -> Schema:
-    lane = LANES[source]
-    refresh: Schema = {
-        "enum": list(in_lane(lane)),
-        "description": "How often the load runs, no faster than the source's lane.",
-    }
-    return _object({"refresh": refresh}, ("refresh",), empty=False)
+    return _timed(
+        in_lane(LANES[source]),
+        "How often the load runs, no faster than the source's lane.",
+    )
 
 
 def _refreshed(source: str) -> Schema:
@@ -220,15 +236,8 @@ _METAFIELD: Schema = {
 
 _PIPE = _object(
     {
-        "schedule": _object(
-            {
-                "refresh": {
-                    "enum": list(in_lane(PIPE_LANE)),
-                    "description": "How often the pipe loads, hourly at the fastest.",
-                }
-            },
-            ("refresh",),
-            empty=False,
+        "schedule": _timed(
+            in_lane(PIPE_LANE), "How often the pipe loads, hourly at the fastest."
         )
     },
     empty=True,

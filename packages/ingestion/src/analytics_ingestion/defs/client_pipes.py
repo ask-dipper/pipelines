@@ -4,8 +4,9 @@ Each pipe ``pipes`` in client.yaml lists gets one serialized, startable job,
 ``pipe_<name>_load``, that loads the pipe as the client repository's latest
 commit holds it into ``raw_<name>`` (``client_pipes.load``). A listed pipe
 with a ``schedule`` also gets ``pipe_<name>_refresh_schedule`` at the cadence
-``schedule.refresh`` names, in the client's reporting time zone, stopped at
-first and tagged with that setting so a tool such as Dipper can change it.
+``schedule.refresh`` names, at the time of day ``schedule.at`` names if any,
+in the client's reporting time zone, stopped at first and tagged with those
+settings so a tool such as Dipper can change them.
 
 The definitions read only client.yaml. The pipe's file and its settings file
 are read when a run starts, so a pipe that is missing or breaks a rule fails
@@ -18,7 +19,6 @@ import os
 from collections.abc import Mapping
 
 import dagster as dg
-from analytics_client_config import Refresh
 from analytics_client_config.lanes import PIPE_LANE, in_lane
 
 from analytics_ingestion.client import ClientConfig, client_config
@@ -26,13 +26,12 @@ from analytics_ingestion.client_pipes.load import LoadFailed, dataset_name, load
 from analytics_ingestion.client_pipes.pipe import PipeError
 from analytics_ingestion.client_pipes.repository import REPO_VARIABLE, PipeFileError
 from analytics_ingestion.kit.dagster import (
-    CADENCE_SETTING,
-    CADENCES_ALLOWED,
     DEFAULT_MAX_RUNTIME,
     dataset_tag,
     job_tags,
     load_job,
     refresh_schedule,
+    schedule_tags,
 )
 
 
@@ -41,11 +40,8 @@ def job_name(pipe: str) -> str:
 
 
 def cadence_tags(pipe: str) -> dict[str, str]:
-    """The tags of the schedule that ``pipes.<pipe>.schedule.refresh`` times."""
-    return {
-        CADENCE_SETTING: f"pipes.{pipe}.schedule.refresh",
-        CADENCES_ALLOWED: " ".join(in_lane(PIPE_LANE)),
-    }
+    """The tags of the schedule that ``pipes.<pipe>.schedule`` times."""
+    return schedule_tags(f"pipes.{pipe}", in_lane(PIPE_LANE))
 
 
 def _pipe_definitions(config: ClientConfig, pipe: str) -> dg.Definitions:
@@ -78,13 +74,13 @@ def _pipe_definitions(config: ClientConfig, pipe: str) -> dg.Definitions:
         **dataset_tag(dataset_name(pipe)),
     }
     load = load_job(job, [materialize], tags)
-    refresh = config.pipes[pipe].refresh
-    if refresh is None:
+    schedule = config.pipes[pipe].schedule
+    if schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[load])
     timer = refresh_schedule(
         job,
         tags=cadence_tags(pipe),
-        schedule=Refresh(refresh),
+        schedule=schedule,
         time_zone=config.reporting_time_zone,
     )
     return dg.Definitions(assets=[materialize], jobs=[load], schedules=[timer])

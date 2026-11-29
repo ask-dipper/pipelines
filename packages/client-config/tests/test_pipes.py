@@ -3,7 +3,7 @@ own (ADR 0050)."""
 
 import pytest
 
-from analytics_client_config import ConfigError, Pipe, parse
+from analytics_client_config import ConfigError, Pipe, Refresh, parse
 from tests.test_config import MINIMAL
 
 
@@ -16,7 +16,7 @@ def test_a_listed_pipe_takes_a_cadence_or_runs_by_hand() -> None:
         MINIMAL + "pipes:\n  helpdesk:\n    schedule: {refresh: daily}\n  wiki:\n"
     )
 
-    assert config.pipes == {"helpdesk": Pipe("daily"), "wiki": Pipe(None)}
+    assert config.pipes == {"helpdesk": Pipe(Refresh("daily")), "wiki": Pipe(None)}
 
 
 @pytest.mark.parametrize(
