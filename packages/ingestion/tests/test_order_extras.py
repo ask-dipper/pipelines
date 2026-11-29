@@ -15,7 +15,7 @@ from analytics_ingestion.shopify.queries import (
     EXTRAS_PER_REQUEST,
     FULFILLMENT_LIMIT,
 )
-from tests.extras_fakes import fulfillment, rich_extras
+from tests.extras_fakes import fulfillment, fulfillment_order, rich_extras
 from tests.shopify_fakes import FakeShop, order
 from tests.test_order_source import minute, rows, run
 
@@ -115,11 +115,60 @@ def test_an_order_that_changes_before_its_extras_waits(tmp_path: Path) -> None:
     ]
 
 
-def test_too_many_fulfillments_fail_the_run(tmp_path: Path) -> None:
+def test_many_fulfillments_paginate_through_fulfillment_orders(tmp_path: Path) -> None:
+    shop = rich_shop()
+    total = FULFILLMENT_LIMIT + 15
+    items = [
+        fulfillment(n, lines=EXTRA_LINE_PAGE + 1 if n == total else 1)
+        for n in range(1, total + 1)
+    ]
+    shared = items[0]
+    first_fo = fulfillment_order(1)
+    first_fo["fulfillments"] = items[:30]
+    second_fo = fulfillment_order(2)
+    second_fo["fulfillments"] = [shared, *items[30:]]
+    shop.extras[ORDER]["fulfillmentOrders"] = [first_fo, second_fo]
+    shop.extras[ORDER]["fulfillments"] = items
+    report = run(tmp_path, shop)
+    assert report["orders_rows"] == 1
+    assert rows(tmp_path, "select count(*) from {s}.orders__fulfillments") == [(total,)]
+    assert rows(tmp_path, "select count(*) from {s}.orders__fulfillments__lines") == [
+        (total + EXTRA_LINE_PAGE,)
+    ]
+
+
+def test_exactly_fulfillment_limit_fulfillments_use_exact_count(tmp_path: Path) -> None:
     shop = rich_shop()
     shop.extras[ORDER]["fulfillments"] = [
         fulfillment(n) for n in range(1, FULFILLMENT_LIMIT + 1)
     ]
+    report = run(tmp_path, shop)
+    assert report["orders_rows"] == 1
+    assert rows(tmp_path, "select count(*) from {s}.orders__fulfillments") == [
+        (FULFILLMENT_LIMIT,)
+    ]
+
+
+def test_unverified_fulfillments_fail_the_run(tmp_path: Path) -> None:
+    shop = rich_shop()
+    shop.extras[ORDER]["fulfillments"] = [
+        fulfillment(n) for n in range(1, FULFILLMENT_LIMIT + 5)
+    ]
+    with pytest.raises(PipelineStepFailed, match="fulfillments"):
+        run(tmp_path, shop)
+
+
+def test_inexact_fulfillment_count_fails_the_run(tmp_path: Path) -> None:
+    shop = rich_shop()
+    items = [fulfillment(n) for n in range(1, FULFILLMENT_LIMIT + 5)]
+    fo = fulfillment_order(1)
+    fo["fulfillments"] = items
+    shop.extras[ORDER]["fulfillmentOrders"] = [fo]
+    shop.extras[ORDER]["fulfillments"] = items
+    shop.extras[ORDER]["fulfillmentsCount"] = {
+        "count": len(items),
+        "precision": "AT_LEAST",
+    }
     with pytest.raises(PipelineStepFailed, match="fulfillments"):
         run(tmp_path, shop)
 

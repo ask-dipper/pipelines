@@ -268,8 +268,10 @@ EXTRA_LINE_PAGE = 5
 EXTRA_METAFIELD_PAGE = 10
 EXTRA_FOLLOW_PAGE = 50
 # Order.fulfillments is a truncating array, not a connection: an inline list
-# at EXTRA_FIRST_PAGE is reread whole, and a reread reaching this is incomplete.
+# at EXTRA_FIRST_PAGE is reread up to FULFILLMENT_LIMIT with fulfillmentsCount;
+# orders beyond that paginate FulfillmentOrder.fulfillments instead.
 FULFILLMENT_LIMIT = 40
+FULFILLMENT_ORDER_FULFILLMENT_PAGE = 25
 
 VISIT_FIELDS = (
     "id occurredAt source sourceType sourceDescription landingPage referrerUrl "
@@ -327,10 +329,21 @@ def order_extras_query() -> str:
 
 
 def order_fulfillments_query() -> str:
-    """Every fulfillment of one order, up to ``FULFILLMENT_LIMIT``."""
+    """Every fulfillment of one order up to ``FULFILLMENT_LIMIT``, with its count."""
     return (
         "query($id: ID!) { order(id: $id) { id updatedAt "
+        "fulfillmentsCount { count precision } "
         f"fulfillments(first: {FULFILLMENT_LIMIT}) {{ {FULFILLMENT_FIELDS} }} }} }}"
+    )
+
+
+def fulfillment_order_fulfillments_query() -> str:
+    """One page of fulfillments of a fulfillment order, with its order version."""
+    return (
+        "query($id: ID!, $after: String) { node(id: $id) { "
+        "... on FulfillmentOrder { order { id updatedAt } "
+        f"fulfillments(first: {FULFILLMENT_ORDER_FULFILLMENT_PAGE}, after: $after) "
+        f"{{ nodes {{ {FULFILLMENT_FIELDS} }} {PAGE_INFO} }} }} }} }}"
     )
 
 

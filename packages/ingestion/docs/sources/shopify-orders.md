@@ -72,10 +72,12 @@ already read (`extract.listing`). No order is skipped or read twice; an order
 out of creation order, or a search that brings no new order, fails the load.
 An order that
 changes or is deleted while its children are read is left out of that load;
-its change gives it an `updated_at` in a later window, which reads it. An
-order that breaks the field contract, whose transactions Shopify does not
-count exactly, or whose refunds reach the selection's limit fails the load,
-since its rows would be wrong.
+its change gives it an `updated_at` in a later window, which reads it. When an
+order's inline fulfillments reach the array limit, the source paginates
+`FulfillmentOrder.fulfillments` and checks the result against Shopify's exact
+`fulfillmentsCount`. An order that breaks the field contract, whose
+transactions or fulfillments Shopify does not count exactly, or whose refunds
+reach the selection's limit fails the load, since its rows would be wrong.
 
 | Module | Responsibility |
 | --- | --- |
