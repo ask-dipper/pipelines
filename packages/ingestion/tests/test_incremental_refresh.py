@@ -42,8 +42,11 @@ IDS = dg.AssetKey(["raw", NAME, "ids"])
 CHANGED = dg.AssetKey(["raw", NAME, "changes"])
 
 
+ZONE = ZoneInfo("America/New_York")
+
+
 def today() -> str:
-    return datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    return datetime.now(ZONE).date().isoformat()
 
 
 def windows(request: dg.RunRequest) -> dict[str, str]:
@@ -89,7 +92,9 @@ def test_an_incremental_refresh_reads_on_from_the_last_read_of_today(
         assert later.asset_selection == [EVENTS, OTHERS, CHANGED]
         assert (later.tags[RANGE_START], later.tags[RANGE_END]) == (today(), today())
         since = datetime.fromisoformat(later.tags[READ_FROM])
-        assert since == read - timedelta(minutes=5)
+        # Never before today began, which the overlap reaches just after midnight.
+        began = datetime.fromisoformat(today()).replace(tzinfo=ZONE)
+        assert since == max(began, read - timedelta(minutes=5))
         result = defs.resolve_job_def(JOB).execute_in_process(
             instance=instance,
             tags=windows(later),
