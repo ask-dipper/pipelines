@@ -10,11 +10,14 @@ needs no credentials or network. It stops at the first failure:
    untouched, and run ``dbt deps``, which installs the toolkit package.
 3. ``dbt parse`` and the manifest checks, which govern the client's nodes and
    the toolkit nodes its sources enable.
-4. ``sqlfluff lint`` of the client's own model SQL, with the toolkit's rules.
-5. ``dbt build`` on a scratch local DuckDB target. Each enabled source reads
+4. ``dbt build`` on a scratch local DuckDB target. Each enabled source reads
    an empty table with the columns and types its declaration names, so the
    build checks SQL, contracts and tests without data; dbt unit tests in the
    client project check its logic.
+
+These are the steps of ``dbt_check``, which a tool such as Dipper runs on a
+draft before it publishes, so a published model passes this check too. SQL
+style is the client's own: the toolkit lints only its own models.
 
 dbt runs through ``analytics-dbt``, so it sees the client's settings.
 """
@@ -36,19 +39,6 @@ from analytics_transformations.manifest_checks import check_manifest
 from analytics_transformations.manifest_values import mapping, read_json, text
 
 NAMESPACE = "client_check"
-# The toolkit's lint settings (packages/transformations/.sqlfluff), with the
-# scratch project and the image's dbt targets.
-_SQLFLUFF = """\
-[sqlfluff]
-dialect = duckdb
-templater = dbt
-
-[sqlfluff:templater:dbt]
-project_dir = {project}
-profiles_dir = {profiles}
-profile = analytics
-target = local
-"""
 
 
 class CheckFailed(Exception):
@@ -121,19 +111,6 @@ def _run(command: list[str], env: Mapping[str, str], step: str) -> None:
         raise CheckFailed(f"{step} failed (exit {result.returncode}); see above")
 
 
-def _client_models(manifest: object, project: Path) -> list[str]:
-    """The client's own model SQL files, which the lint checks."""
-    data = mapping(manifest)
-    root = mapping(data.get("metadata")).get("project_name")
-    return sorted(
-        str(project / text(node.get("original_file_path")))
-        for node in map(mapping, mapping(data.get("nodes")).values())
-        if node.get("resource_type") == "model"
-        and node.get("package_name") == root
-        and text(node.get("original_file_path")).endswith(".sql")
-    )
-
-
 def check_client(env: Mapping[str, str], work: Path) -> None:
     """Check the client project at ``DBT_PROJECT_DIR``, using ``work`` as scratch.
 
@@ -146,7 +123,7 @@ def check_client(env: Mapping[str, str], work: Path) -> None:
     except ConfigError as error:
         raise CheckFailed(f"Client configuration: {error}") from None
     source = Path(_variable(env, "DBT_PROJECT_DIR"))
-    profiles = _variable(env, "DBT_PROFILES_DIR")
+    _ = _variable(env, "DBT_PROFILES_DIR")
     _ = _variable(env, "ANALYTICS_TOOLKIT_DBT")
     project = work / "project"
     target = work / "target"
@@ -176,12 +153,6 @@ def check_client(env: Mapping[str, str], work: Path) -> None:
         check_manifest(manifest, namespace=NAMESPACE)
     except ValueError as error:
         raise CheckFailed(f"The manifest checks failed: {error}") from None
-    models = _client_models(manifest, project)
-    if models:
-        config = work / "sqlfluff.cfg"
-        _ = config.write_text(_SQLFLUFF.format(project=project, profiles=profiles))
-        lint = [executable("sqlfluff"), "lint", "--config", str(config), *models]
-        _run(lint, dbt_env(scratch), "sqlfluff lint")
     create_raw(manifest, warehouse=work / "warehouse.duckdb", raw_root=work / "raw")
     _run([*dbt, "build", "--project-dir", str(project)], scratch, "dbt build")
 

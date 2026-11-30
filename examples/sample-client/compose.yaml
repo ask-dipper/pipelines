@@ -20,6 +20,6 @@ services:
       context: .
       dockerfile: Dockerfile.transformations
       args: {TOOLKIT_VERSION: "${TOOLKIT_VERSION}"}
-    # dbt deps, parse, model checks, lint and a build on empty typed tables.
+    # dbt deps, parse, model checks and a build on empty typed tables.
     command: ["analytics-check-client"]
     mem_limit: 2g

@@ -484,3 +484,8 @@ First toolkit version: the toolkit and its clients are separate.
 - Shopify sessions can refresh every 15 minutes. A new lane,
   `quarter_hourly`, allows `every_15_minutes` and slower; `contract.json`
   lists it under `client_yaml.lanes`.
+- `analytics-check-client`, a client repository's `./check`, no longer lints
+  the client's model SQL. It runs the checks `dbt_check` runs on a draft:
+  parse, the model checks and the build, so a model that passed `dbt_check`
+  passes `./check`. SQLFluff leaves the runtime image and lints only the
+  toolkit's own models.
