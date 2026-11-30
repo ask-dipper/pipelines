@@ -62,16 +62,21 @@ jobs:
 
             async function minutesUsed() {
               const now = new Date();
-              const billing = getOctokit(process.env.BILLING_TOKEN);
-              const { data } = await billing.request(
-                "GET /organizations/{org}/settings/billing/usage/summary",
-                {
-                  org: context.repo.owner,
-                  year: now.getUTCFullYear(),
-                  month: now.getUTCMonth() + 1,
-                  product: "actions",
+              const query = new URLSearchParams({
+                year: String(now.getUTCFullYear()),
+                month: String(now.getUTCMonth() + 1),
+                product: "actions",
+              });
+              const url = `${process.env.GITHUB_API_URL}/organizations/${context.repo.owner}/settings/billing/usage/summary?${query}`;
+              const response = await fetch(url, {
+                headers: {
+                  Accept: "application/vnd.github+json",
+                  Authorization: `Bearer ${process.env.BILLING_TOKEN}`,
+                  "X-GitHub-Api-Version": "2022-11-28",
                 },
-              );
+              });
+              if (!response.ok) throw new Error(`HTTP ${response.status}`);
+              const data = await response.json();
               if (!Array.isArray(data.usageItems)) throw new Error("the response has no usageItems");
               return data.usageItems
                 .filter((item) => item.product?.toLowerCase() === "actions" && item.unitType === "minutes")
