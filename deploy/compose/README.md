@@ -169,8 +169,8 @@ supplementary group to launch runs as non-root users.
 `.github/workflows/check.yml` first runs a small `pick-runner` job on one of
 the `ask-dipper` organization's self-hosted runners. It reads the
 organization's GitHub Actions minutes for the month from the billing API,
-using the `ACTIONS_BILLING_TOKEN` organization secret. Below 1,900 of the
-2,000 free minutes, `check` runs on GitHub's hosted `ubuntu-24.04` runner. At
+using the `ACTIONS_BILLING_TOKEN` organization secret. Below 2,900 of the
+3,000 included minutes, `check` runs on GitHub's hosted `ubuntu-24.04` runner. At
 or above that, or when the token or the API fails, it runs on the self-hosted
 Linux x64 runners, one job at a time per machine, shared with the Dipper
 repository. Both kinds provide Docker and Compose; the arm64 Mac runner is
