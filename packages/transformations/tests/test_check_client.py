@@ -105,7 +105,12 @@ CLIENT_BUILD = pytest.mark.dbt("fqn:*", "source:*")
 
 @CLIENT_BUILD
 def test_sample_client_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _, env = _client(tmp_path)
+    client, env = _client(tmp_path)
+    # SQL style is the client's own: the check holds a client's models to the
+    # model checks and the build, not to the toolkit's lint rules.
+    source = client / "transform/models/marts/fct_orders__daily.sql"
+    assert "select" in source.read_text()
+    _ = source.write_text(source.read_text().replace("select", "SELECT", 1))
     work = tmp_path / "work"
     calls: list[tuple[object, dict[str, object]]] = []
     run = cast(
@@ -120,18 +125,9 @@ def test_sample_client_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(check_client_module.subprocess, "run", record)
     check_client(env, work)
-    # Reuse the real commands' environments and generated lint config below;
-    # do not repeat deps, parse, raw-table setup or the full build for failures.
+    # Reuse the real build's environment below; do not repeat deps, parse,
+    # raw-table setup or the full build for the failure.
     model = work / "project/models/marts/fct_orders__daily.sql"
-    lint = [
-        executable("sqlfluff"),
-        "lint",
-        "--config",
-        str(work / "sqlfluff.cfg"),
-        str(model),
-    ]
-    assert lint in [command for command, _ in calls]
-    lint_options = next(options for command, options in calls if command == lint)
     build = [
         executable("analytics-dbt"),
         "build",
@@ -148,11 +144,7 @@ def test_sample_client_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         for result in map(mapping, sequence(results["results"]))
     )
     original = model.read_text()
-    assert "select" in original
-    _ = model.write_text(original.replace("select", "SELECT", 1))
-    assert run(lint, **lint_options, timeout=120).returncode != 0
-
-    # Restore the lint mutation, then break only the non-test-order filter.
+    # Break only the non-test-order filter.
     assert "where not is_test" in original
     _ = model.write_text(original.replace("where not is_test", "where true"))
     result = run(
@@ -194,7 +186,7 @@ def test_layer_violation_fails_the_manifest_checks(tmp_path: Path) -> None:
         check_client(env, tmp_path / "work")
 
 
-@pytest.mark.parametrize("failed_step", ["deps", "parse", "lint", "build"])
+@pytest.mark.parametrize("failed_step", ["deps", "parse", "build"])
 def test_subprocess_failure_stops_client_checks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed_step: str
 ) -> None:
@@ -238,15 +230,7 @@ def test_subprocess_failure_stops_client_checks(
         assert (project / model).read_text() == (
             client / "transform" / model
         ).read_text()
-        if step == "lint":
-            assert env["DBT_TARGET"] == "local"
-            assert command[2:] == [
-                "--config",
-                str(work / "sqlfluff.cfg"),
-                str(project / model),
-            ]
-        else:
-            assert command[2:] == ["--project-dir", str(project)]
+        assert command[2:] == ["--project-dir", str(project)]
         returncode = 17 if step == failed_step else 0
         if step == "parse" and not returncode:
             target = Path(env["DBT_TARGET_PATH"])
@@ -255,22 +239,20 @@ def test_subprocess_failure_stops_client_checks(
         return subprocess.CompletedProcess(command, returncode)
 
     # Real manifest checks stay covered by the passing client and layer failure.
-    # Real SQL lint and dbt unit tests stay in the sample and passing-client lanes;
-    # only the tools' nonzero returns are injected here.
+    # Real dbt unit tests stay in the passing-client lane; only dbt's nonzero
+    # returns are injected here.
     def check_manifest(value: object, *, namespace: str) -> None:
         assert value == manifest
         assert namespace == "client_check"
 
     monkeypatch.setattr(check_client_module.subprocess, "run", run)
     monkeypatch.setattr(check_client_module, "check_manifest", check_manifest)
-    tool = "sqlfluff" if failed_step == "lint" else "dbt"
     with pytest.raises(CheckFailed) as failure:
         check_client(original_env, work)
-    assert str(failure.value) == f"{tool} {failed_step} failed (exit 17); see above"
-    steps = ["deps", "parse", "lint", "build"]
+    assert str(failure.value) == f"dbt {failed_step} failed (exit 17); see above"
+    steps = ["deps", "parse", "build"]
     assert calls == [
-        ("sqlfluff" if step == "lint" else "analytics-dbt", step)
-        for step in steps[: steps.index(failed_step) + 1]
+        ("analytics-dbt", step) for step in steps[: steps.index(failed_step) + 1]
     ]
     assert original_env == before
     assert not (client / "target").exists()

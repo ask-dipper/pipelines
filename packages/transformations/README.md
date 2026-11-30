@@ -435,8 +435,7 @@ runs, in order:
 1. Load `client.yaml`.
 2. `dbt deps`.
 3. `dbt parse` and the [model checks](#model-checks).
-4. `sqlfluff lint` of the client's own model SQL, with this package's rules.
-5. `dbt build` on a disposable local DuckDB target. Before the build it creates
+4. `dbt build` on a disposable local DuckDB target. Before the build it creates
    each enabled source's raw tables, empty and typed from the parsed source
    declarations, in the raw files `attach_raw_files()` reads under
    `DBT_RAW_ROOT`. Every data test and the client's dbt unit tests run.
@@ -444,6 +443,11 @@ runs, in order:
 It works in a temporary copy of the project, so the client's files and
 `DBT_TARGET_PATH` stay untouched. It stops at the first failed step, names the
 step, and exits nonzero.
+
+These are the checks `dbt_check` runs on a draft, so a model a tool such as
+Dipper published after its check passes this one too. It doesn't lint the
+client's SQL: style is the client's own, and SQLFluff checks only the
+toolkit's models.
 
 ## Tests
 

@@ -72,8 +72,6 @@ dependencies = [
     { name = "dulwich" },
     { name = "snowflake-connector-python" },
     { name = "sqlalchemy" },
-    { name = "sqlfluff" },
-    { name = "sqlfluff-templater-dbt" },
 ]
 
 [package.dev-dependencies]
@@ -84,6 +82,8 @@ dev = [
     { name = "pytest-socket" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "sqlfluff" },
+    { name = "sqlfluff-templater-dbt" },
 ]
 
 [package.metadata]
@@ -99,8 +99,6 @@ requires-dist = [
     { name = "dulwich", specifier = "==1.2.21" },
     { name = "snowflake-connector-python", specifier = "==4.8.0" },
     { name = "sqlalchemy", specifier = "==2.0.54" },
-    { name = "sqlfluff", specifier = "==4.4.0" },
-    { name = "sqlfluff-templater-dbt", specifier = "==4.4.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -111,6 +109,8 @@ dev = [
     { name = "pytest-socket", specifier = "==0.8.1" },
     { name = "pytest-xdist", specifier = "==3.8.0" },
     { name = "ruff", specifier = "==0.16.10" },
+    { name = "sqlfluff", specifier = "==4.4.0" },
+    { name = "sqlfluff-templater-dbt", specifier = "==4.4.0" },
 ]
 
 [[package]]

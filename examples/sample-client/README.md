@@ -38,8 +38,9 @@ key, and the [settings each service reads](../../deploy/compose/README.md#settin
 `analytics-transformations`. It needs no network, credentials or warehouse. It
 builds the client image, then runs `analytics-check-client` in a container
 with no network. The check installs the dbt packages, parses the project,
-applies the toolkit's model checks and SQL lint rules, and runs `dbt build` on
-empty typed tables, with every data test and unit test. See
+applies the toolkit's model checks, and runs `dbt build` on empty typed
+tables, with every data test and unit test. It doesn't lint the client's SQL
+style. See
 [`analytics-check-client`](../../packages/transformations/README.md#analytics-check-client).
 
 `./check` exits nonzero when a build or check fails, and names it. To check

@@ -14,9 +14,6 @@ dependencies = [
     "dbt-snowflake==1.12.1",
     "duckdb==1.5.6",
     "snowflake-connector-python==4.8.0",
-    # analytics-check-client lints client model SQL in the runtime image.
-    "sqlfluff==4.4.0",
-    "sqlfluff-templater-dbt==4.4.0",
     # Reads the client's dbt project from its repository's commits, with no
     # git program in the image.
     "dulwich==1.2.21",
@@ -39,6 +36,9 @@ dev = [
     "pytest-socket==0.8.1",
     "pytest-xdist==3.8.0",
     "ruff==0.16.10",
+    # Lints the toolkit's own model SQL (scripts/check-python.sh).
+    "sqlfluff==4.4.0",
+    "sqlfluff-templater-dbt==4.4.0",
 ]
 
 [build-system]
