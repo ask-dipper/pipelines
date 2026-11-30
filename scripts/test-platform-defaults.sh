@@ -22,7 +22,7 @@ echo "$overlays"
 SH
 
 resolved() {
-    env -u ANALYTICS_ENV_FILE -u ANALYTICS_PROJECT -u CLIENT_DIR "$@"
+    env -u ANALYTICS_ENV_FILE -u ANALYTICS_PROJECT -u CLIENT_DIR -u ANALYTICS_GHA_CACHE "$@"
 }
 expect() {
     if [ "$1" != "$2" ]; then
@@ -69,6 +69,7 @@ grep -q 'CLIENT_DIR' "$defaults_fixture/missing.err"
 # Each target adds its overlays to compose.yaml.
 expect "$(resolved sh "$checkout/scripts/platform" local overlays)" "host local"
 expect "$(resolved sh "$checkout/scripts/platform" ci overlays)" "ci"
+expect "$(resolved env ANALYTICS_GHA_CACHE=1 sh "$checkout/scripts/platform" ci overlays)" "ci gha-cache"
 
 # Development reads only its own env file, which must exist, and gets its own
 # stack beside the checkout's local one.
