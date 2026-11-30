@@ -72,6 +72,7 @@ case "$target" in
         export ANALYTICS_PROJECT="${ANALYTICS_PROJECT:-analytics-ci}"
         env_file=${ANALYTICS_ENV_FILE:-deploy/compose/.env.local.example}
         overlays=ci
+        [ "${ANALYTICS_GHA_CACHE:-0}" != 1 ] || overlays="$overlays gha-cache"
         ;;
     development)
         # The client's real warehouse, with real credentials, so there is no

@@ -31,11 +31,13 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import gc
+import hashlib
 import io
 import json
 import os
 import pickle
 import subprocess
+import sys
 from collections import OrderedDict
 from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from datetime import UTC, datetime
@@ -59,6 +61,7 @@ from dbt_common.events.functions import get_metadata_vars
 from dbt_common.invocation import get_invocation_id, get_invocation_started_at
 from dbt_common.utils.encoding import JSONEncoder
 
+from analytics_transformations import dbt_runs
 from analytics_transformations.client_dbt import dbt_env
 from tests import dbt_selection
 from tests.client_files import CHECK_CLIENT
@@ -68,7 +71,9 @@ Output = str | bytes | None
 Completed = subprocess.CompletedProcess[Output]
 Run = Callable[..., Completed]
 Key = tuple[object, ...]
+Tee = Callable[[list[str], Mapping[str, str], str], tuple[str, int]]
 _REAL_RUN = cast(Run, subprocess.run)
+_REAL_TEE = cast(Tee, dbt_runs.__dict__["_tee"])
 _subprocess_test = False
 _executed = dbt_selection.executed
 
@@ -96,8 +101,20 @@ _UNPARSED_OPTIONS = {
     "--inline": False,
     "--target-path": False,
     "--log-path": False,
+    "--args": False,
 }
-_UNPARSED_ENV = {"PYTEST_CURRENT_TEST", "DBT_LOG_PATH", "DBT_TARGET_PATH"}
+_UNPARSED_ENV = {
+    "PYTEST_CURRENT_TEST",
+    "DBT_LOG_PATH",
+    "DBT_TARGET_PATH",
+    # analytics-dbt already expands client.yaml into ANALYTICS_ENABLED_SOURCES,
+    # ANALYTICS_REPORTING_TIME_ZONE, DBT_TARGET, and PGPASSWORD; dbt itself
+    # never reads ANALYTICS_CLIENT_CONFIG, and tests write a fresh tmp_path copy.
+    "ANALYTICS_CLIENT_CONFIG",
+    # Dagster ops read the client repository outside dbt; dbt only sees the
+    # extracted project directory, whose contents are hashed in the key.
+    "ANALYTICS_CLIENT_REPO",
+}
 _MANIFEST_LIMIT = 32
 _manifests: OrderedDict[Key, bytes] = OrderedDict()
 _reused: bytes | None = None
@@ -135,14 +152,16 @@ def _full_manifest(
     return manifest
 
 
-def _files(directory: Path) -> tuple[tuple[str, int, int], ...]:
-    found: list[tuple[str, int, int]] = []
+def _files(directory: Path) -> tuple[tuple[str, bytes], ...]:
+    found: list[tuple[str, bytes]] = []
     for root, dirs, names in os.walk(directory):
-        dirs[:] = sorted(d for d in dirs if d not in {"target", "logs"})
+        dirs[:] = sorted(d for d in dirs if d not in {"target", "logs", "dbt_packages"})
+        rel_root = os.path.relpath(root, directory)
         for name in sorted(names):
             path = Path(root) / name
-            stat = path.stat()
-            found.append((str(path), stat.st_mtime_ns, stat.st_size))
+            rel = name if rel_root == "." else f"{rel_root}/{name}"
+            digest = hashlib.blake2b(path.read_bytes(), digest_size=16).digest()
+            found.append((rel, digest))
     return tuple(found)
 
 
@@ -152,11 +171,21 @@ def _manifest_key(arguments: list[str], env: Mapping[str, str]) -> Key | None:
     if command not in _PARSING_COMMANDS:
         return None
     kept: list[str] = []
+    dirs: dict[str, Path] = {}
     index = 0
+    skip_macro = command == "run-operation"
     while index < len(arguments):
         part = arguments[index]
         index += 1
         if part == command:
+            continue
+        if skip_macro and not part.startswith("-"):
+            # The macro name of `dbt run-operation <macro>` is used after parsing.
+            skip_macro = False
+            continue
+        if part in {"--project-dir", "--profiles-dir"} and index < len(arguments):
+            dirs[part] = Path(arguments[index]).resolve()
+            index += 1
             continue
         if part not in _UNPARSED_OPTIONS:
             kept.append(part)
@@ -170,22 +199,25 @@ def _manifest_key(arguments: list[str], env: Mapping[str, str]) -> Key | None:
             index += 1
 
     def directory(option: str, variable: str) -> Path:
-        if option in kept[:-1]:
-            return Path(kept[kept.index(option) + 1]).resolve()
+        if option in dirs:
+            return dirs[option]
         return Path(env.get(variable, ".")).resolve()
 
+    project_dir = directory("--project-dir", "DBT_PROJECT_DIR")
+    profiles_dir = directory("--profiles-dir", "DBT_PROFILES_DIR")
     variables = tuple(
         sorted(
             (name, Path(value).name if name == "DUCKDB_PATH" else value)
             for name, value in env.items()
             if name not in _UNPARSED_ENV
+            and name not in {"DBT_PROJECT_DIR", "DBT_PROFILES_DIR"}
         )
     )
     return (
         tuple(kept),
         variables,
-        _files(directory("--project-dir", "DBT_PROJECT_DIR")),
-        _files(directory("--profiles-dir", "DBT_PROFILES_DIR")),
+        _files(project_dir),
+        _files(profiles_dir),
     )
 
 
@@ -318,10 +350,21 @@ def _run(*args: object, **options: object) -> Completed:
     return _invoke(command, options)
 
 
+def _tee(args: list[str], env: Mapping[str, str], verb: str) -> tuple[str, int]:
+    command = _dbt_command(args)
+    if command is None or _subprocess_test:
+        return _REAL_TEE(args, env, verb)
+    completed = _invoke(command, {"env": env, "capture_output": True, "text": True})
+    text = str(completed.stdout or "") + str(completed.stderr or "")
+    _ = sys.stdout.write(text)
+    return text, completed.returncode
+
+
 @pytest.fixture(autouse=True, scope="session")
 def in_process_dbt() -> Iterator[None]:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(subprocess, "run", _run)
+        patch.setattr(dbt_runs, "_tee", _tee)
         yield
 
 
