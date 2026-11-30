@@ -104,6 +104,7 @@ jobs:
 
             const { runner, reason } = await pick();
             const where = Array.isArray(runner) ? runner.join(", ") : runner;
+            core.info(`check runs on ${where}: ${reason}.`);
             core.setOutput("runs-on", JSON.stringify(runner));
             await core.summary.addRaw(`check runs on ${where}: ${reason} (limit ${STOP_AT}).`, true).write();
 
@@ -122,6 +123,21 @@ jobs:
         with:
           # The change router compares with the base commit.
           fetch-depth: 0
+      # GitHub's image has Compose 2, which rejects a service that names another
+      # service as a build context. Developers use Compose 5, and the self-hosted
+      # runners accept these files.
+      - name: Install Compose 5
+        if: runner.environment == 'github-hosted'
+        env:
+          COMPOSE_VERSION: v5.6.1
+        run: |
+          base="https://github.com/docker/compose/releases/download/$COMPOSE_VERSION"
+          dir="$HOME/.docker/cli-plugins"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/docker-compose" "$base/docker-compose-linux-x86_64"
+          echo "$(curl -fsSL "$base/docker-compose-linux-x86_64.sha256" | cut -d' ' -f1)  $dir/docker-compose" | sha256sum -c -
+          chmod +x "$dir/docker-compose"
+          docker compose version
       - name: Scan history for secrets
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo \
