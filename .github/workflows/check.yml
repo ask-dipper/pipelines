@@ -14,7 +14,7 @@
 # `ACTIONS_BILLING_TOKEN` org secret: a fine-grained token with read access to
 # the org's Administration, since the workflow's own token can't read billing.
 # Below STOP_AT minutes, `check` runs on GitHub's hosted Ubuntu runner, and at
-# or above it on a self-hosted x64 runner. The free plan has 2,000 minutes, and
+# or above it on a self-hosted x64 runner. The Team plan includes 3,000 minutes, and
 # usage is reported late, so STOP_AT leaves some spare. A missing or rejected
 # token, or any API error, picks self-hosted with a warning. A manual run can
 # choose the runner with the `runner` input.
@@ -56,7 +56,7 @@ jobs:
           CHOICE: ${{ inputs.runner || 'auto' }}
         with:
           script: |
-            const STOP_AT = 1900;
+            const STOP_AT = 2900;
             const HOSTED = "ubuntu-24.04";
             const SELF_HOSTED = ["self-hosted", "linux", "x64", "dipper"];
 
