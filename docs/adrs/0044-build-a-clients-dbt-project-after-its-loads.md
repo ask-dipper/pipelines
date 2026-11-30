@@ -4,6 +4,9 @@ Date: 2026-11-21
 
 ## Status
 
+Amended by [0064](0064-retry-ducklake-commits-and-build-once-per-history-load.md),
+which holds the build for a history load's runs until it ends, then builds
+once.
 Accepted by the owner on 2026-11-21.
 Amends the scheduling guidance in
 [0037](0037-build-marts-in-place-in-the-serving-warehouse.md).

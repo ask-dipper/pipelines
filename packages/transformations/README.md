@@ -504,6 +504,20 @@ start, newer loads ask for no other: that build reads them. On its first tick
 the sensor only notes the time, so loads from before it started ask for no
 build. Each build's `analytics/after-loads` tag names the jobs that led to it.
 
+A history load, a backfill whose runs each load a few days, asks for one build
+when it ends, not one per run ([ADR 0064](../../docs/adrs/0064-retry-ducklake-commits-and-build-once-per-history-load.md)).
+While its backfill is requested, canceling or failing, its successful runs ask
+for none. When it ends, however it ended, and any of its loads succeeded, the
+sensor asks for one build, keyed by the backfill and when it ended. The sensor
+looks for ended backfills created in the last 30 days; one that ran longer asks
+for no build, and the next load's build reads its days. Other loads build as
+before while a history load runs.
+
+On DuckLake, the `ducklake` profile has dbt retry a commit that lost the race
+for the next snapshot up to 100 times, starting at 100 ms and waiting 1.05
+times longer each time, about 4.4 minutes in all. The loaders use the same
+values, in `analytics_ingestion.kit.runtime`.
+
 `dbt.build_after_loads: true` in `client.yaml` starts the sensor running;
 without it the sensor ships stopped, and `dbt_build` runs only when started by
 hand or when the sensor is turned on in Dagster. A load that read nothing new

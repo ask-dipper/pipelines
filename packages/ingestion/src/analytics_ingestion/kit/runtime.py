@@ -5,7 +5,9 @@ Its credentials and plain settings live in one JSON object at
 ``<secrets root>/<source>.json``. The local target loads
 ``<state root>/<source>/local/<source>.duckdb``, which local dbt attaches
 (ADR 0029); development and production load the client's serving warehouse,
-DuckLake or Snowflake, as client.yaml's ``warehouse`` names.
+DuckLake or Snowflake, as client.yaml's ``warehouse`` names. A DuckLake
+connection retries a commit that lost the race for the lake's next snapshot
+to another writer (``DUCKLAKE_RETRIES``).
 CI uses fixtures only.
 """
 
@@ -38,6 +40,17 @@ NAME = re.compile(r"[a-z][a-z0-9_]*")
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # The DuckLake attach name and Postgres metadata schema, shared with dbt.
 LAKE = "lake"
+# Loads, builds and checks that run together race for the catalog's next
+# snapshot, and the loser retries. DuckLake's default of 10 tries at 1.5x gives
+# up after about 11 s; these retry for at most about 4.4 minutes, waiting at
+# most about 12.5 s at a time. A conflict on one table still fails at once
+# (ADR 0064). The dbt profile's DuckLake target sets the same values, in
+# packages/transformations/dbt/profiles.yml.
+DUCKLAKE_RETRIES: dict[str, object] = {
+    "ducklake_max_retry_count": 100,
+    "ducklake_retry_wait_ms": 100,
+    "ducklake_retry_backoff": 1.05,
+}
 # The CPU quota of this process's cgroup (v2), as Docker sets it.
 CPU_MAX = Path("/sys/fs/cgroup/cpu.max")
 
@@ -137,6 +150,8 @@ class DuckLake:
 
     The catalog password is in the file at ``password_path``. dlt attaches the
     lake as ``lake`` with metadata schema ``lake``; dbt attaches it the same way.
+    Both retry a commit that lost the race for the next snapshot, with
+    ``DUCKLAKE_RETRIES``.
     """
 
     host: str
@@ -279,7 +294,10 @@ class Target:
                 )
             case DuckLake():
                 lake = self.warehouse.credentials()
-                lake.global_config = _duckdb_settings(self.root)
+                lake.global_config = {
+                    **_duckdb_settings(self.root),
+                    **DUCKLAKE_RETRIES,
+                }
                 return dlt.destinations.ducklake(credentials=lake, **options)
 
 

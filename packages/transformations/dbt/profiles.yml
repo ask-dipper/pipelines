@@ -20,6 +20,16 @@ analytics:
       schema: main
       threads: 1
       extensions: [ducklake, postgres]
+      # Builds, checks and loads that run together race for the catalog's next
+      # snapshot, and the loser retries. DuckLake's default of 10 tries at 1.5x
+      # gives up after about 11 s; these retry for at most about 4.4 minutes,
+      # waiting at most about 12.5 s at a time. A conflict on one table still
+      # fails at once (ADR 0064). The loaders set the same values, in
+      # packages/ingestion/src/analytics_ingestion/kit/runtime.py.
+      settings:
+        ducklake_max_retry_count: 100
+        ducklake_retry_wait_ms: 100
+        ducklake_retry_backoff: 1.05
       attach:
         - path: >-
             ducklake:postgres:host={{ env_var('DUCKLAKE_CATALOG_HOST', '') }}
