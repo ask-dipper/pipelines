@@ -9,15 +9,17 @@
 # starts this workflow itself on the branch. A pull request shows the run on
 # its head.
 #
-# `pick-runner` runs first on a self-hosted runner and reads the org's Actions
-# minutes for this month from the billing API, with the
+# `pick-runner` runs first on a small Blacksmith runner and reads the org's
+# Actions minutes for this month from the billing API, with the
 # `ACTIONS_BILLING_TOKEN` org secret: a fine-grained token with read access to
 # the org's Administration, since the workflow's own token can't read billing.
-# Below STOP_AT minutes, `check` runs on GitHub's hosted Ubuntu runner, and at
-# or above it on a self-hosted x64 runner. The Team plan includes 3,000 minutes, and
-# usage is reported late, so STOP_AT leaves some spare. A missing or rejected
-# token, or any API error, picks self-hosted with a warning. A manual run can
-# choose the runner with the `runner` input.
+# Below STOP_AT minutes, `check` runs on GitHub's Ubuntu image, and at or above
+# it on Blacksmith's 4-core ARM machine. The Team plan includes 3,000 minutes,
+# and usage is reported late, so STOP_AT leaves some spare. A missing or
+# rejected token, or any API error, picks Blacksmith with a warning. A manual
+# run can choose the runner with the `runner` input. Blacksmith bills its own
+# minutes, free each month up to its allowance and then paid, so they don't
+# count toward STOP_AT.
 #
 # "Re-run failed jobs" reuses the runner `pick-runner` chose before, so a
 # hosted run that failed because the minutes ran out fails again. "Re-run all
@@ -32,7 +34,7 @@ on:
       runner:
         description: Where `check` runs
         type: choice
-        options: [auto, github-hosted, self-hosted]
+        options: [auto, github-hosted, blacksmith]
         default: auto
 
 concurrency:
@@ -44,7 +46,7 @@ permissions:
 
 jobs:
   pick-runner:
-    runs-on: [self-hosted, linux, dipper]
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     timeout-minutes: 2
     outputs:
       runs-on: ${{ steps.pick.outputs.runs-on }}
@@ -58,7 +60,7 @@ jobs:
           script: |
             const STOP_AT = 2900;
             const HOSTED = "ubuntu-24.04";
-            const SELF_HOSTED = ["self-hosted", "linux", "x64", "dipper"];
+            const BLACKSMITH = "blacksmith-4vcpu-ubuntu-2404-arm";
 
             async function minutesUsed() {
               const now = new Date();
@@ -86,34 +88,32 @@ jobs:
             async function pick() {
               const choice = process.env.CHOICE;
               if (choice === "github-hosted") return { runner: HOSTED, reason: "chosen by hand" };
-              if (choice === "self-hosted") return { runner: SELF_HOSTED, reason: "chosen by hand" };
+              if (choice === "blacksmith") return { runner: BLACKSMITH, reason: "chosen by hand" };
               if (!process.env.BILLING_TOKEN) {
-                core.warning("No ACTIONS_BILLING_TOKEN secret, so check runs self-hosted.");
-                return { runner: SELF_HOSTED, reason: "no billing token" };
+                core.warning("No ACTIONS_BILLING_TOKEN secret, so check runs on Blacksmith.");
+                return { runner: BLACKSMITH, reason: "no billing token" };
               }
               try {
                 const used = await minutesUsed();
                 if (!Number.isFinite(used)) throw new Error("the minutes used are not a number");
-                const runner = used < STOP_AT ? HOSTED : SELF_HOSTED;
+                const runner = used < STOP_AT ? HOSTED : BLACKSMITH;
                 return { runner, used, reason: `${used} of ${STOP_AT} minutes used this month` };
               } catch (error) {
-                core.warning(`Could not read Actions minutes (${error.message}), so check runs self-hosted.`);
-                return { runner: SELF_HOSTED, reason: `billing API error: ${error.message}` };
+                core.warning(`Could not read Actions minutes (${error.message}), so check runs on Blacksmith.`);
+                return { runner: BLACKSMITH, reason: `billing API error: ${error.message}` };
               }
             }
 
             const { runner, reason } = await pick();
-            const where = Array.isArray(runner) ? runner.join(", ") : runner;
-            core.info(`check runs on ${where}: ${reason}.`);
-            core.setOutput("runs-on", JSON.stringify(runner));
-            await core.summary.addRaw(`check runs on ${where}: ${reason} (limit ${STOP_AT}).`, true).write();
+            core.info(`check runs on ${runner}: ${reason}.`);
+            core.setOutput("runs-on", runner);
+            await core.summary.addRaw(`check runs on ${runner}: ${reason} (limit ${STOP_AT}).`, true).write();
 
   check:
-    # The self-hosted x64 runners and GitHub's Ubuntu image provide Docker,
-    # Compose, Python 3 and ShellCheck. The arm64 Mac runner is intentionally
-    # isolated from Docker.
+    # GitHub's and Blacksmith's Ubuntu images are the same, and provide Docker,
+    # Python 3 and ShellCheck. The next step adds Compose 5.
     needs: pick-runner
-    runs-on: ${{ fromJSON(needs.pick-runner.outputs.runs-on) }}
+    runs-on: ${{ needs.pick-runner.outputs.runs-on }}
     timeout-minutes: 90
     env:
       # Each run gets its own Compose project, and cleanup removes its volumes.
@@ -123,19 +123,22 @@ jobs:
         with:
           # The change router compares with the base commit.
           fetch-depth: 0
-      # GitHub's image has Compose 2, which rejects a service that names another
-      # service as a build context. Developers use Compose 5, and the self-hosted
-      # runners accept these files.
+      # The Ubuntu image has Compose 2, which rejects a service that names
+      # another service as a build context. Developers use Compose 5.
       - name: Install Compose 5
-        if: runner.environment == 'github-hosted'
         env:
           COMPOSE_VERSION: v5.6.1
         run: |
+          case "$(uname -m)" in
+            x86_64) arch=x86_64 ;;
+            aarch64) arch=aarch64 ;;
+            *) echo "No Compose build for $(uname -m)" >&2; exit 1 ;;
+          esac
           base="https://github.com/docker/compose/releases/download/$COMPOSE_VERSION"
           dir="$HOME/.docker/cli-plugins"
           mkdir -p "$dir"
-          curl -fsSL -o "$dir/docker-compose" "$base/docker-compose-linux-x86_64"
-          echo "$(curl -fsSL "$base/docker-compose-linux-x86_64.sha256" | cut -d' ' -f1)  $dir/docker-compose" | sha256sum -c -
+          curl -fsSL -o "$dir/docker-compose" "$base/docker-compose-linux-$arch"
+          echo "$(curl -fsSL "$base/docker-compose-linux-$arch.sha256" | cut -d' ' -f1)  $dir/docker-compose" | sha256sum -c -
           chmod +x "$dir/docker-compose"
           docker compose version
       - name: Scan history for secrets

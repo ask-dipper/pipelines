@@ -101,7 +101,7 @@ collected, so one failure cannot hide another. Output is grouped by package.
 Focused checks still run only the selected package. Transformation tests use
 one process so shared dbt builds and parsed manifests are reused across the suite.
 
-GitHub runs these checks on a hosted or self-hosted runner ([CI checks](#ci-checks)).
+GitHub runs these checks on a GitHub or Blacksmith runner ([CI checks](#ci-checks)).
 `./scripts/platform ci check --base origin/main`
 asks the change router (`scripts/ci_docs.py`) which checks the working tree
 needs compared with that commit, including uncommitted and untracked files.
@@ -166,16 +166,17 @@ supplementary group to launch runs as non-root users.
 
 ## CI checks
 
-`.github/workflows/check.yml` first runs a small `pick-runner` job on one of
-the `ask-dipper` organization's self-hosted runners. It reads the
+`.github/workflows/check.yml` first runs a small `pick-runner` job on
+Blacksmith's `blacksmith-2vcpu-ubuntu-2404-arm` runner. It reads the
 organization's GitHub Actions minutes for the month from the billing API,
 using the `ACTIONS_BILLING_TOKEN` organization secret. Below 2,900 of the
-3,000 included minutes, `check` runs on GitHub's hosted `ubuntu-24.04` runner. At
-or above that, or when the token or the API fails, it runs on the self-hosted
-Linux x64 runners, one job at a time per machine, shared with the Dipper
-repository. Both kinds provide Docker and Compose; the arm64 Mac runner is
-intentionally isolated from Docker and cannot run these checks. A manual run
-can choose the runner with its `runner` input.
+3,000 included minutes, `check` runs on GitHub's `ubuntu-24.04` runner. At
+or above that, or when the token or the API fails, it runs on Blacksmith's
+4-core ARM runner, `blacksmith-4vcpu-ubuntu-2404-arm`, which uses Blacksmith's
+free monthly minutes and then paid ones. Both use the same Ubuntu image with
+Docker; `check` installs Compose 5 for the machine's architecture. A manual run
+can choose the runner with its `runner` input. `start-automerge` and
+`automerge.yml` still run on the organization's own runners.
 
 `check` first scans the full history for secrets with gitleaks, using
 `.gitleaks.toml`. Pull requests run `ci verify --base` when the change router selects
