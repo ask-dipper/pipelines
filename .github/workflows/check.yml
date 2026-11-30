@@ -1,6 +1,6 @@
-# Runs the platform checks on the ask-dipper self-hosted runners. A pushed
-# branch runs what the change router selects; a push to main, or a run started
-# by hand or by automerge, runs everything.
+# Runs the platform checks. A pushed branch runs what the change router
+# selects; a push to main, or a run started by hand or by automerge, runs
+# everything.
 #
 # It runs on every pushed branch, not on `pull_request`. Automerge merges main
 # into a pull request's branch with the workflow's token, and GitHub holds a
@@ -8,12 +8,32 @@
 # to run". A push made with that token starts no run at all, and automerge
 # starts this workflow itself on the branch. A pull request shows the run on
 # its head.
+#
+# `pick-runner` runs first on a self-hosted runner and reads the org's Actions
+# minutes for this month from the billing API, with the
+# `ACTIONS_BILLING_TOKEN` org secret: a fine-grained token with read access to
+# the org's Administration, since the workflow's own token can't read billing.
+# Below STOP_AT minutes, `check` runs on GitHub's hosted Ubuntu runner, and at
+# or above it on a self-hosted x64 runner. The free plan has 2,000 minutes, and
+# usage is reported late, so STOP_AT leaves some spare. A missing or rejected
+# token, or any API error, picks self-hosted with a warning. A manual run can
+# choose the runner with the `runner` input.
+#
+# "Re-run failed jobs" reuses the runner `pick-runner` chose before, so a
+# hosted run that failed because the minutes ran out fails again. "Re-run all
+# jobs" asks the billing API again.
 name: Check
 
 on:
   push:
     branches: ["**"]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Where `check` runs
+        type: choice
+        options: [auto, github-hosted, self-hosted]
+        default: auto
 
 concurrency:
   group: check-${{ github.ref }}
@@ -23,10 +43,71 @@ permissions:
   contents: read
 
 jobs:
+  pick-runner:
+    runs-on: [self-hosted, linux, dipper]
+    timeout-minutes: 2
+    outputs:
+      runs-on: ${{ steps.pick.outputs.runs-on }}
+    steps:
+      - id: pick
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          BILLING_TOKEN: ${{ secrets.ACTIONS_BILLING_TOKEN }}
+          CHOICE: ${{ inputs.runner || 'auto' }}
+        with:
+          script: |
+            const STOP_AT = 1900;
+            const HOSTED = "ubuntu-24.04";
+            const SELF_HOSTED = ["self-hosted", "linux", "x64", "dipper"];
+
+            async function minutesUsed() {
+              const now = new Date();
+              const billing = getOctokit(process.env.BILLING_TOKEN);
+              const { data } = await billing.request(
+                "GET /organizations/{org}/settings/billing/usage/summary",
+                {
+                  org: context.repo.owner,
+                  year: now.getUTCFullYear(),
+                  month: now.getUTCMonth() + 1,
+                  product: "actions",
+                },
+              );
+              if (!Array.isArray(data.usageItems)) throw new Error("the response has no usageItems");
+              return data.usageItems
+                .filter((item) => item.product?.toLowerCase() === "actions" && item.unitType === "minutes")
+                .reduce((sum, item) => sum + Number(item.grossQuantity), 0);
+            }
+
+            async function pick() {
+              const choice = process.env.CHOICE;
+              if (choice === "github-hosted") return { runner: HOSTED, reason: "chosen by hand" };
+              if (choice === "self-hosted") return { runner: SELF_HOSTED, reason: "chosen by hand" };
+              if (!process.env.BILLING_TOKEN) {
+                core.warning("No ACTIONS_BILLING_TOKEN secret, so check runs self-hosted.");
+                return { runner: SELF_HOSTED, reason: "no billing token" };
+              }
+              try {
+                const used = await minutesUsed();
+                if (!Number.isFinite(used)) throw new Error("the minutes used are not a number");
+                const runner = used < STOP_AT ? HOSTED : SELF_HOSTED;
+                return { runner, used, reason: `${used} of ${STOP_AT} minutes used this month` };
+              } catch (error) {
+                core.warning(`Could not read Actions minutes (${error.message}), so check runs self-hosted.`);
+                return { runner: SELF_HOSTED, reason: `billing API error: ${error.message}` };
+              }
+            }
+
+            const { runner, reason } = await pick();
+            const where = Array.isArray(runner) ? runner.join(", ") : runner;
+            core.setOutput("runs-on", JSON.stringify(runner));
+            await core.summary.addRaw(`check runs on ${where}: ${reason} (limit ${STOP_AT}).`, true).write();
+
   check:
-    # The x64 runners provide host Docker access, Compose, Python 3 and
-    # ShellCheck. The arm64 Mac runner is intentionally isolated from Docker.
-    runs-on: [self-hosted, linux, x64, dipper]
+    # The self-hosted x64 runners and GitHub's Ubuntu image provide Docker,
+    # Compose, Python 3 and ShellCheck. The arm64 Mac runner is intentionally
+    # isolated from Docker.
+    needs: pick-runner
+    runs-on: ${{ fromJSON(needs.pick-runner.outputs.runs-on) }}
     timeout-minutes: 90
     env:
       # Each run gets its own Compose project, and cleanup removes its volumes.
@@ -36,6 +117,10 @@ jobs:
         with:
           # The change router compares with the base commit.
           fetch-depth: 0
+      - name: Scan history for secrets
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact --no-banner .
       - name: Check the change
         if: github.event_name == 'push' && github.ref != 'refs/heads/main'
         env:
