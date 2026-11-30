@@ -52,7 +52,7 @@ rules for implementing those choices.
 | 0041 | [Publish source coverage from ingestion](0041-publish-source-coverage-from-ingestion.md) | Accepted; amended by 0061 |
 | 0042 | [Ship a contract with each release](0042-ship-a-contract-with-each-release.md) | Accepted |
 | 0043 | [Let an orders lookback compare before it reads](0043-let-an-orders-lookback-compare-before-it-reads.md) | Superseded by 0058 |
-| 0044 | [Build a client's dbt project after its loads](0044-build-a-clients-dbt-project-after-its-loads.md) | Accepted |
+| 0044 | [Build a client's dbt project after its loads](0044-build-a-clients-dbt-project-after-its-loads.md) | Accepted; amended by 0064 |
 | 0045 | [Let dbt jobs read the client project from its repository](0045-let-dbt-jobs-read-the-client-project-from-its-repository.md) | Accepted; default folder changed by 0052 |
 | 0046 | [Tag the schedules client.yaml times](0046-tag-the-schedules-client-yaml-times.md) | Accepted |
 | 0047 | [Describe each settings file a person fills in](0047-describe-each-settings-file-a-person-fills-in.md) | Accepted |
@@ -67,11 +67,12 @@ rules for implementing those choices.
 | 0056 | [Say why a pipe's run failed](0056-say-why-a-pipes-run-failed.md) | Accepted |
 | 0057 | [Run loads of different sources together where the warehouse allows](0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md) | Accepted; amended by 0059 and 0060 |
 | 0058 | [Sources are orchestrator-agnostic: a manifest and a window load](0058-sources-are-orchestrator-agnostic.md) | Accepted |
-| 0059 | [Run DuckLake loads together](0059-run-ducklake-loads-together.md) | Accepted; amended by 0060 |
+| 0059 | [Run DuckLake loads together](0059-run-ducklake-loads-together.md) | Accepted; amended by 0060 and 0064 |
 | 0060 | [Check a draft's rules beside any run](0060-check-a-drafts-rules-beside-any-run.md) | Accepted |
 | 0061 | [Delete data through named jobs](0061-delete-data-through-named-jobs.md) | Accepted; amended by 0062 |
 | 0062 | [Read seeds and snapshots from every layer](0062-read-seeds-and-snapshots-from-every-layer.md) | Accepted |
 | 0063 | [Let a client name the time of day a daily load runs](0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md) | Accepted |
+| 0064 | [Retry DuckLake commits and build once per history load](0064-retry-ducklake-commits-and-build-once-per-history-load.md) | Accepted |
 
 ## Convention
 

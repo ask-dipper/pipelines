@@ -7,7 +7,10 @@ workspace names it), the only place that writes raw data. When one or more
 runs there have succeeded since its last look, it asks for one build, which
 waits in the run queue for a place and for any build still running, and
 where the instance has room runs beside a load (ADR 0057). While a build is still
-waiting to start, newer loads ask for none: that build reads them too. Each
+waiting to start, newer loads ask for none: that build reads them too. The
+runs of a history load, a backfill whose runs each load a few days, ask for
+no build while it runs; it asks for one when it ends, however it ended, if
+any of its loads succeeded (ADR 0064). Each
 build is ``dbt build`` on the client's project, through ``analytics-dbt``, so
 it builds the toolkit's staging the client enables, the client's own marts and
 every test in one run (ADR 0037, ADR 0044). The project is the image's copy, or
@@ -22,12 +25,15 @@ import os
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import dagster as dg
 from analytics_client_config import load
 from analytics_client_config.run_tags import STARTABLE, WORK_LANE
+
+# Backfills are internal to Dagster; a history load is one.
+from dagster._core.execution.backfill import BulkActionsFilter, BulkActionStatus
 from pydantic import Field
 
 from analytics_transformations.client_project import client_project
@@ -46,6 +52,27 @@ WAITING = [
     dg.DagsterRunStatus.NOT_STARTED,
     dg.DagsterRunStatus.STARTING,
 ]
+# The run tag Dagster gives each run of a backfill, which is how a history
+# load runs.
+BACKFILL_TAG = "dagster/backfill"
+# A history load that may still start or finish runs.
+RUNNING_HISTORY = [
+    BulkActionStatus.REQUESTED,
+    BulkActionStatus.CANCELING,
+    BulkActionStatus.FAILING,
+]
+# A history load that has ended, however it went.
+ENDED_HISTORY = [
+    BulkActionStatus.COMPLETED,
+    BulkActionStatus.COMPLETED_SUCCESS,
+    BulkActionStatus.COMPLETED_FAILED,
+    BulkActionStatus.FAILED,
+    BulkActionStatus.CANCELED,
+]
+# Dagster finds backfills by when they were created, not when they ended, so
+# the sensor looks this far back. A history load runs for hours or days; one
+# that runs longer asks for no build when it ends (ADR 0064).
+ENDED_LOOKBACK = timedelta(days=30)
 
 
 class BuildConfig(dg.Config):
@@ -62,12 +89,34 @@ class BuildConfig(dg.Config):
 
 @dataclass(frozen=True)
 class FinishedRun:
-    """A run that succeeded, with when Dagster last updated it."""
+    """A run that succeeded, with when Dagster last updated it and the
+    history load (backfill) it belongs to, if any."""
 
     run_id: str
     job: str
     location: str | None
     updated: datetime
+    backfill: str | None = None
+
+
+@dataclass(frozen=True)
+class EndedBackfill:
+    """A history load that ended, when, and the loads of it that succeeded."""
+
+    backfill_id: str
+    ended: datetime
+    jobs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Backfills:
+    """The history loads still running, and those that have ended."""
+
+    running: frozenset[str]
+    ended: tuple[EndedBackfill, ...]
+
+
+NO_BACKFILLS = Backfills(frozenset(), ())
 
 
 @dataclass(frozen=True)
@@ -82,30 +131,58 @@ def is_load(run: FinishedRun) -> bool:
     return run.location == INGESTION_LOCATION and run.job not in NOT_LOADS
 
 
+def _latest(
+    cursor: str, runs: Sequence[FinishedRun], ended: Sequence[EndedBackfill]
+) -> str:
+    """The cursor after this tick: the latest update or end it saw."""
+    times = [run.updated for run in runs] + [backfill.ended for backfill in ended]
+    after = datetime.fromisoformat(cursor)
+    return max(times).isoformat() if times and max(times) > after else cursor
+
+
+def _run_key(loads: Sequence[FinishedRun], ended: Sequence[EndedBackfill]) -> str:
+    """Keyed by the last load, or else by the last history load to end and when,
+    so a history load resumed and ended again builds again."""
+    if loads:
+        return f"{JOB_NAME}:{loads[-1].run_id}"
+    last = max(ended, key=lambda backfill: backfill.ended)
+    return f"{JOB_NAME}:backfill:{last.backfill_id}:{int(last.ended.timestamp())}"
+
+
 def decide(
-    runs: Iterable[FinishedRun], cursor: str | None, build_waiting: bool
+    runs: Iterable[FinishedRun],
+    cursor: str | None,
+    build_waiting: bool,
+    backfills: Backfills = NO_BACKFILLS,
 ) -> Decision:
-    """Ask for a build when loads succeeded after ``cursor``.
+    """Ask for a build when loads succeeded, or a history load ended, after
+    ``cursor``.
 
     ``runs`` are the successful runs Dagster updated after ``cursor``, in any
-    code location. The new cursor is the latest update seen, so each run is
-    considered once. With no cursor yet, the sensor starts from now: loads
-    from before it ran ask for no build."""
+    code location. A load of a history load still running asks for no build:
+    the history load asks for one when it ends. The new cursor is the latest
+    update or end seen, so each is considered once. With no cursor yet, the
+    sensor starts from now: loads from before it ran ask for no build."""
     seen = sorted(runs, key=lambda run: run.updated)
     if cursor is None:
         now = datetime.now(UTC).isoformat()
         return Decision(dg.SkipReason("Watching loads from now on"), now)
-    latest = seen[-1].updated.isoformat() if seen else cursor
-    loads = [run for run in seen if is_load(run)]
-    if not loads:
+    after = datetime.fromisoformat(cursor)
+    ended = [backfill for backfill in backfills.ended if backfill.ended > after]
+    latest = _latest(cursor, seen, ended)
+    loads = [
+        run for run in seen if is_load(run) and run.backfill not in backfills.running
+    ]
+    ended = [backfill for backfill in ended if backfill.jobs]
+    if not loads and not ended:
         return Decision(dg.SkipReason("No load has succeeded since"), latest)
     if build_waiting:
         reason = "A build is waiting to start and will read these loads"
         return Decision(dg.SkipReason(reason), latest)
-    names = ", ".join(sorted({run.job for run in loads}))
+    jobs = {run.job for run in loads} | {job for b in ended for job in b.jobs}
     request = dg.RunRequest(
-        run_key=f"{JOB_NAME}:{loads[-1].run_id}",
-        tags={"analytics/after-loads": names[:255]},
+        run_key=_run_key(loads, ended),
+        tags={"analytics/after-loads": ", ".join(sorted(jobs))[:255]},
     )
     return Decision(request, latest)
 
@@ -140,12 +217,51 @@ def _finished(record: dg.RunRecord) -> FinishedRun:
         job=run.job_name,
         location=origin.location_name if origin is not None else None,
         updated=record.update_timestamp,
+        backfill=run.tags.get(BACKFILL_TAG),
+    )
+
+
+def _ended(
+    instance: dg.DagsterInstance, backfill_id: str, ended: float
+) -> EndedBackfill:
+    records = instance.get_run_records(
+        filters=dg.RunsFilter(
+            tags={BACKFILL_TAG: backfill_id}, statuses=[dg.DagsterRunStatus.SUCCESS]
+        )
+    )
+    jobs = sorted({run.job for run in map(_finished, records) if is_load(run)})
+    return EndedBackfill(backfill_id, datetime.fromtimestamp(ended, UTC), tuple(jobs))
+
+
+def _backfills(instance: dg.DagsterInstance, after: datetime) -> Backfills:
+    """The history loads running, and those that ended after ``after``."""
+    running = instance.get_backfills(
+        filters=BulkActionsFilter(statuses=RUNNING_HISTORY)
+    )
+    ended = instance.get_backfills(
+        filters=BulkActionsFilter(
+            statuses=ENDED_HISTORY, created_after=datetime.now(UTC) - ENDED_LOOKBACK
+        )
+    )
+    return Backfills(
+        frozenset(backfill.backfill_id for backfill in running),
+        tuple(
+            _ended(instance, backfill.backfill_id, end)
+            for backfill in ended
+            if (end := backfill.backfill_end_timestamp) is not None
+            and datetime.fromtimestamp(end, UTC) > after
+        ),
     )
 
 
 def _tick(context: dg.SensorEvaluationContext) -> dg.RunRequest | dg.SkipReason:
     instance = context.instance
     cursor = context.cursor
+    # Backfills first: each end they see is then no later than the runs read
+    # below, so a load updated before that end is among those runs.
+    backfills = (
+        _backfills(instance, datetime.fromisoformat(cursor)) if cursor else NO_BACKFILLS
+    )
     records: Sequence[dg.RunRecord] = (
         instance.get_run_records(
             filters=dg.RunsFilter(
@@ -159,7 +275,7 @@ def _tick(context: dg.SensorEvaluationContext) -> dg.RunRequest | dg.SkipReason:
     waiting = instance.get_run_records(
         filters=dg.RunsFilter(job_name=JOB_NAME, statuses=WAITING), limit=1
     )
-    decision = decide(map(_finished, records), cursor or None, bool(waiting))
+    decision = decide(map(_finished, records), cursor or None, bool(waiting), backfills)
     context.update_cursor(decision.cursor)
     return decision.request
 
