@@ -101,7 +101,7 @@ collected, so one failure cannot hide another. Output is grouped by package.
 Focused checks still run only the selected package. Transformation tests use
 one process so shared dbt builds and parsed manifests are reused across the suite.
 
-GitHub runs these checks on the self-hosted runners ([CI checks](#ci-checks)).
+GitHub runs these checks on a hosted or self-hosted runner ([CI checks](#ci-checks)).
 `./scripts/platform ci check --base origin/main`
 asks the change router (`scripts/ci_docs.py`) which checks the working tree
 needs compared with that commit, including uncommitted and untracked files.
@@ -166,16 +166,23 @@ supplementary group to launch runs as non-root users.
 
 ## CI checks
 
-`.github/workflows/check.yml` runs on the `ask-dipper` organization's
-self-hosted Linux x64 runners, one job at a time per machine, shared with the
-Dipper repository. These runners provide host Docker access; the arm64 Mac
-runner is intentionally isolated from Docker and cannot run these checks.
-Pull requests run `ci verify --base` when the change router selects
+`.github/workflows/check.yml` first runs a small `pick-runner` job on one of
+the `ask-dipper` organization's self-hosted runners. It reads the
+organization's GitHub Actions minutes for the month from the billing API,
+using the `ACTIONS_BILLING_TOKEN` organization secret. Below 2,900 of the
+3,000 included minutes, `check` runs on GitHub's hosted `ubuntu-24.04` runner. At
+or above that, or when the token or the API fails, it runs on the self-hosted
+Linux x64 runners, one job at a time per machine, shared with the Dipper
+repository. Both kinds provide Docker and Compose; the arm64 Mac runner is
+intentionally isolated from Docker and cannot run these checks. A manual run
+can choose the runner with its `runner` input.
+
+`check` first scans the full history for secrets with gitleaks, using
+`.gitleaks.toml`. Pull requests run `ci verify --base` when the change router selects
 integration and `ci check --base` otherwise. Integration does not rerun unrelated
 package checks. Pushes to `main` and manual runs still run every check through
 `ci verify`. Each run uses its own Compose project, so cleanup removes its
-volumes. `.github/workflows/secret-scan.yml` runs separately on a
-GitHub-hosted runner.
+volumes.
 
 `.github/workflows/automerge.yml` squash-merges a pull request labelled
 `automerge` once `check` has passed on a head that contains `main`. When a
