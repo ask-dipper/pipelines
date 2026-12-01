@@ -5,6 +5,8 @@
 sh scripts/check-versions.sh || exit $?
 # Raw column names in ingestion and the dbt sources change together.
 python3 scripts/raw_columns.py || exit $?
+# Ingestion's shared-staging sources and dbt's meta.connections sources agree.
+python3 scripts/staging_agreement.py || exit $?
 # contract.json, what users may rely on, equals the packages' contract records.
 python3 scripts/contract.py || exit $?
 # Every lint or type suppression names its rule and gives a reason.
