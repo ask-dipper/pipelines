@@ -14,7 +14,7 @@ import dagster as dg
 import dlt
 import pytest
 from analytics_client_config import Refresh
-from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE
+from analytics_client_config.run_tags import API_BUDGET, EXCLUSIVE_RESOURCE, STARTABLE
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
@@ -54,6 +54,9 @@ class Recorder:
         self.weekly = weekly
         # Plan.weekly_rereads, set on the recorder for the tests of it.
         self.weekly_rereads: Mapping[str, int] = {}
+        # Plan.days_per_run and Plan.api_budget for tests that override them.
+        self.days_per_run: int = DAYS_PER_RUN
+        self.api_budget: str | None = None
         # Plan.incremental for the definitions built on this source.
         self.incremental = incremental
         self.windows: list[tuple[datetime, datetime]] = []
@@ -116,9 +119,11 @@ def definitions(
         recorder.first,
         Load(JOB, "raw_fake"),
         schedule,
+        days_per_run=recorder.days_per_run,
         incremental=recorder.incremental,
         weekly=recorder.weekly,
         weekly_rereads=recorder.weekly_rereads,
+        api_budget=recorder.api_budget,
     )
     return partitioned_capture(config, dict(os.environ), source, plan)
 
@@ -232,6 +237,7 @@ def test_the_job_is_startable_serialized_and_may_retry(
 
     assert tags[EXCLUSIVE_RESOURCE] == NAME
     assert tags["analytics/dataset"] == "raw_fake"
+    assert API_BUDGET not in tags
     assert STARTABLE.items() <= tags.items()
     assert "dagster/retry_on_asset_or_op_failure" not in tags
     assert list(defs.schedules or []) == []

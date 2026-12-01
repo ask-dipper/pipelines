@@ -37,9 +37,13 @@ from analytics_ingestion.shopify.queries import API_VERSION
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 # Seconds before each retry of a read, unless Shopify asks for longer; a read
-# makes one attempt more than there are delays.
+# makes one attempt more than there are delays. Throttled responses (GraphQL
+# THROTTLED and HTTP 429) get longer exponential backoff because ShopifyQL
+# enforces an unpublished analytical rate limit whose window resets over tens
+# of seconds even when the Admin GraphQL leaky bucket reports high capacity.
 RETRY_DELAYS = (1.0, 2.0)
-READ_ATTEMPTS = len(RETRY_DELAYS) + 1
+THROTTLE_RETRY_DELAYS = (2.0, 4.0, 8.0, 16.0, 32.0)
+READ_ATTEMPTS = max(len(RETRY_DELAYS), len(THROTTLE_RETRY_DELAYS)) + 1
 # Longest wait for one response, within the client's remaining time budget.
 REQUEST_TIMEOUT_SECONDS = 60.0
 RETRYABLE_HTTP = {429, 500, 502, 503, 504}
@@ -289,8 +293,11 @@ class ShopifyClient:
                 return self._parse(response)
             except RetryableSourceError as error:
                 last = error
-                if attempt < len(RETRY_DELAYS):
-                    self.budget.wait(max(RETRY_DELAYS[attempt], error.wait))
+                delays = THROTTLE_RETRY_DELAYS if error.throttled else RETRY_DELAYS
+                if attempt < len(delays):
+                    self.budget.wait(max(delays[attempt], error.wait))
+                else:
+                    raise
         raise last
 
     def _report(self) -> None:
@@ -338,9 +345,12 @@ class ShopifyClient:
             wait = 1.0
             if response.retry_after and response.retry_after.isdigit():
                 wait = float(response.retry_after)
-            if response.status == 429:
+            throttled = response.status == 429
+            if throttled:
                 self.stats.record_throttle()
-            raise RetryableSourceError(f"Shopify HTTP {response.status}", wait)
+            raise RetryableSourceError(
+                f"Shopify HTTP {response.status}", wait, throttled=throttled
+            )
         if response.status in {401, 403}:
             raise SourceError(f"Shopify denied access (HTTP {response.status})")
         if response.status != 200:
@@ -357,7 +367,9 @@ class ShopifyClient:
         if codes == {"THROTTLED"}:
             self.stats.record_throttle()
             raise RetryableSourceError(
-                "Shopify throttled the request", self._throttle_wait(result)
+                "Shopify throttled the request",
+                self._throttle_wait(result),
+                throttled=True,
             )
         if "ACCESS_DENIED" in codes:
             raise AccessDenied("Shopify denied access to a selected field")

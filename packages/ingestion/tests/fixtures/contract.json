@@ -176,28 +176,28 @@
           "days_per_run": 7
         },
         "shopify_gift_cards_load": {
-          "days_per_run": 7
+          "days_per_run": 30
         },
         "shopify_inventory_history_load": {
-          "days_per_run": 7
+          "days_per_run": 3
         },
         "shopify_landing_pages_load": {
-          "days_per_run": 7
+          "days_per_run": 14
         },
         "shopify_orders_load": {
-          "days_per_run": 7
+          "days_per_run": 3
         },
         "shopify_sessions_load": {
-          "days_per_run": 7
+          "days_per_run": 14
         },
         "shopify_store_credit_summaries_load": {
-          "days_per_run": 7
+          "days_per_run": 30
         },
         "shopify_store_credit_transactions_load": {
           "days_per_run": 7
         },
         "shopify_subscriptions_load": {
-          "days_per_run": 7
+          "days_per_run": 30
         },
         "snowflake_<connection>_load": {
           "days_per_run": 7

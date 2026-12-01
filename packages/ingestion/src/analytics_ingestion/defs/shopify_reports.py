@@ -30,6 +30,19 @@ OPTIONS: Mapping[ReportKind, Callable[[Sources], Windowed | None]] = {
     "store_credit_transactions": lambda s: s.shopify_store_credit_transactions,
     "subscriptions": lambda s: s.shopify_subscriptions,
 }
+# Days one backfill or plain catch-up run reads, sized to each report's
+# per-day ShopifyQL query volume.
+DAYS_PER_RUN: Mapping[ReportKind, int] = {
+    "inventory_history": 3,
+    "costs": 7,
+    "store_credit_transactions": 7,
+    "sessions": 14,
+    "landing_pages": 14,
+    "gift_cards": 30,
+    "store_credit_summaries": 30,
+    "subscriptions": 30,
+}
+SHOPIFYQL_BUDGET = "shopifyql"
 
 
 def build_report_definitions(
@@ -43,7 +56,14 @@ def build_report_definitions(
     source = f"shopify_{kind}"
     # The load writes the dataset's name in lowercase.
     job = Load(f"{source}_load", dataset_name(env, source).lower())
-    plan = Plan(options.history_start, job, options.schedule, settings=SETTINGS_NAME)
+    plan = Plan(
+        options.history_start,
+        job,
+        options.schedule,
+        days_per_run=DAYS_PER_RUN[kind],
+        settings=SETTINGS_NAME,
+        api_budget=SHOPIFYQL_BUDGET,
+    )
     capture = (
         windowed(kind)
         if options.retain_from is None

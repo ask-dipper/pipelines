@@ -37,6 +37,7 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         options.history_start,
         job,
         options.schedule,
+        days_per_run=3,
         # A sale day's first read can take hours (order_source.LIMITS).
         max_runtime=timedelta(hours=6),
         settings=SETTINGS_NAME,
