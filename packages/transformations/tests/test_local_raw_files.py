@@ -399,12 +399,13 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_rivo",
             "rivo/local/rivo.duckdb",
         ),
-        # Each VeraCore connection loads raw_<name>; dbt's own lookups name
-        # the first (ADR 0067).
+        # Each VeraCore connection loads raw_veracore_<name>; the source carries
+        # no parse-time database/schema Jinja because union_connections() and
+        # attach_raw_files() resolve each enabled connection at runtime (#213).
         (
             "veracore",
-            "raw_veracore_oms",
-            "raw_veracore_oms",
+            "warehouse",
+            "veracore",
             "<each connection>",
         ),
         # So does the Gorgias loader.

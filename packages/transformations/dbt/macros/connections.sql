@@ -1,7 +1,7 @@
-{#- ADR 0067: a source that takes named connections lists each one in
-    ANALYTICS_ENABLED_SOURCES as <source>.<name>, and each loads raw_<name>.
-    A toolkit source marked meta.connections reads every enabled connection
-    at once through union_connections(). -#}
+{#- ADR 0067 / ADR 0069: a source that takes named connections lists each one in
+    ANALYTICS_ENABLED_SOURCES as <source>.<name>, and each loads
+    raw_<source>_<name>. A toolkit source marked meta.connections reads every
+    enabled connection at once through union_connections(). -#}
 
 {#- The names of the enabled connections of source_name, sorted. -#}
 {% macro enabled_connections(source_name) %}
@@ -14,11 +14,12 @@
 {% endmacro %}
 
 {#- The declared source relation base, read from connection name's dataset:
-    schema raw_<source_name>_<name>, and on the local target, which attaches
-    each raw file as its own database, database raw_<source_name>_<name> too. -#}
+    schema raw_<source_name>_<name>, and on the local target with DBT_RAW_ROOT,
+    which attaches each raw file as its own database, database
+    raw_<source_name>_<name> too. -#}
 {% macro connection_relation(source_name, base, name) %}
     {%- set dataset = 'raw_' ~ source_name ~ '_' ~ name -%}
-    {%- if base.database != target.database -%}
+    {%- if target.name == 'local' and env_var('DBT_RAW_ROOT', '') -%}
         {{- return(base.incorporate(path={'database': dataset, 'schema': dataset})) -}}
     {%- endif -%}
     {{- return(base.incorporate(path={'schema': dataset})) -}}
