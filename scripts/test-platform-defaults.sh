@@ -20,9 +20,18 @@ cat > "$checkout/scripts/platform.d/overlays.sh" <<'SH'
 # targets: local ci development
 echo "$overlays"
 SH
+cat > "$checkout/scripts/platform.d/builder.sh" <<'SH'
+# shellcheck shell=sh
+# summary: Print the Buildx builder Compose uses
+# targets: local ci development
+compose
+SH
+printf 'import os\nprint(os.environ.get("BUILDX_BUILDER", "default"))\n' \
+    > "$checkout/scripts/run_context.py"
 
 resolved() {
-    env -u ANALYTICS_ENV_FILE -u ANALYTICS_PROJECT -u CLIENT_DIR "$@"
+    env -u ANALYTICS_ENV_FILE -u ANALYTICS_PROJECT -u CLIENT_DIR -u ANALYTICS_GHA_CACHE \
+        -u BUILDX_BUILDER "$@"
 }
 expect() {
     if [ "$1" != "$2" ]; then
@@ -69,6 +78,11 @@ grep -q 'CLIENT_DIR' "$defaults_fixture/missing.err"
 # Each target adds its overlays to compose.yaml.
 expect "$(resolved sh "$checkout/scripts/platform" local overlays)" "host local"
 expect "$(resolved sh "$checkout/scripts/platform" ci overlays)" "ci"
+expect "$(resolved env ANALYTICS_GHA_CACHE=1 sh "$checkout/scripts/platform" ci overlays)" "ci gha-cache"
+# Only the cached CI builds use the Buildx builder that CI creates.
+expect "$(resolved sh "$checkout/scripts/platform" ci builder)" "default"
+expect "$(resolved env ANALYTICS_GHA_CACHE=1 sh "$checkout/scripts/platform" ci builder)" \
+    "analytics-gha"
 
 # Development reads only its own env file, which must exist, and gets its own
 # stack beside the checkout's local one.

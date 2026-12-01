@@ -10,7 +10,11 @@ fi
 ruff format --check src tests conftest.py
 ruff check src tests conftest.py
 basedpyright
-pytest
+if [ -n "${PYTEST_WORKERS:-}" ]; then
+    pytest -n "$PYTEST_WORKERS"
+else
+    pytest
+fi
 # Dagster projects declare [tool.dg]; the client configuration library does not.
 if grep -q '^\[tool\.dg\]' pyproject.toml; then
     dg check toml
@@ -67,7 +71,9 @@ if [ -d dbt ]; then
     # Pull requests lint only the model SQL that differs from the base, unless
     # the macros that template every model changed (ADR 0026). Configuration
     # changes already select every check.
-    if [ "${DBT_CHECKS:-all}" = changed ] &&
+    if [ "${DBT_CHECKS:-all}" = none ]; then
+        set --
+    elif [ "${DBT_CHECKS:-all}" = changed ] &&
         diff -rq dbt/macros "${DBT_BASE_PROJECT:?Set the base project}/dbt/macros" >/dev/null; then
         set --
         for model in $(find dbt/models -name '*.sql' | sort); do
