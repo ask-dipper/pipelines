@@ -1,11 +1,13 @@
-"""VeraCore in the reference Dagster consumer, enabled by listing ``veracore``
-in client.yaml with its ``history_start`` day.
+"""VeraCore in the reference Dagster consumer: each client.yaml connection
+under ``sources.veracore`` is one VeraCore system, a source of its own.
 
-One asset per table from the source's manifest (``kit.partitioned``):
-warehouse orders, packages and canceled orders partitioned by day, offers
-and inventory snapshots. A ``schedule`` block adds a refresh of today and
-yesterday, with every offer and its stock, at its ``refresh`` cadence,
-stopped at first.
+One asset per table from the source's manifest (``kit.partitioned``),
+``raw/veracore/<connection>/<table>``: warehouse orders, packages and
+canceled orders partitioned by day from the connection's ``history_start``,
+offers and inventory snapshots. The job is ``veracore_<connection>_load``;
+a ``schedule`` block adds ``veracore_<connection>_refresh_schedule``, a
+refresh of today and yesterday with every offer and its stock, at its
+``refresh`` cadence, stopped at first.
 """
 
 import os
@@ -16,18 +18,17 @@ import dagster as dg
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
-from analytics_ingestion.veracore.source import DATASET, VERACORE
-
-JOB_NAME = "veracore_load"
+from analytics_ingestion.kit.sql import dataset_name
+from analytics_ingestion.veracore.source import source
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
-    options = config.sources.veracore
-    if options is None:
-        return dg.Definitions()
-    job = Load(JOB_NAME, DATASET)
-    plan = Plan(options.history_start, job, options.schedule)
-    return partitioned_capture(config, env, VERACORE, plan)
+    found: list[dg.Definitions] = []
+    for name, connection in config.sources.veracore.items():
+        job = Load(f"veracore_{name}_load", dataset_name(name))
+        plan = Plan(connection.history_start, job, connection.schedule)
+        found.append(partitioned_capture(config, env, source(name), plan))
+    return dg.Definitions.merge(*found)
 
 
 @dg.definitions

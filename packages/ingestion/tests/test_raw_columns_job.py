@@ -111,6 +111,35 @@ def test_a_source_never_loaded_gets_nothing(
     assert not target(env, "shopify_orders").duckdb_path.exists()
 
 
+VERACORE_A = "sources:\n  veracore:\n    a:\n      history_start: 2026-01-01\n"
+
+
+def test_a_connection_gets_its_source_s_declared_columns(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = _environment(tmp_path, monkeypatch, VERACORE_A)
+    where = target(env, "a")
+    hints = DECLARED["veracore"]["offers"]
+    first = next(iter(hints))
+    rows = dlt.resource([{first: "x"}], name="offers", columns={first: hints[first]})
+    _ = open_writes(where.source_pipeline("raw_a")).run(rows)
+    tags = _resource(env, "veracore.a")
+
+    result = _execute("veracore.a", tags)
+
+    assert tags == {EXCLUSIVE_RESOURCE: "veracore-a"}
+    assert result.success
+    added = report(result)["added"]
+    assert isinstance(added, dict)
+    assert set(cast(list[str], added["offers"])) == set(hints) - {first}
+    sensor = module.defs().resolve_sensor_def(module.SENSOR_NAME)
+    with dg.instance_for_test() as instance:
+        tick = sensor.evaluate_tick(dg.build_sensor_context(instance=instance))
+    [request] = tick.run_requests or []
+    assert request.tags[EXCLUSIVE_RESOURCE] == "veracore-a"
+    assert request.tags[module.FINGERPRINT_TAG].startswith("veracore.a:")
+
+
 @pytest.mark.parametrize(
     ("source", "message"),
     [

@@ -12,13 +12,13 @@ import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from analytics_client_config import CONNECTION_SOURCES, SOURCE_NAMES
+from analytics_client_config import CONNECTION_SOURCES, SOURCE_NAMES, load
 
 from analytics_ingestion.client_pipes.check import dataset_name as check_dataset
 from analytics_ingestion.client_pipes.load import dataset_name as pipe_dataset
 from analytics_ingestion.client_pipes.pipe import NAME as PIPE_NAME
 from analytics_ingestion.client_pipes.repository import ever_published
-from analytics_ingestion.declared_columns import DECLARED
+from analytics_ingestion.declared_columns import declared
 from analytics_ingestion.kit.add_columns import add_columns
 from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging
 from analytics_ingestion.kit.runtime import target
@@ -26,7 +26,11 @@ from analytics_ingestion.kit.sql import dataset_name as sql_dataset
 from analytics_ingestion.loop_returns.settings import dataset_name as loop_dataset
 from analytics_ingestion.shopify.settings import dataset_name as shopify_dataset
 
-CONNECTION = re.compile(r"([a-z]+)\.([a-z][a-z0-9_]*)")
+CONNECTION = re.compile(r"([a-z][a-z_]*)\.([a-z][a-z0-9_]*)")
+# Connection sources whose toolkit staging reads every connection at once,
+# stg_<source>__<entity> (ADR 0067). Another connection source's staging, if
+# any, is per connection: stg_<connection>__<entity>.
+SHARED_STAGING = frozenset({"veracore"})
 
 
 @dataclass(frozen=True)
@@ -87,10 +91,24 @@ def owned(env: Mapping[str, str], source: str) -> Owned | None:
     ):
         name = connection[2]
         datasets = (sql_dataset(name),)
-        return Owned(source, name, datasets, name, resource, assets, pipe=False)
+        staging = _connection_staging(env, connection[1], name)
+        return Owned(source, name, datasets, staging, resource, assets, pipe=False)
     if PIPE_NAME.fullmatch(source) and ever_published(env, source):
         return pipe_owned(source)
     return None
+
+
+def _connection_staging(env: Mapping[str, str], listed: str, name: str) -> str | None:
+    """The staging a connection's drop deletes: its own, or for a source
+    whose staging is shared, the source's once no other connection is left."""
+    if listed not in SHARED_STAGING:
+        return name
+    others = [
+        found
+        for found in load(env).sources.enabled
+        if found.startswith(f"{listed}.") and found != f"{listed}.{name}"
+    ]
+    return None if others else listed
 
 
 def pipe_owned(pipe: str) -> Owned:
@@ -127,11 +145,12 @@ def add_declared_columns(env: Mapping[str, str], source: str) -> dict[str, list[
     """Add to ``source``'s existing raw tables the columns it declares that
     they lack (``kit.add_columns``); the names added, by table."""
     what = owned(env, source)
-    if what is None or source not in DECLARED:
+    columns = declared(source)
+    if what is None or columns is None:
         raise ValueError(f"{source} declares no columns")
     where = target(env, what.target)
     # On the local target a never-loaded source has no DuckDB file; opening
     # one would create it.
     if where.warehouse is None and not where.duckdb_path.is_file():
         return {}
-    return add_columns(where.destination(), what.datasets[0], DECLARED[source])
+    return add_columns(where.destination(), what.datasets[0], columns)

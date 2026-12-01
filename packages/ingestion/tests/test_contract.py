@@ -54,20 +54,25 @@ from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
 from analytics_ingestion.loop_returns.settings import SOURCE as LOOP_SETTINGS
 from analytics_ingestion.settings_forms import FORMS
 from analytics_ingestion.shopify.settings import SETTINGS_NAME as SHOPIFY_SETTINGS
-from tests.source_environment import SOURCES
+from tests.source_environment import SHEETS_CONNECTION, SOURCES, VERACORE_CONNECTION
 from tests.test_source_contract import load
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
 # The fixture client's connection of each connection source; a client names
 # its own.
-CONNECTIONS = {"bigquery": "goodday", "snowflake": "heap"}
+CONNECTIONS = {
+    "bigquery": "goodday",
+    "snowflake": "heap",
+    "google_sheets": SHEETS_CONNECTION,
+    "veracore": VERACORE_CONNECTION,
+}
 STARTABLE_JOBS = {
     "bigquery_goodday_load",
     "fairing_load",
     "ga4_load",
     "google_ads_load",
     "google_search_console_load",
-    "google_sheets_load",
+    f"google_sheets_{SHEETS_CONNECTION}_load",
     "gorgias_load",
     "impact_radius_load",
     "klaviyo_load",
@@ -96,7 +101,7 @@ STARTABLE_JOBS = {
     "source_drop",
     "source_history_trim",
     "tiktok_ads_load",
-    "veracore_load",
+    f"veracore_{VERACORE_CONNECTION}_load",
 }
 
 

@@ -95,8 +95,9 @@ GOOGLE_SEARCH_CONSOLE = SettingsFile(
     ),
 )
 
+# One file per connection: google_sheets_<connection>.json.
 GOOGLE_SHEETS = SettingsFile(
-    "google_sheets",
+    "google_sheets_<connection>",
     ("sheets.googleapis.com", _GOOGLE_TOKEN_HOST),
     (_service_account("the spreadsheets, shared with its email address"),),
 )
@@ -372,8 +373,9 @@ RIVO = SettingsFile(
     ),
 )
 
+# One file per connection: veracore_<connection>.json, one VeraCore system.
 VERACORE = SettingsFile(
-    "veracore",
+    "veracore_<connection>",
     ("{host}",),
     (
         Field(

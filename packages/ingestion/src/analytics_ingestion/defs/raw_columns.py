@@ -28,7 +28,7 @@ from dlt.common.schema.typing import TTableSchemaColumns
 from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig, client_config
-from analytics_ingestion.declared_columns import DECLARED
+from analytics_ingestion.declared_columns import declared
 from analytics_ingestion.source_data import add_declared_columns, resource_tag
 
 JOB_NAME = "raw_columns_add"
@@ -64,7 +64,7 @@ def add_raw_columns(
     context: dg.OpExecutionContext, config: RawColumnsConfig
 ) -> dg.Output[None]:
     source = config.source
-    if source not in DECLARED:
+    if declared(source) is None:
         raise dg.Failure(f"{source} declares no columns; its loads infer them")
     if not client_config().enabled(source):
         raise dg.Failure(f"client.yaml doesn't turn {source} on")
@@ -159,9 +159,9 @@ def decide(
 def _tick(context: dg.SensorEvaluationContext) -> dg.SensorResult:
     config = client_config()
     fingerprints = {
-        source: fingerprint(DECLARED[source])
+        source: fingerprint(columns)
         for source in config.sources.enabled
-        if source in DECLARED
+        if (columns := declared(source)) is not None
     }
     recorded: dict[str, str] = json.loads(context.cursor) if context.cursor else {}
     runs: dict[str, list[dg.DagsterRunStatus]] = {}
@@ -196,7 +196,7 @@ after_upgrade = dg.SensorDefinition(
 def build_definitions(config: ClientConfig) -> dg.Definitions:
     """The job and sensor register while client.yaml turns on a source
     that declares its columns."""
-    if not set(config.sources.enabled) & set(DECLARED):
+    if not any(declared(source) for source in config.sources.enabled):
         return dg.Definitions()
     return dg.Definitions(jobs=[job], sensors=[after_upgrade])
 
