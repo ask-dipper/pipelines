@@ -25,6 +25,27 @@ lists breaking changes and the steps a client upgrade needs.
     `raw_google_sheets`.
   - Add `connection` to the joins and keys of any client model that reads
     `stg_veracore__*`.
+- Breaking: Google Sheets names each tab in
+  `sources.google_sheets.<name>.sheets` by `tab_id`, the number after `gid=`
+  in the tab's URL, instead of its `tab` title (ADR 0068). A tab renamed in
+  Google keeps loading into the same table. A connection's run fails before
+  loading any tab when a spreadsheet no longer has a listed tab. Upgrade
+  step: replace each tab's `tab` with `tab_id`; `client.yaml` is refused
+  while a tab still has `tab`.
+- A Google Sheets tab with `daily_snapshots: true` keeps one copy per day
+  instead of being replaced, each row stamped with `_snapshot_date`, the day
+  the run started in the reporting time zone. A later read on the same day
+  replaces that day's copy. Set it before the tab's first load.
+- The startable job `google_sheets_tabs` takes a `connection` and a
+  `spreadsheet_id` and reports each tab's `tab_id` and title as run
+  metadata, read with that connection's key. It reads no cells and loads
+  nothing, and it is defined before the connection is listed.
+  `contract.json` describes it under `google_sheets_tabs`.
+- The startable job `google_sheets_tab_drop` deletes the table one Google
+  Sheets tab loaded, named `<connection>.<table>`, once `client.yaml` no
+  longer lists the tab (ADR 0068). It refuses a connection `client.yaml`
+  doesn't list, a table a tab still loads into, and a connection whose load
+  is queued or running. `contract.json` lists it under `drop_jobs`.
 - Shopify Orders history trims no longer call Shopify. Preview and apply
   delete by date in the warehouse, so they take seconds instead of listing
   every retained order. `order_ids` rows for orders that never loaded stay
