@@ -5,10 +5,13 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.roster import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from tests.client_files import client, listing
 from tests.conftest import ThrottledAdapter
 from tests.roster_fakes import FakeRoster, environment, rows
+
+JOB_NAME = "roster_load"
+build_definitions = for_source("roster")
 
 LISTED = """\
 sources:

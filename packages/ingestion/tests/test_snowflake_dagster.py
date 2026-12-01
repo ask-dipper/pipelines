@@ -6,11 +6,13 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.snowflake import build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.dagster import cron
 from tests.client_files import client
 from tests.duckdb_reads import coverage, raw_rows
 from tests.snowflake_fakes import FakeSnowflake, environment, raw_file
+
+build_definitions = for_source("snowflake")
 
 JOB = "snowflake_heap_load"
 LISTED = """\

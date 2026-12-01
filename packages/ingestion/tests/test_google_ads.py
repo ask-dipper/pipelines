@@ -15,7 +15,7 @@ import pytest
 from google.oauth2.credentials import Credentials
 from requests import PreparedRequest
 
-from analytics_ingestion.defs.google_ads import build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.google_ads import source
 from analytics_ingestion.google_ads.source import (
     ENTITIES,
@@ -34,12 +34,9 @@ from analytics_ingestion.kit.windowed import Metadata, load
 from tests.client_files import attach_only, client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
-from tests.source_environment import (
-    CUSTOMER,
-    SETTINGS,
-    write_settings,
-)
+from tests.source_environment import CUSTOMER, SETTINGS, write_settings
 
+build_definitions = for_source("google_ads")
 HOST = "googleads.googleapis.com"
 NOT_A_KEY = {"private_key": "not a key"}
 NOT_APPROVED = "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION"

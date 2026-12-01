@@ -1,7 +1,12 @@
 """Fairing connector declaration for ingestion."""
 
+from collections.abc import Mapping
+
+from analytics_client_config import ClientConfig
+
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
+from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import Declared, SourceDeclaration
 
 SETTINGS = SettingsFile(
@@ -21,9 +26,18 @@ def _declared() -> Declared:
     }
 
 
+def _loader(
+    _config: ClientConfig, _env: Mapping[str, str], _connection: str | None
+) -> WindowedSource:
+    from analytics_ingestion.fairing.source import FAIRING
+
+    return FAIRING
+
+
 SOURCE = SourceDeclaration(
     name="fairing",
     connector="fairing",
     settings=SETTINGS,
+    loader=_loader,
     declared_columns=_declared,
 )

@@ -14,7 +14,7 @@ import pytest
 from google.oauth2.credentials import Credentials
 from requests import PreparedRequest
 
-from analytics_ingestion.defs.ga4 import build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.ga4 import source
 from analytics_ingestion.ga4.model import DATE, REPORTS, Report
 from analytics_ingestion.ga4.source import LATE_DAYS, TABLES, windowed
@@ -24,6 +24,8 @@ from tests.client_files import attach_only, client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import PROPERTY, write_settings
+
+build_definitions = for_source("ga4")
 
 HOST = "analyticsdata.googleapis.com"
 START = datetime(2026, 11, 1, tzinfo=UTC)

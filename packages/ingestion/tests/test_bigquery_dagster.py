@@ -6,11 +6,13 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.bigquery import build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.dagster import cron
 from tests.bigquery_fakes import FakeBigQuery, environment, raw_file
 from tests.client_files import client
 from tests.duckdb_reads import coverage, raw_rows
+
+build_definitions = for_source("bigquery")
 
 JOB = "bigquery_goodday_load"
 LISTED = """\

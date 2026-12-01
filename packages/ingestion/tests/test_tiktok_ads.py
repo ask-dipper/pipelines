@@ -11,7 +11,7 @@ import dagster as dg
 import pytest
 import requests
 
-from analytics_ingestion.defs.tiktok_ads import build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import Metadata, load
 from analytics_ingestion.tiktok_ads.source import (
@@ -28,6 +28,8 @@ from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import ADVERTISER, write_settings
 from tests.source_environment import TIKTOK_TOKEN as TOKEN
+
+build_definitions = for_source("tiktok_ads")
 
 HOST = "business-api.tiktok.com"
 START = datetime(2026, 11, 13, tzinfo=UTC)

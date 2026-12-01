@@ -5,10 +5,13 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.meta_ads import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.meta_ads.source import META_ADS
 from tests.client_files import client, listing
 from tests.test_meta_ads import environment, fixture, rows
+
+JOB_NAME = "meta_ads_load"
+build_definitions = for_source("meta_ads")
 
 LISTED = """\
 sources:

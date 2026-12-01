@@ -8,15 +8,18 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs import shopify_inventory
-from analytics_ingestion.defs.shopify_inventory import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.shopify import inventory_source as shopify_inventory
 from analytics_ingestion.shopify.inventory_source import windowed
 from tests.client_files import client, listing
 from tests.duckdb_reads import raw_count
 from tests.inventory_fakes import FakeInventoryShop, level, location
 from tests.no_sleep import no_sleep
 from tests.source_environment import write_settings
+
+JOB_NAME = "shopify_inventory_load"
+build_definitions = for_source("shopify_inventory")
 
 LISTED = "sources:\n  shopify_inventory:\n"
 SCHEDULED = "sources:\n  shopify_inventory: {schedule: {refresh: hourly}}\n"
