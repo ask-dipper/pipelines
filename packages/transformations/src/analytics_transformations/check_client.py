@@ -71,7 +71,12 @@ def create_raw(
         name = unique_id.split(".", 2)[-1]
         columns = ", ".join(_declared_columns(name, source))
         identifier = _quote(text(source.get("identifier")))
-        for path, dataset in _locations(name, source, warehouse, raw_root, enabled):
+        locations = (
+            _connection_locations(source, raw_root, enabled)
+            if mapping(source.get("meta", {})).get("connections")
+            else [_location(name, source, warehouse, raw_root)]
+        )
+        for path, dataset in locations:
             schema = _quote(dataset)
             tables[path] += [
                 f"create schema if not exists {schema}",
@@ -102,32 +107,33 @@ def _declared_columns(name: str, source: Mapping[str, object]) -> list[str]:
     return columns
 
 
-def _locations(
-    name: str,
-    source: Mapping[str, object],
-    warehouse: Path,
-    raw_root: Path,
-    enabled: Sequence[str],
+def _connection_locations(
+    source: Mapping[str, object], raw_root: Path, enabled: Sequence[str]
 ) -> list[tuple[Path, str]]:
-    """The files and schemas source ``name``'s empty table belongs in."""
-    meta = mapping(source.get("meta", {}))
-    if meta.get("connections"):
-        prefix = f"{text(source.get('source_name'))}."
-        return [
-            (raw_root / found / "local" / f"{found}.duckdb", f"raw_{found}")
-            for entry in enabled
-            if entry.startswith(prefix) and (found := entry.removeprefix(prefix))
-        ]
+    """Where each enabled connection of a source marked meta.connections
+    loads: raw_<name> in <name>/local/<name>.duckdb."""
+    prefix = f"{text(source.get('source_name'))}."
+    return [
+        (raw_root / name / "local" / f"{name}.duckdb", f"raw_{name}")
+        for entry in enabled
+        if entry.startswith(prefix) and (name := entry.removeprefix(prefix))
+    ]
+
+
+def _location(
+    name: str, source: Mapping[str, object], warehouse: Path, raw_root: Path
+) -> tuple[Path, str]:
+    """The file and schema source ``name``'s empty table belongs in."""
     schema = text(source.get("schema"))
-    if text(source.get("database")) == warehouse.stem:
-        return [(warehouse, schema)]
-    raw_file = meta.get("raw_file")
+    database = text(source.get("database"))
+    if database == warehouse.stem:
+        return (warehouse, schema)
+    raw_file = mapping(source.get("meta", {})).get("raw_file")
     if not isinstance(raw_file, str) or not raw_file.strip():
         raise CheckFailed(
-            f"Source {name} reads database {text(source.get('database'))} but names "
-            "no meta.raw_file"
+            f"Source {name} reads database {database} but names no meta.raw_file"
         )
-    return [(raw_root / raw_file, schema)]
+    return (raw_root / raw_file, schema)
 
 
 def _variable(env: Mapping[str, str], name: str) -> str:

@@ -19,14 +19,12 @@ import pytest
 
 from tests.client_files import ALL_SOURCES, write_client
 from tests.goodday_fixtures import write_inventory
-from tests.veracore_fixtures import raw_tables
 
 # Real dbt project nodes these tests execute or parse (ADR 0026).
 pytestmark = pytest.mark.dbt(
     "+stg_goodday__inventory_daily",
     "stg_shopify_orders__orders",
     "+stg_shopify_orders__order_tags",
-    "+stg_veracore__offers",
 )
 
 ROOT = Path(__file__).parents[1]
@@ -123,48 +121,6 @@ def test_missing_raw_file_fails_the_dependent_build_clearly(tmp_path: Path) -> N
         in result.stdout
     ), result.stdout
     assert list(root.iterdir()) == []
-
-
-def test_each_named_connection_reads_its_own_file(tmp_path: Path) -> None:
-    """ADR 0067: VeraCore connection <name> loads <name>/local/<name>.duckdb;
-    one that has not loaded yet has no file and is left out."""
-    root = tmp_path / "ingestion"
-    for name in ("east", "west"):
-        raw = root / name / "local" / f"{name}.duckdb"
-        raw.parent.mkdir(parents=True)
-        with duckdb.connect(str(raw)) as db:
-            _ = db.execute(raw_tables(f"raw_{name}"))
-    client = tmp_path / "veracore" / "client.yaml"
-    client.parent.mkdir()
-    _ = client.write_text(
-        "version: 1\nclient: fixture\nreporting_time_zone: America/New_York\n"
-        "warehouse: ducklake\nsources:\n  veracore:\n"
-        + "".join(
-            f"    {name}:\n      history_start: 2024-01-01\n"
-            for name in ("east", "north", "west")
-        )
-    )
-
-    result = _dbt(
-        "build",
-        "--target-path",
-        str(tmp_path / "target"),
-        "--select",
-        "+stg_veracore__offers",
-        env=_local(tmp_path, root) | {"ANALYTICS_CLIENT_CONFIG": str(client)},
-    )
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    with duckdb.connect(str(tmp_path / "warehouse.duckdb"), read_only=True) as db:
-        for name in ("east", "west"):
-            _ = db.execute(
-                f"attach '{root / name / 'local' / name}.duckdb' as raw_{name} "
-                "(read_only)"
-            )
-        assert db.execute(
-            "select connection, offer_id "
-            "from ci_raw_files_staging.stg_veracore__offers order by 1"
-        ).fetchall() == [("east", "BLANKET-1"), ("west", "BLANKET-1")]
 
 
 def test_loader_shaped_shopify_file_reads_its_lowercase_schema(

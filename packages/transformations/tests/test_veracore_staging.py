@@ -15,7 +15,7 @@ import yaml
 
 from analytics_transformations.dbt_runs import Unloaded, Where, unloaded
 from analytics_transformations.manifest_values import mapping, sequence, text
-from tests.model_build import ROOT, build_models, build_sources, rows
+from tests.model_build import ROOT, build_models, build_sources, rows, run_dbt
 from tests.veracore_fixtures import raw_tables
 
 PROJECT = ROOT / "dbt"
@@ -206,6 +206,42 @@ def test_a_table_one_connection_lacks_is_read_from_the_others(
     assert unloaded(env, Where(PROJECT, "veracore", tmp_path / "missing")) == Unloaded(
         (), ()
     )
+
+
+def test_local_runs_read_each_connections_own_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0029 and 0067: on the local target, connection <name> reads
+    <name>/local/<name>.duckdb; one with no file yet, c, is left out."""
+    root = tmp_path / "ingestion"
+    files = {name: root / name / "local" / f"{name}.duckdb" for name in ("a", "b")}
+    for name, path in files.items():
+        path.parent.mkdir(parents=True)
+        with duckdb.connect(str(path)) as db:
+            _ = db.execute(raw_tables(f"raw_{name}"))
+    _connections(tmp_path, monkeypatch, "a", "b", "c")
+    warehouse = tmp_path / "warehouse.duckdb"
+    # Only a build runs the hook that attaches the raw files.
+    env = dict(os.environ) | {
+        "ANALYTICS_ENVIRONMENT": "ci",
+        "DBT_NAMESPACE": "veracore",
+        "DUCKDB_PATH": str(warehouse),
+        "DBT_RAW_ROOT": str(root),
+    }
+    run_dbt(
+        ["dbt", "build", "--project-dir", str(PROJECT), "--profiles-dir"]
+        + [str(PROJECT), "--target-path", str(tmp_path / "target")],
+        env,
+        timeout=240,
+    )
+
+    with duckdb.connect(str(warehouse), read_only=True) as db:
+        for name, path in files.items():
+            _ = db.execute(f"attach '{path}' as raw_{name} (read_only)")
+        assert db.execute(
+            "select connection, offer_id "
+            "from veracore_staging.stg_veracore__offers order by 1"
+        ).fetchall() == [("a", "BLANKET-1"), ("b", "BLANKET-1")]
 
 
 def test_every_key_includes_the_connection() -> None:
