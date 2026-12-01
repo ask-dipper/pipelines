@@ -135,7 +135,7 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
 Backfill every day from `history_start` before turning on the schedule:
 launch a backfill of `raw/shopify_orders/orders` over its partitions. Each
-run reads up to seven days. A sale day of about 105,000 orders reads in some
+run reads up to three days. A sale day of about 105,000 orders reads in some
 20,000 requests; each load may make 200,000 and run six hours, so backfill a
 week of large sales in shorter ranges.
 
