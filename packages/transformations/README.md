@@ -125,8 +125,10 @@ instead of `source()`. The macro selects each enabled connection's table with
 its name as a leading `connection` column, then the table's declared columns
 by name, so two connections whose loader ordered the columns differently
 still line up. A connection that has not created a table yet is left out of
-that table. Only when no connection has a table is it not loaded yet, and
-the build after loads leaves out the models built on it. Joins and
+that table. Only when no connection has a table is it not loaded yet: the
+build after loads leaves out the models built on it, and any other run reads
+the first connection's table and fails as for any missing source table.
+Joins and
 keys include `connection`, since each system numbers its records on its own.
 The source's declared `schema` names the first enabled connection's dataset,
 for dbt's own lookups.
