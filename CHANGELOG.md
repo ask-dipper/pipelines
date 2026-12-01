@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+## 1.0.0
+
+The first version a client pins. It replaces the `0.2.0-rc-<commit>` test
+builds, which no release command made.
+
 - Breaking: VeraCore and Google Sheets take named connections, as BigQuery
   and Snowflake do (ADR 0067). A client lists each VeraCore system under
   `sources.veracore.<name>` and each group of tabs under
