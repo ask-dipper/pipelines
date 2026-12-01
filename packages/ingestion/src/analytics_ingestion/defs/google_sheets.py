@@ -4,7 +4,8 @@ its own.
 
 One unpartitioned asset per tab, ``raw/google_sheets/<connection>/<table>``,
 from the connection's manifest (``kit.partitioned``); each run reads the tabs
-it selects in full. The job is ``google_sheets_<connection>_load``; a
+it selects in full, and keeps one copy per day of a tab with
+``daily_snapshots``. The job is ``google_sheets_<connection>_load``; a
 ``schedule`` block adds ``google_sheets_<connection>_refresh_schedule``, a
 refresh of every tab at its ``refresh`` cadence, stopped at first.
 """
@@ -31,9 +32,8 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
     for name, connection in config.sources.google_sheets.items():
         job = Load(f"google_sheets_{name}_load", dataset_name(name))
         plan = Plan(EPOCH, job, connection.schedule)
-        found.append(
-            partitioned_capture(config, env, snapshot(name, connection.sheets), plan)
-        )
+        source = snapshot(name, connection.sheets, config.reporting_time_zone)
+        found.append(partitioned_capture(config, env, source, plan))
     return dg.Definitions.merge(*found)
 
 
