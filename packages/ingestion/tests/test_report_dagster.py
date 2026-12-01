@@ -9,7 +9,7 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.shopify_reports import build_report_definitions
+from analytics_ingestion.defs.sources import build_definitions as _build_sources
 from analytics_ingestion.shopify.report_source import KEYS
 from analytics_ingestion.shopify.reports import ReportKind
 from tests.client_files import client
@@ -30,7 +30,9 @@ def definitions(
     body = f"sources:\n  shopify_{kind}:\n    history_start: 2026-09-01\n" + (
         f"    schedule: {{refresh: {schedule}}}\n" if schedule else ""
     )
-    return build_report_definitions(client(monkeypatch, tmp_path, body), env, kind)
+    return _build_sources(
+        client(monkeypatch, tmp_path, body), env, sources=(f"shopify_{kind}",)
+    )
 
 
 @pytest.mark.parametrize("kind", list(KEYS))

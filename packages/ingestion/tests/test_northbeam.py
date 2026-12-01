@@ -15,7 +15,7 @@ import pytest
 import requests
 from requests.adapters import HTTPAdapter
 
-from analytics_ingestion.defs.northbeam import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.northbeam import source as northbeam
@@ -23,6 +23,9 @@ from analytics_ingestion.northbeam.source import CSV_FIELDS, windowed
 from tests.client_files import client
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import NORTHBEAM_CLIENT, NORTHBEAM_KEY, write_settings
+
+JOB_NAME = "northbeam_load"
+build_definitions = for_source("northbeam")
 
 API = "api.northbeam.io"
 FILES = "storage.googleapis.com"

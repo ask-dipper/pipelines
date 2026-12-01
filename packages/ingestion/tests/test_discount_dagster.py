@@ -8,15 +8,18 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs import shopify_discounts
-from analytics_ingestion.defs.shopify_discounts import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.shopify import discount_source as shopify_discounts
 from analytics_ingestion.shopify.discount_source import windowed
 from tests.client_files import client, listing
 from tests.discount_fakes import FakeDiscountShop, app_automatic, basic_code, code
 from tests.duckdb_reads import raw_rows
 from tests.no_sleep import no_sleep
 from tests.source_environment import write_settings
+
+JOB_NAME = "shopify_discounts_load"
+build_definitions = for_source("shopify_discounts")
 
 LISTED = "sources:\n  shopify_discounts:\n    history_start: 2026-09-01\n"
 SCHEDULED = LISTED + "    schedule: {refresh: daily}\n"

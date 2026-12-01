@@ -1,7 +1,12 @@
 """Google Search Console connector declaration for ingestion."""
 
+from collections.abc import Mapping
+
+from analytics_client_config import ClientConfig
+
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
+from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     GOOGLE_TOKEN_HOST,
     Declared,
@@ -41,9 +46,19 @@ def _declared() -> Declared:
     }
 
 
+def _loader(
+    _config: ClientConfig, _env: Mapping[str, str], _connection: str | None
+) -> WindowedSource:
+    from analytics_ingestion.google_search_console.source import windowed
+
+    return windowed()
+
+
 SOURCE = SourceDeclaration(
     name="google_search_console",
     connector="google_search_console",
     settings=SETTINGS,
+    loader=_loader,
     declared_columns=_declared,
+    rerun_days=4,
 )

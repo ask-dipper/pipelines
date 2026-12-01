@@ -12,13 +12,16 @@ import dagster as dg
 import pytest
 import requests
 
-from analytics_ingestion.defs.postscript import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.postscript.source import POSTSCRIPT
 from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import POSTSCRIPT_KEY, write_settings
+
+JOB_NAME = "postscript_load"
+build_definitions = for_source("postscript")
 
 HOST = "api.postscript.io"
 START = datetime(2026, 11, 1, tzinfo=UTC)

@@ -10,13 +10,16 @@ import dagster as dg
 import pytest
 import requests
 
-from analytics_ingestion.defs.okendo import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.okendo.source import OKENDO, TABLES
 from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import OKENDO_KEY, OKENDO_USER, write_settings
+
+JOB_NAME = "okendo_load"
+build_definitions = for_source("okendo")
 
 HOST = "api.okendo.io"
 START = datetime(2026, 11, 1, tzinfo=UTC)

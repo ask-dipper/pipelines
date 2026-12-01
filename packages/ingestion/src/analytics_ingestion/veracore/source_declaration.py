@@ -1,7 +1,13 @@
 """VeraCore connector declaration for ingestion."""
 
+from collections.abc import Mapping
+
+from analytics_client_config import ClientConfig
+
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
+from analytics_ingestion.kit.sql import dataset_name as sql_dataset
+from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import Declared, SourceDeclaration
 
 # One file per connection: veracore_<connection>.json, one VeraCore system.
@@ -49,10 +55,26 @@ def _declared() -> Declared:
     }
 
 
+def _loader(
+    _config: ClientConfig, _env: Mapping[str, str], connection: str | None
+) -> WindowedSource:
+    from analytics_ingestion.veracore.source import source
+
+    assert connection is not None
+    return source(connection)
+
+
+def _dataset(_env: Mapping[str, str], connection: str | None) -> str:
+    assert connection is not None
+    return sql_dataset(connection)
+
+
 SOURCE = SourceDeclaration(
     name="veracore",
     connector="veracore",
     settings=SETTINGS,
+    loader=_loader,
     declared_columns=_declared,
     shared_staging=True,
+    dataset=_dataset,
 )

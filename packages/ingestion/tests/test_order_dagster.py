@@ -10,16 +10,19 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs import shopify_orders
-from analytics_ingestion.defs.shopify_orders import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.incremental import READ_FROM
 from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.shopify import order_source as shopify_orders
 from analytics_ingestion.shopify.order_source import windowed
 from tests.client_files import client, listing
 from tests.duckdb_reads import raw_rows
 from tests.no_sleep import no_sleep
 from tests.shopify_fakes import FakeShop, order
 from tests.source_environment import write_settings
+
+JOB_NAME = "shopify_orders_load"
+build_definitions = for_source("shopify_orders")
 
 LISTED = "sources:\n  shopify_orders:\n    history_start: 2026-09-01\n"
 SCHEDULED = LISTED + "    schedule: {refresh: every_5_minutes}\n"

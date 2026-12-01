@@ -7,13 +7,15 @@ import dagster as dg
 import pytest
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE
 
-from analytics_ingestion.defs.veracore import build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit import partitioned
 from analytics_ingestion.veracore.source import source
 from tests.client_files import client, listing
 from tests.conftest import ThrottledAdapter
 from tests.source_environment import SETTINGS, VERACORE_CONNECTION, write_settings
 from tests.veracore_fakes import FakeVeraCore, rows
+
+build_definitions = for_source("veracore")
 
 LISTED = """\
 sources:

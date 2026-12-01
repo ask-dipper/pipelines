@@ -1,7 +1,13 @@
 """Meta Ads connector declaration for ingestion."""
 
+from collections.abc import Mapping
+from datetime import timedelta
+
+from analytics_client_config import ClientConfig
+
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
+from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import Declared, SourceDeclaration
 
 SETTINGS = SettingsFile(
@@ -63,9 +69,20 @@ def _declared() -> Declared:
     }
 
 
+def _loader(
+    _config: ClientConfig, _env: Mapping[str, str], _connection: str | None
+) -> WindowedSource:
+    from analytics_ingestion.meta_ads.source import META_ADS
+
+    return META_ADS
+
+
 SOURCE = SourceDeclaration(
     name="meta_ads",
     connector="meta_ads",
     settings=SETTINGS,
+    loader=_loader,
     declared_columns=_declared,
+    rerun_days=7,
+    max_runtime=timedelta(hours=2),
 )

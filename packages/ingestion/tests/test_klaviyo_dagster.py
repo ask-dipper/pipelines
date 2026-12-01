@@ -6,10 +6,13 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.klaviyo import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.klaviyo.source import KLAVIYO
 from tests.client_files import client, listing
 from tests.klaviyo_fakes import FakeKlaviyo, environment, metric, record, rows
+
+JOB_NAME = "klaviyo_load"
+build_definitions = for_source("klaviyo")
 
 LISTED = """\
 sources:

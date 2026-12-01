@@ -10,14 +10,17 @@ import importlib
 import importlib.util
 import pkgutil
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date, timedelta
 from functools import cache
 from typing import cast
 
+from analytics_client_config import ClientConfig
 from dlt.common.schema.typing import TColumnSchema, TTableSchemaColumns
 
 import analytics_ingestion
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
+from analytics_ingestion.kit.windowed import WindowedSource
 
 Declared = Mapping[str, TTableSchemaColumns]
 
@@ -44,17 +47,31 @@ def named_columns(hints: Sequence[TColumnSchema]) -> TTableSchemaColumns:
     return found
 
 
+Loader = Callable[[ClientConfig, Mapping[str, str], str | None], WindowedSource]
+
+
 @dataclass(frozen=True)
 class SourceDeclaration:
-    """Orchestrator-agnostic metadata for one ingestion source."""
+    """Orchestrator-agnostic metadata and loader factory for one ingestion source."""
 
     name: str
     connector: str
     settings: SettingsFile
+    loader: Loader
     declared_columns: Callable[[], Declared] | None = None
     shared_staging: bool = False
     history_trim: bool = False
     raw_schema_snapshot: str | None = None
+    dataset: Callable[[Mapping[str, str], str | None], str] | None = None
+    rerun_days: int = 1
+    days_per_run: int = 7
+    max_runtime: timedelta | None = None
+    incremental: bool = False
+    weekly: frozenset[str] = frozenset()
+    weekly_rereads: Mapping[str, int] = field(default_factory=dict[str, int])
+    first_day_override: date | None = None
+    api_budget: str | None = None
+    lists_tables: bool = False
 
 
 @dataclass(frozen=True)
