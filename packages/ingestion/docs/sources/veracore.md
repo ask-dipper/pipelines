@@ -2,12 +2,17 @@
 `analytics_ingestion.veracore` is a windowed source
 ([ADR 0058](../../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md))
 for VeraCore, the order management and warehouse system a 3PL runs. The code
-location registers it when `client.yaml` lists `veracore`.
+location registers it once for each connection `client.yaml` lists under
+`veracore`, one per VeraCore system
+([ADR 0067](../../../../docs/adrs/0067-let-any-source-have-named-connections.md)).
+Each connection loads on its own, and toolkit staging reads every enabled
+one in one set of `stg_veracore__*` views, with the connection's name in
+`connection`.
 
 ## What it loads
 
-Five tables and their nested tables in the dataset `raw_veracore`, from
-VeraCore's REST Public.Api:
+Five tables and their nested tables in the connection's dataset,
+`raw_<connection>`, from VeraCore's REST Public.Api:
 
 | Table | Endpoint | Kind | Key |
 | --- | --- | --- | --- |
@@ -26,8 +31,8 @@ weights exact decimals. Staging gives each its type.
 
 ## How it reads
 
-`source.VERACORE` is the source: the manifest above and one dlt `rest_api`
-config. Each read first signs in with the web service user
+`source.source(name)` is connection `name`'s source: the manifest above and
+one dlt `rest_api` config. Each read first signs in with the web service user
 (`POST api/Login`) and sends the token it gets as a bearer token. Windowed
 tables send the window as VeraCore's `startDate` and `endDate`, in UTC whole
 seconds. VeraCore reads them as `[start, end)`, so back-to-back windows
@@ -80,33 +85,52 @@ replaced in full by every read that includes them.
 
 In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
-- `raw/veracore/warehouse_orders`, `packages` and `canceled_orders` are
-  daily-partitioned in the client's reporting time zone, from `history_start`
-  through today. `raw/veracore/offers` and `inventory` are unpartitioned and
+- `raw/veracore/<connection>/warehouse_orders`, `packages` and
+  `canceled_orders` are daily-partitioned in the client's reporting time
+  zone, from `history_start` through today.
+  `raw/veracore/<connection>/offers` and `inventory` are unpartitioned and
   read in full by every run that includes them.
-- `veracore_load` is startable by hand for any partition or range, and is
-  serialized on the `veracore` exclusive-resource tag. A failed window is
-  retried in place.
-- A `schedule` block adds `veracore_refresh_schedule`, stopped at first. Each
-  tick reads yesterday and today as one window, with offers and stock. The
+- `veracore_<connection>_load` is startable by hand for any partition or
+  range, and is serialized on the `veracore-<connection>` exclusive-resource
+  tag. A failed window is retried in place. One connection's failure, such
+  as a rejected sign-in, never fails another's job.
+- A connection's `schedule` block adds
+  `veracore_<connection>_refresh_schedule`, stopped at first. Each tick reads
+  yesterday and today as one window, with offers and stock. The
   lane is daily: VeraCore asks that inventory be read after the day's orders,
   not through the day.
 - A first load is a Dagster backfill of the days you want.
-- Coverage (`veracore` in `pipelines.coverage`) moves to a window's end once
-  every table has every earlier day.
+- Coverage (`veracore.<connection>` in `pipelines.coverage`) moves to a
+  window's end once every table has every earlier day.
 
 Another orchestrator can call the same `load` with its own windows.
 
 ## Settings
 
-In `client.yaml`, under `sources.veracore`:
+In `client.yaml`, under `sources.veracore.<connection>`, one block per
+VeraCore system:
 
+```yaml
+sources:
+  veracore:
+    east:
+      history_start: 2024-01-01
+      schedule: {refresh: daily}
+    west:
+      history_start: 2025-06-01
+```
+
+- The connection's name, `east` here, names its dataset, `raw_east`, and its
+  settings file. It is unique across the client's connections and is never a
+  source's name. `history_start` or `schedule` directly under `veracore`
+  fails, asking for a connection name.
 - `history_start`: the first day of warehouse orders, packages and
   cancellations, `YYYY-MM-DD`, in the reporting time zone.
 - `schedule.refresh`: optional; `daily` or `weekly`.
 
-`veracore.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds `host`, `username`,
-`password` and `system_id` (see
+`veracore_<connection>.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds `host`,
+`username`, `password` and `system_id` (see
 [VeraCore credentials](../credentials/veracore.md)). `ANALYTICS_ENVIRONMENT`
-selects the target: local runs load `<state root>/veracore/local/veracore.duckdb`,
+selects the target: local runs load
+`<state root>/<connection>/local/<connection>.duckdb`,
 and development and production load the warehouse `client.yaml` names.
