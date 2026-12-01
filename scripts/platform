@@ -117,7 +117,13 @@ compose() {
     # shellcheck disable=SC2046,SC2086
     set -- -f deploy/compose/compose.yaml \
         $(printf -- '-f deploy/compose/%s.yaml ' $overlays) -- "$@"
-    python3 scripts/run_context.py --env-file "$env_file" --project-name "$ANALYTICS_PROJECT" "$@"
+    set -- scripts/run_context.py --env-file "$env_file" --project-name "$ANALYTICS_PROJECT" "$@"
+    case " $overlays " in
+        # The GitHub Actions cache needs the Buildx builder that CI creates.
+        *" gha-cache "*) set -- env BUILDX_BUILDER=analytics-gha python3 "$@" ;;
+        *) set -- python3 "$@" ;;
+    esac
+    "$@"
 }
 
 # shellcheck source=/dev/null

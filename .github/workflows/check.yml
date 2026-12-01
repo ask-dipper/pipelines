@@ -151,6 +151,12 @@ jobs:
       - name: Set up Docker Buildx
         if: runner.environment == 'github-hosted'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        # Only the platform's builds use this builder (scripts/platform). The
+        # sample client builds FROM local toolkit images, which only the default
+        # builder can see.
+        with:
+          name: analytics-gha
+          use: false
       # BuildKit's gha cache reads the runner's cache URL and token, which only
       # actions can see; this exports them to the later run steps.
       - name: Expose GitHub runtime for the BuildKit cache
