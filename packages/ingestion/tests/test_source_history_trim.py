@@ -1,6 +1,5 @@
 """Trim a loaded source without dropping its dataset or resetting its loader."""
 
-from collections.abc import Iterator, Mapping
 from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -10,7 +9,6 @@ import pytest
 from dlt.destinations.exceptions import DatabaseException
 
 from analytics_ingestion.kit.coverage import publish
-from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.history_trim import (
     ConfirmedTrim,
     Trim,
@@ -18,32 +16,13 @@ from analytics_ingestion.shopify.history_trim import (
     committed_trim,
     preview_trim,
 )
-from analytics_ingestion.shopify.jsonvalue import as_object, load_json
-from analytics_ingestion.shopify.order_source import retained_ids, windowed
-from tests.no_sleep import no_sleep
+from analytics_ingestion.shopify.order_source import windowed
 from tests.shopify_fakes import SHOP, FakeShop, order, refund
 from tests.source_environment import write_settings
 from tests.test_kit_coverage import NOON, coverage, ducklake
 from tests.test_order_source import rows, run
 
 FLOOR = Trim("shopify_orders", date(2026, 1, 1), ZoneInfo("America/Los_Angeles"))
-
-
-class Searches:
-    """The shop, recording the search of each order-ID listing request."""
-
-    def __init__(self, shop: FakeShop) -> None:
-        self.shop = shop
-        self.seen: list[str] = []
-
-    def post(
-        self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
-    ) -> HttpResponse:
-        sent = as_object(load_json(body, "request"), "request")
-        variables = as_object(sent.get("variables") or {}, "variables")
-        if "id createdAt processedAt" in str(sent.get("query")):
-            self.seen.append(str(variables.get("search")))
-        return self.shop.post(url, body, headers, timeout)
 
 
 def test_trim_keeps_retained_orders_and_records_exact_counts(tmp_path: Path) -> None:
@@ -53,34 +32,37 @@ def test_trim_keeps_retained_orders_and_records_exact_counts(tmp_path: Path) -> 
     # This older order only exists in the unwindowed order-ID snapshot.
     shop.add(order(3, updated="2025-12-31T13:00:00Z", created="2025-12-31T12:00:00Z"))
     _ = run(tmp_path, shop)
-    env = write_settings(tmp_path)
-    pipeline = windowed().pipeline(env)
+    pipeline = windowed().pipeline(write_settings(tmp_path))
 
-    searches = Searches(shop)
-
-    def ids() -> Iterator[tuple[str, str]]:
-        return retained_ids(env, FLOOR.instant, transport=searches, sleeper=no_sleep)
-
-    counts = preview_trim(pipeline, FLOOR, ids())
-    # Shopify lists only orders from the cutoff on, not the shop's whole history.
-    floor = '"2026-01-01T08:00:00Z"'
-    assert searches.seen == [f"(processed_at:>={floor} OR created_at:>={floor})"]
-    assert counts["order_ids"] == 2
+    counts = preview_trim(pipeline, FLOOR)
+    # Order 3 never loaded into orders, so its ID waits for the next load.
+    assert counts["order_ids"] == 1
     assert counts["orders"] == 1
     assert counts["orders__lines"] == 1
     assert counts["orders__refunds"] == 1
     assert rows(tmp_path, "select count(*) from {s}.orders") == [(2,)]
 
-    receipt = apply_trim(pipeline, FLOOR, ConfirmedTrim(counts, "original-run"), ids())
+    receipt = apply_trim(pipeline, FLOOR, ConfirmedTrim(counts, "original-run"))
 
     assert receipt.run_id == "original-run"
     assert receipt.counts == counts
-    for table in ("orders", "orders__lines", "order_ids"):
+    for table in ("orders", "orders__lines"):
         assert rows(tmp_path, f"select shop_id, order_id from {{s}}.{table}") == [
             (SHOP, "gid://shopify/Order/2")
         ]
+    assert rows(
+        tmp_path, "select shop_id, order_id from {s}.order_ids order by order_id"
+    ) == [(SHOP, "gid://shopify/Order/2"), (SHOP, "gid://shopify/Order/3")]
     assert rows(tmp_path, "select count(*) from {s}.orders__refunds") == [(0,)]
     assert apply_trim(pipeline, FLOOR, ConfirmedTrim(counts, "retry-run")) == receipt
+
+
+def test_order_ids_without_orders_have_nothing_to_trim(tmp_path: Path) -> None:
+    pipeline = ducklake(tmp_path)
+    _ = pipeline.run(
+        dlt.resource([{"shop_id": SHOP, "order_id": "1"}], name="order_ids")
+    )
+    assert preview_trim(pipeline, FLOOR) == {}
 
 
 def test_a_legacy_order_without_a_processed_date_uses_creation(tmp_path: Path) -> None:
@@ -98,9 +80,9 @@ def test_a_legacy_order_without_a_processed_date_uses_creation(tmp_path: Path) -
             name="orders",
         )
     )
-    counts = preview_trim(pipeline, FLOOR, ())
+    counts = preview_trim(pipeline, FLOOR)
     assert counts == {"orders": 1}
-    _ = apply_trim(pipeline, FLOOR, ConfirmedTrim(counts, "legacy-date"), ())
+    _ = apply_trim(pipeline, FLOOR, ConfirmedTrim(counts, "legacy-date"))
     with pipeline.sql_client() as sql:
         found: object = sql.execute_sql("select id from raw.orders")
     assert found == [(2,)]
@@ -111,12 +93,12 @@ def test_trim_refuses_a_preview_that_no_longer_matches(tmp_path: Path) -> None:
     shop.add(order(1, created="2025-12-31T12:00:00Z"))
     _ = run(tmp_path, shop)
     pipeline = windowed().pipeline(write_settings(tmp_path))
-    counts = preview_trim(pipeline, FLOOR, iter(()))
+    counts = preview_trim(pipeline, FLOOR)
     shop.add(order(2, created="2025-12-31T13:00:00Z"))
     _ = run(tmp_path, shop)
 
     with pytest.raises(ValueError, match="counts changed"):
-        _ = apply_trim(pipeline, FLOOR, ConfirmedTrim(counts, "stale-run"), iter(()))
+        _ = apply_trim(pipeline, FLOOR, ConfirmedTrim(counts, "stale-run"))
 
     assert rows(tmp_path, "select count(*) from {s}.orders") == [(2,)]
     assert committed_trim(pipeline, FLOOR) is None
@@ -129,11 +111,11 @@ def test_trim_leaves_an_unfinished_dlt_package_and_raw_rows_alone(
     shop.add(order(1, created="2025-12-31T12:00:00Z"))
     _ = run(tmp_path, shop)
     pipeline = windowed().pipeline(write_settings(tmp_path))
-    counts = preview_trim(pipeline, FLOOR, ())
+    counts = preview_trim(pipeline, FLOOR)
     _ = pipeline.extract(dlt.resource([{"pending": True}], name="unfinished"))
 
     with pytest.raises(ValueError, match="A pending dlt package"):
-        _ = apply_trim(pipeline, FLOOR, ConfirmedTrim(counts, "busy-run"), ())
+        _ = apply_trim(pipeline, FLOOR, ConfirmedTrim(counts, "busy-run"))
 
     assert pipeline.has_pending_data
     assert rows(tmp_path, "select count(*) from {s}.orders") == [(1,)]
@@ -145,7 +127,7 @@ def test_a_failed_receipt_write_rolls_back_the_deletion(tmp_path: Path) -> None:
     shop.add(order(1, created="2025-12-31T12:00:00Z"))
     _ = run(tmp_path, shop)
     pipeline = windowed().pipeline(write_settings(tmp_path))
-    counts = preview_trim(pipeline, FLOOR, iter(()))
+    counts = preview_trim(pipeline, FLOOR)
     with pipeline.sql_client() as sql:
         _ = sql.execute_sql("create schema pipelines")
         _ = sql.execute_sql(
@@ -156,7 +138,7 @@ def test_a_failed_receipt_write_rolls_back_the_deletion(tmp_path: Path) -> None:
         )
 
     with pytest.raises(DatabaseException, match="CHECK constraint failed"):
-        _ = apply_trim(pipeline, FLOOR, ConfirmedTrim(counts, "failed-run"), iter(()))
+        _ = apply_trim(pipeline, FLOOR, ConfirmedTrim(counts, "failed-run"))
 
     for table in ("orders", "orders__lines", "order_ids"):
         assert rows(tmp_path, f"select count(*) from {{s}}.{table}") == [(1,)]
