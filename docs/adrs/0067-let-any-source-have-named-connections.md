@@ -58,7 +58,3 @@ load only one of them.
   block; the CHANGELOG says how to rename its settings file and reload.
 - A client model that reads per-source staging views adds `connection` to its
   joins and keys, since the same ID can appear in two connections.
-</content>
-</invoke>
-<invoke name="Edit">
-<parameter name="path">/Users/isaaclyon/Developer/personal/dipper-and-pipelines/pipelines/.worktrees/multi-connection-veracore/docs/adrs/README.md
