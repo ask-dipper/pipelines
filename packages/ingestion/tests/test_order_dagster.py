@@ -53,7 +53,7 @@ def test_orders_are_partitioned_by_day_and_their_ids_are_a_snapshot(
     assert not graph.get(key("order_ids")).is_partitioned
     job = loaded.resolve_job_def(JOB_NAME)
     assert job.tags["analytics/exclusive-resource"] == "shopify-orders"
-    assert job.tags["analytics/dataset"] == "shopify_orders_raw"
+    assert job.tags["analytics/dataset"] == "raw_shopify_orders"
     assert job.tags.get("analytics/startable") == "true"
     assert not loaded.schedules
 
@@ -86,10 +86,10 @@ def test_a_run_of_one_day_loads_that_days_orders(
 
     assert result.success
     database = tmp_path / "state/shopify_orders/local/shopify_orders.duckdb"
-    assert raw_rows(database, "select order_id from shopify_orders_raw.orders") == [
+    assert raw_rows(database, "select order_id from raw_shopify_orders.orders") == [
         ("gid://shopify/Order/1",)
     ]
-    assert raw_rows(database, "select count(*) from shopify_orders_raw.order_ids") == [
+    assert raw_rows(database, "select count(*) from raw_shopify_orders.order_ids") == [
         (2,)
     ]
 

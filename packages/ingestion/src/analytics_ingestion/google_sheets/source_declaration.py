@@ -7,7 +7,6 @@ from analytics_client_config import ClientConfig
 from analytics_client_config.sources import google_sheets as google_sheets_config
 
 from analytics_ingestion.kit.settings_file import SettingsFile
-from analytics_ingestion.kit.sql import dataset_name as sql_dataset
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     GOOGLE_TOKEN_HOST,
@@ -35,18 +34,12 @@ def _loader(
     )
 
 
-def _dataset(_env: Mapping[str, str], connection: str | None) -> str:
-    assert connection is not None
-    return sql_dataset(connection)
-
-
 SOURCE = SourceDeclaration(
     name="google_sheets",
     connector="google_sheets",
     settings=SETTINGS,
     loader=_loader,
     declared_columns=None,
-    dataset=_dataset,
     first_day_override=date(1970, 1, 1),
     lists_tables=True,
 )

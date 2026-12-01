@@ -12,7 +12,7 @@ one in one set of `stg_veracore__*` views, with the connection's name in
 ## What it loads
 
 Five tables and their nested tables in the connection's dataset,
-`raw_<connection>`, from VeraCore's REST Public.Api:
+`raw_veracore_<connection>`, from VeraCore's REST Public.Api:
 
 | Table | Endpoint | Kind | Key |
 | --- | --- | --- | --- |
@@ -120,7 +120,7 @@ sources:
       history_start: 2025-06-01
 ```
 
-- The connection's name, `east` here, names its dataset, `raw_east`, and its
+- The connection's name, `east` here, names its dataset, `raw_veracore_east`, and its
   settings file. It is unique across the client's connections and is never a
   source's name. `history_start` or `schedule` directly under `veracore`
   fails, asking for a connection name.
@@ -132,5 +132,5 @@ sources:
 `username`, `password` and `system_id` (see
 [VeraCore credentials](../credentials/veracore.md)). `ANALYTICS_ENVIRONMENT`
 selects the target: local runs load
-`<state root>/<connection>/local/<connection>.duckdb`,
+`<state root>/veracore_<connection>/local/veracore_<connection>.duckdb`,
 and development and production load the warehouse `client.yaml` names.

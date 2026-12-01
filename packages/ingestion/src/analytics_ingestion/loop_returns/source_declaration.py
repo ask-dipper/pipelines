@@ -38,17 +38,10 @@ def _loader(
     return windowed(options.shop_id)
 
 
-def _dataset(env: Mapping[str, str], _connection: str | None) -> str:
-    from analytics_ingestion.loop_returns.settings import dataset_name
-
-    return dataset_name(env).lower()
-
-
 SOURCE = SourceDeclaration(
     name="loop_returns",
     connector="loop_returns",
     settings=SETTINGS,
     loader=_loader,
     declared_columns=_declared,
-    dataset=_dataset,
 )

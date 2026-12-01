@@ -118,7 +118,7 @@ In `client.yaml`, under `sources.shopify_discounts`:
   ([cadences](../client-configuration.md#schedules-and-lanes)).
 
 `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds the shop domain and
-Admin API token, as for every Shopify source. `SHOPIFY_DISCOUNTS_DATASET`
-names the raw schema (default `SHOPIFY_DISCOUNTS_RAW`). Local runs load
+Admin API token, as for every Shopify source. The raw schema is
+`raw_shopify_discounts`. Local runs load
 `<state root>/shopify_discounts/local/shopify_discounts.duckdb`; the pipeline
 is `shopify_discounts_dlt_<environment>_<shop>`.

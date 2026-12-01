@@ -56,14 +56,13 @@ from dlt.sources.helpers.rest_client.auth import APIKeyAuth
 from dlt.sources.helpers.rest_client.client import RESTClient
 
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
 from analytics_ingestion.northbeam.source_declaration import SETTINGS
 
 SOURCE = "northbeam"
-DATASET = "raw_northbeam"
 BASE_URL = "https://api.northbeam.io/v1/exports/"
 SALES = "sales"
 ACCOUNTING_MODES = ("cash", "accrual")
@@ -169,7 +168,7 @@ def pipeline(env: Mapping[str, str]) -> Pipeline:
     """The account's pipeline; its state belongs to the account and
     destination."""
     client_id = text_value(SETTINGS.read(env), "client_id")
-    return target(env, SOURCE).source_pipeline(DATASET, scope=client_id)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=client_id)
 
 
 def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:

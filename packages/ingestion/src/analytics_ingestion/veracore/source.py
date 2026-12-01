@@ -47,10 +47,9 @@ from requests import Request, Response
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
 from analytics_ingestion.kit.settings_file import SettingsFile, text_value
-from analytics_ingestion.kit.sql import dataset_name
 from analytics_ingestion.veracore.source_declaration import SETTINGS
 from analytics_ingestion.veracore.tables import TABLES, Table
 
@@ -78,7 +77,9 @@ def source(name: str) -> windowed.WindowedSource:
         """The system's pipeline; its state belongs to the system and destination."""
         values = settings.read(env)
         scope = f"{text_value(values, 'host')}/{text_value(values, 'system_id')}"
-        return target(env, name).source_pipeline(dataset_name(name), scope=scope)
+        return target(env, target_name(f"{SOURCE}.{name}")).source_pipeline(
+            dataset_name(f"{SOURCE}.{name}"), scope=scope
+        )
 
     def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         return read(env, settings, (start, end))

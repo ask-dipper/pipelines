@@ -52,13 +52,12 @@ from analytics_ingestion.google_search_console.source_declaration import (
     SETTINGS as GOOGLE_SEARCH_CONSOLE,
 )
 from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import json_value, text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
 
 SOURCE = "google_search_console"
-DATASET = "raw_google_search_console"
 SCOPE = "https://www.googleapis.com/auth/webmasters.readonly"
 BASE_URL = "https://www.googleapis.com/webmasters/v3/"
 # Search Console's days are Pacific days.
@@ -167,7 +166,7 @@ def pipeline(env: Mapping[str, str]) -> Pipeline:
     """The property's pipeline; its state belongs to the property and
     destination."""
     site_url = text_value(GOOGLE_SEARCH_CONSOLE.read(env), "site_url")
-    return target(env, SOURCE).source_pipeline(DATASET, scope=site_url)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=site_url)
 
 
 def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:

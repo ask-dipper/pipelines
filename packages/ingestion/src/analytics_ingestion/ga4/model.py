@@ -15,8 +15,6 @@ from dlt.common.schema.typing import TTableSchemaColumns
 
 from analytics_ingestion.kit.schema import column
 
-DATASET = "raw_ga4"
-
 MetricType = Literal["bigint", "decimal"]
 
 

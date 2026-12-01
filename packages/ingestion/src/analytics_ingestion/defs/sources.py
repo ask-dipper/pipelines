@@ -13,12 +13,13 @@ from datetime import date
 from typing import cast
 
 import dagster as dg
-from analytics_client_config import CONNECTION_SOURCES, Refresh, Windowed
+from analytics_client_config import Refresh, Windowed
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.defs.shopify_retention import guard_load
 from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME, Load
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
+from analytics_ingestion.kit.runtime import dataset_name
 from analytics_ingestion.registry import (
     IngestionRegistry,
     SourceDeclaration,
@@ -64,15 +65,11 @@ def build_source_definitions(
     declaration: SourceDeclaration,
 ) -> dg.Definitions:
     """Build Dagster definitions for one declared source (or all its connections)."""
-    if declaration.name in CONNECTION_SOURCES:
+    if declaration.name in config.sources.connection_sources:
         listed = cast(Mapping[str, object], config.sources.raw(declaration.name) or {})
         found: list[dg.Definitions] = []
         for conn_name, options in listed.items():
-            dataset = (
-                declaration.dataset(env, conn_name)
-                if declaration.dataset is not None
-                else f"raw_{declaration.name}_{conn_name}"
-            )
+            dataset = dataset_name(f"{declaration.name}.{conn_name}")
             job = Load(f"{declaration.name}_{conn_name}_load", dataset)
             plan = _plan(declaration, options, job, settings=None)
             source = declaration.loader(config, env, conn_name)
@@ -82,11 +79,7 @@ def build_source_definitions(
     options = config.sources.raw(declaration.name)
     if options is None:
         return dg.Definitions()
-    dataset = (
-        declaration.dataset(env, None)
-        if declaration.dataset is not None
-        else f"raw_{declaration.name}"
-    )
+    dataset = dataset_name(declaration.name)
     job = Load(f"{declaration.name}_load", dataset)
     settings_override = (
         declaration.connector if declaration.connector != declaration.name else None

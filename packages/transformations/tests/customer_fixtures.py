@@ -126,10 +126,10 @@ FIELD_GROUPS = (
 
 def write_customers(path: Path) -> None:
     with duckdb.connect(str(path)) as db:
-        db.execute("create schema raw_customers")
+        db.execute("create schema raw_shopify_customers")
         for table, columns in CUSTOMER_TABLES.items():
             db.execute(
-                f"create table raw_customers.{table} ("
+                f"create table raw_shopify_customers.{table} ("
                 + ", ".join(f'"{name}" {kind}' for name, kind in columns.items())
                 + ")"
             )
@@ -158,23 +158,23 @@ def write_customers(path: Path) -> None:
             }
             columns = CUSTOMER_TABLES["customers"]
             db.execute(
-                "insert into raw_customers.customers values ("
+                "insert into raw_shopify_customers.customers values ("
                 + ", ".join("?" for _ in columns)
                 + ")",
                 [row.get(name) for name in columns],
             )
             db.execute(
-                "insert into raw_customers.customer_ids values (?, ?)",
+                "insert into raw_shopify_customers.customer_ids values (?, ?)",
                 [shop, customer],
             )
             for group in FIELD_GROUPS:
                 db.execute(
-                    "insert into raw_customers.customer_field_access values (?, ?, "
-                    "'available')",
+                    "insert into raw_shopify_customers.customer_field_access "
+                    "values (?, ?, 'available')",
                     [shop, group],
                 ) if customer == "customer-1" else None
             db.execute(
-                "insert into raw_customers.customers__addresses (shop_id, "
+                "insert into raw_shopify_customers.customers__addresses (shop_id, "
                 "customer_id, address_id, is_default_address, country_name, "
                 "country_code, province_name, province_code, time_zone, city, "
                 "postal_code, address_line_1) values (?, ?, 'address-1', true, "
@@ -183,24 +183,25 @@ def write_customers(path: Path) -> None:
                 [shop, customer],
             )
             db.execute(
-                "insert into raw_customers.customers__tags values (?, ?, 0, "
+                "insert into raw_shopify_customers.customers__tags values (?, ?, 0, "
                 "'synthetic-tag')",
                 [shop, customer],
             )
             db.execute(
-                "insert into raw_customers.customers__tax_exemptions values (?, ?, "
-                "0, 'CA_STATUS_CARD_EXEMPTION')",
+                "insert into raw_shopify_customers.customers__tax_exemptions "
+                "values (?, ?, 0, 'CA_STATUS_CARD_EXEMPTION')",
                 [shop, customer],
             )
             db.execute(
-                "insert into raw_customers.customers__metafields values (?, ?, "
+                "insert into raw_shopify_customers.customers__metafields values (?, ?, "
                 "'meta-1', 'custom', 'preference', 'single_line_text_field', "
                 "'synthetic', '2026-10-01 00:00:00+00', '2026-10-17 00:00:00+00')",
                 [shop, customer],
             )
             db.execute(
-                "insert into raw_customers.customers__company_contacts values (?, "
-                "?, 'contact-1', 'company-1', 'location-1', true, 'Buyer', 0)",
+                "insert into raw_shopify_customers.customers__company_contacts "
+                "values (?, ?, 'contact-1', 'company-1', 'location-1', true, "
+                "'Buyer', 0)",
                 [shop, customer],
             )
         db.execute("checkpoint")

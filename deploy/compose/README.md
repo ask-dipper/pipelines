@@ -412,7 +412,7 @@ sharing.
 The [source guides](../../packages/ingestion/README.md#source-guides) name
 each load job and dataset. On local DuckDB, look for
 `<source>/local/<source>.duckdb` under the state volume; a named connection
-uses its connection name in place of `<source>`.
+uses `<source>_<connection>` in place of `<source>`.
 
 Adding another source needs no change to these Compose files: list it in
 `client.yaml` and add its settings file.

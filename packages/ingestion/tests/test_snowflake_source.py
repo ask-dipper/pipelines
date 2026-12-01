@@ -190,7 +190,9 @@ def test_a_window_loads_its_rows_and_the_keys_prune_deleted_ones(
     fake.run("delete from all_events where event_id = 2")
     _ = load(heap(), env, (START, END), ["all_events_keys"])
 
-    assert rows(tmp_path, "select event_id from raw_heap.all_events") == [(Decimal(3),)]
+    assert rows(tmp_path, "select event_id from raw_snowflake_heap.all_events") == [
+        (Decimal(3),)
+    ]
 
 
 def test_the_keys_list_each_key_once_when_the_source_repeats_a_row(
@@ -208,7 +210,7 @@ def test_the_keys_list_each_key_once_when_the_source_repeats_a_row(
     _ = load(heap(), env, (START, END), ["all_events_keys"])
 
     assert rows(
-        tmp_path, "select event_id from raw_heap.all_events_keys order by 1"
+        tmp_path, "select event_id from raw_snowflake_heap.all_events_keys order by 1"
     ) == [(Decimal(1),), (Decimal(2),)]
 
 
@@ -234,7 +236,9 @@ def test_a_table_too_large_to_list_skips_its_keys(
 
     assert report["all_events_rows"] == 2
     # Nothing lists the keys, so the deleted row stays.
-    assert rows(tmp_path, "select count(*) from raw_heap.all_events") == [(2,)]
+    assert rows(tmp_path, "select count(*) from raw_snowflake_heap.all_events") == [
+        (2,)
+    ]
     assert "all_events_keys" not in found.read(env, START, END).resources
 
 
@@ -250,7 +254,7 @@ def test_a_snapshot_is_read_in_full_and_replaced(
     report = load(heap(), env, (START, END), ["users"])
 
     assert report["users_rows"] == 1
-    assert rows(tmp_path, "select user_id, email from raw_heap.users") == [
+    assert rows(tmp_path, "select user_id, email from raw_snowflake_heap.users") == [
         (Decimal(11), None)
     ]
 

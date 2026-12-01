@@ -50,7 +50,7 @@ def test_each_table_is_an_unpartitioned_asset_of_one_job(
     assert not any(graph.get(key(name)).is_partitioned for name in TABLES)
     job = loaded.resolve_job_def(JOB_NAME)
     assert job.tags["analytics/exclusive-resource"] == "shopify-products"
-    assert job.tags["analytics/dataset"] == "shopify_products_raw"
+    assert job.tags["analytics/dataset"] == "raw_shopify_products"
     assert job.tags.get("analytics/startable") == "true"
     assert not loaded.schedules
 
@@ -83,7 +83,7 @@ def test_a_run_replaces_the_tables_it_selects(
     }
     assert counts == {"products": 2}
     database = tmp_path / "state/shopify_products/local/shopify_products.duckdb"
-    assert raw_count(database, "shopify_products_raw.products") == 2
+    assert raw_count(database, "raw_shopify_products.products") == 2
     assert "collections_page" not in shop.calls
 
 

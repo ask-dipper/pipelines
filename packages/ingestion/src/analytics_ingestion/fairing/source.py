@@ -39,13 +39,12 @@ from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 
 from analytics_ingestion.fairing.source_declaration import SETTINGS
 from analytics_ingestion.kit.parse import json_object, json_text
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
 
 SOURCE = "fairing"
-DATASET = "raw_fairing"
 BASE_URL = "https://app.fairing.co/api/"
 # Fairing's largest page.
 PAGE_SIZE = 1000
@@ -144,7 +143,7 @@ TABLES = (
 
 
 def pipeline(env: Mapping[str, str]) -> Pipeline:
-    return target(env, SOURCE).source_pipeline(DATASET)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE))
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:

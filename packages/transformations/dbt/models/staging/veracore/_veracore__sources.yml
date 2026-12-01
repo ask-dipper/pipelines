@@ -7,8 +7,8 @@ sources:
   # dataset, raw_none while none is listed and the source is off. Local only
   # (ADR 0029): attach_raw_files() attaches each connection's raw file
   # read-only as its own database.
-  database: '{% if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') %}{% for listed in env_var(''ANALYTICS_ENABLED_SOURCES'', '''').split('','') | sort if listed.startswith(''veracore.'') %}{% if loop.first %}raw_{{ listed[9:] }}{% endif %}{% else %}raw_none{% endfor %}{% else %}{{ target.database }}{% endif %}'
-  schema: '{% for listed in env_var(''ANALYTICS_ENABLED_SOURCES'', '''').split('','') | sort if listed.startswith(''veracore.'') %}{% if loop.first %}raw_{{ listed[9:] }}{% endif %}{% else %}raw_none{% endfor %}'
+  database: '{% if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') %}{% for listed in env_var(''ANALYTICS_ENABLED_SOURCES'', '''').split('','') | sort if listed.startswith(''veracore.'') %}{% if loop.first %}raw_veracore_{{ listed[9:] }}{% endif %}{% else %}raw_none{% endfor %}{% else %}{{ target.database }}{% endif %}'
+  schema: '{% for listed in env_var(''ANALYTICS_ENABLED_SOURCES'', '''').split('','') | sort if listed.startswith(''veracore.'') %}{% if loop.first %}raw_veracore_{{ listed[9:] }}{% endif %}{% else %}raw_none{% endfor %}'
   config:
     meta: {connections: true}
   tables:

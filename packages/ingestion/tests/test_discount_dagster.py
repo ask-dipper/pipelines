@@ -53,7 +53,7 @@ def test_each_table_is_an_asset_of_one_job_and_the_ids_a_snapshot(
     assert not graph.get(key("discount_ids")).is_partitioned
     job = loaded.resolve_job_def(JOB_NAME)
     assert job.tags["analytics/exclusive-resource"] == "shopify-discounts"
-    assert job.tags["analytics/dataset"] == "shopify_discounts_raw"
+    assert job.tags["analytics/dataset"] == "raw_shopify_discounts"
     assert job.tags.get("analytics/startable") == "true"
     assert not loaded.schedules
 
@@ -84,7 +84,7 @@ def test_a_run_of_one_day_loads_the_discounts_updated_that_day(
     assert counts == {"discounts": 1, "discount_codes": 2, "discount_ids": 2}
     database = tmp_path / "state/shopify_discounts/local/shopify_discounts.duckdb"
     assert raw_rows(
-        database, "select discount_id from shopify_discounts_raw.discounts"
+        database, "select discount_id from raw_shopify_discounts.discounts"
     ) == [("gid://shopify/DiscountCodeNode/1",)]
 
 

@@ -19,9 +19,9 @@ ROOT = Path(__file__).parents[1]
 def test_headers_stage_each_return(tmp_path: Path) -> None:
     raw = tmp_path / "loop.duckdb"
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute("create schema raw_loop")
+        _ = db.execute("create schema raw_loop_returns")
         _ = db.execute("""
-            create table raw_loop.returns as
+            create table raw_loop_returns.returns as
             select 'shop' as shop_id, cast(n as varchar) as return_id,
                 '123' as shopify_order_id, 'closed' as return_state,
                 timestamptz '2026-07-02 10:00:00+00' as created_at,
@@ -59,7 +59,6 @@ def test_headers_stage_each_return(tmp_path: Path) -> None:
             "ANALYTICS_ENVIRONMENT": "ci",
             "DBT_NAMESPACE": "loop",
             "DUCKDB_PATH": str(raw),
-            "LOOP_RETURNS_DATASET": "raw_loop",
         },
         capture_output=True,
         text=True,

@@ -177,8 +177,8 @@ In `client.yaml`, under `sources.shopify_<report>`:
 | `shopify_inventory_history` | `hourly` | `SHOPIFY_INVENTORY_HISTORY_RAW` |
 
 `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds the shop domain and
-Admin API token, as for every Shopify source. `SHOPIFY_<REPORT>_DATASET`
-overrides a raw schema. Local runs load
+Admin API token, as for every Shopify source. Each report loads
+`raw_shopify_<report>`. Local runs load
 `<state root>/shopify_<report>/local/shopify_<report>.duckdb`. Each source has a
 staging model in the transformations package.
 

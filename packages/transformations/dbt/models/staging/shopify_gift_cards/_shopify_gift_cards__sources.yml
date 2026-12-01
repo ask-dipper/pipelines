@@ -5,7 +5,7 @@ sources:
   database: '{{ ''raw_shopify_gift_cards'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
   # lookups match case.
-  schema: '{{ env_var(''SHOPIFY_GIFT_CARDS_DATASET'', ''SHOPIFY_GIFT_CARDS_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_GIFT_CARDS_DATASET'', ''SHOPIFY_GIFT_CARDS_RAW'') }}'
+  schema: raw_shopify_gift_cards
   config:
     meta: {raw_file: shopify_gift_cards/local/shopify_gift_cards.duckdb}
   tables:

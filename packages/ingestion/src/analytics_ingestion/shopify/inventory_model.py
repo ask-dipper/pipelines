@@ -1,6 +1,6 @@
 """Raw inventory contract: table and column declarations.
 
-Physical tables in the inventory dataset (``SHOPIFY_INVENTORY_DATASET``):
+Physical tables in the inventory dataset (``raw_shopify_<source>``):
 
 ==============================================  ==============================
 Table                                           Content

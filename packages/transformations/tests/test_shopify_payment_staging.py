@@ -25,9 +25,9 @@ MODELS = [
 
 def _raw(path: Path) -> None:
     with duckdb.connect(str(path)) as db:
-        _ = db.execute("create schema raw")
+        _ = db.execute("create schema raw_shopify_orders")
         _ = db.execute("""
-            create table raw.orders__transactions as
+            create table raw_shopify_orders.orders__transactions as
             select 'shop-1'::varchar shop_id, 'order-1'::varchar order_id,
                 'tx-1'::varchar transaction_id, 'auth-1'::varchar parent_transaction_id,
                 '2026-07-01 00:30:00-07'::timestamptz created_at,
@@ -40,18 +40,18 @@ def _raw(path: Path) -> None:
                 'CAD'::varchar amount_presentment_currency
         """)
         _ = db.execute("""
-            insert into raw.orders__transactions
+            insert into raw_shopify_orders.orders__transactions
             select shop_id, order_id, 'tx-' || v.n, null, created_at, created_at,
                 v.kind, v.status, gateway, false, 'DECLINED',
                 amount_shop_amount, amount_shop_currency,
                 amount_presentment_amount, amount_presentment_currency
-            from raw.orders__transactions cross join (values
+            from raw_shopify_orders.orders__transactions cross join (values
                 ('2', 'authorization', 'pending'), ('3', 'sale', 'failure'),
                 ('4', 'refund', 'success'), ('5', 'future_kind', 'future_status')
             ) v(n, kind, status)
         """)
         _ = db.execute("""
-            create table raw.orders__refunds as
+            create table raw_shopify_orders.orders__refunds as
             select 'shop-1'::varchar shop_id, 'order-1'::varchar order_id,
                 'refund-1'::varchar refund_id, null::varchar return_id,
                 null::timestamptz created_at,
@@ -64,7 +64,7 @@ def _raw(path: Path) -> None:
                 'Private note'::varchar note
         """)
         _ = db.execute("""
-            create table raw.orders__refunds__transactions as
+            create table raw_shopify_orders.orders__refunds__transactions as
             select 'shop-1'::varchar shop_id, 'order-1'::varchar order_id,
                 'refund-1'::varchar refund_id, 'tx-4'::varchar transaction_id
         """)
@@ -96,7 +96,6 @@ def _dbt(command: str, path: Path, target: Path) -> subprocess.CompletedProcess[
             "ANALYTICS_ENVIRONMENT": "ci",
             "DBT_NAMESPACE": "payment",
             "DUCKDB_PATH": str(path),
-            "SHOPIFY_ORDERS_DATASET": "raw",
         },
         timeout=90,
         capture_output=True,
@@ -206,10 +205,11 @@ def test_staging_rejects_invalid_keys(
         ):
             if defect == "duplicate":
                 _ = db.execute(
-                    f"insert into raw.{table} select * from raw.{table} limit 1"
+                    f"insert into raw_shopify_orders.{table} "
+                    f"select * from raw_shopify_orders.{table} limit 1"
                 )
             else:
-                _ = db.execute(f"update raw.{table} set shop_id = null")
+                _ = db.execute(f"update raw_shopify_orders.{table} set shop_id = null")
     target = tmp_path / "target"
     result = _dbt("test", raw, target)
     assert result.returncode != 0, result.stdout + result.stderr
@@ -241,11 +241,12 @@ def test_staging_accepts_scoped_keys_and_empty_sources(
             "orders__refunds__transactions",
         ):
             if empty:
-                _ = db.execute(f"delete from raw.{table}")
+                _ = db.execute(f"delete from raw_shopify_orders.{table}")
             else:
                 _ = db.execute(
-                    f"insert into raw.{table} "
-                    f"select * replace ('shop-2' as shop_id) from raw.{table}"
+                    f"insert into raw_shopify_orders.{table} "
+                    "select * replace ('shop-2' as shop_id) "
+                    f"from raw_shopify_orders.{table}"
                 )
     result = _dbt("test", raw, tmp_path / "target")
     assert result.returncode == 0, result.stdout + result.stderr

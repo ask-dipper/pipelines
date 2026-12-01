@@ -1,6 +1,6 @@
 """Shopify connector declarations for ingestion."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from typing import cast
 from zoneinfo import ZoneInfo
@@ -168,11 +168,6 @@ def _report(
             else windowed(kind, retain_from=options.retain_from)
         )
 
-    def resolve_dataset(env: Mapping[str, str], _connection: str | None) -> str:
-        from analytics_ingestion.shopify.settings import dataset_name
-
-        return dataset_name(env, name).lower()
-
     return SourceDeclaration(
         name=name,
         connector="shopify",
@@ -181,21 +176,9 @@ def _report(
         declared_columns=lambda: _report_declared(kind, finance=finance),
         history_trim=history_trim,
         raw_schema_snapshot="shopify_finance" if finance else "shopify_reports",
-        dataset=resolve_dataset,
         days_per_run=DAYS_PER_RUN[kind],
         api_budget=SHOPIFYQL_BUDGET,
     )
-
-
-def _resolve_shopify_dataset(
-    source: str,
-) -> Callable[[Mapping[str, str], str | None], str]:
-    def resolve(env: Mapping[str, str], _connection: str | None) -> str:
-        from analytics_ingestion.shopify.settings import dataset_name
-
-        return dataset_name(env, source).lower()
-
-    return resolve
 
 
 SOURCES: tuple[SourceDeclaration, ...] = (
@@ -206,7 +189,6 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         loader=_orders_loader,
         declared_columns=_orders_declared,
         history_trim=True,
-        dataset=_resolve_shopify_dataset("shopify_orders"),
         days_per_run=3,
         max_runtime=timedelta(hours=6),
         incremental=True,
@@ -217,7 +199,6 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         settings=SETTINGS,
         loader=_customers_loader,
         declared_columns=_customers_declared,
-        dataset=_resolve_shopify_dataset("shopify_customers"),
     ),
     SourceDeclaration(
         name="shopify_products",
@@ -225,7 +206,6 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         settings=SETTINGS,
         loader=_products_loader,
         declared_columns=_products_declared,
-        dataset=_resolve_shopify_dataset("shopify_products"),
     ),
     SourceDeclaration(
         name="shopify_inventory",
@@ -233,7 +213,6 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         settings=SETTINGS,
         loader=_inventory_loader,
         declared_columns=_inventory_declared,
-        dataset=_resolve_shopify_dataset("shopify_inventory"),
     ),
     SourceDeclaration(
         name="shopify_discounts",
@@ -241,7 +220,6 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         settings=SETTINGS,
         loader=_discounts_loader,
         declared_columns=_discounts_declared,
-        dataset=_resolve_shopify_dataset("shopify_discounts"),
     ),
     _report("sessions", history_trim=True),
     _report("landing_pages", history_trim=True),

@@ -57,7 +57,7 @@ def test_build_writes_docs_and_column_lineage_pages(tmp_path: Path) -> None:
     site.mkdir()
     # Raw tables are loaded, but no model is built yet.
     write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
-    pages = module.build_docs(_env(tmp_path, SHOPIFY_ORDERS_DATASET="raw"), site)
+    pages = module.build_docs(_env(tmp_path), site)
     assert pages == (site / "index.html", site / "lineage" / "index.html")
     html = pages[0].read_text()
     # The static page embeds the manifest, so documented models are inside it.

@@ -41,7 +41,7 @@ def environment(root: Path) -> dict[str, str]:
 
 def raw_file(root: Path) -> Path:
     """The local raw file local dbt attaches (ADR 0029)."""
-    return root / "state" / "heap" / "local" / "heap.duckdb"
+    return root / "state" / "snowflake_heap" / "local" / "snowflake_heap.duckdb"
 
 
 class FakeSnowflake:

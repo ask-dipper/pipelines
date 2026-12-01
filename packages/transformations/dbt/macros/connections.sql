@@ -14,10 +14,10 @@
 {% endmacro %}
 
 {#- The declared source relation base, read from connection name's dataset:
-    schema raw_<name>, and on the local target, which attaches each raw file
-    as its own database, database raw_<name> too. -#}
-{% macro connection_relation(base, name) %}
-    {%- set dataset = 'raw_' ~ name -%}
+    schema raw_<source_name>_<name>, and on the local target, which attaches
+    each raw file as its own database, database raw_<source_name>_<name> too. -#}
+{% macro connection_relation(source_name, base, name) %}
+    {%- set dataset = 'raw_' ~ source_name ~ '_' ~ name -%}
     {%- if base.database != target.database -%}
         {{- return(base.incorporate(path={'database': dataset, 'schema': dataset})) -}}
     {%- endif -%}
@@ -41,14 +41,14 @@
     {%- set names = enabled_connections(source_name) -%}
     {%- set parts = [] -%}
     {%- for name in names -%}
-        {%- set relation = connection_relation(base, name) -%}
+        {%- set relation = connection_relation(source_name, base, name) -%}
         {%- if adapter.get_relation(database=relation.database, schema=relation.schema, identifier=relation.identifier) is not none -%}
             {%- do parts.append(_connection_select(name, columns, relation)) -%}
         {%- endif -%}
     {%- endfor -%}
     {%- if not parts -%}
         {%- set first = names[0] if names else '' -%}
-        {%- set relation = connection_relation(base, first) if names else base -%}
+        {%- set relation = connection_relation(source_name, base, first) if names else base -%}
         {%- do parts.append(_connection_select(first, columns, relation)) -%}
     {%- endif -%}
     {{- return(parts | join('\nunion all\n')) -}}

@@ -15,6 +15,7 @@ from analytics_ingestion.defs.source_drop import JOB_NAME as SOURCE_DROP
 from analytics_ingestion.defs.source_history_trim import JOB_NAME as SOURCE_HISTORY_TRIM
 from analytics_ingestion.defs.source_table_drop import JOB_NAME as SOURCE_TABLE_DROP
 from analytics_ingestion.kit.dagster import DATASET
+from analytics_ingestion.kit.runtime import dataset_name
 from tests.test_contract import CONNECTIONS
 from tests.test_source_contract import load
 
@@ -51,25 +52,21 @@ def test_a_load_names_the_dataset_its_source_writes(
 ) -> None:
     found = datasets(load(monkeypatch, tmp_path))
 
+    for job_name, ds in found.items():
+        source = job_name.removesuffix("_load")
+        assert ds == dataset_name(source), (
+            f"{job_name}: expected {dataset_name(source)}, got {ds}"
+        )
+
     expected = {
         "klaviyo_load": "raw_klaviyo",
         "meta_ads_load": "raw_meta_ads",
         **{
-            f"{source}_{name}_load": f"raw_{name}"
+            f"{source}_{name}_load": f"raw_{source}_{name}"
             for source, name in CONNECTIONS.items()
         },
-        "shopify_orders_load": "shopify_orders_raw",
-        "shopify_sessions_load": "shopify_sessions_raw",
-        "loop_returns_load": "loop_return_headers_raw",
+        "shopify_orders_load": "raw_shopify_orders",
+        "shopify_sessions_load": "raw_shopify_sessions",
+        "loop_returns_load": "raw_loop_returns",
     }
     assert {job: found.get(job) for job in expected} == expected
-
-
-def test_a_shopify_load_names_the_dataset_its_variable_sets(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setenv("SHOPIFY_ORDERS_DATASET", "ORDERS_ELSEWHERE")
-
-    found = datasets(load(monkeypatch, tmp_path))
-
-    assert found["shopify_orders_load"] == "orders_elsewhere"

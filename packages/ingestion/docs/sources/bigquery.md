@@ -63,8 +63,8 @@ source's name or a Snowflake connection's. It names everything the connection ow
 | --- | --- |
 | Source | `bigquery.<name>`, as `client.yaml` lists it |
 | Settings file | `bigquery_<name>.json`: `{"service_account": <the read-only service-account key, exactly as Google issues it>}`, which a person can enter in Dipper's form. No generic Google credential is used. |
-| Raw schema | `raw_<name>`; each table loads under its source name |
-| Local raw file | `<state root>/<name>/local/<name>.duckdb`, which local dbt attaches ([ADR 0029](../../../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
+| Raw schema | `raw_bigquery_<name>`; each table loads under its source name |
+| Local raw file | `<state root>/bigquery_<name>/local/bigquery_<name>.duckdb`, which local dbt attaches ([ADR 0029](../../../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
 | Dagster | one asset per table, `raw/bigquery/<name>/<table>`; job `bigquery_<name>_load`; schedule `bigquery_<name>_refresh_schedule` |
 | dbt gate | `bigquery.<name>` in `ANALYTICS_ENABLED_SOURCES` |
 

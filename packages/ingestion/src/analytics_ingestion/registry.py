@@ -62,7 +62,6 @@ class SourceDeclaration:
     shared_staging: bool = False
     history_trim: bool = False
     raw_schema_snapshot: str | None = None
-    dataset: Callable[[Mapping[str, str], str | None], str] | None = None
     rerun_days: int = 1
     days_per_run: int = 7
     max_runtime: timedelta | None = None

@@ -49,7 +49,7 @@
     {%- if source.meta.get('connections') -%}
         {%- set relations = [] -%}
         {%- for name in enabled_connections(source.source_name) -%}
-            {%- do relations.append(connection_relation(base, name)) -%}
+            {%- do relations.append(connection_relation(source.source_name, base, name)) -%}
         {%- endfor -%}
     {%- endif -%}
     {%- for relation in relations -%}

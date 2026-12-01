@@ -41,7 +41,7 @@ def empty_commercial_tables() -> dict[str, dict[str, str]]:
 def create_empty_commercial_tables(db: duckdb.DuckDBPyConnection) -> None:
     for name, columns in empty_commercial_tables().items():
         _ = db.execute(
-            f"create table raw.{name} ("
+            f"create table raw_shopify_orders.{name} ("
             + ", ".join(f'"{column}" {kind}' for column, kind in columns.items())
             + ")"
         )

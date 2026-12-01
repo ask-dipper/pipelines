@@ -33,7 +33,7 @@ from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import RESTAPIConfig
 
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import column
 from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
 from analytics_ingestion.loop_returns.contract import (
@@ -41,7 +41,7 @@ from analytics_ingestion.loop_returns.contract import (
     parse_return,
     to_row,
 )
-from analytics_ingestion.loop_returns.settings import SOURCE, api_key, dataset_name
+from analytics_ingestion.loop_returns.settings import SOURCE, api_key
 
 BASE_URL = "https://api.loopreturns.com/api/v1/"
 LIST_PATH = "warehouse/return/list"
@@ -88,7 +88,7 @@ def column_hints() -> TTableSchemaColumns:
 
 def pipeline(env: Mapping[str, str], shop_id: str) -> Pipeline:
     """The shop's pipeline; its state belongs to the shop and destination."""
-    return target(env, SOURCE).source_pipeline(dataset_name(env).lower(), scope=shop_id)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=shop_id)
 
 
 def read(
