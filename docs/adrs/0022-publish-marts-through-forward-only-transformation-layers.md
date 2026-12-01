@@ -5,6 +5,7 @@ Date: 2026-10-11
 ## Status
 
 Accepted. Extends [0011](0011-organize-data-in-medallion-layers.md).
+[0062](0062-read-seeds-and-snapshots-from-every-layer.md) settles the seed and snapshot exception for every layer.
 
 ## Context
 

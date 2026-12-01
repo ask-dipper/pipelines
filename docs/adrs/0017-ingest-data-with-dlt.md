@@ -8,6 +8,7 @@ Accepted. Amended on 2026-10-14 by
 [0024](0024-load-shopify-orders-with-dlt-incremental-merge.md): a custom source
 still uses dlt incremental state, merge and schema handling instead of
 building its own state, ledger or revision framework around the loader.
+The stored-cursor amendment was superseded by [0058](0058-sources-are-orchestrator-agnostic.md): the caller supplies the window; the source keeps no progress.
 
 ## Context
 
@@ -62,8 +63,7 @@ contracts with deterministic fixtures in DuckDB and verify destination behavior
 in development Snowflake. Persist recoverable state outside run-container layers
 and test retry and recovery behavior.
 
-Use the [local dlt skill](../../.agents/skills/using-dlt/SKILL.md) for implementation
-guidance. dltHub's paid runtime and AI harness are separate products and are not
+Use the [source implementation guide](../../packages/ingestion/docs/adding-a-source.md). dltHub's paid runtime and AI harness are separate products and are not
 required by this choice.
 
 ## Consequences

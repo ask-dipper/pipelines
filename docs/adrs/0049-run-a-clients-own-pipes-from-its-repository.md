@@ -5,13 +5,14 @@ Date: 2026-11-21
 ## Status
 
 Accepted on 2026-11-21 by the owner, as part of the design for custom API pipes
-in Dipper (ask-dipper/dipper#531 and the spec change that follows it). Narrows
+in Dipper. Narrows
 [0039](0039-focus-the-toolkit-on-source-pipelines.md): the toolkit still owns
 its own pipes, and now also runs pipes a client owns.
 Extended by [0050](0050-load-a-clients-published-pipes-on-a-schedule.md),
 which loads a published pipe on a schedule. Amended by
 [0061](0061-delete-data-through-named-jobs.md), which drops a check's scratch
 dataset.
+[0051](0051-run-a-pipes-python-in-a-process-of-its-own.md) extends the original REST-only check to isolated Python resources.
 
 ## Context
 

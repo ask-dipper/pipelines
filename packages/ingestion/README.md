@@ -25,6 +25,8 @@ without a Docker socket.
 [Getting source credentials](docs/credentials/README.md) says where each
 settings file goes and how to get what goes in it.
 
+## Source guides
+
 Each source has a page of its own in `docs/sources/`:
 
 - [Shopify orders](docs/sources/shopify-orders.md)
@@ -70,7 +72,7 @@ shop with no orders since Monday is still complete until a few minutes ago,
 and a run that is catching up on history is complete only as far as it has
 read. It says nothing about history before the source's configured start.
 
-`kit.coverage.publish` writes the row. A source calls it after the loads its
+`kit.coverage.publish` writes the row. The Dagster consumer calls it after the loads its
 claim describes have completed, and it refuses while a load package is
 pending, so a row never claims data that is not there. A run that fails
 leaves the earlier row. A row only moves forward, so rereading an older
@@ -82,14 +84,11 @@ because a dlt load is not one transaction on DuckLake or Snowflake.
 source. Sources publish at the same time, and DuckLake refuses concurrent
 updates of one table; appends never conflict. Read the view, not the records.
 
-| `source` | A run publishes | `complete_until` |
-| --- | --- | --- |
-| `shopify_products`, `shopify_inventory` | Every run, once every table has been read since | When the oldest of those reads started |
-| `google_sheets.<connection>` | Every run once every tab has been read | The start of the oldest tab's last read |
-| `loop_returns`, `meta_ads`, `roster`, `veracore.<connection>`, `gorgias`, `google_ads`, `tiktok_ads`, `ga4`, `google_search_console`, `shopify_orders`, `shopify_customers`, `shopify_discounts`, `shopify_<report>` for each ShopifyQL report, `bigquery.<connection>`, `snowflake.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
-
-A snapshot that prunes a windowed table, such as `order_ids`, only deletes
-rows, so it does not hold the row back.
+For windowed tables, `kit.partitioned` checks that all earlier days through
+the window end have loaded. For daily snapshots, coverage cannot pass the
+start of the oldest required snapshot read. Weekly tables and snapshots
+used only to prune deleted rows do not hold back this claim. Consult their
+own materializations to see when they last loaded.
 
 On the local target each source loads its own DuckDB file, and each file holds
 its own `pipelines.coverage` with that source's rows.

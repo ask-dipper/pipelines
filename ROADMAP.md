@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-11-23.
+Updated 2026-12-01.
 
 ## Goal
 
@@ -44,15 +44,9 @@ or dashboards (ADR 0039).
 
 - **Active now:** raw loading for Phase 6. Dropping street addresses and
   phone numbers at load was skipped.
-- **Done from the
-  [tracking issue](https://github.com/ask-dipper/pipelines/issues/57):**
-  building a client's own dbt project after its loads
-  ([ADR 0044](docs/adrs/0044-build-a-clients-dbt-project-after-its-loads.md)),
-  published coverage, jobs marked as safe to start
-  by hand, a contract file with each release, staging for what Shopify marts
-  read, for Klaviyo's account and metric definitions, for TikTok Ads, Google Ads
-  and Meta Ads, and the Shopify loading options (sale costs and a lookback that
-  compares before it reads).
+- **Delivered:** the release contract, per-source coverage, client dbt builds
+  after loads, and staging tables for client models. See the
+  [source guides](packages/ingestion/README.md#source-guides) for current coverage.
 - **Evidence:** a raw pipeline or staging model is proven on local DuckDB
   with offline fixtures, plus a read against the live source where
   credentials exist. It does not need to reach a serving warehouse yet
@@ -70,14 +64,9 @@ The reporting layer stays out of the toolkit under ADR 0039.
 ## Where the repository stands
 
 - Containers, Dagster code locations, dlt loaders and package checks work locally.
-- Connectors exist for Shopify orders, customers, products, inventory,
-  discounts, sessions and landing pages, Loop Returns, Impact Radius,
-  Klaviyo account and metrics, Roster, Gorgias, Northbeam, TikTok Ads, Google Ads, Meta Ads, GA4
-  daily reports, Google Sheets, BigQuery tables, such as GoodDay inventory, and
-  Snowflake tables and data shares, such as Heap's export,
-  each windowed on a column or read in full as a snapshot. GA4 and Snowflake
-  have not had a live read yet.
-  All stay in the toolkit.
+- The [source guides](packages/ingestion/README.md#source-guides) list the
+  maintained connectors and their tables. A connector in the tree is not
+  evidence that it has passed a live warehouse check.
 - Shopify order history loads up to seven reporting-zone days per run.
   Readers split large windows by order count to balance busy sales periods.
 - Shopify catalog and inventory load as snapshots of what Shopify has now.
@@ -134,7 +123,7 @@ The reporting layer stays out of the toolkit under ADR 0039.
   `client.yaml`, an `.env` file and its own dbt models, and pins a toolkit
   version. The sample client in `examples/sample-client` builds on the toolkit
   images and passes its checks offline. Every source reads its credentials from
-  one folder of JSON files, one per system, such as `shopify.json`.
+  one folder of JSON files, shared by a system or scoped to a named connection.
 - `client.yaml` chooses DuckLake or Snowflake, and the loaders and dbt follow
   it. The local development stack runs DuckLake with a Postgres catalog and
   has loaded a real Shopify day. It can also run a Snowflake client, and a
@@ -153,11 +142,9 @@ The reporting layer stays out of the toolkit under ADR 0039.
   folder, and `dbt_check` builds a draft in a scratch namespace
   ([0045](docs/adrs/0045-let-dbt-jobs-read-the-client-project-from-its-repository.md),
   [0052](docs/adrs/0052-keep-a-clients-dbt-project-in-transform.md)).
-- Runs queue in lanes, one run per lane. On Snowflake a check runs beside a
-  load, and loads of different sources run together
-  ([0054](docs/adrs/0054-run-a-check-beside-a-load-where-the-warehouse-allows.md),
-  [0057](docs/adrs/0057-run-loads-of-different-sources-together-where-the-warehouse-allows.md)).
-  A load logs its progress while it runs.
+- DuckLake and Snowflake admit up to three work runs and one warehouse check.
+  DuckDB admits one warehouse run; all three admit a separate rules check.
+  See the [instance settings](deploy/dagster/README.md).
 - `raw_look` reads a raw dataset's tables, columns and a few rows
   ([0055](docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)).
 - `google_sheets_tabs` lists a spreadsheet's tabs, each by ID and title, and
@@ -259,10 +246,9 @@ as an unexpected schema change, raises a Slack alert and shows in the report.
   with their redeem codes. Continue with the remaining entity
   groups in the Shopify coverage issue; purchase orders still need additional
   API access.
-- Then new sources, in rough priority: Klaviyo, Meta Ads, Google Ads, GA4,
-  Recharge or Stripe, Amazon Seller, TikTok Ads. Use dlt verified sources where
-  they fit.
-- Each source loads incrementally, recovers from a failed load, and describes
+- Extend the library where a client needs a missing connector, such as
+  Recharge, Stripe or Amazon Seller. Use dlt verified sources where they fit.
+- Each source loads a window or a snapshot, recovers from a failed load, and describes
   every raw table and column.
 - Staging models with keys, types and personal-data classification for each
   loaded source, starting with what Shopify marts read, then Klaviyo, then

@@ -6,7 +6,7 @@ Paths in this guide are relative to the repository root. Read the scoped
 ## Repository context
 
 This monorepo contains dlt ingestion, dbt Core transformations and Dagster
-orchestration, using Snowflake and local DuckDB targets. Read `README.md` (the
+orchestration. Clients choose DuckLake or Snowflake; offline checks use DuckDB. Read `README.md` (the
 repository map), `engineering-standards.md` and the relevant accepted ADRs in
 `docs/adrs/`, which define the direction. Verify implementation in source and
 configuration; an accepted decision or a README may describe unbuilt work.
@@ -47,8 +47,8 @@ Dipper. Its `pnpm e2e` verifies compatibility and does not gate Pipelines merges
 - Preserve unrelated work in the checkout and keep changes scoped to the request.
 - Keep package dependencies, lockfiles and environments independent, and use
   another package's public API, not its internals.
-- Follow `engineering-standards.md`, and use the relevant local skill for dlt,
-  Dagster, dbt, Snowflake or architectural decision work.
+- Follow `engineering-standards.md` and the owning package's guide for data
+  tooling. Use the repository ADR skill for architectural decisions.
 - For nontrivial behavior changes, start with a meaningful failing test. Run
   relevant checks in the owning component's container and update its documentation.
   `scripts/check-python.sh` contains the Python validation gates.

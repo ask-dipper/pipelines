@@ -6,7 +6,7 @@ Snowflake warehouse. Single-user development and offline checks use local
 DuckDB files.
 
 The repository includes source connectors (the
-[sources list](packages/ingestion/docs/client-configuration.md#client-configuration)), dbt staging
+[sources list](packages/ingestion/README.md#source-guides)), dbt staging
 models, a local Docker Compose stack and independent package checks. It ships
 local, CI and DuckLake development targets; running it on a shared host needs
 your own deployment.
@@ -38,7 +38,7 @@ Dagster. What Dipper relies on is written down:
   ([ADR 0046](docs/adrs/0046-tag-the-schedules-client-yaml-times.md),
   [ADR 0063](docs/adrs/0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md),
   [ADR 0053](docs/adrs/0053-name-each-loads-dataset-on-its-job.md),
-  [ADR 0054](docs/adrs/0054-run-a-check-beside-a-load-where-the-warehouse-allows.md)).
+  [ADR 0060](docs/adrs/0060-check-a-drafts-rules-beside-any-run.md)).
 
 Dipper's own docs cover what a person does in Dipper; running this toolkit by
 hand is described here.
@@ -126,7 +126,7 @@ Each business keeps its own client repository; the
 [sample client](examples/sample-client/README.md) is the template. Its
 `client.yaml` names the sources to run, their schedules, the warehouse and the
 reporting time zone. Its `.env` holds passwords and the host folder of source
-settings files, one JSON file per system, such as `shopify.json`. See
+settings files, such as `shopify.json` or `google_sheets_<connection>.json`. See
 [settings each service reads](deploy/compose/README.md#settings-each-service-reads).
 
 ## Development setup

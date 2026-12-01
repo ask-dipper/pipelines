@@ -121,8 +121,3 @@ be null and uniqueness is unverified, so raw loading does not deduplicate.
 Average cost is approximate raw data, **not approved exact money**: currency
 and cost basis are unverified. Approve source access and cost, and reconcile
 to a named ERP report before relying on it.
-
-A raw file written by the earlier loader holds `inventory_by_item` with its
-capture columns, which the new rows lack.
-Delete `<state root>/goodday/local/` before the first load, or drop the
-`raw_goodday` schema in a remote warehouse.

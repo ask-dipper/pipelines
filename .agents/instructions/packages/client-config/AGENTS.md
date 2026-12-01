@@ -4,7 +4,7 @@ Scope: `packages/client-config/`. Inherit the root and parent-folder agent instr
 
 Owns `client.yaml`: parsing it into a typed `ClientConfig`, the cadence lanes, the run tags every
 code location shares, and the JSON Schema of each source block. Every other package and image
-depends on it, so a change here runs every CI lane. Start with
+depends on it, so a runtime change here runs every CI lane. Start with
 `packages/client-config/README.md`.
 
 - Add a source's settings as a field of `Sources` in `analytics_client_config/__init__.py`,

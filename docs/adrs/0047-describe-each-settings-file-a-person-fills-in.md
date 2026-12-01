@@ -5,7 +5,8 @@ Date: 2026-11-21
 ## Status
 
 Accepted on 2026-11-21, as part of the design for adding a source from Dipper
-that the owner approved (ask-dipper/dipper#531).
+that the owner approved.
+Amended by [0048](0048-publish-the-shape-of-each-source-block.md), which also describes the source block in `client.yaml`.
 
 ## Context
 

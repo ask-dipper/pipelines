@@ -1,6 +1,6 @@
 # Google service accounts
 
-GA4, Google Ads, Google Sheets and BigQuery each sign in with a Google Cloud
+GA4, Google Ads, Google Search Console, Google Sheets and BigQuery each sign in with a Google Cloud
 service account. Their settings files hold its JSON key as an object under
 `service_account`, pasted exactly as Google issues it:
 
@@ -8,7 +8,7 @@ service account. Their settings files hold its JSON key as an object under
 {"service_account": {"type": "service_account", "project_id": "...", "private_key": "...", "client_email": "...", "...": "..."}}
 ```
 
-One service account can serve all four, or each can have its own.
+One service account can serve all five, or each can have its own.
 
 ## Making one
 
@@ -24,6 +24,6 @@ project the company owns.
    `iam.disableServiceAccountKeyCreation` policy), an organization admin must
    allow it for this project.
 3. Enable the API each source calls, under APIs & Services > Library: Google
-   Analytics Data API, Google Ads API, Google Sheets API, or BigQuery API.
+   Analytics Data API, Google Ads API, Search Console API, Google Sheets API, or BigQuery API.
 4. Grant the service account's email access in the product itself, as each
    source's guide says.

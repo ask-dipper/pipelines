@@ -316,7 +316,7 @@ dbt's target follows from `ANALYTICS_ENVIRONMENT` and the `client.yaml`
 | `COMPOSE_PROFILES` | No | Compose | `docs` starts the dbt documentation site |
 | `DOCS_SITE_ADDRESS` | With `docs` | `docs` | Address Caddy serves, such as `http://:8080` |
 | `DOCS_PASSWORD_HASH` | With `docs` | `docs` | Base64 bcrypt hash of the docs password; see [below](#dbt-documentation-site) |
-| `SOURCE_SETTINGS_HOST_DIR` | To load sources; always on `development` | `ingestion` (local, development) | Host folder of source settings files, one per system; see [live local loads](#live-local-loads-adr-0029) |
+| `SOURCE_SETTINGS_HOST_DIR` | To load sources; always on `development` | `ingestion` (local, development) | Host folder of source and named-connection settings files; see [live local loads](#live-local-loads-adr-0029) |
 | `SLACK_WEBHOOK_HOST_PATH` | With `alerts.slack` | `ingestion` (local, development) | Host file holding one Slack incoming-webhook URL |
 | `CLIENT_REPO_HOST_DIR`, `CLIENT_REPO_DBT_FOLDER`, `CLIENT_REPO_PIPES_FOLDER` | No | `transformations`, `ingestion` (local, development) | The client's git repository, its dbt project's folder in it (default `transform`) and its pipes' folder (default `pipes`); see [the client repository](#the-client-repository-for-dbt-runs) |
 | `DUCKLAKE_CATALOG_PASSWORD_HOST_PATH` | DuckLake on `development` | `postgres`, `ingestion`, `transformations` | Host file holding the DuckLake catalog role's password, one line |
@@ -369,10 +369,9 @@ in the ingestion-state volume, and local dbt reads those files
 Schedules start stopped. Launch each load by hand in the local Dagster UI, or
 start a source's schedule there.
 
-Every source reads its credentials and settings from one folder of JSON
-files, one file per system: `shopify.json` (used by every Shopify source), `loop_returns.json`, `bigquery_<connection>.json` (one per BigQuery connection), `snowflake_<connection>.json` (one per Snowflake connection),
-`google_sheets_<connection>.json` (one per Google Sheets connection), `impact_radius.json`, `klaviyo.json`, `roster.json`, `fairing.json`, `okendo.json`, `postscript.json`, `rivo.json`, `veracore_<connection>.json` (one per VeraCore system), `gorgias.json`, `northbeam.json`, `tiktok_ads.json`, `google_ads.json`, `ga4.json`, `google_search_console.json` and `meta_ads.json`. [Getting source credentials](../../packages/ingestion/docs/credentials/README.md)
-lists each file's keys and how to get them.
+All source settings files mount from the same host folder. See
+[Getting source credentials](../../packages/ingestion/docs/credentials/README.md)
+for file names, including those scoped to a connection, and required keys.
 
 Keep the folder outside the checkout, readable only by you. Put each file in
 place yourself: write it by hand, or render it from your own password manager
@@ -410,40 +409,10 @@ files, and every load refuses the `ci` target. The settings folder and its files
 must be readable by the run containers' user (UID 10001) through Docker's file
 sharing.
 
-| Source | Settings file | Job | Raw file under the state volume |
-| --- | --- | --- | --- |
-| Shopify orders | `shopify.json` | `shopify_orders_load` | `shopify_orders/local/shopify_orders.duckdb` |
-| Shopify customers | `shopify.json` | `shopify_customers_load` | `shopify_customers/local/shopify_customers.duckdb` |
-| Shopify sessions | `shopify.json` | `shopify_sessions_load` | `shopify_sessions/local/shopify_sessions.duckdb` |
-| Shopify landing pages | `shopify.json` | `shopify_landing_pages_load` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
-| Shopify sale costs | `shopify.json` | `shopify_costs_load` | `shopify_costs/local/shopify_costs.duckdb` |
-| Shopify gift cards | `shopify.json` | `shopify_gift_cards_load` | `shopify_gift_cards/local/shopify_gift_cards.duckdb` |
-| Shopify store credit summaries | `shopify.json` | `shopify_store_credit_summaries_load` | `shopify_store_credit_summaries/local/shopify_store_credit_summaries.duckdb` |
-| Shopify store credit transactions | `shopify.json` | `shopify_store_credit_transactions_load` | `shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb` |
-| Shopify subscriptions | `shopify.json` | `shopify_subscriptions_load` | `shopify_subscriptions/local/shopify_subscriptions.duckdb` |
-| Shopify inventory history | `shopify.json` | `shopify_inventory_history_load` | `shopify_inventory_history/local/shopify_inventory_history.duckdb` |
-| Shopify products | `shopify.json` | `shopify_products_load` | `shopify_products/local/shopify_products.duckdb` |
-| Shopify inventory | `shopify.json` | `shopify_inventory_load` | `shopify_inventory/local/shopify_inventory.duckdb` |
-| Shopify discounts | `shopify.json` | `shopify_discounts_load` | `shopify_discounts/local/shopify_discounts.duckdb` |
-| Loop Returns headers | `loop_returns.json` | `loop_returns_load` | `loop_returns/local/loop_returns.duckdb` |
-| BigQuery connection `<name>`, such as GoodDay | `bigquery_<name>.json` | `bigquery_<name>_load` | `<name>/local/<name>.duckdb` |
-| Snowflake connection `<name>`, such as a Heap share | `snowflake_<name>.json` | `snowflake_<name>_load` | `<name>/local/<name>.duckdb` |
-| Google Sheets connection `<name>` | `google_sheets_<name>.json` | `google_sheets_<name>_load` | `<name>/local/<name>.duckdb` |
-| Impact Radius actions | `impact_radius.json` | `impact_radius_load` | `impact_radius/local/impact_radius.duckdb` |
-| TikTok Ads | `tiktok_ads.json` | `tiktok_ads_load` | `tiktok_ads/local/tiktok_ads.duckdb` |
-| Google Ads | `google_ads.json` | `google_ads_load` | `google_ads/local/google_ads.duckdb` |
-| Meta Ads | `meta_ads.json` | `meta_ads_load` | `meta_ads/local/meta_ads.duckdb` |
-| Klaviyo | `klaviyo.json` | `klaviyo_load` | `klaviyo/local/klaviyo.duckdb` |
-| Roster | `roster.json` | `roster_load` | `roster/local/roster.duckdb` |
-| Fairing | `fairing.json` | `fairing_load` | `fairing/local/fairing.duckdb` |
-| Northbeam | `northbeam.json` | `northbeam_load` | `northbeam/local/northbeam.duckdb` |
-| Okendo reviews | `okendo.json` | `okendo_load` | `okendo/local/okendo.duckdb` |
-| Postscript | `postscript.json` | `postscript_load` | `postscript/local/postscript.duckdb` |
-| Rivo | `rivo.json` | `rivo_load` | `rivo/local/rivo.duckdb` |
-| VeraCore connection `<name>`, one per system | `veracore_<name>.json` | `veracore_<name>_load` | `<name>/local/<name>.duckdb` |
-| Gorgias | `gorgias.json` | `gorgias_load` | `gorgias/local/gorgias.duckdb` |
-| GA4 reports | `ga4.json` | `ga4_load` | `ga4/local/ga4.duckdb` |
-| Google Search Console | `google_search_console.json` | `google_search_console_load` | `google_search_console/local/google_search_console.duckdb` |
+The [source guides](../../packages/ingestion/README.md#source-guides) name
+each load job and dataset. On local DuckDB, look for
+`<source>/local/<source>.duckdb` under the state volume; a named connection
+uses its connection name in place of `<source>`.
 
 Adding another source needs no change to these Compose files: list it in
 `client.yaml` and add its settings file.
@@ -462,72 +431,8 @@ table with millions of wide rows in one window also declares its rows
 deduplicated. A failed run leaves its load package, and the next run loads it
 before reading its own window.
 
-A BigQuery connection's `bigquery_<name>.json` holds its read-only
-service-account key under `service_account`; `client.yaml` holds the project, dataset and tables, as the
-[BigQuery guide](../../packages/ingestion/docs/sources/bigquery.md#bigquery-tables) describes.
-Each table read is one billed BigQuery query with no per-query cost cap. dbt
-builds the GoodDay inventory models when `client.yaml` lists the `goodday`
-connection.
-
-A Snowflake connection's `snowflake_<name>.json` holds its account, user,
-role and private key; `client.yaml` holds the database, schema, warehouse and
-tables, as the
-[Snowflake guide](../../packages/ingestion/docs/sources/snowflake.md#snowflake-tables-and-shares)
-describes. Each table read is one query on that warehouse.
-
-A Google Sheets connection's `google_sheets_<name>.json` holds a
-service-account credential under `service_account`; `client.yaml` lists the
-connection's tabs to load, as the
-[Google Sheets settings](../../packages/ingestion/docs/sources/google-sheets.md#settings)
-describe. The job asks Google only for the read-only Sheets scope. Each run
-replaces each tab's table with the tab as read. No dbt models read these
-tables yet.
-
-Impact Radius reads actions by action date, a day per partition from
-`history_start`, for the program in `impact_radius.json`, and has no dbt
-models yet.
-
-TikTok Ads reads campaigns, ad groups, ads and the daily ad report for the
-account in `tiktok_ads.json`, as the
-[TikTok Ads section](../../packages/ingestion/docs/sources/tiktok-ads.md#tiktok-ads) describes.
-It has no dbt models yet.
-
-Google Ads reads the account, campaigns, ad groups, ads and five daily reports
-for the account in `google_ads.json`, as the
-[Google Ads section](../../packages/ingestion/docs/sources/google-ads.md#google-ads) describes.
-It has no dbt models yet.
-
-Meta Ads reads the ad account in `meta_ads.json`, as the
-[Meta Ads section](../../packages/ingestion/docs/sources/meta-ads.md#meta-ads) describes.
-Each table is a daily-partitioned asset from `history_start` in `client.yaml`;
-load history with a Dagster backfill of the days you want.
-
-Klaviyo reads with the read-only private key in `klaviyo.json`, as the
-[Klaviyo section](../../packages/ingestion/docs/sources/klaviyo.md#klaviyo) describes:
-one asset per table, `raw/klaviyo/<table>`. Events, profiles and flow
-performance are partitioned by day from `history_start` in `client.yaml`;
-backfill partitions to load history. Definitions, membership and campaign
-performance are snapshots, read in full whenever a run includes them.
-
-Roster loads attributions, referral rewards, clicks and contacts with the API
-token in `roster.json`, as the
-[Roster section](../../packages/ingestion/docs/sources/roster.md#roster) describes. Its
-first run reads the last three days; load earlier history by starting
-`roster_load` with a `start` day.
-
-VeraCore loads warehouse orders, packages, fully canceled orders, offers and
-stock by warehouse for each VeraCore system, a connection, with the web
-service user in its `veracore_<name>.json`, as the
-[VeraCore section](../../packages/ingestion/docs/sources/veracore.md#veracore) describes:
-one asset per table, `raw/veracore/<name>/<table>`. Warehouse orders, packages and
-cancellations are partitioned by day from `history_start`; backfill
-partitions to load history. Offers and stock are snapshots.
-
-GA4 loads one asset per table, `raw/ga4/<table>`, for the property in
-`ga4.json`: daily reports partitioned by day from `history_start`, and the
-property's catalog. It has no dbt models yet. List `ga4` with its
-`history_start` in `client.yaml`, as the
-[GA4 section](../../packages/ingestion/docs/sources/ga4.md#ga4-reports) describes.
+For history loads, source-specific settings, and staging coverage, use the
+[source guides](../../packages/ingestion/README.md#source-guides).
 
 After the loads, build every enabled model from the checkout with
 `./scripts/platform local dbt build`.
