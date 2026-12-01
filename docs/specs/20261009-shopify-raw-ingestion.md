@@ -1,10 +1,7 @@
 # Shopify order raw field contract
 
 Date: 2026-10-09\
-Status: In force. Extraction, state and recovery follow the
-[dlt-native rebuild specification](20261013-shopify-orders-dlt-rebuild.md) under
-[ADR 0024](../adrs/0024-load-shopify-orders-with-dlt-incremental-merge.md).
-This document keeps the raw field contract those use.
+Status: In force for raw field meanings. See the [Shopify orders source](../../packages/ingestion/docs/sources/shopify-orders.md) for extraction, schedules and recovery under [ADR 0058](../adrs/0058-sources-are-orchestrator-agnostic.md).
 
 ## Retail location
 
@@ -38,15 +35,14 @@ pages that are followed to their end:
 | `fulfillmentOrders` | `orders__fulfillment_orders` | `order_extra_page_query` |
 | `FulfillmentOrder.lineItems` | `orders__fulfillment_orders__lines` | `extra_lines_query` |
 | `FulfillmentOrder.fulfillmentHolds` | `orders__fulfillment_orders__holds`, by position | |
-| `fulfillments` (truncating array) | `orders__fulfillments`, cancelled ones included | `order_fulfillments_query`, up to 40 |
+| `fulfillments` (truncating array) | `orders__fulfillments`, cancelled ones included | `order_fulfillments_query`, then fulfillment-order pages if needed |
 | `Fulfillment.fulfillmentLineItems` | `orders__fulfillments__lines` | `extra_lines_query` |
 | `Fulfillment.trackingInfo` | `orders__fulfillments__tracking`, by position | |
 
 Every read returns the order's `updatedAt`. An order whose version differs
 from its page, or that vanished, is counted as moved and left for a later
-read, so one observation never mixes two versions of an order. An order with
-40 or more fulfillments fails the run, like refunds at their limit. A missing
-selected field rejects the order. The new order columns are stored nullable,
+read, so one observation never mixes two versions of an order. The reader checks the paged fulfillment set against Shopify's exact count.
+An incomplete set or a missing required field fails the load. The new order columns are stored nullable,
 since earlier observations have no evidence for them; the new child tables
 start empty for those orders. Fulfillment order destinations (addresses) are
 not selected.
@@ -58,13 +54,9 @@ rather than refusing the read, so the source requires
 `read_all_orders`, and fails before reading without them.
 
 Fulfillment and journey changes are read when the order's `updated_at`
-changes, by the next lookback, or by a history load. `journey_ready` records
-whether Shopify had attributed the order's visits when it was read; an order
+changes or when its update window is read again. `journey_ready` records
+whether Shopify had attributed the order's visits when it was read. An order
 read before attribution finished keeps null visits until it is read again.
-The page sizes are not yet measured against a live store. The query
-fingerprint is `b0e2b8eb87603f13` and `_extraction_revision` is 5. Revision 5
-does not re-extract history by itself: run the history job over the weeks
-that need the new data.
 
 ## Line fulfillment evidence (revision 4)
 
@@ -73,16 +65,11 @@ The maintained paged query adds `LineItem.unfulfilledQuantity`,
 `orders__lines.unfulfilled_quantity`, `non_fulfillable_quantity`, and
 `requires_shipping`. New observations require all three fields; a missing field
 rejects the observation rather than recording zero. Older stored rows remain
-nullable under ADR 0020. The current query fingerprint was `d921d92881f5b6e3` and
-`_extraction_revision` was 4. Revision 3 identifies the dlt-native rebuild; the
-revision-2 sections below describe the earlier field expansion, not the current
-query fingerprint.
+nullable.
 
 These fields preserve source evidence. Ingestion does not calculate business
 net units. `current_quantity` already excludes refunded and removed units;
-`non_fulfillable_quantity` is not a second refund deduction. The transformations
-package uses the unfulfilled quantity to remove additional cancelled units.
-It keeps quantities unresolved if cancellation evidence is absent or invalid.
+`non_fulfillable_quantity` is not a second refund deduction. Clients that calculate net units must distinguish missing evidence from zero.
 
 Read-only API checks on 2026-10-20 confirm the fields on a fulfilled partial
 refund, an amount-only refund, and cancelled unfulfilled lines, including two
@@ -91,34 +78,8 @@ historical coverage or a physical-return model. The existing paged line reads
 select the new fields on every page. Parser and raw-schema compatibility tests
 cover the additive fields and missing selections.
 
-Revision 4 does not re-extract history by itself. After deployment,
-backfill the weekly history job over the agreed reporting creation
-weeks. Estimate runtime and warehouse cost before that operation. Do not
-infer coverage from the most recent extraction timestamp alone. Transformations
-handle both absent physical columns before the first revision-4 load and null
-values in older rows.
-
-## Responsibility boundary
-
-Ingestion owns the extraction timeline: explicit UTC windows, source cursors and
-versions, observation order, completeness, and load recovery. It reports
-factual timestamps, coverage evidence and limitations.
-Batch completion means the requested work passed its technical checks.
-
-Dagster owns when work runs: cadence, window planning and overlap configuration,
-priorities, catch-up, whole-run retry coordination, and execution deadlines.
-Platform freshness checks consume ingestion evidence and apply consumer targets,
-warning thresholds and reporting deadlines. The transformation package owns
-these expectations and checks alongside its source/model contracts; Dagster runs
-them and acts on their results. Consumer-specific serving checks extend the
-contract at the serving boundary. Follow
-[freshness ownership](../../engineering-standards.md#freshness-ownership).
-
-The source/loader accepts an explicit window and execution limits; it does not
-read a business freshness target or classify data as late. API throttling,
-bounded request retries, I/O timeouts and cancellation remain ingestion concerns.
-A technically complete batch can still miss a platform freshness target; timely
-execution cannot make an incomplete batch complete.
+Adding a field does not enrich stored rows. Reload the relevant order update
+windows to obtain evidence for older observations.
 
 ## API and raw field contract
 
@@ -167,16 +128,7 @@ Payment credentials/details, gateway receipt payloads, full fulfillment and
 physical-return objects remain outside this contract.
 
 ### Revision 2: order detail and economics
-The maintained query/parser contract now uses extraction revision **2** and
-query fingerprint **`61387e9ee64092d9`**. Exact documents live in
-[`queries.py`](../../packages/ingestion/src/analytics_ingestion/shopify/queries.py);
-[`model.py`](../../packages/ingestion/src/analytics_ingestion/shopify/model.py)
-declares every column, type and storage nullability. The committed
-[schema snapshot](../../packages/ingestion/tests/fixtures/raw_schema/shopify_orders.json)
-guards additive compatibility. New columns on existing tables are nullable for
-revision-1 history; a revision-2 observation must actually contain every selected
-field, including explicit nulls and empty lists. GraphQL access errors and partial
-responses fail extraction. A source null is retained without inventing a reason.
+The [query selections](../../packages/ingestion/src/analytics_ingestion/shopify/queries.py) and [raw schema snapshot](../../packages/ingestion/tests/fixtures/raw_schema/shopify_orders.json) define the current shape. New columns may be null in older observations. Partial GraphQL responses fail extraction; a source null stays null.
 
 Every child carries `shop_id`, `order_id` and its intermediate ancestor IDs.
 Money bags retain shop/presentment amounts and currencies at decimal `(38, 9)`.

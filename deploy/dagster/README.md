@@ -23,8 +23,8 @@ locations have it and the run launcher passes it to each run. Raising a limit
 requires a measured, reviewed change.
 
 Every job but the diagnostic declares a lane, the `analytics/run-lane` run
-tag: `work` for loads, history, reconciliation, builds, docs, `source_drop`
-and `dbt_model_drop`, `check` for `source_check`, `raw_look`, `dbt_check` and
+tag: `work` for warehouse changes such as loads, history trims, builds, docs,
+`source_drop` and `dbt_model_drop`, `check` for `source_check`, `raw_look`, `dbt_check` and
 the drops of their scratch (`source_check_drop`, `dbt_check_drop`), and
 `rules` for `dbt_rules`. The queued coordinator admits three work runs, one
 check and one rules check, so long loads never hold every place against a
@@ -43,11 +43,10 @@ these tags in the owning package; instance configuration stays source-agnostic.
 Use the existing queue priorities to choose the next waiting run; running work
 is not preempted. Long snapshots can still delay other runs.
 
-Dagster is the only entry point for Shopify loads, so the shared tag on its
-load and reconcile jobs is what keeps them from writing the same tables at
-once. A package that adds an entry point outside Dagster must protect its state
-itself, as required by
-[ADR 0021](../../docs/adrs/0021-run-data-changes-as-orchestrated-pipeline-work.md).
+In this stack the queued coordinator serializes competing Shopify loads.
+The source itself takes a window and tables and holds no Dagster lock; an
+independent caller must serialize its own writes
+([ADR 0058](../../docs/adrs/0058-sources-are-orchestrator-agnostic.md)).
 
 Smoke checks exercise the installed coordinator's configuration and admission
 counter in both control services without connecting to storage or launching

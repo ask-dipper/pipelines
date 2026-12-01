@@ -6,6 +6,7 @@ Date: 2026-10-07
 
 Superseded on 2026-11-04 by [0031](0031-serve-each-client-from-motherduck-or-snowflake.md).
 Previously accepted.
+[0038](0038-serve-each-client-from-ducklake-or-snowflake.md) subsequently replaced 0031; Snowflake remains a client option.
 
 ## Context
 

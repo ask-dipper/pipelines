@@ -11,11 +11,11 @@ Git history keeps the full text.
 
 ## Each worktree owns its files
 
-Each worktree selects explicit absolute paths to its own working database and
-ingestion state. There is no automatic shared default file across branches, no
-hard link to another branch's writable database, and no implicit path outside
-the selected worktree data directory. Secrets and data stay ignored and outside
-images. Give each stack distinct ports and a distinct Compose project.
+The local stack stores the working database and ingestion state in named
+Docker volumes scoped to its Compose project. `scripts/platform` derives the
+local project name from the checkout's folder name. If two folders have the
+same name, set a distinct `ANALYTICS_PROJECT` for each. Use separate ports
+and never share writable files between stacks. Keep secrets and data out of images.
 
 To copy a development database: stop its writers and readers, checkpoint it,
 close every handle, and copy it to a new destination; never overwrite another
@@ -31,7 +31,7 @@ parent directory, into any reader that the contract does not allow.
 
 Local results never count as Snowflake acceptance. Before a shared Snowflake
 environment serves users, separately run: adapter type and value parity,
-compatibility with the actual previous release, publication, failure and
+the documented upgrade from the client's pinned release, publication, failure and
 concurrency checks, persistent-reader and access-denial checks, the approved
 personal-data boundaries, and intended-user access. Budget and target each live
 run, and never mark these checks passed because local development succeeded.

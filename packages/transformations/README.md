@@ -17,9 +17,9 @@ package that each client's dbt project installs; see
 Run commands from the repository root. The package check runs strict typing,
 Ruff, pytest, dependency and import-boundary probes, Dagster definition checks,
 `dbt parse`, the [model checks](#model-checks) and SQLFluff.
-`scripts/platform local dbt` runs `analytics-dbt` on the toolkit project as the
-root project, with the client configuration in `ANALYTICS_CLIENT_CONFIG`, or
-the check client `tests/client.yaml` when that is unset.
+`scripts/platform local dbt` runs `analytics-dbt` with the selected client's
+project as root and this checkout's toolkit as a package. Both are mounted
+read-only; the command installs packages in a temporary copy of the client project.
 
 ## What the project contains
 
@@ -33,7 +33,7 @@ client adds its own. Staging models for the other loaded raw tables are
 [planned work](../../ROADMAP.md#current-focus-raw-data-pipelines-and-their-staging). dbt builds a client's marts in place in the serving schema; tests run in the same `dbt build`,
 and a failing test stops the models downstream of it
 ([ADR 0037](../../docs/adrs/0037-build-marts-in-place-in-the-serving-warehouse.md)).
-Nothing in Dagster builds dbt models yet.
+The `dbt_build` job runs the client project; see [building after loads](#building-after-loads).
 
 | Path | Contents |
 | --- | --- |
@@ -53,7 +53,7 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 
 | Source (`client.yaml` name) | Models |
 | --- | --- |
-| Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, order attribution, custom attributes and metafields, fulfillment orders with their lines and holds, fulfillments with their lines and tracking, ingestion batches |
+| Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, order attribution, custom attributes and metafields, fulfillment orders with their lines and holds, fulfillments with their lines and tracking |
 | Shopify customers (`shopify_customers`) | `stg_shopify_customers__*`: customers, addresses, tags, metafields, tax exemptions, company contacts, and field and profile access |
 | Shopify products (`shopify_products`) | `stg_shopify_products__*`: products with their tags, option values, media, metafields and publications; variants with their options and metafields; collections with their rules, metafields, products and publications; and the shop's publications and their sales channels, each as the latest load read them |
 | Shopify discounts (`shopify_discounts`) | `stg_shopify_discounts__*`: code and automatic discounts with their tags, classes, buyers, items, countries and metafields, and their redeem codes, as the latest load read them, leaving out discounts Shopify no longer has |
@@ -104,7 +104,7 @@ is kept and marked `is_canceled`. Until a source's first sweep, nothing is
 left out.
 
 Staging keeps source identities, exact decimal money with its currency, UTC
-instants and evidence columns such as extraction revision and load identity.
+instants and the source fields each staging model declares.
 `stg_shopify_orders__orders.order_date` is the calendar date of `ordered_at` in
 the reporting time zone. When Shopify has no processing time, it falls back to
 the creation time; the warning-level `shopify_orders_order_date_fallback` test

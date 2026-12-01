@@ -10,6 +10,7 @@ DuckDB the development target but did not authorize new source fetches.
 The developer-credentials rule is superseded on 2026-11-04 by
 [0032](0032-read-secrets-from-environment-files.md); remote destinations follow
 [0031](0031-serve-each-client-from-motherduck-or-snowflake.md).
+For the current remote warehouse choices, see [0038](0038-serve-each-client-from-ducklake-or-snowflake.md).
 
 ## Context
 

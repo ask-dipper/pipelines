@@ -9,9 +9,8 @@ update that page with the source, and add a page for a new source
 (`docs/adding-a-source.md`).
 
 Enforce `engineering-standards.md#freshness-ownership`: source/loader code owns
-mechanics, progress and timing evidence. Keep business freshness expectations,
-thresholds and verdicts out of it. Dagster definitions in this package follow
-orchestration ownership and consume transformation-owned freshness contracts.
+reads, pagination and load outcomes. The Dagster consumer tracks progress,
+plans windows and publishes coverage. Client schedules are not freshness targets.
 
 ## Commands
 
@@ -35,6 +34,5 @@ windowed tables, unpartitioned assets for snapshot tables, retries and
 schedules. Loop Returns (`loop_returns/source.py`,
 `defs/loop_returns.py`) is the reference.
 
-Keep pipeline identities and state directories explicit. Add sources through
-the dlt integration after defining their extraction and recovery contracts.
+Keep pipeline identities and state directories explicit. Add sources through the shared windowed loader and reference consumer.
 `scaffold_check` is an infrastructure diagnostic, not a data asset.

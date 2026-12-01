@@ -5,6 +5,7 @@ Date: 2026-11-21
 ## Status
 
 Accepted by the owner on 2026-11-21.
+[0052](0052-keep-a-clients-dbt-project-in-transform.md) changes the default client project folder to `transform/`.
 
 ## Context
 

@@ -24,9 +24,9 @@ and [ADR 0017](../adrs/0017-ingest-data-with-dlt.md).
 
 ## Schedule, runtime and scenario evidence
 
-This section validates the platform around ingestion. Ingestion owns extraction
-windows, cursor/version ordering, completeness, progress and recovery, and emits
-the timing and coverage evidence. Dagster owns scheduling and execution deadlines.
+This section validates the platform around ingestion. Each source reads the window and tables it is given and reports what it read.
+The reference Dagster consumer chooses those windows and owns scheduling,
+progress, retry and coverage ([ADR 0058](../adrs/0058-sources-are-orchestrator-agnostic.md)).
 The toolkit sets no freshness targets; a client adds them later, when a business
 relies on the data. Follow the repository-wide
 [freshness ownership standard](../../engineering-standards.md#freshness-ownership).
@@ -60,7 +60,7 @@ time/request budget, and observed result. At minimum exercise:
 | Peak expected volume | Meets the stated headroom target or identifies a measured capacity limit |
 | Source changes during reading | Overlap recovers the change under the declared consistency contract |
 | Throttling or slow source | Shared retries remain bounded; the run delay is visible |
-| Storage/load/transformation failure | Completed upstream work is reused and recovery cost is measured |
+| Storage/load/transformation failure | Retry the failed window safely and measure what must be read again |
 | Missed cycle or restart | Catch-up has an explicit bound and does not create a growing backlog |
 | Backfill/reconciliation alongside routine work | Historical work cannot silently starve frequent data |
 | Competing developer/CI or warehouse work | Isolation holds and queue/dependency delays enter the timing result |
@@ -106,14 +106,15 @@ establish mechanisms, while representative repeated runs establish capacity.
   keys; changed values replace earlier ones under the intended write disposition.
 - [ ] **L02 — Child consistency:** Updated parents do not leave stale children or
   duplicates; incomplete children cannot be published as a complete replacement set.
-- [ ] **L03 — Checkpoint commit:** Failures before/during loading cannot advance state
-  past uncommitted data. Verify the actual destination behavior, not only a mock.
-- [ ] **L04 — Retained work:** Storage retries reuse acquired bytes; destination and
-  transformation retries reuse completed extraction. Assert source request counts.
+- [ ] **L03 — Coverage:** Failures before or during loading cannot advance
+  the consumer's coverage past uncommitted data. Verify the actual destination behavior, not only a mock.
+- [ ] **L04 — Retained work:** Measure repeated reads when a failed window runs again.
+  Finish pending dlt packages before extracting a new window. A downstream-only
+  retry should not launch a source load.
 - [ ] **L05 — Restart:** Replace the run container/process and demonstrate safe
-  resume from persisted state, including an interrupted pending load.
-- [ ] **L06 — Backfill:** Historical replay leaves routine cursors unchanged and
-  does not overwrite newer values with stale observations unnoticed.
+  retry of the same window without relying on a source-owned checkpoint.
+- [ ] **L06 — Backfill:** A history load does not claim coverage across a gap
+  or overwrite newer values with stale observations unnoticed.
 - [ ] **L07 — Concurrency:** Independent namespaces run without interference; writes
   sharing a dataset/checkpoint serialize or reject an unsafe overlapping run.
 
@@ -134,8 +135,8 @@ establish mechanisms, while representative repeated runs establish capacity.
 
 ## Schema and transformations
 
-- [ ] **S01 — Additive change:** An unexpected field survives raw loading without
-  breaking otherwise usable records; an empty initial batch does not hide it forever.
+- [ ] **S01 — Additive change:** An unexpected field follows the source's declared schema policy.
+  Check that an empty first load still creates the declared tables and columns.
 - [ ] **S02 — Incompatible change:** Missing fields, changed types, and changed nested
   structure have explicit outcomes; invalid keys/cursors cannot silently corrupt state.
 - [ ] **S03 — Model change:** Rehearse a staging column addition/rename/type change

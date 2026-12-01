@@ -8,6 +8,7 @@ Accepted by the owner on 2026-11-12.
 Deprecates [0014](0014-govern-metrics-with-cube-core.md) and
 [0034](0034-serve-dashboards-with-metabase-through-cube.md) until a later
 record brings a metrics or dashboard layer back.
+Narrowed by [0049](0049-run-a-clients-own-pipes-from-its-repository.md): clients may bring their own pipes.
 
 ## Context
 
