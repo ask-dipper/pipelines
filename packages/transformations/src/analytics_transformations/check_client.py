@@ -28,13 +28,13 @@ import subprocess
 import sys
 import tempfile
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import duckdb
 from analytics_client_config import ConfigError
 
-from analytics_transformations.client_dbt import dbt_env, executable
+from analytics_transformations.client_dbt import ENABLED_SOURCES, dbt_env, executable
 from analytics_transformations.manifest_checks import check_manifest
 from analytics_transformations.manifest_values import mapping, read_json, text
 
@@ -49,44 +49,34 @@ def _quote(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def create_raw(manifest: object, *, warehouse: Path, raw_root: Path) -> None:
+def create_raw(
+    manifest: object,
+    *,
+    warehouse: Path,
+    raw_root: Path,
+    enabled: Sequence[str] = (),
+) -> None:
     """Create every source in ``manifest`` as an empty table of its declared columns.
 
     A source in the warehouse's own database is created there. A source in
     another database is created in its ``meta.raw_file`` under ``raw_root``,
-    which ``attach_raw_files()`` attaches under that database name.
+    which ``attach_raw_files()`` attaches under that database name. A source
+    marked ``meta.connections`` (ADR 0067) is created once for each of its
+    connections in ``enabled``, the ``ANALYTICS_ENABLED_SOURCES`` entries:
+    ``<source>.<name>`` in ``raw_<name>`` of ``<name>/local/<name>.duckdb``.
     """
     tables: defaultdict[Path, list[str]] = defaultdict(list)
     for unique_id, value in mapping(mapping(manifest).get("sources")).items():
         source = mapping(value)
         name = unique_id.split(".", 2)[-1]
-        database = text(source.get("database"))
-        path = warehouse
-        if database != warehouse.stem:
-            raw_file = mapping(source.get("meta", {})).get("raw_file")
-            if not isinstance(raw_file, str) or not raw_file.strip():
-                raise CheckFailed(
-                    f"Source {name} reads database {database} but names no "
-                    "meta.raw_file"
-                )
-            path = raw_root / raw_file
-        columns: list[str] = []
-        for column, declaration in mapping(source.get("columns", {})).items():
-            data_type = mapping(declaration).get("data_type")
-            if not isinstance(data_type, str) or not data_type.strip():
-                raise CheckFailed(
-                    f"Source {name}: column {column} declares no data_type, "
-                    "which the empty raw table needs"
-                )
-            columns.append(f"{_quote(column)} {data_type}")
-        if not columns:
-            raise CheckFailed(f"Source {name} declares no columns")
-        schema = _quote(text(source.get("schema")))
-        table = f"{schema}.{_quote(text(source.get('identifier')))}"
-        tables[path] += [
-            f"create schema if not exists {schema}",
-            f"create table {table} ({', '.join(columns)})",
-        ]
+        columns = ", ".join(_declared_columns(name, source))
+        identifier = _quote(text(source.get("identifier")))
+        for path, dataset in _locations(name, source, warehouse, raw_root, enabled):
+            schema = _quote(dataset)
+            tables[path] += [
+                f"create schema if not exists {schema}",
+                f"create table {schema}.{identifier} ({columns})",
+            ]
     for path, statements in tables.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -95,6 +85,49 @@ def create_raw(manifest: object, *, warehouse: Path, raw_root: Path) -> None:
                     _ = db.execute(statement)
         except duckdb.Error as error:
             raise CheckFailed(f"Cannot create raw tables in {path}: {error}") from None
+
+
+def _declared_columns(name: str, source: Mapping[str, object]) -> list[str]:
+    columns: list[str] = []
+    for column, declaration in mapping(source.get("columns", {})).items():
+        data_type = mapping(declaration).get("data_type")
+        if not isinstance(data_type, str) or not data_type.strip():
+            raise CheckFailed(
+                f"Source {name}: column {column} declares no data_type, "
+                "which the empty raw table needs"
+            )
+        columns.append(f"{_quote(column)} {data_type}")
+    if not columns:
+        raise CheckFailed(f"Source {name} declares no columns")
+    return columns
+
+
+def _locations(
+    name: str,
+    source: Mapping[str, object],
+    warehouse: Path,
+    raw_root: Path,
+    enabled: Sequence[str],
+) -> list[tuple[Path, str]]:
+    """The files and schemas source ``name``'s empty table belongs in."""
+    meta = mapping(source.get("meta", {}))
+    if meta.get("connections"):
+        prefix = f"{text(source.get('source_name'))}."
+        return [
+            (raw_root / found / "local" / f"{found}.duckdb", f"raw_{found}")
+            for entry in enabled
+            if entry.startswith(prefix) and (found := entry.removeprefix(prefix))
+        ]
+    schema = text(source.get("schema"))
+    if text(source.get("database")) == warehouse.stem:
+        return [(warehouse, schema)]
+    raw_file = meta.get("raw_file")
+    if not isinstance(raw_file, str) or not raw_file.strip():
+        raise CheckFailed(
+            f"Source {name} reads database {text(source.get('database'))} but names "
+            "no meta.raw_file"
+        )
+    return [(raw_root / raw_file, schema)]
 
 
 def _variable(env: Mapping[str, str], name: str) -> str:
@@ -119,7 +152,7 @@ def check_client(env: Mapping[str, str], work: Path) -> None:
     # The check builds local DuckDB files, whatever the runtime environment.
     env = {**env, "ANALYTICS_ENVIRONMENT": "ci"}
     try:
-        _ = dbt_env(env)
+        enabled = dbt_env(env)[ENABLED_SOURCES].split(",")
     except ConfigError as error:
         raise CheckFailed(f"Client configuration: {error}") from None
     source = Path(_variable(env, "DBT_PROJECT_DIR"))
@@ -153,7 +186,12 @@ def check_client(env: Mapping[str, str], work: Path) -> None:
         check_manifest(manifest, namespace=NAMESPACE)
     except ValueError as error:
         raise CheckFailed(f"The manifest checks failed: {error}") from None
-    create_raw(manifest, warehouse=work / "warehouse.duckdb", raw_root=work / "raw")
+    create_raw(
+        manifest,
+        warehouse=work / "warehouse.duckdb",
+        raw_root=work / "raw",
+        enabled=enabled,
+    )
     _run([*dbt, "build", "--project-dir", str(project)], scratch, "dbt build")
 
 

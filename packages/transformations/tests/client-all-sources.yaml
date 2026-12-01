@@ -23,8 +23,9 @@ sources:
   google_search_console:
     history_start: 2025-08-01
   google_sheets:
-    sheets:
-      - {table: products, spreadsheet_id: fixture, tab: Products}
+    catalog:
+      sheets:
+        - {table: products, spreadsheet_id: fixture, tab: Products}
   impact_radius:
     history_start: 2024-01-01
   klaviyo:
@@ -72,4 +73,5 @@ sources:
   tiktok_ads:
     history_start: 2024-01-01
   veracore:
-    history_start: 2024-01-01
+    oms:
+      history_start: 2024-01-01

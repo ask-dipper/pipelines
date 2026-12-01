@@ -8932,6 +8932,10 @@
     "veracore": {
       "stg_veracore__canceled_order_items": [
         {
+          "name": "connection",
+          "type": "varchar"
+        },
+        {
           "name": "order_id",
           "type": "varchar"
         },
@@ -8965,6 +8969,10 @@
         }
       ],
       "stg_veracore__canceled_orders": [
+        {
+          "name": "connection",
+          "type": "varchar"
+        },
         {
           "name": "order_id",
           "type": "varchar"
@@ -9000,6 +9008,10 @@
       ],
       "stg_veracore__inventory": [
         {
+          "name": "connection",
+          "type": "varchar"
+        },
+        {
           "name": "offer_id",
           "type": "varchar"
         },
@@ -9029,6 +9041,10 @@
         }
       ],
       "stg_veracore__offers": [
+        {
+          "name": "connection",
+          "type": "varchar"
+        },
         {
           "name": "offer_id",
           "type": "varchar"
@@ -9072,6 +9088,10 @@
       ],
       "stg_veracore__package_items": [
         {
+          "name": "connection",
+          "type": "varchar"
+        },
+        {
           "name": "package_id",
           "type": "varchar"
         },
@@ -9105,6 +9125,10 @@
         }
       ],
       "stg_veracore__packages": [
+        {
+          "name": "connection",
+          "type": "varchar"
+        },
         {
           "name": "package_id",
           "type": "varchar"
@@ -9196,6 +9220,10 @@
       ],
       "stg_veracore__warehouse_order_items": [
         {
+          "name": "connection",
+          "type": "varchar"
+        },
+        {
           "name": "warehouse_order_id",
           "type": "varchar"
         },
@@ -9229,6 +9257,10 @@
         }
       ],
       "stg_veracore__warehouse_orders": [
+        {
+          "name": "connection",
+          "type": "varchar"
+        },
         {
           "name": "warehouse_order_id",
           "type": "varchar"
