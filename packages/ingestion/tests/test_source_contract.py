@@ -66,6 +66,26 @@ def test_schedules_are_stopped_in_the_reporting_zone_and_loads_are_exclusive(
     } == PER_RUN_RESOURCE
     # Every load queues in the work lane, which leaves a place for a check.
     assert {(job.tags or {}).get("analytics/run-lane") for job in loads} == {"work"}
+    # Every ShopifyQL report job shares the shopifyql API budget tag so the
+    # run coordinator serializes them against the shop's shared quota.
+    shopifyql_jobs = {
+        "shopify_costs_load",
+        "shopify_gift_cards_load",
+        "shopify_inventory_history_load",
+        "shopify_landing_pages_load",
+        "shopify_sessions_load",
+        "shopify_store_credit_summaries_load",
+        "shopify_store_credit_transactions_load",
+        "shopify_subscriptions_load",
+    }
+    assert {
+        job.name
+        for job in loads
+        if (job.tags or {}).get("analytics/api-budget") == "shopifyql"
+    } == shopifyql_jobs
+    assert {
+        job.name for job in loads if "analytics/api-budget" in (job.tags or {})
+    } == shopifyql_jobs
 
 
 def test_every_source_has_a_lane_and_registers_a_schedule(

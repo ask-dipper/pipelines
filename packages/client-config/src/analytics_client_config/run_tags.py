@@ -28,3 +28,6 @@ RULES_LANE = {RUN_LANE: "rules"}
 # each value to one run. It keeps one dataset's runs, or the dbt project's,
 # apart.
 EXCLUSIVE_RESOURCE = "analytics/exclusive-resource"
+# Runs that share this tag's value draw from the same upstream API budget (for
+# example, ShopifyQL reports on one shop) and take turns, one at a time.
+API_BUDGET = "analytics/api-budget"

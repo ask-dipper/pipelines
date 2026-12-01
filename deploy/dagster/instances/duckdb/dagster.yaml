@@ -55,6 +55,12 @@ run_coordinator:
         value:
           applyLimitPerUniqueValue: true
         limit: 1
+      # Runs that share an upstream API budget (such as ShopifyQL reports)
+      # take turns rather than competing for the same quota.
+      - key: analytics/api-budget
+        value:
+          applyLimitPerUniqueValue: true
+        limit: 1
 
 run_launcher:
   module: dagster_docker

@@ -25,6 +25,18 @@ lists breaking changes and the steps a client upgrade needs.
   `table`, `dropped` (the tables deleted) and `assets`. Upgrade step: a
   caller of `google_sheets_tab_drop` with `tab: <connection>.<table>` starts
   `source_table_drop` with `table: google_sheets.<connection>.<table>`.
+- Breaking: Shopify sources now use per-source backfill window sizes
+  (`days_per_run` in `contract.json`): 3 days for `shopify_orders` and
+  `shopify_inventory_history`, 7 days for `shopify_costs` and
+  `shopify_store_credit_transactions`, 14 days for `shopify_sessions` and
+  `shopify_landing_pages`, and 30 days for `shopify_gift_cards`,
+  `shopify_store_credit_summaries`, and `shopify_subscriptions`. All eight
+  ShopifyQL report jobs also carry `analytics/api-budget: shopifyql` so
+  Dagster runs them one at a time, and `ShopifyClient` backs off
+  exponentially on `THROTTLED` and HTTP 429 responses. Upgrade step:
+  consumers that read `contract.json` must honor each job's `days_per_run`
+  instead of assuming 7 days; no client configuration or data changes are
+  required.
 
 ## 1.0.0
 

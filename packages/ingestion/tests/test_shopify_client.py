@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from analytics_ingestion.shopify.client import (
+    THROTTLE_RETRY_DELAYS,
     Budget,
     ExecutionLimits,
     HttpResponse,
@@ -64,6 +65,56 @@ def test_transport_and_throttle_failures_share_three_attempts() -> None:
         shopify.query("query { shop { id } }")
     assert transport.posts == shopify.budget.requests_used == 3
     assert shopify.stats.throttled == 1
+
+
+def test_throttled_responses_back_off_exponentially_across_six_attempts() -> None:
+    # ShopifyQL can throttle even when the Admin GraphQL leaky bucket is full,
+    # so _throttle_wait() floors at 1.0s and exponential backoff must dominate.
+    throttled = ok(
+        {
+            "errors": [{"extensions": {"code": "THROTTLED"}}],
+            "extensions": {
+                "cost": {
+                    "requestedQueryCost": 10,
+                    "throttleStatus": {
+                        "currentlyAvailable": 2000,
+                        "restoreRate": 100,
+                    },
+                }
+            },
+        }
+    )
+    waits: list[float] = []
+    budget = Budget(ExecutionLimits(), sleeper=waits.append)
+    transport = Replies([throttled] * (len(THROTTLE_RETRY_DELAYS) + 1))
+    shopify = ShopifyClient("fixture.myshopify.com", "fixture", budget, transport)
+    with pytest.raises(RetryableSourceError, match="throttled"):
+        shopify.query(
+            'query { shopifyqlQuery(query: "FROM sessions") { tableData { rows } } }'
+        )
+    assert transport.posts == len(THROTTLE_RETRY_DELAYS) + 1
+    assert shopify.stats.throttled == len(THROTTLE_RETRY_DELAYS) + 1
+    assert waits == list(THROTTLE_RETRY_DELAYS)
+
+
+def test_throttled_and_429_responses_recover_and_honor_longer_retry_after() -> None:
+    waits: list[float] = []
+    budget = Budget(ExecutionLimits(), sleeper=waits.append)
+    throttled = ok({"errors": [{"extensions": {"code": "THROTTLED"}}]})
+    transport = Replies(
+        [
+            HttpResponse(429, None, "5", b""),
+            throttled,
+            throttled,
+            ok({"data": {"shop": {"id": "gid://shopify/Shop/1"}}}),
+        ]
+    )
+    shopify = ShopifyClient("fixture.myshopify.com", "fixture", budget, transport)
+    data = shopify.query("query { shop { id } }")
+    assert data == {"shop": {"id": "gid://shopify/Shop/1"}}
+    assert transport.posts == 4
+    assert shopify.stats.throttled == 3
+    assert waits == [5.0, 4.0, 8.0]
 
 
 def test_partial_errors_denials_and_version_fallback_fail_closed() -> None:
