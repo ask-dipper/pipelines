@@ -26,6 +26,8 @@ renamed as (
         cancel_reason,
         test as is_test,
         source_name,
+        retail_location_id,
+        retail_location_name,
         display_financial_status as financial_status,
         display_fulfillment_status as fulfillment_status,
         taxes_included as is_tax_included,

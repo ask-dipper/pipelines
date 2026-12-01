@@ -31,6 +31,8 @@ REQUIRED_SCOPES = frozenset(
     {
         "read_orders",
         "read_all_orders",
+        # An order's retail location is a Location object.
+        "read_locations",
         "read_merchant_managed_fulfillment_orders",
         "read_third_party_fulfillment_orders",
     }

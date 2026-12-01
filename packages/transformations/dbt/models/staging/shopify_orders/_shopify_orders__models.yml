@@ -144,6 +144,16 @@ models:
       meta: {pii: false}
     data_type: varchar
     description: Shopify source name, such as web or pos. Not a channel classification.
+  - name: retail_location_id
+    config:
+      meta: {pii: false}
+    data_type: varchar
+    description: Shopify global ID of the location where a retail (POS) order was created or completed, not where it shipped from. Null for online orders and for draft POS orders marked as paid in Shopify Admin.
+  - name: retail_location_name
+    config:
+      meta: {pii: false}
+    data_type: varchar
+    description: Name of the retail location when the order was last loaded. Null whenever retail_location_id is null.
   - name: financial_status
     config:
       meta: {pii: false}
