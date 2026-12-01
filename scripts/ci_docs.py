@@ -1,4 +1,4 @@
-"""Classify a Git diff and check changed documentation without Docker dependencies."""
+"""Classify a Git diff and check changed docs and the changelog, without Docker."""
 
 import contextlib
 import json
@@ -176,6 +176,16 @@ def check_docs(names: list[str]) -> None:
                 raise ValueError(f"{name}: missing link target {link}")
 
 
+def check_changelog(names: list[str]) -> None:
+    """A change to what users may rely on says so in the changelog (ADR 0042)."""
+    if "contract.json" in names and "CHANGELOG.md" not in names:
+        message = (
+            "contract.json changed without CHANGELOG.md: add an entry under "
+            "'## Unreleased' that says what changed and any upgrade step"
+        )
+        raise ValueError(message)
+
+
 def main() -> None:
     """Route BASE HEAD, BASE and the working tree, or (no base) everything."""
     arguments = sys.argv[1:]
@@ -188,6 +198,7 @@ def main() -> None:
             names = changed_paths(*arguments)
     # An unknown change runs every check, including every Markdown link.
     check_docs(names or git_paths("ls-files", "-z", "*.md"))
+    check_changelog(names)
     print(
         f"docs_only={str(bool(names) and all(is_doc(name) for name in names)).lower()}"
     )
