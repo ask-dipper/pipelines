@@ -26,13 +26,16 @@ def test_only_listed_sources_register(
     loaded = defs()
     assert {job.name for job in loaded.jobs or []} == {
         "loop_returns_load",
+        "raw_columns_add",
         "raw_look",
         "scaffold_check",
         "source_drop",
         "source_history_trim",
     }
     assert list(loaded.schedules or []) == []
-    assert list(loaded.sensors or []) == []
+    assert {sensor.name for sensor in loaded.sensors or []} == {
+        "raw_columns_after_upgrade"
+    }
 
 
 def test_no_listed_source_leaves_the_jobs_that_load_nothing(

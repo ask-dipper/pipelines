@@ -164,6 +164,32 @@ what it deleted, by kind; run again, it finds nothing and says so. It queues
 in the work lane under its own exclusive resource, `source-drop`, never
 retries, and `contract.json` lists it under `drop_jobs`.
 
+## Raw columns after an upgrade
+
+A release can declare a raw column that a client's tables don't have yet; dlt
+adds it only on the source's next load, and until then a dbt build that reads
+it fails. The `raw_columns_after_upgrade` sensor closes that gap
+([ADR 0066](../../docs/adrs/0066-add-declared-raw-columns-after-an-upgrade.md)).
+It ships running, ticks every 30 seconds and starts `raw_columns_add` for each
+enabled source whose declared columns changed since that job last succeeded
+for it, including on a stack's first start. A failed run is asked for again,
+up to three runs per change.
+
+`raw_columns_add` adds to the source's existing raw tables the columns
+`analytics_ingestion.declared_columns` lists that they lack, with the types a
+load would give them, all nullable. It creates no table, changes no column and
+loads no rows, so it starts no dbt build. Its run metadata lists the columns
+added by table. It refuses a source `client.yaml` doesn't turn on, a source
+whose columns are inferred at load time (the registry's `INFERRED` set), and
+a run without the source's `analytics/exclusive-resource` tag, which keeps it
+apart from the source's loads. It is not a startable job; to run it by hand,
+give it the source and that tag. Job and sensor register while `client.yaml`
+turns on a source that declares its columns.
+
+A windowed load also puts each table's declared columns in the schema dlt
+checks before loading, so a source that freezes its columns loads a column a
+release newly declares, and still fails on one it doesn't declare.
+
 ## Contract record
 
 `tests/fixtures/contract.json` is ingestion's part of the repository's
@@ -192,8 +218,9 @@ are in `client.yaml`, not in the files.
 `tests/fixtures/raw_schema/<source>.json` lists every raw table a source
 declares, with each column's dlt type and nullability. Every Shopify source
 (from each model module's `TABLES`) and Loop Returns have one;
-`tests/test_raw_schema.py` keeps each equal to the declarations and fails when
-a Shopify model module has no snapshot. Review the diff and regenerate after a
+`tests/test_raw_schema.py` builds each from
+`analytics_ingestion.declared_columns`, keeps it equal to the declarations and
+fails when a Shopify model module has no snapshot. Review the diff and regenerate after a
 deliberate change with:
 
 ```sh

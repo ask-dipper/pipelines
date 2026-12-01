@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from dlt.common.schema.utils import normalize_table_identifiers
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
@@ -81,6 +82,20 @@ class WindowedSource:
         raise ValueError(f"{self.name} declares no table {name!r}")
 
 
+def _declare(read: DltSource, name: str) -> None:
+    """Put resource ``name``'s declared table and nested tables in the
+    schema the load starts from. dlt checks the schema contract against
+    that schema, so a column a release newly declares then loads into a
+    table whose columns are frozen, while an undeclared one still fails."""
+    resource = read.resources[name]
+    schema = read.schema
+    table = normalize_table_identifiers(resource.compute_table_schema(), schema.naming)
+    _ = schema.update_table(table)
+    root = table.get("name") or name
+    for nested in resource.compute_nested_table_schemas(root, schema.naming):
+        _ = schema.update_table(normalize_table_identifiers(nested, schema.naming))
+
+
 def utc_text(moment: datetime, offset: str = "Z") -> str:
     """``moment`` as most APIs take a window bound: UTC ISO 8601 in whole
     seconds, ending in ``offset``, ``Z`` or ``+00:00``."""
@@ -115,6 +130,7 @@ def load(
         _ = read.resources[name].apply_hints(
             additional_table_hints={"description": source.table(name).description}
         )
+        _declare(read, name)
     info = writes.run(read)
     nested = {
         name: columns
