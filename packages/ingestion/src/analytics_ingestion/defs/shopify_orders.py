@@ -12,13 +12,16 @@ orders changed since the last read.
 import os
 from collections.abc import Mapping
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 import dagster as dg
 
 from analytics_ingestion.client import ClientConfig, client_config
+from analytics_ingestion.defs.shopify_retention import guard_load
 from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.shopify.order_source import SOURCE, windowed
+from analytics_ingestion.shopify.report_source import midnight
 from analytics_ingestion.shopify.settings import SETTINGS_NAME, dataset_name
 
 JOB_NAME = "shopify_orders_load"
@@ -39,7 +42,13 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
         settings=SETTINGS_NAME,
         incremental=True,
     )
-    return partitioned_capture(config, env, windowed(), plan)
+    floor = options.retain_from
+    source = (
+        windowed()
+        if floor is None
+        else windowed(retain_from=midnight(floor, ZoneInfo(config.reporting_time_zone)))
+    )
+    return partitioned_capture(config, env, guard_load(source, options, config), plan)
 
 
 @dg.definitions
