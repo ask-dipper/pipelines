@@ -139,11 +139,15 @@ esac
 # side on a 4-vCPU runner: split 4 workers evenly (2 + 2) instead of 4 + 4.
 check_pytest_workers=
 case " $check_services " in
-    *" ingestion-check "*" transformations-check "*|*" transformations-check "*" ingestion-check "*)
-        check_cpus=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
-        if [ "$check_cpus" -le 4 ]; then
-            check_pytest_workers=2
-        fi
+    *" ingestion-check "*)
+        case " $check_services " in
+            *" transformations-check "*)
+                check_cpus=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+                if [ "$check_cpus" -le 4 ]; then
+                    check_pytest_workers=2
+                fi
+                ;;
+        esac
         ;;
 esac
 

@@ -47,7 +47,15 @@ test "$1 $2" = 'image inspect'
 test "${MISSING_IMAGE:-}" != "$3"
 SH
 chmod +x "$fixture/bin/docker"
+# A fixed CPU count keeps the compose arguments the same on every host.
+cat > "$fixture/bin/nproc" <<'SH'
+#!/bin/sh
+echo "${CHECK_CPUS:-8}"
+SH
+chmod +x "$fixture/bin/nproc"
 export PATH="$fixture/bin:$PATH"
+# CI exports this override; the fixture tests the router's choice.
+unset ANALYTICS_DBT_CHECKS
 export CHECK_TRACE="$fixture/trace"
 export CHECK_STATE="$fixture/state"
 
@@ -104,7 +112,7 @@ run_check() (
 
 reset_fixture() {
     # macOS sh can retain assignments made before shell-function calls.
-    unset EXPECT_PARALLEL FAIL_SERVICES MISSING_IMAGE BUILD_FAILURE
+    unset EXPECT_PARALLEL FAIL_SERVICES MISSING_IMAGE BUILD_FAILURE CHECK_CPUS ANALYTICS_DBT_CHECKS
     rm -rf "$CHECK_STATE"
     mkdir "$CHECK_STATE"
     : > "$CHECK_TRACE"
@@ -168,6 +176,15 @@ reset_fixture
 run_check --no-build
 grep -q 'run --rm --no-deps --pull never -T -e DBT_CHECKS=all transformations-check' "$CHECK_TRACE"
 grep -q 'run --rm --no-deps --pull never -T ingestion-check' "$CHECK_TRACE"
+# On a small host, the two pytest packages share the CPUs.
+reset_fixture
+CHECK_CPUS=4 run_check --no-build
+grep -q -- '-T -e PYTEST_WORKERS=2 -e DBT_CHECKS=all transformations-check' "$CHECK_TRACE"
+grep -q -- '-T -e PYTEST_WORKERS=2 ingestion-check' "$CHECK_TRACE"
+# An explicit dbt selection overrides the router's.
+reset_fixture
+ANALYTICS_DBT_CHECKS=none run_check --no-build
+grep -q -- '-T -e DBT_CHECKS=none transformations-check' "$CHECK_TRACE"
 
 # A dbt model change checks the changed dbt tests against the extracted base.
 reset_fixture
