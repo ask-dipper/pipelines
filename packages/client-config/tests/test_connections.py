@@ -14,8 +14,14 @@ from analytics_client_config import (
     SheetTab,
     SnowflakeConnection,
     SqlTable,
-    WindowedConnection,
+    Windowed,
     parse,
+)
+from analytics_client_config.sources import (
+    bigquery,
+    google_sheets,
+    snowflake,
+    veracore,
 )
 from tests.test_config import FULL, MINIMAL
 
@@ -47,7 +53,7 @@ def test_each_connection_parses_its_tables() -> None:
 
     assert config.enabled("bigquery.goodday")
     assert config.enabled("snowflake.heap")
-    assert config.sources.bigquery == {
+    assert config.sources.connections_of(bigquery.SOURCE) == {
         "goodday": BigQueryConnection(
             project="vendor-project",
             dataset="exports",
@@ -61,7 +67,7 @@ def test_each_connection_parses_its_tables() -> None:
             },
         )
     }
-    assert config.sources.snowflake == {
+    assert config.sources.connections_of(snowflake.SOURCE) == {
         "heap": SnowflakeConnection(
             database="HEAP_SHARE",
             schema="main",
@@ -87,7 +93,7 @@ def test_a_windowed_table_may_skip_its_keys_read() -> None:
         + " prune_deletes: true}\n"
     )
 
-    assert config.sources.snowflake["other"].tables == {
+    assert config.sources.connections_of(snowflake.SOURCE)["other"].tables == {
         "sessions": SqlTable("time", ("user_id", "session_id"), prune_deletes=False),
         "events": SqlTable("time", ("event_id",)),
     }
@@ -207,9 +213,9 @@ def test_veracore_lists_each_system_by_name() -> None:
         + "    b: {history_start: 2025-02-01, schedule: {refresh: daily}}\n"
     )
 
-    assert config.sources.veracore == {
-        "a": WindowedConnection(date(2025, 1, 1), None),
-        "b": WindowedConnection(date(2025, 2, 1), Refresh("daily")),
+    assert config.sources.connections_of(veracore.SOURCE) == {
+        "a": Windowed(date(2025, 1, 1), None),
+        "b": Windowed(date(2025, 2, 1), Refresh("daily")),
     }
     assert config.enabled("veracore.a")
     assert config.enabled("veracore.b")
@@ -219,7 +225,7 @@ def test_veracore_lists_each_system_by_name() -> None:
 def test_google_sheets_lists_each_group_of_tabs_by_name() -> None:
     config = parse(MINIMAL + "sources:\n" + SHEETS.format(name="c"))
 
-    assert config.sources.google_sheets == {
+    assert config.sources.connections_of(google_sheets.SOURCE) == {
         "c": SheetsConnection(None, {"t": SheetTab("t", "s", 0)})
     }
     assert config.sources.enabled == ("google_sheets.c",)
@@ -231,13 +237,13 @@ def test_google_sheets_lists_each_group_of_tabs_by_name() -> None:
         (
             "sources:\n  veracore: {history_start: 2025-01-01}\n",
             (
-                "^client.yaml: sources.veracore: list each VeraCore system under a "
+                "^client.yaml: sources.veracore: list each connection under a "
                 "connection name, such as sources.veracore.<name>.history_start$"
             ),
         ),
         (
             "sources:\n  veracore:\n    schedule: {refresh: daily}\n",
-            "^client.yaml: sources.veracore: list each VeraCore system",
+            "^client.yaml: sources.veracore: list each connection",
         ),
         (
             (
@@ -245,7 +251,7 @@ def test_google_sheets_lists_each_group_of_tabs_by_name() -> None:
                 "    tables: {t: {spreadsheet_id: s, tab_id: 0}}\n"
             ),
             (
-                "^client.yaml: sources.google_sheets: list each group of tabs under a "
+                "^client.yaml: sources.google_sheets: list each connection under a "
                 "connection name, such as sources.google_sheets.<name>.tables$"
             ),
         ),
@@ -273,7 +279,7 @@ def test_a_connection_source_set_directly_says_to_name_it(
         ),
         (
             "sources:\n" + VERACORE.format(name="x") + SHEETS.format(name="x"),
-            r"google_sheets\.x must not reuse the name of veracore\.x",
+            r"veracore\.x must not reuse the name of google_sheets\.x",
         ),
         (
             "sources:\n" + VERACORE.format(name="klaviyo"),

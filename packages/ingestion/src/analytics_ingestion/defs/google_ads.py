@@ -12,6 +12,7 @@ import os
 from collections.abc import Mapping
 
 import dagster as dg
+from analytics_client_config.sources import google_ads as google_ads_config
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.google_ads.source import DATASET, LATE_DAYS, windowed
@@ -22,7 +23,7 @@ JOB_NAME = "google_ads_load"
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
-    options = config.sources.google_ads
+    options = config.sources.get(google_ads_config.SOURCE)
     if options is None:
         return dg.Definitions()
     job = Load(JOB_NAME, DATASET)

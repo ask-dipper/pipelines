@@ -3,6 +3,7 @@
 import pytest
 
 from analytics_client_config import ConfigError, SheetsConnection, SheetTab, parse
+from analytics_client_config.sources import google_sheets
 from tests.test_config import FULL, MINIMAL
 
 TAB = "{spreadsheet_id: s, tab_id: 0}"
@@ -14,7 +15,7 @@ def sheets(**tabs: str) -> str:
 
 
 def test_tabs_are_named_by_id_under_the_table_each_loads() -> None:
-    listed = parse(FULL).sources.google_sheets["catalog"]
+    listed = parse(FULL).sources.connections_of(google_sheets.SOURCE)["catalog"]
     assert listed.tables == {
         "products": SheetTab("products", "fixture-spreadsheet", 1789)
     }
@@ -22,14 +23,16 @@ def test_tabs_are_named_by_id_under_the_table_each_loads() -> None:
 
 def test_tabs_need_no_schedule() -> None:
     config = parse(MINIMAL + sheets(t=TAB))
-    assert config.sources.google_sheets == {
+    assert config.sources.connections_of(google_sheets.SOURCE) == {
         "a": SheetsConnection(None, {"t": SheetTab("t", "s", 0)})
     }
 
 
 def test_a_tab_can_keep_a_copy_per_day() -> None:
     tab = "{spreadsheet_id: s, tab_id: 7, daily_snapshots: true}"
-    listed = parse(MINIMAL + sheets(t=tab)).sources.google_sheets["a"]
+    listed = parse(MINIMAL + sheets(t=tab)).sources.connections_of(
+        google_sheets.SOURCE
+    )["a"]
     assert listed.tables == {"t": SheetTab("t", "s", 7, daily_snapshots=True)}
 
 
@@ -84,4 +87,6 @@ def test_two_connections_may_load_tables_of_the_same_name() -> None:
     config = parse(MINIMAL + body)
     assert config.enabled("google_sheets.a")
     assert config.enabled("google_sheets.b")
-    assert config.sources.google_sheets["b"].tables == {"t": SheetTab("t", "s", 0)}
+    assert config.sources.connections_of(google_sheets.SOURCE)["b"].tables == {
+        "t": SheetTab("t", "s", 0)
+    }

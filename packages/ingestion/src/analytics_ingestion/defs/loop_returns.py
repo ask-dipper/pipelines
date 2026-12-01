@@ -10,6 +10,7 @@ import os
 from collections.abc import Mapping
 
 import dagster as dg
+from analytics_client_config.sources import loop_returns as loop_returns_config
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import Load
@@ -21,7 +22,7 @@ JOB_NAME = "loop_returns_load"
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
-    options = config.sources.loop_returns
+    options = config.sources.get(loop_returns_config.SOURCE)
     if options is None:
         return dg.Definitions()
     # The load writes the dataset's name in lowercase.

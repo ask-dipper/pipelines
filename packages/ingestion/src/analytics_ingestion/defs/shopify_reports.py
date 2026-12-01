@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping
 
 import dagster as dg
 from analytics_client_config import HISTORY_TRIM_SOURCES, Sources, Windowed
+from analytics_client_config.sources import shopify as shopify_config
 
 from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.defs.shopify_retention import guard_load
@@ -21,14 +22,16 @@ from analytics_ingestion.shopify.settings import SETTINGS_NAME, dataset_name
 
 # Each report's client.yaml options.
 OPTIONS: Mapping[ReportKind, Callable[[Sources], Windowed | None]] = {
-    "sessions": lambda s: s.shopify_sessions,
-    "landing_pages": lambda s: s.shopify_landing_pages,
-    "costs": lambda s: s.shopify_costs,
-    "inventory_history": lambda s: s.shopify_inventory_history,
-    "gift_cards": lambda s: s.shopify_gift_cards,
-    "store_credit_summaries": lambda s: s.shopify_store_credit_summaries,
-    "store_credit_transactions": lambda s: s.shopify_store_credit_transactions,
-    "subscriptions": lambda s: s.shopify_subscriptions,
+    "sessions": lambda s: s.get(shopify_config.SESSIONS),
+    "landing_pages": lambda s: s.get(shopify_config.LANDING_PAGES),
+    "costs": lambda s: s.get(shopify_config.COSTS),
+    "inventory_history": lambda s: s.get(shopify_config.INVENTORY_HISTORY),
+    "gift_cards": lambda s: s.get(shopify_config.GIFT_CARDS),
+    "store_credit_summaries": lambda s: s.get(shopify_config.STORE_CREDIT_SUMMARIES),
+    "store_credit_transactions": lambda s: s.get(
+        shopify_config.STORE_CREDIT_TRANSACTIONS
+    ),
+    "subscriptions": lambda s: s.get(shopify_config.SUBSCRIPTIONS),
 }
 # Days one backfill or plain catch-up run reads, sized to each report's
 # per-day ShopifyQL query volume.

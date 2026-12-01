@@ -13,6 +13,7 @@ import os
 from collections.abc import Mapping
 
 import dagster as dg
+from analytics_client_config.sources import snowflake as snowflake_config
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import Load
@@ -23,7 +24,9 @@ from analytics_ingestion.snowflake.source import source
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
     found: list[dg.Definitions] = []
-    for name, connection in config.sources.snowflake.items():
+    for name, connection in config.sources.connections_of(
+        snowflake_config.SOURCE
+    ).items():
         job = Load(f"snowflake_{name}_load", dataset_name(name))
         plan = Plan(connection.history_start, job, connection.schedule)
         found.append(partitioned_capture(config, env, source(name, connection), plan))

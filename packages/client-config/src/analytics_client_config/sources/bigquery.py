@@ -1,0 +1,52 @@
+"""BigQuery named-connection declaration for client.yaml."""
+
+from analytics_client_config.connections import bigquery_connection
+from analytics_client_config.schema import (
+    COLUMN_PATTERN,
+    TABLES_SCHEMA,
+    day_schema,
+    object_schema,
+    schedule_schema,
+    text_schema,
+)
+from analytics_client_config.sources import SourceDeclaration
+
+LANE = "daily"
+
+SOURCE = SourceDeclaration(
+    name="bigquery",
+    connector="bigquery",
+    lane=LANE,
+    parse=lambda reader: bigquery_connection(reader, LANE),
+    schema=object_schema(
+        {
+            "project": text_schema(
+                r"^[A-Za-z0-9][A-Za-z0-9_-]*$",
+                "The project that holds the dataset.",
+            ),
+            "dataset": text_schema(COLUMN_PATTERN, "The dataset to read tables from."),
+            "billing_project": text_schema(
+                r"^[A-Za-z0-9][A-Za-z0-9_-]*$",
+                "The project queries are billed to.",
+            ),
+            "location": text_schema(
+                r"^[A-Za-z0-9-]+$", "The dataset's location, such as US."
+            ),
+            "history_start": day_schema(
+                "The first day windowed tables load, in the reporting time zone."
+            ),
+            "schedule": schedule_schema(LANE),
+            "tables": TABLES_SCHEMA,
+        },
+        (
+            "project",
+            "dataset",
+            "billing_project",
+            "location",
+            "history_start",
+            "tables",
+        ),
+        empty=False,
+    ),
+    takes_connections=True,
+)

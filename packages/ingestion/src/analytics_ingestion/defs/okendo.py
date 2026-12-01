@@ -10,6 +10,7 @@ import os
 from collections.abc import Mapping
 
 import dagster as dg
+from analytics_client_config.sources import okendo as okendo_config
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import Load
@@ -20,7 +21,7 @@ JOB_NAME = "okendo_load"
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
-    options = config.sources.okendo
+    options = config.sources.get(okendo_config.SOURCE)
     if options is None:
         return dg.Definitions()
     plan = Plan(None, Load(JOB_NAME, DATASET), options.schedule)

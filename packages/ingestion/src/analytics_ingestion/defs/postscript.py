@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from datetime import timedelta
 
 import dagster as dg
+from analytics_client_config.sources import postscript as postscript_config
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import Load
@@ -30,7 +31,7 @@ WEEKLY = frozenset({"subscriber_ids"})
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
-    options = config.sources.postscript
+    options = config.sources.get(postscript_config.SOURCE)
     if options is None:
         return dg.Definitions()
     plan = Plan(
