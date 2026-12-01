@@ -11,11 +11,24 @@ from analytics_client_config import (
     ShopifyCustomers,
     SlackAlerts,
     Windowed,
-    WindowedConnection,
     load,
     parse,
 )
 from analytics_client_config.__main__ import main
+from analytics_client_config.sources import (
+    ga4,
+    google_ads,
+    google_search_console,
+    google_sheets,
+    impact_radius,
+    klaviyo,
+    loop_returns,
+    meta_ads,
+    okendo,
+    shopify,
+    tiktok_ads,
+    veracore,
+)
 
 MINIMAL = """
 version: 1
@@ -138,35 +151,47 @@ def test_full_file_parses_every_setting() -> None:
         "tiktok_ads",
         "veracore.east",
     )
-    sheets = config.sources.google_sheets["catalog"]
+    sheets = config.sources.connections_of(google_sheets.SOURCE)["catalog"]
     assert sheets.schedule == Refresh("every_15_minutes")
-    assert config.sources.shopify_orders == Windowed(
+    assert config.sources.get(shopify.ORDERS) == Windowed(
         date(2023, 3, 15), Refresh("every_5_minutes")
     )
-    assert config.sources.shopify_customers == ShopifyCustomers(
+    assert config.sources.get(shopify.CUSTOMERS) == ShopifyCustomers(
         date(2024, 2, 1),
         Refresh("daily"),
         collect_tax_id=True,
         approved_metafields=frozenset({("custom", "birthday")}),
     )
-    assert config.sources.shopify_products == Refreshed(Refresh("daily"))
-    assert config.sources.shopify_inventory == Refreshed(Refresh("hourly"))
-    assert config.sources.shopify_discounts == config.sources.ga4
-    assert config.sources.klaviyo == Windowed(date(2024, 6, 1), Refresh("daily"))
-    assert config.sources.loop_returns == LoopReturns(
+    assert config.sources.get(shopify.PRODUCTS) == Refreshed(Refresh("daily"))
+    assert config.sources.get(shopify.INVENTORY) == Refreshed(Refresh("hourly"))
+    assert config.sources.get(shopify.DISCOUNTS) == config.sources.get(ga4.SOURCE)
+    assert config.sources.get(klaviyo.SOURCE) == Windowed(
+        date(2024, 6, 1), Refresh("daily")
+    )
+    assert config.sources.get(loop_returns.SOURCE) == LoopReturns(
         "gid://shopify/Shop/123", date(2024, 6, 1), Refresh("hourly")
     )
-    assert config.sources.tiktok_ads == Windowed(date(2024, 3, 1), Refresh("daily"))
-    assert config.sources.google_ads == Windowed(date(2024, 3, 1), Refresh("daily"))
-    assert config.sources.meta_ads == Windowed(date(2024, 3, 1), Refresh("weekly"))
-    assert config.sources.ga4 == Windowed(date(2024, 2, 1), Refresh("daily"))
-    assert config.sources.google_search_console == Windowed(
+    assert config.sources.get(tiktok_ads.SOURCE) == Windowed(
+        date(2024, 3, 1), Refresh("daily")
+    )
+    assert config.sources.get(google_ads.SOURCE) == Windowed(
+        date(2024, 3, 1), Refresh("daily")
+    )
+    assert config.sources.get(meta_ads.SOURCE) == Windowed(
+        date(2024, 3, 1), Refresh("weekly")
+    )
+    assert config.sources.get(ga4.SOURCE) == Windowed(
+        date(2024, 2, 1), Refresh("daily")
+    )
+    assert config.sources.get(google_search_console.SOURCE) == Windowed(
         date(2025, 8, 1), Refresh("daily")
     )
-    assert config.sources.impact_radius == Windowed(date(2025, 3, 1), Refresh("hourly"))
-    assert config.sources.okendo == Refreshed(Refresh("daily"))
-    assert config.sources.veracore == {
-        "east": WindowedConnection(date(2025, 1, 1), Refresh("daily"))
+    assert config.sources.get(impact_radius.SOURCE) == Windowed(
+        date(2025, 3, 1), Refresh("hourly")
+    )
+    assert config.sources.get(okendo.SOURCE) == Refreshed(Refresh("daily"))
+    assert config.sources.connections_of(veracore.SOURCE) == {
+        "east": Windowed(date(2025, 1, 1), Refresh("daily"))
     }
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
@@ -178,9 +203,10 @@ def test_ga4_keeps_iso_date_forms_alongside_shopify_reports(value: str) -> None:
         f"  ga4: {{history_start: {value}}}\n"
         "  shopify_sessions: {history_start: 2024-03-10}\n"
     )
-    assert config.sources.ga4 == Windowed(date(2024, 3, 10), None)
-    assert config.sources.shopify_sessions is not None
-    assert config.sources.shopify_sessions.history_start == date(2024, 3, 10)
+    assert config.sources.get(ga4.SOURCE) == Windowed(date(2024, 3, 10), None)
+    sessions = config.sources.get(shopify.SESSIONS)
+    assert sessions is not None
+    assert sessions.history_start == date(2024, 3, 10)
 
 
 def test_a_daily_or_weekly_schedule_may_name_its_time_of_day() -> None:
@@ -191,8 +217,10 @@ def test_a_daily_or_weekly_schedule_may_name_its_time_of_day() -> None:
         '    schedule: {refresh: weekly, at: "18:30"}\n'
     )
 
-    assert config.sources.shopify_products == Refreshed(Refresh("daily", time(0, 0)))
-    assert config.sources.ga4 == Windowed(
+    assert config.sources.get(shopify.PRODUCTS) == Refreshed(
+        Refresh("daily", time(0, 0))
+    )
+    assert config.sources.get(ga4.SOURCE) == Windowed(
         date(2024, 1, 1), Refresh("weekly", time(18, 30))
     )
 
@@ -219,7 +247,7 @@ def test_a_bad_time_of_day_names_the_setting(schedule: str, message: str) -> Non
 
 def test_source_without_schedule_registers_none() -> None:
     config = parse(MINIMAL + "sources:\n  ga4: {history_start: 2024-01-01}\n")
-    assert config.sources.ga4 == Windowed(date(2024, 1, 1), None)
+    assert config.sources.get(ga4.SOURCE) == Windowed(date(2024, 1, 1), None)
 
 
 @pytest.mark.parametrize(

@@ -13,6 +13,9 @@ import os
 from collections.abc import Mapping
 
 import dagster as dg
+from analytics_client_config.sources import (
+    google_search_console as google_search_console_config,
+)
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.google_search_console.source import (
@@ -27,7 +30,7 @@ JOB_NAME = "google_search_console_load"
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
-    options = config.sources.google_search_console
+    options = config.sources.get(google_search_console_config.SOURCE)
     if options is None:
         return dg.Definitions()
     job = Load(JOB_NAME, DATASET)

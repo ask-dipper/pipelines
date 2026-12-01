@@ -15,6 +15,7 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 import dagster as dg
+from analytics_client_config.sources import shopify as shopify_config
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.defs.shopify_retention import guard_load
@@ -28,7 +29,7 @@ JOB_NAME = "shopify_orders_load"
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
-    options = config.sources.shopify_orders
+    options = config.sources.get(shopify_config.ORDERS)
     if options is None:
         return dg.Definitions()
     # The load writes the dataset's name in lowercase.

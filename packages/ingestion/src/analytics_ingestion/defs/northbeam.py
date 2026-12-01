@@ -15,6 +15,7 @@ import os
 from collections.abc import Mapping
 
 import dagster as dg
+from analytics_client_config.sources import northbeam as northbeam_config
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import Load
@@ -29,7 +30,7 @@ WEEKLY_GAP_DAYS = 6
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
-    options = config.sources.northbeam
+    options = config.sources.get(northbeam_config.SOURCE)
     if options is None:
         return dg.Definitions()
     plan = Plan(

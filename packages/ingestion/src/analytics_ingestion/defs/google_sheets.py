@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from datetime import date
 
 import dagster as dg
+from analytics_client_config.sources import google_sheets as google_sheets_config
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.google_sheets.source import snapshot
@@ -29,7 +30,9 @@ EPOCH = date(1970, 1, 1)
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
     found: list[dg.Definitions] = []
-    for name, connection in config.sources.google_sheets.items():
+    for name, connection in config.sources.connections_of(
+        google_sheets_config.SOURCE
+    ).items():
         job = Load(f"google_sheets_{name}_load", dataset_name(name))
         plan = Plan(EPOCH, job, connection.schedule)
         tabs = tuple(connection.tables.values())

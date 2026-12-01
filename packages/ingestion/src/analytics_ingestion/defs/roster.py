@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from datetime import timedelta
 
 import dagster as dg
+from analytics_client_config.sources import roster as roster_config
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import Load
@@ -25,7 +26,7 @@ MAX_RUNTIME = timedelta(hours=2)
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
-    options = config.sources.roster
+    options = config.sources.get(roster_config.SOURCE)
     if options is None:
         return dg.Definitions()
     job = Load(JOB_NAME, DATASET)

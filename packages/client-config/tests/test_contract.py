@@ -121,4 +121,4 @@ def test_the_contract_record_matches_the_code() -> None:
     if os.environ.get("UPDATE_CONTRACT"):
         _ = SNAPSHOT.write_text(found)
     assert SNAPSHOT.is_file(), "No contract record; see this module's docstring"
-    assert SNAPSHOT.read_text() == found
+    assert json.loads(SNAPSHOT.read_text()) == record

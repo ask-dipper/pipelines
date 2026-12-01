@@ -22,6 +22,15 @@ from collections.abc import Mapping
 import dagster as dg
 from analytics_client_config import ClientConfig, load
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
+from analytics_client_config.sources import (
+    bigquery as bigquery_config,
+)
+from analytics_client_config.sources import (
+    google_sheets as google_sheets_config,
+)
+from analytics_client_config.sources import (
+    snowflake as snowflake_config,
+)
 from pydantic import Field
 
 from analytics_ingestion.bigquery import source as bigquery
@@ -65,15 +74,17 @@ def connections(config: ClientConfig) -> dict[str, dict[str, WindowedSource]]:
     return {
         bigquery.SOURCE: {
             name: bigquery.source(name, found)
-            for name, found in sources.bigquery.items()
+            for name, found in sources.connections_of(bigquery_config.SOURCE).items()
         },
         snowflake.SOURCE: {
             name: snowflake.source(name, found)
-            for name, found in sources.snowflake.items()
+            for name, found in sources.connections_of(snowflake_config.SOURCE).items()
         },
         google_sheets.SOURCE: {
             name: google_sheets.snapshot(name, tuple(found.tables.values()), zone)
-            for name, found in sources.google_sheets.items()
+            for name, found in sources.connections_of(
+                google_sheets_config.SOURCE
+            ).items()
         },
     }
 

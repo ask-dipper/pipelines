@@ -12,6 +12,7 @@ import os
 from collections.abc import Mapping
 
 import dagster as dg
+from analytics_client_config.sources import ga4 as ga4_config
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.ga4.model import DATASET
@@ -23,7 +24,7 @@ JOB_NAME = "ga4_load"
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
-    options = config.sources.ga4
+    options = config.sources.get(ga4_config.SOURCE)
     if options is None:
         return dg.Definitions()
     job = Load(JOB_NAME, DATASET)

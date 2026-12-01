@@ -11,6 +11,7 @@ import os
 from collections.abc import Mapping
 
 import dagster as dg
+from analytics_client_config.sources import shopify as shopify_config
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.kit.dagster import Load
@@ -22,7 +23,7 @@ JOB_NAME = "shopify_products_load"
 
 
 def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Definitions:
-    options = config.sources.shopify_products
+    options = config.sources.get(shopify_config.PRODUCTS)
     if options is None:
         return dg.Definitions()
     # The load writes the dataset's name in lowercase.
