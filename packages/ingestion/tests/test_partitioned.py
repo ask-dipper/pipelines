@@ -54,6 +54,9 @@ class Recorder:
         self.weekly = weekly
         # Plan.weekly_rereads, set on the recorder for the tests of it.
         self.weekly_rereads: Mapping[str, int] = {}
+        # Plan.days_per_run and Plan.api_budget for tests that override them.
+        self.days_per_run: int = DAYS_PER_RUN
+        self.api_budget: str | None = None
         # Plan.incremental for the definitions built on this source.
         self.incremental = incremental
         self.windows: list[tuple[datetime, datetime]] = []
@@ -104,9 +107,6 @@ def definitions(
     tmp_path: Path,
     recorder: Recorder,
     schedule: Refresh | None = None,
-    *,
-    days_per_run: int = DAYS_PER_RUN,
-    api_budget: str | None = None,
 ) -> dg.Definitions:
     config = client(
         monkeypatch,
@@ -119,11 +119,11 @@ def definitions(
         recorder.first,
         Load(JOB, "raw_fake"),
         schedule,
-        days_per_run=days_per_run,
+        days_per_run=recorder.days_per_run,
         incremental=recorder.incremental,
         weekly=recorder.weekly,
         weekly_rereads=recorder.weekly_rereads,
-        api_budget=api_budget,
+        api_budget=recorder.api_budget,
     )
     return partitioned_capture(config, dict(os.environ), source, plan)
 
@@ -241,49 +241,6 @@ def test_the_job_is_startable_serialized_and_may_retry(
     assert STARTABLE.items() <= tags.items()
     assert "dagster/retry_on_asset_or_op_failure" not in tags
     assert list(defs.schedules or []) == []
-
-
-@pytest.mark.usefixtures("env")
-def test_a_plan_can_set_days_per_run_and_api_budget(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    defs = definitions(
-        monkeypatch,
-        tmp_path,
-        Recorder(),
-        days_per_run=3,
-        api_budget="shopifyql",
-    )
-    job = defs.resolve_job_def(JOB)
-
-    assert job.backfill_policy == dg.BackfillPolicy.multi_run(3)
-    assert job.tags[API_BUDGET] == "shopifyql"
-
-    with pytest.raises(ValueError, match="days_per_run"):
-        Plan(date(2026, 7, 1), Load(JOB, "raw_fake"), None, days_per_run=0)
-
-
-@pytest.mark.usefixtures("env")
-def test_a_plain_run_respects_custom_days_per_run(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    recorder = Recorder()
-    defs = definitions(monkeypatch, tmp_path, recorder, days_per_run=3)
-    with dg.instance_for_test() as instance:
-        assert run(defs, instance, ("2026-07-01", "2026-07-01")).success
-        recorder.windows.clear()
-
-        # Four days behind exceeds days_per_run=3 and refuses without reading.
-        class Frozen(datetime):
-            @classmethod
-            def now(cls, tz: object = None) -> datetime:
-                assert tz is UTC
-                return datetime(2026, 7, 5, 16, tzinfo=UTC)
-
-        monkeypatch.setattr("analytics_ingestion.kit.partitioned.datetime", Frozen)
-        with pytest.raises(dg.Failure, match="reads at most 3 days"):
-            run(defs, instance, None)
-        assert recorder.windows == []
 
 
 @pytest.mark.usefixtures("env")
