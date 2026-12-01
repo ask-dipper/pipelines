@@ -7,6 +7,10 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Shopify Orders history trims no longer call Shopify. Preview and apply
+  delete by date in the warehouse, so they take seconds instead of listing
+  every retained order. `order_ids` rows for orders that never loaded stay
+  until the next load replaces the table. No upgrade step.
 - Shopify Orders loads each retail order's location: `retail_location_id`
   and `retail_location_name` on the raw `orders` table and on
   `stg_shopify_orders__orders`, from Shopify's `Order.retailLocation`.

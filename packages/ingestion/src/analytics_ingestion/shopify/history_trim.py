@@ -1,9 +1,8 @@
 """Warehouse side of a Shopify history trim, without replacing the dataset."""
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from itertools import batched
 from zoneinfo import ZoneInfo
 
 from dlt.destinations.sql_client import SqlClientBase
@@ -21,9 +20,7 @@ _REPORTS: dict[str, ReportKind] = {
     "shopify_sessions": "sessions",
 }
 _RECEIPTS = "source_history_trims"
-_IDS_STAGE = "history_trim_eligible_ids"
 
-type OrderIds = Iterable[tuple[str, str]]
 type Predicate = tuple[str, str, tuple[date | datetime, ...]]
 
 
@@ -109,17 +106,10 @@ class _Selection:
     relations: dict[str, Predicate]
 
     @classmethod
-    def from_trim(
-        cls, sql: SqlClientBase[object], trim: Trim, order_ids: OrderIds | None
-    ) -> "_Selection":
+    def from_trim(cls, sql: SqlClientBase[object], trim: Trim) -> "_Selection":
         root = trim.root
         names = _tables(sql, sql.dataset_name)
         if trim.source == SOURCE:
-            if order_ids is None:
-                raise ValueError(
-                    "Shopify Orders needs a complete retained order ID list"
-                )
-            _stage_ids(sql, order_ids)
             return cls(_orders(sql, root, names, trim.instant))
         if root.name not in names:
             return cls({})
@@ -146,33 +136,26 @@ class _Selection:
                 )
 
 
-def _stage_ids(sql: SqlClientBase[object], keys: OrderIds) -> None:
-    """Finish the complete upstream listing before trusting absent IDs."""
-    _ = sql.execute_sql(
-        f"create temporary table {_IDS_STAGE} "
-        "(shop_id varchar, order_id varchar, primary key (shop_id, order_id))"
-    )
-    for batch in batched(keys, 1000):
-        values = ", ".join(["(%s, %s)"] * len(batch))
-        params = [value for key in batch for value in key]
-        _ = sql.execute_sql(f"insert into {_IDS_STAGE} values {values}", *params)
-
-
 def _orders(
     sql: SqlClientBase[object], root: Table, names: set[str], cutoff: datetime
 ) -> dict[str, Predicate]:
+    """Orders placed before the cutoff, their nested rows, and their listed IDs.
+
+    An ID whose order never loaded stays until the next load replaces the list.
+    """
     chosen: dict[str, Predicate] = {}
-    ids = TABLES[1].name
-    if ids in names:
-        chosen[ids] = (
-            sql.make_qualified_table_name(ids),
-            f"(shop_id, order_id) not in (select shop_id, order_id from {_IDS_STAGE})",
-            (),
-        )
     if root.name not in names:
         return chosen
     relation = sql.make_qualified_table_name(root.name)
     before = "coalesce(processed_at, created_at) < %s"
+    ids = TABLES[1].name
+    if ids in names:
+        older = f"select shop_id, order_id from {relation} where {before}"
+        chosen[ids] = (
+            sql.make_qualified_table_name(ids),
+            f"(shop_id, order_id) in ({older})",
+            (cutoff,),
+        )
     for child in root.nested:
         if child in names:
             chosen[child] = (
@@ -184,13 +167,11 @@ def _orders(
     return chosen
 
 
-def preview_trim(
-    pipeline: Pipeline, trim: Trim, order_ids: OrderIds | None = None
-) -> dict[str, int]:
+def preview_trim(pipeline: Pipeline, trim: Trim) -> dict[str, int]:
     """Count what would be deleted without persisting warehouse changes."""
     with _client(pipeline) as sql:
         _check_floor(sql, trim.source, trim.cutoff)
-        return _Selection.from_trim(sql, trim, order_ids).counts(sql)
+        return _Selection.from_trim(sql, trim).counts(sql)
 
 
 def _receipt_table(sql: SqlClientBase[object]) -> str | None:
@@ -278,12 +259,7 @@ def _record(sql: SqlClientBase[object], trim: Trim, receipt: Receipt) -> None:
         )
 
 
-def apply_trim(
-    pipeline: Pipeline,
-    trim: Trim,
-    confirmation: ConfirmedTrim,
-    order_ids: OrderIds | None = None,
-) -> Receipt:
+def apply_trim(pipeline: Pipeline, trim: Trim, confirmation: ConfirmedTrim) -> Receipt:
     """Delete the reviewed rows and commit the receipt together, or neither."""
     if pipeline.has_pending_data:
         raise ValueError("A pending dlt package must finish before trimming history")
@@ -291,7 +267,7 @@ def apply_trim(
         _check_floor(sql, trim.source, trim.cutoff)
         if completed := _receipt_rows(sql, trim):
             return completed
-        selection = _Selection.from_trim(sql, trim, order_ids)
+        selection = _Selection.from_trim(sql, trim)
         counts = selection.counts(sql)
         if counts != confirmation.counts:
             raise ValueError(

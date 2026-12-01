@@ -17,7 +17,7 @@ from analytics_ingestion.shopify.history_trim import (
 )
 from analytics_ingestion.shopify.order_source import windowed
 from tests.no_sleep import no_sleep
-from tests.shopify_fakes import SHOP, FakeShop, order
+from tests.shopify_fakes import FakeShop, order
 from tests.source_environment import write_settings
 from tests.test_order_dagster import JOB_NAME, LISTED, definitions
 from tests.test_order_source import rows, run
@@ -45,9 +45,8 @@ def test_a_queued_load_checks_the_committed_cutoff_and_receipt(
 
     pipeline = windowed().pipeline(write_settings(tmp_path))
     trim = Trim("shopify_orders", date(2026, 1, 1), ZoneInfo("UTC"))
-    ids = [(SHOP, "gid://shopify/Order/2")]
-    counts = preview_trim(pipeline, trim, ids)
-    _ = apply_trim(pipeline, trim, ConfirmedTrim(counts, "confirmed"), ids)
+    counts = preview_trim(pipeline, trim)
+    _ = apply_trim(pipeline, trim, ConfirmedTrim(counts, "confirmed"))
     assert updated.execute_in_process(partition_key="2026-10-01").success
     assert rows(tmp_path, "select order_id from {s}.orders") == [
         ("gid://shopify/Order/2",)
@@ -55,9 +54,9 @@ def test_a_queued_load_checks_the_committed_cutoff_and_receipt(
 
     lower = Trim(trim.source, date(2025, 12, 31), trim.zone)
     with pytest.raises(ValueError, match="already applied cutoff"):
-        _ = preview_trim(pipeline, lower, ids)
+        _ = preview_trim(pipeline, lower)
     with pytest.raises(ValueError, match="already applied cutoff"):
-        _ = apply_trim(pipeline, lower, ConfirmedTrim({}, "lower"), ids)
+        _ = apply_trim(pipeline, lower, ConfirmedTrim({}, "lower"))
     removed_floor = definitions(monkeypatch, tmp_path).resolve_job_def(JOB_NAME)
     with pytest.raises(dg.Failure, match="already applied cutoff"):
         _ = removed_floor.execute_in_process(partition_key="2026-10-01")

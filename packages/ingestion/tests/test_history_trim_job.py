@@ -1,7 +1,6 @@
 """The Dagster job must bind a destructive trim to two reviewed runs."""
 
-from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -12,10 +11,10 @@ from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE
 
 from analytics_ingestion.defs import source_history_trim as module
 from analytics_ingestion.defs.history_trim_revision import checked_config
-from analytics_ingestion.shopify import order_source
-from analytics_ingestion.shopify.history_trim import OrderIds, Trim
+from analytics_ingestion.shopify import report_source
+from analytics_ingestion.shopify.client import HttpResponse, UrllibTransport
+from analytics_ingestion.shopify.history_trim import Trim
 from tests.dagster_runs import report
-from tests.no_sleep import no_sleep
 from tests.pipe_fakes import client_repo, commit
 from tests.shopify_fakes import FakeShop, order
 from tests.source_environment import write_settings
@@ -64,6 +63,10 @@ def settings(mode: str, **more: str) -> dict[str, object]:
     }
 
 
+def no_request(*_: object, **__: object) -> HttpResponse:
+    raise AssertionError("Shopify request")
+
+
 def test_reviewed_transition_cannot_lower_the_saved_cutoff(tmp_path: Path) -> None:
     repo = client_repo(tmp_path)
     before = BASE.replace("2025-01-01", CUTOFF) + f"    retain_from: {CUTOFF}\n"
@@ -101,12 +104,8 @@ def test_only_matching_confirmation_can_delete(
     shop.add(order(1, created="2025-12-31T12:00:00Z"))
     shop.add(order(2, created="2026-01-01T08:00:00Z"))
     _ = run(root, shop)
-    read = order_source.retained_ids
-
-    def fake(env: Mapping[str, str], cutoff: datetime) -> OrderIds:
-        return read(env, cutoff, transport=shop, sleeper=no_sleep)
-
-    monkeypatch.setattr(order_source, "retained_ids", fake)
+    # A trim deletes by date in the warehouse; it never asks Shopify.
+    monkeypatch.setattr(UrllibTransport, "post", no_request)
     with dg.instance_for_test() as instance:
         orders = dg.AssetKey(["raw", SOURCE, "orders"])
         original_partitions = {"2025-12-31", CUTOFF}
@@ -165,3 +164,38 @@ def test_only_matching_confirmation_can_delete(
     assert report(done)["rows"] == report(preview)["rows"]
     assert rows(root, "select order_id from {s}.orders") == [("gid://shopify/Order/2",)]
     assert (repo / "models/kept.sql").read_text() == "select 1\n"
+
+
+def test_a_report_trim_checks_the_shop_time_zone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = client_repo(tmp_path)
+    root = tmp_path / "state-root"
+    root.mkdir()
+    for name, value in write_settings(root).items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("ANALYTICS_CLIENT_REPO", str(repo))
+    monkeypatch.setenv(CONFIG_VARIABLE, str(repo / "client.yaml"))
+    sessions = BASE.replace("shopify_orders:", "shopify_sessions:")
+    _ = commit(repo, {"client.yaml": sessions})
+
+    def elsewhere(_: object) -> tuple[str, ZoneInfo]:
+        return "gid://shopify/Shop/1", ZoneInfo("Europe/London")
+
+    monkeypatch.setattr(report_source, "report_shop", elsewhere)
+    ask = settings("preview")
+    ask["ops"] = {
+        module.OP_NAME: {
+            "config": {
+                "source": "shopify_sessions",
+                "cutoff": CUTOFF,
+                "mode": "preview",
+            }
+        }
+    }
+    tags = {**TAGS, EXCLUSIVE_RESOURCE: module.resource("shopify_sessions")}
+    with (
+        dg.instance_for_test() as instance,
+        pytest.raises(dg.Failure, match="shop time zone does not match"),
+    ):
+        _ = module.job.execute_in_process(instance=instance, tags=tags, run_config=ask)

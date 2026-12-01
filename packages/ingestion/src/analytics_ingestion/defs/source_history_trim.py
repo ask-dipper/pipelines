@@ -23,7 +23,6 @@ from analytics_ingestion.shopify import order_source, report_source
 from analytics_ingestion.shopify.errors import ShopifyIngestionError
 from analytics_ingestion.shopify.history_trim import (
     ConfirmedTrim,
-    OrderIds,
     Receipt,
     Trim,
     apply_trim,
@@ -187,11 +186,10 @@ def _proof(
     return reviewed, counts
 
 
-def _rows(env: Mapping[str, str], trim: Trim) -> OrderIds | None:
-    if trim.source == order_source.SOURCE:
-        return order_source.retained_ids(env, trim.instant)
-    report_source.verify_shop_zone(env, trim.source, trim.zone)
-    return None
+def _verify_zone(env: Mapping[str, str], trim: Trim) -> None:
+    """A report's calendar must match, even when the warehouse has no report rows."""
+    if trim.source != order_source.SOURCE:
+        report_source.verify_shop_zone(env, trim.source, trim.zone)
 
 
 def _receipt_metadata(receipt: Receipt | None) -> dict[str, dg.TextMetadataValue]:
@@ -235,11 +233,9 @@ def _operate(
     }
     if ask.mode == "preview":
         receipt = committed_trim(pipeline, trim)
-        counts = (
-            receipt.counts
-            if receipt
-            else preview_trim(pipeline, trim, _rows(env, trim))
-        )
+        if receipt is None:
+            _verify_zone(env, trim)
+        counts = receipt.counts if receipt else preview_trim(pipeline, trim)
         return {
             **metadata,
             "rows": dg.MetadataValue.json(counts),
@@ -248,11 +244,9 @@ def _operate(
         }
     reviewed, counts = _proof(context, ask)
     _ = checked_config(env, reviewed, trim)
+    _verify_zone(env, trim)
     receipt = apply_trim(
-        pipeline,
-        trim,
-        ConfirmedTrim(counts, context.run_id, revision),
-        _rows(env, trim),
+        pipeline, trim, ConfirmedTrim(counts, context.run_id, revision)
     )
     return {
         **metadata,

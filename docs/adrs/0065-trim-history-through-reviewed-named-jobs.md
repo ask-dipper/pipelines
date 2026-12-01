@@ -27,8 +27,9 @@ asset events. The source coverage end still describes completeness within the re
 Orders use the reporting-zone day of their processing time, with creation time as the fallback.
 Update windows still describe when Shopify last changed an order. Reports use their own shop
 calendar and are eligible only when it matches the configured reporting time zone. A transaction
-removes the reviewed active rows and writes their deletion receipt together. The order ID list
-is checked against a complete filtered listing of current eligible Shopify orders. A failed
+removes the reviewed active rows and writes their deletion receipt together. Rows are chosen by
+date in the warehouse, without asking Shopify: the order ID list loses the IDs of the removed
+orders, and IDs of orders that never loaded wait for the next load to replace the list. A failed
 transaction leaves both data and receipt untouched.
 
 The caller starts one linked `dbt_build` when the receipt is available. The general build sensor
