@@ -120,7 +120,7 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 | Tagged | Jobs |
 | --- | --- |
 | Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, `snowflake_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
-| Yes, deletions | `source_drop`, below, and `source_history_trim` for a confirmed date cutoff ([ADR 0065](../../docs/adrs/0065-trim-history-through-reviewed-named-jobs.md)) |
+| Yes, deletions | `source_drop`, below, `source_table_drop` for one table a connection no longer lists ([ADR 0071](../../docs/adrs/0071-list-and-drop-a-connections-tables-one-way.md)), and `source_history_trim` for a confirmed date cutoff ([ADR 0065](../../docs/adrs/0065-trim-history-through-reviewed-named-jobs.md)) |
 | No | `scaffold_check` |
 
 A tagged job is a load that is safe to repeat, or a deletion that refuses

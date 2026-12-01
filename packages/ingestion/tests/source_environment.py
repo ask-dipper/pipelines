@@ -216,13 +216,9 @@ SOURCES: dict[str, object] = {
     "google_sheets": {
         SHEETS_CONNECTION: {
             "schedule": {"refresh": FASTEST[LANES["google_sheets"]]},
-            "sheets": [
-                {
-                    "table": "products",
-                    "spreadsheet_id": "fixture-spreadsheet",
-                    "tab_id": 0,
-                }
-            ],
+            "tables": {
+                "products": {"spreadsheet_id": "fixture-spreadsheet", "tab_id": 0}
+            },
         }
     },
     "gorgias": {

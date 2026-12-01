@@ -36,12 +36,12 @@ LISTED = """\
 sources:
   google_sheets:
     c:
-      sheets:
-        - {table: products, spreadsheet_id: sheet-1, tab_id: 0}
-        - {table: prices, spreadsheet_id: sheet-2, tab_id: 1789}
+      tables:
+        products: {spreadsheet_id: sheet-1, tab_id: 0}
+        prices: {spreadsheet_id: sheet-2, tab_id: 1789}
     d:
-      sheets:
-        - {table: products, spreadsheet_id: sheet-3, tab_id: 5}
+      tables:
+        products: {spreadsheet_id: sheet-3, tab_id: 5}
 """
 Values = list[list[object]]
 

@@ -18,7 +18,7 @@ DIAGNOSTIC = "scaffold_check"
 # A history trim names its source's resource when launched, not in its definition.
 NOT_LOADS = {DIAGNOSTIC, "google_sheets_tabs", "raw_look", "source_history_trim"}
 # Google Sheets' jobs that are there whether or not client.yaml lists it.
-ALWAYS = {"google_sheets_tabs", "google_sheets_tab_drop"}
+ALWAYS = {"google_sheets_tabs", "source_table_drop"}
 # Jobs each of whose runs carries its source's exclusive-resource tag.
 PER_RUN_RESOURCE = {"raw_columns_add"}
 

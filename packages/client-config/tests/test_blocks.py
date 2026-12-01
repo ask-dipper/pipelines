@@ -18,7 +18,7 @@ type Json = str | int | float | bool | Mapping[str, Json] | Sequence[Json] | Non
 type Block = Mapping[str, Json] | None
 
 INSTANT = "2024-01-01T00:00:00Z"
-SHEET = {"table": "t", "spreadsheet_id": "s", "tab_id": 0}
+SHEET = {"spreadsheet_id": "s", "tab_id": 0}
 SHEETS = "sources.google_sheets.<connection>"
 CONNECTION = {
     "project": "p",
@@ -140,11 +140,11 @@ GOOD: list[tuple[str, Block]] = [
             "schedule": {"refresh": "hourly"},
         },
     ),
-    ("sources.google_sheets.<connection>", {"sheets": [SHEET]}),
+    ("sources.google_sheets.<connection>", {"tables": {"t": SHEET}}),
     (
         "sources.google_sheets.<connection>",
         {
-            "sheets": [SHEET | {"tab_id": 1789, "daily_snapshots": True}],
+            "tables": {"t": SHEET | {"tab_id": 1789, "daily_snapshots": True}},
             "schedule": {"refresh": "every_5_minutes"},
         },
     ),
@@ -274,18 +274,21 @@ BAD: list[tuple[str, Block]] = [
         {"history_start": "2025-01-01", "schedule": {"refresh": "hourly"}},
     ),
     (SHEETS, None),
-    (SHEETS, {"sheets": []}),
-    (SHEETS, {"sheets": [SHEET | {"table": "T"}]}),
-    (SHEETS, {"sheets": [SHEET | {"tab": "Sheet1"}]}),
-    (SHEETS, {"sheets": [SHEET | {"tab_id": -1}]}),
-    (SHEETS, {"sheets": [SHEET | {"tab_id": "0"}]}),
-    (SHEETS, {"sheets": [SHEET | {"tab_id": 1.5}]}),
-    (SHEETS, {"sheets": [SHEET | {"tab_id": True}]}),
-    (SHEETS, {"sheets": [SHEET | {"daily_snapshots": "yes"}]}),
-    (SHEETS, {"sheets": [{"table": "t", "spreadsheet_id": "s"}]}),
-    (SHEETS, {"sheets": [SHEET | {"spreadsheet_id": "../x"}]}),
-    (SHEETS, {"sheets": [SHEET | {"sheet_id": 0}]}),
-    (SHEETS, {"sheets": [{"table": "t"}]}),
+    (SHEETS, {"tables": {}}),
+    (SHEETS, {"tables": {"T": SHEET}}),
+    (SHEETS, {"tables": [SHEET]}),
+    (SHEETS, {"sheets": [SHEET | {"table": "t"}]}),
+    (SHEETS, {"tables": {"t": SHEET | {"table": "t"}}}),
+    (SHEETS, {"tables": {"t": SHEET | {"tab": "Sheet1"}}}),
+    (SHEETS, {"tables": {"t": SHEET | {"tab_id": -1}}}),
+    (SHEETS, {"tables": {"t": SHEET | {"tab_id": "0"}}}),
+    (SHEETS, {"tables": {"t": SHEET | {"tab_id": 1.5}}}),
+    (SHEETS, {"tables": {"t": SHEET | {"tab_id": True}}}),
+    (SHEETS, {"tables": {"t": SHEET | {"daily_snapshots": "yes"}}}),
+    (SHEETS, {"tables": {"t": {"spreadsheet_id": "s"}}}),
+    (SHEETS, {"tables": {"t": SHEET | {"spreadsheet_id": "../x"}}}),
+    (SHEETS, {"tables": {"t": SHEET | {"sheet_id": 0}}}),
+    (SHEETS, {"tables": {"t": None}}),
     ("sources.bigquery.<connection>", CONNECTION | {"tables": {}}),
     ("sources.snowflake.<connection>", SNOWFLAKE | {"tables": {}}),
     ("sources.snowflake.<connection>", SNOWFLAKE | {"database": "heap-share"}),

@@ -86,10 +86,8 @@ sources:
   google_sheets:
     catalog:
       schedule: {refresh: every_15_minutes}
-      sheets:
-        - table: products
-          spreadsheet_id: fixture-spreadsheet
-          tab_id: 1789
+      tables:
+        products: {spreadsheet_id: fixture-spreadsheet, tab_id: 1789}
   klaviyo: {history_start: 2024-06-01, schedule: {refresh: daily}}
   meta_ads: {history_start: 2024-03-01, schedule: {refresh: weekly}}
   roster: {history_start: 2024-06-01, schedule: {refresh: daily}}

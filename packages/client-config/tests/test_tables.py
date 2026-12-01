@@ -5,66 +5,83 @@ import pytest
 from analytics_client_config import ConfigError, SheetsConnection, SheetTab, parse
 from tests.test_config import FULL, MINIMAL
 
-TAB = "{table: t, spreadsheet_id: s, tab_id: 0}"
+TAB = "{spreadsheet_id: s, tab_id: 0}"
 
 
-def sheets(*tabs: str) -> str:
-    return f"sources:\n  google_sheets:\n    a:\n      sheets: [{', '.join(tabs)}]\n"
+def sheets(**tabs: str) -> str:
+    listed = ", ".join(f"{table}: {tab}" for table, tab in tabs.items())
+    return f"sources:\n  google_sheets:\n    a:\n      tables: {{{listed}}}\n"
 
 
-def test_tabs_are_named_by_id() -> None:
+def test_tabs_are_named_by_id_under_the_table_each_loads() -> None:
     listed = parse(FULL).sources.google_sheets["catalog"]
-    assert listed.sheets == (SheetTab("products", "fixture-spreadsheet", 1789),)
+    assert listed.tables == {
+        "products": SheetTab("products", "fixture-spreadsheet", 1789)
+    }
 
 
 def test_tabs_need_no_schedule() -> None:
-    config = parse(MINIMAL + sheets(TAB))
+    config = parse(MINIMAL + sheets(t=TAB))
     assert config.sources.google_sheets == {
-        "a": SheetsConnection((SheetTab("t", "s", 0),), None)
+        "a": SheetsConnection(None, {"t": SheetTab("t", "s", 0)})
     }
 
 
 def test_a_tab_can_keep_a_copy_per_day() -> None:
-    tab = "{table: t, spreadsheet_id: s, tab_id: 7, daily_snapshots: true}"
-    listed = parse(MINIMAL + sheets(tab)).sources.google_sheets["a"]
-    assert listed.sheets == (SheetTab("t", "s", 7, daily_snapshots=True),)
+    tab = "{spreadsheet_id: s, tab_id: 7, daily_snapshots: true}"
+    listed = parse(MINIMAL + sheets(t=tab)).sources.google_sheets["a"]
+    assert listed.tables == {"t": SheetTab("t", "s", 7, daily_snapshots=True)}
 
 
-def test_tabs_load_into_different_tables() -> None:
-    with pytest.raises(ConfigError, match="different table for each tab"):
-        _ = parse(MINIMAL + sheets(TAB, TAB))
+def test_a_connection_lists_at_least_one_tab() -> None:
+    with pytest.raises(ConfigError, match="tables must be a nonempty mapping"):
+        _ = parse(MINIMAL + sheets())
+
+
+def test_a_list_of_tabs_is_refused() -> None:
+    body = (
+        "sources:\n  google_sheets:\n    a:\n"
+        "      sheets: [{table: t, spreadsheet_id: s, tab_id: 0}]\n"
+    )
+    with pytest.raises(ConfigError, match=r"a\.sheets is not a setting.*tables"):
+        _ = parse(MINIMAL + body)
+
+
+def test_a_table_name_is_lowercase() -> None:
+    with pytest.raises(ConfigError, match=r"tables\.T must match"):
+        _ = parse(MINIMAL + sheets(T=TAB))
 
 
 def test_a_tab_needs_its_id() -> None:
     with pytest.raises(ConfigError, match="tab_id must be a whole number"):
-        _ = parse(MINIMAL + sheets("{table: t, spreadsheet_id: s}"))
+        _ = parse(MINIMAL + sheets(t="{spreadsheet_id: s}"))
 
 
 @pytest.mark.parametrize("tab_id", ["-1", "'0'", "1.5", "true"])
 def test_a_tab_id_is_a_whole_number(tab_id: str) -> None:
-    tab = f"{{table: t, spreadsheet_id: s, tab_id: {tab_id}}}"
+    tab = f"{{spreadsheet_id: s, tab_id: {tab_id}}}"
     with pytest.raises(ConfigError, match="tab_id must be a whole number"):
-        _ = parse(MINIMAL + sheets(tab))
+        _ = parse(MINIMAL + sheets(t=tab))
 
 
 def test_a_tab_named_by_title_is_told_to_use_its_id() -> None:
-    tab = "{table: t, spreadsheet_id: s, tab: Sheet1}"
+    tab = "{spreadsheet_id: s, tab: Sheet1}"
     with pytest.raises(ConfigError, match=r"tab is no longer a setting.*tab_id"):
-        _ = parse(MINIMAL + sheets(tab))
+        _ = parse(MINIMAL + sheets(t=tab))
 
 
 def test_daily_snapshots_is_true_or_false() -> None:
-    tab = "{table: t, spreadsheet_id: s, tab_id: 0, daily_snapshots: daily}"
+    tab = "{spreadsheet_id: s, tab_id: 0, daily_snapshots: daily}"
     with pytest.raises(ConfigError, match="daily_snapshots must be true or false"):
-        _ = parse(MINIMAL + sheets(tab))
+        _ = parse(MINIMAL + sheets(t=tab))
 
 
 def test_two_connections_may_load_tables_of_the_same_name() -> None:
     body = (
         "sources:\n  google_sheets:\n"
-        f"    a:\n      sheets: [{TAB}]\n    b:\n      sheets: [{TAB}]\n"
+        f"    a:\n      tables: {{t: {TAB}}}\n    b:\n      tables: {{t: {TAB}}}\n"
     )
     config = parse(MINIMAL + body)
     assert config.enabled("google_sheets.a")
     assert config.enabled("google_sheets.b")
-    assert config.sources.google_sheets["b"].sheets == (SheetTab("t", "s", 0),)
+    assert config.sources.google_sheets["b"].tables == {"t": SheetTab("t", "s", 0)}

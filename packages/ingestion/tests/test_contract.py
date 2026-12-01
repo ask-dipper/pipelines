@@ -36,15 +36,15 @@ from analytics_ingestion.client_pipes.repository import (
     REPO_VARIABLE,
 )
 from analytics_ingestion.defs import client_pipes as pipe_defs
+from analytics_ingestion.defs import google_sheets_tabs as sheet_tabs_defs
+from analytics_ingestion.defs import raw_look as raw_look_defs
 from analytics_ingestion.defs import (
-    google_sheets_tab_drop,
     source_check,
     source_check_drop,
     source_drop,
     source_history_trim,
+    source_table_drop,
 )
-from analytics_ingestion.defs import google_sheets_tabs as sheet_tabs_defs
-from analytics_ingestion.defs import raw_look as raw_look_defs
 from analytics_ingestion.kit import coverage, raw_look
 from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
@@ -75,7 +75,7 @@ STARTABLE_JOBS = {
     "google_ads_load",
     "google_search_console_load",
     f"google_sheets_{SHEETS_CONNECTION}_load",
-    "google_sheets_tab_drop",
+    "source_table_drop",
     "google_sheets_tabs",
     "gorgias_load",
     "impact_radius_load",
@@ -312,7 +312,7 @@ def drop_jobs() -> dict[str, object]:
     loaded = dg.Definitions.merge(
         source_check_drop.build_definitions({REPO_VARIABLE: "/srv/client"}),
         dg.Definitions(
-            jobs=[google_sheets_tab_drop.job, source_drop.job, source_history_trim.job]
+            jobs=[source_table_drop.job, source_drop.job, source_history_trim.job]
         ),
     )
     jobs = {
@@ -322,7 +322,7 @@ def drop_jobs() -> dict[str, object]:
             "metadata": list(metadata),
         }
         for name, metadata in (
-            (google_sheets_tab_drop.JOB_NAME, google_sheets_tab_drop.METADATA),
+            (source_table_drop.JOB_NAME, source_table_drop.METADATA),
             (source_check_drop.JOB_NAME, source_check_drop.METADATA),
             (source_drop.JOB_NAME, source_drop.METADATA),
             (source_history_trim.JOB_NAME, source_history_trim.METADATA),

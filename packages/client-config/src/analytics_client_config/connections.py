@@ -11,7 +11,7 @@ from typing import cast
 from analytics_client_config.lanes import LANES
 from analytics_client_config.reader import ConfigError, Reader
 from analytics_client_config.schedules import Refresh, refresh
-from analytics_client_config.tables import SheetTab, SqlTable, sheet_tabs, sql_table
+from analytics_client_config.tables import SheetTab, SqlTable, sheet_tab, sql_table
 
 # Sources whose every entry is a named connection, enabled as
 # ``<source>.<connection>``. A connection's name names its raw dataset and
@@ -28,10 +28,10 @@ _FLAT = {
         ),
     ),
     "google_sheets": (
-        ("sheets", "schedule"),
+        ("tables", "schedule"),
         (
             "list each group of tabs under a connection name, such as "
-            "sources.google_sheets.<name>.sheets"
+            "sources.google_sheets.<name>.tables"
         ),
     ),
 }
@@ -87,11 +87,12 @@ class WindowedConnection:
 
 @dataclass(frozen=True)
 class SheetsConnection:
-    """One group of Google Sheets tabs, read with its own service account,
-    each tab replacing its own table."""
+    """One group of Google Sheets tabs, read with its own service account and
+    loaded into ``raw_<connection name>``, each tab into the table it is
+    listed under."""
 
-    sheets: tuple[SheetTab, ...]
     schedule: Refresh | None
+    tables: Mapping[str, SheetTab]
 
 
 def connections[T](
@@ -135,20 +136,24 @@ def windowed_connection(source: Reader, name: str) -> WindowedConnection:
 
 
 def sheets_connection(source: Reader) -> SheetsConnection:
-    source.only("sheets", "schedule")
-    return SheetsConnection(sheet_tabs(source), refresh(source, LANES["google_sheets"]))
+    source.only("schedule", "tables")
+    return SheetsConnection(
+        refresh(source, LANES["google_sheets"]), _tables(source, sheet_tab)
+    )
 
 
-def _tables(source: Reader) -> dict[str, SqlTable]:
+def _tables[T](source: Reader, parse: Callable[[Reader], T]) -> dict[str, T]:
+    """``tables`` of a connection: each table it loads, by the table's name,
+    parsed by ``parse``."""
     tables = source.child("tables")
     if not tables.values:
         raise source.error("must be a nonempty mapping of table names", "tables")
-    parsed: dict[str, SqlTable] = {}
+    parsed: dict[str, T] = {}
     for table_key in tables.values:
         table = cast(str, table_key)
         if not _NAME.fullmatch(table):
             raise tables.error(f"must match {_NAME.pattern}", table)
-        parsed[table] = sql_table(tables.child(table))
+        parsed[table] = parse(tables.child(table))
     return parsed
 
 
@@ -161,7 +166,7 @@ def bigquery_connection(source: Reader) -> BigQueryConnection:
         location=source.text("location", _LOCATION),
         history_start=source.day("history_start"),
         schedule=refresh(source, LANES["bigquery"]),
-        tables=_tables(source),
+        tables=_tables(source, sql_table),
     )
 
 
@@ -173,5 +178,5 @@ def snowflake_connection(source: Reader) -> SnowflakeConnection:
         warehouse=source.text("warehouse", _SNOWFLAKE_NAME),
         history_start=source.day("history_start"),
         schedule=refresh(source, LANES["snowflake"]),
-        tables=_tables(source),
+        tables=_tables(source, sql_table),
     )
