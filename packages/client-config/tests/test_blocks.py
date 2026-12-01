@@ -18,7 +18,7 @@ type Json = str | int | float | bool | Mapping[str, Json] | Sequence[Json] | Non
 type Block = Mapping[str, Json] | None
 
 INSTANT = "2024-01-01T00:00:00Z"
-SHEET = {"table": "t", "spreadsheet_id": "s", "tab": "Sheet1"}
+SHEET = {"table": "t", "spreadsheet_id": "s", "tab_id": 0}
 CONNECTION = {
     "project": "p",
     "dataset": "d",
@@ -143,7 +143,7 @@ GOOD: list[tuple[str, Block]] = [
     (
         "sources.google_sheets",
         {
-            "sheets": [SHEET | {"tab": "Product catalog (2026)"}],
+            "sheets": [SHEET | {"tab_id": 1789, "daily_snapshots": True}],
             "schedule": {"refresh": "every_5_minutes"},
         },
     ),
@@ -264,8 +264,13 @@ BAD: list[tuple[str, Block]] = [
     ("sources.google_sheets", None),
     ("sources.google_sheets", {"sheets": []}),
     ("sources.google_sheets", {"sheets": [SHEET | {"table": "T"}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"tab": " "}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"tab": 7}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"tab": "Sheet1"}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"tab_id": -1}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"tab_id": "0"}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"tab_id": 1.5}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"tab_id": True}]}),
+    ("sources.google_sheets", {"sheets": [SHEET | {"daily_snapshots": "yes"}]}),
+    ("sources.google_sheets", {"sheets": [{"table": "t", "spreadsheet_id": "s"}]}),
     ("sources.google_sheets", {"sheets": [SHEET | {"spreadsheet_id": "../x"}]}),
     ("sources.google_sheets", {"sheets": [SHEET | {"sheet_id": 0}]}),
     ("sources.google_sheets", {"sheets": [{"table": "t"}]}),
