@@ -17,6 +17,13 @@ lists breaking changes and the steps a client upgrade needs.
   reading anything, naming the scope; add it to the app first.
 - Orders loaded before the upgrade keep null locations until their days are
   reloaded.
+- After an upgrade, the `raw_columns_after_upgrade` sensor starts
+  `raw_columns_add` for each enabled source whose declared raw columns
+  changed. It adds the missing columns to existing raw tables, nullable, so
+  dbt builds work before the source's next load (ADR 0066). No upgrade step:
+  the sensor ships running.
+- A source that freezes its declared columns, such as Klaviyo or Gorgias, now
+  loads a column a release newly declares instead of failing its next load.
 
 ## 0.1.0
 

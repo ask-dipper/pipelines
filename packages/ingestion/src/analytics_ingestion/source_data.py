@@ -1,4 +1,5 @@
-"""What a source owns in the warehouse and on disk, and its deletion (ADR 0061).
+"""What a source owns in the warehouse and on disk, its deletion (ADR 0061)
+and the declared columns its raw tables lack (ADR 0066).
 
 ``source_drop`` deletes what a source turned off left behind. It finds what
 the source owns from the toolkit's registry of sources and the client
@@ -17,6 +18,8 @@ from analytics_ingestion.client_pipes.check import dataset_name as check_dataset
 from analytics_ingestion.client_pipes.load import dataset_name as pipe_dataset
 from analytics_ingestion.client_pipes.pipe import NAME as PIPE_NAME
 from analytics_ingestion.client_pipes.repository import ever_published
+from analytics_ingestion.declared_columns import DECLARED
+from analytics_ingestion.kit.add_columns import add_columns
 from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.sql import dataset_name as sql_dataset
@@ -62,11 +65,16 @@ def _registry_dataset(env: Mapping[str, str], source: str) -> str:
     return f"raw_{source}"
 
 
+def resource_tag(source: str) -> str:
+    """The exclusive-resource tag of ``source``'s loads."""
+    return re.sub(r"[._]", "-", source)
+
+
 def owned(env: Mapping[str, str], source: str) -> Owned | None:
     """What ``source`` owns: a source of the toolkit's, a named SQL connection,
     or a pipe the client repository has or once had.
     None for a name the toolkit doesn't know."""
-    resource = re.sub(r"[._]", "-", source)
+    resource = resource_tag(source)
     assets = ("raw", *source.split("."))
     if source in SOURCE_NAMES and source not in CONNECTION_SOURCES:
         dataset = _registry_dataset(env, source)
@@ -113,3 +121,17 @@ def drop_source(env: Mapping[str, str], what: Owned) -> Dropped:
     if state:
         shutil.rmtree(where.root)
     return Dropped(datasets, staging, coverage, state)
+
+
+def add_declared_columns(env: Mapping[str, str], source: str) -> dict[str, list[str]]:
+    """Add to ``source``'s existing raw tables the columns it declares that
+    they lack (``kit.add_columns``); the names added, by table."""
+    what = owned(env, source)
+    if what is None or source not in DECLARED:
+        raise ValueError(f"{source} declares no columns")
+    where = target(env, what.target)
+    # On the local target a never-loaded source has no DuckDB file; opening
+    # one would create it.
+    if where.warehouse is None and not where.duckdb_path.is_file():
+        return {}
+    return add_columns(where.destination(), what.datasets[0], DECLARED[source])

@@ -4,7 +4,9 @@ Date: 2026-11-04
 
 ## Status
 
-Accepted by the owner on 2026-11-04.
+Accepted by the owner on 2026-11-04. Extended by
+[0066](0066-add-declared-raw-columns-after-an-upgrade.md), which adds a
+release's declared raw columns right after an upgrade.
 Extends [0005](0005-promote-immutable-release-images.md). Replaces the
 reference to [0020](0020-keep-consecutive-releases-compatible.md) in
 [0028](0028-develop-locally-before-shared-snowflake-release.md); 0020 stays
