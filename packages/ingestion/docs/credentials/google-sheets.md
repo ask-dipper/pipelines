@@ -1,6 +1,8 @@
 # Google Sheets credentials
 
-File: `google_sheets.json`.
+File: `google_sheets_<connection>.json`, one for each connection under
+`sources.google_sheets` in `client.yaml`, such as `google_sheets_catalog.json`
+for the connection `catalog`.
 
 ```json
 {"service_account": {"type": "service_account", "...": "..."}}
@@ -8,6 +10,7 @@ File: `google_sheets.json`.
 
 `service_account` is a [service account key](google-service-account.md). The
 spreadsheets and tabs to read are listed in `client.yaml`, not in this file.
+Two connections may use the same service account or different ones.
 
 ## Access
 

@@ -85,8 +85,8 @@ updates of one table; appends never conflict. Read the view, not the records.
 | `source` | A run publishes | `complete_until` |
 | --- | --- | --- |
 | `shopify_products`, `shopify_inventory` | Every run, once every table has been read since | When the oldest of those reads started |
-| `google_sheets` | Every run once every tab has been read | The start of the oldest tab's last read |
-| `loop_returns`, `meta_ads`, `roster`, `veracore`, `gorgias`, `google_ads`, `tiktok_ads`, `ga4`, `google_search_console`, `shopify_orders`, `shopify_customers`, `shopify_discounts`, `shopify_<report>` for each ShopifyQL report, `bigquery.<connection>`, `snowflake.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
+| `google_sheets.<connection>` | Every run once every tab has been read | The start of the oldest tab's last read |
+| `loop_returns`, `meta_ads`, `roster`, `veracore.<connection>`, `gorgias`, `google_ads`, `tiktok_ads`, `ga4`, `google_search_console`, `shopify_orders`, `shopify_customers`, `shopify_discounts`, `shopify_<report>` for each ShopifyQL report, `bigquery.<connection>`, `snowflake.<connection>`, `klaviyo` | Every run once every table has every earlier day | The window's end, never after the run started |
 
 A snapshot that prunes a windowed table, such as `order_ids`, only deletes
 rows, so it does not hold the row back.
