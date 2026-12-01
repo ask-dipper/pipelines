@@ -20,6 +20,15 @@ from analytics_client_config.schedules import AT, TIMED
 
 type Schema = dict[str, object]
 
+HISTORY_TRIM_SOURCES = frozenset(
+    {
+        "shopify_orders",
+        "shopify_inventory_history",
+        "shopify_sessions",
+        "shopify_landing_pages",
+    }
+)
+
 _NAME = r"^[a-z][a-z0-9_]*$"
 _COLUMN = r"^[A-Za-z_][A-Za-z0-9_]*$"
 _DAY = r"^\d{4}-\d{2}-\d{2}$"
@@ -80,6 +89,11 @@ def _refreshed(source: str) -> Schema:
 
 def _windowed(source: str, first_day: str, **more: Schema) -> Schema:
     """A source set by its first day and a schedule without a start."""
+    if source in HISTORY_TRIM_SOURCES:
+        more["retain_from"] = _day(
+            "The earliest date retained by a confirmed history trim, in the "
+            "reporting time zone. The history start cannot be earlier than this date."
+        )
     return _object(
         {
             "history_start": _day(first_day),

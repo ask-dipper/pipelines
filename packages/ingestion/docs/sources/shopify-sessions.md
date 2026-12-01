@@ -121,7 +121,9 @@ replaces those days of the shop in the table with one dlt delete-insert merge
 scoped to the shop and days read. Groups Shopify no longer reports go, a day
 with no rows is left empty, and other shops and days stay intact. Reading a
 window twice is harmless. When the reporting time zone differs from the
-shop's, adjacent windows share a shop day and each reads it whole.
+shop's, adjacent windows share a shop day and each reads it whole. A caller
+that supplies a retention floor excludes shop days before that date, even
+when the window touches them.
 
 `day` stays the shop's calendar date: a shop-local day is not a UTC day, so
 it cannot be converted to one, as with Google Ads and Meta Ads dates. Every

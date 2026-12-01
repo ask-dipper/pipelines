@@ -116,6 +116,24 @@ def test_a_window_reads_every_shop_day_it_touches(
     assert reports.reads == [DAY, DAY - timedelta(days=1), DAY]
 
 
+def test_a_window_touching_removed_shop_days_reads_only_retained_days(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reports = Reports()
+    reports.install(monkeypatch)
+    before = DAY - timedelta(days=1)
+    reports.rows[before] = [row(before)]
+    reports.rows[DAY] = [row()]
+    source = windowed("sessions", retain_from=DAY)
+    utc_day = (datetime(2026, 10, 12, tzinfo=UTC), datetime(2026, 10, 13, tzinfo=UTC))
+
+    metadata = load_window(source, write_settings(tmp_path), utc_day)
+
+    assert reports.reads == [DAY]
+    assert metadata["sessions_rows"] == 1
+    assert query(tmp_path, "select day from shopify_sessions_raw.sessions") == [(DAY,)]
+
+
 def test_a_reload_replaces_its_days_and_empties_a_day_without_rows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
