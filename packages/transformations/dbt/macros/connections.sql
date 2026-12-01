@@ -28,7 +28,9 @@
     connection's name first as connection and then the table's declared
     columns, in declared order and by name, never by position: dlt orders a
     table's columns as it first sees them, so two connections can differ. A
-    connection that has not created the table yet is left out. -#}
+    connection that has not created the table yet is left out. When none has,
+    it reads the first connection's, so a run fails as for any missing source
+    table, and the build after loads leaves the model out first. -#}
 {% macro union_connections(source_name, table_name) %}
     {%- set base = source(source_name, table_name) -%}
     {%- if not execute -%}{{- return('select 1 as connection') -}}{%- endif -%}
@@ -36,15 +38,22 @@
     {%- for node in graph.sources.values() if node.source_name == source_name and node.name == table_name -%}
         {%- for column in node.columns -%}{%- do columns.append(adapter.quote(column)) -%}{%- endfor -%}
     {%- endfor -%}
+    {%- set names = enabled_connections(source_name) -%}
     {%- set parts = [] -%}
-    {%- for name in enabled_connections(source_name) -%}
+    {%- for name in names -%}
         {%- set relation = connection_relation(base, name) -%}
         {%- if adapter.get_relation(database=relation.database, schema=relation.schema, identifier=relation.identifier) is not none -%}
-            {%- do parts.append("select '" ~ name ~ "' as connection, " ~ columns | join(', ') ~ " from " ~ relation) -%}
+            {%- do parts.append(_connection_select(name, columns, relation)) -%}
         {%- endif -%}
     {%- endfor -%}
     {%- if not parts -%}
-        {{- exceptions.raise_compiler_error("No " ~ source_name ~ " connection has loaded " ~ table_name ~ " yet; load one first, or deselect the models that read it.") -}}
+        {%- set first = names[0] if names else '' -%}
+        {%- set relation = connection_relation(base, first) if names else base -%}
+        {%- do parts.append(_connection_select(first, columns, relation)) -%}
     {%- endif -%}
     {{- return(parts | join('\nunion all\n')) -}}
+{% endmacro %}
+
+{% macro _connection_select(name, columns, relation) %}
+    {{- return("select '" ~ name ~ "' as connection, " ~ columns | join(', ') ~ " from " ~ relation) -}}
 {% endmacro %}
