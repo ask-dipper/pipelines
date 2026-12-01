@@ -37,7 +37,7 @@ from dagster._core.execution.backfill import BulkActionsFilter, BulkActionStatus
 from pydantic import Field
 
 from analytics_transformations.client_project import client_project
-from analytics_transformations.dbt_runs import dbt_build
+from analytics_transformations.dbt_runs import dbt_build, failure_reason, results
 from analytics_transformations.defs.dbt_docs import DBT_PROJECT, docs_namespace
 
 JOB_NAME = "dbt_build"
@@ -196,9 +196,16 @@ def build(env: Mapping[str, str], ref: str | None = None) -> str | None:
         client_project(env, ref, config_from_ref=ref is not None) as project,
         tempfile.TemporaryDirectory(prefix="dbt-build-") as target,
     ):
-        dbt_build(
-            project.environment(env), project.path, docs_namespace(env), Path(target)
-        )
+        try:
+            dbt_build(
+                project.environment(env),
+                project.path,
+                docs_namespace(env),
+                Path(target),
+            )
+        except RuntimeError as error:
+            reason = failure_reason(str(error), results(Path(target)))
+            raise dg.Failure(reason) from None
     return project.commit
 
 

@@ -54,19 +54,23 @@ def test_a_long_message_is_cut(tmp_path: Path) -> None:
     assert node.message == "x" * 4000
 
 
-def test_a_failure_reason_ends_with_each_failed_nodes_message() -> None:
+def test_a_failure_reason_names_every_failed_node_before_their_messages() -> None:
     nodes = [
         NodeResult(
             "model.client.dim_skus", "error", None, None, "Binder Error: no sku"
         ),
         NodeResult("test.client.unique_dim_skus_sku", "skipped", None, None, "skip"),
         NodeResult("model.client.fct_orders", "success", 3, None, None),
+        NodeResult("model.client.dim_days", "error", None, None, "x" * 3000),
+        NodeResult("test.client.not_null_x", "fail", None, 4, None),
     ]
 
     reason = failure_reason("dbt build failed with exit code 1", nodes)
 
-    assert reason == (
-        "dbt build failed with exit code 1; model.client.dim_skus: Binder Error: no sku"
+    assert reason.startswith(
+        "dbt build failed with exit code 1; failed: model.client.dim_skus, "
+        "model.client.dim_days, test.client.not_null_x; "
+        "model.client.dim_skus: Binder Error: no sku; model.client.dim_days: xxx"
     )
     assert failure_reason("dbt build failed with exit code 1", []) == (
         "dbt build failed with exit code 1"
