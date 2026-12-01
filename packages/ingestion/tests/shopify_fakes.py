@@ -27,6 +27,7 @@ from analytics_ingestion.shopify.queries import (
     ORDER_CHILD_PAGE,
     PAGE_LINE_ITEMS,
     PAGE_SIZE,
+    REFUND_CHILD_FIELDS,
     REFUND_CHILD_PAGE,
 )
 from analytics_ingestion.shopify.settings import Settings, ShopifyCredentials
@@ -36,12 +37,6 @@ SHOP = "gid://shopify/Shop/1"
 DOMAIN = "fixture.myshopify.com"
 # Search field to the order field it filters.
 KEYS = {"updated_at": "updatedAt", "created_at": "createdAt"}
-CONNECTIONS = (
-    "refundLineItems",
-    "orderAdjustments",
-    "refundShippingLines",
-    "transactions",
-)
 
 
 def money(amount: str, currency: str = "USD") -> JsonObject:
@@ -241,7 +236,7 @@ class FakeShop:
             }
         if f"orders(first: {ID_PAGE_SIZE}, after: $after, query: $search," in query:
             self.calls.append("ids_page")
-            return {"orders": self._ids_page(variables)}
+            return {"orders": self._ids_page(variables, "processedAt" in query)}
         if f"orders(first: {PAGE_SIZE}, after: $after, query: $search," in query:
             self.calls.append("orders_page")
             return {"orders": self._orders_page(variables)}
@@ -290,9 +285,13 @@ class FakeShop:
             hook(self)
         return {"nodes": nodes, "pageInfo": _info(page, more)}
 
-    def _ids_page(self, variables: JsonObject) -> JsonObject:
+    def _ids_page(self, variables: JsonObject, processed: bool) -> JsonObject:
         page, more = self._listed(variables, ID_PAGE_SIZE)
-        nodes = [{"id": i, "createdAt": d["createdAt"]} for i, d in page]
+        nodes = [
+            {"id": i, "createdAt": d["createdAt"]}
+            | ({"processedAt": d["processedAt"]} if processed else {})
+            for i, d in page
+        ]
         return {"nodes": nodes, "pageInfo": _info(page, more)}
 
     def _listed(
@@ -324,7 +323,7 @@ class FakeShop:
     def _refund_node(self, identity: str) -> JsonObject:
         children = self.refund_children.get(identity, {})
         node: JsonObject = {"id": identity}
-        for connection in CONNECTIONS:
+        for connection in REFUND_CHILD_FIELDS:
             nodes = self._refund_defaults(connection, children.get(connection, []))
             node[connection] = {
                 "nodes": nodes[:REFUND_CHILD_PAGE],
@@ -336,7 +335,7 @@ class FakeShop:
         return node
 
     def _refund_page(self, query: str, variables: JsonObject) -> JsonObject:
-        connection = next(name for name in CONNECTIONS if name in query)
+        connection = next(name for name in REFUND_CHILD_FIELDS if name in query)
         nodes = self._refund_defaults(
             connection,
             self.refund_children.get(str(variables["id"]), {}).get(connection, []),

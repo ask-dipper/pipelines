@@ -8,7 +8,8 @@ end)`` reads every day it touches in the shop's time zone, each complete.
 The load then replaces those days of the shop in the table: rows Shopify no
 longer reports for them go, and a day with no rows is left empty. Reading a
 window twice is harmless. Shopify can still revise a day after it ends, so a
-caller rereads recent days. ``day`` stays the shop's calendar date; each row
+caller rereads recent days. A retention floor excludes earlier shop days
+from both the read and the write. ``day`` stays the shop's calendar date; each row
 also carries the shop's time zone, the day's bounds as UTC instants, and
 whether the day had ended when it was read.
 
@@ -83,6 +84,8 @@ def windowed(
     kind: ReportKind,
     transport: Transport | None = None,
     sleeper: Callable[[float], None] = time.sleep,
+    *,
+    retain_from: date | None = None,
 ) -> WindowedSource:
     """One report behind the ``kit.windowed`` interface; tests pass a fake
     ``transport``."""
@@ -102,6 +105,8 @@ def windowed(
         if kind == "costs":
             extra["currency_code"] = shop_currency(shop.client)
         first, last = days(start, end, zone)
+        if retain_from is not None:
+            first = max(first, retain_from)
 
         def rows() -> Iterator[object]:
             day = first
@@ -136,6 +141,15 @@ def windowed(
         return DltSource(dlt.Schema(source), source, [resource])
 
     return WindowedSource(source, (table(kind),), opened, read)
+
+
+def verify_shop_zone(env: Mapping[str, str], source: str, expected: ZoneInfo) -> None:
+    """Verify the report calendar even when the warehouse has no report rows."""
+    settings = settings_from_env(env, source)
+    shop = Shop(settings, REQUIRED_SCOPES, LIMITS, None, time.sleep)
+    _, found = report_shop(shop.client)
+    if found.key != expected.key:
+        raise ValueError(f"The report's shop time zone does not match {expected.key}")
 
 
 def midnight(day: date, zone: ZoneInfo) -> datetime:

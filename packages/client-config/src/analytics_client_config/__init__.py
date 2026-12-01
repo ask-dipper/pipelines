@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
+from analytics_client_config.blocks import HISTORY_TRIM_SOURCES
 from analytics_client_config.connections import (
     CONNECTION_SOURCES,
     BigQueryConnection,
@@ -84,6 +85,7 @@ class Windowed:
 
     history_start: date
     schedule: Refresh | None
+    retain_from: date | None = None
 
 
 @dataclass(frozen=True)
@@ -228,9 +230,14 @@ def _loop_returns(source: Reader) -> LoopReturns:
     )
 
 
-def _windowed(source: Reader, lane: Lane) -> Windowed:
-    source.only("history_start", "schedule")
-    return Windowed(source.day("history_start"), refresh(source, lane))
+def _windowed(source: Reader, name: str) -> Windowed:
+    retention = ("retain_from",) if name in HISTORY_TRIM_SOURCES else ()
+    source.only("history_start", "schedule", *retention)
+    first = source.day("history_start")
+    floor = source.day("retain_from") if source.has("retain_from") else None
+    if floor is not None and first < floor:
+        raise source.error("must be on or after retain_from", "history_start")
+    return Windowed(first, refresh(source, LANES[name]), floor)
 
 
 def _refreshed(source: Reader, lane: Lane) -> Refreshed:
@@ -245,7 +252,7 @@ def _sources(reader: Reader) -> Sources:
         return parse(reader.child(name)) if reader.has(name) else None
 
     def windowed(name: str) -> Windowed | None:
-        return parsed(name, lambda source: _windowed(source, LANES[name]))
+        return parsed(name, lambda source: _windowed(source, name))
 
     def refreshed(name: str) -> Refreshed | None:
         return parsed(name, lambda source: _refreshed(source, LANES[name]))
@@ -380,6 +387,7 @@ __all__ = [
     "CONNECTORS",
     "DEFAULT_PATH",
     "FASTEST",
+    "HISTORY_TRIM_SOURCES",
     "LANES",
     "SOURCE_NAMES",
     "WAREHOUSES",
