@@ -21,8 +21,8 @@ are enforced in review.
 
 ## Ingestion
 
-[ADR 0017](docs/adrs/0017-ingest-data-with-dlt.md); use the
-[dlt skill](.agents/skills/using-dlt/SKILL.md).
+[ADR 0017](docs/adrs/0017-ingest-data-with-dlt.md); follow the
+[guide to adding a source](packages/ingestion/docs/adding-a-source.md).
 
 - Sources are orchestrator-agnostic
   ([ADR 0058](docs/adrs/0058-sources-are-orchestrator-agnostic.md)): a
