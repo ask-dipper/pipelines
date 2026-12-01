@@ -75,7 +75,9 @@ rules for implementing those choices.
 | 0064 | [Retry DuckLake commits and build once per history load](0064-retry-ducklake-commits-and-build-once-per-history-load.md) | Accepted |
 | 0065 | [Trim source history without turning the source off](0065-trim-history-through-reviewed-named-jobs.md) | Accepted |
 | 0066 | [Add declared raw columns after an upgrade](0066-add-declared-raw-columns-after-an-upgrade.md) | Accepted |
-| 0067 | [Let any source have named connections](0067-let-any-source-have-named-connections.md) | Accepted |
+| 0067 | [Let any source have named connections](0067-let-any-source-have-named-connections.md) | Accepted; naming and uniqueness rules to be replaced by proposed 0068 |
+| 0068 | [Give named connections to connectors](0068-give-named-connections-to-connectors.md) | Proposed |
+| 0069 | [Declare each source once in each package](0069-declare-each-source-once-in-each-package.md) | Proposed |
 
 ## Convention
 
