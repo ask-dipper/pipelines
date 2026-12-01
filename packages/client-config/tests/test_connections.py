@@ -103,10 +103,6 @@ def test_a_windowed_table_may_skip_its_keys_read() -> None:
     ("extra", "message"),
     [
         (
-            "sources:\n  bigquery:\n    shopify_orders: {}\n",
-            r"bigquery\.shopify_orders must not reuse a source name",
-        ),
-        (
             "sources:\n  bigquery:\n    Vendor: {}\n",
             r"bigquery\.Vendor must match",
         ),
@@ -168,14 +164,6 @@ def test_a_windowed_table_may_skip_its_keys_read() -> None:
             CONNECTION.replace("project: p", "project: 'bad`p'")
             + "      tables: {t: {}}\n",
             r"bigquery\.vendor\.project must match",
-        ),
-        (
-            SNOWFLAKE + "      tables: {t: {}}\n",
-            r"snowflake\.vendor must not reuse the name of bigquery\.vendor",
-        ),
-        (
-            "sources:\n  snowflake:\n    klaviyo: {}\n",
-            r"snowflake\.klaviyo must not reuse a source name",
         ),
         (
             SNOWFLAKE.replace("database: HEAP", "database: heap-share")
@@ -264,35 +252,29 @@ def test_a_connection_source_set_directly_says_to_name_it(
         _ = parse(MINIMAL + extra, "client.yaml")
 
 
+def test_connection_names_are_scoped_to_their_connector() -> None:
+    """Two connectors may use the same connection name, and a connection may
+    match a toolkit source or connector name (ADR 0069)."""
+    config = parse(
+        MINIMAL
+        + CONNECTION
+        + "      tables: {t: {}}\n"
+        + VERACORE.format(name="vendor")
+        + "    klaviyo: {history_start: 2025-01-01}\n"
+        + "    shopify: {history_start: 2025-01-01}\n"
+        + "pipes:\n  vendor:\n"
+    )
+
+    assert config.enabled("bigquery.vendor")
+    assert config.enabled("veracore.vendor")
+    assert config.enabled("veracore.klaviyo")
+    assert config.enabled("veracore.shopify")
+    assert "vendor" in config.pipes
+
+
 @pytest.mark.parametrize(
     ("extra", "message"),
     [
-        (
-            CONNECTION + "      tables: {t: {}}\n" + VERACORE.format(name="vendor"),
-            r"veracore\.vendor must not reuse the name of bigquery\.vendor",
-        ),
-        (
-            SNOWFLAKE.replace("  bigquery:\n    vendor:", "  bigquery:\n    other:")
-            + "      tables: {t: {}}\n"
-            + VERACORE.format(name="vendor"),
-            r"veracore\.vendor must not reuse the name of snowflake\.vendor",
-        ),
-        (
-            "sources:\n" + VERACORE.format(name="x") + SHEETS.format(name="x"),
-            r"veracore\.x must not reuse the name of google_sheets\.x",
-        ),
-        (
-            "sources:\n" + VERACORE.format(name="klaviyo"),
-            r"veracore\.klaviyo must not reuse a source name",
-        ),
-        (
-            "sources:\n" + VERACORE.format(name="shopify"),
-            r"veracore\.shopify must not reuse a source name",
-        ),
-        (
-            "sources:\n" + SHEETS.format(name="shopify_orders"),
-            r"google_sheets\.shopify_orders must not reuse a source name",
-        ),
         (
             "sources:\n" + VERACORE.format(name="East"),
             r"veracore\.East must match",
@@ -302,16 +284,16 @@ def test_a_connection_source_set_directly_says_to_name_it(
             r"veracore\.a\.extra is not a setting",
         ),
         (
-            "sources:\n" + VERACORE.format(name="a") + "pipes:\n  a:\n",
-            r"pipes\.a must not reuse the name of a source or a connection",
+            "sources:\n" + VERACORE.format(name="east") + "pipes:\n  veracore_east:\n",
+            r"pipes\.veracore_east must not reuse the name of a source or a connection",
         ),
         (
-            "sources:\n" + SHEETS.format(name="c") + "pipes:\n  c:\n",
-            r"pipes\.c must not reuse the name of a source or a connection",
+            "sources:\n" + SHEETS.format(name="c") + "pipes:\n  google_sheets_c:\n",
+            r"pipes\.google_sheets_c must not reuse the name of a source",
         ),
     ],
 )
-def test_connection_names_are_unique_across_the_client(
+def test_connection_names_validate_and_guard_pipe_collisions(
     extra: str, message: str
 ) -> None:
     with pytest.raises(ConfigError, match=message):

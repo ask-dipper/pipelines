@@ -129,8 +129,8 @@ sources:
 ```
 
 - The connection's name, `catalog` here, names its dataset, `raw_google_sheets_catalog`,
-  and its settings file. It is unique across the client's connections and is
-  never a source's name. `tables` or `schedule` directly under
+  and its settings file (`google_sheets_catalog.json`). It is scoped to the
+  Google Sheets connector. `tables` or `schedule` directly under
   `google_sheets` fails, asking for a connection name.
 - `tables`: the tabs to load, each listed under the name of the table it
   loads into, as a BigQuery or Snowflake connection lists its tables, with

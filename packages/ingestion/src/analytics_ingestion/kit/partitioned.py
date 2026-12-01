@@ -92,6 +92,7 @@ from analytics_ingestion.kit.plan import (
     snapshot_keys,
     windowed_keys,
 )
+from analytics_ingestion.kit.runtime import target_name
 from analytics_ingestion.kit.windowed import Metadata, Table, WindowedSource, load
 
 # A failed window or snapshot reads the same again, so retrying it is safe.
@@ -111,11 +112,15 @@ def require_source_files(
     env: Mapping[str, str], source: WindowedSource, settings: str | None = None
 ) -> None:
     """Fail definition load without the source's settings file and target
-    credentials: ``<settings or source>.json``, or ``<source>_<connection>.json``
-    and the connection's own target for one of several connections."""
+    credentials: ``<settings or source>.json``, or
+    ``<connector>_<connection>.json`` and the connection's own target for one
+    of several connections (ADR 0069)."""
     listed, _, connection = source.name.partition(".")
     if connection:
-        require_files(env, connection, settings=f"{listed}_{connection}")
+        connector = settings or listed
+        require_files(
+            env, target_name(source.name), settings=f"{connector}_{connection}"
+        )
     else:
         require_files(env, source.name, settings=settings)
 

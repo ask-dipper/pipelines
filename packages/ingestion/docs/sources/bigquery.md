@@ -56,8 +56,8 @@ sources:
         orders: {window_column: updated_at, primary_key: [order_id]}
 ```
 
-The connection name is lowercase (`[a-z][a-z0-9_]*`) and may not be another
-source's name or a Snowflake connection's. It names everything the connection owns:
+The connection name is lowercase (`[a-z][a-z0-9_]*`), scoped to the BigQuery
+connector. It names everything the connection owns:
 
 | Item | Value |
 | --- | --- |

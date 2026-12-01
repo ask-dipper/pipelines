@@ -66,12 +66,11 @@ class SheetsConnection:
 
 def connections[T](
     reader: Reader,
-    reserved: Collection[str],
     parse: Callable[[Reader], T],
     flat_settings: Collection[str] = (),
 ) -> dict[str, T]:
-    """The named connections under ``reader``, each parsed by ``parse``. A
-    name may not be one of the ``reserved`` source names."""
+    """The named connections under ``reader``, each parsed by ``parse``.
+    Names are unique only within their source (ADR 0069)."""
     for key in flat_settings:
         if key in reader.values:
             raise ConfigError(
@@ -83,24 +82,8 @@ def connections[T](
         name = cast(str, key)
         if not _NAME.fullmatch(name):
             raise reader.error(f"must match {_NAME.pattern}", name)
-        if name in reserved:
-            raise reader.error("must not reuse a source name", name)
         found[name] = parse(reader.child(name))
     return found
-
-
-def unique_names(sources: Reader, listed: Mapping[str, Collection[str]]) -> None:
-    """Refuse a connection name used under two connection sources, as both
-    would load ``raw_<connection>``. ``listed`` holds each source's names in
-    ``CONNECTION_SOURCES`` order; the later use is the one named."""
-    seen: dict[str, str] = {}
-    for source, names in listed.items():
-        for name in names:
-            if name in seen:
-                raise sources.child(source).error(
-                    f"must not reuse the name of {seen[name]}.{name}", name
-                )
-            seen[name] = source
 
 
 def sheets_connection(source: Reader, lane: Lane) -> SheetsConnection:

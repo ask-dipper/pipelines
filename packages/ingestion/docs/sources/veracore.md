@@ -121,8 +121,8 @@ sources:
 ```
 
 - The connection's name, `east` here, names its dataset, `raw_veracore_east`, and its
-  settings file. It is unique across the client's connections and is never a
-  source's name. `history_start` or `schedule` directly under `veracore`
+  settings file (`veracore_east.json`). It is scoped to the VeraCore connector.
+  `history_start` or `schedule` directly under `veracore`
   fails, asking for a connection name.
 - `history_start`: the first day of warehouse orders, packages and
   cancellations, `YYYY-MM-DD`, in the reporting time zone.

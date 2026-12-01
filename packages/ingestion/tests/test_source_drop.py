@@ -140,7 +140,6 @@ def test_a_pipe_removed_from_the_repository_is_still_dropped(
         ("orders", "no source the toolkit knows"),
         ("bigquery", "no source the toolkit knows"),
         ("snowflake", "no source the toolkit knows"),
-        ("bigquery.klaviyo", "no source the toolkit knows"),
         ("raw_klaviyo; drop", "is not a source name"),
         ("Klaviyo", "is not a source name"),
     ],

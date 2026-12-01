@@ -68,10 +68,13 @@ def build_source_definitions(
     if declaration.name in config.sources.connection_sources:
         listed = cast(Mapping[str, object], config.sources.raw(declaration.name) or {})
         found: list[dg.Definitions] = []
+        settings_override = (
+            declaration.connector if declaration.connector != declaration.name else None
+        )
         for conn_name, options in listed.items():
             dataset = dataset_name(f"{declaration.name}.{conn_name}")
             job = Load(f"{declaration.name}_{conn_name}_load", dataset)
-            plan = _plan(declaration, options, job, settings=None)
+            plan = _plan(declaration, options, job, settings=settings_override)
             source = declaration.loader(config, env, conn_name)
             found.append(partitioned_capture(config, env, source, plan))
         return dg.Definitions.merge(*found)

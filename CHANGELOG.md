@@ -7,6 +7,16 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: Named connections now belong to their connector rather than the
+  whole client (ADR 0069 / #212). `CONNECTION_CONNECTORS` replaces per-source
+  connection ownership, connection settings files are named
+  `<connector>_<connection>.json`, two connectors may reuse the same connection
+  name, and a connection may share a toolkit source or connector name. Pipes
+  collide with `<source>_<connection>` / `<connector>_<connection>` rather than
+  bare `<connection>`. Upgrade step: none required for existing connectors
+  (`bigquery`, `snowflake`, `veracore`, `google_sheets`) because their
+  connector and source names match; remove any workarounds for cross-connector
+  connection name collisions if desired.
 - Breaking: Every raw dataset and local state folder follows one naming rule
   (ADR 0069 / #211): single sources load `raw_<source>` (state `<source>`) and
   named connections load `raw_<source>_<connection>` (state

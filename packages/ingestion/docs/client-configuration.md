@@ -135,10 +135,11 @@ pipes:
   `sources` lists it. A customer, BigQuery or Snowflake load
   whose source is no longer listed fails before it reads anything.
 - **Connections.** BigQuery, Snowflake, VeraCore and Google Sheets list each
-  connection under a name of the client's choosing (ADR 0067). Each connection
-  loads on its own: settings file `<source>_<name>.json`, dataset
-  `raw_<source>_<name>`, job `<source>_<name>_load`. A name is unique across the
-  client and is never a source's name.
+  connection under a name of the client's choosing (ADR 0067, ADR 0069). Each
+  connection loads on its own: settings file `<connector>_<name>.json`, dataset
+  `raw_<source>_<name>`, job `<source>_<name>_load`. Connection names are scoped
+  to their connector, so two connectors may reuse the same connection name, and
+  a connection may share a toolkit source or connector name.
 - **Schedules.** A configured refresh schedule starts stopped and runs in the
   client's `reporting_time_zone`. See [schedules and lanes](#schedules-and-lanes).
 - **Options.** The [source guides](../README.md#source-guides) describe the

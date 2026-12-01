@@ -81,11 +81,7 @@ def owned(env: Mapping[str, str], source: str) -> Owned | None:
             pipe=False,
         )
     connection = CONNECTION.fullmatch(source)
-    if (
-        connection is not None
-        and connection[1] in CONNECTION_SOURCES
-        and connection[2] not in SOURCE_NAMES
-    ):
+    if connection is not None and connection[1] in CONNECTION_SOURCES:
         name = connection[2]
         datasets = (dataset_name(source),)
         staging = _connection_staging(env, connection[1], name)
