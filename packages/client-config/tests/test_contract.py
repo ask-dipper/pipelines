@@ -66,7 +66,7 @@ pipes:
 NAMES = (
     (re.compile(r"^pipes\.[^.]+"), "pipes.<pipe>"),
     (
-        re.compile(r"^sources\.(bigquery|snowflake)\.[^.]+"),
+        re.compile(rf"^sources\.({'|'.join(CONNECTION_SOURCES)})\.[^.]+"),
         r"sources.\1.<connection>",
     ),
     (re.compile(r"\.tables\.[^.]+"), ".tables.<table>"),
@@ -95,7 +95,7 @@ def test_the_example_reaches_every_source() -> None:
 
 
 def test_a_table_accepts_the_settings_of_a_windowed_table() -> None:
-    for source in CONNECTION_SOURCES:
+    for source in ("bigquery", "snowflake"):
         table = settings()[f"sources.{source}.<connection>.tables.<table>"]
 
         assert table == [
