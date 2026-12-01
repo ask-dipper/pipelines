@@ -216,11 +216,13 @@ def _message(value: object) -> str | None:
 
 
 def failure_reason(error: str, nodes: Sequence[NodeResult]) -> str:
-    """The failure's message, followed by each failed node's own message, so
-    the reason says what broke and why without the log."""
-    said = [
-        f"{node.node}: {node.message}"
-        for node in nodes
-        if node.status in ("error", "fail") and node.message
-    ]
-    return "; ".join([error, *said]) if said else error
+    """The failure's message, then the ID of every node that errored or
+    failed, then each one's own message, so the reason says what broke and
+    why without the log. The IDs come first so a reader that keeps only the
+    start of a long reason still sees every node that broke."""
+    failed = [node for node in nodes if node.status in ("error", "fail")]
+    if not failed:
+        return error
+    said = [f"{node.node}: {node.message}" for node in failed if node.message]
+    named = "failed: " + ", ".join(node.node for node in failed)
+    return "; ".join([error, named, *said])

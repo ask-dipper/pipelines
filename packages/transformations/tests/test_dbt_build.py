@@ -12,6 +12,7 @@ from analytics_transformations.defs import dbt_build as module
 from tests.client_files import CHECK_CLIENT
 from tests.client_repository import (
     AUTHOR,
+    DBT,
     dbt_env,
     mounted_env,
     toolkit_repository,
@@ -141,8 +142,28 @@ def test_build_builds_the_project_in_the_environment_namespace(
 def test_a_failed_build_raises(tmp_path: Path) -> None:
     env = {**dbt_env(tmp_path), "DBT_PROJECT_DIR": str(tmp_path / "missing")}
 
-    with pytest.raises(RuntimeError, match="dbt build failed"):
+    with pytest.raises(dg.Failure, match="dbt build failed"):
         module.build(env)
+
+
+def test_a_failed_build_names_every_failed_model_first(tmp_path: Path) -> None:
+    write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
+    project = tmp_path / "project"
+    _ = shutil.copytree(DBT, project, ignore=shutil.ignore_patterns("target", "logs"))
+    for name in ("broken_one", "broken_two"):
+        _ = (project / "models" / "staging" / f"{name}.sql").write_text(
+            f"select * from not_a_table_{name}\n"
+        )
+    env = {**dbt_env(tmp_path), "DBT_PROJECT_DIR": str(project)}
+
+    with pytest.raises(dg.Failure) as raised:
+        module.build(env)
+
+    reason = raised.value.description or ""
+    assert reason.startswith("dbt build failed with exit code 1; failed: ")
+    assert "model.analytics_toolkit.broken_one" in reason[:1200]
+    assert "model.analytics_toolkit.broken_two" in reason[:1200]
+    assert "model.analytics_toolkit.broken_one: " in reason
 
 
 @pytest.fixture
