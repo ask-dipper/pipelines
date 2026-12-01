@@ -75,9 +75,9 @@ def test_nested_lists_hang_off_the_root_and_times_stay_text(
         "warehouse_order_utc_created_date, order__purchase_order "
         "from raw_oms.warehouse_orders order by 1",
     ) == [
-        ("501", "1", "LOLAPA", "2026-01-01T12:00:00.5", None),
-        ("502", "2", "LOLAPA", "2026-01-02T12:00:00.5Z", None),
-        ("503", "3", "LOLAPA", "2026-01-03T12:00:00.5", None),
+        ("501", "1", "WHEAST", "2026-01-01T12:00:00.5", None),
+        ("502", "2", "WHEAST", "2026-01-02T12:00:00.5Z", None),
+        ("503", "3", "WHEAST", "2026-01-03T12:00:00.5", None),
     ]
     assert rows(
         tmp_path,

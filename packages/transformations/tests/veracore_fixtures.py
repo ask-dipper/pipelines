@@ -26,7 +26,7 @@ create schema RAW_SCHEMA;
 create table RAW_SCHEMA.warehouse_orders as
 select key as warehouse_order_id, '90' || key as pick_slip_id,
     '2026-01-02T10:00:00.5Z' as warehouse_order_utc_created_date,
-    'LOLAPA' as facility__id, 'Pennsylvania' as facility__name,
+    'WHEAST' as facility__id, 'Pennsylvania' as facility__name,
     '0' as drop_ship__indicator, {_order("order__", "1")}, 'w' || key as _dlt_id
 from (values ('501'), ('502')) as keys(key);
 update RAW_SCHEMA.warehouse_orders set order__order_id = '2'
@@ -49,7 +49,7 @@ select '90501' as pick_slip_id, {NULL} as store_id,
     'U11' as shipping__freight_code, '1Z' || key as shipping__tracking_number,
     'Provo' as shipping__ship_to__city, 'UT' as shipping__ship_to__state,
     '84601' as shipping__ship_to__postal_code, 'US' as shipping__ship_to__country,
-    'LOLAPA' as shipping__ship_from__warehouse_system_id,
+    'WHEAST' as shipping__ship_from__warehouse_system_id,
     cast(7.25 as decimal(38, 9)) as shipping__freight__actual_freight,
     cast(7.95 as decimal(38, 9)) as shipping__freight__published_freight,
     cast(7.95 as decimal(38, 9)) as shipping__freight__marked_up_freight,
@@ -90,8 +90,8 @@ create table RAW_SCHEMA.inventory__warehouse_balances as
 select house as warehouse_system_id, house || ' warehouse' as warehouse_name,
     available, available + 3 as available_with_reserved,
     'i1' as _dlt_parent_id, index as _dlt_list_idx
-from (values ('LOLAPA', cast(21 as bigint), cast(0 as bigint)),
-    ('LOLATX', 0, 1)) as balances(house, available, index);
+from (values ('WHEAST', cast(21 as bigint), cast(0 as bigint)),
+    ('WHWEST', 0, 1)) as balances(house, available, index);
 """
 
 
