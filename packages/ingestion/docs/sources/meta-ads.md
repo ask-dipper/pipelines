@@ -68,10 +68,14 @@ window twice is harmless.
   their own. Reach is left out of the breakdowns, since it does not add up
   across rows. Meta keeps 13 months of hourly data, so the hourly read starts
   no earlier than 390 days ago, and reports no conversions or video by hour.
-- **Requests.** Pages hold 500 rows, or 50 for ads; Meta answers bigger
-  pages of ads and lookups with HTTP 500. dlt's session retries HTTP 429 and
-  server errors with a timeout. Meta reports throttling as HTTP 400, which
-  is not retried: the window fails with Meta's own message.
+- **Requests.** Pages hold 100 rows, or 50 for ads, and each insights
+  request asks for one day. Meta answers bigger requests, hourly insights
+  over a week especially, with HTTP 500 "An unknown error occurred" (code 1)
+  or "Please reduce the amount of data". dlt's session retries HTTP 429,
+  server errors and Meta's passing faults (codes 1 and 2, "Service
+  temporarily unavailable", even as HTTP 400), with a timeout. Meta reports
+  throttling as HTTP 400, which is not retried: the window fails with Meta's
+  own message.
 
 ## How it runs
 
