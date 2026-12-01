@@ -12,6 +12,9 @@ import dlt
 from dlt.common.destination import TDestinationReferenceArg
 from dlt.common.destination.exceptions import DestinationUndefinedEntity
 from dlt.destinations.exceptions import DatabaseException
+from dlt.pipeline.exceptions import PipelineStepFailed
+from dlt.pipeline.helpers import pipeline_drop
+from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.coverage import RECORDS, SCHEMA
 
@@ -31,6 +34,24 @@ def drop_dataset(destination: TDestinationReferenceArg, dataset: str) -> bool:
             client.drop_dataset()
     except DatabaseException as error:
         raise DropFailed(f"The warehouse refused to drop {dataset}: {error}") from None
+    return True
+
+
+def drop_table(pipeline: Pipeline, table: str) -> bool:
+    """Drop the table ``pipeline`` loads resource ``table`` into, with what
+    dlt remembers of it: its schema and the resource's state, at the
+    destination too. A later load of a resource of that name starts from
+    nothing. False when the pipeline holds no such table."""
+    try:
+        # A state folder may be new or behind; the destination's copy rules.
+        pipeline.sync_destination()
+        # A pipeline that never ran has no schema.
+        name = pipeline.default_schema_name
+        if not name or table not in pipeline.schemas[name].data_table_names():
+            return False
+        pipeline_drop(pipeline, resources=[table])()
+    except (DatabaseException, PipelineStepFailed) as error:
+        raise DropFailed(f"The warehouse refused to drop {table}: {error}") from None
     return True
 
 

@@ -1,4 +1,4 @@
-# 0068: Give named connections to connectors
+# 0069: Give named connections to connectors
 
 Date: 2026-12-01
 

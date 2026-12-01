@@ -1,4 +1,4 @@
-# 0069: Declare each source once in each package
+# 0070: Declare each source once in each package
 
 Date: 2026-12-01
 
@@ -60,7 +60,7 @@ so one declaration for the whole repository is not available.
   gate and staging form matches the source it names.
 - **One rule names a raw dataset.** A source's dataset comes from its name,
   and its connection's where it has one
-  ([0068](0068-give-named-connections-to-connectors.md)). Per-source
+  ([0069](0069-give-named-connections-to-connectors.md)). Per-source
   variables that rename a dataset are removed.
 
 ## Consequences

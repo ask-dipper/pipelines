@@ -9843,7 +9843,8 @@
       "sources.google_sheets.<connection>.sheets[]": [
         "table",
         "spreadsheet_id",
-        "tab"
+        "tab_id",
+        "daily_snapshots"
       ],
       "sources.gorgias": [
         "history_start",
@@ -10501,7 +10502,7 @@
               "required": [
                 "table",
                 "spreadsheet_id",
-                "tab"
+                "tab_id"
               ],
               "properties": {
                 "table": {
@@ -10514,10 +10515,14 @@
                   "pattern": "^[A-Za-z0-9_-]+$",
                   "description": "The ID in the spreadsheet's URL."
                 },
-                "tab": {
-                  "type": "string",
-                  "pattern": "\\S",
-                  "description": "The tab's title, as it shows on the tab."
+                "tab_id": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The tab's ID, the number after gid= in its URL. A rename leaves it as it was."
+                },
+                "daily_snapshots": {
+                  "type": "boolean",
+                  "description": "Keep one copy of the tab per day, each stamped with _snapshot_date, instead of replacing the last read. Set it before the tab's first load, and leave it as it is after."
                 }
               }
             },
@@ -12342,6 +12347,34 @@
       "tables"
     ]
   },
+  "google_sheets_tabs": {
+    "name": "google_sheets_tabs",
+    "tag": {
+      "analytics/startable": "true"
+    },
+    "settings": {
+      "list_tabs": {
+        "connection": {
+          "type": "String",
+          "required": true
+        },
+        "spreadsheet_id": {
+          "type": "String",
+          "required": true
+        }
+      }
+    },
+    "max_seconds": 120,
+    "metadata": [
+      "connection",
+      "spreadsheet_id",
+      "tabs"
+    ],
+    "tab": [
+      "tab_id",
+      "title"
+    ]
+  },
   "drop_jobs": {
     "tag": {
       "analytics/startable": "true"
@@ -12376,6 +12409,24 @@
           "commit",
           "model",
           "dropped"
+        ]
+      },
+      "google_sheets_tab_drop": {
+        "settings": {
+          "drop_sheet_tab": {
+            "tab": {
+              "type": "String",
+              "required": true
+            }
+          }
+        },
+        "lane": "work",
+        "metadata": [
+          "tab",
+          "dataset",
+          "table",
+          "dropped",
+          "assets"
         ]
       },
       "source_check_drop": {
