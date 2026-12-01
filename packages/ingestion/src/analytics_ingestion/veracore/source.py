@@ -1,7 +1,10 @@
 """VeraCore warehouse orders, packages and stock for one window (ADR 0058).
 
-``VERACORE`` is the source's public interface: its manifest, ``TABLES``, and
-``kit.windowed.load``. It imports no orchestrator and keeps no cursor.
+``source(name)`` is the source's public interface for one client.yaml
+connection, ``veracore.<name>`` (ADR 0067): one VeraCore system, read with
+the web service user in ``veracore_<name>.json`` and loaded into
+``raw_<name>``. Its manifest is ``TABLES``; callers use ``kit.windowed.load``.
+It imports no orchestrator and keeps no cursor.
 
 ``read`` signs in once with the web service user (``POST api/Login``) and is
 then a dlt ``rest_api`` config for VeraCore's Public.Api lists:
@@ -46,12 +49,12 @@ from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
-from analytics_ingestion.kit.settings_file import text_value
+from analytics_ingestion.kit.settings_file import SettingsFile, text_value
+from analytics_ingestion.kit.sql import dataset_name
 from analytics_ingestion.settings_forms import VERACORE as SETTINGS
 from analytics_ingestion.veracore.tables import TABLES, Table
 
 SOURCE = "veracore"
-DATASET = "raw_veracore"
 PAGE_SIZE = 1000
 # VeraCore's 400 answer to a range holding 5,000 or more orders.
 CAP = "5000+ orders"
@@ -67,20 +70,30 @@ def stamp(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    """The OMS's pipeline; its state belongs to the system and destination."""
-    settings = SETTINGS.read(env)
-    scope = f"{text_value(settings, 'host')}/{text_value(settings, 'system_id')}"
-    return target(env, SOURCE).source_pipeline(DATASET, scope=scope)
+def source(name: str) -> windowed.WindowedSource:
+    """Connection ``name``'s VeraCore system, as client.yaml lists it."""
+    settings = SETTINGS.connection(name)
+
+    def pipeline(env: Mapping[str, str]) -> Pipeline:
+        """The system's pipeline; its state belongs to the system and destination."""
+        values = settings.read(env)
+        scope = f"{text_value(values, 'host')}/{text_value(values, 'system_id')}"
+        return target(env, name).source_pipeline(dataset_name(name), scope=scope)
+
+    def window(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+        return read(env, settings, (start, end))
+
+    manifest = tuple(table.manifest for table in TABLES.values())
+    return windowed.WindowedSource(f"{SOURCE}.{name}", manifest, pipeline, window)
 
 
 def session() -> Client:
     return Client(request_timeout=REQUEST_TIMEOUT_SECONDS, raise_for_status=False)
 
 
-def sign_in(env: Mapping[str, str]) -> str:
+def sign_in(env: Mapping[str, str], file: SettingsFile) -> str:
     """A bearer token for the web service user. Errors never repeat a secret."""
-    settings = SETTINGS.read(env)
+    settings = file.read(env)
     response = session().session.post(
         base_url(text_value(settings, "host")) + "api/Login",
         json={
@@ -99,14 +112,17 @@ def sign_in(env: Mapping[str, str]) -> str:
     return token
 
 
-def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+def read(
+    env: Mapping[str, str], file: SettingsFile, window: tuple[datetime, datetime]
+) -> DltSource:
     """Every table: the windowed ones over ``[start, end)``, offers and
     inventory in full. Settings fail before any request."""
-    host = text_value(SETTINGS.read(env), "host")
+    start, end = window
+    host = text_value(file.read(env), "host")
     config: RESTAPIConfig = {
         "client": {
             "base_url": base_url(host),
-            "auth": {"type": "bearer", "token": sign_in(env)},
+            "auth": {"type": "bearer", "token": sign_in(env, file)},
             "session": session().session,
         },
         "resources": [resource(table, start, end) for table in TABLES.values()],
@@ -235,11 +251,3 @@ def halved_on_cap(response: Response, *_: object, **__: object) -> Response:
         return refuse_errors(response)
     response.status_code = 200
     return response
-
-
-VERACORE = windowed.WindowedSource(
-    SOURCE,
-    tuple(table.manifest for table in TABLES.values()),
-    pipeline,
-    read,
-)

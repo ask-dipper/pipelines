@@ -33,6 +33,10 @@ FAIRING_KEY = "fairing-fixture-key"
 POSTSCRIPT_KEY = "sk_postscript_fixture_key"
 RIVO_KEY = "rivo-fixture-key-not-a-secret"
 VERACORE_HOST = "rhu000.veracore.com"
+# The fixture client's connection of each source that takes named
+# connections; a client names its own.
+VERACORE_CONNECTION = "oms"
+SHEETS_CONNECTION = "catalog"
 GORGIAS_DOMAIN = "fixture.gorgias.com"
 GORGIAS_EMAIL = "api@example.com"
 GORGIAS_KEY = "gorgias-fixture-key-not-a-secret"
@@ -66,7 +70,7 @@ SETTINGS: dict[str, dict[str, object]] = {
         "site_url": "sc-domain:example.com",
         "service_account": SERVICE_ACCOUNT,
     },
-    "google_sheets": {"service_account": SERVICE_ACCOUNT},
+    f"google_sheets_{SHEETS_CONNECTION}": {"service_account": SERVICE_ACCOUNT},
     "gorgias": {
         "domain": GORGIAS_DOMAIN,
         "email": GORGIAS_EMAIL,
@@ -95,7 +99,7 @@ SETTINGS: dict[str, dict[str, object]] = {
         "role": "HEAP_READER",
         "private_key": SNOWFLAKE_KEY,
     },
-    "veracore": {
+    f"veracore_{VERACORE_CONNECTION}": {
         "host": VERACORE_HOST,
         "username": "fixture-user",
         "password": "fixture-password",
@@ -210,14 +214,16 @@ SOURCES: dict[str, object] = {
         "schedule": {"refresh": FASTEST[LANES["google_search_console"]]},
     },
     "google_sheets": {
-        "schedule": {"refresh": FASTEST[LANES["google_sheets"]]},
-        "sheets": [
-            {
-                "table": "products",
-                "spreadsheet_id": "fixture-spreadsheet",
-                "tab": "Products",
-            }
-        ],
+        SHEETS_CONNECTION: {
+            "schedule": {"refresh": FASTEST[LANES["google_sheets"]]},
+            "sheets": [
+                {
+                    "table": "products",
+                    "spreadsheet_id": "fixture-spreadsheet",
+                    "tab": "Products",
+                }
+            ],
+        }
     },
     "gorgias": {
         "history_start": "2026-11-01",
@@ -249,8 +255,10 @@ SOURCES: dict[str, object] = {
         "schedule": {"refresh": FASTEST[LANES["tiktok_ads"]]},
     },
     "veracore": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["veracore"]]},
+        VERACORE_CONNECTION: {
+            "history_start": "2026-11-01",
+            "schedule": {"refresh": FASTEST[LANES["veracore"]]},
+        }
     },
 }
 

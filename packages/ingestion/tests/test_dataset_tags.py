@@ -50,7 +50,6 @@ def test_a_load_names_the_dataset_its_source_writes(
     expected = {
         "klaviyo_load": "raw_klaviyo",
         "meta_ads_load": "raw_meta_ads",
-        "google_sheets_load": "raw_google_sheets",
         **{
             f"{source}_{name}_load": f"raw_{name}"
             for source, name in CONNECTIONS.items()
