@@ -174,7 +174,7 @@ def test_a_dataset_never_loaded_gets_nothing(tmp_path: Path) -> None:
     assert add_columns(pipeline.destination, "raw", DECLARED_HERE) == {}
 
 
-def test_snowflake_gets_dlt_s_own_alter_statement() -> None:
+def test_snowflake_gets_one_alter_statement_with_dlt_s_type() -> None:
     """Offline: the statements are built without connecting."""
     destination = dlt.destinations.snowflake(
         credentials="snowflake://loader:secret@account/ANALYTICS"
@@ -188,14 +188,13 @@ def test_snowflake_gets_dlt_s_own_alter_statement() -> None:
     stored: TColumnSchema = {"name": "order_id", "data_type": "text", "nullable": False}
 
     with_client = job_client(destination, "shopify_orders_raw", declared)
-    statements = update_sql(with_client, [("orders", {"order_id": stored})])
+    sql = dlt.dataset(destination, "shopify_orders_raw", with_client.schema).sql_client
+    statements = update_sql(with_client, sql, [("orders", {"order_id": stored})])
 
-    # dlt drops a clustering key no hint asks for whenever it alters a table.
     assert statements == [
         (
-            'ALTER TABLE "SHOPIFY_ORDERS_RAW"."ORDERS"\nADD COLUMN\n'
-            '"RETAIL_LOCATION_ID" VARCHAR'
-        ),
-        'ALTER TABLE "SHOPIFY_ORDERS_RAW"."ORDERS"\nDROP CLUSTERING KEY',
+            'ALTER TABLE "SHOPIFY_ORDERS_RAW"."ORDERS" '
+            'ADD COLUMN "RETAIL_LOCATION_ID" VARCHAR'
+        )
     ]
     assert not any("NOT NULL" in s or "CREATE" in s for s in statements)

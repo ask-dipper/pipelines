@@ -34,8 +34,8 @@ that added one broke the source's loads until its schema was reset.
   when a source is in neither. The raw schema snapshots are built from it.
 - **A job adds what is missing.** `raw_columns_add`, given a source, adds to
   each of its existing raw tables the declared columns the table lacks,
-  through dlt's own statements for its destination, so types match what a
-  load would create. Each column is added nullable, as rows already in the
+  one `ALTER TABLE ... ADD COLUMN` per column, typed by dlt's type mapper
+  for the destination, so types match what a load would create. Each column is added nullable, as rows already in the
   table have no value for it. It creates no table or dataset, changes or
   drops no column, loads no rows and writes nothing to dlt's schema history.
   It refuses a source client.yaml doesn't turn on, a source that infers its
@@ -69,8 +69,9 @@ that added one broke the source's loads until its schema was reset.
   next load for rows it didn't reread.
 - A source that infers its columns, a client's pipe, and a table no load
   has written get nothing; the first load creates them as before.
-- `add_columns` calls one dlt internal, `_build_schema_update_sql`, so a dlt
-  upgrade must keep its tests passing.
+- `add_columns` uses only dlt's public interfaces. Its tests compare each
+  added column's type with the type dlt gives a fresh table, so a dlt
+  upgrade that changes types fails them.
 - A failed `raw_columns_add` run shows in Dagster like any failed run. After
   three, the sensor stops asking until the declared columns change again or
   someone starts a run with the source's resource tag.

@@ -156,17 +156,7 @@ def decide(
     return Decision(requests, cursor)
 
 
-@dg.sensor(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
-    name=SENSOR_NAME,
-    job=job,
-    minimum_interval_seconds=30,
-    default_status=dg.DefaultSensorStatus.RUNNING,
-    description=(
-        f"Start {JOB_NAME} for each enabled source whose declared columns "
-        "changed since its last successful run, such as after an upgrade."
-    ),
-)
-def after_upgrade(context: dg.SensorEvaluationContext) -> dg.SensorResult:
+def _tick(context: dg.SensorEvaluationContext) -> dg.SensorResult:
     config = client_config()
     fingerprints = {
         source: fingerprint(DECLARED[source])
@@ -188,6 +178,19 @@ def after_upgrade(context: dg.SensorEvaluationContext) -> dg.SensorResult:
         run_requests=decision.requests,
         cursor=json.dumps(decision.cursor, sort_keys=True),
     )
+
+
+after_upgrade = dg.SensorDefinition(
+    name=SENSOR_NAME,
+    evaluation_fn=_tick,
+    job=job,
+    minimum_interval_seconds=30,
+    default_status=dg.DefaultSensorStatus.RUNNING,
+    description=(
+        f"Start {JOB_NAME} for each enabled source whose declared columns "
+        "changed since its last successful run, such as after an upgrade."
+    ),
+)
 
 
 def build_definitions(config: ClientConfig) -> dg.Definitions:
