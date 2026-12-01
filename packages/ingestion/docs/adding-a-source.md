@@ -39,12 +39,13 @@ refresh schedule, row counts and coverage. Every run that includes a snapshot
 table reads it in full, so a refresh of days refreshes the snapshots too, and
 a snapshot table also runs on its own without days. Coverage counts each
 snapshot table from the start of its last read. A backfill of days runs up
-to seven of them per run (`kit.partitioned.DAYS_PER_RUN`) and reads each
-run's days as one window, so a source must read a week of data within its
+to `Plan.days_per_run` of them per run (defaulting to seven,
+`kit.partitioned.DAYS_PER_RUN`, and overridable per source) and reads each
+run's days as one window, so a source must read that span within its
 job's max runtime. A run with no days, such as one started by hand, catches
 up: it reads from `rerun_days` before the last day every table loaded through
 now, as one window. A load that has never loaded its days, or is more than
-seven days behind, refuses before reading and asks for a history load.
+`days_per_run` days behind, refuses before reading and asks for a history load.
 [Loop Returns](sources/loop-returns.md) is the reference.
 
 Every source also needs:
