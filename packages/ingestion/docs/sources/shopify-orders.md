@@ -78,6 +78,14 @@ window. Any caller loads it with `kit.windowed.load(windowed(), env,
 (start, end), tables)`; it imports no orchestrator and keeps no cursor,
 version or evidence.
 
+A history trim (`shopify.history_trim`) deletes by date in the warehouse and
+asks Shopify nothing. It removes `orders` rows placed before the cutoff, their
+nested rows, and those orders' `order_ids` rows. An `order_ids` row whose
+order never loaded into `orders` stays until the next load replaces the list.
+That is safe: pruning deletes only `orders` rows missing from `order_ids`, so
+an extra ID deletes nothing, and no dbt model reads `order_ids`. The next load
+lists only retained IDs, because the trim's apply step sets `retain_from`.
+
 The listing is sorted by creation time (`sortKey: CREATED_AT`). Order IDs do
 not follow creation time, so a listing sorted by ID cannot restart after the
 last ID read. A search follows its own cursor, and after 20,000 nodes, before

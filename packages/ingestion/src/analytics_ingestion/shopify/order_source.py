@@ -143,19 +143,6 @@ def orders(reader: Reader, start: datetime, end: datetime) -> list[DltResource]:
     ]
 
 
-def retained_ids(
-    env: Mapping[str, str],
-    cutoff: datetime,
-    *,
-    transport: Transport | None = None,
-    sleeper: Callable[[float], None] = time.sleep,
-) -> Iterator[tuple[str, str]]:
-    """Read the complete eligible ID set without running dlt or writing data."""
-    settings = settings_from_env(env, SOURCE)
-    shop = Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper)
-    yield from Reader(shop, cutoff).keys()
-
-
 class Reader:
     """Reads one shop's orders, a page at a time."""
 
@@ -225,7 +212,7 @@ class Reader:
         """Every retained key, with the complete listing checked by pagination.
 
         The search asks Shopify only for orders processed or created on or
-        after the cutoff, a superset of the retained ones, so a trim reads the
+        after the cutoff, a superset of the retained ones, so a load reads the
         retained orders' IDs rather than every order the shop ever had.
         """
         shop_id = self.shop.shop_id
