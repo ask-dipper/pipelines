@@ -50,6 +50,7 @@ class ContractTests(unittest.TestCase):
                 "dbt_jobs",
                 "drop_jobs",
                 "format",
+                "google_sheets_tabs",
                 "raw_look",
                 "schedule_tags",
                 "secrets_folder",

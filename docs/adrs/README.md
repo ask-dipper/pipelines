@@ -76,6 +76,7 @@ rules for implementing those choices.
 | 0065 | [Trim source history without turning the source off](0065-trim-history-through-reviewed-named-jobs.md) | Accepted |
 | 0066 | [Add declared raw columns after an upgrade](0066-add-declared-raw-columns-after-an-upgrade.md) | Accepted |
 | 0067 | [Let any source have named connections](0067-let-any-source-have-named-connections.md) | Accepted |
+| 0068 | [Name a Google Sheets tab by its ID](0068-name-a-google-sheets-tab-by-its-id.md) | Accepted |
 
 ## Convention
 

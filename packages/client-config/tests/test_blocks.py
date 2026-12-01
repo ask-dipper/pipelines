@@ -18,7 +18,8 @@ type Json = str | int | float | bool | Mapping[str, Json] | Sequence[Json] | Non
 type Block = Mapping[str, Json] | None
 
 INSTANT = "2024-01-01T00:00:00Z"
-SHEET = {"table": "t", "spreadsheet_id": "s", "tab": "Sheet1"}
+SHEET = {"table": "t", "spreadsheet_id": "s", "tab_id": 0}
+SHEETS = "sources.google_sheets.<connection>"
 CONNECTION = {
     "project": "p",
     "dataset": "d",
@@ -143,7 +144,7 @@ GOOD: list[tuple[str, Block]] = [
     (
         "sources.google_sheets.<connection>",
         {
-            "sheets": [SHEET | {"tab": "Product catalog (2026)"}],
+            "sheets": [SHEET | {"tab_id": 1789, "daily_snapshots": True}],
             "schedule": {"refresh": "every_5_minutes"},
         },
     ),
@@ -272,17 +273,19 @@ BAD: list[tuple[str, Block]] = [
         "sources.veracore.<connection>",
         {"history_start": "2025-01-01", "schedule": {"refresh": "hourly"}},
     ),
-    ("sources.google_sheets.<connection>", None),
-    ("sources.google_sheets.<connection>", {"sheets": []}),
-    ("sources.google_sheets.<connection>", {"sheets": [SHEET | {"table": "T"}]}),
-    ("sources.google_sheets.<connection>", {"sheets": [SHEET | {"tab": " "}]}),
-    ("sources.google_sheets.<connection>", {"sheets": [SHEET | {"tab": 7}]}),
-    (
-        "sources.google_sheets.<connection>",
-        {"sheets": [SHEET | {"spreadsheet_id": "../x"}]},
-    ),
-    ("sources.google_sheets.<connection>", {"sheets": [SHEET | {"sheet_id": 0}]}),
-    ("sources.google_sheets.<connection>", {"sheets": [{"table": "t"}]}),
+    (SHEETS, None),
+    (SHEETS, {"sheets": []}),
+    (SHEETS, {"sheets": [SHEET | {"table": "T"}]}),
+    (SHEETS, {"sheets": [SHEET | {"tab": "Sheet1"}]}),
+    (SHEETS, {"sheets": [SHEET | {"tab_id": -1}]}),
+    (SHEETS, {"sheets": [SHEET | {"tab_id": "0"}]}),
+    (SHEETS, {"sheets": [SHEET | {"tab_id": 1.5}]}),
+    (SHEETS, {"sheets": [SHEET | {"tab_id": True}]}),
+    (SHEETS, {"sheets": [SHEET | {"daily_snapshots": "yes"}]}),
+    (SHEETS, {"sheets": [{"table": "t", "spreadsheet_id": "s"}]}),
+    (SHEETS, {"sheets": [SHEET | {"spreadsheet_id": "../x"}]}),
+    (SHEETS, {"sheets": [SHEET | {"sheet_id": 0}]}),
+    (SHEETS, {"sheets": [{"table": "t"}]}),
     ("sources.bigquery.<connection>", CONNECTION | {"tables": {}}),
     ("sources.snowflake.<connection>", SNOWFLAKE | {"tables": {}}),
     ("sources.snowflake.<connection>", SNOWFLAKE | {"database": "heap-share"}),
