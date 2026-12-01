@@ -23,17 +23,20 @@ dlt's REST client (ADR 0058).
   token is left out.
 * **Insights** for the ad account days the window touches: daily ad
   insights, then the same days split by each ``BREAKDOWNS`` entry, one table
-  each. Actions and action values land in nested tables, one row per action
-  type, with one column per attribution window; video metrics keep the
-  ``video_view`` figure of each of Meta's lists. Meta keeps 13 months of
-  hourly insights and returns nothing for an older start, so the hourly read
-  starts no earlier than ``HOURLY_RETENTION`` ago.
+  each. Each request asks for one day, in small pages: Meta answers bigger
+  ones with HTTP 500, code 1. Actions and action values land in nested
+  tables, one row per action type, with one column per attribution window;
+  video metrics keep the ``video_view`` figure of each of Meta's lists. Meta
+  keeps 13 months of hourly insights and returns nothing for an older start,
+  so the hourly read starts no earlier than ``HOURLY_RETENTION`` ago.
 
 Every table merges on its key, so reading a window twice is harmless. Money
 is in the ad account's currency. Nothing is deleted from raw.
 
-Meta reports throttling as HTTP 400, which dlt does not retry: the window
-fails with Meta's message, and the consumer retries it.
+dlt retries HTTP 429 and 5xx answers, and Meta's passing faults (codes 1
+and 2), which Meta may send as HTTP 400. Meta reports throttling as HTTP 400,
+which dlt does not retry: the window fails with Meta's message, and the
+consumer retries it.
 """
 
 import json
@@ -89,13 +92,15 @@ from analytics_ingestion.meta_ads.graph import (
     checked,
     keep,
     record,
+    transient,
 )
 from analytics_ingestion.settings_forms import META_ADS as SETTINGS
 
 SOURCE = "meta_ads"
 DATASET = "raw_meta_ads"
 API = "https://graph.facebook.com/v27.0/"
-PAGE_SIZE = 500
+# Meta answers big pages, of insights especially, with HTTP 500.
+PAGE_SIZE = 100
 # Meta answers bigger pages of ads, and lookups of more ids, with HTTP 500
 # "Please reduce the amount of data"; 50 is also Meta's limit for ids.
 SMALL_PAGE = 50
@@ -162,6 +167,17 @@ def insight_params(
     if lists:
         params["action_attribution_windows"] = json.dumps(list(WINDOWS))
     return params
+
+
+def insight_pages(
+    pages: Pages, params: Callable[[date], Row], since: date, until: date
+) -> Iterator[list[object]]:
+    """Insights pages for each day from ``since`` to ``until``, one request
+    a day; Meta answers bigger requests with HTTP 500."""
+    day = since
+    while day <= until:
+        yield from pages("insights", params(day))
+        day += timedelta(days=1)
 
 
 def action_hints(
@@ -325,11 +341,12 @@ def _breakdown(table: str, pages: Pages, since: date, until: date) -> DltResourc
         first = since
         if not rich:
             first = max(since, datetime.now(UTC).date() - HOURLY_RETENTION)
-        if first > until:
-            return
-        params = insight_params(fields, lists, first, until)
-        params["breakdowns"] = ",".join(names)
-        for page in pages("insights", params):
+
+        def params(day: date) -> Row:
+            asked = insight_params(fields, lists, day, day)
+            return asked | {"breakdowns": ",".join(names)}
+
+        for page in insight_pages(pages, params, first, until):
             yield [insight_row(row, fields, lists) for row in page]
 
     return dlt.resource(
@@ -402,8 +419,10 @@ def meta_ads(
     ]
 
     def insights() -> Iterator[list[Row]]:
-        params = insight_params(INSIGHT, ACTION_LISTS, since, until)
-        for page in pages("insights", params):
+        def params(day: date) -> Row:
+            return insight_params(INSIGHT, ACTION_LISTS, day, day)
+
+        for page in insight_pages(pages, params, since, until):
             yield [insight_row(row, INSIGHT, ACTION_LISTS) for row in page]
 
     resources.append(
@@ -473,4 +492,6 @@ def _table(name: str) -> windowed.Table:
 # The manifest: what this source can load, for any orchestrator. Nested
 # action tables come with the table they belong to.
 TABLES = tuple(_table(name) for name in DESCRIPTIONS if "__" not in name)
-META_ADS = windowed_source(lambda: Client(raise_for_status=False).session)
+META_ADS = windowed_source(
+    lambda: Client(raise_for_status=False, retry_condition=transient).session
+)
