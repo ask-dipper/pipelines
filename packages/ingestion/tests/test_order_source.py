@@ -209,6 +209,59 @@ def test_an_order_that_breaks_the_field_contract_fails_the_load(
         _ = run(tmp_path, shop)
 
 
+def test_a_retail_order_loads_the_location_it_was_made_at(tmp_path: Path) -> None:
+    shop = FakeShop()
+    pos = order(1, updated=minute(1))
+    pos["sourceName"] = "pos"
+    pos["retailLocation"] = {"id": "gid://shopify/Location/4", "name": "Flagship"}
+    shop.add(pos)
+    # Online orders, and draft POS orders marked paid in Admin, have none.
+    shop.add(order(2, updated=minute(2)))
+
+    _ = run(tmp_path, shop, ["orders"])
+
+    assert rows(
+        tmp_path,
+        "select order_id, retail_location_id, retail_location_name "
+        "from {s}.orders order by order_id",
+    ) == [
+        ("gid://shopify/Order/1", "gid://shopify/Location/4", "Flagship"),
+        ("gid://shopify/Order/2", None, None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "missing",
+        {"id": "gid://shopify/Location/4"},
+        {"id": "gid://shopify/Product/4", "name": "Flagship"},
+    ],
+)
+def test_an_order_without_a_whole_retail_location_fails_the_load(
+    tmp_path: Path, location: object
+) -> None:
+    shop = FakeShop()
+    bad = order(1, updated=minute(1))
+    if location == "missing":
+        del bad["retailLocation"]
+    else:
+        bad["retailLocation"] = location
+    shop.add(bad)
+
+    with pytest.raises(PipelineStepFailed, match="retailLocation|string: name"):
+        _ = run(tmp_path, shop, ["orders"])
+
+
+def test_a_missing_locations_scope_fails_the_run(tmp_path: Path) -> None:
+    shop = FakeShop()
+    shop.add(order(1, updated=minute(1)))
+    shop.scopes = sorted(set(shop.scopes) - {"read_locations"})
+
+    with pytest.raises(PipelineStepFailed, match="read_locations"):
+        _ = run(tmp_path, shop, ["orders"])
+
+
 @pytest.mark.parametrize(
     "connection", ["agreements", "shippingLines", "discountApplications"]
 )

@@ -68,7 +68,8 @@ ORDER_CHILD_PAGE = 5
 
 ORDER_FIELDS = (
     (
-        "id name createdAt updatedAt processedAt test sourceName cancelReason "
+        "id name createdAt updatedAt processedAt test sourceName "
+        "retailLocation { id name } cancelReason "
         "cancelledAt closedAt customer { id } displayFinancialStatus "
         "tags discountCodes email phone taxesIncluded "
         f"billingAddress {{ {ADDRESS_FIELDS} }} shippingAddress {{ {ADDRESS_FIELDS} }} "
@@ -212,6 +213,8 @@ def refund_child_page_query(connection: str) -> str:
 # Shopify Plus (20,000-point bucket, 1,000 points/s): 50 orders with five line
 # items and the first page of each commercial connection request 772 points of
 # the 1,000-point query limit; 100 orders with ten line items exceed it.
+# retailLocation, added later, costs an estimated point per order: about 822
+# for a page of 50, not yet measured live.
 PAGE_SIZE = 50
 PAGE_LINE_ITEMS = 5
 
