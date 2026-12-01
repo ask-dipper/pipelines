@@ -11,6 +11,10 @@ from analytics_client_config import Refresh
 from analytics_ingestion.kit.dagster import DEFAULT_MAX_RUNTIME, Load
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 
+# Default days a backfill or plain catch-up run reads as one window: fewer
+# runs to start than one a day, few enough days to fit a load's max runtime.
+DAYS_PER_RUN = 7
+
 
 @dataclass(frozen=True)
 class Plan:
@@ -23,6 +27,8 @@ class Plan:
     schedule: Refresh | None
     # Days before the current one that each scheduled run reads again.
     rerun_days: int = 1
+    # Most days one backfill or plain catch-up run reads as one window.
+    days_per_run: int = DAYS_PER_RUN
     max_runtime: timedelta = DEFAULT_MAX_RUNTIME
     # The settings file's name, when it is not the source's, such as
     # ``shopify`` for every Shopify source.
@@ -34,6 +40,13 @@ class Plan:
     # Windowed tables the weekly run reads again, each over this many days
     # before the current one; one run reads them all over the most days.
     weekly_rereads: Mapping[str, int] = field(default_factory=dict[str, int])
+    # Shared upstream API budget name (``analytics/api-budget``), when several
+    # sources draw from one quota and should take turns in the run queue.
+    api_budget: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.days_per_run < 1:
+            raise ValueError("days_per_run must be at least 1")
 
 
 def table_keys(

@@ -14,9 +14,12 @@ class SourceError(ShopifyIngestionError):
 class RetryableSourceError(SourceError):
     """A bounded read can be attempted again within the shared budget."""
 
-    def __init__(self, message: str, wait: float = 0.0) -> None:
+    def __init__(
+        self, message: str, wait: float = 0.0, *, throttled: bool = False
+    ) -> None:
         super().__init__(message)
         self.wait = wait
+        self.throttled = throttled
 
 
 class AccessDenied(SourceError):

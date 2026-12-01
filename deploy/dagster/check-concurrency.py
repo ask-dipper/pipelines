@@ -80,6 +80,26 @@ class ConcurrencyChecks(unittest.TestCase):
         admitted.update_counters_with_launched_item(independent)
         self.assertTrue(admitted.is_blocked(independent))
 
+    def test_api_budget_serializes_only_runs_sharing_the_same_budget(self) -> None:
+        active = DagsterRun(
+            job_name="shopify_inventory_history_load",
+            tags={"analytics/api-budget": "shopifyql"},
+        )
+        same_budget = DagsterRun(
+            job_name="shopify_sessions_load",
+            tags={"analytics/api-budget": "shopifyql"},
+        )
+        other_budget = DagsterRun(
+            job_name="other_load",
+            tags={"analytics/api-budget": "other"},
+        )
+        admitted = counter([active])
+        self.assertTrue(admitted.is_blocked(same_budget))
+        self.assertFalse(admitted.is_blocked(other_budget))
+        self.assertFalse(admitted.is_blocked(DagsterRun(job_name="untagged")))
+        admitted.update_counters_with_launched_item(other_budget)
+        self.assertTrue(admitted.is_blocked(other_budget))
+
     def test_the_instances_differ_only_in_their_run_limits(self) -> None:
         def settings(name: str) -> dict[str, object]:
             path = HOME.parent / name / "dagster.yaml"

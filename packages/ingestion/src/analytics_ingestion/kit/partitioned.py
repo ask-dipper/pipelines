@@ -69,6 +69,7 @@ from datetime import UTC, datetime, time
 from zoneinfo import ZoneInfo
 
 import dagster as dg
+from analytics_client_config.run_tags import API_BUDGET
 
 from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.kit import coverage
@@ -85,16 +86,17 @@ from analytics_ingestion.kit.partitioned_schedules import (
     refresh_schedule,
     weekly_schedule,
 )
-from analytics_ingestion.kit.plan import Plan, snapshot_keys, windowed_keys
+from analytics_ingestion.kit.plan import (
+    DAYS_PER_RUN,
+    Plan,
+    snapshot_keys,
+    windowed_keys,
+)
 from analytics_ingestion.kit.windowed import Metadata, Table, WindowedSource, load
 
 # A failed window or snapshot reads the same again, so retrying it is safe.
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 RETRY = dg.RetryPolicy(max_retries=2, delay=30, backoff=dg.Backoff.EXPONENTIAL)
-# A backfill of history runs up to this many days per run, read as one
-# window: fewer runs to start than one a day, few enough days to fit a
-# load's max runtime.
-DAYS_PER_RUN = 7
 # The run tag of a run of one day.
 PARTITION = "dagster/partition"
 
@@ -139,7 +141,7 @@ def partitioned_capture(
         daily = dg.DailyPartitionsDefinition(
             start_date=plan.first_day.isoformat(), timezone=zone, end_offset=1
         )
-        days = Days(daily, plan.rerun_days, windowed_keys(source))
+        days = Days(daily, plan.rerun_days, windowed_keys(source), plan.days_per_run)
         assets.append(windowed_assets(source, days, plan.weekly))
     if snapshot_keys(source):
         first = EPOCH
@@ -156,6 +158,7 @@ def partitioned_capture(
             if name != "dagster/retry_on_asset_or_op_failure"
         },
         **dataset_tag(plan.job.dataset),
+        **({API_BUDGET: plan.api_budget} if plan.api_budget is not None else {}),
     }
     about = f"Load {source.name}: every table, or the table assets selected."
     capture = load_job(plan.job.name, assets, tags, about)
@@ -170,12 +173,13 @@ def partitioned_capture(
 
 @dataclass(frozen=True)
 class Days:
-    """A source's daily partitions, the days each plain run reads again, and
-    its windowed tables, which a plain run of snapshots checks first."""
+    """A source's daily partitions, the days each plain run reads again,
+    its windowed tables, and the most days one backfill or catch-up run takes."""
 
     daily: dg.DailyPartitionsDefinition
     rerun_days: int
     windowed: Mapping[str, dg.AssetKey]
+    days_per_run: int = DAYS_PER_RUN
 
 
 def windowed_assets(
@@ -195,7 +199,7 @@ def windowed_assets(
         specs=[spec(source.table(name), key, days.daily) for name, key in keys.items()],
         can_subset=True,
         retry_policy=RETRY,
-        backfill_policy=dg.BackfillPolicy.multi_run(DAYS_PER_RUN),
+        backfill_policy=dg.BackfillPolicy.multi_run(days.days_per_run),
     )
     def materialize(
         context: dg.AssetExecutionContext,
@@ -394,7 +398,7 @@ def catch_up(
     last = min(max(partitions) for partitions in found)
     every = days.daily.get_partition_keys(current_time=now)
     missing = sum(1 for day in every if day > last)
-    if missing > DAYS_PER_RUN:
+    if missing > days.days_per_run:
         raise NeedsHistory(f"is {missing} days behind")
     first = max(0, bisect_right(every, last) - 1 - days.rerun_days)
     return every[first], every[-1]
@@ -413,7 +417,7 @@ def catch_up_or_refuse(
     except NeedsHistory as needs:
         message = (
             f"{context.run.job_name} {needs}. A run without days reads at most "
-            f"{DAYS_PER_RUN} days, so start a history load from the first day "
+            f"{days.days_per_run} days, so start a history load from the first day "
             "it should have, then run the load again."
         )
         raise dg.Failure(message, allow_retries=False) from None
