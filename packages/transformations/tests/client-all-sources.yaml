@@ -24,8 +24,8 @@ sources:
     history_start: 2025-08-01
   google_sheets:
     catalog:
-      sheets:
-        - {table: products, spreadsheet_id: fixture, tab_id: 0}
+      tables:
+        products: {spreadsheet_id: fixture, tab_id: 0}
   impact_radius:
     history_start: 2024-01-01
   klaviyo:

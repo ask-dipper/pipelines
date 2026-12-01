@@ -378,10 +378,10 @@
       "analytics/startable": "true"
     },
     "jobs": {
-      "google_sheets_tab_drop": {
+      "source_table_drop": {
         "settings": {
-          "drop_sheet_tab": {
-            "tab": {
+          "drop_source_table": {
+            "table": {
               "type": "String",
               "required": true
             }
@@ -389,7 +389,7 @@
         },
         "lane": "work",
         "metadata": [
-          "tab",
+          "source",
           "dataset",
           "table",
           "dropped",

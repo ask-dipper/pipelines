@@ -16,7 +16,7 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
     loaded = defs()
     Definitions.validate_loadable(loaded)
     assert {job.name for job in loaded.jobs or []} == {
-        "google_sheets_tab_drop",
+        "source_table_drop",
         "google_sheets_tabs",
         "raw_look",
         "scaffold_check",

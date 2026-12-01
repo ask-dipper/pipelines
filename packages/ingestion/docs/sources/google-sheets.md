@@ -101,25 +101,12 @@ shared with the service account.
 ### Deleting a tab's table
 
 A tab taken out of `client.yaml` stops loading, and its table stays in
-`raw_<connection>` with the rows it last held. `google_sheets_tab_drop`
-deletes that one table
-([ADR 0068](../../../../docs/adrs/0068-name-a-google-sheets-tab-by-its-id.md)).
-It is startable by hand with one name, `tab`, written
-`<connection>.<table>`, and takes no dataset or SQL. It deletes the table,
-what dlt remembers of it and the materializations of its asset, and reports
-`tab`, `dataset`, `table`, `dropped` and `assets` as run metadata. A tab
-listed again under the same `table` then starts from nothing.
-
-It refuses:
-
-- a name that is not `<connection>.<table>`;
-- a connection `client.yaml` doesn't list under `google_sheets`;
-- a table a tab in `client.yaml` still loads into;
-- a connection whose load is queued or running.
-
-Run again, it finds no table and says so. To delete everything a connection
-loaded, take the connection out of `client.yaml` and start `source_drop`
-with `google_sheets.<connection>`.
+`raw_<connection>` with the rows it last held. `source_table_drop` deletes
+that one table, named `google_sheets.<connection>.<table>`, as it does a
+table a BigQuery or Snowflake connection no longer lists: see
+[client configuration](../client-configuration.md) and
+[ADR 0071](../../../../docs/adrs/0071-list-and-drop-a-connections-tables-one-way.md).
+A tab listed again under the same table then starts from nothing.
 
 ## Settings
 
@@ -131,11 +118,11 @@ sources:
   google_sheets:
     catalog:
       schedule: {refresh: hourly}
-      sheets:
-        - table: product_catalog
+      tables:
+        product_catalog:
           spreadsheet_id: <the ID in the spreadsheet's URL>
           tab_id: 0
-        - table: stock
+        stock:
           spreadsheet_id: <the ID in the spreadsheet's URL>
           tab_id: 1789
           daily_snapshots: true
@@ -143,13 +130,14 @@ sources:
 
 - The connection's name, `catalog` here, names its dataset, `raw_catalog`,
   and its settings file. It is unique across the client's connections and is
-  never a source's name. `sheets` or `schedule` directly under
+  never a source's name. `tables` or `schedule` directly under
   `google_sheets` fails, asking for a connection name.
-- `sheets`: the tabs to load, each with the `table` it loads into, its
-  spreadsheet's ID and its `tab_id`, the number after `gid=` in the tab's
-  URL. Tabs may come from one spreadsheet or several, all shared with the
-  connection's service account. Each tab of a connection loads into a
-  different table; two connections may each have a table of the same name.
+- `tables`: the tabs to load, each listed under the name of the table it
+  loads into, as a BigQuery or Snowflake connection lists its tables, with
+  its spreadsheet's ID and its `tab_id`, the number after `gid=` in the
+  tab's URL. Tabs may come from one spreadsheet or several, all shared with
+  the connection's service account. Two connections may each have a table
+  of the same name.
 - `daily_snapshots`: optional, on a tab; `true` keeps one copy per day (see
   [Daily snapshots](#daily-snapshots)).
 - `schedule.refresh`: optional; `every_5_minutes` or slower.

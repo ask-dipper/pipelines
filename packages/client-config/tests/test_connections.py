@@ -195,7 +195,7 @@ def test_invalid_connections_name_the_field(extra: str, message: str) -> None:
 VERACORE = "  veracore:\n    {name}: {{history_start: 2025-01-01}}\n"
 SHEETS = (
     "  google_sheets:\n    {name}:\n"
-    "      sheets: [{{table: t, spreadsheet_id: s, tab_id: 0}}]\n"
+    "      tables: {{t: {{spreadsheet_id: s, tab_id: 0}}}}\n"
 )
 
 
@@ -220,7 +220,7 @@ def test_google_sheets_lists_each_group_of_tabs_by_name() -> None:
     config = parse(MINIMAL + "sources:\n" + SHEETS.format(name="c"))
 
     assert config.sources.google_sheets == {
-        "c": SheetsConnection((SheetTab("t", "s", 0),), None)
+        "c": SheetsConnection(None, {"t": SheetTab("t", "s", 0)})
     }
     assert config.sources.enabled == ("google_sheets.c",)
 
@@ -242,11 +242,11 @@ def test_google_sheets_lists_each_group_of_tabs_by_name() -> None:
         (
             (
                 "sources:\n  google_sheets:\n"
-                "    sheets: [{table: t, spreadsheet_id: s, tab_id: 0}]\n"
+                "    tables: {t: {spreadsheet_id: s, tab_id: 0}}\n"
             ),
             (
                 "^client.yaml: sources.google_sheets: list each group of tabs under a "
-                "connection name, such as sources.google_sheets.<name>.sheets$"
+                "connection name, such as sources.google_sheets.<name>.tables$"
             ),
         ),
     ],

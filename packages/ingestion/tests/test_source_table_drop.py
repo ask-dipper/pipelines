@@ -1,17 +1,20 @@
-"""The job that deletes the table one Google Sheets tab loaded (ADR 0068),
-against the offline Sheets fake and the local DuckDB target."""
+"""The job that deletes one table a connection no longer lists (ADR 0071),
+against the offline Sheets and BigQuery fakes and the local DuckDB target."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import dagster as dg
 import pytest
-from analytics_client_config import SheetTab
+from analytics_client_config import SheetTab, SqlTable
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 
 from analytics_ingestion.definitions import defs
-from analytics_ingestion.defs.google_sheets_tab_drop import JOB_NAME, METADATA, job
+from analytics_ingestion.defs.source_table_drop import JOB_NAME, METADATA, job
 from analytics_ingestion.google_sheets import source
 from analytics_ingestion.kit.windowed import load
+from tests import bigquery_fakes
+from tests.bigquery_fakes import FakeBigQuery
 from tests.client_files import write_client
 from tests.conftest import ThrottledAdapter
 from tests.dagster_runs import report
@@ -32,13 +35,27 @@ AFTER = """\
 sources:
   google_sheets:
     c:
-      sheets:
-        - {table: products, spreadsheet_id: sheet-1, tab_id: 0}
+      tables:
+        products: {spreadsheet_id: sheet-1, tab_id: 0}
     d:
-      sheets:
-        - {table: products, spreadsheet_id: sheet-3, tab_id: 5}
+      tables:
+        products: {spreadsheet_id: sheet-3, tab_id: 5}
   veracore:
     b: {history_start: 2026-01-01}
+"""
+PRICES_TABLE = "google_sheets.c.prices"
+# What client.yaml lists once orders is taken out of BigQuery's goodday.
+GOODDAY = """\
+sources:
+  bigquery:
+    goodday:
+      project: source-project
+      dataset: merchant_fixture
+      billing_project: billing-project
+      location: US
+      history_start: 2026-01-01
+      tables:
+        inventory_by_item:
 """
 TABLES = (
     "select table_name from information_schema.tables "
@@ -76,8 +93,8 @@ def taken_out(
     return loaded(tmp_path, throttled_adapter, monkeypatch)
 
 
-def settings(tab: str) -> dict[str, object]:
-    return {"ops": {"drop_sheet_tab": {"config": {"tab": tab}}}}
+def settings(table: str) -> dict[str, object]:
+    return {"ops": {"drop_source_table": {"config": {"table": table}}}}
 
 
 def test_a_drop_deletes_one_tabs_table_and_forgets_its_asset(
@@ -92,14 +109,14 @@ def test_a_drop_deletes_one_tabs_table_and_forgets_its_asset(
             )
 
         result = job.execute_in_process(
-            run_config=settings("c.prices"), instance=instance
+            run_config=settings(PRICES_TABLE), instance=instance
         )
 
         assert report(result) == {
-            "tab": "c.prices",
+            "source": "google_sheets.c",
             "dataset": "raw_c",
             "table": "prices",
-            "dropped": True,
+            "dropped": ["prices"],
             "assets": ["raw/google_sheets/c/prices"],
         }
         assert set(report(result)) == set(METADATA)
@@ -118,11 +135,12 @@ def test_a_drop_run_again_finds_nothing(
     tmp_path: Path, throttled_adapter: ThrottledAdapter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _ = loaded(tmp_path, throttled_adapter, monkeypatch)
-    assert report(job.execute_in_process(run_config=settings("c.prices")))["dropped"]
+    first = report(job.execute_in_process(run_config=settings(PRICES_TABLE)))
+    assert first["dropped"] == ["prices"]
 
-    again = report(job.execute_in_process(run_config=settings("c.prices")))
+    again = report(job.execute_in_process(run_config=settings(PRICES_TABLE)))
 
-    assert (again["dropped"], again["assets"]) == (False, [])
+    assert (again["dropped"], again["assets"]) == ([], [])
     assert rows(tmp_path, TABLES, "c") == [("products",)]
 
 
@@ -133,34 +151,41 @@ def test_a_tab_of_a_connection_never_loaded_has_nothing_to_drop(
         monkeypatch.setenv(name, value)
     _ = write_client(monkeypatch, tmp_path, AFTER)
 
-    found = report(job.execute_in_process(run_config=settings("c.prices")))
+    found = report(job.execute_in_process(run_config=settings(PRICES_TABLE)))
 
-    assert found["dropped"] is False
+    assert found["dropped"] == []
     # Looking made no warehouse file.
     assert not (tmp_path / "state/c/local/c.duckdb").exists()
 
 
 @pytest.mark.parametrize(
-    ("tab", "reason"),
+    ("table", "reason"),
     [
-        ("prices", "is not a tab's name"),
-        ("c.prices.x", "is not a tab's name"),
-        ("raw_c.prices; drop table x", "is not a tab's name"),
-        ('c."prices"', "is not a tab's name"),
-        ("C.prices", "is not a tab's name"),
-        ("c.", "is not a tab's name"),
-        ("zzz.prices", "client.yaml lists no Google Sheets connection zzz"),
-        # Another source's connection is not a group of tabs.
-        ("b.t", "client.yaml lists no Google Sheets connection b"),
-        ("c.products", "client.yaml still lists a tab that loads c.products"),
+        ("prices", "is not a table's name"),
+        ("c.prices", "is not a table's name"),
+        ("google_sheets.c.prices.x", "is not a table's name"),
+        ("google_sheets.raw_c.prices; drop table x", "is not a table's name"),
+        ('google_sheets.c."prices"', "is not a table's name"),
+        ("google_sheets.C.prices", "is not a table's name"),
+        ("google_sheets.c.", "is not a table's name"),
+        ("google_sheets.zzz.prices", "client.yaml lists no google_sheets.zzz"),
+        # A connection is named with its source.
+        ("bigquery.c.prices", "client.yaml lists no bigquery.c"),
+        # A source whose connections list no tables has none to drop.
+        ("veracore.b.orders", "veracore lists no tables in client.yaml"),
+        ("klaviyo.b.orders", "klaviyo lists no tables in client.yaml"),
+        (
+            "google_sheets.c.products",
+            "client.yaml still lists google_sheets.c.products",
+        ),
     ],
 )
 @pytest.mark.usefixtures("taken_out")
-def test_a_drop_refuses_what_is_not_a_tab_taken_out(
-    tmp_path: Path, tab: str, reason: str
+def test_a_drop_refuses_what_is_not_a_table_taken_out(
+    tmp_path: Path, table: str, reason: str
 ) -> None:
     with pytest.raises(dg.Failure, match=reason):
-        _ = job.execute_in_process(run_config=settings(tab))
+        _ = job.execute_in_process(run_config=settings(table))
 
     assert rows(tmp_path, TABLES, "c") == [("prices",), ("products",)]
 
@@ -181,7 +206,7 @@ def test_a_drop_waits_for_a_run_of_the_connection(
 
         with pytest.raises(dg.Failure, match=r"run of google_sheets.c .*run same"):
             _ = job.execute_in_process(
-                run_config=settings("c.prices"), instance=instance
+                run_config=settings(PRICES_TABLE), instance=instance
             )
 
     assert rows(tmp_path, TABLES, "c") == [("prices",), ("products",)]
@@ -192,7 +217,7 @@ def test_a_tab_listed_again_under_a_dropped_name_starts_from_nothing(
     tmp_path: Path, taken_out: dict[str, str], daily: bool
 ) -> None:
     env = taken_out
-    assert report(job.execute_in_process(run_config=settings("c.prices")))["dropped"]
+    assert report(job.execute_in_process(run_config=settings(PRICES_TABLE)))["dropped"]
 
     # Another tab, with other columns, takes the name.
     again = SheetTab("prices", "sheet-3", 5, daily_snapshots=daily)
@@ -210,12 +235,90 @@ def test_a_tab_listed_again_under_a_dropped_name_starts_from_nothing(
     assert rows(tmp_path, "select count(*) from raw_c.products", "c") == [(2,)]
 
 
+def test_a_windowed_table_goes_with_the_listing_of_its_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    fake.run(
+        "insert into inventory_by_item values (1, 5)",
+        "insert into orders values (1, 'open', '2026-01-01 12:00:00')",
+    )
+    env = bigquery_fakes.environment(tmp_path)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    _ = load(bigquery_fakes.goodday(), env, WINDOW)
+    _ = write_client(monkeypatch, tmp_path, GOODDAY)
+    raw = (
+        "select table_name from information_schema.tables where "
+        "table_schema = 'raw_goodday' and table_name not like '_dlt%' order by 1"
+    )
+    assert rows(tmp_path, raw, "goodday") == [
+        ("inventory_by_item",),
+        ("orders",),
+        ("orders_keys",),
+    ]
+    keys = "raw/bigquery/goodday/orders_keys"
+    with dg.instance_for_test() as instance:
+        for key in ("raw/bigquery/goodday/orders", keys):
+            instance.report_runless_asset_event(
+                dg.AssetMaterialization(dg.AssetKey(key.split("/")))
+            )
+
+        found = report(
+            job.execute_in_process(
+                run_config=settings("bigquery.goodday.orders"), instance=instance
+            )
+        )
+
+    assert found == {
+        "source": "bigquery.goodday",
+        "dataset": "raw_goodday",
+        "table": "orders",
+        "dropped": ["orders", "orders_keys"],
+        "assets": ["raw/bigquery/goodday/orders", keys],
+    }
+    assert rows(tmp_path, raw, "goodday") == [("inventory_by_item",)]
+    assert rows(
+        tmp_path, "select item_id from raw_goodday.inventory_by_item", "goodday"
+    ) == [(1,)]
+
+
+def test_a_listed_table_named_like_a_dropped_tables_keys_stays(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``orders_keys`` here is a snapshot table client.yaml lists by that
+    name, not the listing of orders' keys."""
+    fake = FakeBigQuery(tmp_path).install(monkeypatch)
+    fake.run(
+        "create table orders_keys (order_id integer)",
+        "insert into orders_keys values (7)",
+        "insert into orders values (1, 'open', '2026-01-01 12:00:00')",
+    )
+    env = bigquery_fakes.environment(tmp_path)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    tables = {"orders": SqlTable(), "orders_keys": SqlTable()}
+    both = replace(bigquery_fakes.CONNECTION, tables=tables)
+    _ = load(bigquery_fakes.goodday(both), env, WINDOW)
+    listed = GOODDAY.replace("inventory_by_item:", "orders_keys:")
+    _ = write_client(monkeypatch, tmp_path, listed)
+
+    found = report(
+        job.execute_in_process(run_config=settings("bigquery.goodday.orders"))
+    )
+
+    assert found["dropped"] == ["orders"]
+    assert rows(
+        tmp_path, "select order_id from raw_goodday.orders_keys", "goodday"
+    ) == [(7,)]
+
+
 def test_the_job_is_startable_serialized_and_defined_without_the_source(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert STARTABLE.items() <= job.tags.items()
     assert WORK_LANE.items() <= job.tags.items()
-    assert job.tags[EXCLUSIVE_RESOURCE] == "google-sheets-tab-drop"
+    assert job.tags[EXCLUSIVE_RESOURCE] == "source-table-drop"
     assert job.tags["dagster/max_retries"] == "0"
     _ = write_client(monkeypatch, tmp_path)
 

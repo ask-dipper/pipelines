@@ -80,9 +80,9 @@ sources:
         sessions: {window_column: time, primary_key: [session_id]}
   google_sheets:
     catalog:                 # a named connection: raw_catalog, google_sheets_catalog.json
-      sheets:
-        - {table: product_catalog, spreadsheet_id: <ID>, tab_id: 0}
-        - {table: stock, spreadsheet_id: <ID>, tab_id: 1789, daily_snapshots: true}
+      tables:
+        product_catalog: {spreadsheet_id: <ID>, tab_id: 0}
+        stock: {spreadsheet_id: <ID>, tab_id: 1789, daily_snapshots: true}
   impact_radius:
     history_start: "2024-06-01"
     schedule: {refresh: hourly}
@@ -257,10 +257,29 @@ a tool can find the `tab_id` `client.yaml` needs from the title a person
 knows. It reads with the connection's key, reads no cells and loads nothing,
 and it is there before `client.yaml` lists the connection.
 
-The startable job `google_sheets_tab_drop` takes a `tab`'s name,
-`<connection>.<table>`, and deletes the table that tab loaded, once
-`client.yaml` no longer lists the tab. See
-[Google Sheets](sources/google-sheets.md#deleting-a-tabs-table).
+A BigQuery, Snowflake or Google Sheets connection lists what it loads the
+same way, under `tables`, by the name of the raw table each loads into
+([ADR 0071](../../../docs/adrs/0071-list-and-drop-a-connections-tables-one-way.md)).
+A table taken out of `tables` stops loading and keeps its table in
+`raw_<connection>`. The startable job `source_table_drop` takes that
+`table`'s name, `<source>.<connection>.<table>`, such as
+`google_sheets.catalog.stock`, and no dataset or SQL. It deletes the table,
+the listing of its keys (`<table>_keys`) when it was windowed, what dlt
+remembers of them and the materializations of their assets, and reports
+`source`, `dataset`, `table`, `dropped` and `assets` as run metadata. A
+table listed again under the same name then starts from nothing.
+
+It refuses:
+
+- a name that is not `<source>.<connection>.<table>`;
+- a source whose connections list no `tables`;
+- a connection `client.yaml` doesn't list under that source;
+- a table the connection still lists;
+- a connection whose load is queued or running.
+
+Run again, it finds no table and says so. To delete everything a connection
+loaded, take the connection out of `client.yaml` and start `source_drop`
+with `<source>.<connection>`.
 
 Ingestion still reads these environment values and mounted files, because they
 differ by environment or hold secrets:

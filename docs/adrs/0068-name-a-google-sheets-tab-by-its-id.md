@@ -10,6 +10,9 @@ source took when it moved to
 connection of
 [0067](0067-let-any-source-have-named-connections.md). Adds one deletion to
 the named jobs of [0061](0061-delete-data-through-named-jobs.md).
+[0071](0071-list-and-drop-a-connections-tables-one-way.md) replaces the
+`sheets` list with `tables` and `google_sheets_tab_drop` with
+`source_table_drop`.
 
 ## Context
 
