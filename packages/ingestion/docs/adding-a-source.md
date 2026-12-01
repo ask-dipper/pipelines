@@ -42,7 +42,7 @@ snapshot table from the start of its last read. A backfill of days runs up
 to seven of them per run (`kit.partitioned.DAYS_PER_RUN`) and reads each
 run's days as one window, so a source must read a week of data within its
 job's max runtime. A run with no days, such as one started by hand, catches
-up: it reads from the day before the last day every table loaded through
+up: it reads from `rerun_days` before the last day every table loaded through
 now, as one window. A load that has never loaded its days, or is more than
 seven days behind, refuses before reading and asks for a history load.
 [Loop Returns](sources/loop-returns.md) is the reference.
