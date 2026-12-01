@@ -14,7 +14,7 @@ fields of each file are in `contract.json` under `secrets_folder.forms`.
 | GA4 | `ga4.json` | [GA4](ga4.md) |
 | Google Ads | `google_ads.json` | [Google Ads](google-ads.md) |
 | Google Search Console | `google_search_console.json` | [Google Search Console](google-search-console.md) |
-| Google Sheets | `google_sheets.json` | [Google Sheets](google-sheets.md) |
+| Google Sheets, one file per connection | `google_sheets_<connection>.json` | [Google Sheets](google-sheets.md) |
 | Gorgias | `gorgias.json` | [Gorgias](gorgias.md) |
 | BigQuery, one file per connection | `bigquery_<connection>.json` | [BigQuery](bigquery.md) |
 | Snowflake tables and shares, one file per connection | `snowflake_<connection>.json` | [Snowflake](snowflake.md) |
@@ -25,7 +25,7 @@ fields of each file are in `contract.json` under `secrets_folder.forms`.
 | Okendo | `okendo.json` | [Okendo](okendo.md) |
 | Postscript | `postscript.json` | [Postscript](postscript.md) |
 | Rivo | `rivo.json` | [Rivo](rivo.md) |
-| VeraCore | `veracore.json` | [VeraCore](veracore.md) |
+| VeraCore, one file per connection | `veracore_<connection>.json` | [VeraCore](veracore.md) |
 
 The five Google systems share one way of making a credential:
 [Google service accounts](google-service-account.md).

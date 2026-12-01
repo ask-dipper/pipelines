@@ -1,17 +1,24 @@
+-- Every enabled VeraCore system (ADR 0067); keys are unique per connection.
 with source as (
-    select * from {{ source('veracore', 'warehouse_orders') }}
+    {{ union_connections('veracore', 'warehouse_orders') }}
+),
+
+canceled_orders as (
+    {{ union_connections('veracore', 'canceled_orders') }}
 ),
 
 -- VeraCore lists an order it cancels in full; its shipping orders stay.
 canceled as (
     select
+        connection,
         order_id,
         max(cast(order_dates__utc_complete_date as timestamp)) as canceled_at
-    from {{ source('veracore', 'canceled_orders') }}
-    group by order_id
+    from canceled_orders
+    group by connection, order_id
 )
 
 select
+    source.connection,
     source.warehouse_order_id,
     source.pick_slip_id,
     source.order__order_id as order_id,
@@ -36,4 +43,7 @@ select
         as is_rush_order,
     canceled.order_id is not null as is_canceled
 from source
-left join canceled on source.order__order_id = canceled.order_id
+left join canceled
+    on
+        source.connection = canceled.connection
+        and source.order__order_id = canceled.order_id

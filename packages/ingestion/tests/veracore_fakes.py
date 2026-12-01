@@ -23,7 +23,11 @@ import requests
 from analytics_ingestion.kit.parse import json_object
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
-from tests.source_environment import VERACORE_HOST, write_settings
+from tests.source_environment import (
+    VERACORE_CONNECTION,
+    VERACORE_HOST,
+    write_settings,
+)
 
 # Every fake dated row is in the first ten days of January 2026.
 START = datetime(2026, 1, 1, tzinfo=UTC)
@@ -200,6 +204,8 @@ class FakeVeraCore:
         self.requests: list[tuple[str, dict[str, str]]] = []
         self.headers: list[str] = []
         self.logins: list[Record] = []
+        # The system IDs whose sign-in VeraCore refuses.
+        self.refused: set[str] = set()
         # Bodies answered, in order, before a path's real answers.
         self.errors: dict[str, list[str]] = {}
         # The most rows a window of an unpaged list may hold.
@@ -229,6 +235,8 @@ class FakeVeraCore:
                 json.loads(body.decode() if isinstance(body, bytes) else str(body)),
             )
             self.logins.append(login)
+            if login.get("systemId") in self.refused:
+                return 200, json.dumps({"Token": None, "Error": "Invalid login"})
             return 200, json.dumps({"Token": TOKEN, "Error": None})
         params = {key: values[0] for key, values in parse_qs(url.query).items()}
         self.requests.append((path, params))
@@ -266,10 +274,17 @@ def _time(row: Record, field: str) -> datetime:
 
 
 def environment(
-    root: Path, settings: dict[str, object] | None = None
+    root: Path,
+    settings: dict[str, object] | None = None,
+    name: str = VERACORE_CONNECTION,
 ) -> dict[str, str]:
-    return write_settings(root, None if settings is None else {"veracore": settings})
+    """Every settings file, with ``settings`` as connection ``name``'s."""
+    found = None if settings is None else {f"veracore_{name}": settings}
+    return write_settings(root, found)
 
 
-def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / "state/veracore/local/veracore.duckdb", sql)
+def rows(
+    root: Path, sql: str, name: str = VERACORE_CONNECTION
+) -> list[tuple[object, ...]]:
+    """``sql`` against connection ``name``'s local raw file, ``raw_<name>``."""
+    return raw_rows(root / f"state/{name}/local/{name}.duckdb", sql)

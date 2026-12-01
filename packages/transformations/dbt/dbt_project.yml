@@ -16,7 +16,9 @@ on-run-start: ["{{ attach_raw_files() }}"]
 # Client settings reach dbt only through ANALYTICS_ENABLED_SOURCES, which the
 # analytics-dbt wrapper derives from client.yaml. It has no default, so plain
 # dbt fails here instead of building an unconfigured client. Folder names under
-# staging/ and tests/ are client.yaml source names.
+# staging/ and tests/ are client.yaml source names. A source whose staging
+# reads every named connection (ADR 0067), such as veracore, is on while any
+# <source>.<name> is.
 models:
   analytics_toolkit:
     +meta:
@@ -77,7 +79,7 @@ models:
       tiktok_ads:
         +enabled: "{{ 'tiktok_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       veracore:
-        +enabled: "{{ 'veracore' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+        +enabled: "{{ ',veracore.' in ',' ~ env_var('ANALYTICS_ENABLED_SOURCES') }}"
       +schema: staging
       +materialized: view
       +meta:
@@ -145,7 +147,7 @@ sources:
       tiktok_ads:
         +enabled: "{{ 'tiktok_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       veracore:
-        +enabled: "{{ 'veracore' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+        +enabled: "{{ ',veracore.' in ',' ~ env_var('ANALYTICS_ENABLED_SOURCES') }}"
 
 # Fail closed: a data test fails the build unless it explicitly opts down to
 # a warning. Native severity is the sole blocking declaration.

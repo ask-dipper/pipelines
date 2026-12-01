@@ -254,7 +254,8 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             cast(str, node["source_name"]),
             cast(str, node["database"]),
             cast(str, node["schema"]),
-            cast(dict[str, str], node["meta"])["raw_file"],
+            # A source with named connections reads each one's file.
+            cast(dict[str, str], node["meta"]).get("raw_file", "<each connection>"),
         )
         for node in manifest["sources"].values()
     }
@@ -412,12 +413,13 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_rivo",
             "rivo/local/rivo.duckdb",
         ),
-        # The VeraCore loader names its dataset itself too.
+        # Each VeraCore connection loads raw_<name>; dbt's own lookups name
+        # the first (ADR 0067).
         (
             "veracore",
-            "raw_veracore",
-            "raw_veracore",
-            "veracore/local/veracore.duckdb",
+            "raw_oms",
+            "raw_oms",
+            "<each connection>",
         ),
         # So does the Gorgias loader.
         (

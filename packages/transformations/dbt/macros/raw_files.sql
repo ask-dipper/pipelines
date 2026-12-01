@@ -3,12 +3,22 @@
   A source names its file in meta.raw_file, relative to DBT_RAW_ROOT, and its
   database alias in `database`. A missing file is never created; the run fails
   only when a selected node reads that source.
+  ADR 0067: a source marked meta.connections reads each enabled connection's
+  file, <name>/local/<name>.duckdb, as database raw_<name>. A connection whose
+  file is missing is left out of union_connections() instead.
 -#}
 {% macro attach_raw_files() %}
   {%- set root = env_var('DBT_RAW_ROOT', '') -%}
   {%- if not execute or target.name != 'local' or not root -%}{{ return('') }}{%- endif -%}
   {%- set files = {} -%}
-  {%- for source in graph.sources.values() if source.database != target.database -%}
+  {%- set optional = {} -%}
+  {%- for source in graph.sources.values() if source.meta.get('connections') -%}
+    {%- for name in enabled_connections(source.source_name) -%}
+      {%- do optional.update({'raw_' ~ name: root ~ '/' ~ name ~ '/local/' ~ name ~ '.duckdb'}) -%}
+    {%- endfor -%}
+  {%- endfor -%}
+  {%- do files.update(optional) -%}
+  {%- for source in graph.sources.values() if source.database != target.database and not source.meta.get('connections') -%}
     {%- if not source.meta.get('raw_file') -%}
       {{ exceptions.raise_compiler_error("Source " ~ source.source_name ~ " reads database " ~ source.database ~ " but names no meta.raw_file") }}
     {%- endif -%}
@@ -19,7 +29,7 @@
     {%- set quoted = "'" ~ path | replace("'", "''") ~ "'" -%}
     {%- if run_query("select count(*) from glob(" ~ quoted ~ ")").columns[0].values()[0] > 0 -%}
       {%- do run_query("attach if not exists " ~ quoted ~ " as " ~ adapter.quote(alias) ~ " (read_only)") -%}
-    {%- else -%}
+    {%- elif alias not in optional -%}
       {%- do missing.update({alias: path}) -%}
     {%- endif -%}
   {%- endfor -%}

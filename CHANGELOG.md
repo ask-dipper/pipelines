@@ -7,6 +7,24 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: VeraCore and Google Sheets take named connections, as BigQuery
+  and Snowflake do (ADR 0067). A client lists each VeraCore system under
+  `sources.veracore.<name>` and each group of tabs under
+  `sources.google_sheets.<name>`. Each connection has its own settings file,
+  dataset `raw_<name>`, job `<source>_<name>_load` and schedule.
+  `stg_veracore__*` reads every VeraCore connection and gains a leading
+  `connection` column, which every key includes. The old single blocks fail
+  when `client.yaml` is parsed, asking for a connection name. Upgrade steps:
+  - Move each block under a connection name, such as
+    `sources.veracore.oms.history_start`.
+  - Rename `veracore.json` to `veracore_<name>.json` and `google_sheets.json`
+    to `google_sheets_<name>.json`.
+  - Drop `raw_veracore` and `raw_google_sheets`, or reload them as
+    `raw_<name>`: the new jobs load only the new datasets.
+  - Point client models and sources at `raw_<name>` instead of
+    `raw_google_sheets`.
+  - Add `connection` to the joins and keys of any client model that reads
+    `stg_veracore__*`.
 - Shopify Orders history trims no longer call Shopify. Preview and apply
   delete by date in the warehouse, so they take seconds instead of listing
   every retained order. `order_ids` rows for orders that never loaded stay
