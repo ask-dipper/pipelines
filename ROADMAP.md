@@ -160,8 +160,6 @@ The reporting layer stays out of the toolkit under ADR 0039.
   A load logs its progress while it runs.
 - `raw_look` reads a raw dataset's tables, columns and a few rows
   ([0055](docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)).
-- `google_sheets_tabs` lists a spreadsheet's tabs, each by ID and title
-  ([0067](docs/adrs/0067-name-a-google-sheets-tab-by-its-id.md)).
 - [Dipper](https://github.com/ask-dipper/dipper) drives all of the above for
   a client: turning sources and pipes on, schedules, loads and dbt checks.
 - There is no server deployment, Elementary or reverse ETL.

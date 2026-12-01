@@ -5,55 +5,32 @@ import pytest
 from analytics_client_config import ConfigError, GoogleSheets, SheetTab, parse
 from tests.test_config import FULL, MINIMAL
 
-TAB = "{table: t, spreadsheet_id: s, tab_id: 0}"
+TAB = "{table: t, spreadsheet_id: s, tab: Sheet1}"
 
 
-def sheets(*tabs: str) -> str:
-    return f"sources:\n  google_sheets:\n    sheets: [{', '.join(tabs)}]\n"
-
-
-def test_tabs_are_named_by_id() -> None:
-    listed = parse(FULL).sources.google_sheets
-    assert listed is not None
-    assert listed.sheets == (SheetTab("products", "fixture-spreadsheet", 1789),)
+def test_tabs_are_named_by_title() -> None:
+    sheets = parse(FULL).sources.google_sheets
+    assert sheets is not None
+    assert sheets.sheets == (
+        SheetTab("products", "fixture-spreadsheet", "Product catalog"),
+    )
 
 
 def test_tabs_need_no_schedule() -> None:
-    config = parse(MINIMAL + sheets(TAB))
-    assert config.sources.google_sheets == GoogleSheets((SheetTab("t", "s", 0),), None)
-
-
-def test_a_tab_can_keep_a_copy_per_day() -> None:
-    tab = "{table: t, spreadsheet_id: s, tab_id: 7, daily_snapshots: true}"
-    listed = parse(MINIMAL + sheets(tab)).sources.google_sheets
-    assert listed is not None
-    assert listed.sheets == (SheetTab("t", "s", 7, daily_snapshots=True),)
+    config = parse(MINIMAL + f"sources:\n  google_sheets:\n    sheets: [{TAB}]\n")
+    assert config.sources.google_sheets == GoogleSheets(
+        (SheetTab("t", "s", "Sheet1"),), None
+    )
 
 
 def test_tabs_load_into_different_tables() -> None:
+    body = f"sources:\n  google_sheets:\n    sheets: [{TAB}, {TAB}]\n"
     with pytest.raises(ConfigError, match="different table for each tab"):
-        _ = parse(MINIMAL + sheets(TAB, TAB))
+        _ = parse(MINIMAL + body)
 
 
-def test_a_tab_needs_its_id() -> None:
-    with pytest.raises(ConfigError, match="tab_id must be a whole number"):
-        _ = parse(MINIMAL + sheets("{table: t, spreadsheet_id: s}"))
-
-
-@pytest.mark.parametrize("tab_id", ["-1", "'0'", "1.5", "true"])
-def test_a_tab_id_is_a_whole_number(tab_id: str) -> None:
-    tab = f"{{table: t, spreadsheet_id: s, tab_id: {tab_id}}}"
-    with pytest.raises(ConfigError, match="tab_id must be a whole number"):
-        _ = parse(MINIMAL + sheets(tab))
-
-
-def test_a_tab_named_by_title_is_told_to_use_its_id() -> None:
-    tab = "{table: t, spreadsheet_id: s, tab: Sheet1}"
-    with pytest.raises(ConfigError, match=r"tab is no longer a setting.*tab_id"):
-        _ = parse(MINIMAL + sheets(tab))
-
-
-def test_daily_snapshots_is_true_or_false() -> None:
-    tab = "{table: t, spreadsheet_id: s, tab_id: 0, daily_snapshots: daily}"
-    with pytest.raises(ConfigError, match="daily_snapshots must be true or false"):
-        _ = parse(MINIMAL + sheets(tab))
+def test_a_tab_needs_a_title() -> None:
+    tab = "{table: t, spreadsheet_id: s, tab: ' '}"
+    body = f"sources:\n  google_sheets:\n    sheets: [{tab}]\n"
+    with pytest.raises(ConfigError, match="nonempty text"):
+        _ = parse(MINIMAL + body)
