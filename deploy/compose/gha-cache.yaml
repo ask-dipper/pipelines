@@ -3,35 +3,35 @@
 services:
   client-config-check:
     build:
-      cache_from: [type=gha,scope=client-config-check]
-      cache_to: [type=gha,mode=max,scope=client-config-check]
+      cache_from: ["type=gha,scope=client-config-check"]
+      cache_to: ["type=gha,mode=max,scope=client-config-check"]
 
   ingestion-check:
     build:
-      cache_from: [type=gha,scope=ingestion-check]
-      cache_to: [type=gha,mode=max,scope=ingestion-check]
+      cache_from: ["type=gha,scope=ingestion-check"]
+      cache_to: ["type=gha,mode=max,scope=ingestion-check"]
 
   transformations-check:
     build:
-      cache_from: [type=gha,scope=transformations-check]
-      cache_to: [type=gha,mode=max,scope=transformations-check]
+      cache_from: ["type=gha,scope=transformations-check"]
+      cache_to: ["type=gha,mode=max,scope=transformations-check"]
 
   transformations-toolkit:
     build:
-      cache_from: [type=gha,scope=transformations-toolkit]
-      cache_to: [type=gha,mode=max,scope=transformations-toolkit]
+      cache_from: ["type=gha,scope=transformations-toolkit"]
+      cache_to: ["type=gha,mode=max,scope=transformations-toolkit"]
 
   ingestion:
     build:
-      cache_from: [type=gha,scope=ingestion]
-      cache_to: [type=gha,mode=max,scope=ingestion]
+      cache_from: ["type=gha,scope=ingestion"]
+      cache_to: ["type=gha,mode=max,scope=ingestion"]
 
   webserver:
     build:
-      cache_from: [type=gha,scope=control-plane]
-      cache_to: [type=gha,mode=max,scope=control-plane]
+      cache_from: ["type=gha,scope=control-plane"]
+      cache_to: ["type=gha,mode=max,scope=control-plane"]
 
   daemon:
     build:
-      cache_from: [type=gha,scope=control-plane]
-      cache_to: [type=gha,mode=max,scope=control-plane]
+      cache_from: ["type=gha,scope=control-plane"]
+      cache_to: ["type=gha,mode=max,scope=control-plane"]
