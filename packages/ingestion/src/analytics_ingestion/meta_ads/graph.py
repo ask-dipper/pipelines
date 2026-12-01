@@ -10,6 +10,8 @@ from analytics_ingestion.meta_ads.fields import Fields
 
 # Meta's throttling error codes; the request may succeed later.
 THROTTLED = {4, 17, 32, 613, *range(80000, 80015)}
+# Meta's codes for a passing fault on its side, sent even with HTTP 400.
+TRANSIENT = {1, 2}
 # Meta's code for an object this token cannot read or that no longer exists.
 UNREADABLE = 100
 
@@ -44,11 +46,16 @@ def keep(row: Mapping[str, object], fields: Fields) -> Row:
     return {name: row.get(name) for name in fields}
 
 
+def error_fields(response: requests.Response) -> Row | None:
+    """Meta's ``error`` object, when the body has one."""
+    return json_object((json_object(body(response)) or {}).get("error"))
+
+
 def check(response: requests.Response) -> None:
     """Raise Meta's own error text, which dlt hides by default."""
     if response.ok:
         return
-    fields = json_object((json_object(body(response)) or {}).get("error"))
+    fields = error_fields(response)
     if fields is None:
         raise MetaApiError(f"Meta API returned HTTP {response.status_code}")
     code = fields.get("code")
@@ -60,6 +67,14 @@ def check(response: requests.Response) -> None:
     if code in THROTTLED:
         message += ". Meta is throttling this ad account; retry the window later"
     raise MetaApiError(message, code)
+
+
+def transient(response: requests.Response | None, _: BaseException | None) -> bool:
+    """Whether dlt should retry ``response``: Meta's passing faults."""
+    if response is None or response.ok:
+        return False
+    fields = error_fields(response)
+    return fields is not None and fields.get("code") in TRANSIENT
 
 
 def checked(session: requests.Session) -> requests.Session:

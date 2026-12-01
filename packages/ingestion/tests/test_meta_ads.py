@@ -244,10 +244,15 @@ def test_insights_read_the_account_days_the_window_touches(tmp_path: Path) -> No
     meta = fixture()
     report = load(tmp_path, meta)
     assert report["ad_insights_rows"] == 3
-    # Every insights request, each breakdown included, reads the same days.
-    assert {q["time_range"][0] for q in meta.query("insights")} == {
-        '{"since": "2026-10-29", "until": "2026-10-31"}'
-    }
+    # Meta answers big insights requests with HTTP 500, so every insights
+    # request, each breakdown included, reads one day in small pages.
+    days = ["2026-10-29", "2026-10-30", "2026-10-31"]
+    for split in (None, *BREAKDOWN_NAMES):
+        asked = [q for q in meta.query("insights") if q.get("breakdowns") == split]
+        assert [q["time_range"][0] for q in asked if "after" not in q] == [
+            json.dumps({"since": day, "until": day}) for day in days
+        ]
+        assert {q["limit"][0] for q in asked} == {"100"}
     [insights] = meta.query("insights")[:1]
     assert decoded(insights["filtering"][0]) == [
         {"field": "ad.effective_status", "operator": "IN", "value": AD_STATUSES}
@@ -259,6 +264,14 @@ def test_insights_read_the_account_days_the_window_touches(tmp_path: Path) -> No
         "7d_click",
         "1d_view",
     ]
+
+
+BREAKDOWN_NAMES = (
+    ["age,gender"],
+    ["publisher_platform,platform_position"],
+    ["device_platform"],
+    ["hourly_stats_aggregated_by_advertiser_time_zone"],
+)
 
 
 def test_insights_keep_exact_money_and_nest_actions_by_window(tmp_path: Path) -> None:
@@ -383,6 +396,53 @@ def test_live_requests_retry_server_errors_with_a_timeout(
     assert report["campaigns_rows"] == 0
     assert not statuses["campaigns"]
     assert all(timeout is not None for timeout in timeouts)
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "message"),
+    [
+        (400, 2, "Service temporarily unavailable"),
+        (500, 1, "An unknown error occurred"),
+    ],
+)
+def test_live_requests_retry_meta_transient_errors(
+    tmp_path: Path,
+    throttled_adapter: ThrottledAdapter,
+    status: int,
+    code: int,
+    message: str,
+) -> None:
+    """Meta reports a passing outage as code 1 or 2, even with HTTP 400."""
+    failures = [status, status]
+
+    def edge(request: requests.PreparedRequest) -> str:
+        path = urlsplit(request.url or "").path
+        return path.removeprefix(f"/v27.0/{ACCOUNT}").strip("/")
+
+    answered: list[int] = []
+
+    def answer(request: requests.PreparedRequest) -> int:
+        failing = edge(request) == "insights" and failures
+        answered.append(failures.pop(0) if failing else 200)
+        return answered[-1]
+
+    def body(request: requests.PreparedRequest) -> str:
+        # The adapter asks for the status first, then the body.
+        if answered[-1] != 200:
+            return json.dumps({"error": {"message": message, "code": code}})
+        payload: Row = (
+            {"data": []} if edge(request) else {"id": ACCOUNT, "timezone_name": "UTC"}
+        )
+        return json.dumps(payload)
+
+    _ = throttled_adapter("graph.facebook.com", body, answer)
+
+    report = windowed.load(
+        META_ADS, environment(tmp_path), (START, END), ["ad_insights"]
+    )
+
+    assert report["ad_insights_rows"] == 0
+    assert not failures
 
 
 def test_unreadable_error_reports_the_status(tmp_path: Path) -> None:
