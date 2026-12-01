@@ -40,7 +40,7 @@ Nothing in Dagster builds dbt models yet.
 | `dbt/models/staging/<source>/` | Source YAML (`_<source>__sources.yml`), model YAML and one `stg_<source>__<entity>` view per entity |
 | `dbt/tests/` | Singular data tests on staging models |
 | `dbt/tests/generic/` | `unique_combination` and `composite_relationship` generic tests |
-| `dbt/macros/` | Schema naming, UTC and reporting-date conversion, raw-file attachment and output type validation |
+| `dbt/macros/` | Schema naming, UTC and reporting-date conversion, raw-file attachment, missing raw table checks and output type validation |
 | `dbt/README.md` | How a client project installs the package |
 | `src/analytics_transformations/` | Model checks, `analytics-dbt`, `analytics-check-client` and the Dagster definitions |
 | `lineage/` | Separately locked environment for the dbt-colibri lineage page |
@@ -496,7 +496,19 @@ namespace `ANALYTICS_ENVIRONMENT` names, the one the docs site documents. A
 failing test stops the models downstream of it, which keep their previous
 version ([ADR 0037](../../docs/adrs/0037-build-marts-in-place-in-the-serving-warehouse.md)).
 The run fails when dbt does, so the Slack run failure alert, when on, reports
-it.
+it. Its failure reason starts with dbt's error, then names every model and test
+that errored or failed, then gives each one's own message.
+
+A source turned on before its first load has no raw tables yet. Before it
+builds, the job runs the `analytics_missing_raw_tables` macro, which checks
+each raw table the toolkit's staging reads. It leaves out the toolkit models
+built on a missing table (`--exclude 'source:<source>.<table>+,package:analytics_toolkit'`)
+and logs one warning that names them. The step's `skipped_raw_tables` and
+`skipped_models` output metadata list them, empty when nothing is missing. A
+raw table that dlt never created because its resource had no rows is left out
+the same way. Only toolkit models are left out: a client's own model built on
+a skipped one, or a client's own source that is missing, still fails the
+build, so a successful build still means every client model was built.
 
 The `dbt_build_after_loads` sensor starts that job when loads change raw data
 ([ADR 0044](../../docs/adrs/0044-build-a-clients-dbt-project-after-its-loads.md)).
