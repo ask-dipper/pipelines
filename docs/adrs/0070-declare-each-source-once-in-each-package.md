@@ -43,9 +43,22 @@ so one declaration for the whole repository is not available.
   its loader for a connection, and what shared jobs may do with it, such as
   trim its history. dbt declares the source and its staging in the source's
   folder, with its staging form in the source's `meta`.
-- **A declaration lives with the source.** In ingestion it is in the
-  source's own folder. A connector with several sources declares them
-  together in the connector's folder.
+- **A declaration lives in its connector's folder.** Ingestion already has
+  a folder per connector, such as `shopify/` and `veracore/`, and dbt a
+  staging folder per source. Those folders hold the loader and the models
+  but not what describes the source, which sits in files shared by every
+  source. That moves into the folder:
+
+  | Today, shared by every source | Moves to |
+  | --- | --- |
+  | The settings form, in `settings_forms.py` | The connector's ingestion folder |
+  | Declared or inferred columns, in `declared_columns.py` | The connector's ingestion folder |
+  | A definitions module per source, in `defs/` | A loader factory in the connector's ingestion folder |
+  | Dataset and staging rules by source name, in `source_data.py` | Fields on the ingestion declaration |
+  | The source's field, parse call, lane and block shape, in four client configuration modules | One module per connector in a new `sources/` folder of client configuration |
+  | Two gates per source in `dbt_project.yml`, and the staging form | The source's dbt folder, or a check against it where dbt needs the gate in the project file |
+
+  A connector with several sources declares them together in its folder.
 - **Shared code derives its lists.** The names of sources and connectors,
   the parser, lanes, block shapes, forms, declared columns, Dagster
   definitions, drop rules and `contract.json` are built by collecting the
