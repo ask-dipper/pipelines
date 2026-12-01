@@ -30,33 +30,41 @@ and writes a window bound into a request with `kit.windowed.utc_text`.
 `load` describes each table in the warehouse with its `Table.description`,
 so a source sets no description hints of its own.
 
-The reference Dagster consumer is then one call in `defs/<source>.py`:
-`kit.partitioned.partitioned_capture` with a `Plan` (first day from
-`history_start`, job, `schedule`). It builds one asset per table,
-`raw/<source>/<table>`, daily partitions for windowed tables, an
-unpartitioned asset for each snapshot table, the startable job, retries, the
-refresh schedule, row counts and coverage. Every run that includes a snapshot
-table reads it in full, so a refresh of days refreshes the snapshots too, and
-a snapshot table also runs on its own without days. Coverage counts each
-snapshot table from the start of its last read. A backfill of days runs up
-to `Plan.days_per_run` of them per run (defaulting to seven,
-`kit.partitioned.DAYS_PER_RUN`, and overridable per source) and reads each
-run's days as one window, so a source must read that span within its
-job's max runtime. A run with no days, such as one started by hand, catches
-up: it reads from `rerun_days` before the last day every table loaded through
-now, as one window. A load that has never loaded its days, or is more than
-`days_per_run` days behind, refuses before reading and asks for a history load.
-[Loop Returns](sources/loop-returns.md) is the reference.
+The reference Dagster consumer (`defs/sources.py`) discovers every connector's
+`<connector>/source_declaration.py` ([ADR 0070](../../../docs/adrs/0070-declare-each-source-once-in-each-package.md))
+and wires each `SourceDeclaration` through `kit.partitioned.partitioned_capture`
+with a `Plan` (first day from `history_start`, job, `schedule`, and any
+plain-data scheduling fields on the declaration). It builds one asset per table,
+`raw/<source>/<table>` (or `raw/<source>/<connection>/<table>` for a connection
+connector), daily partitions for windowed tables, an unpartitioned asset for
+each snapshot table, the startable job, retries, the refresh schedule, row
+counts and coverage. Every run that includes a snapshot table reads it in full,
+so a refresh of days refreshes the snapshots too, and a snapshot table also runs
+on its own without days. Coverage counts each snapshot table from the start of
+its last read. A backfill of days runs up to `Plan.days_per_run` of them per
+run (defaulting to seven, `kit.partitioned.DAYS_PER_RUN`, and overridable per
+source) and reads each run's days as one window, so a source must read that
+span within its job's max runtime. A run with no days, such as one started by
+hand, catches up: it reads from `rerun_days` before the last day every table
+loaded through now, as one window. A load that has never loaded its days, or is
+more than `days_per_run` days behind, refuses before reading and asks for a
+history load. [Loop Returns](sources/loop-returns.md) is the reference.
 
 Every source also needs:
 
-- A source module that reads its settings with `kit.runtime.read_settings`
-  (or a `settings_forms` form) and opens its pipeline with
-  `kit.runtime.target(...).source_pipeline`; `kit.windowed.load` writes
-  through `kit.writes.open_writes` (see [Write policy](#write-policy)).
-- A field named after the source in the client configuration's `Sources`, in
-  `packages/client-config`, with its lane and the reason for it;
-  `SOURCE_NAMES` and `Sources.enabled` follow from its fields.
+- A `<connector>/source_declaration.py` module under `analytics_ingestion` that
+  exports `SOURCES` (or `SOURCE`) as `registry.SourceDeclaration` entries with
+  the connector's `SettingsFile`, loader, and optional declared columns,
+  shared-staging, or scheduling metadata. The source reads its settings with
+  `kit.runtime.read_settings` and opens its pipeline with
+  `kit.runtime.target(...).source_pipeline(dataset_name(...))`;
+  `kit.windowed.load` writes through `kit.writes.open_writes` (see
+  [Write policy](#write-policy)).
+- A declaration module under `packages/client-config/src/analytics_client_config/sources/`
+  with its lane, schema, and whether its connector takes named connections
+  ([ADR 0069](../../../docs/adrs/0069-give-named-connections-to-connectors.md));
+  `SOURCE_NAMES`, `CONNECTORS`, `CONNECTION_CONNECTORS`, and `Sources.enabled`
+  follow from the discovered declarations.
 - Offline fixture tests. CI never reads a live source.
 - A page in [docs/sources](sources/) saying what the source loads, how it
   recovers and what it does not do, linked from the ingestion README.

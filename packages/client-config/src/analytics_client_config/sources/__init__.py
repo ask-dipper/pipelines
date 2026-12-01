@@ -102,6 +102,7 @@ class SourceRegistry:
     declarations: Mapping[str, SourceDeclaration[object]]
     source_names: tuple[str, ...]
     connectors: Mapping[str, str]
+    connection_connectors: frozenset[str]
     connection_sources: tuple[str, ...]
     lanes: Mapping[str, Lane]
     history_trim_sources: frozenset[str]
@@ -117,6 +118,15 @@ class SourceRegistry:
             if item.name in declarations:
                 raise ValueError(f"Duplicate source declaration: {item.name}")
             declarations[item.name] = item
+        connection_connectors = frozenset(
+            item.connector for item in ordered if item.takes_connections
+        )
+        for item in ordered:
+            if item.connector in connection_connectors and not item.takes_connections:
+                raise ValueError(
+                    f"{item.name}: connector {item.connector!r} takes named "
+                    "connections, so every source of it must too"
+                )
         blocks: dict[str, Schema] = {"pipes.<pipe>": PIPE_SCHEMA}
         for item in ordered:
             blocks[item.block_path] = item.schema
@@ -124,8 +134,9 @@ class SourceRegistry:
             declarations=declarations,
             source_names=tuple(declarations),
             connectors={item.name: item.connector for item in ordered},
+            connection_connectors=connection_connectors,
             connection_sources=tuple(
-                item.name for item in ordered if item.takes_connections
+                item.name for item in ordered if item.connector in connection_connectors
             ),
             lanes={item.name: item.lane for item in ordered},
             history_trim_sources=frozenset(

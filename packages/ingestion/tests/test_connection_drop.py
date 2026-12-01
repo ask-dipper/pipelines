@@ -108,6 +108,21 @@ def test_a_google_sheets_connection_drops_like_a_bigquery_connection(
     assert not root.exists()
 
 
+def test_a_connection_named_like_a_source_still_drops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = _environment(tmp_path, monkeypatch)
+
+    what = owned(env, "bigquery.klaviyo")
+
+    assert what is not None
+    assert (what.target, what.datasets, what.staging) == (
+        "bigquery_klaviyo",
+        ("raw_bigquery_klaviyo",),
+        None,
+    )
+
+
 @dataclass
 class _Warehouse:
     """A remote target whose drops are only recorded."""

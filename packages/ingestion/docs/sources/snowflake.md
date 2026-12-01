@@ -76,9 +76,8 @@ unquoted names uppercase, and the driver matches either. A table created with
 a quoted mixed-case name cannot be listed. `database`, `schema` and
 `warehouse` are Snowflake identifiers, written unquoted.
 
-The connection name is lowercase (`[a-z][a-z0-9_]*`) and may not be another
-source's name or a BigQuery connection's. It names everything the connection
-owns:
+The connection name is lowercase (`[a-z][a-z0-9_]*`), scoped to the Snowflake
+connector. It names everything the connection owns:
 
 | Item | Value |
 | --- | --- |

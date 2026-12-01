@@ -24,7 +24,6 @@ from analytics_client_config.connections import (
     SheetsConnection,
     SnowflakeConnection,
     connections,
-    unique_names,
 )
 from analytics_client_config.lanes import CADENCES, FASTEST, Cadence, Lane
 from analytics_client_config.options import (
@@ -55,6 +54,7 @@ _SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 
 SOURCE_NAMES = DEFAULT_REGISTRY.source_names
 CONNECTORS = DEFAULT_REGISTRY.connectors
+CONNECTION_CONNECTORS = DEFAULT_REGISTRY.connection_connectors
 CONNECTION_SOURCES = DEFAULT_REGISTRY.connection_sources
 LANES = DEFAULT_REGISTRY.lanes
 HISTORY_TRIM_SOURCES = DEFAULT_REGISTRY.history_trim_sources
@@ -130,24 +130,18 @@ class ClientConfig:
 
 def _sources(reader: Reader, registry: SourceRegistry) -> Sources:
     reader.only(*registry.source_names)
-    reserved = (*registry.source_names, *sorted(set(registry.connectors.values())))
     parsed: dict[str, object] = {}
-    listed_connections: dict[str, list[str]] = {}
     for name, declaration in registry.declarations.items():
         if declaration.takes_connections:
-            found = connections(
+            parsed[name] = connections(
                 reader.child(name),
-                reserved,
                 declaration.parse,
                 declaration.flat_settings,
             )
-            parsed[name] = found
-            listed_connections[name] = list(found)
         else:
             parsed[name] = (
                 declaration.parse(reader.child(name)) if reader.has(name) else None
             )
-    unique_names(reader, listed_connections)
     return Sources(options=parsed, connection_sources=registry.connection_sources)
 
 
@@ -207,7 +201,11 @@ def _parse(
     taken = {
         *registry.source_names,
         *registry.connectors.values(),
-        *(name for _, name in sources.connections),
+        *(f"{source}_{name}" for source, name in sources.connections),
+        *(
+            f"{registry.connectors[source]}_{name}"
+            for source, name in sources.connections
+        ),
     }
     return ClientConfig(
         client=root.text("client", _SLUG),
@@ -243,6 +241,7 @@ def load(env: Mapping[str, str]) -> ClientConfig:
 __all__ = [
     "CADENCES",
     "CONFIG_VARIABLE",
+    "CONNECTION_CONNECTORS",
     "CONNECTION_SOURCES",
     "CONNECTORS",
     "DEFAULT_PATH",
