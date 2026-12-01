@@ -313,6 +313,58 @@ def test_a_listed_table_named_like_a_dropped_tables_keys_stays(
     ) == [(7,)]
 
 
+def test_an_unlisted_table_named_like_a_dropped_tables_keys_stays(
+    tmp_path: Path, throttled_adapter: ThrottledAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``prices_keys`` here was a tab of its own, taken out with prices. It
+    lists nobody's keys, so it goes only when it is named."""
+    found = tabs() | {("sheet-4", 2): FakeTab("Keys", [["Key"], ["k-1"]])}
+    _ = FakeSheets(found).install(throttled_adapter, monkeypatch)
+    env = environment(tmp_path)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    keys = SheetTab("prices_keys", "sheet-4", 2)
+    _ = load(source.snapshot("c", (PRODUCTS, PRICES, keys), ZONE), env, WINDOW)
+    _ = write_client(monkeypatch, tmp_path, AFTER)
+    with dg.instance_for_test() as instance:
+        instance.report_runless_asset_event(
+            dg.AssetMaterialization(
+                dg.AssetKey(["raw", "google_sheets", "c", "prices_keys"])
+            )
+        )
+
+        first = report(
+            job.execute_in_process(run_config=settings(PRICES_TABLE), instance=instance)
+        )
+        assert first["dropped"] == ["prices"]
+        assert first["assets"] == []
+        assert rows(tmp_path, TABLES, "c") == [("prices_keys",), ("products",)]
+        assert rows(tmp_path, "select key from raw_c.prices_keys", "c") == [("k-1",)]
+
+        second = report(
+            job.execute_in_process(
+                run_config=settings(f"{PRICES_TABLE}_keys"), instance=instance
+            )
+        )
+    assert second["dropped"] == ["prices_keys"]
+    assert second["assets"] == ["raw/google_sheets/c/prices_keys"]
+    assert rows(tmp_path, TABLES, "c") == [("products",)]
+
+
+def test_a_drop_takes_a_table_name_as_long_as_client_yaml_does(
+    taken_out: dict[str, str],
+) -> None:
+    del taken_out
+    long = "t" * 120
+
+    found = report(
+        job.execute_in_process(run_config=settings(f"google_sheets.c.{long}"))
+    )
+
+    assert found["table"] == long
+    assert found["dropped"] == []
+
+
 def test_the_job_is_startable_serialized_and_defined_without_the_source(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

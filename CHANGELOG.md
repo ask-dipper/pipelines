@@ -19,7 +19,9 @@ lists breaking changes and the steps a client upgrade needs.
 - Breaking: `source_table_drop` replaces `google_sheets_tab_drop`. It takes
   `table`, written `<source>.<connection>.<table>`, and deletes one table a
   BigQuery, Snowflake or Google Sheets connection no longer lists, with the
-  listing of its keys when it was windowed. It reports `source`, `dataset`,
+  listing of its keys when it was windowed. A key listing loaded by an
+  earlier version doesn't say whose keys it lists until its next load, and
+  until then is dropped by its own name, `<table>_keys`. It reports `source`, `dataset`,
   `table`, `dropped` (the tables deleted) and `assets`. Upgrade step: a
   caller of `google_sheets_tab_drop` with `tab: <connection>.<table>` starts
   `source_table_drop` with `table: google_sheets.<connection>.<table>`.

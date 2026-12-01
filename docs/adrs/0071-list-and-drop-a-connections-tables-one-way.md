@@ -44,8 +44,9 @@ whether to keep a copy per day.
   `google_sheets_tab_drop` is removed.
 - **The job reads the connection's manifest, not the source's name.** It
   builds the connection as its load does and deletes only tables the
-  manifest no longer lists. A listed table that happens to be named
-  `<table>_keys` stays.
+  manifest no longer lists. A key listing says in its dlt schema whose keys
+  it lists, and goes with that table only. Any other table named
+  `<table>_keys` stays, listed or not, until it is named itself.
 - **It refuses** a source whose connections list no tables, a connection
   `client.yaml` doesn't list, a table the connection still lists, and a
   connection whose load is queued or running. `source_drop` still deletes a
