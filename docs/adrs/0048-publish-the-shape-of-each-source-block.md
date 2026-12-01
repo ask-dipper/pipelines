@@ -6,7 +6,9 @@ Date: 2026-11-21
 
 Accepted on 2026-11-21, when the owner approved adding Loop Returns, BigQuery
 and Google Sheets to the sources a person can add from Dipper. Amends
-[0047](0047-describe-each-settings-file-a-person-fills-in.md).
+[0047](0047-describe-each-settings-file-a-person-fills-in.md). Extended by
+[0067](0067-let-any-source-have-named-connections.md), which lets any source
+list named connections.
 
 ## Context
 

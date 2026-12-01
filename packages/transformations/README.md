@@ -76,13 +76,15 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | Postscript (`postscript`) | `stg_postscript__subscribers`, `stg_postscript__keywords`: subscribers, opted out ones included, with their opt-in flags, UTC times and a Shopify customer ID only when linked; a subscriber Postscript no longer lists is gone from raw after the next weekly load of `subscriber_ids` |
 | Rivo (`rivo`) | `stg_rivo__points_events`, `stg_rivo__points_redemptions`, `stg_rivo__customers`, `stg_rivo__referrals`, `stg_rivo__vip_tier_memberships`, `stg_rivo__widget_events`, `stg_rivo__metrics`, `stg_rivo__rewards`, `stg_rivo__vip_tiers`, `stg_rivo__earning_rules`, `stg_rivo__referral_campaigns`: the points ledger with revocations flagged, leaving out the events of customers Rivo no longer lists; customers, redemptions, referrals and memberships as they are now, since each load replaces them |
 | Northbeam (`northbeam`) | `stg_northbeam__ad_attribution_daily`: cash and the 1, 7 and 30 day accrual windows, each row's revenue from the metric Northbeam fills for its mode, Northbeam's text values given their real types and accounting modes named `cash` and `accrual`; each reread day replaces all of its raw rows, so restated numbers and dropped rows never linger |
-| VeraCore (`veracore`) | `stg_veracore__*`: warehouse orders and their lines, shipped packages and their lines, fully canceled orders and their lines, offers, and stock by offer and warehouse; times and flags typed, warehouse orders of fully canceled orders marked `is_canceled`, voided packages left out (raw keeps them) |
+| VeraCore (`veracore.<connection>`) | `stg_veracore__*`: warehouse orders and their lines, shipped packages and their lines, fully canceled orders and their lines, offers, and stock by offer and warehouse, from every enabled VeraCore connection with its name in `connection`, which every key includes; times and flags typed, warehouse orders of fully canceled orders marked `is_canceled`, voided packages left out (raw keeps them) |
 | Gorgias (`gorgias`) | `stg_gorgias__tickets`, `stg_gorgias__messages`, `stg_gorgias__customers`, `stg_gorgias__events`, `stg_gorgias__merges`, `stg_gorgias__satisfaction_surveys`, `stg_gorgias__users`, `stg_gorgias__teams`, `stg_gorgias__tags`: merged-away tickets and customers are left out, and their messages, surveys and tickets point at the record they merged into; surveys take their send and answer from events |
 | Loop Returns (`loop_returns`) | `stg_loop_returns__headers` |
 | GoodDay inventory (`bigquery.goodday`) | `stg_goodday__inventory_daily` |
 
 `dbt_project.yml` gates each source folder's sources, models and singular tests
-with `'<source>' in env_var('ANALYTICS_ENABLED_SOURCES').split(',')`. The
+with `'<source>' in env_var('ANALYTICS_ENABLED_SOURCES').split(',')`. A source
+whose staging reads every named connection (ADR 0067) is on while any
+`<source>.<connection>` is: `',veracore.' in ',' ~ env_var(...)`. The
 explicitly named Shopify customer column tests repeat it, because dbt keeps them
 enabled otherwise. A client model that reads an optional source uses the same
 expression in its `enabled` config.
@@ -112,6 +114,24 @@ Shopify staging casts quantities, positions and indexes to their declared
 `bigint` types, so DuckDB and Snowflake resolve the same type. Staging reads
 every raw column it selects directly; a raw table that lacks one fails the
 build. Loop amounts keep their own currency label. GoodDay inventory keeps each reporting day's last read of the vendor's view.
+
+### Sources with named connections (ADR 0067)
+
+A source marked `meta: {connections: true}`, VeraCore today, loads each named
+connection in client.yaml, `<source>.<name>`, into its own dataset,
+`raw_<name>`. Its staging models read the tables through
+`union_connections('<source>', '<table>')` (`macros/connections.sql`)
+instead of `source()`. The macro selects each enabled connection's table with
+its name as a leading `connection` column, then the table's declared columns
+by name, so two connections whose loader ordered the columns differently
+still line up. A connection that has not created a table yet is left out of
+that table. Only when no connection has a table is it not loaded yet: the
+build after loads leaves out the models built on it, and any other run reads
+the first connection's table and fails as for any missing source table.
+Joins and
+keys include `connection`, since each system numbers its records on its own.
+The source's declared `schema` names the first enabled connection's dataset,
+for dbt's own lookups.
 
 ## Settings
 
@@ -194,7 +214,7 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `postscript` | `raw_postscript` | `postscript/local/postscript.duckdb` |
 | `rivo` | `raw_rivo` | `rivo/local/rivo.duckdb` |
 | `northbeam` | `raw_northbeam` | `northbeam/local/northbeam.duckdb` |
-| `veracore` | `raw_veracore` | `veracore/local/veracore.duckdb` |
+| `veracore.<name>` | `raw_<name>` | `<name>/local/<name>.duckdb`, for each enabled connection; a missing file leaves that connection out |
 | `gorgias` | `raw_gorgias` | `gorgias/local/gorgias.duckdb` |
 | `loop_returns` | `raw_loop_returns` | `loop_returns/local/loop_returns.duckdb` |
 | `meta_ads` | `raw_meta_ads` | `meta_ads/local/meta_ads.duckdb` |
@@ -438,7 +458,8 @@ runs, in order:
 4. `dbt build` on a disposable local DuckDB target. Before the build it creates
    each enabled source's raw tables, empty and typed from the parsed source
    declarations, in the raw files `attach_raw_files()` reads under
-   `DBT_RAW_ROOT`. Every data test and the client's dbt unit tests run.
+   `DBT_RAW_ROOT`; a source with named connections gets them once for each
+   enabled connection. Every data test and the client's dbt unit tests run.
 
 It works in a temporary copy of the project, so the client's files and
 `DBT_TARGET_PATH` stay untouched. It stops at the first failed step, names the

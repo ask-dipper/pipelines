@@ -8934,6 +8934,10 @@
       "veracore": {
         "stg_veracore__canceled_order_items": [
           {
+            "name": "connection",
+            "type": "varchar"
+          },
+          {
             "name": "order_id",
             "type": "varchar"
           },
@@ -8967,6 +8971,10 @@
           }
         ],
         "stg_veracore__canceled_orders": [
+          {
+            "name": "connection",
+            "type": "varchar"
+          },
           {
             "name": "order_id",
             "type": "varchar"
@@ -9002,6 +9010,10 @@
         ],
         "stg_veracore__inventory": [
           {
+            "name": "connection",
+            "type": "varchar"
+          },
+          {
             "name": "offer_id",
             "type": "varchar"
           },
@@ -9031,6 +9043,10 @@
           }
         ],
         "stg_veracore__offers": [
+          {
+            "name": "connection",
+            "type": "varchar"
+          },
           {
             "name": "offer_id",
             "type": "varchar"
@@ -9074,6 +9090,10 @@
         ],
         "stg_veracore__package_items": [
           {
+            "name": "connection",
+            "type": "varchar"
+          },
+          {
             "name": "package_id",
             "type": "varchar"
           },
@@ -9107,6 +9127,10 @@
           }
         ],
         "stg_veracore__packages": [
+          {
+            "name": "connection",
+            "type": "varchar"
+          },
           {
             "name": "package_id",
             "type": "varchar"
@@ -9198,6 +9222,10 @@
         ],
         "stg_veracore__warehouse_order_items": [
           {
+            "name": "connection",
+            "type": "varchar"
+          },
+          {
             "name": "warehouse_order_id",
             "type": "varchar"
           },
@@ -9231,6 +9259,10 @@
           }
         ],
         "stg_veracore__warehouse_orders": [
+          {
+            "name": "connection",
+            "type": "varchar"
+          },
           {
             "name": "warehouse_order_id",
             "type": "varchar"
@@ -9351,7 +9383,7 @@
         "google_search_console_load": {}
       },
       "google_sheets": {
-        "google_sheets_load": {}
+        "google_sheets_<connection>_load": {}
       },
       "gorgias": {
         "gorgias_load": {}
@@ -9429,7 +9461,7 @@
         "tiktok_ads_load": {}
       },
       "veracore": {
-        "veracore_load": {}
+        "veracore_<connection>_load": {}
       }
     },
     "history": {
@@ -9517,7 +9549,7 @@
         "tiktok_ads_load": {
           "days_per_run": 7
         },
-        "veracore_load": {
+        "veracore_<connection>_load": {
           "days_per_run": 7
         }
       }
@@ -9800,15 +9832,15 @@
         "refresh",
         "at"
       ],
-      "sources.google_sheets": [
+      "sources.google_sheets.<connection>": [
         "sheets",
         "schedule"
       ],
-      "sources.google_sheets.schedule": [
+      "sources.google_sheets.<connection>.schedule": [
         "refresh",
         "at"
       ],
-      "sources.google_sheets.sheets[]": [
+      "sources.google_sheets.<connection>.sheets[]": [
         "table",
         "spreadsheet_id",
         "tab"
@@ -10031,11 +10063,11 @@
         "refresh",
         "at"
       ],
-      "sources.veracore": [
+      "sources.veracore.<connection>": [
         "history_start",
         "schedule"
       ],
-      "sources.veracore.schedule": [
+      "sources.veracore.<connection>.schedule": [
         "refresh",
         "at"
       ]
@@ -10456,7 +10488,7 @@
           "history_start"
         ]
       },
-      "sources.google_sheets": {
+      "sources.google_sheets.<connection>": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
@@ -10923,7 +10955,7 @@
           "history_start"
         ]
       },
-      "sources.veracore": {
+      "sources.veracore.<connection>": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
@@ -11622,7 +11654,7 @@
       "ga4": "ga4.json",
       "google_ads": "google_ads.json",
       "google_search_console": "google_search_console.json",
-      "google_sheets": "google_sheets.json",
+      "google_sheets": "google_sheets_<connection>.json",
       "gorgias": "gorgias.json",
       "impact_radius": "impact_radius.json",
       "klaviyo": "klaviyo.json",
@@ -11648,7 +11680,7 @@
       "shopify_subscriptions": "shopify.json",
       "snowflake": "snowflake_<connection>.json",
       "tiktok_ads": "tiktok_ads.json",
-      "veracore": "veracore.json"
+      "veracore": "veracore_<connection>.json"
     },
     "forms": {
       "bigquery_<connection>.json": {
@@ -11770,7 +11802,7 @@
           }
         ]
       },
-      "google_sheets.json": {
+      "google_sheets_<connection>.json": {
         "hosts": [
           "sheets.googleapis.com",
           "oauth2.googleapis.com"
@@ -12136,7 +12168,7 @@
           }
         ]
       },
-      "veracore.json": {
+      "veracore_<connection>.json": {
         "hosts": [
           "{host}"
         ],

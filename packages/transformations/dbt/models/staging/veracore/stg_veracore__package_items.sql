@@ -1,12 +1,14 @@
+-- Every enabled VeraCore system (ADR 0067); keys are unique per connection.
 with items as (
-    select * from {{ source('veracore', 'packages__items') }}
+    {{ union_connections('veracore', 'packages__items') }}
 ),
 
 packages as (
-    select * from {{ source('veracore', 'packages') }}
+    {{ union_connections('veracore', 'packages') }}
 )
 
 select
+    packages.connection,
     packages._dlt_id as package_id,
     items._dlt_list_idx as item_index,
     items.order_line_number,
@@ -16,6 +18,9 @@ select
     items.order_quantity as quantity_ordered,
     items.shipping_unit_quantity as quantity_in_package
 from items
-inner join packages on items._dlt_parent_id = packages._dlt_id
+inner join packages
+    on
+        items.connection = packages.connection
+        and items._dlt_parent_id = packages._dlt_id
 -- A voided package never shipped; raw keeps it.
 where coalesce(lower(packages.void_indicator), '0') not in ('1', 'true')

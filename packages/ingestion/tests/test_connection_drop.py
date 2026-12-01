@@ -1,0 +1,136 @@
+"""Dropping one named connection of a source (ADR 0067): its raw dataset,
+state and coverage go, and a source whose staging every connection shares
+keeps that staging until its last connection goes."""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import dlt
+import pytest
+
+from analytics_ingestion import source_data
+from analytics_ingestion.defs.source_drop import job
+from analytics_ingestion.kit.coverage import publish
+from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.writes import open_writes
+from analytics_ingestion.source_data import Owned, drop_source, owned
+from tests.dagster_runs import report
+from tests.source_environment import write_environment
+from tests.test_kit_coverage import NOON
+
+VERACORE_B = "sources:\n  veracore:\n    b:\n      history_start: 2026-01-01\n"
+
+
+def _environment(
+    root: Path, monkeypatch: pytest.MonkeyPatch, body: str = ""
+) -> dict[str, str]:
+    env = write_environment(monkeypatch, root, body)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    return env
+
+
+def _loaded(env: dict[str, str], source: str, name: str) -> Path:
+    """Load a row into ``raw_<name>`` and publish coverage of connection
+    ``<source>.<name>``, as its load would; the connection's state folder."""
+    where = target(env, name)
+    pipeline = where.source_pipeline(f"raw_{name}")
+    _ = open_writes(pipeline).run(dlt.resource([{"id": 1}], name="rows"))
+    publish(pipeline, f"{source}.{name}", NOON)
+    return where.root
+
+
+def _drop(source: str) -> dict[str, object]:
+    settings = {"ops": {"drop_source": {"config": {"source": source}}}}
+    return report(job.execute_in_process(run_config=settings))
+
+
+def test_a_veracore_connection_drops_alone_while_another_is_listed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = _environment(tmp_path, monkeypatch, VERACORE_B)
+    dropped = _loaded(env, "veracore", "a")
+    kept = _loaded(env, "veracore", "b")
+
+    what = owned(env, "veracore.a")
+    assert what is not None
+    assert (what.target, what.datasets, what.staging) == ("a", ("raw_a",), None)
+    assert (what.resource, what.assets) == ("veracore-a", ("raw", "veracore", "a"))
+    assert _drop("veracore.a") == {
+        "source": "veracore.a",
+        "datasets": ["raw_a"],
+        "staging": [],
+        "coverage": 1,
+        "state": True,
+        "assets": [],
+    }
+    assert not dropped.exists()
+    assert (kept / "b.duckdb").is_file()
+
+
+def test_the_last_veracore_connection_takes_the_shared_staging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = _environment(tmp_path, monkeypatch)
+
+    what = owned(env, "veracore.a")
+
+    assert what is not None
+    assert what.staging == "veracore"
+    assert _warehouse_drop(env, what, monkeypatch, tmp_path) == [
+        ("development_staging", "veracore")
+    ]
+
+
+def test_a_google_sheets_connection_drops_like_a_bigquery_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = _environment(tmp_path, monkeypatch)
+    root = _loaded(env, "google_sheets", "c")
+
+    what = owned(env, "google_sheets.c")
+    assert what is not None
+    assert (what.target, what.datasets, what.staging) == ("c", ("raw_c",), "c")
+    said = _drop("google_sheets.c")
+    assert (said["datasets"], said["coverage"], said["state"]) == (["raw_c"], 1, True)
+    assert not root.exists()
+
+
+@dataclass
+class _Warehouse:
+    """A remote target whose drops are only recorded."""
+
+    root: Path
+    environment: str = "development"
+    warehouse: str = "snowflake"
+    staging: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
+
+    def destination(self) -> str:
+        return "warehouse"
+
+
+def _warehouse_drop(
+    env: dict[str, str],
+    what: Owned,
+    monkeypatch: pytest.MonkeyPatch,
+    root: Path,
+) -> list[tuple[str, str]]:
+    """The staging ``drop_source`` drops for ``what`` on a remote target."""
+    where = _Warehouse(root / "state" / what.target)
+
+    def staging(_destination: object, schema: str, name: str) -> list[str]:
+        where.staging.append((schema, name))
+        return []
+
+    def remote(*_: object) -> _Warehouse:
+        return where
+
+    def nothing(*_: object) -> int:
+        return 0
+
+    monkeypatch.setattr(source_data, "target", remote)
+    monkeypatch.setattr(source_data, "drop_dataset", nothing)
+    monkeypatch.setattr(source_data, "drop_coverage", nothing)
+    monkeypatch.setattr(source_data, "drop_staging", staging)
+    _ = drop_source(env, what)
+    return where.staging

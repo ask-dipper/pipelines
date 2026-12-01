@@ -9,7 +9,7 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator, ValidationError, validate
 
-from analytics_client_config import ConfigError, parse
+from analytics_client_config import CONNECTION_SOURCES, ConfigError, parse
 from analytics_client_config.blocks import BLOCKS
 from tests.test_config import MINIMAL
 from tests.test_contract import EXAMPLE, settings
@@ -34,7 +34,7 @@ SNOWFLAKE = {
     "history_start": "2024-01-01",
     "tables": {"t": None},
 }
-CONNECTIONS = ("bigquery", "snowflake")
+CONNECTIONS = CONNECTION_SOURCES
 
 
 class _TextDates(yaml.SafeLoader):
@@ -139,13 +139,18 @@ GOOD: list[tuple[str, Block]] = [
             "schedule": {"refresh": "hourly"},
         },
     ),
-    ("sources.google_sheets", {"sheets": [SHEET]}),
+    ("sources.google_sheets.<connection>", {"sheets": [SHEET]}),
     (
-        "sources.google_sheets",
+        "sources.google_sheets.<connection>",
         {
             "sheets": [SHEET | {"tab": "Product catalog (2026)"}],
             "schedule": {"refresh": "every_5_minutes"},
         },
+    ),
+    ("sources.veracore.<connection>", {"history_start": "2025-01-01"}),
+    (
+        "sources.veracore.<connection>",
+        {"history_start": "2025-01-01", "schedule": {"refresh": "daily"}},
     ),
     ("sources.bigquery.<connection>", CONNECTION),
     ("sources.snowflake.<connection>", SNOWFLAKE),
@@ -261,14 +266,23 @@ BAD: list[tuple[str, Block]] = [
         "sources.google_search_console",
         {"history_start": "2025-08-01", "schedule": {"refresh": "hourly"}},
     ),
-    ("sources.google_sheets", None),
-    ("sources.google_sheets", {"sheets": []}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"table": "T"}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"tab": " "}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"tab": 7}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"spreadsheet_id": "../x"}]}),
-    ("sources.google_sheets", {"sheets": [SHEET | {"sheet_id": 0}]}),
-    ("sources.google_sheets", {"sheets": [{"table": "t"}]}),
+    ("sources.veracore.<connection>", None),
+    ("sources.veracore.<connection>", {"schedule": {"refresh": "daily"}}),
+    (
+        "sources.veracore.<connection>",
+        {"history_start": "2025-01-01", "schedule": {"refresh": "hourly"}},
+    ),
+    ("sources.google_sheets.<connection>", None),
+    ("sources.google_sheets.<connection>", {"sheets": []}),
+    ("sources.google_sheets.<connection>", {"sheets": [SHEET | {"table": "T"}]}),
+    ("sources.google_sheets.<connection>", {"sheets": [SHEET | {"tab": " "}]}),
+    ("sources.google_sheets.<connection>", {"sheets": [SHEET | {"tab": 7}]}),
+    (
+        "sources.google_sheets.<connection>",
+        {"sheets": [SHEET | {"spreadsheet_id": "../x"}]},
+    ),
+    ("sources.google_sheets.<connection>", {"sheets": [SHEET | {"sheet_id": 0}]}),
+    ("sources.google_sheets.<connection>", {"sheets": [{"table": "t"}]}),
     ("sources.bigquery.<connection>", CONNECTION | {"tables": {}}),
     ("sources.snowflake.<connection>", SNOWFLAKE | {"tables": {}}),
     ("sources.snowflake.<connection>", SNOWFLAKE | {"database": "heap-share"}),

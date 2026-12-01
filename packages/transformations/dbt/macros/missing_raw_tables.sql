@@ -4,7 +4,10 @@
     sources still fail the build when missing. Prints
     "analytics-missing-raw source:<source>.<table>" for each missing table,
     then "analytics-skipped-model <unique_id>" for each toolkit model built on
-    one, which the build leaves out. Prints nothing when every table is there. -#}
+    one, which the build leaves out. Prints nothing when every table is there.
+    A source marked meta.connections (ADR 0067) is checked in each enabled
+    connection's raw_<name>, and its table is missing only when no
+    connection has it: union_connections() leaves the others out. -#}
 
 {% macro analytics_missing_raw_tables() %}
     {%- if not execute -%}{{ return('') }}{%- endif -%}
@@ -13,8 +16,8 @@
     {%- do attach_raw_files() -%}
     {%- set missing = [] -%}
     {%- for source in graph.sources.values() if source.package_name == 'analytics_toolkit' -%}
-        {%- set found = adapter.get_relation(database=source.database, schema=source.schema, identifier=source.identifier) -%}
-        {%- if found is none -%}
+        {%- set found = analytics_raw_table_found(source) -%}
+        {%- if not found -%}
             {%- do missing.append(source.unique_id) -%}
             {{- print('analytics-missing-raw source:' ~ source.source_name ~ '.' ~ source.name) -}}
         {%- endif -%}
@@ -36,4 +39,23 @@
         {%- endif -%}
         {%- do queue.extend(children.get(unique_id, [])) -%}
     {%- endfor -%}
+{% endmacro %}
+
+{#- Whether source's raw table exists: in its own relation, or for a source
+    marked meta.connections, in any enabled connection's. -#}
+{% macro analytics_raw_table_found(source) %}
+    {%- set base = api.Relation.create(database=source.database, schema=source.schema, identifier=source.identifier) -%}
+    {%- set relations = [base] -%}
+    {%- if source.meta.get('connections') -%}
+        {%- set relations = [] -%}
+        {%- for name in enabled_connections(source.source_name) -%}
+            {%- do relations.append(connection_relation(base, name)) -%}
+        {%- endfor -%}
+    {%- endif -%}
+    {%- for relation in relations -%}
+        {%- if adapter.get_relation(database=relation.database, schema=relation.schema, identifier=relation.identifier) is not none -%}
+            {{- return(true) -}}
+        {%- endif -%}
+    {%- endfor -%}
+    {{- return(false) -}}
 {% endmacro %}

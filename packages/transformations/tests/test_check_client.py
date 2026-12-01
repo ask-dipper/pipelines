@@ -85,6 +85,34 @@ def test_source_in_another_database_needs_a_raw_file(tmp_path: Path) -> None:
         create_raw(manifest, warehouse=tmp_path / "warehouse.duckdb", raw_root=tmp_path)
 
 
+def test_each_named_connection_gets_its_own_raw_file(tmp_path: Path) -> None:
+    """ADR 0067: a source marked meta.connections is created once per enabled
+    connection, where that connection's loader writes."""
+    manifest = {
+        "sources": {
+            "source.analytics_toolkit.veracore.offers": {
+                "source_name": "veracore",
+                "database": "raw_a",
+                "schema": "raw_a",
+                "identifier": "offers",
+                "meta": {"connections": True},
+                "columns": {"id": {"data_type": "text"}},
+            }
+        }
+    }
+    create_raw(
+        manifest,
+        warehouse=tmp_path / "warehouse.duckdb",
+        raw_root=tmp_path,
+        enabled=["bigquery.goodday", "veracore.a", "veracore.b"],
+    )
+    for name in ("a", "b"):
+        assert _columns(
+            tmp_path / name / "local" / f"{name}.duckdb", f"raw_{name}.offers"
+        ) == [("id", "VARCHAR")]
+    assert not (tmp_path / "goodday").exists()
+
+
 def _client(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     """A copy of the sample client, and the environment its image provides."""
     client = tmp_path / "sample-client"
@@ -166,6 +194,27 @@ def test_sample_client_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert (
         Path(env["DBT_PROJECT_DIR"]) / model.relative_to(work / "project")
     ).read_text() == original
+
+
+@pytest.mark.dbt("fqn:*", "source:*")
+def test_a_client_with_two_veracore_connections_passes(tmp_path: Path) -> None:
+    client, env = _client(tmp_path)
+    config = client / "client.yaml"
+    _ = config.write_text(
+        config.read_text()
+        + "  veracore:\n"
+        + "".join(
+            f"    {name}:\n      history_start: 2026-01-01\n" for name in ("a", "b")
+        )
+    )
+    work = tmp_path / "work"
+    check_client(env, work)
+    with duckdb.connect(str(work / "warehouse.duckdb"), read_only=True) as db:
+        # The empty raw tables of both connections build every view.
+        assert db.execute(
+            "select count(*) from information_schema.tables where table_schema = "
+            "'client_check_staging' and table_name like 'stg_veracore__%'"
+        ).fetchall() == [(8,)]
 
 
 def test_invalid_client_yaml_fails(tmp_path: Path) -> None:

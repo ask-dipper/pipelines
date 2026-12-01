@@ -176,3 +176,10 @@ DECLARED: Mapping[str, Declared] = {
         northbeam.SALES: columns(northbeam.SALES_FIELDS, northbeam.SALES_KEY)
     },
 }
+
+
+def declared(source: str) -> Declared | None:
+    """The columns ``source`` declares, as client.yaml lists it: a named
+    connection such as ``veracore.<name>`` declares its source's (ADR 0067).
+    None for a source whose loads infer its columns."""
+    return DECLARED.get(source.partition(".")[0])

@@ -155,7 +155,9 @@ def test_selection_enables_every_source() -> None:
         for source in cast(
             list[str],
             re.findall(
-                r"'([a-z_.]+)' in env_var\('ANALYTICS_ENABLED_SOURCES'\)",
+                # A gate on any named connection reads ',<source>.' in
+                # ',' ~ env_var(...) (ADR 0067); it is listed as '<source>.'.
+                r"',?([a-z_.]+)' in (?:',' ~ )?env_var\('ANALYTICS_ENABLED_SOURCES'\)",
                 path.read_text().replace("''", "'"),
             ),
         )
@@ -188,14 +190,16 @@ def test_selection_enables_every_source() -> None:
         "shopify_store_credit_summaries",
         "shopify_store_credit_transactions",
         "shopify_subscriptions",
-        "veracore",
+        "veracore.",
     }
     enabled = dbt_selection.ENV["ANALYTICS_ENABLED_SOURCES"].split(",")
-    # Snowflake connections hold the client's own tables, which no toolkit
-    # model reads.
+    # Snowflake and Google Sheets connections hold the client's own tables,
+    # which no toolkit model reads.
     assert enabled == sorted(
         [
             "bigquery.goodday",
+            "google_sheets.catalog",
+            "veracore.oms",
             *(name for name in SOURCE_NAMES if name not in CONNECTION_SOURCES),
         ]
     )

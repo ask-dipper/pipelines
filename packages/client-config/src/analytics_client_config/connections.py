@@ -1,5 +1,6 @@
-"""Named connections in client.yaml: BigQuery datasets and Snowflake schemas,
-each a block of tables read with its own credentials (ADR 0058)."""
+"""Named connections in client.yaml (ADR 0067): BigQuery datasets, Snowflake
+schemas, VeraCore systems and groups of Google Sheets tabs, each read with its
+own credentials and loaded into a raw dataset of its own (ADR 0058)."""
 
 import re
 from collections.abc import Callable, Collection, Mapping
@@ -8,14 +9,32 @@ from datetime import date
 from typing import cast
 
 from analytics_client_config.lanes import LANES
-from analytics_client_config.reader import Reader
+from analytics_client_config.reader import ConfigError, Reader
 from analytics_client_config.schedules import Refresh, refresh
-from analytics_client_config.tables import SqlTable, sql_table
+from analytics_client_config.tables import SheetTab, SqlTable, sheet_tabs, sql_table
 
 # Sources whose every entry is a named connection, enabled as
 # ``<source>.<connection>``. A connection's name names its raw dataset and
 # state folder, so no two connections and no source share one.
-CONNECTION_SOURCES = ("bigquery", "snowflake")
+CONNECTION_SOURCES = ("bigquery", "snowflake", "veracore", "google_sheets")
+# What to say when a connection source's block sets its own settings directly,
+# as it did before the source took named connections.
+_FLAT = {
+    "veracore": (
+        ("history_start", "schedule"),
+        (
+            "list each VeraCore system under a connection name, such as "
+            "sources.veracore.<name>.history_start"
+        ),
+    ),
+    "google_sheets": (
+        ("sheets", "schedule"),
+        (
+            "list each group of tabs under a connection name, such as "
+            "sources.google_sheets.<name>.sheets"
+        ),
+    ),
+}
 # Settings every connection takes beside its own.
 _SHARED = ("history_start", "schedule", "tables")
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
@@ -57,11 +76,34 @@ class SnowflakeConnection:
     tables: Mapping[str, SqlTable]
 
 
+@dataclass(frozen=True)
+class WindowedConnection:
+    """One account of a windowed source, such as one VeraCore system, read
+    from ``history_start``, a day in the reporting time zone."""
+
+    history_start: date
+    schedule: Refresh | None
+
+
+@dataclass(frozen=True)
+class SheetsConnection:
+    """One group of Google Sheets tabs, read with its own service account,
+    each tab replacing its own table."""
+
+    sheets: tuple[SheetTab, ...]
+    schedule: Refresh | None
+
+
 def connections[T](
     reader: Reader, reserved: Collection[str], parse: Callable[[Reader], T]
 ) -> dict[str, T]:
     """The named connections under ``reader``, each parsed by ``parse``. A
     name may not be one of the ``reserved`` source names."""
+    source = reader.path.rpartition(".")[2]
+    if source in _FLAT:
+        settings, message = _FLAT[source]
+        if any(key in reader.values for key in settings):
+            raise ConfigError(f"{reader.origin}: {reader.path}: {message}")
     found: dict[str, T] = {}
     for key in reader.values:
         name = cast(str, key)
@@ -71,6 +113,30 @@ def connections[T](
             raise reader.error("must not reuse a source name", name)
         found[name] = parse(reader.child(name))
     return found
+
+
+def unique_names(sources: Reader, listed: Mapping[str, Collection[str]]) -> None:
+    """Refuse a connection name used under two connection sources, as both
+    would load ``raw_<connection>``. ``listed`` holds each source's names in
+    ``CONNECTION_SOURCES`` order; the later use is the one named."""
+    seen: dict[str, str] = {}
+    for source, names in listed.items():
+        for name in names:
+            if name in seen:
+                raise sources.child(source).error(
+                    f"must not reuse the name of {seen[name]}.{name}", name
+                )
+            seen[name] = source
+
+
+def windowed_connection(source: Reader, name: str) -> WindowedConnection:
+    source.only("history_start", "schedule")
+    return WindowedConnection(source.day("history_start"), refresh(source, LANES[name]))
+
+
+def sheets_connection(source: Reader) -> SheetsConnection:
+    source.only("sheets", "schedule")
+    return SheetsConnection(sheet_tabs(source), refresh(source, LANES["google_sheets"]))
 
 
 def _tables(source: Reader) -> dict[str, SqlTable]:

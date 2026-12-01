@@ -79,8 +79,9 @@ sources:
         users:
         sessions: {window_column: time, primary_key: [session_id]}
   google_sheets:
-    sheets:
-      - {table: product_catalog, spreadsheet_id: <ID>, tab: Product catalog}
+    catalog:                 # a named connection: raw_catalog, google_sheets_catalog.json
+      sheets:
+        - {table: product_catalog, spreadsheet_id: <ID>, tab: Product catalog}
   impact_radius:
     history_start: "2024-06-01"
     schedule: {refresh: hourly}
@@ -104,8 +105,9 @@ sources:
     history_start: 2024-01-01
     schedule: {refresh: daily}
   veracore:
-    history_start: 2024-01-01
-    schedule: {refresh: daily}
+    oms:                     # one VeraCore system: raw_oms, veracore_oms.json
+      history_start: 2024-01-01
+      schedule: {refresh: daily}
   gorgias:
     history_start: 2024-01-01
     schedule: {refresh: daily}
@@ -131,6 +133,11 @@ pipes:
 - **Sources.** A source registers its assets, jobs and schedules only when
   `sources` lists it. A customer, BigQuery or Snowflake load
   whose source is no longer listed fails before it reads anything.
+- **Connections.** BigQuery, Snowflake, VeraCore and Google Sheets list each
+  connection under a name of the client's choosing (ADR 0067). Each connection
+  loads on its own: settings file `<source>_<name>.json`, dataset
+  `raw_<name>`, job `<source>_<name>_load`. A name is unique across the
+  client and is never a source's name.
 - **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
   TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Roster, Okendo,
   Postscript, Rivo, Gorgias, Impact Radius, VeraCore, Google Sheets or a BigQuery
@@ -184,7 +191,7 @@ cadences the source accepts.
 | Lane | Fastest cadence | Sources | Why |
 | --- | --- | --- | --- |
 | `sub_hourly` | `every_5_minutes` | `shopify_orders` | Each tick reads the orders changed since the last read; a day's first rereads yesterday and today and lists every order ID |
-| | | `google_sheets` | A load is one read of each configured tab |
+| | | `google_sheets.<connection>` | A load is one read of each of the connection's tabs |
 | `quarter_hourly` | `every_15_minutes` | `shopify_sessions` | Hourly rows that Shopify fills in through the hour; a refresh rereads yesterday and today with a few ShopifyQL queries, against a budget all ShopifyQL sources share |
 | `hourly` | `hourly` | `shopify_products` | Every run reads the whole catalog |
 | | | `shopify_inventory` | Every run reads every location's inventory levels |
@@ -203,7 +210,7 @@ cadences the source accepts.
 | | | `okendo` | Every run reads every review, 100 a request at two requests a second |
 | | | `postscript` | A refresh rereads yesterday's and today's changed subscribers, 25 a request, about 1,600 requests on a large shop; every subscriber's ID is listed weekly |
 | | | `rivo` | A refresh rereads the last three days of points events, widget events and metrics, which Rivo recomputes, and every customer, redemption, referral and setting, 250 a request; points events are reread weekly for revocations |
-| | | `veracore` | A refresh rereads yesterday's and today's warehouse orders, packages and cancellations, and every offer and its stock; VeraCore asks that stock be read after the day's orders, not through the day |
+| | | `veracore.<connection>` | A refresh rereads yesterday's and today's warehouse orders, packages and cancellations, and every offer and its stock; VeraCore asks that stock be read after the day's orders, not through the day |
 | | | `gorgias` | A refresh rereads yesterday's and today's changed tickets, messages, customers, events and surveys, and every user, team and tag |
 | | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
 | | | `ga4` | Reports are per day; a refresh rereads today and the 13 days before it |

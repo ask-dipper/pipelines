@@ -7,9 +7,9 @@ import pytest
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import load
-from analytics_ingestion.veracore.source import VERACORE
+from analytics_ingestion.veracore.source import source
 from tests.conftest import ThrottledAdapter
-from tests.source_environment import SETTINGS
+from tests.source_environment import SETTINGS, VERACORE_CONNECTION
 from tests.veracore_fakes import (
     END,
     START,
@@ -24,6 +24,7 @@ from tests.veracore_fakes import (
 )
 
 HOUR = timedelta(hours=1)
+VERACORE = source(VERACORE_CONNECTION)
 TABLES = ("warehouse_orders", "packages", "canceled_orders", "offers", "inventory")
 
 
@@ -72,7 +73,7 @@ def test_nested_lists_hang_off_the_root_and_times_stay_text(
         tmp_path,
         "select warehouse_order_id, order__order_id, facility__id, "
         "warehouse_order_utc_created_date, order__purchase_order "
-        "from raw_veracore.warehouse_orders order by 1",
+        "from raw_oms.warehouse_orders order by 1",
     ) == [
         ("501", "1", "LOLAPA", "2026-01-01T12:00:00.5", None),
         ("502", "2", "LOLAPA", "2026-01-02T12:00:00.5Z", None),
@@ -80,24 +81,23 @@ def test_nested_lists_hang_off_the_root_and_times_stay_text(
     ]
     assert rows(
         tmp_path,
-        "select count(*), sum(quantity_to_ship) "
-        "from raw_veracore.warehouse_orders__items",
+        "select count(*), sum(quantity_to_ship) from raw_oms.warehouse_orders__items",
     ) == [(3, 1 * 3)]
     assert rows(
         tmp_path,
         "select p.pick_slip_id, p.shipping__freight__actual_freight, "
-        "i.shipping_unit_quantity from raw_veracore.packages p "
-        "join raw_veracore.packages__items i on i._dlt_parent_id = p._dlt_id "
+        "i.shipping_unit_quantity from raw_oms.packages p "
+        "join raw_oms.packages__items i on i._dlt_parent_id = p._dlt_id "
         "order by 1 limit 1",
     ) == [("901", pytest.approx(7.25), 1)]
     assert rows(
         tmp_path,
-        "select count(*) from raw_veracore.inventory__warehouse_balances",
+        "select count(*) from raw_oms.inventory__warehouse_balances",
     ) == [(4,)]
     # Offers keep their lists as JSON in one column.
     assert rows(
         tmp_path,
-        "select category_paths is not null from raw_veracore.offers limit 1",
+        "select category_paths is not null from raw_oms.offers limit 1",
     ) == [(True,)]
 
 
@@ -147,8 +147,8 @@ def test_a_reread_window_replaces_its_packages(
         tmp_path,
         "select count(*), count(*) filter (where void_indicator = '1'), "
         "count(*) filter (where pick_slip_id = '905'), "
-        "(select count(*) from raw_veracore.packages__items) "
-        "from raw_veracore.packages",
+        "(select count(*) from raw_oms.packages__items) "
+        "from raw_oms.packages",
     ) == [(6, 1, 2, 6)]
 
 
@@ -169,7 +169,7 @@ def test_a_narrower_window_replaces_only_its_own_packages(
 
     assert rows(
         tmp_path,
-        "select pick_slip_id, void_indicator from raw_veracore.packages order by 1",
+        "select pick_slip_id, void_indicator from raw_oms.packages order by 1",
     ) == [
         ("901", "0"),
         ("902", "1"),
@@ -252,7 +252,7 @@ def test_an_error_answer_fails_the_read(
 
 
 def test_a_bad_host_fails_before_any_request(tmp_path: Path) -> None:
-    settings = {**SETTINGS["veracore"], "host": "example.com"}
+    settings = {**SETTINGS[f"veracore_{VERACORE_CONNECTION}"], "host": "example.com"}
 
-    with pytest.raises(ValueError, match=r"veracore.json host must be"):
+    with pytest.raises(ValueError, match=r"veracore_oms.json host must be"):
         _ = load(VERACORE, environment(tmp_path, settings), (START, END))

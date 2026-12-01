@@ -1,8 +1,10 @@
+-- Every enabled VeraCore system (ADR 0067); keys are unique per connection.
 with source as (
-    select * from {{ source('veracore', 'canceled_orders') }}
+    {{ union_connections('veracore', 'canceled_orders') }}
 )
 
 select
+    source.connection,
     source.order_id,
     source.reference_number,
     source.purchase_order,

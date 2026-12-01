@@ -1,6 +1,8 @@
 # VeraCore credentials
 
-File: `veracore.json`.
+File: `veracore_<connection>.json`, one for each VeraCore system listed under
+`sources.veracore` in `client.yaml`, such as `veracore_east.json` for the
+connection `east`. Systems on the same host still each have their own file.
 
 ```json
 {

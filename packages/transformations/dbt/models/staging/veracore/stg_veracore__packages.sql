@@ -1,8 +1,10 @@
+-- Every enabled VeraCore system (ADR 0067); keys are unique per connection.
 with source as (
-    select * from {{ source('veracore', 'packages') }}
+    {{ union_connections('veracore', 'packages') }}
 )
 
 select
+    source.connection,
     -- VeraCore sends no package ID, so dlt's row ID stands in for one.
     source._dlt_id as package_id,
     source.pick_slip_id,
