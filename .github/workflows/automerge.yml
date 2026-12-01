@@ -116,6 +116,7 @@ jobs:
               }
               await github.rest.actions.createWorkflowDispatch({
                 owner, repo, workflow_id: CHECK_WORKFLOW, ref: pr.head.ref,
+                inputs: { scope: "changed" },
               });
               core.notice(`Merged ${base} into #${pr.number} and started ${CHECK}.`);
               return true;

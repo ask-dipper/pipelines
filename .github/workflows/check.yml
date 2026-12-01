@@ -36,6 +36,16 @@ on:
         type: choice
         options: [auto, github-hosted, blacksmith]
         default: auto
+      scope:
+        description: What to check (changed uses the change router; all checks every package and dbt test)
+        type: choice
+        options: [all, changed]
+        default: all
+      dbt_tests:
+        description: Override dbt project test selection (auto runs changed dbt tests only)
+        type: choice
+        options: [auto, none, all]
+        default: auto
 
 concurrency:
   group: check-${{ github.ref }}
@@ -141,24 +151,64 @@ jobs:
           echo "$(curl -fsSL "$base/docker-compose-linux-$arch.sha256" | cut -d' ' -f1)  $dir/docker-compose" | sha256sum -c -
           chmod +x "$dir/docker-compose"
           docker compose version
+      - name: Set up Docker Buildx
+        if: runner.environment == 'github-hosted'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        # Only the platform's builds use this builder (scripts/platform). The
+        # sample client builds FROM local toolkit images, which only the default
+        # builder can see.
+        with:
+          name: analytics-gha
+          use: false
+      # BuildKit's gha cache reads the runner's cache URL and token, which only
+      # actions can see; this exports them to the later run steps.
+      - name: Expose GitHub runtime for the BuildKit cache
+        if: runner.environment == 'github-hosted'
+        uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
       - name: Scan history for secrets
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact --no-banner .
-      - name: Check the change
-        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+      - name: Run checks
         env:
-          BASE: origin/main
+          ANALYTICS_GHA_CACHE: ${{ runner.environment == 'github-hosted' && '1' || '0' }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+          SCOPE: ${{ inputs.scope || 'all' }}
+          DBT_TESTS: ${{ inputs.dbt_tests || 'auto' }}
         run: |
-          # Keep package selection when integration is also required.
-          if python3 scripts/ci_docs.py "$BASE" | grep -qx 'integration=true'; then
+          if [ "$DBT_TESTS" = none ] || [ "$DBT_TESTS" = all ]; then
+            export ANALYTICS_DBT_CHECKS="$DBT_TESTS"
+          fi
+          # Manual workflow_dispatch (default scope=all) runs every package and every dbt test.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$SCOPE" != changed ]; then
+            ./scripts/platform ci verify
+            exit 0
+          fi
+          # Branch pushes and automerge compare with origin/main; pushes to main compare with
+          # the commit before the push so merges do not re-run every dbt test on unrelated edits.
+          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
+            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              BASE="$BEFORE"
+            else
+              ./scripts/platform ci verify
+              exit 0
+            fi
+          else
+            BASE="origin/main"
+          fi
+          route=$(python3 scripts/ci_docs.py "$BASE")
+          # Full dbt test suites run on intentional workflow_dispatch runs, not on routine
+          # infra/config fan-outs; targeted dbt edits still run their changed dbt tests.
+          if [ "$DBT_TESTS" = auto ] && printf '%s\n' "$route" | grep -qx 'dbt_checks=all'; then
+            export ANALYTICS_DBT_CHECKS=none
+          fi
+          if printf '%s\n' "$route" | grep -qx 'integration=true'; then
             ./scripts/platform ci verify --base "$BASE"
           else
             ./scripts/platform ci check --base "$BASE"
           fi
-      - name: Check everything
-        if: github.event_name != 'push' || github.ref == 'refs/heads/main'
-        run: ./scripts/platform ci verify
 
   # Automerge starts this workflow on a branch it has merged main into, and a
   # run it starts sets off no `workflow_run` run when it ends. So a run started

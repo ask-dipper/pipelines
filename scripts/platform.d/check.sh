@@ -41,7 +41,7 @@ fi
 # chooses the packages and the dbt tests to run. Without a base, everything runs.
 # shellcheck disable=SC2086 # The base is one word or absent.
 check_route=$(python3 scripts/ci_docs.py ${check_base:+"$check_base"}) || exit $?
-check_dbt=$(printf '%s\n' "$check_route" | sed -n 's/^dbt_checks=//p')
+check_dbt=${ANALYTICS_DBT_CHECKS:-$(printf '%s\n' "$check_route" | sed -n 's/^dbt_checks=//p')}
 if [ -n "$check_package" ]; then
     check_packages=$check_package
 else
@@ -135,6 +135,22 @@ case " $check_services " in
         ;;
 esac
 
+# Avoid 2x CPU oversubscription when ingestion and transformations run side by
+# side on a 4-vCPU runner: split 4 workers evenly (2 + 2) instead of 4 + 4.
+check_pytest_workers=
+case " $check_services " in
+    *" ingestion-check "*)
+        case " $check_services " in
+            *" transformations-check "*)
+                check_cpus=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+                if [ "$check_cpus" -le 4 ]; then
+                    check_pytest_workers=2
+                fi
+                ;;
+        esac
+        ;;
+esac
+
 check_count=0
 check_lanes=$check_services
 case " $check_packages " in
@@ -146,13 +162,17 @@ for check_service in $check_lanes; do
         TOOLKIT_VERSION=local sh examples/sample-client/check \
             > "$check_work/$check_service.log" 2>&1 &
     else
+        set --
+        if [ -n "$check_pytest_workers" ] && {
+            [ "$check_service" = ingestion-check ] || [ "$check_service" = transformations-check ]
+        }; then
+            set -- "$@" -e "PYTEST_WORKERS=$check_pytest_workers"
+        fi
         if [ "$check_service" = transformations-check ]; then
-            set -- -e "DBT_CHECKS=$check_dbt"
+            set -- "$@" -e "DBT_CHECKS=$check_dbt"
             if [ "$check_dbt" = changed ]; then
                 set -- "$@" -e DBT_BASE_PROJECT=/base -v "$check_work/base/packages/transformations:/base:ro"
             fi
-        else
-            set --
         fi
         # The toolkit profile is named because Compose 5 validates every service,
         # and the transformations service builds from the toolkit service.
