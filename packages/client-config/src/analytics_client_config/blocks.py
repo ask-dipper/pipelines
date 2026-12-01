@@ -195,23 +195,16 @@ _SNOWFLAKE = _object(
 _SHEET: Schema = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["table", "spreadsheet_id", "tab_id"],
+    "required": ["table", "spreadsheet_id", "tab"],
     "properties": {
         "table": _text(_NAME, "The raw table the tab loads into."),
         "spreadsheet_id": _text(
             r"^[A-Za-z0-9_-]+$", "The ID in the spreadsheet's URL."
         ),
-        "tab_id": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "The tab's ID, the number after gid= in its URL. "
-            "A rename leaves it as it was.",
-        },
-        "daily_snapshots": {
-            "type": "boolean",
-            "description": "Keep one copy of the tab per day, each stamped "
-            "with _snapshot_date, instead of replacing the last read. Set it "
-            "before the tab's first load, and leave it as it is after.",
+        "tab": {
+            "type": "string",
+            "pattern": r"\S",
+            "description": "The tab's title, as it shows on the tab.",
         },
     },
 }

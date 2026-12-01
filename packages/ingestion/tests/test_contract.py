@@ -36,7 +36,6 @@ from analytics_ingestion.client_pipes.repository import (
     REPO_VARIABLE,
 )
 from analytics_ingestion.defs import client_pipes as pipe_defs
-from analytics_ingestion.defs import google_sheets_tabs as sheet_tabs_defs
 from analytics_ingestion.defs import raw_look as raw_look_defs
 from analytics_ingestion.defs import (
     source_check,
@@ -69,7 +68,6 @@ STARTABLE_JOBS = {
     "google_ads_load",
     "google_search_console_load",
     "google_sheets_load",
-    "google_sheets_tabs",
     "gorgias_load",
     "impact_radius_load",
     "klaviyo_load",
@@ -164,13 +162,12 @@ def describe(loaded: dg.Definitions, name: str) -> Described:
     }
 
 
-def test_only_loads_the_lookups_and_source_drop_are_marked_startable(
+def test_only_loads_the_raw_look_and_source_drop_are_marked_startable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Reconciliation marks and purges records, history loads need a
     partition and the recovery trial is a development tool; none is marked.
-    ``raw_look`` and ``google_sheets_tabs`` only read, and ``source_drop``
-    refuses a source still on."""
+    ``raw_look`` only reads, and ``source_drop`` refuses a source still on."""
     assert startable(load(monkeypatch, tmp_path)) == STARTABLE_JOBS
 
 
@@ -271,19 +268,6 @@ def raw_look_job() -> dict[str, object]:
         "sample_rows": raw_look.SAMPLE_ROWS,
         "max_seconds": raw_look_defs.MAX_SECONDS,
         "metadata": ["dataset", "tables"],
-    }
-
-
-def google_sheets_tabs_job() -> dict[str, object]:
-    """The job that lists a spreadsheet's tabs, each by ID and title."""
-    loaded = dg.Definitions(jobs=[sheet_tabs_defs.job])
-    return {
-        "name": sheet_tabs_defs.JOB_NAME,
-        "tag": STARTABLE,
-        "settings": typed(describe(loaded, sheet_tabs_defs.JOB_NAME)["settings"]),
-        "max_seconds": sheet_tabs_defs.MAX_SECONDS,
-        "metadata": list(sheet_tabs_defs.METADATA),
-        "tab": ["tab_id", "title"],
     }
 
 
@@ -415,7 +399,6 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
         },
         "client_pipes": client_pipes(),
         "raw_look": raw_look_job(),
-        "google_sheets_tabs": google_sheets_tabs_job(),
         "drop_jobs": drop_jobs(),
         "secrets_folder": {
             "variable": SECRETS_ROOT_VARIABLE,
