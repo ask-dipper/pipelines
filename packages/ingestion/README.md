@@ -61,7 +61,7 @@ one table in the warehouse beside the raw schemas, with one row per source
 
 | Column | Meaning |
 | --- | --- |
-| `source` | The source, such as `shopify.orders` |
+| `source` | The source, such as `shopify_orders` |
 | `complete_until` | UTC instant. Every change the source made before it is loaded |
 | `recorded_at` | UTC instant the source last published |
 
