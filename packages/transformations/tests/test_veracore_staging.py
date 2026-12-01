@@ -75,7 +75,7 @@ def test_text_becomes_typed_and_keyed(
         "select warehouse_system_id, available_quantity, "
         "available_with_reserved_quantity "
         "from veracore_staging.stg_veracore__inventory order by 1",
-    ) == [("LOLAPA", 21, 24), ("LOLATX", 0, 3)]
+    ) == [("WHEAST", 21, 24), ("WHWEST", 0, 3)]
     assert rows(
         raw,
         "select order_id, offer_id, quantity_canceled "
@@ -132,7 +132,7 @@ def _connections(folder: Path, monkeypatch: pytest.MonkeyPatch, *names: str) -> 
 SECOND = """
 delete from raw_b.canceled_orders__items;
 delete from raw_b.canceled_orders;
-update raw_b.warehouse_orders set facility__id = 'LOLATX', facility__name = 'Texas';
+update raw_b.warehouse_orders set facility__id = 'WHWEST', facility__name = 'Texas';
 create table raw_b.reordered as select facility__name, _dlt_id, facility__id,
     * exclude (facility__name, _dlt_id, facility__id) from raw_b.warehouse_orders;
 drop table raw_b.warehouse_orders;
@@ -157,10 +157,10 @@ def test_each_connection_is_read_and_named(
         "warehouse_name, is_canceled "
         "from veracore_staging.stg_veracore__warehouse_orders order by 1, 2",
     ) == [
-        ("a", "501", "LOLAPA", "Pennsylvania", False),
-        ("a", "502", "LOLAPA", "Pennsylvania", True),
-        ("b", "501", "LOLATX", "Texas", False),
-        ("b", "502", "LOLATX", "Texas", False),
+        ("a", "501", "WHEAST", "Pennsylvania", False),
+        ("a", "502", "WHEAST", "Pennsylvania", True),
+        ("b", "501", "WHWEST", "Texas", False),
+        ("b", "502", "WHWEST", "Texas", False),
     ]
     # The same dlt IDs in both connections join only within their own.
     for model, expected in (

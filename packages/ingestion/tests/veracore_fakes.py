@@ -69,7 +69,7 @@ def warehouse_order(key: int, created: str) -> Record:
     ]
     return {
         "WarehouseOrderId": 500 + key,
-        "Facility": {"Id": "LOLAPA", "Name": "Pennsylvania"},
+        "Facility": {"Id": "WHEAST", "Name": "Pennsylvania"},
         "DropShip": {"Indicator": 0, "SupplierName": None},
         "PickSlipId": str(900 + key),
         "WarehouseOrderUTCCreatedDate": created,
@@ -143,13 +143,13 @@ def stock(key: str) -> Record:
         "UnitOfMeasure": "Each",
         "WarehouseBalances": [
             {
-                "WarehouseSystemId": "LOLAPA",
+                "WarehouseSystemId": "WHEAST",
                 "WarehouseName": "Pennsylvania",
                 "Available": 21,
                 "AvailableWithReserved": 27,
             },
             {
-                "WarehouseSystemId": "LOLATX",
+                "WarehouseSystemId": "WHWEST",
                 "WarehouseName": "Texas",
                 "Available": 0,
                 "AvailableWithReserved": 3,
