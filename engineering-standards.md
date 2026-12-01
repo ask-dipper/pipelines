@@ -302,6 +302,19 @@ that deferred gate.
 - Only launcher services mount the Docker socket.
 - *(checked: `scripts/test-release.sh`)* A release is a set of images built
   from one commit and labeled with the toolkit version and that commit.
+- A change users would notice has a `CHANGELOG.md` entry under
+  `## Unreleased`, naming its upgrade step or saying there is none. An entry
+  for a removed or changed `contract.json` entry starts with "Breaking:".
+  *(checked: `scripts/ci_docs.py`)* A change to `contract.json` changes
+  `CHANGELOG.md` too.
+- Release when a breaking change merges, and before a client's pin moves.
+  A release is one pull request that sets `VERSION` and renames
+  `## Unreleased` to that version, leaving an empty `## Unreleased` above it,
+  then `./scripts/platform local release` on its merge commit. The version is
+  a major one when it removes or changes a `contract.json` entry
+  ([ADR 0042](docs/adrs/0042-ship-a-contract-with-each-release.md)), and a
+  minor one otherwise. Merge it with a merge commit, so the released commit
+  stays in history.
 - Recoverable state lives outside container layers, with a documented backup or
   rebuild path.
 - Compatibility between consecutive releases is required from the first shared
