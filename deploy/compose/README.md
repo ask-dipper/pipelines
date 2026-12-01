@@ -175,8 +175,7 @@ or above that, or when the token or the API fails, it runs on Blacksmith's
 4-core ARM runner, `blacksmith-4vcpu-ubuntu-2404-arm`, which uses Blacksmith's
 free monthly minutes and then paid ones. Both use the same Ubuntu image with
 Docker; `check` installs Compose 5 for the machine's architecture. A manual run
-can choose the runner with its `runner` input. `start-automerge` and
-`automerge.yml` still run on the organization's own runners.
+can choose the runner with its `runner` input.
 
 `check` first scans the full history for secrets with gitleaks, using
 `.gitleaks.toml`. Pull requests run `ci verify --base` when the change router selects
@@ -184,14 +183,6 @@ integration and `ci check --base` otherwise. Integration does not rerun unrelate
 package checks. Pushes to `main` and manual runs still run every check through
 `ci verify`. Each run uses its own Compose project, so cleanup removes its
 volumes.
-
-`.github/workflows/automerge.yml` squash-merges a pull request labelled
-`automerge` once `check` has passed on a head that contains `main`. When a
-labelled pull request is behind, it merges `main` into the branch, one pull
-request at a time, and starts `check.yml` as a manual run, which runs every
-check. A manual run of `check.yml` starts `automerge.yml` once `check` passes,
-because a check automerge started does not wake it when it ends. Drafts and
-unlabelled pull requests are left alone.
 
 Running the same checks locally is optional, for faster feedback while
 iterating. For package changes, start with
