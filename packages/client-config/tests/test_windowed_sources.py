@@ -26,6 +26,12 @@ WINDOWED = [
     if cast(object, field.type) == Windowed | None
 ]
 DAY = date(2024, 6, 1)
+TRIM_SOURCES = (
+    "shopify_orders",
+    "shopify_inventory_history",
+    "shopify_sessions",
+    "shopify_landing_pages",
+)
 
 
 def block(source: str, settings: str) -> Windowed | None:
@@ -45,6 +51,30 @@ def test_a_source_takes_a_first_day_and_an_optional_refresh_cadence(
     scheduled = f"{{history_start: {DAY}, schedule: {{refresh: {fastest}}}}}"
     assert block(source, f"{{history_start: {DAY}}}") == Windowed(DAY, None)
     assert block(source, scheduled) == Windowed(DAY, Refresh(fastest))
+
+
+@pytest.mark.parametrize("source", TRIM_SOURCES)
+def test_supported_sources_can_keep_a_later_start_with_a_retention_floor(
+    source: str,
+) -> None:
+    options = block(source, f"{{history_start: {DAY}, retain_from: '2024-01-01'}}")
+    assert options is not None
+    assert options.history_start == DAY
+    assert options.retain_from == date(2024, 1, 1)
+
+
+@pytest.mark.parametrize("source", TRIM_SOURCES)
+def test_history_cannot_start_before_the_retention_floor(source: str) -> None:
+    with pytest.raises(
+        ConfigError, match=r"history_start must be on or after retain_from"
+    ):
+        _ = block(source, f"{{history_start: {DAY}, retain_from: '2024-06-02'}}")
+
+
+@pytest.mark.parametrize("source", ["shopify_products", "shopify_costs", "meta_ads"])
+def test_other_sources_do_not_accept_a_retention_floor(source: str) -> None:
+    with pytest.raises(ConfigError, match=r"retain_from is not a setting"):
+        _ = block(source, "{retain_from: '2024-01-01'}")
 
 
 @pytest.mark.parametrize("source", WINDOWED)

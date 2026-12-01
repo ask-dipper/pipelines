@@ -73,6 +73,7 @@ rules for implementing those choices.
 | 0062 | [Read seeds and snapshots from every layer](0062-read-seeds-and-snapshots-from-every-layer.md) | Accepted |
 | 0063 | [Let a client name the time of day a daily load runs](0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md) | Accepted |
 | 0064 | [Retry DuckLake commits and build once per history load](0064-retry-ducklake-commits-and-build-once-per-history-load.md) | Accepted |
+| 0065 | [Trim source history without turning the source off](0065-trim-history-through-reviewed-named-jobs.md) | Accepted |
 
 ## Convention
 

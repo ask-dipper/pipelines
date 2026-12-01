@@ -9,9 +9,10 @@ refresh of today and yesterday at its ``refresh`` cadence, stopped at first.
 from collections.abc import Callable, Mapping
 
 import dagster as dg
-from analytics_client_config import Sources, Windowed
+from analytics_client_config import HISTORY_TRIM_SOURCES, Sources, Windowed
 
 from analytics_ingestion.client import ClientConfig
+from analytics_ingestion.defs.shopify_retention import guard_load
 from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.shopify.report_source import windowed
@@ -43,4 +44,11 @@ def build_report_definitions(
     # The load writes the dataset's name in lowercase.
     job = Load(f"{source}_load", dataset_name(env, source).lower())
     plan = Plan(options.history_start, job, options.schedule, settings=SETTINGS_NAME)
-    return partitioned_capture(config, env, windowed(kind), plan)
+    capture = (
+        windowed(kind)
+        if options.retain_from is None
+        else windowed(kind, retain_from=options.retain_from)
+    )
+    if source in HISTORY_TRIM_SOURCES:
+        capture = guard_load(capture, options, config)
+    return partitioned_capture(config, env, capture, plan)

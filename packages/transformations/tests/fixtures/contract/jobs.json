@@ -35,6 +35,18 @@
         }
       }
     },
+    "dbt_history_trim_check": {
+      "check_history_trim_project": {
+        "source": {
+          "type": "String",
+          "required": true
+        },
+        "revision": {
+          "type": "String",
+          "required": true
+        }
+      }
+    },
     "dbt_model_drop": {
       "drop_dbt_model": {
         "model": {

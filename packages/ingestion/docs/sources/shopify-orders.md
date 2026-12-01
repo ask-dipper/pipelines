@@ -68,9 +68,13 @@ logs its request counts by kind, throttled requests, query cost and the
 lowest available points to `analytics_ingestion.shopify` every minute, and
 once more when the load's last page is read.
 
-`order_ids` lists every order's ID, 250 a request, whatever the window. Any
-caller loads it with `kit.windowed.load(windowed(), env, (start, end),
-tables)`; it imports no orchestrator and keeps no cursor, version or evidence.
+`order_ids` lists current order IDs, 250 a request, whatever the update window.
+If the caller supplies a retention floor, both reads omit orders placed before
+it. They use the processed instant, or the creation instant if unavailable.
+The cutoff applies before follow-up reads and is independent of the update
+window. Any caller loads it with `kit.windowed.load(windowed(), env,
+(start, end), tables)`; it imports no orchestrator and keeps no cursor,
+version or evidence.
 
 The listing is sorted by creation time (`sortKey: CREATED_AT`). Order IDs do
 not follow creation time, so a listing sorted by ID cannot restart after the

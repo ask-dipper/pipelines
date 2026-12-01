@@ -14,7 +14,8 @@ ZONE = "America/Denver"
 # The infrastructure diagnostic is no source's load.
 DIAGNOSTIC = "scaffold_check"
 # Jobs that write nothing: the diagnostic, and the look at a raw dataset.
-READ_ONLY = {DIAGNOSTIC, "raw_look"}
+# A history trim names its source's resource when launched, not in its definition.
+NOT_LOADS = {DIAGNOSTIC, "raw_look", "source_history_trim"}
 
 
 def load(
@@ -51,7 +52,7 @@ def test_schedules_are_stopped_in_the_reporting_zone_and_loads_are_exclusive(
     assert {n: s.execution_timezone for n, s in schedules.items()} == dict.fromkeys(
         schedules, ZONE
     )
-    loads = [job for job in loaded.jobs or [] if job.name not in READ_ONLY]
+    loads = [job for job in loaded.jobs or [] if job.name not in NOT_LOADS]
     assert loads
     assert {
         job.name

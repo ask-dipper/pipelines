@@ -19,6 +19,7 @@ from typing import TypedDict, cast
 
 import dagster as dg
 import pytest
+from analytics_client_config import HISTORY_TRIM_SOURCES
 from analytics_client_config.lanes import PIPE_LANE, in_lane
 from analytics_client_config.run_tags import RUN_LANE, STARTABLE
 from dagster._config import ConfigType, ConfigTypeKind
@@ -36,7 +37,12 @@ from analytics_ingestion.client_pipes.repository import (
 )
 from analytics_ingestion.defs import client_pipes as pipe_defs
 from analytics_ingestion.defs import raw_look as raw_look_defs
-from analytics_ingestion.defs import source_check, source_check_drop, source_drop
+from analytics_ingestion.defs import (
+    source_check,
+    source_check_drop,
+    source_drop,
+    source_history_trim,
+)
 from analytics_ingestion.kit import coverage, raw_look
 from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
@@ -88,6 +94,7 @@ STARTABLE_JOBS = {
     "shopify_subscriptions_load",
     "snowflake_heap_load",
     "source_drop",
+    "source_history_trim",
     "tiktok_ads_load",
     "veracore_load",
 }
@@ -281,7 +288,7 @@ def drop_jobs() -> dict[str, object]:
     caller offers them as deletions, never as loads."""
     loaded = dg.Definitions.merge(
         source_check_drop.build_definitions({REPO_VARIABLE: "/srv/client"}),
-        dg.Definitions(jobs=[source_drop.job]),
+        dg.Definitions(jobs=[source_drop.job, source_history_trim.job]),
     )
     jobs = {
         name: {
@@ -292,7 +299,12 @@ def drop_jobs() -> dict[str, object]:
         for name, metadata in (
             (source_check_drop.JOB_NAME, source_check_drop.METADATA),
             (source_drop.JOB_NAME, source_drop.METADATA),
+            (source_history_trim.JOB_NAME, source_history_trim.METADATA),
         )
+    }
+    jobs[source_history_trim.JOB_NAME]["sources"] = {
+        source: source_history_trim.resource(source)
+        for source in sorted(HISTORY_TRIM_SOURCES)
     }
     return {"tag": STARTABLE, "jobs": jobs}
 

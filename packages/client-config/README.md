@@ -17,6 +17,11 @@ The [sample client](../../examples/sample-client/README.md) has a complete `clie
 | `tables.py` | BigQuery tables and Google Sheets tabs a source reads |
 | `run_tags.py` | The run and job tags every code location spells the same way |
 
+For Shopify Orders, inventory history, sessions, and landing pages, `retain_from` is the date set by a
+confirmed history trim. `history_start` is the first day the loader can request. It can be later
+than `retain_from`, but cannot be earlier. An unset `retain_from` leaves the existing behavior
+unchanged.
+
 Check one file:
 
 ```sh
