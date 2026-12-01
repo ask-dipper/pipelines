@@ -139,13 +139,10 @@ pipes:
   loads on its own: settings file `<source>_<name>.json`, dataset
   `raw_<name>`, job `<source>_<name>_load`. A name is unique across the
   client and is never a source's name.
-- **Schedules.** A `schedule` block turns on the schedules of a Shopify source,
-  TikTok Ads, Google Ads, Meta Ads, Klaviyo, GA4, Loop Returns, Roster, Okendo,
-  Postscript, Rivo, Gorgias, Impact Radius, VeraCore, Google Sheets or a BigQuery
-  or Snowflake connection, all stopped at first; without one the source has none. Every
-  schedule runs in `reporting_time_zone`, the calendar dbt uses for dates.
-  See [schedules and lanes](#schedules-and-lanes).
-- **Options.** Each source's section below describes its options.
+- **Schedules.** A configured refresh schedule starts stopped and runs in the
+  client's `reporting_time_zone`. See [schedules and lanes](#schedules-and-lanes).
+- **Options.** The [source guides](../README.md#source-guides) describe the
+  settings for each source.
 - **Alerts.** With `alerts.slack` set, the code location registers
   `slack_run_failure_alert`, a run failure sensor that runs from the start and
   watches every code location. Each message names the job, code location, run
@@ -204,7 +201,7 @@ cadences the source accepts.
 | | | `shopify_gift_cards`, `shopify_store_credit_summaries`, `shopify_subscriptions` | Shopify's daily totals; a refresh rereads yesterday and today |
 | | | `shopify_discounts` | A refresh rereads yesterday's and today's changed discounts with every code of each |
 | | | `shopify_customers` | A refresh rereads yesterday's and today's changed customers and lists every customer's ID, 250 a request |
-| | | `klaviyo` | A refresh rereads yesterday's and today's events and every snapshot, membership included, over an hour on a large account |
+| | | `klaviyo` | A refresh rereads recent events and routine snapshots; a separate weekly run reads segment membership and the profile ID list |
 | | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
 | | | `fairing` | A refresh rereads yesterday's and today's changed responses and lists every response's ID, a thousand a request at 100 requests a minute |
 | | | `northbeam` | A refresh exports the last week of attributed ad performance, which Northbeam reprocesses a few times a day; one export, then its files |
@@ -236,10 +233,9 @@ sources
 `sources.shopify_orders.schedule.refresh`, `analytics/cadences` lists the
 cadences its lane allows, fastest first, separated by spaces, and
 `analytics/time-setting` names where `at` goes, such as
-`sources.shopify_orders.schedule.at`, set or not. Klaviyo's two
-schedules follow one setting and both carry it.
+`sources.shopify_orders.schedule.at`, set or not. Fixed weekly maintenance schedules have no client cadence setting.
 
-Each job a person may start by hand carries `analytics/dataset`, the name of
+Each startable load job carries `analytics/dataset`, the name of
 the dataset its rows land in, such as `raw_klaviyo` or `SHOPIFY_ORDERS_RAW`,
 so a tool such as Dipper can say where a source's data goes
 ([ADR 0053](../../../docs/adrs/0053-name-each-loads-dataset-on-its-job.md)). The
@@ -274,7 +270,7 @@ differ by environment or hold secrets:
 | `ANALYTICS_CLIENT_CONFIG` | Path of `client.yaml` (default `/etc/analytics/client.yaml`) |
 | `ANALYTICS_ENVIRONMENT` | `local` loads DuckDB under the state root; `development`/`production` load the warehouse `client.yaml` names; `ci` is refused |
 | `ANALYTICS_INGESTION_STATE_ROOT` | Durable state root shared by every source (default `/var/lib/analytics/ingestion`) |
-| `ANALYTICS_SOURCE_SECRETS_ROOT` | Folder of settings files, one per system, such as `shopify.json` (default `/run/secrets/sources`) |
+| `ANALYTICS_SOURCE_SECRETS_ROOT` | Folder of settings files such as `shopify.json` or `bigquery_<connection>.json` (default `/run/secrets/sources`) |
 | `SLACK_WEBHOOK_PATH` | File holding the Slack incoming-webhook URL. Required when `alerts.slack` is set; not read otherwise |
 | `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `SHOPIFY_DISCOUNTS_DATASET`, `SHOPIFY_COSTS_DATASET`, `SHOPIFY_SESSIONS_DATASET`, `SHOPIFY_LANDING_PAGES_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
 | `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | The DuckLake's Postgres catalog, the file holding the catalog password, and the absolute folder for its Parquet files, when `warehouse: ducklake` |

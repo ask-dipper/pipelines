@@ -8,6 +8,7 @@ Accepted. Amended on 2026-10-14 by
 [0024](0024-load-shopify-orders-with-dlt-incremental-merge.md): a custom source
 still uses dlt incremental state, merge and schema handling instead of
 building its own state, ledger or revision framework around the loader.
+The stored-cursor amendment was superseded by [0058](0058-sources-are-orchestrator-agnostic.md): the caller supplies the window; the source keeps no progress.
 
 ## Context
 

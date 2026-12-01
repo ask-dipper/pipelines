@@ -5,6 +5,7 @@ Date: 2026-11-21
 ## Status
 
 Accepted by the owner on 2026-11-21.
+Extended by [0063](0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md), which tags the configurable time of day as well as cadence.
 
 ## Context
 

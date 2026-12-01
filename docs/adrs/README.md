@@ -25,27 +25,27 @@ rules for implementing those choices.
 | 0014 | [Govern metrics with Cube Core](0014-govern-metrics-with-cube-core.md) | Deprecated by 0039 |
 | 0015 | [Support DuckDB and Snowflake](0015-support-duckdb-and-snowflake.md) | Superseded by 0025 |
 | 0016 | [Parse data at trust boundaries](0016-parse-data-at-trust-boundaries.md) | Accepted |
-| 0017 | [Ingest data with dlt](0017-ingest-data-with-dlt.md) | Accepted |
+| 0017 | [Ingest data with dlt](0017-ingest-data-with-dlt.md) | Accepted; cursor amendment in 0024 superseded by 0058 |
 | 0018 | [Manage environment secrets with 1Password](0018-manage-environment-secrets-with-1password.md) | Superseded by 0032 |
 | 0019 | [Deploy releases through one source-agnostic workflow](0019-deploy-releases-through-one-source-agnostic-workflow.md) | Deprecated |
 | 0020 | [Keep consecutive releases compatible](0020-keep-consecutive-releases-compatible.md) | Deprecated |
 | 0021 | [Run data changes as orchestrated pipeline work](0021-run-data-changes-as-orchestrated-pipeline-work.md) | Partially superseded by 0023 for storage maintenance and 0028 for local experiments |
-| 0022 | [Publish marts through forward-only transformation layers](0022-publish-marts-through-forward-only-transformation-layers.md) | Accepted |
+| 0022 | [Publish marts through forward-only transformation layers](0022-publish-marts-through-forward-only-transformation-layers.md) | Accepted; seeds and snapshots clarified by 0062 |
 | 0023 | [Maintain Dagster storage in an operator window](0023-maintain-dagster-storage-in-an-operator-window.md) | Deprecated |
 | 0024 | [Load Shopify orders with dlt incremental merge](0024-load-shopify-orders-with-dlt-incremental-merge.md) | Superseded by 0058 |
 | 0025 | [Use DuckDB for deterministic tests](0025-use-duckdb-for-deterministic-tests.md) | Serving restriction superseded by 0028 |
 | 0026 | [Scale dbt checks with the change](0026-scale-dbt-checks-with-the-change.md) | Accepted |
 | 0027 | [Isolate mart publication by consistency group](0027-isolate-mart-publication-by-consistency-group.md) | Superseded by 0037 |
-| 0028 | [Develop locally before shared Snowflake release](0028-develop-locally-before-shared-snowflake-release.md) | Accepted; serving target replaced by 0031, now 0038 |
-| 0029 | [Load every source into local DuckDB](0029-load-every-source-into-local-duckdb.md) | Accepted; credentials rule superseded by 0032 |
-| 0030 | [Ship a toolkit with one deployment per client](0030-ship-a-toolkit-with-one-deployment-per-client.md) | Accepted |
+| 0028 | [Develop locally before shared Snowflake release](0028-develop-locally-before-shared-snowflake-release.md) | Accepted; serving target replaced by 0031, now 0038; Cube removed by 0039 |
+| 0029 | [Load every source into local DuckDB](0029-load-every-source-into-local-duckdb.md) | Accepted; credentials rule superseded by 0032; remote choices now in 0038 |
+| 0030 | [Ship a toolkit with one deployment per client](0030-ship-a-toolkit-with-one-deployment-per-client.md) | Accepted; scope narrowed by 0039 |
 | 0031 | [Serve each client from MotherDuck or Snowflake](0031-serve-each-client-from-motherduck-or-snowflake.md) | Superseded by 0038 |
 | 0032 | [Read secrets from environment files](0032-read-secrets-from-environment-files.md) | Accepted |
 | 0033 | [Check data quality with Elementary](0033-check-data-quality-with-elementary.md) | Accepted; freshness thresholds narrowed by 0039 |
 | 0034 | [Serve dashboards with Metabase through Cube](0034-serve-dashboards-with-metabase-through-cube.md) | Deprecated by 0039 |
 | 0035 | [Send data to operational tools with dlt](0035-send-data-to-operational-tools-with-dlt.md) | Accepted |
 | 0036 | [Upgrade clients one at a time on pinned toolkit versions](0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md) | Accepted; extended by 0066 |
-| 0037 | [Build marts in place in the serving warehouse](0037-build-marts-in-place-in-the-serving-warehouse.md) | Accepted |
+| 0037 | [Build marts in place in the serving warehouse](0037-build-marts-in-place-in-the-serving-warehouse.md) | Accepted; scheduling amended by 0044 and 0064 |
 | 0038 | [Serve each client from DuckLake or Snowflake](0038-serve-each-client-from-ducklake-or-snowflake.md) | Accepted |
 | 0039 | [Focus the toolkit on source pipelines](0039-focus-the-toolkit-on-source-pipelines.md) | Accepted; narrowed by 0049 |
 | 0040 | [Schedule sources by lane](0040-schedule-sources-by-lane.md) | Accepted; extended by 0063 |
@@ -54,8 +54,8 @@ rules for implementing those choices.
 | 0043 | [Let an orders lookback compare before it reads](0043-let-an-orders-lookback-compare-before-it-reads.md) | Superseded by 0058 |
 | 0044 | [Build a client's dbt project after its loads](0044-build-a-clients-dbt-project-after-its-loads.md) | Accepted; amended by 0064 |
 | 0045 | [Let dbt jobs read the client project from its repository](0045-let-dbt-jobs-read-the-client-project-from-its-repository.md) | Accepted; default folder changed by 0052 |
-| 0046 | [Tag the schedules client.yaml times](0046-tag-the-schedules-client-yaml-times.md) | Accepted |
-| 0047 | [Describe each settings file a person fills in](0047-describe-each-settings-file-a-person-fills-in.md) | Accepted |
+| 0046 | [Tag the schedules client.yaml times](0046-tag-the-schedules-client-yaml-times.md) | Accepted; extended by 0063 |
+| 0047 | [Describe each settings file a person fills in](0047-describe-each-settings-file-a-person-fills-in.md) | Accepted; amended by 0048 |
 | 0048 | [Publish the shape of each source's block in client.yaml](0048-publish-the-shape-of-each-source-block.md) | Accepted; extended by 0067 |
 | 0049 | [Run a client's own pipes from its repository](0049-run-a-clients-own-pipes-from-its-repository.md) | Accepted; extended by 0050 and 0051; amended by 0061 |
 | 0050 | [Load a client's published pipes on a schedule](0050-load-a-clients-published-pipes-on-a-schedule.md) | Accepted |
@@ -69,7 +69,7 @@ rules for implementing those choices.
 | 0058 | [Sources are orchestrator-agnostic: a manifest and a window load](0058-sources-are-orchestrator-agnostic.md) | Accepted |
 | 0059 | [Run DuckLake loads together](0059-run-ducklake-loads-together.md) | Accepted; amended by 0060 and 0064 |
 | 0060 | [Check a draft's rules beside any run](0060-check-a-drafts-rules-beside-any-run.md) | Accepted |
-| 0061 | [Delete data through named jobs](0061-delete-data-through-named-jobs.md) | Accepted; amended by 0062 |
+| 0061 | [Delete data through named jobs](0061-delete-data-through-named-jobs.md) | Accepted; amended by 0062 and extended by 0065 and 0068 |
 | 0062 | [Read seeds and snapshots from every layer](0062-read-seeds-and-snapshots-from-every-layer.md) | Accepted |
 | 0063 | [Let a client name the time of day a daily load runs](0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md) | Accepted |
 | 0064 | [Retry DuckLake commits and build once per history load](0064-retry-ducklake-commits-and-build-once-per-history-load.md) | Accepted |

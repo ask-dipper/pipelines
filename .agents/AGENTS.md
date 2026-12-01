@@ -6,7 +6,7 @@ Paths in this guide are relative to the repository root. Read the scoped
 ## Repository context
 
 This monorepo contains dlt ingestion, dbt Core transformations and Dagster
-orchestration, using Snowflake and local DuckDB targets. Read `README.md` (the
+orchestration. Clients choose DuckLake or Snowflake; offline checks use DuckDB. Read `README.md` (the
 repository map), `engineering-standards.md` and the relevant accepted ADRs in
 `docs/adrs/`, which define the direction. Verify implementation in source and
 configuration; an accepted decision or a README may describe unbuilt work.

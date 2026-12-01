@@ -17,6 +17,7 @@ On 2026-11-04, [0031](0031-serve-each-client-from-motherduck-or-snowflake.md)
 replaced the Snowflake serving target with a per-client MotherDuck or Snowflake
 warehouse, and [0036](0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md)
 replaced the reference to 0020 release compatibility. Local DuckDB rules remain.
+[0038](0038-serve-each-client-from-ducklake-or-snowflake.md) replaces 0031's warehouse choices. [0039](0039-focus-the-toolkit-on-source-pipelines.md) removes Cube from toolkit scope.
 
 ## Context
 
