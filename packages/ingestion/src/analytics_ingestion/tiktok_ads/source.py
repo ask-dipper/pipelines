@@ -43,14 +43,13 @@ from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
 from dlt.sources.helpers.rest_client.typing import Hooks
 
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
 from analytics_ingestion.tiktok_ads.source_declaration import SETTINGS as TIKTOK_ADS
 
 SOURCE = "tiktok_ads"
-DATASET = "raw_tiktok_ads"
 BASE_URL = "https://business-api.tiktok.com/open_api/v1.3/"
 PAGE_SIZE = 1000
 # How far back TikTok still updates attributed conversions.
@@ -202,7 +201,7 @@ def pipeline(env: Mapping[str, str]) -> Pipeline:
     """The advertiser's pipeline; its state belongs to the account and
     destination."""
     advertiser = text_value(TIKTOK_ADS.read(env), "advertiser_id")
-    return target(env, SOURCE).source_pipeline(DATASET, scope=advertiser)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=advertiser)
 
 
 def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:

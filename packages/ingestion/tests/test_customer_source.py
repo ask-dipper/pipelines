@@ -50,11 +50,11 @@ def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
 
 
 def ids(root: Path) -> list[tuple[object, ...]]:
-    return query(root, "select customer_id from shopify_customers_raw.customers")
+    return query(root, "select customer_id from raw_shopify_customers.customers")
 
 
 def count(root: Path, table: str) -> int:
-    return raw_count(root / DATABASE, f"shopify_customers_raw.{table}")
+    return raw_count(root / DATABASE, f"raw_shopify_customers.{table}")
 
 
 def test_the_manifest_is_customers_and_two_snapshots() -> None:
@@ -93,7 +93,7 @@ def test_a_load_keeps_each_profile_with_every_child(tmp_path: Path) -> None:
     [row] = query(
         tmp_path,
         "select first_name, email_address, is_email_format_valid, sms_marketing_state,"
-        " whatsapp_marketing_state, tax_id from shopify_customers_raw.customers"
+        " whatsapp_marketing_state, tax_id from raw_shopify_customers.customers"
         " where customer_id = ?",
         FIRST,
     )
@@ -102,13 +102,13 @@ def test_a_load_keeps_each_profile_with_every_child(tmp_path: Path) -> None:
     assert query(
         tmp_path,
         "select count(*), sum(case when is_default_address then 1 else 0 end)"
-        " from shopify_customers_raw.customers__addresses where customer_id = ?",
+        " from raw_shopify_customers.customers__addresses where customer_id = ?",
         FIRST,
     ) == [(25, 1)]
     # Secret-capable metafields never reach the destination.
     assert query(
         tmp_path,
-        "select distinct namespace from shopify_customers_raw.customers__metafields",
+        "select distinct namespace from raw_shopify_customers.customers__metafields",
     ) == [("custom",)]
     assert count(tmp_path, "customers__metafields") == 130
     assert count(tmp_path, "customers__company_contacts") == 60
@@ -132,11 +132,11 @@ def test_a_later_load_replaces_a_changed_customer_and_its_children(
     _ = run(tmp_path, shop, window=(END, at("2026-10-01T02:00:00Z")))
 
     assert query(
-        tmp_path, "select city from shopify_customers_raw.customers__addresses"
+        tmp_path, "select city from raw_shopify_customers.customers__addresses"
     ) == [("Salem",)]
     assert count(tmp_path, "customers__tags") == 0
     assert query(
-        tmp_path, "select updated_at from shopify_customers_raw.customers"
+        tmp_path, "select updated_at from raw_shopify_customers.customers"
     ) == [(at("2026-10-01T01:30:00Z"),)]
 
 
@@ -150,7 +150,7 @@ def test_a_deleted_customer_leaves_raw_with_its_children(tmp_path: Path) -> None
     _ = run(tmp_path, shop, ["customer_ids"])
 
     assert ids(tmp_path) == [("gid://shopify/Customer/2",)]
-    assert query(tmp_path, "select tag from shopify_customers_raw.customers__tags") == [
+    assert query(tmp_path, "select tag from raw_shopify_customers.customers__tags") == [
         ("new",)
     ]
     assert count(tmp_path, "customers__addresses") == 1
@@ -195,14 +195,14 @@ def test_a_denied_group_is_null_and_recorded(tmp_path: Path) -> None:
     assert query(
         tmp_path,
         "select first_name, email_address, phone_number, tax_id"
-        " from shopify_customers_raw.customers",
+        " from raw_shopify_customers.customers",
     ) == [(None, None, "+15550100", None)]
     statuses = {
         str(group): str(status)
         for group, status in query(
             tmp_path,
             "select field_group, status"
-            " from shopify_customers_raw.customer_field_access",
+            " from raw_shopify_customers.customer_field_access",
         )
     }
     assert set(statuses) == {*FIELD_GROUPS, "whatsapp_consent"}
@@ -218,12 +218,12 @@ def test_tax_ids_need_an_explicit_collection_decision(tmp_path: Path) -> None:
 
     _ = run(tmp_path, shop, collect_tax_id=False)
 
-    assert query(tmp_path, "select tax_id from shopify_customers_raw.customers") == [
+    assert query(tmp_path, "select tax_id from raw_shopify_customers.customers") == [
         (None,)
     ]
     assert query(
         tmp_path,
-        "select status from shopify_customers_raw.customer_field_access"
+        "select status from raw_shopify_customers.customer_field_access"
         " where field_group = 'tax_id'",
     ) == [("excluded",)]
 
@@ -242,7 +242,7 @@ def test_child_tables_exist_for_a_store_without_children(tmp_path: Path) -> None
     assert query(
         tmp_path,
         "select company_location_id from"
-        " shopify_customers_raw.customers__company_contacts",
+        " raw_shopify_customers.customers__company_contacts",
     ) == [("",)]
 
 

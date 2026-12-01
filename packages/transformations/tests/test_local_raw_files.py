@@ -134,9 +134,9 @@ def test_loader_shaped_shopify_file_reads_its_lowercase_schema(
     raw = root / SHOPIFY_FILE
     raw.parent.mkdir(parents=True)
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute("create schema shopify_orders_raw")
+        _ = db.execute("create schema raw_shopify_orders")
         _ = db.execute(
-            "create table shopify_orders_raw.orders__tags as select "
+            "create table raw_shopify_orders.orders__tags as select "
             "'s1' as shop_id, 'o1' as order_id, ' Gift ' as tag"
         )
 
@@ -234,16 +234,6 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
     target = tmp_path / "target"
     env = _local(tmp_path, tmp_path) | {
         "ANALYTICS_CLIENT_CONFIG": str(ALL_SOURCES),
-        "SHOPIFY_ORDERS_DATASET": "ORDERS_RAW",
-        "SHOPIFY_CUSTOMERS_DATASET": "CUSTOMERS_RAW",
-        "LOOP_RETURNS_DATASET": "LOOP_RAW",
-        "SHOPIFY_SESSIONS_DATASET": "SESSIONS_RAW",
-        "SHOPIFY_LANDING_PAGES_DATASET": "LANDING_RAW",
-        "SHOPIFY_COSTS_DATASET": "COSTS_RAW",
-        "SHOPIFY_PRODUCTS_DATASET": "PRODUCTS_RAW",
-        "SHOPIFY_DISCOUNTS_DATASET": "DISCOUNTS_RAW",
-        "SHOPIFY_INVENTORY_DATASET": "INVENTORY_RAW",
-        "SHOPIFY_INVENTORY_HISTORY_DATASET": "INVENTORY_HISTORY_RAW",
     }
     result = _dbt("parse", "--target-path", str(target), env=env)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -266,85 +256,85 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
         (
             "shopify_orders",
             "raw_shopify_orders",
-            "orders_raw",
+            "raw_shopify_orders",
             "shopify_orders/local/shopify_orders.duckdb",
         ),
         (
             "shopify_customers",
             "raw_shopify_customers",
-            "customers_raw",
+            "raw_shopify_customers",
             "shopify_customers/local/shopify_customers.duckdb",
         ),
         (
             "loop_return_headers",
             "raw_loop_returns",
-            "loop_raw",
+            "raw_loop_returns",
             "loop_returns/local/loop_returns.duckdb",
         ),
         (
             "shopify_sessions",
             "raw_shopify_sessions",
-            "sessions_raw",
+            "raw_shopify_sessions",
             "shopify_sessions/local/shopify_sessions.duckdb",
         ),
         (
             "shopify_landing_pages",
             "raw_shopify_landing_pages",
-            "landing_raw",
+            "raw_shopify_landing_pages",
             "shopify_landing_pages/local/shopify_landing_pages.duckdb",
         ),
         (
             "shopify_costs",
             "raw_shopify_costs",
-            "costs_raw",
+            "raw_shopify_costs",
             "shopify_costs/local/shopify_costs.duckdb",
         ),
         (
             "shopify_gift_cards",
             "raw_shopify_gift_cards",
-            "shopify_gift_cards_raw",
+            "raw_shopify_gift_cards",
             "shopify_gift_cards/local/shopify_gift_cards.duckdb",
         ),
         (
             "shopify_store_credit_summaries",
             "raw_shopify_store_credit_summaries",
-            "shopify_store_credit_summaries_raw",
+            "raw_shopify_store_credit_summaries",
             "shopify_store_credit_summaries/local/shopify_store_credit_summaries.duckdb",
         ),
         (
             "shopify_store_credit_transactions",
             "raw_shopify_store_credit_transactions",
-            "shopify_store_credit_transactions_raw",
+            "raw_shopify_store_credit_transactions",
             "shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb",
         ),
         (
             "shopify_subscriptions",
             "raw_shopify_subscriptions",
-            "shopify_subscriptions_raw",
+            "raw_shopify_subscriptions",
             "shopify_subscriptions/local/shopify_subscriptions.duckdb",
         ),
         (
             "shopify_inventory_history",
             "raw_shopify_inventory_history",
-            "inventory_history_raw",
+            "raw_shopify_inventory_history",
             "shopify_inventory_history/local/shopify_inventory_history.duckdb",
         ),
         (
             "shopify_discounts",
             "raw_shopify_discounts",
-            "discounts_raw",
+            "raw_shopify_discounts",
             "shopify_discounts/local/shopify_discounts.duckdb",
         ),
         (
             "shopify_products",
             "raw_shopify_products",
-            "products_raw",
+            "raw_shopify_products",
             "shopify_products/local/shopify_products.duckdb",
         ),
         (
             "shopify_inventory",
             "raw_shopify_inventory",
-            "inventory_raw",
+            "raw_shopify_inventory",
             "shopify_inventory/local/shopify_inventory.duckdb",
         ),
         (
@@ -413,8 +403,8 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
         # the first (ADR 0067).
         (
             "veracore",
-            "raw_oms",
-            "raw_oms",
+            "raw_veracore_oms",
+            "raw_veracore_oms",
             "<each connection>",
         ),
         # So does the Gorgias loader.

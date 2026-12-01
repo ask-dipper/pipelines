@@ -113,18 +113,15 @@ def build(
     """Build both sources through the model gates: the manifest checks, every
     test, and declared column types against the built ones."""
     raw = root / "catalog.duckdb"
-    write_tables(raw, "raw_products", PRODUCT_TABLES, products)
-    write_tables(raw, "raw_inventory", INVENTORY_TABLES, inventory)
+    write_tables(raw, "raw_shopify_products", PRODUCT_TABLES, products)
+    write_tables(raw, "raw_shopify_inventory", INVENTORY_TABLES, inventory)
     _ = build_sources(
         monkeypatch,
         raw,
         "shopify_products",
         "shopify_inventory",
         namespace="catalog",
-        datasets={
-            "SHOPIFY_PRODUCTS_DATASET": "raw_products",
-            "SHOPIFY_INVENTORY_DATASET": "raw_inventory",
-        },
+        datasets={},
     )
     return raw
 

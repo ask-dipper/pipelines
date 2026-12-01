@@ -30,7 +30,7 @@ from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.sql_database.schema_types import TypeEngineAny
 
 from analytics_ingestion.kit import sql, windowed
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.settings_file import Value, text_value
 from analytics_ingestion.snowflake.source_declaration import SETTINGS as SNOWFLAKE
 
@@ -46,7 +46,9 @@ def source(name: str, connection: SnowflakeConnection) -> windowed.WindowedSourc
 
     def pipeline(env: Mapping[str, str]) -> Pipeline:
         # The scope keeps another database or schema from sharing its state.
-        return target(env, name).source_pipeline(sql.dataset_name(name), scope=relation)
+        return target(env, target_name(f"{SOURCE}.{name}")).source_pipeline(
+            dataset_name(f"{SOURCE}.{name}"), scope=relation
+        )
 
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         engine = connect(env, name, connection)

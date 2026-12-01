@@ -33,14 +33,13 @@ from requests import Request, Response
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.roster.source_declaration import SETTINGS
 from analytics_ingestion.roster.tables import TABLES, Table
 
 SOURCE = "roster"
-DATASET = "raw_roster"
 BASE_URL = "https://api.getroster.com"
 # Roster's gateway answers 504 at 120 seconds, so waiting longer cannot help.
 REQUEST_TIMEOUT_SECONDS = 125
@@ -56,7 +55,7 @@ def iso(value: datetime) -> str:
 
 
 def pipeline(env: Mapping[str, str]) -> Pipeline:
-    return target(env, SOURCE).source_pipeline(DATASET)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE))
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:

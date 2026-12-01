@@ -287,4 +287,4 @@ def rows(
     root: Path, sql: str, name: str = VERACORE_CONNECTION
 ) -> list[tuple[object, ...]]:
     """``sql`` against connection ``name``'s local raw file, ``raw_<name>``."""
-    return raw_rows(root / f"state/{name}/local/{name}.duckdb", sql)
+    return raw_rows(root / f"state/veracore_{name}/local/veracore_{name}.duckdb", sql)

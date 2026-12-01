@@ -33,14 +33,13 @@ from dlt.sources.rest_api.typing import RESTAPIConfig
 from requests import Request, Response
 
 from analytics_ingestion.kit.parse import declared, json_object
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.okendo.source_declaration import SETTINGS
 
 SOURCE = "okendo"
-DATASET = "raw_okendo"
 REVIEWS = "reviews"
 BASE_URL = "https://api.okendo.io/enterprise/"
 API_VERSION = "2025-02-01"
@@ -114,7 +113,7 @@ TABLES = (
 def pipeline(env: Mapping[str, str]) -> Pipeline:
     """The store's pipeline; its state belongs to the store and destination."""
     user = text_value(SETTINGS.read(env), "user_id")
-    return target(env, SOURCE).source_pipeline(DATASET, scope=user)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=user)
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:

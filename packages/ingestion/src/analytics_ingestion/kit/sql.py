@@ -59,11 +59,6 @@ class Database:
     type_adapter: TypeAdapter
 
 
-def dataset_name(name: str) -> str:
-    """The raw dataset connection ``name`` loads."""
-    return f"raw_{name}"
-
-
 def manifest(
     source: str, tables: Mapping[str, SqlTable], relation: str
 ) -> tuple[windowed.Table, ...]:

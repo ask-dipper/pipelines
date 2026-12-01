@@ -32,7 +32,6 @@ from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.klaviyo.source_declaration import SETTINGS as KLAVIYO
 
 SOURCE = "klaviyo"
-DATASET = "raw_klaviyo"
 REVISION = "2026-10-15"
 BASE_URL = "https://a.klaviyo.com/api/"
 

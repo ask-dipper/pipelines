@@ -131,7 +131,7 @@ def test_a_window_touching_removed_shop_days_reads_only_retained_days(
 
     assert reports.reads == [DAY]
     assert metadata["sessions_rows"] == 1
-    assert query(tmp_path, "select day from shopify_sessions_raw.sessions") == [(DAY,)]
+    assert query(tmp_path, "select day from raw_shopify_sessions.sessions") == [(DAY,)]
 
 
 def test_a_reload_replaces_its_days_and_empties_a_day_without_rows(
@@ -149,11 +149,11 @@ def test_a_reload_replaces_its_days_and_empties_a_day_without_rows(
 
     assert report["sessions_rows"] == 1
     assert query(
-        tmp_path, "select sessions from shopify_sessions_raw.sessions order by day"
+        tmp_path, "select sessions from raw_shopify_sessions.sessions order by day"
     ) == [(3,), (7,)]
     reports.rows[DAY] = []
     _ = load(tmp_path)
-    assert query(tmp_path, "select day from shopify_sessions_raw.sessions") == [
+    assert query(tmp_path, "select day from raw_shopify_sessions.sessions") == [
         (before,)
     ]
 
@@ -170,7 +170,7 @@ def test_a_reload_leaves_another_shop_alone(
     reports.rows[DAY] = []
     _ = load(tmp_path)
 
-    assert query(tmp_path, "select shop_id from shopify_sessions_raw.sessions") == [
+    assert query(tmp_path, "select shop_id from raw_shopify_sessions.sessions") == [
         (SHOP,)
     ]
 
@@ -182,7 +182,7 @@ def test_an_empty_first_window_creates_the_table(
 
     _ = load(tmp_path)
 
-    assert query(tmp_path, "select count(*) from shopify_sessions_raw.sessions") == [
+    assert query(tmp_path, "select count(*) from raw_shopify_sessions.sessions") == [
         (0,)
     ]
 
@@ -201,7 +201,7 @@ def test_each_row_carries_its_shop_zone_and_utc_day_bounds(
     assert query(
         tmp_path,
         "select shop_time_zone, day_start, day_end, is_day_closed"
-        " from shopify_sessions_raw.sessions",
+        " from raw_shopify_sessions.sessions",
     ) == [
         (
             "America/Los_Angeles",
@@ -223,7 +223,7 @@ def test_a_day_still_open_when_read_is_marked_partial(
     _ = load(tmp_path, today)
 
     assert query(
-        tmp_path, "select is_day_closed from shopify_sessions_raw.sessions"
+        tmp_path, "select is_day_closed from raw_shopify_sessions.sessions"
     ) == [(False,)]
 
 
@@ -237,7 +237,7 @@ def test_costs_are_in_the_shops_currency(
     _ = load(tmp_path, kind="costs")
 
     assert query(
-        tmp_path, "select currency_code from shopify_costs_raw.costs", "costs"
+        tmp_path, "select currency_code from raw_shopify_costs.costs", "costs"
     ) == [("USD",)]
 
 
@@ -253,6 +253,6 @@ def test_a_failed_read_keeps_the_rows_already_loaded(
     with pytest.raises(Exception, match="interrupted"):
         _ = load(tmp_path)
 
-    assert query(tmp_path, "select sessions from shopify_sessions_raw.sessions") == [
+    assert query(tmp_path, "select sessions from raw_shopify_sessions.sessions") == [
         (3,)
     ]

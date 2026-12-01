@@ -46,7 +46,7 @@ def test_each_report_is_one_partitioned_asset_of_its_own_job(
     assert set(graph.get_all_asset_keys()) == {asset}
     assert graph.get(asset).is_partitioned
     job = loaded.resolve_job_def(f"shopify_{kind}_load")
-    assert job.tags["analytics/dataset"] == f"shopify_{kind}_raw"
+    assert job.tags["analytics/dataset"] == f"raw_shopify_{kind}"
     assert job.tags.get("analytics/startable") == "true"
     assert not loaded.schedules
 
@@ -68,7 +68,7 @@ def test_a_run_of_one_day_loads_that_shop_day(
 
     assert result.success
     assert reports.reads == [date(2026, 9, 30), date(2026, 10, 1)]
-    assert query(tmp_path, "select day from shopify_sessions_raw.sessions") == [
+    assert query(tmp_path, "select day from raw_shopify_sessions.sessions") == [
         (date(2026, 10, 1),)
     ]
 

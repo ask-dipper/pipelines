@@ -27,8 +27,8 @@ from pydantic import Field
 
 from analytics_ingestion.kit.dagster import active_runs
 from analytics_ingestion.kit.drop import DropFailed, drop_table, table_hints
-from analytics_ingestion.kit.runtime import target
-from analytics_ingestion.kit.sql import KEYS_OF, KEYS_SUFFIX, dataset_name
+from analytics_ingestion.kit.runtime import dataset_name, target, target_name
+from analytics_ingestion.kit.sql import KEYS_OF, KEYS_SUFFIX
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import default_registry
 from analytics_ingestion.shopify.errors import ConfigurationError
@@ -119,8 +119,7 @@ def drop(
 ) -> tuple[tuple[str, ...], list[str]]:
     """Delete ``table`` and the listing of its keys: what it left, and the
     tables of those there were."""
-    connection = source.name.partition(".")[2]
-    where = target(env, connection)
+    where = target(env, target_name(source.name))
     # On the local target a connection never loaded has no DuckDB file;
     # opening one would create it.
     if where.warehouse is None and not where.duckdb_path.is_file():
@@ -161,7 +160,7 @@ def drop_source_table(
     except (DropFailed, ConfigurationError, OSError, ValueError) as error:
         raise dg.Failure(str(error)) from None
     assets = _wipe(context.instance, source, names)
-    dataset = dataset_name(source.name.partition(".")[2])
+    dataset = dataset_name(source.name)
     context.log.info(
         "Dropped %s of %s.%s, %d assets", dropped, dataset, table, len(assets)
     )

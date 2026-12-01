@@ -53,13 +53,12 @@ from dlt.sources.helpers.rest_client.typing import Hooks
 
 from analytics_ingestion.google_ads.source_declaration import SETTINGS as GOOGLE_ADS
 from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.settings_file import json_value, text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 
 SOURCE = "google_ads"
-DATASET = "raw_google_ads"
 VERSION = "v26"
 BASE_URL = f"https://googleads.googleapis.com/{VERSION}/"
 SCOPE = "https://www.googleapis.com/auth/adwords"
@@ -468,7 +467,7 @@ def days(start: datetime, end: datetime, time_zone: str) -> tuple[date, date]:
 def pipeline(env: Mapping[str, str]) -> Pipeline:
     """The account's pipeline; its state belongs to the account and destination."""
     customer = text_value(GOOGLE_ADS.read(env), "customer_id")
-    return target(env, SOURCE).source_pipeline(DATASET, scope=customer)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=customer)
 
 
 def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:

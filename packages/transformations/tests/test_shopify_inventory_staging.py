@@ -136,18 +136,15 @@ def build(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Build both sources through the model gates: the manifest checks, every
     test, and declared column types against the built ones."""
     raw = root / "inventory.duckdb"
-    write_tables(raw, "raw_inventory", INVENTORY_TABLES, INVENTORY)
-    write_tables(raw, "raw_history", HISTORY_TABLES, HISTORY)
+    write_tables(raw, "raw_shopify_inventory", INVENTORY_TABLES, INVENTORY)
+    write_tables(raw, "raw_shopify_inventory_history", HISTORY_TABLES, HISTORY)
     _ = build_sources(
         monkeypatch,
         raw,
         "shopify_inventory",
         "shopify_inventory_history",
         namespace="inventory",
-        datasets={
-            "SHOPIFY_INVENTORY_DATASET": "raw_inventory",
-            "SHOPIFY_INVENTORY_HISTORY_DATASET": "raw_history",
-        },
+        datasets={},
     )
     return raw
 

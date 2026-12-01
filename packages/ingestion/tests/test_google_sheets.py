@@ -134,7 +134,9 @@ def rows(
     root: Path, sql: str, name: str = SHEETS_CONNECTION
 ) -> list[tuple[object, ...]]:
     """``sql`` against connection ``name``'s local raw file, ``raw_<name>``."""
-    return raw_rows(root / f"state/{name}/local/{name}.duckdb", sql)
+    return raw_rows(
+        root / f"state/google_sheets_{name}/local/google_sheets_{name}.duckdb", sql
+    )
 
 
 def snapshot(tabs: tuple[SheetTab, ...]) -> WindowedSource:
@@ -179,7 +181,8 @@ def test_each_tab_loads_as_displayed_text_keyed_by_its_first_row(
     # is null; every value stays the sheet's text, even one shaped like a time.
     assert rows(
         tmp_path,
-        "select sku, product_name, price, updated from raw_catalog.products order by 1",
+        "select sku, product_name, price, updated "
+        "from raw_google_sheets_catalog.products order by 1",
     ) == [
         ("0042", None, "12", None),
         ("A-1", "Blanket", "$10.00", "2026-01-05T00:00:00Z"),
@@ -207,8 +210,12 @@ def test_a_load_replaces_each_tab_and_reads_only_the_tabs_asked_for(
 
     assert [title for _, title, _ in fake.asked] == ["'Product catalog'"]
     assert report["products_rows"] == 1
-    assert rows(tmp_path, "select sku from raw_catalog.products") == [("C-3",)]
-    assert rows(tmp_path, "select count(*) from raw_catalog.prices") == [(1,)]
+    assert rows(tmp_path, "select sku from raw_google_sheets_catalog.products") == [
+        ("C-3",)
+    ]
+    assert rows(tmp_path, "select count(*) from raw_google_sheets_catalog.prices") == [
+        (1,)
+    ]
 
 
 def test_a_renamed_tab_still_loads_into_its_table(
@@ -228,7 +235,9 @@ def test_a_renamed_tab_still_loads_into_its_table(
         (held, title) for held, title, _ in fake.asked
     ]
     assert report["products_rows"] == 1
-    assert rows(tmp_path, "select sku from raw_catalog.products") == [("C-3",)]
+    assert rows(tmp_path, "select sku from raw_google_sheets_catalog.products") == [
+        ("C-3",)
+    ]
 
 
 def test_a_tab_that_is_gone_fails_the_run_before_any_tab_loads(
@@ -243,7 +252,9 @@ def test_a_tab_that_is_gone_fails_the_run_before_any_tab_loads(
         _ = load(snapshot((PRODUCTS, PRICES)), environment(tmp_path), WINDOW)
 
     assert fake.asked == []
-    assert not (tmp_path / "state/catalog/local/catalog.duckdb").exists()
+    assert not (
+        tmp_path / "state/google_sheets_catalog/local/google_sheets_catalog.duckdb"
+    ).exists()
 
 
 def test_a_spreadsheet_google_will_not_show_fails_naming_it(
@@ -268,7 +279,9 @@ def test_a_tab_emptied_upstream_empties_its_table(
     report = load(sheets, env, WINDOW)
 
     assert report["products_rows"] == 0
-    assert rows(tmp_path, "select count(*) from raw_catalog.products") == [(0,)]
+    assert rows(
+        tmp_path, "select count(*) from raw_google_sheets_catalog.products"
+    ) == [(0,)]
 
 
 def test_daily_snapshots_keep_one_copy_per_reporting_day(
@@ -283,7 +296,7 @@ def test_daily_snapshots_keep_one_copy_per_reporting_day(
     sheets = snapshot((DAILY, PRODUCTS))
     copies = (
         "select cast(_snapshot_date as varchar), sku, on_hand "
-        "from raw_catalog.stock order by 1, 2"
+        "from raw_google_sheets_catalog.stock order by 1, 2"
     )
 
     # 22:00 and 23:30 on 1 January in New York, then 00:30 on 2 January: one
@@ -307,11 +320,13 @@ def test_daily_snapshots_keep_one_copy_per_reporting_day(
         ("2026-01-02", "A-1", "3"),
     ]
     # The tab beside it, without the setting, is still replaced.
-    assert rows(tmp_path, "select sku from raw_catalog.products") == [("C-3",)]
+    assert rows(tmp_path, "select sku from raw_google_sheets_catalog.products") == [
+        ("C-3",)
+    ]
     assert rows(
         tmp_path,
         "select data_type from information_schema.columns "
-        "where table_schema = 'raw_catalog' and table_name = 'stock' "
+        "where table_schema = 'raw_google_sheets_catalog' and table_name = 'stock' "
         "and column_name = '_snapshot_date'",
     ) == [("DATE",)]
 
@@ -384,8 +399,12 @@ def test_each_connection_runs_one_unpartitioned_asset_per_tab(
     }
     assert event is not None and event.asset_materialization is not None
     assert event.asset_materialization.metadata["dagster/row_count"].value == 3
-    assert rows(tmp_path, "select sku from raw_d.products", "d") == [("Z-9",)]
-    assert rows(tmp_path, "select count(*) from raw_c.products", "c") == [(3,)]
+    assert rows(tmp_path, "select sku from raw_google_sheets_d.products", "d") == [
+        ("Z-9",)
+    ]
+    assert rows(tmp_path, "select count(*) from raw_google_sheets_c.products", "c") == [
+        (3,)
+    ]
 
 
 def test_a_tab_that_is_gone_fails_only_its_own_connection(
@@ -406,7 +425,9 @@ def test_a_tab_that_is_gone_fails_only_its_own_connection(
 
     assert not gone.success
     assert other.success
-    assert rows(tmp_path, "select sku from raw_d.products", "d") == [("Z-9",)]
+    assert rows(tmp_path, "select sku from raw_google_sheets_d.products", "d") == [
+        ("Z-9",)
+    ]
 
 
 def test_a_schedule_block_adds_a_stopped_refresh_for_its_connection(

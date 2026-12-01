@@ -40,7 +40,7 @@ def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
 
 
 def count(root: Path, table: str) -> int:
-    return raw_count(root / DATABASE, f"shopify_products_raw.{table}")
+    return raw_count(root / DATABASE, f"raw_shopify_products.{table}")
 
 
 def test_the_manifest_is_three_snapshot_tables() -> None:
@@ -85,7 +85,7 @@ def test_a_load_keeps_every_record_with_every_child(tmp_path: Path) -> None:
         tmp_path,
         "select shop_id, title, status, min_variant_price_amount,"
         " price_currency_code, category_name, variant_count"
-        " from shopify_products_raw.products where product_id = ?",
+        " from raw_shopify_products.products where product_id = ?",
         PRODUCT_1,
     ) == [(SHOP, "Blanket", "ACTIVE", Decimal("19.99"), "USD", "Blankets", 5)]
     children = {
@@ -107,19 +107,19 @@ def test_a_load_keeps_every_record_with_every_child(tmp_path: Path) -> None:
     # Secret-capable metafields never reach the destination.
     assert query(
         tmp_path,
-        "select distinct namespace from shopify_products_raw.products__metafields",
+        "select distinct namespace from raw_shopify_products.products__metafields",
     ) == [("custom",)]
     assert query(
         tmp_path,
         "select product_id, sku, price_amount, inventory_item_id"
-        " from shopify_products_raw.products__variants where variant_id = ?",
+        " from raw_shopify_products.products__variants where variant_id = ?",
         "gid://shopify/ProductVariant/11",
     ) == [(PRODUCT_1, "SKU-11", Decimal("19.99"), "gid://shopify/InventoryItem/11")]
     assert query(
         tmp_path,
         "select p.publication_id, p.name, c.channel_id"
-        " from shopify_products_raw.publications p"
-        " join shopify_products_raw.publications__channels c"
+        " from raw_shopify_products.publications p"
+        " join raw_shopify_products.publications__channels c"
         " using (shop_id, publication_id)",
     ) == [
         (
@@ -143,7 +143,7 @@ def test_a_later_load_replaces_the_catalog(tmp_path: Path) -> None:
     shop.publications.append(publication(2, "Shop"))
     _ = run(tmp_path, shop)
 
-    assert query(tmp_path, "select product_id from shopify_products_raw.products") == [
+    assert query(tmp_path, "select product_id from raw_shopify_products.products") == [
         (PRODUCT_1,)
     ]
     assert count(tmp_path, "products__tags") == 0
@@ -183,7 +183,7 @@ def test_a_product_deleted_during_the_read_is_left_out(tmp_path: Path) -> None:
 
     _ = run(tmp_path, shop, ["products"])
 
-    assert query(tmp_path, "select product_id from shopify_products_raw.products") == [
+    assert query(tmp_path, "select product_id from raw_shopify_products.products") == [
         ("gid://shopify/Product/2",)
     ]
 

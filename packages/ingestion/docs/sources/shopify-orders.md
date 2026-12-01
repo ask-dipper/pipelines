@@ -151,7 +151,7 @@ In `client.yaml`, under `sources.shopify_orders`:
 `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds the shop domain and
 Admin API token, as for every Shopify source; a missing or empty file fails
 definition load, naming the file and never its contents.
-`SHOPIFY_ORDERS_DATASET` names the raw schema (default `SHOPIFY_ORDERS_RAW`).
+The raw schema is `raw_shopify_orders`.
 Local runs load `<state root>/shopify_orders/local/shopify_orders.duckdb`,
 the file local dbt attaches; the pipeline is
 `shopify_orders_dlt_<environment>_<shop>`.

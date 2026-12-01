@@ -36,7 +36,7 @@ pytestmark = pytest.mark.dbt(
 def build(raw: Path, monkeypatch: pytest.MonkeyPatch, extra: str = "") -> None:
     """Build connection ``oms``, the one the fixture client.yaml lists."""
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute(raw_tables("raw_oms") + extra)
+        _ = db.execute(raw_tables("raw_veracore_oms") + extra)
     _ = build_sources(monkeypatch, raw, "veracore", namespace="veracore")
 
 
@@ -100,7 +100,7 @@ def test_a_voided_package_is_left_out(
         "from veracore_staging.stg_veracore__package_items",
     ) == [("p701", 0, 1)]
     # Raw keeps the voided package.
-    assert rows(raw, "select count(*) from raw_oms.packages") == [(2,)]
+    assert rows(raw, "select count(*) from raw_veracore_oms.packages") == [(2,)]
 
 
 def test_a_repeated_key_fails_the_build(
@@ -111,7 +111,8 @@ def test_a_repeated_key_fails_the_build(
         build(
             raw,
             monkeypatch,
-            "insert into raw_oms.offers select * from raw_oms.offers;",
+            "insert into raw_veracore_oms.offers "
+            "select * from raw_veracore_oms.offers;",
         )
 
 
@@ -130,13 +131,15 @@ def _connections(folder: Path, monkeypatch: pytest.MonkeyPatch, *names: str) -> 
 # warehouse_orders with its columns in another order, as dlt orders them by
 # first sight.
 SECOND = """
-delete from raw_b.canceled_orders__items;
-delete from raw_b.canceled_orders;
-update raw_b.warehouse_orders set facility__id = 'WHWEST', facility__name = 'Texas';
-create table raw_b.reordered as select facility__name, _dlt_id, facility__id,
-    * exclude (facility__name, _dlt_id, facility__id) from raw_b.warehouse_orders;
-drop table raw_b.warehouse_orders;
-alter table raw_b.reordered rename to warehouse_orders;
+delete from raw_veracore_b.canceled_orders__items;
+delete from raw_veracore_b.canceled_orders;
+update raw_veracore_b.warehouse_orders
+    set facility__id = 'WHWEST', facility__name = 'Texas';
+create table raw_veracore_b.reordered as select facility__name, _dlt_id, facility__id,
+    * exclude (facility__name, _dlt_id, facility__id)
+    from raw_veracore_b.warehouse_orders;
+drop table raw_veracore_b.warehouse_orders;
+alter table raw_veracore_b.reordered rename to warehouse_orders;
 """
 
 
@@ -145,7 +148,9 @@ def test_each_connection_is_read_and_named(
 ) -> None:
     raw = tmp_path / "veracore.duckdb"
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute(raw_tables("raw_a") + raw_tables("raw_b") + SECOND)
+        _ = db.execute(
+            raw_tables("raw_veracore_a") + raw_tables("raw_veracore_b") + SECOND
+        )
     _connections(tmp_path, monkeypatch, "a", "b")
     _ = build_models(raw, namespace="veracore")
 
@@ -185,8 +190,9 @@ def test_a_table_one_connection_lacks_is_read_from_the_others(
     raw = tmp_path / "veracore.duckdb"
     with duckdb.connect(str(raw)) as db:
         _ = db.execute(
-            raw_tables("raw_a") + "create schema raw_b; create table "
-            "raw_b.warehouse_orders as select * from raw_a.warehouse_orders;"
+            raw_tables("raw_veracore_a") + "create schema raw_veracore_b; create table "
+            "raw_veracore_b.warehouse_orders as "
+            "select * from raw_veracore_a.warehouse_orders;"
         )
     _connections(tmp_path, monkeypatch, "a", "b")
     _ = build_models(raw, namespace="veracore")
@@ -214,11 +220,14 @@ def test_local_runs_read_each_connections_own_file(
     """ADR 0029 and 0067: on the local target, connection <name> reads
     <name>/local/<name>.duckdb; one with no file yet, c, is left out."""
     root = tmp_path / "ingestion"
-    files = {name: root / name / "local" / f"{name}.duckdb" for name in ("a", "b")}
+    files = {
+        name: root / f"veracore_{name}" / "local" / f"veracore_{name}.duckdb"
+        for name in ("a", "b")
+    }
     for name, path in files.items():
         path.parent.mkdir(parents=True)
         with duckdb.connect(str(path)) as db:
-            _ = db.execute(raw_tables(f"raw_{name}"))
+            _ = db.execute(raw_tables(f"raw_veracore_{name}"))
     _connections(tmp_path, monkeypatch, "a", "b", "c")
     warehouse = tmp_path / "warehouse.duckdb"
     # Only a build runs the hook that attaches the raw files.
@@ -237,7 +246,7 @@ def test_local_runs_read_each_connections_own_file(
 
     with duckdb.connect(str(warehouse), read_only=True) as db:
         for name, path in files.items():
-            _ = db.execute(f"attach '{path}' as raw_{name} (read_only)")
+            _ = db.execute(f"attach '{path}' as raw_veracore_{name} (read_only)")
         assert db.execute(
             "select connection, offer_id "
             "from veracore_staging.stg_veracore__offers order by 1"

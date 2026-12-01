@@ -104,7 +104,9 @@ def test_each_connection_signs_in_as_its_own_user_and_loads_its_own_dataset(
     ]
     for connection in ("a", "b"):
         assert rows(
-            tmp_path, f"select pick_slip_id from raw_{connection}.packages", connection
+            tmp_path,
+            f"select pick_slip_id from raw_veracore_{connection}.packages",
+            connection,
         ) == [("902",)]
     env = environment(tmp_path)
     names = {source(name).pipeline(env).pipeline_name for name in ("a", "b")}

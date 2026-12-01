@@ -43,7 +43,7 @@ from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 
 from analytics_ingestion.kit.parse import declared, json_object
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import WindowedSource, utc_text
@@ -51,7 +51,6 @@ from analytics_ingestion.rivo.source_declaration import SETTINGS
 from analytics_ingestion.rivo.tables import KEY, SPECS, Spec
 
 SOURCE = "rivo"
-DATASET = "raw_rivo"
 BASE_URL = "https://developer-api.rivo.io/merchant_api/v1/"
 # Rivo's largest page.
 PAGE_SIZE = 250
@@ -85,7 +84,7 @@ class SinceId(BaseReferencePaginator):
 
 
 def pipeline(env: Mapping[str, str]) -> Pipeline:
-    return target(env, SOURCE).source_pipeline(DATASET)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE))
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:

@@ -6,7 +6,6 @@ from analytics_client_config import ClientConfig
 
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
-from analytics_ingestion.kit.sql import dataset_name as sql_dataset
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import Declared, SourceDeclaration
 
@@ -64,11 +63,6 @@ def _loader(
     return source(connection)
 
 
-def _dataset(_env: Mapping[str, str], connection: str | None) -> str:
-    assert connection is not None
-    return sql_dataset(connection)
-
-
 SOURCE = SourceDeclaration(
     name="veracore",
     connector="veracore",
@@ -76,5 +70,4 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=_declared,
     shared_staging=True,
-    dataset=_dataset,
 )

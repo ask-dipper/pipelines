@@ -7,6 +7,24 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: Every raw dataset and local state folder follows one naming rule
+  (ADR 0069 / #211): single sources load `raw_<source>` (state `<source>`) and
+  named connections load `raw_<source>_<connection>` (state
+  `<source>_<connection>`). The `<SOURCE>_DATASET` and `LOOP_RETURNS_DATASET`
+  override variables are removed. Upgrade steps (coordinate with Dipper before
+  upgrading):
+  - Rename existing Shopify and Loop Returns raw schemas to `raw_<source>`
+    (for example `SHOPIFY_ORDERS_RAW` -> `raw_shopify_orders`,
+    `LOOP_RETURN_HEADERS_RAW` -> `raw_loop_returns`) and connection schemas to
+    `raw_<source>_<connection>` (for example `raw_oms` -> `raw_veracore_oms`),
+    or drop and reload them.
+  - On local DuckDB targets, move each connection's state folder and DuckDB
+    file from `<state_root>/<connection>/local/<connection>.duckdb` to
+    `<state_root>/<source>_<connection>/local/<source>_<connection>.duckdb`
+    (or run a full reload, otherwise coverage and progress reset).
+  - Remove any `<SOURCE>_DATASET` and `LOOP_RETURNS_DATASET` environment
+    variables and update client dbt sources that read named connections to
+    `raw_<source>_<connection>`.
 - Breaking: GoodDay staging (`stg_goodday__inventory_daily`) and per-connection
   staging are removed from the toolkit (#214). Named connections without shared
   staging (BigQuery, Snowflake, Google Sheets) no longer have toolkit staging

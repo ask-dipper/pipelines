@@ -187,13 +187,13 @@ def test_snowflake_gets_one_alter_statement_with_dlt_s_type() -> None:
     }
     stored: TColumnSchema = {"name": "order_id", "data_type": "text", "nullable": False}
 
-    with_client = job_client(destination, "shopify_orders_raw", declared)
-    sql = dlt.dataset(destination, "shopify_orders_raw", with_client.schema).sql_client
+    with_client = job_client(destination, "raw_shopify_orders", declared)
+    sql = dlt.dataset(destination, "raw_shopify_orders", with_client.schema).sql_client
     statements = update_sql(with_client, sql, [("orders", {"order_id": stored})])
 
     assert statements == [
         (
-            'ALTER TABLE "SHOPIFY_ORDERS_RAW"."ORDERS" '
+            'ALTER TABLE "RAW_SHOPIFY_ORDERS"."ORDERS" '
             'ADD COLUMN "RETAIL_LOCATION_ID" VARCHAR'
         )
     ]

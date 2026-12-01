@@ -46,7 +46,6 @@ from dlt.sources.helpers.rest_client.paginators import OffsetPaginator
 from dlt.sources.helpers.rest_client.typing import Hooks
 
 from analytics_ingestion.ga4.model import (
-    DATASET,
     DATE,
     DIMENSIONS_COLUMNS,
     DIMENSIONS_DESCRIPTION,
@@ -64,7 +63,7 @@ from analytics_ingestion.ga4.model import (
 from analytics_ingestion.ga4.source_declaration import SETTINGS as GA4
 from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import DECIMAL_SCALE
 from analytics_ingestion.kit.settings_file import json_value, text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
@@ -135,7 +134,7 @@ def pipeline(env: Mapping[str, str]) -> Pipeline:
     """The property's pipeline; its state belongs to the property and
     destination."""
     property_id = text_value(GA4.read(env), "property_id")
-    return target(env, SOURCE).source_pipeline(DATASET, scope=property_id)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=property_id)
 
 
 def read(env: Mapping[str, str], between: tuple[date, date]) -> DltSource:

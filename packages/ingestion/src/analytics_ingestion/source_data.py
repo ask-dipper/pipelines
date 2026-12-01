@@ -21,11 +21,8 @@ from analytics_ingestion.client_pipes.repository import ever_published
 from analytics_ingestion.declared_columns import declared
 from analytics_ingestion.kit.add_columns import add_columns
 from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging
-from analytics_ingestion.kit.runtime import target
-from analytics_ingestion.kit.sql import dataset_name as sql_dataset
-from analytics_ingestion.loop_returns.settings import dataset_name as loop_dataset
+from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.registry import default_registry
-from analytics_ingestion.shopify.settings import dataset_name as shopify_dataset
 
 CONNECTION = re.compile(r"([a-z][a-z_]*)\.([a-z][a-z0-9_]*)")
 # Connection sources whose toolkit staging reads every connection at once,
@@ -62,28 +59,27 @@ class Dropped:
     state: bool
 
 
-def _registry_dataset(env: Mapping[str, str], source: str) -> str:
-    if source.startswith("shopify_"):
-        return shopify_dataset(env, source).lower()
-    if source == "loop_returns":
-        return loop_dataset(env).lower()
-    return f"raw_{source}"
-
-
 def resource_tag(source: str) -> str:
     """The exclusive-resource tag of ``source``'s loads."""
     return re.sub(r"[._]", "-", source)
 
 
 def owned(env: Mapping[str, str], source: str) -> Owned | None:
-    """What ``source`` owns: a source of the toolkit's, a named SQL connection,
+    """What ``source`` owns: a source of the toolkit's, a named connection,
     or a pipe the client repository has or once had.
     None for a name the toolkit doesn't know."""
     resource = resource_tag(source)
     assets = ("raw", *source.split("."))
     if source in SOURCE_NAMES and source not in CONNECTION_SOURCES:
-        dataset = _registry_dataset(env, source)
-        return Owned(source, source, (dataset,), source, resource, assets, pipe=False)
+        return Owned(
+            source,
+            target_name(source),
+            (dataset_name(source),),
+            source,
+            resource,
+            assets,
+            pipe=False,
+        )
     connection = CONNECTION.fullmatch(source)
     if (
         connection is not None
@@ -91,9 +87,17 @@ def owned(env: Mapping[str, str], source: str) -> Owned | None:
         and connection[2] not in SOURCE_NAMES
     ):
         name = connection[2]
-        datasets = (sql_dataset(name),)
+        datasets = (dataset_name(source),)
         staging = _connection_staging(env, connection[1], name)
-        return Owned(source, name, datasets, staging, resource, assets, pipe=False)
+        return Owned(
+            source,
+            target_name(source),
+            datasets,
+            staging,
+            resource,
+            assets,
+            pipe=False,
+        )
     if PIPE_NAME.fullmatch(source) and ever_published(env, source):
         return pipe_owned(source)
     return None

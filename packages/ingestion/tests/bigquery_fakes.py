@@ -43,7 +43,7 @@ def environment(root: Path) -> dict[str, str]:
 
 def raw_file(root: Path) -> Path:
     """The local raw file local dbt attaches (ADR 0029)."""
-    return root / "state" / "goodday" / "local" / "goodday.duckdb"
+    return root / "state" / "bigquery_goodday" / "local" / "bigquery_goodday.duckdb"
 
 
 class FakeBigQuery:

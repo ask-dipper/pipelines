@@ -72,9 +72,7 @@ def check_project(
     ):
         raise dg.Failure("Provide a supported source and the reviewed client commit")
     env = os.environ
-    dataset = env.get(
-        f"{config.source.upper()}_DATASET", f"{config.source.upper()}_RAW"
-    )
+    dataset = f"raw_{config.source}"
     try:
         with (
             client_project(env, config.revision, config_from_ref=True) as project,

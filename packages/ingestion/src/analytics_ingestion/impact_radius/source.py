@@ -35,13 +35,12 @@ from analytics_ingestion.impact_radius.source_declaration import (
     SETTINGS as IMPACT_RADIUS,
 )
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import text_columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
 
 SOURCE = "impact_radius"
-DATASET = "raw_impact_radius"
 ACTIONS_TABLE = "actions"
 API = "https://api.impact.com/Advertisers/"
 API_VERSION = "14"
@@ -97,7 +96,7 @@ def windowed() -> WindowedSource:
 def pipeline(env: Mapping[str, str]) -> Pipeline:
     """The program's pipeline; its state belongs to the program and destination."""
     campaign = text_value(IMPACT_RADIUS.read(env), "campaign_id")
-    return target(env, SOURCE).source_pipeline(DATASET, scope=campaign)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=campaign)
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:

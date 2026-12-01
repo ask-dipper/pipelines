@@ -828,17 +828,18 @@ def _create(
     db: duckdb.DuckDBPyConnection, table: str, columns: list[Column], rows: list[Row]
 ) -> None:
     ddl = ", ".join(f"{name} {kind}" for name, kind in columns)
-    _ = db.execute(f"create table raw.{table} ({ddl})")
+    tbl = f"raw_shopify_orders.{table}"
+    _ = db.execute(f"create table {tbl} ({ddl})")
     names = [name for name, _ in columns]
     values = [tuple(row.get(name) for name in names) for row in rows]
     if values:
-        placeholders = ", ".join("?" for _ in names)
-        db.executemany(f"insert into raw.{table} values ({placeholders})", values)
+        marks = ", ".join("?" for _ in names)
+        db.executemany(f"insert into {tbl} values ({marks})", values)
 
 
 def _raw(path: Path) -> None:
     with duckdb.connect(str(path)) as db:
-        _ = db.execute("create schema raw")
+        _ = db.execute("create schema raw_shopify_orders")
         for table, (columns, rows) in commercial_raw_tables().items():
             _create(db, table, columns, rows)
 
@@ -876,7 +877,6 @@ def _dbt(command: str, path: Path, target: Path) -> subprocess.CompletedProcess[
             "ANALYTICS_ENVIRONMENT": "ci",
             "DBT_NAMESPACE": "commercial",
             "DUCKDB_PATH": str(path),
-            "SHOPIFY_ORDERS_DATASET": "raw",
         },
         timeout=180,
         capture_output=True,
@@ -1229,7 +1229,8 @@ def test_staging_rejects_duplicate_keys(
     raw = _copy(built, tmp_path)
     with duckdb.connect(str(raw)) as db:
         for table, _, _, _ in KEYED:
-            _ = db.execute(f"insert into raw.{table} select * from raw.{table} limit 1")
+            t = f"raw_shopify_orders.{table}"
+            _ = db.execute(f"insert into {t} select * from {t} limit 1")
     failed = _failed_tests(raw, data_tests)
     assert failed == {
         f"shopify_staged_{model.removeprefix('stg_shopify_orders__')}_unique_key"
@@ -1260,8 +1261,8 @@ def test_staging_rejects_null_keys(
     with duckdb.connect(str(raw)) as db:
         for table, raw_key, _, _ in KEYED:
             _ = db.execute(
-                f"update raw.{table} set {raw_key} = null "
-                f"where rowid = (select min(rowid) from raw.{table})"
+                f"update raw_shopify_orders.{table} set {raw_key} = null "
+                f"where rowid = (select min(rowid) from raw_shopify_orders.{table})"
             )
     failed = _failed_tests(raw, data_tests)
     expected = {f"not_null_{model}_{staged_key}" for _, _, staged_key, model in KEYED}
@@ -1281,8 +1282,8 @@ def test_relationships_reject_orphans(
     with duckdb.connect(str(raw)) as db:
         for table, column, value, _ in wave:
             _ = db.execute(
-                f"update raw.{table} set {column} = ? "
-                f"where rowid = (select min(rowid) from raw.{table})",
+                f"update raw_shopify_orders.{table} set {column} = ? "
+                f"where rowid = (select min(rowid) from raw_shopify_orders.{table})",
                 [value],
             )
     # Moving a child to another shop also orphans it from other parents.
@@ -1295,7 +1296,7 @@ def test_currency_mismatch_fails(
     raw = _copy(built, tmp_path)
     with duckdb.connect(str(raw)) as db:
         _ = db.execute(
-            "update raw.orders__refunds__adjustments "
+            "update raw_shopify_orders.orders__refunds__adjustments "
             "set amount_presentment_currency = 'EUR' "
             "where adjustment_id = 'adj-1'"
         )
@@ -1308,7 +1309,7 @@ def test_empty_sources_build_without_rows(
     raw = _copy(built, tmp_path)
     with duckdb.connect(str(raw)) as db:
         for table in commercial_raw_tables():
-            _ = db.execute(f"delete from raw.{table}")
+            _ = db.execute(f"delete from raw_shopify_orders.{table}")
     assert _failed_tests(raw, data_tests) == set()
     with duckdb.connect(str(raw), read_only=True) as db:
         for model in EXPECTED_COUNTS:
@@ -1323,10 +1324,9 @@ def test_second_shop_is_scoped_separately(
     raw = _copy(built, tmp_path)
     with duckdb.connect(str(raw)) as db:
         for table in commercial_raw_tables():
-            _ = db.execute(
-                f"insert into raw.{table} "
-                f"select * replace ('shop-2' as shop_id) from raw.{table}"
-            )
+            t = f"raw_shopify_orders.{table}"
+            q = f"insert into {t} select * replace ('shop-2' as shop_id) from {t}"
+            _ = db.execute(q)
     assert _failed_tests(raw, data_tests) == set()
     with duckdb.connect(str(raw), read_only=True) as db:
         for model, count in EXPECTED_COUNTS.items():

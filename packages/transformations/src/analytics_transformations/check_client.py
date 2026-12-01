@@ -111,10 +111,17 @@ def _connection_locations(
     source: Mapping[str, object], raw_root: Path, enabled: Sequence[str]
 ) -> list[tuple[Path, str]]:
     """Where each enabled connection of a source marked meta.connections
-    loads: raw_<name> in <name>/local/<name>.duckdb."""
-    prefix = f"{text(source.get('source_name'))}."
+    loads: raw_<source>_<name> in <source>_<name>/local/<source>_<name>.duckdb."""
+    source_name = text(source.get("source_name"))
+    prefix = f"{source_name}."
     return [
-        (raw_root / name / "local" / f"{name}.duckdb", f"raw_{name}")
+        (
+            raw_root
+            / f"{source_name}_{name}"
+            / "local"
+            / f"{source_name}_{name}.duckdb",
+            f"raw_{source_name}_{name}",
+        )
         for entry in enabled
         if entry.startswith(prefix) and (name := entry.removeprefix(prefix))
     ]
