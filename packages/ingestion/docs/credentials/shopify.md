@@ -32,7 +32,7 @@ Grant only what the sources you run need. All are read scopes.
 
 | Sources | Scopes |
 | --- | --- |
-| Orders | `read_orders`, `read_all_orders` (Shopify must approve it for orders older than 60 days), `read_merchant_managed_fulfillment_orders`, `read_third_party_fulfillment_orders` |
+| Orders | `read_orders`, `read_all_orders` (Shopify must approve it for orders older than 60 days), `read_locations` (the retail location of POS orders), `read_merchant_managed_fulfillment_orders`, `read_third_party_fulfillment_orders` |
 | Customers | `read_customers`, plus protected customer data access (name, email, phone, address) under the app's API access settings |
 | Products | `read_products`, `read_publications` |
 | Inventory and inventory history | `read_inventory`, `read_inventory_shipments`, `read_inventory_transfers`, `read_locations`, `read_products` |

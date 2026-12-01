@@ -1812,6 +1812,8 @@
     "phone",
     "presentment_currency_code",
     "processed_at",
+    "retail_location_id",
+    "retail_location_name",
     "shipping_address_address1",
     "shipping_address_address2",
     "shipping_address_city",

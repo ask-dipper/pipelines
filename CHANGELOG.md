@@ -5,6 +5,19 @@ Each toolkit version is one set of images built from one commit by
 The release command refuses a version without a section here. Each section
 lists breaking changes and the steps a client upgrade needs.
 
+## Unreleased
+
+- Shopify Orders loads each retail order's location: `retail_location_id`
+  and `retail_location_name` on the raw `orders` table and on
+  `stg_shopify_orders__orders`, from Shopify's `Order.retailLocation`.
+  They are null for online orders and for draft POS orders marked as paid in
+  Admin.
+- Upgrade step: Shopify Orders now requires the `read_locations` scope. A
+  client whose Shopify token lacks it fails its next Orders run before
+  reading anything, naming the scope; add it to the app first.
+- Orders loaded before the upgrade keep null locations until their days are
+  reloaded.
+
 ## 0.1.0
 
 First toolkit version: the toolkit and its clients are separate.

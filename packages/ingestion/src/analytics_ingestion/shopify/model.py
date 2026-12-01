@@ -32,11 +32,8 @@ from datetime import datetime
 from decimal import Decimal
 
 from analytics_ingestion.shopify import order_extras_fields as extras
-from analytics_ingestion.shopify.columns import (
-    Tables,
-    nested,
-    text,
-)
+from analytics_ingestion.shopify import retail_location
+from analytics_ingestion.shopify.columns import Tables, nested, text
 from analytics_ingestion.shopify.errors import ContractError
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -446,6 +443,7 @@ ORDER_FIELDS = [
         ),
         _address("billing", "billingAddress"),
         _address("shipping", "shippingAddress"),
+        Field(retail_location.COLUMNS, retail_location.read),
     ),
 ]
 

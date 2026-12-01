@@ -4,12 +4,16 @@
 ([ADR 0058](../../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md))
 that loads raw Shopify orders with their lines, refunds, payment
 transactions, discounts, shipping charges, taxes, sales agreements,
-fulfillment orders, fulfillments, metafields and attribution. The code
-location registers it when `client.yaml` lists `shopify_orders`. The
-credential needs `read_orders`, `read_all_orders`,
+fulfillment orders, fulfillments, metafields, attribution and the retail
+location of POS orders. The code location registers it when `client.yaml`
+lists `shopify_orders`. The credential needs `read_orders`,
+`read_all_orders`, `read_locations`,
 `read_merchant_managed_fulfillment_orders` and
 `read_third_party_fulfillment_orders`: Shopify filters fulfillment orders by
 the last two rather than refusing them, so a load without them fails.
+`read_locations` reads an order's retail location (Shopify also accepts
+`read_inventory` for it; the source asks for `read_locations` so one list
+covers it).
 
 ## What it loads
 
@@ -32,6 +36,11 @@ Shopify has no deletion feed. When a load replaces `order_ids`, it deletes
 from `orders` and its nested tables every order the list no longer names
 (`kit.prune`). An order whose `updated_at` is at or after the moment the load
 started is kept, since it may have been created after the listing passed it.
+
+`orders.retail_location_id` and `retail_location_name` hold where a retail
+order was created or completed, not where it shipped from. Both are null for
+online orders and for draft POS orders marked as paid in Admin, and for
+orders loaded before the field existed until their days are reloaded.
 
 Orders hold contact email, phone and addresses; the shared
 [write policy](../adding-a-source.md#write-policy) removes the job files of
@@ -82,6 +91,7 @@ reach the selection's limit fails the load, since its rows would be wrong.
 | Module | Responsibility |
 | --- | --- |
 | `model` | Table and column declarations, and source order to rows |
+| `retail_location` | The order's retail location columns |
 | `queries` | Pinned 2026-10 selections and page sizes |
 | `order_extras`, `order_extras_fields`, `fulfillment_fields`, `field_specs` | Each page's fulfillment, metafield and attribution reads, and their columns |
 | `order_source` | The manifest, the reads and the dlt resources |

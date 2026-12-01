@@ -49,6 +49,8 @@ ORDER_COLUMNS: dict[str, str] = {
     "cancel_reason": "varchar",
     "test": "boolean",
     "source_name": "varchar",
+    "retail_location_id": "varchar",
+    "retail_location_name": "varchar",
     "display_financial_status": "varchar",
     "display_fulfillment_status": "varchar",
     "taxes_included": "boolean",

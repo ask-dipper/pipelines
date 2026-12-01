@@ -6,6 +6,21 @@ Status: In force. Extraction, state and recovery follow the
 [ADR 0024](../adrs/0024-load-shopify-orders-with-dlt-incremental-merge.md).
 This document keeps the raw field contract those use.
 
+## Retail location
+
+The order page selects `retailLocation { id name }`: the location where a
+retail order was created or completed, not where it shipped from. It loads
+into `orders.retail_location_id` (a `Location` global ID) and
+`orders.retail_location_name`, the name when the order was read. Shopify
+returns `null` for online orders and for draft POS orders marked as paid in
+Admin; both columns are then null. A response without the field, or a
+location without its ID or name, fails the order. Orders loaded before this
+field existed keep null until their days are reloaded.
+
+`Location` needs an access scope: Shopify accepts `read_locations`,
+`read_inventory` or `read_markets_home`. The source requires
+`read_locations`, so one scope list covers it.
+
 ## Fulfillment and attribution (revision 5)
 
 Revision 5 reads, for every order a page holds, its fulfillment orders,
@@ -126,7 +141,7 @@ a field/type/nullability/key mapping before accepting a source change.
 
 | Logical table / grain | Required source fields |
 | --- | --- |
-| orders: store/order | id, name, createdAt, updatedAt, processedAt, test, sourceName, cancelReason, cancelledAt, closedAt, customer ID, displayFinancialStatus, displayFulfillmentStatus, currencyCode; totalPriceSet, currentTotalPriceSet, subtotalPriceSet, currentSubtotalPriceSet, totalDiscountsSet, currentTotalTaxSet, totalRefundedSet; transactionsCount count/precision as evidence |
+| orders: store/order | id, name, createdAt, updatedAt, processedAt, test, sourceName, retailLocation ID and name, cancelReason, cancelledAt, closedAt, customer ID, displayFinancialStatus, displayFulfillmentStatus, currencyCode; totalPriceSet, currentTotalPriceSet, subtotalPriceSet, currentSubtotalPriceSet, totalDiscountsSet, currentTotalTaxSet, totalRefundedSet; transactionsCount count/precision as evidence |
 | order_lines: store/order/line | id, parent order ID, sku, name, quantity, currentQuantity, originalUnitPriceSet, discountedTotalSet, product ID, variant ID |
 | refunds: store/order/refund | id, parent order ID, createdAt, updatedAt, totalRefundedSet |
 | refund_lines: store/refund/refund-line | id, ancestor IDs, referenced line-item ID, quantity, subtotalSet, totalTaxSet |

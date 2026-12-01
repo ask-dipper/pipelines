@@ -7000,6 +7000,14 @@
           "type": "varchar"
         },
         {
+          "name": "retail_location_id",
+          "type": "varchar"
+        },
+        {
+          "name": "retail_location_name",
+          "type": "varchar"
+        },
+        {
           "name": "financial_status",
           "type": "varchar"
         },
