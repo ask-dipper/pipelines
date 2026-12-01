@@ -1,14 +1,24 @@
 """VeraCore comes through staging renamed, typed and keyed. The loader keeps
 VeraCore's times and flags as text; staging types them, marks the warehouse
-orders of fully canceled orders and leaves out voided packages."""
+orders of fully canceled orders and leaves out voided packages. Each VeraCore
+system is a named connection that loads raw_<name> (ADR 0067); staging reads
+every enabled one and names it in the connection column."""
 
+import os
 from decimal import Decimal
 from pathlib import Path
+from typing import cast
 
 import duckdb
 import pytest
+import yaml
 
-from tests.model_build import build_sources, rows
+from analytics_transformations.dbt_runs import Unloaded, Where, unloaded
+from analytics_transformations.manifest_values import mapping, sequence, text
+from tests.model_build import ROOT, build_models, build_sources, rows
+from tests.veracore_fixtures import raw_tables
+
+PROJECT = ROOT / "dbt"
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -22,102 +32,11 @@ pytestmark = pytest.mark.dbt(
     "+stg_veracore__inventory",
 )
 
-NULL = "cast(null as varchar)"
-
-
-def _order(prefix: str, key: str, complete: str = NULL) -> str:
-    return (
-        f"'{key}' as {prefix}order_id, {NULL} as {prefix}purchase_order, "
-        f"'#{key}' as {prefix}reference_number, "
-        f"'Unfulfilled' as {prefix}current_order_status, "
-        f"'2026-01-01T08:00:00.25Z' as {prefix}order_dates__utc_order_date, "
-        f"'2026-01-01T08:01:00' as {prefix}order_dates__utc_upload_date, "
-        f"{NULL} as {prefix}order_dates__utc_release_date, "
-        f"{complete} as {prefix}order_dates__utc_complete_date, "
-        f"'Default' as {prefix}order_classification__order_processing_stream, "
-        f"'Shopify' as {prefix}order_classification__source, "
-        f"'Web' as {prefix}order_classification__source_type, "
-        f"'0' as {prefix}order_classification__rush_order"
-    )
-
-
-RAW = f"""
-create schema raw_veracore;
-create table raw_veracore.warehouse_orders as
-select key as warehouse_order_id, '90' || key as pick_slip_id,
-    '2026-01-02T10:00:00.5Z' as warehouse_order_utc_created_date,
-    'LOLAPA' as facility__id, 'Pennsylvania' as facility__name,
-    '0' as drop_ship__indicator, {_order("order__", "1")}, 'w' || key as _dlt_id
-from (values ('501'), ('502')) as keys(key);
-update raw_veracore.warehouse_orders set order__order_id = '2'
-where warehouse_order_id = '502';
-
--- VeraCore often leaves an item's line number empty; its place in the
--- list keys it.
-create table raw_veracore.warehouse_orders__items as
-select id, 'Blanket' as title, cast(null as bigint) as order_line_number,
-    cast(2 as bigint) as order_quantity, cast(2 as bigint) as quantity_to_ship,
-    'w501' as _dlt_parent_id, index as _dlt_list_idx
-from (values ('BLANKET-1', cast(0 as bigint)), ('THROW-2', 1)) as items(id, index);
-
-create table raw_veracore.packages as
-select '90501' as pick_slip_id, {NULL} as store_id,
-    void as void_indicator, {NULL} as utc_void_date,
-    '2026-01-03T15:00:00Z' as shipping__utc_recorded_as_shipped,
-    '2026-01-03T00:00:00' as shipping__utc_shipped_date_time,
-    'UPS' as shipping__freight_carrier, 'Ground' as shipping__freight_service,
-    'U11' as shipping__freight_code, '1Z' || key as shipping__tracking_number,
-    'Provo' as shipping__ship_to__city, 'UT' as shipping__ship_to__state,
-    '84601' as shipping__ship_to__postal_code, 'US' as shipping__ship_to__country,
-    'LOLAPA' as shipping__ship_from__warehouse_system_id,
-    cast(7.25 as decimal(38, 9)) as shipping__freight__actual_freight,
-    cast(7.95 as decimal(38, 9)) as shipping__freight__published_freight,
-    cast(7.95 as decimal(38, 9)) as shipping__freight__marked_up_freight,
-    'Large Box' as packing__package_type,
-    cast(4.5 as decimal(38, 9)) as packing__package_weight,
-    'LBS' as packing__weight_type, {_order("order__", "1")}, 'p' || key as _dlt_id
-from (values ('701', '0'), ('702', '1')) as keys(key, void);
-
-create table raw_veracore.packages__items as
-select 'BLANKET-1' as id, 'Blanket' as title, cast(1 as bigint) as order_line_number,
-    cast(2 as bigint) as order_quantity, cast(1 as bigint) as shipping_unit_quantity,
-    'p' || key as _dlt_parent_id, cast(0 as bigint) as _dlt_list_idx
-from (values ('701'), ('702')) as keys(key);
-
-create table raw_veracore.canceled_orders as
-select {_order("", "2", "'2026-01-04T09:30:00Z'")}, 'c2' as _dlt_id;
-
-create table raw_veracore.canceled_orders__items as
-select 'THROW-2' as id, 'Throw' as title, cast(1 as bigint) as order_line_number,
-    cast(1 as bigint) as order_quantity, cast(1 as bigint) as canceled_quantity,
-    cast(0 as bigint) as shipped_quantity, 'c2' as _dlt_parent_id,
-    cast(0 as bigint) as _dlt_list_idx;
-
-create table raw_veracore.offers as
-select 'BLANKET-1' as id, 'Blanket' as title,
-    '2016-06-20T14:09:55.67' as offer_created_server_date_time,
-    'Each' as unit_of_measure, 'Product List' as bill_of_materials_type,
-    '2016-06-20T00:00:00' as status__start_date, {NULL} as status__end_date,
-    '1' as status__inactive__indicator,
-    cast('[{{"Branch": 1}}]' as json) as category_paths,
-    cast('[]' as json) as custom_categories;
-
-create table raw_veracore.inventory as
-select 'BLANKET-1' as id, 'Blanket' as title, 'Each' as unit_of_measure,
-    'i1' as _dlt_id;
-
-create table raw_veracore.inventory__warehouse_balances as
-select house as warehouse_system_id, house || ' warehouse' as warehouse_name,
-    available, available + 3 as available_with_reserved,
-    'i1' as _dlt_parent_id, index as _dlt_list_idx
-from (values ('LOLAPA', cast(21 as bigint), cast(0 as bigint)),
-    ('LOLATX', 0, 1)) as balances(house, available, index);
-"""
-
 
 def build(raw: Path, monkeypatch: pytest.MonkeyPatch, extra: str = "") -> None:
+    """Build connection ``oms``, the one the fixture client.yaml lists."""
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW + extra)
+        _ = db.execute(raw_tables("raw_oms") + extra)
     _ = build_sources(monkeypatch, raw, "veracore", namespace="veracore")
 
 
@@ -181,16 +100,137 @@ def test_a_voided_package_is_left_out(
         "from veracore_staging.stg_veracore__package_items",
     ) == [("p701", 0, 1)]
     # Raw keeps the voided package.
-    assert rows(raw, "select count(*) from raw_veracore.packages") == [(2,)]
+    assert rows(raw, "select count(*) from raw_oms.packages") == [(2,)]
 
 
 def test_a_repeated_key_fails_the_build(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "veracore.duckdb"
-    with pytest.raises(RuntimeError, match="stg_veracore__offers_offer_id"):
+    with pytest.raises(RuntimeError, match="veracore__offers_unique_key"):
         build(
             raw,
             monkeypatch,
-            "insert into raw_veracore.offers select * from raw_veracore.offers;",
+            "insert into raw_oms.offers select * from raw_oms.offers;",
         )
+
+
+def _connections(folder: Path, monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
+    """A client.yaml whose VeraCore block lists connections ``names``."""
+    client = folder / "client.yaml"
+    _ = client.write_text(
+        "version: 1\nclient: fixture\nreporting_time_zone: America/New_York\n"
+        "warehouse: ducklake\nsources:\n  veracore:\n"
+        + "".join(f"    {name}:\n      history_start: 2024-01-01\n" for name in names)
+    )
+    monkeypatch.setenv("ANALYTICS_CLIENT_CONFIG", str(client))
+
+
+# Connection b: the same IDs as a, but none canceled, another warehouse, and
+# warehouse_orders with its columns in another order, as dlt orders them by
+# first sight.
+SECOND = """
+delete from raw_b.canceled_orders__items;
+delete from raw_b.canceled_orders;
+update raw_b.warehouse_orders set facility__id = 'LOLATX', facility__name = 'Texas';
+create table raw_b.reordered as select facility__name, _dlt_id, facility__id,
+    * exclude (facility__name, _dlt_id, facility__id) from raw_b.warehouse_orders;
+drop table raw_b.warehouse_orders;
+alter table raw_b.reordered rename to warehouse_orders;
+"""
+
+
+def test_each_connection_is_read_and_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = tmp_path / "veracore.duckdb"
+    with duckdb.connect(str(raw)) as db:
+        _ = db.execute(raw_tables("raw_a") + raw_tables("raw_b") + SECOND)
+    _connections(tmp_path, monkeypatch, "a", "b")
+    _ = build_models(raw, namespace="veracore")
+
+    # Columns match by name, and a canceled order marks only its own
+    # connection's warehouse orders.
+    assert rows(
+        raw,
+        "select connection, warehouse_order_id, warehouse_system_id, "
+        "warehouse_name, is_canceled "
+        "from veracore_staging.stg_veracore__warehouse_orders order by 1, 2",
+    ) == [
+        ("a", "501", "LOLAPA", "Pennsylvania", False),
+        ("a", "502", "LOLAPA", "Pennsylvania", True),
+        ("b", "501", "LOLATX", "Texas", False),
+        ("b", "502", "LOLATX", "Texas", False),
+    ]
+    # The same dlt IDs in both connections join only within their own.
+    for model, expected in (
+        ("warehouse_order_items", [("a", 2), ("b", 2)]),
+        ("package_items", [("a", 1), ("b", 1)]),
+        ("inventory", [("a", 2), ("b", 2)]),
+        ("canceled_order_items", [("a", 1)]),
+    ):
+        assert (
+            rows(
+                raw,
+                "select connection, count(*) "
+                f"from veracore_staging.stg_veracore__{model} group by 1 order by 1",
+            )
+            == expected
+        ), model
+
+
+def test_a_table_one_connection_lacks_is_read_from_the_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = tmp_path / "veracore.duckdb"
+    with duckdb.connect(str(raw)) as db:
+        _ = db.execute(
+            raw_tables("raw_a") + "create schema raw_b; create table "
+            "raw_b.warehouse_orders as select * from raw_a.warehouse_orders;"
+        )
+    _connections(tmp_path, monkeypatch, "a", "b")
+    _ = build_models(raw, namespace="veracore")
+
+    assert rows(
+        raw,
+        "select connection, count(*) from veracore_staging.stg_veracore__offers "
+        "group by 1",
+    ) == [("a", 1)]
+    assert rows(
+        raw,
+        "select connection, count(*) "
+        "from veracore_staging.stg_veracore__warehouse_orders group by 1 order by 1",
+    ) == [("a", 2), ("b", 2)]
+    # No VeraCore table is missing while one connection has it.
+    env = dict(os.environ) | {"ANALYTICS_ENVIRONMENT": "ci", "DUCKDB_PATH": str(raw)}
+    assert unloaded(env, Where(PROJECT, "veracore", tmp_path / "missing")) == Unloaded(
+        (), ()
+    )
+
+
+def test_every_key_includes_the_connection() -> None:
+    """IDs are unique only within one VeraCore system, so every model's key and
+    its uniqueness test start with connection, and no column alone is unique."""
+    models = PROJECT / "models/staging/veracore/_veracore__models.yml"
+    declared = cast(dict[str, object], yaml.safe_load(models.read_text()))
+    for model in map(mapping, sequence(declared["models"])):
+        key = [
+            text(column)
+            for column in sequence(mapping(mapping(model["config"])["meta"])["key"])
+        ]
+        assert key[0] == "connection", model["name"]
+        combinations = [
+            [
+                text(column)
+                for column in sequence(
+                    mapping(mapping(test["unique_combination"])["arguments"])["columns"]
+                )
+            ]
+            for test in map(mapping, sequence(model.get("data_tests", [])))
+            if "unique_combination" in test
+        ]
+        assert combinations == [key], model["name"]
+        for column in map(mapping, sequence(model["columns"])):
+            assert "unique" not in sequence(column.get("data_tests", [])), column[
+                "name"
+            ]

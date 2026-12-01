@@ -28,7 +28,8 @@ _OPTIONS = {
     "rivo": "    history_start: 2024-01-01\n",
     "roster": "    history_start: 2024-01-01\n",
     "tiktok_ads": "    history_start: 2024-01-01\n",
-    "veracore": "    history_start: 2024-01-01\n",
+    # One VeraCore system; tests that need several write their own block.
+    "veracore": "    oms:\n      history_start: 2024-01-01\n",
     "gorgias": "    history_start: 2024-01-01\n",
     "northbeam": "    history_start: 2024-01-01\n",
     "shopify_discounts": "    history_start: 2024-01-01\n",

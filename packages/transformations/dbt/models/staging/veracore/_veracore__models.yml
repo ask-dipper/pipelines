@@ -5,8 +5,23 @@ models:
     meta:
       grain: One row per VeraCore shipping order
       key:
+      - connection
       - warehouse_order_id
+  data_tests:
+  - unique_combination:
+      name: veracore__warehouse_orders_unique_key
+      arguments:
+        columns:
+        - connection
+        - warehouse_order_id
   columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
   - name: warehouse_order_id
     data_type: varchar
     description: 'VeraCore shipping order ID (not the order or pick slip ID).'
@@ -14,7 +29,6 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-    - unique
   - name: pick_slip_id
     data_type: varchar
     description: 'Pick slip ID; packages carry it too.'
@@ -111,6 +125,7 @@ models:
     meta:
       grain: One row per VeraCore shipping order and item in its list
       key:
+      - connection
       - warehouse_order_id
       - item_index
   data_tests:
@@ -118,9 +133,17 @@ models:
       name: veracore__warehouse_order_items_unique_key
       arguments:
         columns:
+        - connection
         - warehouse_order_id
         - item_index
   columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
   - name: warehouse_order_id
     data_type: varchar
     description: 'Shipping order the line belongs to.'
@@ -171,8 +194,23 @@ models:
     meta:
       grain: One row per VeraCore package (box); identical boxes of one shipment are separate rows
       key:
+      - connection
       - package_id
+  data_tests:
+  - unique_combination:
+      name: veracore__packages_unique_key
+      arguments:
+        columns:
+        - connection
+        - package_id
   columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
   - name: package_id
     data_type: varchar
     description: 'dlt''s row ID for the package, since VeraCore sends no package ID. It changes when the package''s day is read again; join package items on it, and use pick_slip_id and tracking_number to match a package across reads.'
@@ -180,7 +218,6 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-    - unique
   - name: pick_slip_id
     data_type: varchar
     description: 'Pick slip ID of the shipping order; matches stg_veracore__warehouse_orders.'
@@ -292,6 +329,7 @@ models:
     meta:
       grain: One row per VeraCore package and item in its list
       key:
+      - connection
       - package_id
       - item_index
   data_tests:
@@ -299,9 +337,17 @@ models:
       name: veracore__package_items_unique_key
       arguments:
         columns:
+        - connection
         - package_id
         - item_index
   columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
   - name: package_id
     data_type: varchar
     description: 'Package the line is in; package_id in stg_veracore__packages.'
@@ -352,8 +398,23 @@ models:
     meta:
       grain: One row per canceled VeraCore order
       key:
+      - connection
       - order_id
+  data_tests:
+  - unique_combination:
+      name: veracore__canceled_orders_unique_key
+      arguments:
+        columns:
+        - connection
+        - order_id
   columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
   - name: order_id
     data_type: varchar
     description: 'VeraCore order ID.'
@@ -361,7 +422,6 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-    - unique
   - name: reference_number
     data_type: varchar
     description: 'The order''s reference number, usually the store''s order name.'
@@ -403,6 +463,7 @@ models:
     meta:
       grain: One row per canceled VeraCore order and item in its list
       key:
+      - connection
       - order_id
       - item_index
   data_tests:
@@ -410,9 +471,17 @@ models:
       name: veracore__canceled_order_items_unique_key
       arguments:
         columns:
+        - connection
         - order_id
         - item_index
   columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
   - name: order_id
     data_type: varchar
     description: 'Canceled order the line belongs to.'
@@ -463,8 +532,23 @@ models:
     meta:
       grain: One row per VeraCore offer
       key:
+      - connection
       - offer_id
+  data_tests:
+  - unique_combination:
+      name: veracore__offers_unique_key
+      arguments:
+        columns:
+        - connection
+        - offer_id
   columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
   - name: offer_id
     data_type: varchar
     description: 'VeraCore offer ID, what an order line orders.'
@@ -472,7 +556,6 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
-    - unique
   - name: offer_title
     data_type: varchar
     description: 'Offer description.'
@@ -524,6 +607,7 @@ models:
     meta:
       grain: One row per VeraCore offer and warehouse
       key:
+      - connection
       - offer_id
       - warehouse_system_id
   data_tests:
@@ -531,9 +615,17 @@ models:
       name: veracore__inventory_unique_key
       arguments:
         columns:
+        - connection
         - offer_id
         - warehouse_system_id
   columns:
+  - name: connection
+    data_type: varchar
+    description: 'The VeraCore connection, the name under veracore in client.yaml, that loaded the row; IDs are unique only within one.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
   - name: offer_id
     data_type: varchar
     description: 'Offer ID; matches offer_id in stg_veracore__offers.'
