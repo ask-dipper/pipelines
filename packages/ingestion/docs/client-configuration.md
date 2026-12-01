@@ -61,7 +61,7 @@ sources:
     history_start: "2026-01-01"
     schedule: {refresh: daily}
   bigquery:
-    goodday:
+    vendor_export:
       project: vendor-project
       dataset: merchant_export
       billing_project: my-billing

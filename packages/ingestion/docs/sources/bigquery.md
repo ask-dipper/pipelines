@@ -37,12 +37,12 @@ read with one service account. Each table is one of two kinds:
   `_snapshot_at`, so a retried read replaces only itself, and earlier reads
   stay. A read with no rows adds nothing.
 
-GoodDay inventory is the connection `goodday`:
+For example, a vendor export connection named `vendor_export`:
 
 ```yaml
 sources:
   bigquery:
-    goodday:
+    vendor_export:
       project: vendor-project          # where the tables are
       dataset: merchant_export
       billing_project: my-billing      # charged for query jobs
@@ -106,21 +106,6 @@ the claim. Imports and definition checks make no network calls.
   `_dlt_load_id` to every row.
 - Raw columns carry no meaning of their own; the staging models describe what
   each column means.
-
-## GoodDay inventory
-
-The `goodday` connection reads the vendor's `inventory_by_item` view as a
-snapshot with `keep_history: true`, so `raw_goodday.inventory_by_item` holds
-every read. `stg_goodday__inventory_daily` keeps each reporting day's last
-read; its latest day is the current inventory. The staging model needs that
-connection name, table and setting. A daily `schedule` gives one read a day;
-without one, nothing reads it on its own. Retained reads have no automatic
-expiry. The
-legacy business grain is merchant/item/location/channel, but key columns can
-be null and uniqueness is unverified, so raw loading does not deduplicate.
-Average cost is approximate raw data, **not approved exact money**: currency
-and cost basis are unverified. Approve source access and cost, and reconcile
-to a named ERP report before relying on it.
 
 A table taken out of `tables` stops loading and keeps its table in
 `raw_<connection>`. `source_table_drop` deletes it, with the listing of its

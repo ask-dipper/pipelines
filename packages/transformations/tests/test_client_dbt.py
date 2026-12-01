@@ -27,7 +27,7 @@ def test_env_derives_sources_zone_and_target(tmp_path: Path) -> None:
         "PATH": "/bin",
         "ANALYTICS_ENVIRONMENT": "local",
         **client,
-        "ANALYTICS_ENABLED_SOURCES": "bigquery.goodday,loop_returns,shopify_orders",
+        "ANALYTICS_ENABLED_SOURCES": "bigquery.exports,loop_returns,shopify_orders",
         "ANALYTICS_REPORTING_TIME_ZONE": "Europe/Paris",
         "DBT_TARGET": "local",
     }

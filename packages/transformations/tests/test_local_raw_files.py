@@ -10,7 +10,6 @@ setting keep reading the target database.
 import json
 import os
 import subprocess
-from datetime import date
 from pathlib import Path
 from typing import cast
 
@@ -18,17 +17,16 @@ import duckdb
 import pytest
 
 from tests.client_files import ALL_SOURCES, write_client
-from tests.goodday_fixtures import write_inventory
 
 # Real dbt project nodes these tests execute or parse (ADR 0026).
 pytestmark = pytest.mark.dbt(
-    "+stg_goodday__inventory_daily",
+    "+stg_roster__clicks",
     "stg_shopify_orders__orders",
     "+stg_shopify_orders__order_tags",
 )
 
 ROOT = Path(__file__).parents[1]
-GOODDAY_FILE = Path("goodday/local/goodday.duckdb")
+ROSTER_FILE = Path("roster/local/roster.duckdb")
 SHOPIFY_FILE = Path("shopify_orders/local/shopify_orders.duckdb")
 
 
@@ -57,16 +55,27 @@ def _local(tmp_path: Path, root: Path) -> dict[str, str]:
         "DBT_NAMESPACE": "ci_raw_files",
         "DUCKDB_PATH": str(tmp_path / "warehouse.duckdb"),
         "DBT_RAW_ROOT": str(root),
-        **write_client(tmp_path / "client", "bigquery", "shopify_orders"),
-        "GOODDAY_DATASET": "goodday_raw",
+        **write_client(tmp_path / "client", "roster", "shopify_orders"),
     }
 
 
 def test_local_build_reads_a_separate_raw_file_read_only(tmp_path: Path) -> None:
     root = tmp_path / "ingestion"
-    raw = root / GOODDAY_FILE
+    raw = root / ROSTER_FILE
     raw.parent.mkdir(parents=True)
-    write_inventory(raw)
+    with duckdb.connect(str(raw)) as db:
+        _ = db.execute("create schema raw_roster")
+        _ = db.execute(
+            "create table raw_roster.clicks as select "
+            "'c1' as click_id, '1' as ambassador__contact_id, "
+            "'a@example.com' as ambassador__email_address, "
+            "'Ada' as ambassador__first_name, 'Lovelace' as ambassador__last_name, "
+            "'l1' as referral_link_id, 'https://example.com' as landing_page_url, "
+            "null::varchar as referrer_url, 'ua' as user_agent, "
+            "null::varchar as query_params, null::varchar as utm_params, "
+            "'2026-10-26 12:00:00' as created_at, "
+            "'2026-10-26T12:05:00Z'::timestamptz as _synced_at"
+        )
     before = raw.read_bytes()
 
     # The Shopify file is absent, but this selection does not read it.
@@ -75,7 +84,7 @@ def test_local_build_reads_a_separate_raw_file_read_only(tmp_path: Path) -> None
         "--target-path",
         str(tmp_path / "target"),
         "--select",
-        "+stg_goodday__inventory_daily",
+        "+stg_roster__clicks",
         env=_local(tmp_path, root),
     )
 
@@ -86,20 +95,14 @@ def test_local_build_reads_a_separate_raw_file_read_only(tmp_path: Path) -> None
         # The warehouse holds no copy of raw tables.
         assert db.execute(
             "select count(*) from information_schema.schemata "
-            "where schema_name = 'goodday_raw'"
+            "where schema_name = 'raw_roster'"
         ).fetchone() == (0,)
         # The staging view reads the raw file through its attachment.
-        _ = db.execute(f"attach '{raw}' as raw_goodday (read_only)")
-        # Each reporting day keeps its last read.
+        _ = db.execute(f"attach '{raw}' as raw_roster (read_only)")
         assert db.execute(
-            "select inventory_date, inventory_row_id "
-            "from ci_raw_files_staging.stg_goodday__inventory_daily order by 1, 2"
-        ).fetchall() == [
-            (date(2026, 10, 25), "old"),
-            (date(2026, 10, 26), "a"),
-            (date(2026, 10, 26), "b"),
-            (date(2026, 10, 26), "c"),
-        ]
+            "select click_id, ambassador_contact_id, ambassador_email "
+            "from ci_raw_files_staging.stg_roster__clicks"
+        ).fetchall() == [("c1", 1, "a@example.com")]
 
 
 def test_missing_raw_file_fails_the_dependent_build_clearly(tmp_path: Path) -> None:
@@ -220,7 +223,7 @@ def test_local_target_names_attached_files_only_when_configured(
     assert set(plain) == set(attached)
     assert {name.split(".")[0] for name in plain.values()} == {'"warehouse"'}
     assert database(attached, "shopify_orders") == {'"raw_shopify_orders"'}
-    assert database(attached, "goodday") == {'"raw_goodday"'}
+    assert database(attached, "roster") == {'"raw_roster"'}
 
 
 def test_every_source_reads_its_loader_file_and_lowercase_schema(
@@ -241,7 +244,6 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
         "SHOPIFY_DISCOUNTS_DATASET": "DISCOUNTS_RAW",
         "SHOPIFY_INVENTORY_DATASET": "INVENTORY_RAW",
         "SHOPIFY_INVENTORY_HISTORY_DATASET": "INVENTORY_HISTORY_RAW",
-        "GOODDAY_DATASET": "GOODDAY_RAW",
     }
     result = _dbt("parse", "--target-path", str(target), env=env)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -344,12 +346,6 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_shopify_inventory",
             "inventory_raw",
             "shopify_inventory/local/shopify_inventory.duckdb",
-        ),
-        (
-            "goodday",
-            "raw_goodday",
-            "goodday_raw",
-            "goodday/local/goodday.duckdb",
         ),
         (
             "tiktok_ads",

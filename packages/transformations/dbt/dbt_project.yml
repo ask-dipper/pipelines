@@ -26,8 +26,6 @@ models:
     staging:
       fairing:
         +enabled: "{{ 'fairing' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
-      goodday:
-        +enabled: "{{ 'bigquery.goodday' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       google_ads:
         +enabled: "{{ 'google_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       google_search_console:
@@ -94,8 +92,6 @@ sources:
     staging:
       fairing:
         +enabled: "{{ 'fairing' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
-      goodday:
-        +enabled: "{{ 'bigquery.goodday' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       google_ads:
         +enabled: "{{ 'google_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       google_search_console:

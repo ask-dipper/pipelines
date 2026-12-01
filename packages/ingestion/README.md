@@ -237,6 +237,5 @@ add or remove a raw column on both sides in one change. It covers the
 `shopify_costs`, `shopify_inventory_history`, `shopify_gift_cards`,
 `shopify_store_credit_summaries`, `shopify_store_credit_transactions`,
 `shopify_subscriptions` and `loop_return_headers` dbt sources.
-GoodDay is not covered: its BigQuery tables keep the columns read at run time,
-so ingestion declares none. Snowflake connections have no dbt sources. A new dbt source fails the check until it is mapped
+BigQuery, Snowflake and Google Sheets connections have no toolkit dbt sources. A new dbt source fails the check until it is mapped
 to a snapshot or listed as not covered in the script.
