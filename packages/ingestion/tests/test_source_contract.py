@@ -13,9 +13,10 @@ from tests.source_environment import SOURCES, write_environment
 ZONE = "America/Denver"
 # The infrastructure diagnostic is no source's load.
 DIAGNOSTIC = "scaffold_check"
-# Jobs that write nothing: the diagnostic, and the look at a raw dataset.
+# Jobs that write nothing: the diagnostic, the look at a raw dataset, and the
+# list of a spreadsheet's tabs, which is there before Google Sheets is listed.
 # A history trim names its source's resource when launched, not in its definition.
-NOT_LOADS = {DIAGNOSTIC, "raw_look", "source_history_trim"}
+NOT_LOADS = {DIAGNOSTIC, "google_sheets_tabs", "raw_look", "source_history_trim"}
 # Jobs each of whose runs carries its source's exclusive-resource tag.
 PER_RUN_RESOURCE = {"raw_columns_add"}
 
@@ -89,6 +90,8 @@ def test_a_source_not_listed_registers_nothing(
     longer = [other for other in SOURCES if other != source and source in other]
 
     def own(name: str) -> bool:
+        if name in NOT_LOADS:
+            return False
         return source in name and not any(other in name for other in longer)
 
     listed = names(load(monkeypatch, tmp_path))
