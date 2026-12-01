@@ -25,6 +25,25 @@ lists breaking changes and the steps a client upgrade needs.
     `raw_google_sheets`.
   - Add `connection` to the joins and keys of any client model that reads
     `stg_veracore__*`.
+- A failed `dbt_build` or `dbt_check` names its error first, then the ID of
+  every errored or failed node, then each node's own message, instead of
+  only dbt's exit code. No upgrade step.
+- `dbt_build` leaves out toolkit staging models whose raw tables have not
+  loaded yet, such as those of a source turned on before its first load,
+  logs one warning and records `skipped_raw_tables` and `skipped_models`
+  output metadata. A client's own model built on a skipped one still fails
+  the build. No upgrade step.
+- A run of a day-based load with no days, such as one started by hand,
+  catches up: it reads from `rerun_days` before the last day every selected
+  table loaded through the run's start, as one window. A load that has
+  never loaded a day, or is more than seven days behind, refuses before
+  reading and asks for a history load. No upgrade step.
+- Shopify Orders and the daily sessions, landing pages and inventory
+  history reports can drop history before a date without turning the
+  source off (ADR 0065). `source_history_trim` previews and applies the
+  cutoff after `dbt_history_trim_check` passes the client's committed dbt
+  project, and the source block takes `retain_from`, the earliest day a
+  confirmed trim kept. Both jobs are in `contract.json`. No upgrade step.
 - Shopify Orders history trims no longer call Shopify. Preview and apply
   delete by date in the warehouse, so they take seconds instead of listing
   every retained order. `order_ids` rows for orders that never loaded stay
