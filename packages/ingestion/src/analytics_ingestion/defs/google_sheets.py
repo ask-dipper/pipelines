@@ -3,7 +3,8 @@
 
 One unpartitioned asset per tab, ``raw/google_sheets/<table>``, from the
 source's manifest (``kit.partitioned``); each run reads the tabs it selects
-in full. A ``schedule`` block adds a refresh of every tab at its ``refresh``
+in full, and keeps one copy per day of a tab with ``daily_snapshots``. A
+``schedule`` block adds a refresh of every tab at its ``refresh``
 cadence, stopped at first.
 """
 
@@ -29,7 +30,8 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
     if options is None:
         return dg.Definitions()
     plan = Plan(EPOCH, Load(JOB_NAME, DATASET), options.schedule)
-    return partitioned_capture(config, env, snapshot(options.sheets), plan)
+    source = snapshot(options.sheets, config.reporting_time_zone)
+    return partitioned_capture(config, env, source, plan)
 
 
 @dg.definitions

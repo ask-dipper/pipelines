@@ -80,7 +80,8 @@ sources:
         sessions: {window_column: time, primary_key: [session_id]}
   google_sheets:
     sheets:
-      - {table: product_catalog, spreadsheet_id: <ID>, tab: Product catalog}
+      - {table: product_catalog, spreadsheet_id: <ID>, tab_id: 0}
+      - {table: stock, spreadsheet_id: <ID>, tab_id: 1789, daily_snapshots: true}
   impact_radius:
     history_start: "2024-06-01"
     schedule: {refresh: hourly}
@@ -244,6 +245,13 @@ stores, or one named `table` with up to 5 of its rows
 loads nothing, refuses a dataset no load names, and runs only against a
 warehouse, not the local target's DuckDB files. Sample rows are raw and may
 hold personal data.
+
+The startable job `google_sheets_tabs` takes a `spreadsheet_id` and reports,
+as run metadata, each of that spreadsheet's tabs with its `tab_id` and title
+([ADR 0067](../../../docs/adrs/0067-name-a-google-sheets-tab-by-its-id.md)), so
+a tool can find the `tab_id` `client.yaml` needs from the title a person
+knows. It reads no cells and loads nothing, and it is there before
+`client.yaml` lists Google Sheets.
 
 Ingestion still reads these environment values and mounted files, because they
 differ by environment or hold secrets:

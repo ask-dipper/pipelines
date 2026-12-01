@@ -87,7 +87,7 @@ sources:
     sheets:
       - table: products
         spreadsheet_id: fixture-spreadsheet
-        tab: Product catalog
+        tab_id: 1789
   klaviyo: {history_start: 2024-06-01, schedule: {refresh: daily}}
   meta_ads: {history_start: 2024-03-01, schedule: {refresh: weekly}}
   roster: {history_start: 2024-06-01, schedule: {refresh: daily}}
