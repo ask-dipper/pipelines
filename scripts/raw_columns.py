@@ -27,23 +27,9 @@ INVENTORY = Path(
 SNAPSHOTS = Path("packages/ingestion/tests/fixtures/raw_schema")
 PREFIX = "source.analytics_toolkit."
 
-# dbt source name -> the ingestion snapshot that declares its tables.
+# dbt source name -> ingestion snapshot name when they differ from 1:1
+# (<source> -> <source>.json is derived from the snapshot filenames).
 COVERED = {
-    "meta_ads": "meta_ads",
-    "google_ads": "google_ads",
-    "google_search_console": "google_search_console",
-    "tiktok_ads": "tiktok_ads",
-    "klaviyo": "klaviyo",
-    "roster": "roster",
-    "fairing": "fairing",
-    "okendo": "okendo",
-    "postscript": "postscript",
-    "rivo": "rivo",
-    "veracore": "veracore",
-    "gorgias": "gorgias",
-    "northbeam": "northbeam",
-    "shopify_orders": "shopify_orders",
-    "shopify_customers": "shopify_customers",
     "loop_return_headers": "loop_returns",
     # One snapshot holds the ShopifyQL reports' tables, one the finance ones.
     "shopify_sessions": "shopify_reports",
@@ -54,9 +40,6 @@ COVERED = {
     "shopify_store_credit_transactions": "shopify_finance",
     "shopify_subscriptions": "shopify_finance",
     "shopify_inventory_history": "shopify_reports",
-    "shopify_products": "shopify_products",
-    "shopify_inventory": "shopify_inventory",
-    "shopify_discounts": "shopify_discounts",
 }
 # dbt source name -> why ingestion has no static column declaration for it.
 NOT_COVERED: dict[str, str] = {}
@@ -153,7 +136,8 @@ def problems(root: Path) -> list[str]:
         snapshots[snapshot.stem] = {
             table: list(_object(columns, snapshot)) for table, columns in tables.items()
         }
-    return compare(inventory, snapshots, COVERED, NOT_COVERED)
+    covered = {**{name: name for name in snapshots}, **COVERED}
+    return compare(inventory, snapshots, covered, NOT_COVERED)
 
 
 def main() -> None:

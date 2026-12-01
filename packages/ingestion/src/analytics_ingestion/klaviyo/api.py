@@ -29,7 +29,7 @@ from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import read_settings
 from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.settings_forms import KLAVIYO
+from analytics_ingestion.klaviyo.source_declaration import SETTINGS as KLAVIYO
 
 SOURCE = "klaviyo"
 DATASET = "raw_klaviyo"

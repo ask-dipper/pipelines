@@ -51,12 +51,12 @@ from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import JSONResponseCursorPaginator
 from dlt.sources.helpers.rest_client.typing import Hooks
 
+from analytics_ingestion.google_ads.source_declaration import SETTINGS as GOOGLE_ADS
 from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.settings_file import json_value, text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource
-from analytics_ingestion.settings_forms import GOOGLE_ADS
 
 SOURCE = "google_ads"
 DATASET = "raw_google_ads"

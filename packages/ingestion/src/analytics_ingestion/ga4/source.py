@@ -61,13 +61,13 @@ from analytics_ingestion.ga4.model import (
     Report,
     report_columns,
 )
+from analytics_ingestion.ga4.source_declaration import SETTINGS as GA4
 from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import DECIMAL_SCALE
 from analytics_ingestion.kit.settings_file import json_value, text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
-from analytics_ingestion.settings_forms import GA4
 
 SOURCE = "ga4"
 BASE_URL = "https://analyticsdata.googleapis.com/v1beta/"

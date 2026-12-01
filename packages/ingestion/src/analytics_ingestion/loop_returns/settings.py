@@ -10,7 +10,7 @@ from collections.abc import Mapping
 
 from analytics_ingestion.kit.runtime import IDENTIFIER
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.settings_forms import LOOP_RETURNS
+from analytics_ingestion.loop_returns.source_declaration import SETTINGS as LOOP_RETURNS
 
 SOURCE = "loop_returns"
 DEFAULT_DATASET = "LOOP_RETURN_HEADERS_RAW"

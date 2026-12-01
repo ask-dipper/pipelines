@@ -27,11 +27,11 @@ from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.sql_database.schema_types import TypeEngineAny
 from google.cloud import bigquery
 
+from analytics_ingestion.bigquery.source_declaration import SETTINGS as BIGQUERY
 from analytics_ingestion.kit import sql, windowed
 from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.settings_file import json_value
-from analytics_ingestion.settings_forms import BIGQUERY
 
 SOURCE = "bigquery"
 SCOPE = "https://www.googleapis.com/auth/bigquery"

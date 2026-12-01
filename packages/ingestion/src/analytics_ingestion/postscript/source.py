@@ -59,7 +59,7 @@ from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
-from analytics_ingestion.settings_forms import POSTSCRIPT as SETTINGS
+from analytics_ingestion.postscript.source_declaration import SETTINGS
 
 SOURCE = "postscript"
 DATASET = "raw_postscript"

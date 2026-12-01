@@ -44,13 +44,15 @@ from dlt.sources.rest_api import rest_api_resources
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 from google.auth.transport.requests import Request
 
+from analytics_ingestion.google_sheets.source_declaration import (
+    SETTINGS as GOOGLE_SHEETS,
+)
 from analytics_ingestion.kit.google import service_account_credentials
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.settings_file import SettingsFile, json_value
 from analytics_ingestion.kit.sql import dataset_name
 from analytics_ingestion.kit.windowed import Table, WindowedSource
-from analytics_ingestion.settings_forms import GOOGLE_SHEETS
 
 SOURCE = "google_sheets"
 API = "https://sheets.googleapis.com/v4/spreadsheets/"

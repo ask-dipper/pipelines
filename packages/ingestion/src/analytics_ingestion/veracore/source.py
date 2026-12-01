@@ -51,7 +51,7 @@ from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
 from analytics_ingestion.kit.settings_file import SettingsFile, text_value
 from analytics_ingestion.kit.sql import dataset_name
-from analytics_ingestion.settings_forms import VERACORE as SETTINGS
+from analytics_ingestion.veracore.source_declaration import SETTINGS
 from analytics_ingestion.veracore.tables import TABLES, Table
 
 SOURCE = "veracore"

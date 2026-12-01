@@ -47,7 +47,7 @@ from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns, with_table
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
-from analytics_ingestion.settings_forms import TIKTOK_ADS
+from analytics_ingestion.tiktok_ads.source_declaration import SETTINGS as TIKTOK_ADS
 
 SOURCE = "tiktok_ads"
 DATASET = "raw_tiktok_ads"
