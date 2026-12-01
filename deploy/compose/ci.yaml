@@ -2,10 +2,10 @@
 # raw-file attachment or ingestion state in dbt to compose.yaml.
 #
 # These probes import Dagster. Avoid repeatedly competing with startup for
-# CPU; CI can wait up to ten seconds to observe readiness.
+# CPU while still detecting readiness promptly.
 x-slow-start: &slow-start
   healthcheck:
-    start_interval: 10s
+    start_interval: 2s
 
 services:
   daemon: *slow-start
