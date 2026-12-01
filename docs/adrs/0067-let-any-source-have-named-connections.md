@@ -8,6 +8,10 @@ Accepted by the owner on 2026-12-01, after a client needed to load three
 VeraCore systems on one host. Extends
 [0048](0048-publish-the-shape-of-each-source-block.md).
 
+Its naming and uniqueness rules are superseded by
+[0069](0069-give-named-connections-to-connectors.md): a connection belongs
+to a connector and loads `raw_<source>_<connection>`. The rest stands.
+
 ## Context
 
 BigQuery and Snowflake already list each dataset or schema as a named
