@@ -1,6 +1,6 @@
 """Trim a loaded source without dropping its dataset or resetting its loader."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -10,6 +10,7 @@ import pytest
 from dlt.destinations.exceptions import DatabaseException
 
 from analytics_ingestion.kit.coverage import publish
+from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.history_trim import (
     ConfirmedTrim,
     Trim,
@@ -17,6 +18,7 @@ from analytics_ingestion.shopify.history_trim import (
     committed_trim,
     preview_trim,
 )
+from analytics_ingestion.shopify.jsonvalue import as_object, load_json
 from analytics_ingestion.shopify.order_source import retained_ids, windowed
 from tests.no_sleep import no_sleep
 from tests.shopify_fakes import SHOP, FakeShop, order, refund
@@ -25,6 +27,23 @@ from tests.test_kit_coverage import NOON, coverage, ducklake
 from tests.test_order_source import rows, run
 
 FLOOR = Trim("shopify_orders", date(2026, 1, 1), ZoneInfo("America/Los_Angeles"))
+
+
+class Searches:
+    """The shop, recording the search of each order-ID listing request."""
+
+    def __init__(self, shop: FakeShop) -> None:
+        self.shop = shop
+        self.seen: list[str] = []
+
+    def post(
+        self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
+    ) -> HttpResponse:
+        sent = as_object(load_json(body, "request"), "request")
+        variables = as_object(sent.get("variables") or {}, "variables")
+        if "id createdAt processedAt" in str(sent.get("query")):
+            self.seen.append(str(variables.get("search")))
+        return self.shop.post(url, body, headers, timeout)
 
 
 def test_trim_keeps_retained_orders_and_records_exact_counts(tmp_path: Path) -> None:
@@ -37,10 +56,15 @@ def test_trim_keeps_retained_orders_and_records_exact_counts(tmp_path: Path) -> 
     env = write_settings(tmp_path)
     pipeline = windowed().pipeline(env)
 
+    searches = Searches(shop)
+
     def ids() -> Iterator[tuple[str, str]]:
-        return retained_ids(env, FLOOR.instant, transport=shop, sleeper=no_sleep)
+        return retained_ids(env, FLOOR.instant, transport=searches, sleeper=no_sleep)
 
     counts = preview_trim(pipeline, FLOOR, ids())
+    # Shopify lists only orders from the cutoff on, not the shop's whole history.
+    floor = '"2026-01-01T08:00:00Z"'
+    assert searches.seen == [f"(processed_at:>={floor} OR created_at:>={floor})"]
     assert counts["order_ids"] == 2
     assert counts["orders"] == 1
     assert counts["orders__lines"] == 1

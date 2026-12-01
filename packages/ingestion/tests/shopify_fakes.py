@@ -32,11 +32,11 @@ from analytics_ingestion.shopify.queries import (
 )
 from analytics_ingestion.shopify.settings import Settings, ShopifyCredentials
 from tests.extras_fakes import EMPTY, route_extras
+from tests.shopify_search import matches
 
 SHOP = "gid://shopify/Shop/1"
 DOMAIN = "fixture.myshopify.com"
 # Search field to the order field it filters.
-KEYS = {"updated_at": "updatedAt", "created_at": "createdAt"}
 
 
 def money(amount: str, currency: str = "USD") -> JsonObject:
@@ -304,20 +304,10 @@ class FakeShop:
     def _matching(self, variables: JsonObject) -> list[tuple[str, JsonObject]]:
         """Orders in the search's timestamps, past its ``after`` cursor."""
         search, after = str(variables["search"]), str(variables.get("after") or "")
-        terms = [
-            (str(found.group(1)), str(found.group(2)), str(found.group(3)))
-            for found in re.finditer(r'(updated_at|created_at):(>=|<)"([^"]+)"', search)
-        ]
         return [
             (identity, data)
             for identity, data in self.orders.items()
-            if _key(identity, data) > after
-            and all(
-                (str(data[KEYS[name]]) >= value)
-                if operator == ">="
-                else (str(data[KEYS[name]]) < value)
-                for name, operator, value in terms
-            )
+            if _key(identity, data) > after and matches(data, search)
         ]
 
     def _refund_node(self, identity: str) -> JsonObject:

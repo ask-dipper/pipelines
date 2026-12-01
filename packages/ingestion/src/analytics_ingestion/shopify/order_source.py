@@ -81,6 +81,7 @@ from analytics_ingestion.shopify.queries import (
     REFUND_CHILD_FIELDS,
     REFUNDS_PER_HYDRATION_REQUEST,
     agreement_sales_query,
+    format_instant,
     ids_page_query,
     order_child_page_query,
     order_lines_page_query,
@@ -206,6 +207,12 @@ class Reader:
             self.client.stats.summary(),
         )
 
+    def _since(self) -> str:
+        if self.retain_from is None:
+            return ""
+        floor = format_instant(self.retain_from)
+        return f'(processed_at:>="{floor}" OR created_at:>="{floor}")'
+
     def _retained(self, node: JsonObject) -> bool:
         if self.retain_from is None:
             return True
@@ -215,9 +222,14 @@ class Reader:
         return placed >= self.retain_from
 
     def keys(self) -> Iterator[tuple[str, str]]:
-        """Every retained key, with the complete listing checked by pagination."""
+        """Every retained key, with the complete listing checked by pagination.
+
+        The search asks Shopify only for orders processed or created on or
+        after the cutoff, a superset of the retained ones, so a trim reads the
+        retained orders' IDs rather than every order the shop ever had.
+        """
         shop_id = self.shop.shop_id
-        found = listing(self.client, ids_page_query(), "orders", "")
+        found = listing(self.client, ids_page_query(), "orders", self._since())
         for node in filter(self._retained, found):
             yield shop_id, gid(node.get("id"), "Order", "id")
 
