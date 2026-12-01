@@ -215,7 +215,7 @@ SOURCES: dict[str, object] = {
             {
                 "table": "products",
                 "spreadsheet_id": "fixture-spreadsheet",
-                "tab_id": 0,
+                "tab": "Products",
             }
         ],
     },

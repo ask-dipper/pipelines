@@ -206,8 +206,7 @@
     "sources.google_sheets.sheets[]": [
       "table",
       "spreadsheet_id",
-      "tab_id",
-      "daily_snapshots"
+      "tab"
     ],
     "sources.gorgias": [
       "history_start",
@@ -865,7 +864,7 @@
             "required": [
               "table",
               "spreadsheet_id",
-              "tab_id"
+              "tab"
             ],
             "properties": {
               "table": {
@@ -878,14 +877,10 @@
                 "pattern": "^[A-Za-z0-9_-]+$",
                 "description": "The ID in the spreadsheet's URL."
               },
-              "tab_id": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "The tab's ID, the number after gid= in its URL. A rename leaves it as it was."
-              },
-              "daily_snapshots": {
-                "type": "boolean",
-                "description": "Keep one copy of the tab per day, each stamped with _snapshot_date, instead of replacing the last read. Set it before the tab's first load, and leave it as it is after."
+              "tab": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "The tab's title, as it shows on the tab."
               }
             }
           },

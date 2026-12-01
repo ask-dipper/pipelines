@@ -65,31 +65,20 @@ def sql_table(reader: Reader) -> SqlTable:
 
 @dataclass(frozen=True)
 class SheetTab:
-    """One spreadsheet tab to load into ``table``, named by ``tab_id``, the
-    number after ``gid=`` in its URL, which a rename leaves as it was. Each
-    load replaces the table, or with ``daily_snapshots`` keeps one copy of
-    the tab per day."""
+    """One spreadsheet tab to load into ``table``, named by its title as it
+    shows on the tab."""
 
     table: str
     spreadsheet_id: str
-    tab_id: int
-    daily_snapshots: bool = False
+    tab: str
 
 
 def _sheet_tab(tab: Reader) -> SheetTab:
-    if tab.has("tab"):
-        raise tab.error(
-            "is no longer a setting; name the tab by tab_id, the number after "
-            "gid= in its URL",
-            "tab",
-        )
-    tab.only("table", "spreadsheet_id", "tab_id", "daily_snapshots")
+    tab.only("table", "spreadsheet_id", "tab")
     return SheetTab(
         table=tab.text("table", _NAME),
         spreadsheet_id=tab.text("spreadsheet_id", _SPREADSHEET),
-        # No default: -1 is refused, so a tab without its ID is too.
-        tab_id=tab.integer("tab_id", -1, 0),
-        daily_snapshots=tab.boolean("daily_snapshots", False),
+        tab=tab.text("tab"),
     )
 
 
