@@ -7,7 +7,6 @@ from typing import cast
 
 from analytics_client_config.reader import Reader
 
-_NAME = re.compile(r"[a-z][a-z0-9_]*")
 _COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SPREADSHEET = re.compile(r"[A-Za-z0-9_-]+")
 
@@ -76,33 +75,20 @@ class SheetTab:
     daily_snapshots: bool = False
 
 
-def _sheet_tab(tab: Reader) -> SheetTab:
+def sheet_tab(tab: Reader) -> SheetTab:
+    """The tab client.yaml lists under its table's name, as BigQuery and
+    Snowflake list a table: ``tables.<table>``."""
     if tab.has("tab"):
         raise tab.error(
             "is no longer a setting; name the tab by tab_id, the number after "
             "gid= in its URL",
             "tab",
         )
-    tab.only("table", "spreadsheet_id", "tab_id", "daily_snapshots")
+    tab.only("spreadsheet_id", "tab_id", "daily_snapshots")
     return SheetTab(
-        table=tab.text("table", _NAME),
+        table=tab.path.rpartition(".")[2],
         spreadsheet_id=tab.text("spreadsheet_id", _SPREADSHEET),
         # No default: -1 is refused, so a tab without its ID is too.
         tab_id=tab.integer("tab_id", -1, 0),
         daily_snapshots=tab.boolean("daily_snapshots", False),
     )
-
-
-def sheet_tabs(source: Reader) -> tuple[SheetTab, ...]:
-    """``sources.google_sheets.sheets``: each tab into a different table."""
-    value = source.raw("sheets")
-    if not isinstance(value, list) or not value:
-        raise source.error("must be a nonempty list of tabs", "sheets")
-    tabs: list[SheetTab] = []
-    for index, item in enumerate(cast(list[object], value)):
-        path = f"{source.path}.sheets[{index}]"
-        tabs.append(_sheet_tab(Reader(source.origin, path, item, source.accepted)))
-    tables = [tab.table for tab in tabs]
-    if len(set(tables)) != len(tables):
-        raise source.error("must name a different table for each tab", "sheets")
-    return tuple(tabs)

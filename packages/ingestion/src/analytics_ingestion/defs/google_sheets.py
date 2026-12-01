@@ -32,7 +32,8 @@ def build_definitions(config: ClientConfig, env: Mapping[str, str]) -> dg.Defini
     for name, connection in config.sources.google_sheets.items():
         job = Load(f"google_sheets_{name}_load", dataset_name(name))
         plan = Plan(EPOCH, job, connection.schedule)
-        source = snapshot(name, connection.sheets, config.reporting_time_zone)
+        tabs = tuple(connection.tables.values())
+        source = snapshot(name, tabs, config.reporting_time_zone)
         found.append(partitioned_capture(config, env, source, plan))
     return dg.Definitions.merge(*found)
 

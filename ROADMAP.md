@@ -147,9 +147,11 @@ The reporting layer stays out of the toolkit under ADR 0039.
   See the [instance settings](deploy/dagster/README.md).
 - `raw_look` reads a raw dataset's tables, columns and a few rows
   ([0055](docs/adrs/0055-look-at-a-raw-dataset-through-a-job.md)).
-- `google_sheets_tabs` lists a spreadsheet's tabs, each by ID and title, and
-  `google_sheets_tab_drop` deletes the table one tab loaded
+- `google_sheets_tabs` lists a spreadsheet's tabs, each by ID and title
   ([0068](docs/adrs/0068-name-a-google-sheets-tab-by-its-id.md)).
+- `source_table_drop` deletes one table a BigQuery, Snowflake or Google
+  Sheets connection no longer lists
+  ([0071](docs/adrs/0071-list-and-drop-a-connections-tables-one-way.md)).
 - [Dipper](https://github.com/ask-dipper/dipper) drives all of the above for
   a client: turning sources and pipes on, schedules, loads and dbt checks.
 - There is no server deployment, Elementary or reverse ETL.

@@ -196,15 +196,14 @@
       "at"
     ],
     "sources.google_sheets.<connection>": [
-      "sheets",
-      "schedule"
+      "schedule",
+      "tables"
     ],
     "sources.google_sheets.<connection>.schedule": [
       "refresh",
       "at"
     ],
-    "sources.google_sheets.<connection>.sheets[]": [
-      "table",
+    "sources.google_sheets.<connection>.tables.<table>": [
       "spreadsheet_id",
       "tab_id",
       "daily_snapshots"
@@ -856,41 +855,6 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "sheets": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "table",
-              "spreadsheet_id",
-              "tab_id"
-            ],
-            "properties": {
-              "table": {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_]*$",
-                "description": "The raw table the tab loads into."
-              },
-              "spreadsheet_id": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9_-]+$",
-                "description": "The ID in the spreadsheet's URL."
-              },
-              "tab_id": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "The tab's ID, the number after gid= in its URL. A rename leaves it as it was."
-              },
-              "daily_snapshots": {
-                "type": "boolean",
-                "description": "Keep one copy of the tab per day, each stamped with _snapshot_date, instead of replacing the last read. Set it before the tab's first load, and leave it as it is after."
-              }
-            }
-          },
-          "description": "The tabs to load, each into its own table."
-        },
         "schedule": {
           "type": "object",
           "additionalProperties": false,
@@ -932,10 +896,42 @@
               ]
             }
           }
+        },
+        "tables": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "spreadsheet_id",
+              "tab_id"
+            ],
+            "properties": {
+              "spreadsheet_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "description": "The ID in the spreadsheet's URL."
+              },
+              "tab_id": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The tab's ID, the number after gid= in its URL. A rename leaves it as it was."
+              },
+              "daily_snapshots": {
+                "type": "boolean",
+                "description": "Keep one copy of the tab per day, each stamped with _snapshot_date, instead of replacing the last read. Set it before the tab's first load, and leave it as it is after."
+              }
+            }
+          },
+          "description": "Each tab to load, by the raw table it loads into."
         }
       },
       "required": [
-        "sheets"
+        "tables"
       ]
     },
     "sources.impact_radius": {

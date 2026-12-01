@@ -7,6 +7,23 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: a Google Sheets connection lists its tabs under `tables`, by
+  the name of the table each loads into, as BigQuery and Snowflake
+  connections list theirs (ADR 0071). `sheets` is no longer a setting, and
+  `client.yaml` is refused while a connection still has it. Upgrade step:
+  move each entry of `sources.google_sheets.<name>.sheets` to
+  `sources.google_sheets.<name>.tables.<table>`, without its `table`:
+  `- {table: stock, spreadsheet_id: <ID>, tab_id: 7}` becomes
+  `stock: {spreadsheet_id: <ID>, tab_id: 7}`. Tables already loaded are
+  kept.
+- Breaking: `source_table_drop` replaces `google_sheets_tab_drop`. It takes
+  `table`, written `<source>.<connection>.<table>`, and deletes one table a
+  BigQuery, Snowflake or Google Sheets connection no longer lists, with the
+  listing of its keys when it was windowed. It reports `source`, `dataset`,
+  `table`, `dropped` (the tables deleted) and `assets`. Upgrade step: a
+  caller of `google_sheets_tab_drop` with `tab: <connection>.<table>` starts
+  `source_table_drop` with `table: google_sheets.<connection>.<table>`.
+
 ## 1.0.0
 
 The first version a client pins. It replaces the `0.2.0-rc-<commit>` test

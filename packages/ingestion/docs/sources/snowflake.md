@@ -140,3 +140,8 @@ through the claim. Imports and definition checks make no network calls.
   snake_case and adds `_dlt_id` and `_dlt_load_id` to every row.
 - The toolkit has no staging models for these tables: they are whatever the
   client lists. A client's own dbt models read them from `raw_<name>`.
+
+A table taken out of `tables` stops loading and keeps its table in
+`raw_<connection>`. `source_table_drop` deletes it, with the listing of its
+keys, named `snowflake.<connection>.<table>`: see
+[client configuration](../client-configuration.md).
