@@ -24,22 +24,22 @@ from analytics_client_config.blocks import HISTORY_TRIM_SOURCES
 from analytics_client_config.connections import (
     CONNECTION_SOURCES,
     BigQueryConnection,
+    SheetsConnection,
     SnowflakeConnection,
+    WindowedConnection,
     bigquery_connection,
     connections,
+    sheets_connection,
     snowflake_connection,
+    unique_names,
+    windowed_connection,
 )
 from analytics_client_config.lanes import CADENCES, FASTEST, LANES, Cadence, Lane
 from analytics_client_config.pipes import Pipe, parse_pipes
 from analytics_client_config.platform import Alerts, Dbt, SlackAlerts, alerts, dbt
 from analytics_client_config.reader import ConfigError, Reader
 from analytics_client_config.schedules import Refresh, refresh
-from analytics_client_config.tables import (
-    SheetTab,
-    SqlTable,
-    captures_table,
-    sheet_tabs,
-)
+from analytics_client_config.tables import SheetTab, SqlTable, captures_table
 
 CONFIG_VARIABLE = "ANALYTICS_CLIENT_CONFIG"
 DEFAULT_PATH = Path("/etc/analytics/client.yaml")
@@ -97,14 +97,6 @@ class LoopReturns:
 
 
 @dataclass(frozen=True)
-class GoogleSheets:
-    """The tabs to load, each replacing its own table."""
-
-    sheets: tuple[SheetTab, ...]
-    schedule: Refresh | None
-
-
-@dataclass(frozen=True)
 class Sources:
     """Listed sources are enabled. Sources without options hold no value."""
 
@@ -133,12 +125,14 @@ class Sources:
     bigquery: Mapping[str, BigQueryConnection]
     # Snowflake connections by name; each is enabled as ``snowflake.<name>``.
     snowflake: Mapping[str, SnowflakeConnection]
-    google_sheets: GoogleSheets | None
+    # Groups of tabs by connection name; each is ``google_sheets.<name>``.
+    google_sheets: Mapping[str, SheetsConnection]
     impact_radius: Windowed | None
     roster: Windowed | None
     fairing: Windowed | None
     okendo: Refreshed | None
-    veracore: Windowed | None
+    # VeraCore systems by connection name; each is ``veracore.<name>``.
+    veracore: Mapping[str, WindowedConnection]
     gorgias: Windowed | None
     postscript: Windowed | None
     rivo: Windowed | None
@@ -206,11 +200,6 @@ def _metafields(reader: Reader) -> frozenset[tuple[str, str]]:
     return frozenset(pairs)
 
 
-def _google_sheets(source: Reader) -> GoogleSheets:
-    source.only("sheets", "schedule")
-    return GoogleSheets(sheet_tabs(source), refresh(source, LANES["google_sheets"]))
-
-
 def _shopify_customers(source: Reader) -> ShopifyCustomers:
     source.only("history_start", "schedule", "collect_tax_id", "approved_metafields")
     return ShopifyCustomers(
@@ -262,12 +251,23 @@ def _sources(reader: Reader) -> Sources:
     customers = parsed("shopify_customers", _shopify_customers)
     products = refreshed("shopify_products")
     loop = parsed("loop_returns", _loop_returns)
-    sheets = parsed("google_sheets", _google_sheets)
-    bigquery = connections(reader.child("bigquery"), SOURCE_NAMES, bigquery_connection)
-    listed = reader.child("snowflake")
-    snowflake = connections(listed, SOURCE_NAMES, snowflake_connection)
-    if shared := sorted(bigquery.keys() & snowflake.keys()):
-        raise listed.error("must not reuse a BigQuery connection's name", shared[0])
+    # "shopify" names the settings file every Shopify source shares.
+    reserved = (*SOURCE_NAMES, SHOPIFY)
+    bigquery = connections(reader.child("bigquery"), reserved, bigquery_connection)
+    snowflake = connections(reader.child("snowflake"), reserved, snowflake_connection)
+    veracore = connections(
+        reader.child("veracore"),
+        reserved,
+        lambda source: windowed_connection(source, "veracore"),
+    )
+    sheets = connections(reader.child("google_sheets"), reserved, sheets_connection)
+    listed = {
+        "bigquery": bigquery.keys(),
+        "snowflake": snowflake.keys(),
+        "veracore": veracore.keys(),
+        "google_sheets": sheets.keys(),
+    }
+    unique_names(reader, {source: listed[source] for source in CONNECTION_SOURCES})
     return Sources(
         shopify_orders=orders,
         shopify_customers=customers,
@@ -296,7 +296,7 @@ def _sources(reader: Reader) -> Sources:
         roster=windowed("roster"),
         fairing=windowed("fairing"),
         okendo=refreshed("okendo"),
-        veracore=windowed("veracore"),
+        veracore=veracore,
         gorgias=windowed("gorgias"),
         postscript=windowed("postscript"),
         rivo=windowed("rivo"),
@@ -397,7 +397,6 @@ __all__ = [
     "ClientConfig",
     "ConfigError",
     "Dbt",
-    "GoogleSheets",
     "Lane",
     "LoopReturns",
     "Pipe",
@@ -405,12 +404,14 @@ __all__ = [
     "Refreshed",
     "ShopifyCustomers",
     "SheetTab",
+    "SheetsConnection",
     "SlackAlerts",
     "SnowflakeConnection",
     "Sources",
     "SqlTable",
     "Warehouse",
     "Windowed",
+    "WindowedConnection",
     "accepted_settings",
     "captures_table",
     "config_path",

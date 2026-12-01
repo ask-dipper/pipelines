@@ -195,15 +195,15 @@
       "refresh",
       "at"
     ],
-    "sources.google_sheets": [
+    "sources.google_sheets.<connection>": [
       "sheets",
       "schedule"
     ],
-    "sources.google_sheets.schedule": [
+    "sources.google_sheets.<connection>.schedule": [
       "refresh",
       "at"
     ],
-    "sources.google_sheets.sheets[]": [
+    "sources.google_sheets.<connection>.sheets[]": [
       "table",
       "spreadsheet_id",
       "tab"
@@ -426,11 +426,11 @@
       "refresh",
       "at"
     ],
-    "sources.veracore": [
+    "sources.veracore.<connection>": [
       "history_start",
       "schedule"
     ],
-    "sources.veracore.schedule": [
+    "sources.veracore.<connection>.schedule": [
       "refresh",
       "at"
     ]
@@ -851,7 +851,7 @@
         "history_start"
       ]
     },
-    "sources.google_sheets": {
+    "sources.google_sheets.<connection>": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -1318,7 +1318,7 @@
         "history_start"
       ]
     },
-    "sources.veracore": {
+    "sources.veracore.<connection>": {
       "type": "object",
       "additionalProperties": false,
       "properties": {

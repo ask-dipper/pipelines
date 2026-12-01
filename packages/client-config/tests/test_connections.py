@@ -1,5 +1,6 @@
-"""BigQuery and Snowflake connections in client.yaml: each a named block of
-tables, parsed into a typed connection or refused with the setting's path."""
+"""Named connections in client.yaml (ADR 0067): BigQuery, Snowflake, VeraCore
+and Google Sheets, each a named block parsed into a typed connection or
+refused with the setting's path."""
 
 from datetime import date
 
@@ -9,8 +10,11 @@ from analytics_client_config import (
     BigQueryConnection,
     ConfigError,
     Refresh,
+    SheetsConnection,
+    SheetTab,
     SnowflakeConnection,
     SqlTable,
+    WindowedConnection,
     parse,
 )
 from tests.test_config import FULL, MINIMAL
@@ -161,7 +165,7 @@ def test_a_windowed_table_may_skip_its_keys_read() -> None:
         ),
         (
             SNOWFLAKE + "      tables: {t: {}}\n",
-            r"snowflake\.vendor must not reuse a BigQuery connection's name",
+            r"snowflake\.vendor must not reuse the name of bigquery\.vendor",
         ),
         (
             "sources:\n  snowflake:\n    klaviyo: {}\n",
@@ -184,5 +188,125 @@ def test_a_windowed_table_may_skip_its_keys_read() -> None:
     ],
 )
 def test_invalid_connections_name_the_field(extra: str, message: str) -> None:
+    with pytest.raises(ConfigError, match=message):
+        _ = parse(MINIMAL + extra, "client.yaml")
+
+
+VERACORE = "  veracore:\n    {name}: {{history_start: 2025-01-01}}\n"
+SHEETS = (
+    "  google_sheets:\n    {name}:\n"
+    "      sheets: [{{table: t, spreadsheet_id: s, tab: Sheet1}}]\n"
+)
+
+
+def test_veracore_lists_each_system_by_name() -> None:
+    config = parse(
+        MINIMAL
+        + "sources:\n"
+        + VERACORE.format(name="a")
+        + "    b: {history_start: 2025-02-01, schedule: {refresh: daily}}\n"
+    )
+
+    assert config.sources.veracore == {
+        "a": WindowedConnection(date(2025, 1, 1), None),
+        "b": WindowedConnection(date(2025, 2, 1), Refresh("daily")),
+    }
+    assert config.enabled("veracore.a")
+    assert config.enabled("veracore.b")
+    assert not config.enabled("veracore")
+
+
+def test_google_sheets_lists_each_group_of_tabs_by_name() -> None:
+    config = parse(MINIMAL + "sources:\n" + SHEETS.format(name="c"))
+
+    assert config.sources.google_sheets == {
+        "c": SheetsConnection((SheetTab("t", "s", "Sheet1"),), None)
+    }
+    assert config.sources.enabled == ("google_sheets.c",)
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (
+            "sources:\n  veracore: {history_start: 2025-01-01}\n",
+            (
+                "^client.yaml: sources.veracore: list each VeraCore system under a "
+                "connection name, such as sources.veracore.<name>.history_start$"
+            ),
+        ),
+        (
+            "sources:\n  veracore:\n    schedule: {refresh: daily}\n",
+            "^client.yaml: sources.veracore: list each VeraCore system",
+        ),
+        (
+            (
+                "sources:\n  google_sheets:\n"
+                "    sheets: [{table: t, spreadsheet_id: s, tab: Sheet1}]\n"
+            ),
+            (
+                "^client.yaml: sources.google_sheets: list each group of tabs under a "
+                "connection name, such as sources.google_sheets.<name>.sheets$"
+            ),
+        ),
+    ],
+)
+def test_a_connection_source_set_directly_says_to_name_it(
+    extra: str, message: str
+) -> None:
+    with pytest.raises(ConfigError, match=message):
+        _ = parse(MINIMAL + extra, "client.yaml")
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (
+            CONNECTION + "      tables: {t: {}}\n" + VERACORE.format(name="vendor"),
+            r"veracore\.vendor must not reuse the name of bigquery\.vendor",
+        ),
+        (
+            SNOWFLAKE.replace("  bigquery:\n    vendor:", "  bigquery:\n    other:")
+            + "      tables: {t: {}}\n"
+            + VERACORE.format(name="vendor"),
+            r"veracore\.vendor must not reuse the name of snowflake\.vendor",
+        ),
+        (
+            "sources:\n" + VERACORE.format(name="x") + SHEETS.format(name="x"),
+            r"google_sheets\.x must not reuse the name of veracore\.x",
+        ),
+        (
+            "sources:\n" + VERACORE.format(name="klaviyo"),
+            r"veracore\.klaviyo must not reuse a source name",
+        ),
+        (
+            "sources:\n" + VERACORE.format(name="shopify"),
+            r"veracore\.shopify must not reuse a source name",
+        ),
+        (
+            "sources:\n" + SHEETS.format(name="shopify_orders"),
+            r"google_sheets\.shopify_orders must not reuse a source name",
+        ),
+        (
+            "sources:\n" + VERACORE.format(name="East"),
+            r"veracore\.East must match",
+        ),
+        (
+            "sources:\n  veracore:\n    a: {history_start: 2025-01-01, extra: 1}\n",
+            r"veracore\.a\.extra is not a setting",
+        ),
+        (
+            "sources:\n" + VERACORE.format(name="a") + "pipes:\n  a:\n",
+            r"pipes\.a must not reuse the name of a source or a connection",
+        ),
+        (
+            "sources:\n" + SHEETS.format(name="c") + "pipes:\n  c:\n",
+            r"pipes\.c must not reuse the name of a source or a connection",
+        ),
+    ],
+)
+def test_connection_names_are_unique_across_the_client(
+    extra: str, message: str
+) -> None:
     with pytest.raises(ConfigError, match=message):
         _ = parse(MINIMAL + extra, "client.yaml")

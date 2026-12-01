@@ -11,6 +11,7 @@ from analytics_client_config import (
     ShopifyCustomers,
     SlackAlerts,
     Windowed,
+    WindowedConnection,
     load,
     parse,
 )
@@ -83,17 +84,19 @@ sources:
   google_search_console: {history_start: 2025-08-01, schedule: {refresh: daily}}
   impact_radius: {history_start: 2025-03-01, schedule: {refresh: hourly}}
   google_sheets:
-    schedule: {refresh: every_15_minutes}
-    sheets:
-      - table: products
-        spreadsheet_id: fixture-spreadsheet
-        tab: Product catalog
+    catalog:
+      schedule: {refresh: every_15_minutes}
+      sheets:
+        - table: products
+          spreadsheet_id: fixture-spreadsheet
+          tab: Product catalog
   klaviyo: {history_start: 2024-06-01, schedule: {refresh: daily}}
   meta_ads: {history_start: 2024-03-01, schedule: {refresh: weekly}}
   roster: {history_start: 2024-06-01, schedule: {refresh: daily}}
   fairing: {history_start: 2024-06-01, schedule: {refresh: daily}}
   okendo: {schedule: {refresh: daily}}
-  veracore: {history_start: 2025-01-01, schedule: {refresh: daily}}
+  veracore:
+    east: {history_start: 2025-01-01, schedule: {refresh: daily}}
   gorgias: {history_start: 2024-06-01, schedule: {refresh: daily}}
   postscript: {history_start: 2024-06-01, schedule: {refresh: daily}}
   rivo: {history_start: 2024-06-01, schedule: {refresh: daily}}
@@ -117,7 +120,7 @@ def test_full_file_parses_every_setting() -> None:
         "ga4",
         "google_ads",
         "google_search_console",
-        "google_sheets",
+        "google_sheets.catalog",
         "gorgias",
         "impact_radius",
         "klaviyo",
@@ -135,10 +138,9 @@ def test_full_file_parses_every_setting() -> None:
         "shopify_products",
         "snowflake.heap",
         "tiktok_ads",
-        "veracore",
+        "veracore.east",
     )
-    sheets = config.sources.google_sheets
-    assert sheets is not None
+    sheets = config.sources.google_sheets["catalog"]
     assert sheets.schedule == Refresh("every_15_minutes")
     assert config.sources.shopify_orders == Windowed(
         date(2023, 3, 15), Refresh("every_5_minutes")
@@ -165,7 +167,9 @@ def test_full_file_parses_every_setting() -> None:
     )
     assert config.sources.impact_radius == Windowed(date(2025, 3, 1), Refresh("hourly"))
     assert config.sources.okendo == Refreshed(Refresh("daily"))
-    assert config.sources.veracore == Windowed(date(2025, 1, 1), Refresh("daily"))
+    assert config.sources.veracore == {
+        "east": WindowedConnection(date(2025, 1, 1), Refresh("daily"))
+    }
     assert config.alerts.slack == SlackAlerts("https://dagster.example.com")
 
 

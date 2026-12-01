@@ -7,8 +7,8 @@ schemas describe a subset of what the parser accepts: instants are written
 ``2024-01-01T00:00:00Z`` or with an offset, days ``2024-01-01``. The parser
 stays the final word on what a value means, such as whether a day exists.
 
-``sources.bigquery.<connection>`` and ``sources.snowflake.<connection>`` are
-one connection's block and
+``sources.<source>.<connection>`` is one named connection's block (ADR
+0067), for BigQuery, Snowflake, VeraCore and Google Sheets, and
 ``pipes.<pipe>`` the listing of one of the client's own pipes (ADR 0050); the
 others are keyed ``sources.<source>``. A test keeps every schema's settings equal to the
 ones the parser accepts, and runs the parser and the schemas over the same
@@ -276,7 +276,7 @@ BLOCKS: dict[str, Schema] = {
     "sources.fairing": _windowed(
         "fairing", "The first day of survey responses, in the reporting time zone."
     ),
-    "sources.google_sheets": _GOOGLE_SHEETS,
+    "sources.google_sheets.<connection>": _GOOGLE_SHEETS,
     "sources.impact_radius": _windowed(
         "impact_radius", "The first day of actions, in the reporting time zone."
     ),
@@ -314,7 +314,7 @@ BLOCKS: dict[str, Schema] = {
         "The first day of attributions, rewards and clicks, in the reporting "
         "time zone.",
     ),
-    "sources.veracore": _windowed(
+    "sources.veracore.<connection>": _windowed(
         "veracore",
         "The first day of warehouse orders, packages and cancellations, in the "
         "reporting time zone.",
