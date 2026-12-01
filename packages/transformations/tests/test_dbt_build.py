@@ -1,4 +1,7 @@
+import logging
+import os
 import shutil
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -9,7 +12,7 @@ from dulwich import porcelain
 
 from analytics_transformations.client_project import ProjectError
 from analytics_transformations.defs import dbt_build as module
-from tests.client_files import CHECK_CLIENT
+from tests.client_files import CHECK_CLIENT, write_client
 from tests.client_repository import (
     AUTHOR,
     DBT,
@@ -17,6 +20,7 @@ from tests.client_repository import (
     mounted_env,
     toolkit_repository,
 )
+from tests.model_build import rows
 from tests.shopify_order_fixtures import GOOD_LINES, GOOD_ORDERS, write_raw
 
 # A build runs every model and test the check client enables.
@@ -142,7 +146,7 @@ def test_build_builds_the_project_in_the_environment_namespace(
 def test_a_failed_build_raises(tmp_path: Path) -> None:
     env = {**dbt_env(tmp_path), "DBT_PROJECT_DIR": str(tmp_path / "missing")}
 
-    with pytest.raises(dg.Failure, match="dbt build failed"):
+    with pytest.raises(dg.Failure, match="dbt .+ failed"):
         module.build(env)
 
 
@@ -248,3 +252,169 @@ def test_dbt_build_may_be_started_by_hand() -> None:
 
     assert job.tags.get("analytics/startable") == "true"
     assert job.description
+
+
+SAMPLE_CLIENT = Path(__file__).parents[3] / "examples/sample-client/transform"
+
+
+def _output_metadata(
+    result: dg.ExecuteInProcessResult,
+) -> Mapping[str, dg.MetadataValue]:
+    [output] = [
+        event
+        for event in result.all_node_events
+        if event.event_type == dg.DagsterEventType.STEP_OUTPUT
+    ]
+    return output.step_output_data.metadata
+
+
+def _warnings(instance: dg.DagsterInstance, run_id: str) -> list[str]:
+    return [
+        entry.user_message
+        for entry in instance.all_logs(run_id)
+        if entry.level == logging.WARNING and "have not loaded" in entry.user_message
+    ]
+
+
+def _write_loaded(database: Path) -> None:
+    """Every Shopify orders raw table, as a load leaves them."""
+    write_raw(database, GOOD_ORDERS, GOOD_LINES)
+    with duckdb.connect(str(database)) as con:
+        _ = con.execute("create table raw.order_ids (shop_id text, order_id text)")
+
+
+def _two_sources(tmp_path: Path) -> dict[str, str]:
+    """Shopify orders, loaded, and Klaviyo, turned on but never loaded."""
+    _write_loaded(tmp_path / "warehouse.duckdb")
+    return {
+        **dbt_env(tmp_path),
+        **write_client(tmp_path / "config", "shopify_orders", "klaviyo"),
+    }
+
+
+def _views(database: Path) -> set[str]:
+    found = rows(
+        database,
+        "select table_name from information_schema.tables"
+        " where table_schema = 'local_staging'",
+    )
+    return {str(row[0]) for row in found}
+
+
+def test_build_leaves_out_toolkit_staging_whose_raw_tables_never_loaded(
+    tmp_path: Path,
+) -> None:
+    env = _two_sources(tmp_path)
+
+    built = module.build(env)
+
+    assert built.skipped.tables
+    assert {table.split(".")[0] for table in built.skipped.tables} == {"source:klaviyo"}
+    assert "model.analytics_toolkit.stg_klaviyo__events" in built.skipped.models
+    assert all("klaviyo" in model for model in built.skipped.models)
+    found = _views(tmp_path / "warehouse.duckdb")
+    assert "stg_shopify_orders__orders" in found
+    assert not [view for view in found if "klaviyo" in view]
+
+
+def test_build_leaves_out_only_the_missing_table(tmp_path: Path) -> None:
+    _write_loaded(tmp_path / "warehouse.duckdb")
+    with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as con:
+        _ = con.execute("drop table raw.orders__transactions")
+
+    built = module.build(dbt_env(tmp_path))
+
+    assert built.skipped.tables == ("source:shopify_orders.orders__transactions",)
+    assert "model.analytics_toolkit.stg_shopify_orders__transactions" in (
+        built.skipped.models
+    )
+    found = _views(tmp_path / "warehouse.duckdb")
+    assert "stg_shopify_orders__orders" in found
+    assert "stg_shopify_orders__transactions" not in found
+
+
+def test_a_client_model_on_skipped_staging_still_fails_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = _two_sources(tmp_path)
+    repo = tmp_path / "client"
+    _ = shutil.copytree(SAMPLE_CLIENT, repo / "transform")
+    _ = (repo / "transform/models/marts/fct_events.sql").write_text(
+        "{{ config(contract={'enforced': false}) }}\n"
+        "select * from {{ ref('analytics_toolkit', 'stg_klaviyo__events') }}\n"
+    )
+    _ = porcelain.init(str(repo))
+    porcelain.add(str(repo), paths=[str(repo / "transform")])
+    _ = porcelain.commit(str(repo), message=b"client", author=AUTHOR, sign=False)
+    for key, value in {
+        **env,
+        "DBT_PROJECT_DIR": str(tmp_path / "missing"),
+        "ANALYTICS_CLIENT_REPO": str(repo),
+        "ANALYTICS_CLIENT_DBT_FOLDER": "transform",
+        "ANALYTICS_TOOLKIT_DBT": str(DBT),
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    with pytest.raises(dg.Failure, match="model.sample_client.fct_events"):
+        _ = module.build(dict(os.environ))
+
+
+def test_the_build_job_reports_what_it_left_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key, value in _two_sources(tmp_path).items():
+        monkeypatch.setenv(key, value)
+    job = module.build_definitions(False).resolve_job_def(module.JOB_NAME)
+
+    with dg.instance_for_test() as instance:
+        result = job.execute_in_process(instance=instance)
+        logged = _warnings(instance, result.run_id)
+
+    assert result.success
+    metadata = _output_metadata(result)
+    tables = metadata["skipped_raw_tables"]
+    models = metadata["skipped_models"]
+    assert isinstance(tables, dg.JsonMetadataValue)
+    assert isinstance(models, dg.JsonMetadataValue)
+    assert tables.data
+    assert all("klaviyo" in table for table in tables.data)
+    assert "model.analytics_toolkit.stg_klaviyo__events" in (models.data or [])
+    assert len(logged) == 1
+    assert "source:klaviyo" in logged[0]
+
+
+def test_a_build_with_everything_loaded_reports_no_skips(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_loaded(tmp_path / "warehouse.duckdb")
+    for key, value in dbt_env(tmp_path).items():
+        monkeypatch.setenv(key, value)
+    job = module.build_definitions(False).resolve_job_def(module.JOB_NAME)
+
+    with dg.instance_for_test() as instance:
+        result = job.execute_in_process(instance=instance)
+        logged = _warnings(instance, result.run_id)
+
+    metadata = _output_metadata(result)
+    assert metadata["skipped_raw_tables"] == dg.MetadataValue.json([])
+    assert metadata["skipped_models"] == dg.MetadataValue.json([])
+    assert result.success
+    assert logged == []
+
+
+def test_build_leaves_out_toolkit_staging_whose_raw_file_is_missing(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "ingestion"
+    raw = root / "shopify_orders/local/shopify_orders.duckdb"
+    raw.parent.mkdir(parents=True)
+    _write_loaded(raw)
+    env = {**_two_sources(tmp_path), "DBT_RAW_ROOT": str(root)}
+    (tmp_path / "warehouse.duckdb").unlink()
+
+    built = module.build(env)
+
+    assert {table.split(".")[0] for table in built.skipped.tables} == {"source:klaviyo"}
+    found = _views(tmp_path / "warehouse.duckdb")
+    assert "stg_shopify_orders__orders" in found
+    assert not [view for view in found if "klaviyo" in view]

@@ -13,7 +13,12 @@ no build while it runs; it asks for one when it ends, however it ended, if
 any of its loads succeeded (ADR 0064). Each
 build is ``dbt build`` on the client's project, through ``analytics-dbt``, so
 it builds the toolkit's staging the client enables, the client's own marts and
-every test in one run (ADR 0037, ADR 0044). The project is the image's copy, or
+every test in one run (ADR 0037, ADR 0044). Toolkit staging whose raw tables
+have not loaded yet, such as a source turned on before its first load, is left
+out with a warning, and the step's ``skipped_raw_tables`` and
+``skipped_models`` metadata list it; a client's own model built on it still
+fails the build. A failed build names every failed node first in its reason.
+The project is the image's copy, or
 the client repository's latest commit when one is mounted. A run with a
 ``ref`` reads the project and client.yaml from that commit (``client_project``).
 The models build in the environment's namespace, as the
@@ -37,7 +42,14 @@ from dagster._core.execution.backfill import BulkActionsFilter, BulkActionStatus
 from pydantic import Field
 
 from analytics_transformations.client_project import client_project
-from analytics_transformations.dbt_runs import dbt_build, failure_reason, results
+from analytics_transformations.dbt_runs import (
+    Unloaded,
+    Where,
+    dbt_build,
+    failure_reason,
+    results,
+    unloaded,
+)
 from analytics_transformations.defs.dbt_docs import DBT_PROJECT, docs_namespace
 
 JOB_NAME = "dbt_build"
@@ -189,33 +201,55 @@ def decide(
     return Decision(request, latest)
 
 
-def build(env: Mapping[str, str], ref: str | None = None) -> str | None:
+@dataclass(frozen=True)
+class Built:
+    """The commit a build read, and the toolkit staging it left out."""
+
+    commit: str | None
+    skipped: Unloaded
+
+
+def build(env: Mapping[str, str], ref: str | None = None) -> Built:
     """Build in the environment's namespace and return the commit it built.
-    An explicit ref pins the project and client.yaml to the same commit."""
+    An explicit ref pins the project and client.yaml to the same commit.
+    Toolkit staging whose raw tables have not loaded is left out."""
     with (
         client_project(env, ref, config_from_ref=ref is not None) as project,
         tempfile.TemporaryDirectory(prefix="dbt-build-") as target,
     ):
+        dbt_env = project.environment(env)
+        where = Where(project.path, docs_namespace(env), Path(target))
         try:
-            dbt_build(
-                project.environment(env),
-                project.path,
-                docs_namespace(env),
-                Path(target),
-            )
+            skipped = unloaded(dbt_env, where)
+            dbt_build(dbt_env, where, skipped)
         except RuntimeError as error:
-            reason = failure_reason(str(error), results(Path(target)))
+            reason = failure_reason(str(error), results(where.target))
             raise dg.Failure(reason) from None
-    return project.commit
+    return Built(project.commit, skipped)
 
 
 @dg.op(description="Run dbt build on the client's project.")
 def build_dbt_project(context: dg.OpExecutionContext, config: BuildConfig) -> None:
-    commit = build(os.environ, config.ref)
-    built = f"commit {commit}" if commit else "the image's project"
-    context.log.info("dbt build passed on %s", built)
+    built = build(os.environ, config.ref)
+    commit, skipped = built.commit, built.skipped
+    if skipped.tables:
+        context.log.warning(
+            "Left out toolkit staging whose raw tables have not loaded yet. "
+            "Tables: %s. Models: %s.",
+            ", ".join(skipped.tables),
+            ", ".join(skipped.models) or "none",
+        )
+    context.log.info(
+        "dbt build passed on %s",
+        f"commit {commit}" if commit else "the image's project",
+    )
+    metadata: dict[str, dg.MetadataValue] = {
+        "skipped_raw_tables": dg.MetadataValue.json(list(skipped.tables)),
+        "skipped_models": dg.MetadataValue.json(list(skipped.models)),
+    }
     if config.ref is not None and commit is not None:
-        context.add_output_metadata({"commit": dg.MetadataValue.text(commit)})
+        metadata["commit"] = dg.MetadataValue.text(commit)
+    context.add_output_metadata(metadata)
 
 
 def _finished(record: dg.RunRecord) -> FinishedRun:

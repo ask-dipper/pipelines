@@ -121,12 +121,51 @@ def _run(args: list[str], env: Mapping[str, str], verb: str, where: Where) -> st
     return output
 
 
-def dbt_build(
-    env: Mapping[str, str], project: Path, namespace: str, target: Path
-) -> None:
-    """Build ``project`` into ``namespace``; ``target`` receives dbt's
-    artifacts, ``run_results.json`` among them, even when the build fails."""
-    run_dbt(env, "build", Where(project, namespace, target))
+@dataclass(frozen=True)
+class Unloaded:
+    """The toolkit's raw tables that have not loaded yet, as dbt selectors
+    such as ``source:klaviyo.events``, and the toolkit models built on them."""
+
+    tables: tuple[str, ...] = ()
+    models: tuple[str, ...] = ()
+
+    def exclude(self) -> list[str]:
+        """dbt arguments that leave out each table's toolkit descendants,
+        and nothing of the client's own."""
+        if not self.tables:
+            return []
+        return ["--exclude", *(f"{table}+,{TOOLKIT}" for table in self.tables)]
+
+
+# The toolkit's dbt package, as a dbt selector.
+TOOLKIT = "package:analytics_toolkit"
+MISSING_RAW = "analytics-missing-raw "
+SKIPPED_MODEL = "analytics-skipped-model "
+
+
+def _marked(output: str, mark: str) -> tuple[str, ...]:
+    found: list[str] = []
+    for line in output.splitlines():
+        _, marked, name = line.partition(mark)
+        if marked and name.strip():
+            found.append(name.strip())
+    return tuple(found)
+
+
+def unloaded(env: Mapping[str, str], where: Where) -> Unloaded:
+    """Ask the project which of the toolkit's raw tables are missing. Its
+    artifacts go to their own folder, so they never mix with a build's."""
+    folder = Where(where.project, where.namespace, where.target / "missing")
+    output = run_operation(env, "analytics_missing_raw_tables", {}, folder)
+    return Unloaded(_marked(output, MISSING_RAW), _marked(output, SKIPPED_MODEL))
+
+
+def dbt_build(env: Mapping[str, str], where: Where, skip: Unloaded) -> None:
+    """Build ``where.project`` into ``where.namespace``, leaving out the
+    toolkit models ``skip`` names; ``where.target`` receives dbt's artifacts,
+    ``run_results.json`` among them, even when the build fails."""
+    verb = "build"
+    _ = _run([*command(env, verb, where), *skip.exclude()], env, verb, where)
 
 
 @dataclass(frozen=True)
