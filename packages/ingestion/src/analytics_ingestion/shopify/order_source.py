@@ -6,13 +6,15 @@
 * ``orders`` holds each order with its lines, refunds, transactions,
   discounts, shipping, sales agreements, fulfillments and attribution. A load
   reads every order Shopify's ``updated_at`` search puts in its window,
-  follows each nested connection to its last page, and merges the order on
-  its key as Shopify has it now. The search lists pages in order, and each
-  page's follow-up reads run in dlt's extract thread pool (``dlt.defer``),
+  follows each eligible order's nested connections to their last pages, and
+  merges the order on its key as Shopify has it now. The search lists pages
+  in order, and follow-up reads run in dlt's extract thread pool (``dlt.defer``),
   so several pages complete at once while the next is listed.
-* ``order_ids`` lists every order Shopify has now. Replaced by each load, it
-  prunes ``orders``: an order it no longer lists has been deleted in Shopify,
-  and the load deletes it with its children (``kit.prune``).
+* ``order_ids`` lists every eligible order Shopify has now. Replaced by each
+  load, it prunes ``orders`` with their children (``kit.prune``).
+
+When the caller supplies a retention floor, both reads omit orders processed
+before that instant (by creation time if the processing time is unavailable).
 
 Every listing is sorted by creation time, which order IDs do not follow. A
 search follows its cursor, and well before Shopify's 25,000-node cursor limit
@@ -51,6 +53,8 @@ from analytics_ingestion.shopify.jsonvalue import (
     as_object,
     gid,
     objects,
+    optional_instant,
+    required_instant,
     required_str,
 )
 from analytics_ingestion.shopify.model import (
@@ -112,9 +116,11 @@ TABLES = (
 def windowed(
     transport: Transport | None = None,
     sleeper: Callable[[float], None] = time.sleep,
+    *,
+    retain_from: datetime | None = None,
 ) -> WindowedSource:
-    """Orders behind the ``kit.windowed`` interface; tests pass a fake
-    ``transport``."""
+    """Orders behind the ``kit.windowed`` interface, with an optional floor
+    on order date independent of each update window."""
 
     def opened(env: Mapping[str, str]) -> Pipeline:
         return pipeline(settings_from_env(env, SOURCE), "orders")
@@ -122,7 +128,7 @@ def windowed(
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         settings = settings_from_env(env, SOURCE)
         shop = Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper)
-        return orders(Reader(shop), start, end)
+        return orders(Reader(shop, retain_from), start, end)
 
     return WindowedSource(SOURCE, TABLES, opened, read)
 
@@ -136,11 +142,25 @@ def orders(reader: Reader, start: datetime, end: datetime) -> list[DltResource]:
     ]
 
 
+def retained_ids(
+    env: Mapping[str, str],
+    cutoff: datetime,
+    *,
+    transport: Transport | None = None,
+    sleeper: Callable[[float], None] = time.sleep,
+) -> Iterator[tuple[str, str]]:
+    """Read the complete eligible ID set without running dlt or writing data."""
+    settings = settings_from_env(env, SOURCE)
+    shop = Shop(settings, REQUIRED_SCOPES, LIMITS, transport, sleeper)
+    yield from Reader(shop, cutoff).keys()
+
+
 class Reader:
     """Reads one shop's orders, a page at a time."""
 
-    def __init__(self, shop: Shop) -> None:
+    def __init__(self, shop: Shop, retain_from: datetime | None = None) -> None:
         self.shop = shop
+        self.retain_from = retain_from
         self._lock = threading.Lock()
         self._listed: int | None = None
         self._pages = 0
@@ -157,7 +177,7 @@ class Reader:
         _ = self.shop.shop_id  # Resolved here, before any page runs elsewhere.
         found = listing(self.client, orders_page_query(), "orders", window)
         pages = 0
-        for page in batched(found, PAGE_SIZE):
+        for page in batched(filter(self._retained, found), PAGE_SIZE):
             pages += 1
             yield self._page(page)
         with self._lock:
@@ -186,11 +206,24 @@ class Reader:
             self.client.stats.summary(),
         )
 
-    def ids(self) -> Iterator[Row]:
-        """Every order Shopify has now."""
+    def _retained(self, node: JsonObject) -> bool:
+        if self.retain_from is None:
+            return True
+        placed = optional_instant(node, "processedAt") or required_instant(
+            node, "createdAt"
+        )
+        return placed >= self.retain_from
+
+    def keys(self) -> Iterator[tuple[str, str]]:
+        """Every retained key, with the complete listing checked by pagination."""
         shop_id = self.shop.shop_id
-        for node in listing(self.client, ids_page_query(), "orders", ""):
-            yield {"shop_id": shop_id, "order_id": gid(node.get("id"), "Order", "id")}
+        found = listing(self.client, ids_page_query(), "orders", "")
+        for node in filter(self._retained, found):
+            yield shop_id, gid(node.get("id"), "Order", "id")
+
+    def ids(self) -> Iterator[Row]:
+        for shop_id, order_id in self.keys():
+            yield {"shop_id": shop_id, "order_id": order_id}
 
     def _complete(self, roots: Sequence[JsonObject]) -> Iterator[Row]:
         """The page's orders parsed with all of their children, leaving out

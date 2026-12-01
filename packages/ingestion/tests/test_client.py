@@ -30,6 +30,7 @@ def test_only_listed_sources_register(
         "raw_look",
         "scaffold_check",
         "source_drop",
+        "source_history_trim",
     }
     assert list(loaded.schedules or []) == []
     assert {sensor.name for sensor in loaded.sensors or []} == {
@@ -40,12 +41,13 @@ def test_only_listed_sources_register(
 def test_no_listed_source_leaves_the_jobs_that_load_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """``source_drop`` stays: it deletes what a source turned off left."""
+    """Maintenance job definitions stay even without any configured source."""
     _ = write_client(monkeypatch, tmp_path)
     assert {job.name for job in defs().jobs or []} == {
         "raw_look",
         "scaffold_check",
         "source_drop",
+        "source_history_trim",
     }
 
 

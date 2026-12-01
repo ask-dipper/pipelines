@@ -11,6 +11,7 @@ from analytics_client_config.run_tags import STARTABLE
 
 from analytics_ingestion.defs.raw_look import JOB_NAME as RAW_LOOK
 from analytics_ingestion.defs.source_drop import JOB_NAME as SOURCE_DROP
+from analytics_ingestion.defs.source_history_trim import JOB_NAME as SOURCE_HISTORY_TRIM
 from analytics_ingestion.kit.dagster import DATASET
 from tests.test_contract import CONNECTIONS
 from tests.test_source_contract import load
@@ -26,7 +27,7 @@ def datasets(loaded: dg.Definitions) -> dict[str, str | None]:
     for job in loaded.jobs or []:
         tags = dict(job.tags or {})
         startable = all(tags.get(key) == value for key, value in STARTABLE.items())
-        if startable and job.name not in (RAW_LOOK, SOURCE_DROP):
+        if startable and job.name not in (RAW_LOOK, SOURCE_DROP, SOURCE_HISTORY_TRIM):
             found[job.name] = tags.get(DATASET)
     return found
 

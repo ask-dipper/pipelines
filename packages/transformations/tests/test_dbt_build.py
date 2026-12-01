@@ -62,6 +62,17 @@ def test_runs_that_write_no_raw_data_ask_for_none() -> None:
     assert decision.cursor == (START + timedelta(minutes=7)).isoformat()
 
 
+def test_history_trim_leaves_the_linked_build_to_the_caller() -> None:
+    decision = module.decide(
+        [_run("source_history_trim", 3), _run("source_history_trim", 4)],
+        START.isoformat(),
+        build_waiting=False,
+    )
+
+    assert isinstance(decision.request, dg.SkipReason)
+    assert decision.cursor == (START + timedelta(minutes=4)).isoformat()
+
+
 def test_a_waiting_build_covers_newer_loads() -> None:
     decision = module.decide(
         [_run("klaviyo_load", 2)], START.isoformat(), build_waiting=True

@@ -121,13 +121,24 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 | Tagged | Jobs |
 | --- | --- |
 | Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, `snowflake_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
-| Yes, deletions | `source_drop`, below |
+| Yes, deletions | `source_drop`, below, and `source_history_trim` for a confirmed date cutoff ([ADR 0065](../../docs/adrs/0065-trim-history-through-reviewed-named-jobs.md)) |
 | No | `scaffold_check` |
 
 A tagged job is a load that is safe to repeat, or a deletion that refuses
 while what it deletes is in use. Every tagged job has a description, and each
 of its run settings has one. A source that `client.yaml` does not list
 registers no job. `tests/test_contract.py` holds the list.
+
+## Trimming a source's older history
+
+`source_history_trim` reviews and applies a single supported Shopify source's
+cutoff on DuckLake or DuckDB. Its dbt check refuses projects that do not
+declare the source or that keep its history in an incremental model or snapshot.
+If a cutoff is saved but the deletion is not verified, loads pause for that
+source. Once its apply run ends, review the saved cutoff again before retrying.
+A committed warehouse receipt prevents a later configuration from lowering or
+removing the cutoff. Keep a Pipelines version that understands `retain_from`
+after the setting is saved; older versions can refuse to load the configuration.
 
 ## Deleting a source turned off
 

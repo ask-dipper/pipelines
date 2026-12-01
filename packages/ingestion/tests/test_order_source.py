@@ -111,6 +111,37 @@ def test_a_load_reads_only_the_orders_updated_in_its_window(tmp_path: Path) -> N
     assert "ids_page" not in shop.calls
 
 
+def test_order_date_floor_applies_to_update_windows_and_reconciliation(
+    tmp_path: Path,
+) -> None:
+    shop = FakeShop()
+    # This order was placed in 2025 locally, even though it was already 2026 UTC.
+    old = order(1, created="2026-01-01T07:30:00Z", refunds=[refund(7)])
+    fallback = order(2, created="2025-12-31T12:00:00Z")
+    boundary = order(3, created="2025-12-31T12:00:00Z")
+    boundary["processedAt"] = "2026-01-01T08:00:00Z"
+    for node in (old, fallback, boundary):
+        shop.add(node)
+    _ = run(tmp_path, shop)
+    assert rows(tmp_path, "select count(*) from {s}.orders") == [(3,)]
+    shop.orders["gid://shopify/Order/2"]["processedAt"] = None
+
+    source = windowed(
+        transport=shop,
+        sleeper=no_sleep,
+        retain_from=datetime(2026, 1, 1, 8, tzinfo=UTC),
+    )
+    env = write_settings(tmp_path)
+    _ = load(source, env, WINDOW, ["order_ids"])
+    _ = load(source, env, WINDOW, ["orders"])
+
+    for table in ("orders", "orders__lines", "order_ids"):
+        assert rows(tmp_path, f"select order_id from {{s}}.{table}") == [
+            ("gid://shopify/Order/3",)
+        ]
+    assert rows(tmp_path, "select count(*) from {s}.orders__refunds") == [(0,)]
+
+
 def test_a_later_load_replaces_an_orders_children(tmp_path: Path) -> None:
     shop = FakeShop()
     shop.add(order(1, updated=minute(10), refunds=[refund(7)]), [line(1), line(2)])

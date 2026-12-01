@@ -239,7 +239,7 @@ def orders_page_query() -> str:
 
 def ids_page_query() -> str:
     """One page of order IDs, sorted by creation time."""
-    return _listing(ID_PAGE_SIZE, "id createdAt")
+    return _listing(ID_PAGE_SIZE, "id createdAt processedAt")
 
 
 def _listing(size: int, fragment: str) -> str:

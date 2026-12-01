@@ -19,4 +19,5 @@ def test_installed_definitions_load(monkeypatch: pytest.MonkeyPatch) -> None:
         "raw_look",
         "scaffold_check",
         "source_drop",
+        "source_history_trim",
     }

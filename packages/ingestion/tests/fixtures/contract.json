@@ -383,6 +383,49 @@
           "state",
           "assets"
         ]
+      },
+      "source_history_trim": {
+        "settings": {
+          "trim_history": {
+            "source": {
+              "type": "String",
+              "required": true
+            },
+            "cutoff": {
+              "type": "String",
+              "required": true
+            },
+            "mode": {
+              "type": "Literal['preview', 'apply']",
+              "required": true
+            },
+            "preview_run_id": {
+              "type": "String",
+              "required": false
+            },
+            "project_check_run_id": {
+              "type": "String",
+              "required": false
+            }
+          }
+        },
+        "lane": "work",
+        "metadata": [
+          "source",
+          "cutoff",
+          "mode",
+          "reporting_time_zone",
+          "revision",
+          "build_revision",
+          "rows",
+          "receipt_run"
+        ],
+        "sources": {
+          "shopify_inventory_history": "shopify-inventory-history",
+          "shopify_landing_pages": "shopify-landing-pages",
+          "shopify_orders": "shopify-orders",
+          "shopify_sessions": "shopify-sessions"
+        }
       }
     }
   },
