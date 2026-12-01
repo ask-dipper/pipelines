@@ -59,9 +59,7 @@ COVERED = {
     "shopify_discounts": "shopify_discounts",
 }
 # dbt source name -> why ingestion has no static column declaration for it.
-NOT_COVERED = {
-    "goodday": "BigQuery tables are copied with the columns read at run time",
-}
+NOT_COVERED: dict[str, str] = {}
 # dbt tables that read dlt's own tables, which ingestion does not declare.
 DLT_TABLES = {("loop_return_headers", "loads")}
 

@@ -90,7 +90,7 @@ def test_a_google_sheets_connection_drops_like_a_bigquery_connection(
 
     what = owned(env, "google_sheets.c")
     assert what is not None
-    assert (what.target, what.datasets, what.staging) == ("c", ("raw_c",), "c")
+    assert (what.target, what.datasets, what.staging) == ("c", ("raw_c",), None)
     said = _drop("google_sheets.c")
     assert (said["datasets"], said["coverage"], said["state"]) == (["raw_c"], 1, True)
     assert not root.exists()

@@ -5,15 +5,6 @@ client: check-all-sources
 reporting_time_zone: America/New_York
 warehouse: ducklake
 sources:
-  bigquery:
-    goodday:
-      project: vendor-project
-      dataset: exports
-      billing_project: billing-project
-      location: US
-      history_start: 2024-01-01
-      tables:
-        inventory_by_item: {keep_history: true}
   fairing:
     history_start: 2024-01-01
   ga4:

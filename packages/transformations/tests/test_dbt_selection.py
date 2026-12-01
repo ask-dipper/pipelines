@@ -167,7 +167,6 @@ def test_selection_enables_every_source() -> None:
         "google_ads",
         "google_search_console",
         "tiktok_ads",
-        "bigquery.goodday",
         "klaviyo",
         "okendo",
         "postscript",
@@ -193,11 +192,10 @@ def test_selection_enables_every_source() -> None:
         "veracore.",
     }
     enabled = dbt_selection.ENV["ANALYTICS_ENABLED_SOURCES"].split(",")
-    # Snowflake and Google Sheets connections hold the client's own tables,
-    # which no toolkit model reads.
+    # BigQuery, Snowflake and Google Sheets connections hold the client's own
+    # tables, which no toolkit model reads.
     assert enabled == sorted(
         [
-            "bigquery.goodday",
             "google_sheets.catalog",
             "veracore.oms",
             *(name for name in SOURCE_NAMES if name not in CONNECTION_SOURCES),

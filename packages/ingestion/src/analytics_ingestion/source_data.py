@@ -28,8 +28,8 @@ from analytics_ingestion.shopify.settings import dataset_name as shopify_dataset
 
 CONNECTION = re.compile(r"([a-z][a-z_]*)\.([a-z][a-z0-9_]*)")
 # Connection sources whose toolkit staging reads every connection at once,
-# stg_<source>__<entity> (ADR 0067). Another connection source's staging, if
-# any, is per connection: stg_<connection>__<entity>.
+# stg_<source>__<entity> (ADR 0067). Other connection sources have no toolkit
+# staging.
 SHARED_STAGING = frozenset({"veracore"})
 
 
@@ -99,10 +99,10 @@ def owned(env: Mapping[str, str], source: str) -> Owned | None:
 
 
 def _connection_staging(env: Mapping[str, str], listed: str, name: str) -> str | None:
-    """The staging a connection's drop deletes: its own, or for a source
-    whose staging is shared, the source's once no other connection is left."""
+    """The staging a connection's drop deletes: for a source whose staging is
+    shared, the source's once no other connection is left; None otherwise."""
     if listed not in SHARED_STAGING:
-        return name
+        return None
     others = [
         found
         for found in load(env).sources.enabled

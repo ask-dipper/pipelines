@@ -7,6 +7,12 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: GoodDay staging (`stg_goodday__inventory_daily`) and per-connection
+  staging are removed from the toolkit (#214). Named connections without shared
+  staging (BigQuery, Snowflake, Google Sheets) no longer have toolkit staging
+  views; `source_drop` no longer drops per-connection staging views for them.
+  Upgrade step: clients that read `stg_goodday__inventory_daily` move the
+  GoodDay source and staging model into their own dbt repository.
 - Breaking: a Google Sheets connection lists its tabs under `tables`, by
   the name of the table each loads into, as BigQuery and Snowflake
   connections list theirs (ADR 0071). `sheets` is no longer a setting, and

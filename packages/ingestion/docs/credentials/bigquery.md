@@ -1,8 +1,8 @@
 # BigQuery credentials
 
 File: `bigquery_<connection>.json`, one per connection named under
-`sources.bigquery` in `client.yaml`. Connection `goodday` reads
-`bigquery_goodday.json`.
+`sources.bigquery` in `client.yaml`. Connection `vendor_export` reads
+`bigquery_vendor_export.json`.
 
 ```json
 {"service_account": {"type": "service_account", "...": "..."}}
