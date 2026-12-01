@@ -20,6 +20,7 @@ from analytics_ingestion.kit.schema import columns, text_columns
 from analytics_ingestion.klaviyo import source as klaviyo
 from analytics_ingestion.loop_returns import source as loop_returns
 from analytics_ingestion.meta_ads import source as meta_ads
+from analytics_ingestion.meta_ads.actions import ACTION
 from analytics_ingestion.northbeam import source as northbeam
 from analytics_ingestion.okendo import source as okendo
 from analytics_ingestion.postscript import source as postscript
@@ -80,7 +81,7 @@ def _meta_ads() -> Declared:
         },
         "ad_insights": columns(meta_ads.INSIGHT, ("ad_id", "date_start")),
         **{
-            f"ad_insights__{name}": columns(meta_ads.ACTION, ("action_type",))
+            f"ad_insights__{name}": columns(ACTION, ("action_type",))
             for name in meta_ads.ACTION_LISTS
         },
         **{
@@ -90,7 +91,7 @@ def _meta_ads() -> Declared:
             for table, (keys, _, _) in meta_ads.BREAKDOWNS.items()
         },
         **{
-            f"{table}__{name}": columns(meta_ads.ACTION, ("action_type",))
+            f"{table}__{name}": columns(ACTION, ("action_type",))
             for table, (_, rich, _) in meta_ads.BREAKDOWNS.items()
             if rich
             for name in meta_ads.BREAKDOWN_ACTIONS

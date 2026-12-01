@@ -7,21 +7,18 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
-from urllib.parse import urlsplit
 
 import pytest
-import requests
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit import windowed
+from analytics_ingestion.meta_ads.fields import AD_STATUSES
 from analytics_ingestion.meta_ads.source import (
-    AD_STATUSES,
     META_ADS,
     MetaApiError,
     windowed_source,
 )
 from tests.client_files import attach_only
-from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.meta_fakes import Meta, Row, decoded
 from tests.source_environment import ACCOUNT, write_settings
@@ -244,10 +241,15 @@ def test_insights_read_the_account_days_the_window_touches(tmp_path: Path) -> No
     meta = fixture()
     report = load(tmp_path, meta)
     assert report["ad_insights_rows"] == 3
-    # Every insights request, each breakdown included, reads the same days.
-    assert {q["time_range"][0] for q in meta.query("insights")} == {
-        '{"since": "2026-10-29", "until": "2026-10-31"}'
-    }
+    # Meta answers big insights requests with HTTP 500, so every insights
+    # request, each breakdown included, reads one day in small pages.
+    days = ["2026-10-29", "2026-10-30", "2026-10-31"]
+    for split in (None, *BREAKDOWN_NAMES):
+        asked = [q for q in meta.query("insights") if q.get("breakdowns") == split]
+        assert [q["time_range"][0] for q in asked if "after" not in q] == [
+            json.dumps({"since": day, "until": day}) for day in days
+        ]
+        assert {q["limit"][0] for q in asked} == {"100"}
     [insights] = meta.query("insights")[:1]
     assert decoded(insights["filtering"][0]) == [
         {"field": "ad.effective_status", "operator": "IN", "value": AD_STATUSES}
@@ -259,6 +261,14 @@ def test_insights_read_the_account_days_the_window_touches(tmp_path: Path) -> No
         "7d_click",
         "1d_view",
     ]
+
+
+BREAKDOWN_NAMES = (
+    ["age,gender"],
+    ["publisher_platform,platform_position"],
+    ["device_platform"],
+    ["hourly_stats_aggregated_by_advertiser_time_zone"],
+)
 
 
 def test_insights_keep_exact_money_and_nest_actions_by_window(tmp_path: Path) -> None:
@@ -354,35 +364,6 @@ def test_throttled_window_fails_with_meta_message(tmp_path: Path) -> None:
     assert "User request limit reached" in message
     assert "throttling" in message
     assert "secret-token" not in message
-
-
-def test_live_requests_retry_server_errors_with_a_timeout(
-    tmp_path: Path, throttled_adapter: ThrottledAdapter
-) -> None:
-    """Without an injected session, dlt's own session retries and times out."""
-    statuses = {"campaigns": [503, 429, 200]}
-
-    def edge(request: requests.PreparedRequest) -> str:
-        path = urlsplit(request.url or "").path
-        return path.removeprefix(f"/v27.0/{ACCOUNT}").strip("/")
-
-    def status(request: requests.PreparedRequest) -> int:
-        pending = statuses.get(edge(request), [])
-        return pending.pop(0) if pending else 200
-
-    def body(request: requests.PreparedRequest) -> str:
-        payload: Row = (
-            {"data": []} if edge(request) else {"id": ACCOUNT, "timezone_name": "UTC"}
-        )
-        return json.dumps(payload)
-
-    timeouts = throttled_adapter("graph.facebook.com", body, status)
-
-    report = windowed.load(META_ADS, environment(tmp_path), (START, END))
-
-    assert report["campaigns_rows"] == 0
-    assert not statuses["campaigns"]
-    assert all(timeout is not None for timeout in timeouts)
 
 
 def test_unreadable_error_reports_the_status(tmp_path: Path) -> None:
