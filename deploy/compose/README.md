@@ -105,7 +105,8 @@ GitHub runs these checks on a GitHub or Blacksmith runner ([CI checks](#ci-check
 `./scripts/platform ci check --base origin/main`
 asks the change router (`scripts/ci_docs.py`) which checks the working tree
 needs compared with that commit, including uncommitted and untracked files.
-It checks links in the changed documentation and runs only the selected
+It checks links in the changed documentation, fails a change to
+`contract.json` that leaves `CHANGELOG.md` untouched, and runs only the selected
 package checks. When the router also selects integration, it says to run
 `./scripts/platform ci verify --base origin/main`. This keeps package selection
 and adds the complete integration checks. Naming a package still runs that

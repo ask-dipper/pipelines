@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ci_docs import is_doc, select_dbt_checks, select_lanes
+from ci_docs import check_changelog, is_doc, select_dbt_checks, select_lanes
 
 
 class RoutingTests(unittest.TestCase):
@@ -155,6 +155,13 @@ class RoutingTests(unittest.TestCase):
         ]:
             self.assertFalse(is_doc(path), path)
 
+    def test_contract_change_needs_a_changelog_entry(self) -> None:
+        check_changelog(["contract.json", "CHANGELOG.md"])
+        check_changelog(["CHANGELOG.md"])
+        check_changelog(["packages/ingestion/src/source.py"])
+        with self.assertRaisesRegex(ValueError, r"CHANGELOG\.md"):
+            check_changelog(["contract.json", "packages/ingestion/src/source.py"])
+
     def test_git_routing_and_documentation_failures(self) -> None:  # noqa: PLR0915  # existing complexity; split when next changed
         script = Path(__file__).with_name("ci_docs.py").resolve()
         with tempfile.TemporaryDirectory() as directory:
@@ -284,6 +291,14 @@ class RoutingTests(unittest.TestCase):
             self.assertIn('packages=["ingestion"]', result.stdout)
             self.assertIn("dbt_checks=none", result.stdout)
             (root / "packages/ingestion/src/source.py").unlink()
+
+            # A contract change without a CHANGELOG.md entry fails.
+            (root / "contract.json").write_text("{}\n")
+            result = route(base)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("CHANGELOG.md", result.stderr)
+            (root / "CHANGELOG.md").write_text("## Unreleased\n")
+            self.assertEqual(route(base).returncode, 0)
 
             # An unchanged broken link fails only the full check.
             (root / "docs").mkdir()
