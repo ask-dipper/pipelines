@@ -1,5 +1,7 @@
 """Declared dbt tests run only when their nodes or code change (ADR 0026)."""
 
+import json
+import os
 import re
 import shutil
 from collections.abc import Iterator
@@ -7,6 +9,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+import yaml
 from analytics_client_config import CONNECTION_SOURCES, SOURCE_NAMES
 
 from tests import dbt_selection
@@ -201,3 +204,92 @@ def test_selection_enables_every_source() -> None:
             *(name for name in SOURCE_NAMES if name not in CONNECTION_SOURCES),
         ]
     )
+
+
+def _dbt_connection_sources() -> set[str]:
+    """Toolkit dbt staging sources whose source YAML sets meta.connections: true."""
+    found: set[str] = set()
+    for path in sorted((ROOT / "dbt/models/staging").glob("*/*__sources.yml")):
+        data = cast(dict[str, object], yaml.safe_load(path.read_text()))
+        for entry in cast(list[dict[str, object]], data.get("sources", [])):
+            config = cast(dict[str, object], entry.get("config", {}))
+            meta = cast(dict[str, object], config.get("meta", entry.get("meta", {})))
+            if meta.get("connections") is True:
+                found.add(cast(str, entry["name"]))
+    return found
+
+
+def test_staging_connections_record_matches_dbt_source_yaml() -> None:
+    """Keep fixtures/staging_connections.json equal to dbt meta.connections: true."""
+    snapshot = ROOT / "tests/fixtures/staging_connections.json"
+    expected = (
+        json.dumps({"connection_sources": sorted(_dbt_connection_sources())}, indent=2)
+        + "\n"
+    )
+    if os.environ.get("UPDATE_STAGING_CONNECTIONS"):
+        _ = snapshot.write_text(expected)
+    assert snapshot.is_file(), "No staging_connections.json record"
+    assert snapshot.read_text() == expected
+
+
+def _project_gates(
+    project: dict[str, object],
+) -> list[tuple[str, str, str]]:
+    """Every (section, folder, +enabled expression) gate in dbt_project.yml."""
+    gates: list[tuple[str, str, str]] = []
+    for section, path in (
+        ("models", ("models", "analytics_toolkit", "staging")),
+        ("sources", ("sources", "analytics_toolkit", "staging")),
+        ("data_tests", ("data_tests", "analytics_toolkit")),
+    ):
+        node = project
+        for key in path:
+            node = cast(dict[str, object], node[key])
+        for name, value in node.items():
+            if name.startswith("+") or not isinstance(value, dict):
+                continue
+            enabled = cast(dict[str, object], value).get("+enabled")
+            if isinstance(enabled, str):
+                gates.append((section, name, enabled))
+    return gates
+
+
+def test_dbt_project_gates_match_declared_sources() -> None:
+    """Every +enabled gate in dbt_project.yml names a declared source and uses
+    the <source>. prefix form iff the source takes named connections."""
+    project = cast(
+        dict[str, object],
+        yaml.safe_load((ROOT / "dbt/dbt_project.yml").read_text()),
+    )
+    connection_dbt_sources = _dbt_connection_sources()
+    gates = _project_gates(project)
+    assert gates
+    for section, folder, expr in gates:
+        assert folder in SOURCE_NAMES, (
+            f"dbt_project.yml {section}.{folder}: {folder!r} is not in SOURCE_NAMES"
+        )
+        if folder in CONNECTION_SOURCES:
+            expected = (
+                f"{{{{ ',{folder}.' in ',' ~ env_var('ANALYTICS_ENABLED_SOURCES') }}}}"
+            )
+            assert expr == expected, (
+                f"dbt_project.yml {section}.{folder}: connection source must gate "
+                f"with {expected!r}, got {expr!r}"
+            )
+            assert folder in connection_dbt_sources, (
+                f"dbt_project.yml {section}.{folder}: connection source has no "
+                "meta.connections: true in its source YAML"
+            )
+        else:
+            expected = (
+                f"{{{{ '{folder}' in "
+                "env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+            )
+            assert expr == expected, (
+                f"dbt_project.yml {section}.{folder}: single source must gate "
+                f"with {expected!r}, got {expr!r}"
+            )
+            assert folder not in connection_dbt_sources, (
+                f"dbt_project.yml {section}.{folder}: non-connection source sets "
+                "meta.connections: true"
+            )
