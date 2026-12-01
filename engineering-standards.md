@@ -50,8 +50,8 @@ are enforced in review.
 
 | Owner | Owns | Must not contain |
 | --- | --- | --- |
-| Ingestion | Windows, cursors, completeness, checkpoints, recovery, and load evidence (durations, ranges, coverage gaps) | Business freshness targets, schedules, stale-data verdicts |
-| Orchestration (Dagster) | Cadence, window planning, concurrency, catch-up, running checks and alerting | Freshness thresholds of its own |
+| Ingestion | Read the requested window or snapshot, handle pagination and load errors, report what was read | Business freshness targets, schedules, stale-data verdicts |
+| Orchestration (Dagster) | Cadence, window planning, progress, coverage publication, concurrency, catch-up, running checks and alerting | Freshness thresholds of its own |
 | Transformations (dbt) | Acceptable age, deadlines, warn/fail thresholds, source freshness checks | Extraction logic |
 
 - The toolkit sets no freshness targets. Sources run on a configurable
@@ -142,7 +142,7 @@ blocking weight as consumer safety.
 | Category | Enforcement |
 | --- | --- |
 | Security and correctness | Block missing privacy decisions, unsafe access, failing required tests, incorrect values and namespace/identifier collisions. Keep forward-only layer enforcement. |
-| Consumer interfaces | Marts are the consumer interfaces; review every change to them. Internal models are not stable consumer contracts. |
+| Consumer interfaces | Review the toolkit's published staging interface in `contract.json` and each client's published marts. Other internal models are not stable consumer contracts. |
 | Internal conventions | Prefer native dbt/SQLFluff configuration and lightweight review. Descriptive naming preferences do not block a change. |
 
 - Before adding a custom declaration or validator, name the concrete failure it
@@ -317,8 +317,9 @@ that deferred gate.
   stays in history.
 - Recoverable state lives outside container layers, with a documented backup or
   rebuild path.
-- Compatibility between consecutive releases is required from the first shared
-  deployment or consumer. Until then, make breaking changes directly.
+- Clients pin a toolkit release (ADR 0036). Make breaking changes directly,
+  update the published contract beside the code, and document upgrade steps
+  in `CHANGELOG.md` (ADR 0042). Do not keep migration shims.
 - Shared-environment data changes are stated in the PR and run as Dagster runs
   after deploy. Single-user local experiments follow ADR 0028; they authorize
   no remote or source-access changes.

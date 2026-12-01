@@ -65,7 +65,7 @@ No deployment file changes. These conventions replace per-source settings:
 | Convention | Value |
 | --- | --- |
 | On/off | List `<source>` under `sources` in `client.yaml`. Unlisted sources register no job |
-| Settings | One JSON object, `<source>.json`, in `ANALYTICS_SOURCE_SECRETS_ROOT` (default `/run/secrets/sources`). It holds credentials and plain settings. Errors name the file, never its contents. Shopify and Loop Returns use the same folder: `shopify.json` and `loop_returns.json` |
+| Settings | One JSON object, `<source>.json`, in `ANALYTICS_SOURCE_SECRETS_ROOT` (default `/run/secrets/sources`). Named connections use `<source>_<connection>.json`. The file holds credentials and plain settings. Errors name the file, never its contents. Shopify and Loop Returns use the same folder: `shopify.json` and `loop_returns.json` |
 | State | `<ANALYTICS_INGESTION_STATE_ROOT>/<source>/<environment>/` (default root `/var/lib/analytics/ingestion`), one folder per dlt pipeline. `Target.source_pipeline(dataset, scope=...)` names the pipeline `<source>_<digest>` from the environment, destination, dataset and scope (such as the account), so a changed destination or account never resumes another's state. |
 | Local raw file | `<source>.duckdb` in that state folder, the file local dbt attaches |
 | Remote destination | The warehouse `client.yaml` names, unless the source is local-only: DuckLake from the `DUCKLAKE_*` settings, or Snowflake from the `SNOWFLAKE_*` settings ([ADR 0038](../../../docs/adrs/0038-serve-each-client-from-ducklake-or-snowflake.md)). The DuckLake attaches as `lake` with Postgres metadata schema `lake`, as dbt attaches it; the catalog password reaches libpq through `PGPASSWORD`, so it never appears in the attach string that DuckDB repeats in errors. A missing setting stops the run; nothing falls back to another target |
@@ -75,8 +75,8 @@ Activation checks that the settings file, and remotely the DuckLake catalog
 password or Snowflake key, is
 readable. It makes no network calls. A listed source with a missing file stops
 the code location from loading, except in CI, which loads no source and
-checks no files. Only the local stack mounts the settings folder
-today; remote kit sources need their own secret delivery first.
+checks no files. Both `local` and `development` use `host.yaml` to mount the host settings
+folder read-only; CI does not mount it.
 
 ## Write policy
 

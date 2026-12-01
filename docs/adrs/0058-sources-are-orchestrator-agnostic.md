@@ -89,6 +89,13 @@ decides what or when.**
   rest, Shopify last. ADRs 0024 and 0043 stay in force for Shopify orders
   until then.
 
+## Implementation note (2026-12-01)
+
+The migration described above includes Shopify orders now: `shopify.order_source`
+provides the windowed source, and `defs/shopify_orders.py` registers the Dagster
+consumer. This supersedes [0024](0024-load-shopify-orders-with-dlt-incremental-merge.md)
+and [0043](0043-let-an-orders-lookback-compare-before-it-reads.md).
+
 ## Alternatives considered
 
 - **Keep dlt cursors and let Dagster only schedule.** Rejected: progress then

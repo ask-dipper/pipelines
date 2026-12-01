@@ -13,6 +13,7 @@ when it is turned on again. Amends
 can go back to unknown once its data is deleted. Amends
 [0049](0049-run-a-clients-own-pipes-from-its-repository.md): a check's
 scratch dataset is now dropped.
+[0065](0065-trim-history-through-reviewed-named-jobs.md) extends deletion to bounded history trims; [0068](0068-name-a-google-sheets-tab-by-its-id.md) adds deletion of a removed Google Sheets table.
 
 ## Context
 

@@ -1,8 +1,8 @@
 # Sample client repository
 
 This folder is the template for a client repository. Copy it into its own Git
-repository for each brand. A client repository holds only the client's
-settings and dbt models. It builds on the toolkit's published images, at the
+repository for each brand. A client repository holds the client's settings, dbt models and any
+[custom pipes](../../packages/ingestion/docs/pipes.md). It builds on the toolkit's published images, at the
 one version it pins, and needs no toolkit checkout
 ([ADR 0036](../../docs/adrs/0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md)).
 
