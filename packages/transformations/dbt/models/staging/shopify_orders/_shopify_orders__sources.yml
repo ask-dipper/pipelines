@@ -55,6 +55,16 @@ sources:
         meta: {pii: false}
       description: Channel or app that created the order, such as web, pos or an app ID.
       data_type: text
+    - name: retail_location_id
+      config:
+        meta: {pii: false}
+      description: Shopify global ID of the location where the retail order was created or completed; null for other orders.
+      data_type: text
+    - name: retail_location_name
+      config:
+        meta: {pii: false}
+      description: Name of that location when the order was loaded; null for other orders.
+      data_type: text
     - name: cancel_reason
       config:
         meta: {pii: false}

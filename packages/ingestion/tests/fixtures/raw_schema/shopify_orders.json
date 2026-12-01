@@ -342,6 +342,14 @@
       "data_type": "timestamp",
       "nullable": false
     },
+    "retail_location_id": {
+      "data_type": "text",
+      "nullable": true
+    },
+    "retail_location_name": {
+      "data_type": "text",
+      "nullable": true
+    },
     "shipping_address_address1": {
       "data_type": "text",
       "nullable": true
