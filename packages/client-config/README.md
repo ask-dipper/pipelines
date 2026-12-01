@@ -14,7 +14,7 @@ The [sample client](../../examples/sample-client/README.md) has a complete `clie
 | `blocks.py` | Each source block's shape as JSON Schema, published in `contract.json` ([ADR 0048](../../docs/adrs/0048-publish-the-shape-of-each-source-block.md)) |
 | `pipes.py` | The client's own pipes that load on a schedule ([ADR 0050](../../docs/adrs/0050-load-a-clients-published-pipes-on-a-schedule.md)) |
 | `platform.py` | Settings around the sources: failed-run alerts and dbt builds |
-| `tables.py` | BigQuery tables and Google Sheets tabs a source reads |
+| `tables.py` | The tables a connection lists: BigQuery and Snowflake tables and Google Sheets tabs |
 | `run_tags.py` | The run and job tags every code location spells the same way |
 
 For Shopify Orders, inventory history, sessions, and landing pages, `retain_from` is the date set by a

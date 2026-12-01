@@ -195,9 +195,8 @@ _SNOWFLAKE = _object(
 _SHEET: Schema = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["table", "spreadsheet_id", "tab_id"],
+    "required": ["spreadsheet_id", "tab_id"],
     "properties": {
-        "table": _text(_NAME, "The raw table the tab loads into."),
         "spreadsheet_id": _text(
             r"^[A-Za-z0-9_-]+$", "The ID in the spreadsheet's URL."
         ),
@@ -218,15 +217,16 @@ _SHEET: Schema = {
 
 _GOOGLE_SHEETS = _object(
     {
-        "sheets": {
-            "type": "array",
-            "minItems": 1,
-            "items": _SHEET,
-            "description": "The tabs to load, each into its own table.",
-        },
         "schedule": _schedule("google_sheets"),
+        "tables": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {"pattern": _NAME},
+            "additionalProperties": _SHEET,
+            "description": "Each tab to load, by the raw table it loads into.",
+        },
     },
-    ("sheets",),
+    ("tables",),
     empty=False,
 )
 

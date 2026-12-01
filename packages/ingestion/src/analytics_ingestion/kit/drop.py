@@ -6,7 +6,7 @@ already gone does nothing and says so, so a drop is safe to repeat.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import dlt
 from dlt.common.destination import TDestinationReferenceArg
@@ -35,6 +35,20 @@ def drop_dataset(destination: TDestinationReferenceArg, dataset: str) -> bool:
     except DatabaseException as error:
         raise DropFailed(f"The warehouse refused to drop {dataset}: {error}") from None
     return True
+
+
+def table_hints(pipeline: Pipeline) -> dict[str, Mapping[str, object]]:
+    """The hints of each table ``pipeline`` holds at its destination, by
+    the table's name; none for a pipeline that never ran."""
+    try:
+        pipeline.sync_destination()
+    except (DatabaseException, PipelineStepFailed) as error:
+        raise DropFailed(f"The warehouse refused to be read: {error}") from None
+    name = pipeline.default_schema_name
+    if not name:
+        return {}
+    schema = pipeline.schemas[name]
+    return {table: dict(schema.tables[table]) for table in schema.data_table_names()}
 
 
 def drop_table(pipeline: Pipeline, table: str) -> bool:

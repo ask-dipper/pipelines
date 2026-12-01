@@ -9,16 +9,16 @@ import dagster as dg
 import pytest
 from analytics_client_config.run_tags import STARTABLE
 
-from analytics_ingestion.defs.google_sheets_tab_drop import JOB_NAME as SHEET_TAB_DROP
 from analytics_ingestion.defs.google_sheets_tabs import JOB_NAME as SHEET_TABS
 from analytics_ingestion.defs.raw_look import JOB_NAME as RAW_LOOK
 from analytics_ingestion.defs.source_drop import JOB_NAME as SOURCE_DROP
 from analytics_ingestion.defs.source_history_trim import JOB_NAME as SOURCE_HISTORY_TRIM
+from analytics_ingestion.defs.source_table_drop import JOB_NAME as SOURCE_TABLE_DROP
 from analytics_ingestion.kit.dagster import DATASET
 from tests.test_contract import CONNECTIONS
 from tests.test_source_contract import load
 
-NOT_LOADS = (RAW_LOOK, SHEET_TAB_DROP, SHEET_TABS, SOURCE_DROP, SOURCE_HISTORY_TRIM)
+NOT_LOADS = (RAW_LOOK, SOURCE_TABLE_DROP, SHEET_TABS, SOURCE_DROP, SOURCE_HISTORY_TRIM)
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 

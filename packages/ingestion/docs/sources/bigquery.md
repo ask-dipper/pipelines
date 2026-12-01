@@ -121,3 +121,8 @@ be null and uniqueness is unverified, so raw loading does not deduplicate.
 Average cost is approximate raw data, **not approved exact money**: currency
 and cost basis are unverified. Approve source access and cost, and reconcile
 to a named ERP report before relying on it.
+
+A table taken out of `tables` stops loading and keeps its table in
+`raw_<connection>`. `source_table_drop` deletes it, with the listing of its
+keys, named `bigquery.<connection>.<table>`: see
+[client configuration](../client-configuration.md).
