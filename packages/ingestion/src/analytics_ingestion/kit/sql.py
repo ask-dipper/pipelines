@@ -39,6 +39,9 @@ CHUNK_SIZE = 1000
 SNAPSHOT_AT = "_snapshot_at"
 # The snapshot that lists every key of a windowed table.
 KEYS_SUFFIX = "_keys"
+# The hint on a key listing that names the table whose keys it lists, so a
+# table that merely carries the suffix is never taken for one.
+KEYS_OF = "x-keys-of"
 CONTRACT: TSchemaContract = {
     "tables": "evolve",
     "columns": "evolve",
@@ -193,6 +196,7 @@ def _key_listing(database: Database, name: str, spec: SqlTable) -> DltResource:
             write_disposition="replace",
             primary_key=list(spec.primary_key),
             schema_contract=CONTRACT,
+            additional_table_hints={KEYS_OF: name},
         )
     )
 

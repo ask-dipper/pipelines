@@ -27,9 +27,9 @@ from pydantic import Field
 from analytics_ingestion.bigquery import source as bigquery
 from analytics_ingestion.google_sheets import source as google_sheets
 from analytics_ingestion.kit.dagster import active_runs
-from analytics_ingestion.kit.drop import DropFailed, drop_table
+from analytics_ingestion.kit.drop import DropFailed, drop_table, table_hints
 from analytics_ingestion.kit.runtime import target
-from analytics_ingestion.kit.sql import KEYS_SUFFIX, dataset_name
+from analytics_ingestion.kit.sql import KEYS_OF, KEYS_SUFFIX, dataset_name
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.snowflake import source as snowflake
@@ -37,7 +37,8 @@ from analytics_ingestion.source_data import resource_tag
 
 JOB_NAME = "source_table_drop"
 MAX_SECONDS = 600
-PART = r"[a-z][a-z0-9_]{0,79}"
+# As long as client.yaml allows: a table it loaded can always be named.
+PART = r"[a-z][a-z0-9_]*"
 NAME = re.compile(rf"({PART})\.({PART})\.({PART})")
 # What a run reports: the table it looked for, and what it deleted.
 METADATA = ("source", "dataset", "table", "dropped", "assets")
@@ -77,14 +78,18 @@ def connections(config: ClientConfig) -> dict[str, dict[str, WindowedSource]]:
     }
 
 
-def unlisted(source: WindowedSource, table: str) -> tuple[str, ...]:
-    """The tables ``table`` left in the dataset that ``source`` no longer
-    lists: itself and, had it been windowed, the listing of its keys. A
-    listed table that happens to carry that name is not one of them."""
+def left(
+    source: WindowedSource, table: str, held: Mapping[str, Mapping[str, object]]
+) -> tuple[str, ...]:
+    """What ``table`` left in the dataset: itself and, had it been windowed,
+    the listing of its keys. ``held`` is each table the dataset holds with
+    its hints. A table that only carries the name of the listing is not
+    one: neither a table ``source`` lists, nor one the dataset holds that
+    doesn't say it lists ``table``'s keys, which goes when it is named."""
+    keys = f"{table}{KEYS_SUFFIX}"
     listed = {found.name for found in source.tables}
-    return tuple(
-        name for name in (table, f"{table}{KEYS_SUFFIX}") if name not in listed
-    )
+    lists = held.get(keys, {KEYS_OF: table}).get(KEYS_OF) == table
+    return (table, keys) if keys not in listed and lists else (table,)
 
 
 def refusal(
@@ -116,29 +121,30 @@ def refusal(
     return source, table
 
 
-def drop(env: Mapping[str, str], source: WindowedSource, table: str) -> list[str]:
-    """Delete ``table`` and the listing of its keys; the tables there were."""
+def drop(
+    env: Mapping[str, str], source: WindowedSource, table: str
+) -> tuple[tuple[str, ...], list[str]]:
+    """Delete ``table`` and the listing of its keys: what it left, and the
+    tables of those there were."""
     connection = source.name.partition(".")[2]
     where = target(env, connection)
     # On the local target a connection never loaded has no DuckDB file;
     # opening one would create it.
     if where.warehouse is None and not where.duckdb_path.is_file():
-        return []
-    return [
-        name
-        for name in unlisted(source, table)
-        if drop_table(source.pipeline(env), name)
-    ]
+        return left(source, table, {}), []
+    pipeline = source.pipeline(env)
+    names = left(source, table, table_hints(pipeline))
+    return names, [name for name in names if drop_table(pipeline, name)]
 
 
 def _wipe(
-    instance: dg.DagsterInstance, source: WindowedSource, table: str
+    instance: dg.DagsterInstance, source: WindowedSource, names: tuple[str, ...]
 ) -> list[str]:
-    """Forget the materializations of the assets ``table`` left."""
+    """Forget the materializations of the assets of tables ``names``."""
     prefix = ["raw", *source.name.split(".")]
     keys = [
         key
-        for key in (dg.AssetKey([*prefix, name]) for name in unlisted(source, table))
+        for key in (dg.AssetKey([*prefix, name]) for name in names)
         if instance.has_asset_key(key)
     ]
     if keys:
@@ -158,10 +164,10 @@ def drop_source_table(
         if isinstance(found, str):
             raise dg.Failure(found)
         source, table = found
-        dropped = drop(os.environ, source, table)
+        names, dropped = drop(os.environ, source, table)
     except (DropFailed, ConfigurationError, OSError, ValueError) as error:
         raise dg.Failure(str(error)) from None
-    assets = _wipe(context.instance, source, table)
+    assets = _wipe(context.instance, source, names)
     dataset = dataset_name(source.name.partition(".")[2])
     context.log.info(
         "Dropped %s of %s.%s, %d assets", dropped, dataset, table, len(assets)
