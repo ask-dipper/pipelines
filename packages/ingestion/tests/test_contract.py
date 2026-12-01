@@ -36,13 +36,15 @@ from analytics_ingestion.client_pipes.repository import (
     REPO_VARIABLE,
 )
 from analytics_ingestion.defs import client_pipes as pipe_defs
-from analytics_ingestion.defs import raw_look as raw_look_defs
 from analytics_ingestion.defs import (
+    google_sheets_tab_drop,
     source_check,
     source_check_drop,
     source_drop,
     source_history_trim,
 )
+from analytics_ingestion.defs import google_sheets_tabs as sheet_tabs_defs
+from analytics_ingestion.defs import raw_look as raw_look_defs
 from analytics_ingestion.kit import coverage, raw_look
 from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
@@ -73,6 +75,8 @@ STARTABLE_JOBS = {
     "google_ads_load",
     "google_search_console_load",
     f"google_sheets_{SHEETS_CONNECTION}_load",
+    "google_sheets_tab_drop",
+    "google_sheets_tabs",
     "gorgias_load",
     "impact_radius_load",
     "klaviyo_load",
@@ -167,12 +171,13 @@ def describe(loaded: dg.Definitions, name: str) -> Described:
     }
 
 
-def test_only_loads_the_raw_look_and_source_drop_are_marked_startable(
+def test_only_loads_the_lookups_and_source_drop_are_marked_startable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Reconciliation marks and purges records, history loads need a
     partition and the recovery trial is a development tool; none is marked.
-    ``raw_look`` only reads, and ``source_drop`` refuses a source still on."""
+    ``raw_look`` and ``google_sheets_tabs`` only read, and ``source_drop``
+    refuses a source still on."""
     assert startable(load(monkeypatch, tmp_path)) == STARTABLE_JOBS
 
 
@@ -276,6 +281,19 @@ def raw_look_job() -> dict[str, object]:
     }
 
 
+def google_sheets_tabs_job() -> dict[str, object]:
+    """The job that lists a spreadsheet's tabs, each by ID and title."""
+    loaded = dg.Definitions(jobs=[sheet_tabs_defs.job])
+    return {
+        "name": sheet_tabs_defs.JOB_NAME,
+        "tag": STARTABLE,
+        "settings": typed(describe(loaded, sheet_tabs_defs.JOB_NAME)["settings"]),
+        "max_seconds": sheet_tabs_defs.MAX_SECONDS,
+        "metadata": list(sheet_tabs_defs.METADATA),
+        "tab": ["tab_id", "title"],
+    }
+
+
 def typed(settings: dict[str, dict[str, Setting]]) -> dict[str, object]:
     """Each op's settings as the contract records them: type and whether
     required. Descriptions are read from Dagster."""
@@ -293,7 +311,9 @@ def drop_jobs() -> dict[str, object]:
     caller offers them as deletions, never as loads."""
     loaded = dg.Definitions.merge(
         source_check_drop.build_definitions({REPO_VARIABLE: "/srv/client"}),
-        dg.Definitions(jobs=[source_drop.job, source_history_trim.job]),
+        dg.Definitions(
+            jobs=[google_sheets_tab_drop.job, source_drop.job, source_history_trim.job]
+        ),
     )
     jobs = {
         name: {
@@ -302,6 +322,7 @@ def drop_jobs() -> dict[str, object]:
             "metadata": list(metadata),
         }
         for name, metadata in (
+            (google_sheets_tab_drop.JOB_NAME, google_sheets_tab_drop.METADATA),
             (source_check_drop.JOB_NAME, source_check_drop.METADATA),
             (source_drop.JOB_NAME, source_drop.METADATA),
             (source_history_trim.JOB_NAME, source_history_trim.METADATA),
@@ -404,6 +425,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
         },
         "client_pipes": client_pipes(),
         "raw_look": raw_look_job(),
+        "google_sheets_tabs": google_sheets_tabs_job(),
         "drop_jobs": drop_jobs(),
         "secrets_folder": {
             "variable": SECRETS_ROOT_VARIABLE,

@@ -345,11 +345,57 @@
       "tables"
     ]
   },
+  "google_sheets_tabs": {
+    "name": "google_sheets_tabs",
+    "tag": {
+      "analytics/startable": "true"
+    },
+    "settings": {
+      "list_tabs": {
+        "connection": {
+          "type": "String",
+          "required": true
+        },
+        "spreadsheet_id": {
+          "type": "String",
+          "required": true
+        }
+      }
+    },
+    "max_seconds": 120,
+    "metadata": [
+      "connection",
+      "spreadsheet_id",
+      "tabs"
+    ],
+    "tab": [
+      "tab_id",
+      "title"
+    ]
+  },
   "drop_jobs": {
     "tag": {
       "analytics/startable": "true"
     },
     "jobs": {
+      "google_sheets_tab_drop": {
+        "settings": {
+          "drop_sheet_tab": {
+            "tab": {
+              "type": "String",
+              "required": true
+            }
+          }
+        },
+        "lane": "work",
+        "metadata": [
+          "tab",
+          "dataset",
+          "table",
+          "dropped",
+          "assets"
+        ]
+      },
       "source_check_drop": {
         "settings": {
           "drop_source_check": {
