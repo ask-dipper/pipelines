@@ -44,8 +44,10 @@ JOB_NAME = "dbt_build"
 SENSOR_NAME = "dbt_build_after_loads"
 # The ingestion code location's name in deploy/dagster/workspace.yaml.
 INGESTION_LOCATION = "ingestion"
-# Its health check proves the code location runs; it writes no data.
-NOT_LOADS = frozenset({"scaffold_check"})
+# Runs of the ingestion location that load no rows: its health check, and
+# the job that adds a release's declared columns to raw tables (ADR 0066),
+# which a dbt build needs no fresh run for.
+NOT_LOADS = frozenset({"scaffold_check", "raw_columns_add"})
 # A build that has been asked for and has not started yet.
 WAITING = [
     dg.DagsterRunStatus.QUEUED,

@@ -53,12 +53,13 @@ def test_runs_that_write_no_raw_data_ask_for_none() -> None:
         _run("dbt_build", 3, location="transformations"),
         _run("dbt_docs", 4, location="transformations"),
         _run("scaffold_check", 6),
+        _run("raw_columns_add", 7),
     ]
     decision = module.decide(runs, START.isoformat(), build_waiting=False)
 
     assert isinstance(decision.request, dg.SkipReason)
     # Each run is looked at once, even when it asks for nothing.
-    assert decision.cursor == (START + timedelta(minutes=6)).isoformat()
+    assert decision.cursor == (START + timedelta(minutes=7)).isoformat()
 
 
 def test_a_waiting_build_covers_newer_loads() -> None:

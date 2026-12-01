@@ -15,6 +15,8 @@ ZONE = "America/Denver"
 DIAGNOSTIC = "scaffold_check"
 # Jobs that write nothing: the diagnostic, and the look at a raw dataset.
 READ_ONLY = {DIAGNOSTIC, "raw_look"}
+# Jobs each of whose runs carries its source's exclusive-resource tag.
+PER_RUN_RESOURCE = {"raw_columns_add"}
 
 
 def load(
@@ -57,7 +59,7 @@ def test_schedules_are_stopped_in_the_reporting_zone_and_loads_are_exclusive(
         job.name
         for job in loads
         if "analytics/exclusive-resource" not in (job.tags or {})
-    } == set()
+    } == PER_RUN_RESOURCE
     # Every load queues in the work lane, which leaves a place for a check.
     assert {(job.tags or {}).get("analytics/run-lane") for job in loads} == {"work"}
 
