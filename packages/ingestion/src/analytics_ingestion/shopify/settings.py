@@ -16,9 +16,9 @@ from pathlib import Path
 
 from analytics_ingestion.kit.runtime import IDENTIFIER, Target, settings_path, target
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.settings_forms import SHOPIFY
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.jsonvalue import load_object
+from analytics_ingestion.shopify.source_declaration import SETTINGS as SHOPIFY
 
 # The settings file's name; the file serves every Shopify source.
 SETTINGS_NAME = "shopify"

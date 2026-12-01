@@ -24,13 +24,14 @@ from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_stagi
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.sql import dataset_name as sql_dataset
 from analytics_ingestion.loop_returns.settings import dataset_name as loop_dataset
+from analytics_ingestion.registry import default_registry
 from analytics_ingestion.shopify.settings import dataset_name as shopify_dataset
 
 CONNECTION = re.compile(r"([a-z][a-z_]*)\.([a-z][a-z0-9_]*)")
 # Connection sources whose toolkit staging reads every connection at once,
 # stg_<source>__<entity> (ADR 0067). Other connection sources have no toolkit
 # staging.
-SHARED_STAGING = frozenset({"veracore"})
+SHARED_STAGING = default_registry().shared_staging
 
 
 @dataclass(frozen=True)

@@ -32,7 +32,7 @@ from dlt.sources.sql_database.schema_types import TypeEngineAny
 from analytics_ingestion.kit import sql, windowed
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.settings_file import Value, text_value
-from analytics_ingestion.settings_forms import SNOWFLAKE
+from analytics_ingestion.snowflake.source_declaration import SETTINGS as SNOWFLAKE
 
 SOURCE = "snowflake"
 # Tags each query, so the account's query history shows what read it.

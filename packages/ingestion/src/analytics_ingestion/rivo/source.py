@@ -47,8 +47,8 @@ from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import WindowedSource, utc_text
+from analytics_ingestion.rivo.source_declaration import SETTINGS
 from analytics_ingestion.rivo.tables import KEY, SPECS, Spec
-from analytics_ingestion.settings_forms import RIVO as SETTINGS
 
 SOURCE = "rivo"
 DATASET = "raw_rivo"

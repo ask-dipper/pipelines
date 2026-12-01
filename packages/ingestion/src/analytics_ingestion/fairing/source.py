@@ -37,12 +37,12 @@ from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 
+from analytics_ingestion.fairing.source_declaration import SETTINGS
 from analytics_ingestion.kit.parse import json_object, json_text
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
-from analytics_ingestion.settings_forms import FAIRING as SETTINGS
 
 SOURCE = "fairing"
 DATASET = "raw_fairing"

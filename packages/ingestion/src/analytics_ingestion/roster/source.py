@@ -36,8 +36,8 @@ from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import text_value
+from analytics_ingestion.roster.source_declaration import SETTINGS
 from analytics_ingestion.roster.tables import TABLES, Table
-from analytics_ingestion.settings_forms import ROSTER as SETTINGS
 
 SOURCE = "roster"
 DATASET = "raw_roster"

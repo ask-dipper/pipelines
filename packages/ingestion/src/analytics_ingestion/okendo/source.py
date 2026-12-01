@@ -37,7 +37,7 @@ from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource
-from analytics_ingestion.settings_forms import OKENDO as SETTINGS
+from analytics_ingestion.okendo.source_declaration import SETTINGS
 
 SOURCE = "okendo"
 DATASET = "raw_okendo"

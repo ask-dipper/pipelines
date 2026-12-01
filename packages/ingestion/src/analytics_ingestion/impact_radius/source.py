@@ -31,12 +31,14 @@ from dlt.sources.helpers.rest_client.auth import HttpBasicAuth
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
 
+from analytics_ingestion.impact_radius.source_declaration import (
+    SETTINGS as IMPACT_RADIUS,
+)
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import text_columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
-from analytics_ingestion.settings_forms import IMPACT_RADIUS
 
 SOURCE = "impact_radius"
 DATASET = "raw_impact_radius"

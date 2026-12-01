@@ -21,7 +21,9 @@ from google.auth.exceptions import GoogleAuthError
 from pydantic import Field
 
 from analytics_ingestion.google_sheets import source as sheets
-from analytics_ingestion.settings_forms import GOOGLE_SHEETS
+from analytics_ingestion.google_sheets.source_declaration import (
+    SETTINGS as GOOGLE_SHEETS,
+)
 
 JOB_NAME = "google_sheets_tabs"
 MAX_SECONDS = 120

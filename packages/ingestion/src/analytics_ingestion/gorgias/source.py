@@ -28,12 +28,12 @@ from dlt.sources.helpers.requests import Client
 from dlt.sources.rest_api import rest_api_source
 from dlt.sources.rest_api.typing import Endpoint, EndpointResource, RESTAPIConfig
 
+from analytics_ingestion.gorgias.source_declaration import SETTINGS
 from analytics_ingestion.gorgias.tables import KEY, TABLES, Table
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import DECLARED_ONLY
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.settings_forms import GORGIAS as SETTINGS
 
 SOURCE = "gorgias"
 DATASET = "raw_gorgias"

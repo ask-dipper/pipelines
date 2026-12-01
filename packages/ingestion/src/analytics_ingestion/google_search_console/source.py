@@ -48,12 +48,14 @@ from dlt.sources.helpers.rest_client.paginators import (
 from dlt.sources.rest_api import rest_api_resources
 from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 
+from analytics_ingestion.google_search_console.source_declaration import (
+    SETTINGS as GOOGLE_SEARCH_CONSOLE,
+)
 from analytics_ingestion.kit.google import GoogleAuth, service_account_credentials
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import json_value, text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, local_days
-from analytics_ingestion.settings_forms import GOOGLE_SEARCH_CONSOLE
 
 SOURCE = "google_search_console"
 DATASET = "raw_google_search_console"

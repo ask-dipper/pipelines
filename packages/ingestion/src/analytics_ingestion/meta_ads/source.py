@@ -94,7 +94,7 @@ from analytics_ingestion.meta_ads.insights import (
     insight_params,
     insight_row,
 )
-from analytics_ingestion.settings_forms import META_ADS as SETTINGS
+from analytics_ingestion.meta_ads.source_declaration import SETTINGS
 
 SOURCE = "meta_ads"
 DATASET = "raw_meta_ads"
