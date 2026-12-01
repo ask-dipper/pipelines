@@ -63,8 +63,7 @@ contracts with deterministic fixtures in DuckDB and verify destination behavior
 in development Snowflake. Persist recoverable state outside run-container layers
 and test retry and recovery behavior.
 
-Use the [local dlt skill](../../.agents/skills/using-dlt/SKILL.md) for implementation
-guidance. dltHub's paid runtime and AI harness are separate products and are not
+Use the [source implementation guide](../../packages/ingestion/docs/adding-a-source.md). dltHub's paid runtime and AI harness are separate products and are not
 required by this choice.
 
 ## Consequences
