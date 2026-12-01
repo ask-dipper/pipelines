@@ -345,6 +345,29 @@
       "tables"
     ]
   },
+  "google_sheets_tabs": {
+    "name": "google_sheets_tabs",
+    "tag": {
+      "analytics/startable": "true"
+    },
+    "settings": {
+      "list_tabs": {
+        "spreadsheet_id": {
+          "type": "String",
+          "required": true
+        }
+      }
+    },
+    "max_seconds": 120,
+    "metadata": [
+      "spreadsheet_id",
+      "tabs"
+    ],
+    "tab": [
+      "tab_id",
+      "title"
+    ]
+  },
   "drop_jobs": {
     "tag": {
       "analytics/startable": "true"

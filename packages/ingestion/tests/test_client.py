@@ -27,6 +27,7 @@ def test_only_listed_sources_register(
     assert {job.name for job in loaded.jobs or []} == {
         "loop_returns_load",
         "raw_columns_add",
+        "google_sheets_tabs",
         "raw_look",
         "scaffold_check",
         "source_drop",
@@ -44,6 +45,7 @@ def test_no_listed_source_leaves_the_jobs_that_load_nothing(
     """Maintenance job definitions stay even without any configured source."""
     _ = write_client(monkeypatch, tmp_path)
     assert {job.name for job in defs().jobs or []} == {
+        "google_sheets_tabs",
         "raw_look",
         "scaffold_check",
         "source_drop",

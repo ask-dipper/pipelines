@@ -7,6 +7,20 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: Google Sheets names each tab in `sources.google_sheets.sheets`
+  by `tab_id`, the number after `gid=` in the tab's URL, instead of its
+  `tab` title (ADR 0067). A tab renamed in Google keeps loading into the
+  same table. A run fails before loading any tab when a spreadsheet no
+  longer has a listed tab. Upgrade step: replace each tab's `tab` with
+  `tab_id`; `client.yaml` is refused while a tab still has `tab`.
+- A Google Sheets tab with `daily_snapshots: true` keeps one copy per day
+  instead of being replaced, each row stamped with `_snapshot_date`, the day
+  the run started in the reporting time zone. A later read on the same day
+  replaces that day's copy. Set it before the tab's first load.
+- The startable job `google_sheets_tabs` takes a `spreadsheet_id` and
+  reports each tab's `tab_id` and title as run metadata. It reads no cells
+  and loads nothing, and it is defined before Google Sheets is listed.
+  `contract.json` describes it under `google_sheets_tabs`.
 - Shopify Orders history trims no longer call Shopify. Preview and apply
   delete by date in the warehouse, so they take seconds instead of listing
   every retained order. `order_ids` rows for orders that never loaded stay
