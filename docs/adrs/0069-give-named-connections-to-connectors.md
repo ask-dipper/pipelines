@@ -4,7 +4,9 @@ Date: 2026-12-01
 
 ## Status
 
-Proposed. Replaces the naming and uniqueness rules of
+Accepted by the owner on 2026-12-01, after a review of named connections
+found a connector with several sources could not take a second account.
+Replaces the naming and uniqueness rules of
 [0067](0067-let-any-source-have-named-connections.md); the rest of 0067
 stands.
 

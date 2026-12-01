@@ -75,10 +75,10 @@ rules for implementing those choices.
 | 0064 | [Retry DuckLake commits and build once per history load](0064-retry-ducklake-commits-and-build-once-per-history-load.md) | Accepted |
 | 0065 | [Trim source history without turning the source off](0065-trim-history-through-reviewed-named-jobs.md) | Accepted |
 | 0066 | [Add declared raw columns after an upgrade](0066-add-declared-raw-columns-after-an-upgrade.md) | Accepted |
-| 0067 | [Let any source have named connections](0067-let-any-source-have-named-connections.md) | Accepted; naming and uniqueness rules to be replaced by proposed 0069 |
+| 0067 | [Let any source have named connections](0067-let-any-source-have-named-connections.md) | Accepted; naming and uniqueness rules superseded by 0069 |
 | 0068 | [Name a Google Sheets tab by its ID](0068-name-a-google-sheets-tab-by-its-id.md) | Accepted |
-| 0069 | [Give named connections to connectors](0069-give-named-connections-to-connectors.md) | Proposed |
-| 0070 | [Declare each source once in each package](0070-declare-each-source-once-in-each-package.md) | Proposed |
+| 0069 | [Give named connections to connectors](0069-give-named-connections-to-connectors.md) | Accepted |
+| 0070 | [Declare each source once in each package](0070-declare-each-source-once-in-each-package.md) | Accepted |
 
 ## Convention
 

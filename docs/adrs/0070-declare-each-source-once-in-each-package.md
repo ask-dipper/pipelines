@@ -4,7 +4,8 @@ Date: 2026-12-01
 
 ## Status
 
-Proposed.
+Accepted by the owner on 2026-12-01, after giving two sources named
+connections changed forty files.
 
 ## Context
 
