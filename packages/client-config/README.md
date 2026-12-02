@@ -16,6 +16,7 @@ The [sample client](../../examples/sample-client/README.md) has a complete `clie
 | `platform.py` | Settings around the sources: failed-run alerts and dbt builds |
 | `tables.py` | The tables a connection lists: BigQuery and Snowflake tables and Google Sheets tabs |
 | `migrations.py` | Canonical raw dataset/target names and declared breaking raw schema renames (`SchemaRename`, `renames_for_source`, `renames_for_config`, `migration_fingerprint`) |
+| `legacy_state.py` | Payload-free detection of pending legacy dlt load packages and atomic status-file helpers (`pending_legacy_roots`, `pending_migration_sources`, `write_pending_status`, `read_pending_status`) |
 | `run_tags.py` | The run and job tags every code location spells the same way |
 
 For Shopify Orders, inventory history, sessions, and landing pages, `retain_from` is the date set by a

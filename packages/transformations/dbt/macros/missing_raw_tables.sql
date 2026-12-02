@@ -64,6 +64,12 @@
                 {%- endif -%}
             {%- endif -%}
             {%- if not found -%}
+                {%- set target_stem = rename.get('new_target') or (rename.source | replace('.', '_')) -%}
+                {%- set canonical_path = root ~ '/' ~ target_stem ~ '/local/' ~ target_stem ~ '.duckdb' -%}
+                {%- set canonical_escaped = canonical_path | replace("'", "''") -%}
+                {%- if run_query("select count(*) from glob('" ~ canonical_escaped ~ "')").columns[0].values()[0] > 0 -%}
+                    {%- do run_query("attach if not exists '" ~ canonical_escaped ~ "' as " ~ adapter.quote(rename.new_schema) ~ " (read_only)") -%}
+                {%- endif -%}
                 {%- set query = "select count(*) from information_schema.schemata where lower(catalog_name) = lower('" ~ new_escaped ~ "') and lower(schema_name) = lower('" ~ old_escaped ~ "')" -%}
                 {%- if run_query(query).columns[0].values()[0] > 0 -%}
                     {%- set found = true -%}

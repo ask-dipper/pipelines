@@ -54,6 +54,8 @@ def raw_dataset_name(source: str) -> str:
 
 
 def _collides_with_enabled(source: str, conn: str, config: ClientConfig) -> bool:
+    if conn in config.pipes:
+        return True
     if sum(1 for _, name in config.sources.connections if name == conn) > 1:
         return True
     return any(

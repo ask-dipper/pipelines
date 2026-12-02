@@ -22,6 +22,7 @@ from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, WORK_LANE
 from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig, client_config
+from analytics_ingestion.kit.migration_gates import sync_pending_status
 from analytics_ingestion.kit.migrations import MigrationConflictError
 from analytics_ingestion.kit.runtime import resource_tag
 from analytics_ingestion.kit.upgrade_sensor import (
@@ -130,7 +131,9 @@ def _fingerprints(config: ClientConfig) -> dict[str, str]:
 
 
 def _tick(context: dg.SensorEvaluationContext) -> dg.SensorResult:
-    return evaluate(context, SPEC, _fingerprints(client_config()))
+    config = client_config()
+    _ = sync_pending_status(os.environ, config)
+    return evaluate(context, SPEC, _fingerprints(config))
 
 
 after_upgrade = dg.SensorDefinition(

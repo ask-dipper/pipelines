@@ -211,25 +211,34 @@ newly migrated tables receive declared columns. Before running any schema
 migration, `raw_migrations_run` refuses legacy state folders that still hold
 pending dlt load packages. On Snowflake, it executes
 `ALTER SCHEMA ... RENAME TO ...`. On DuckDB and DuckLake, it verifies every
-object in the legacy schema is a base table, copies all base tables (including
-`_dlt_*`) into the target schema, verifies exact per-table row counts, drops
-the legacy schema with `CASCADE`, and records append-only `'started'` and
+object in the legacy schema is a base table (refusing views, sequences,
+non-internal functions and types, and explicit indexes), copies all base tables
+(including `_dlt_*`) with their column types, defaults, and supported
+constraints (`NOT NULL`, `PRIMARY KEY`, `UNIQUE`, `CHECK`; refusing
+`FOREIGN KEY`), verifies exact per-table row counts, columns, and constraints,
+drops the legacy schema with `CASCADE`, and records append-only `'started'` and
 `'completed'` rows in `pipelines.raw_migrations`. On local DuckDB targets for
-named connections, it checkpoints any WAL on `<old_target>.duckdb`, copies it
-to `<new_target>.duckdb`, completes the in-database swap, and deletes the
-legacy file. Interrupted DuckDB/DuckLake runs resume when the latest ledger
-status is `'started'` (including finalizing `'completed'` receipts if cutover
-finished before recording completion); unexpected dual-schema states raise
-`MigrationConflictError` without overwriting data.
+named connections, it checkpoints any WAL on `<old_target>.duckdb`, records its
+SHA-256 digest in `pipelines.raw_migration_files` alongside `'started'` in the
+staged copy at `<new_target>.duckdb`, completes the in-database swap, and
+deletes the legacy file only after verifying the recorded digest still matches.
+Interrupted DuckDB/DuckLake runs resume when the latest ledger status is
+`'started'` (including finalizing `'completed'` receipts if cutover finished
+before recording completion) and any local copy matches its receipt; unexpected
+dual-schema states or unverified dual files raise `MigrationConflictError`
+without overwriting or deleting data.
 
 Until migration completes, source loads (`kit.windowed.load` and
 `kit.partitioned`), `raw_columns_add`, `dbt_build`, and `dbt_check` all fail
 fast with `PendingMigrationError` whenever an enabled source still has an
 unmigrated legacy schema, local file, or pending legacy load package
-(`raw_migrations_run` asks for no dbt build). Named connections whose name
-collides with a toolkit source name, another enabled connection, or another
-enabled connection's canonical target name are skipped by automatic migration
-rather than guessed.
+(`raw_migrations_run` asks for no dbt build). `raw_migrations_after_upgrade` and
+`migrate_source` also publish payload-free pending-package source names to
+`ANALYTICS_MIGRATION_STATUS_FILE` when set so `transformations` can fail fast
+without reading `ingestion-state`. Named connections whose name collides with a
+toolkit source name, an enabled client pipe, another enabled connection, or
+another enabled connection's canonical target name are skipped by automatic
+migration rather than guessed.
 
 ## Contract record
 

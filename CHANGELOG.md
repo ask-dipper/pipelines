@@ -15,27 +15,35 @@ lists breaking changes and the steps a client upgrade needs.
   `raw_<source>` / `raw_<source>_<connection>`), ingestion's
   `raw_migrations_after_upgrade` sensor (30s, running by default) runs
   `raw_migrations_run` with each source's `analytics/exclusive-resource` tag
-  and an append-only `pipelines.raw_migrations` ledger (SQL copy-and-swap with
-  row-count verification on DuckDB/DuckLake, local DuckDB file migration for
-  named connections, and `ALTER SCHEMA ... RENAME TO ...` on Snowflake), and
-  loads, `raw_columns_add`, `dbt_build`, and `dbt_check` all fail fast until
-  pending migrations finish (and `raw_columns_after_upgrade` rechecks declared
-  columns after migration succeeds). Legacy state with pending dlt load
-  packages is refused before migrating, local legacy DuckDB files are
-  checkpointed before copying, interrupted cutovers finalize their ledger
-  receipts on retry, and connections whose name matches a toolkit source,
-  another enabled connection, or another enabled connection's canonical target
-  name are skipped automatically and still require manual migration. Upgrade
-  step: none beyond ensuring no pending dlt load packages remain in legacy
-  state folders before restarting the stack; if a legacy schema and target
-  schema already coexist independently, reconcile them before running
-  `raw_migrations_run`.
-- `dbt_check` now fails fast on unmigrated legacy raw schemas and skips
-  toolkit staging whose raw tables have not loaded yet—matching `dbt_build`—
-  logging one warning and reporting `skipped_raw_tables` and `skipped_models`
-  in its step metadata, while still failing on client draft models that depend
-  on skipped staging, missing client sources, or when exclusions leave zero
-  models or tests to run.
+  and an append-only `pipelines.raw_migrations` ledger (SQL copy-and-swap on
+  DuckDB/DuckLake preserving column types, defaults, and `NOT NULL`/table
+  constraints while rejecting unsupported objects such as views, sequences,
+  functions, types, indexes, and foreign keys; local DuckDB file migration
+  verified by SHA-256 receipts in `pipelines.raw_migration_files`; and
+  `ALTER SCHEMA ... RENAME TO ...` on Snowflake), and loads,
+  `raw_columns_add`, `dbt_build`, and `dbt_check` all fail fast until pending
+  migrations finish (including on local canonical connection DuckDB files not
+  referenced by dbt sources, and on pending legacy load packages read from
+  `DBT_RAW_ROOT` locally or payload-free `ANALYTICS_MIGRATION_STATUS_FILE` on
+  remote stacks; `raw_columns_after_upgrade` also rechecks declared columns
+  after migration succeeds). Legacy state with pending dlt load packages is
+  refused before migrating, local legacy DuckDB files are checkpointed before
+  copying and verified by receipt before cleanup, interrupted cutovers finalize
+  their ledger receipts on retry, and connections whose name matches a toolkit
+  source, an enabled client pipe, another enabled connection, or another
+  enabled connection's canonical target name are skipped automatically and
+  still require manual migration. Upgrade step: none beyond ensuring no pending
+  dlt load packages remain in legacy state folders before restarting the stack;
+  if a legacy schema and target schema already coexist independently, reconcile
+  them before running `raw_migrations_run`.
+- `dbt_check` now fails fast on unmigrated legacy raw schemas or pending
+  legacy load packages and skips toolkit staging whose raw tables have not
+  loaded yet—matching `dbt_build`—logging one warning and reporting
+  `skipped_raw_tables` and `skipped_models` in its step metadata, while
+  rejecting any client model or test that depends on skipped staging before
+  building (even if stale relations remain in the scratch namespace), failing on
+  missing client sources, and failing when exclusions leave zero models or
+  tests to run.
 - Documented setting `CLIENT_REPO_HOST_DIR` in
   `deploy/compose/.env.development.example` so `dbt_rules`, `dbt_check`,
   ref-pinned `dbt_build`, and client pipes can read commits from the client

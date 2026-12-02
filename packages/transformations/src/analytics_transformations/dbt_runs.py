@@ -15,13 +15,22 @@ import re
 import subprocess
 import sys
 import threading
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import IO
 
 import dagster as dg
-from analytics_client_config import load, renames_for_config
+from analytics_client_config import (
+    MIGRATION_STATUS_VARIABLE,
+    ClientConfig,
+    load,
+    pending_migration_sources,
+    raw_target_name,
+    read_pending_status,
+    renames_for_config,
+)
 
 from analytics_transformations.client_dbt import executable
 from analytics_transformations.manifest_values import mapping, read_json, sequence, text
@@ -171,10 +180,43 @@ def _pending_details(lines: Sequence[str]) -> str:
     return ", ".join(parts_list)
 
 
+def _check_pending_packages(
+    env: Mapping[str, str], config: ClientConfig, migrated_sources: set[str]
+) -> None:
+    pending: set[str] = set()
+    raw_root = env.get("DBT_RAW_ROOT", "").strip()
+    if raw_root:
+        root_path = Path(raw_root)
+        if root_path.is_dir():
+            pending.update(
+                pending_migration_sources(root_path, config, environment="local")
+            )
+    status_path = env.get(MIGRATION_STATUS_VARIABLE, "").strip()
+    if status_path:
+        try:
+            recorded = read_pending_status(Path(status_path))
+        except ValueError as error:
+            raise PendingMigrationError(str(error)) from error
+        pending.update(source for source in recorded if source in migrated_sources)
+    if pending:
+        listed = ", ".join(sorted(pending))
+        raise PendingMigrationError(
+            f"Pending legacy load packages block dbt ({listed}). "
+            "Complete or discard them and run raw_migrations_run."
+        )
+
+
 def unloaded(env: Mapping[str, str], where: Where) -> Unloaded:
-    """Fail fast on unmigrated legacy schemas, else return missing toolkit
-    raw tables. Artifacts go to their own folder so they never mix with a build's."""
-    renames = [asdict(rename) for rename in renames_for_config(load(env))]
+    """Fail fast on unmigrated legacy schemas or pending packages, else return
+    missing toolkit raw tables. Artifacts go to their own folder so they never
+    mix with a build's."""
+    config = load(env)
+    declared = renames_for_config(config)
+    _check_pending_packages(env, config, {rename.source for rename in declared})
+    renames = [
+        {**asdict(rename), "new_target": raw_target_name(rename.source)}
+        for rename in declared
+    ]
     folder = Where(where.project, where.namespace, where.target / "missing")
     output = run_operation(
         env, "analytics_missing_raw_tables", {"renames": renames}, folder
@@ -186,6 +228,50 @@ def unloaded(env: Mapping[str, str], where: Where) -> Unloaded:
             "Run raw_migrations_run or wait for raw_migrations_after_upgrade."
         )
     return Unloaded(_marked(output, MISSING_RAW), _marked(output, SKIPPED_MODEL))
+
+
+def skipped_dependents(manifest: object, skipped: Unloaded) -> list[str]:
+    """Client models and tests that depend on skipped toolkit staging."""
+    if not skipped.models:
+        return []
+    root = mapping(manifest)
+    nodes = mapping(root["nodes"])
+    unit_tests = mapping(root.get("unit_tests") or {})
+    all_entries = {**nodes, **unit_tests}
+    children: dict[str, list[str]] = {}
+    for unique_id, entry in all_entries.items():
+        depends_on = mapping(mapping(entry).get("depends_on") or {})
+        raw_nodes = depends_on.get("nodes")
+        depends = sequence(raw_nodes) if raw_nodes is not None else ()
+        for parent in depends:
+            children.setdefault(text(parent), []).append(unique_id)
+    queue = deque(skipped.models)
+    seen: set[str] = set()
+    blocked: list[str] = []
+    while queue:
+        unique_id = queue.popleft()
+        if unique_id in seen:
+            continue
+        seen.add(unique_id)
+        if unique_id in all_entries:
+            entry = mapping(all_entries[unique_id])
+            if entry.get("package_name") != "analytics_toolkit":
+                blocked.append(unique_id)
+        queue.extend(children.get(unique_id, ()))
+    return sorted(blocked)
+
+
+def reject_skipped_dependents(manifest: object, skipped: Unloaded) -> None:
+    """Fail before building when any client model or test reads skipped staging."""
+    blocked = skipped_dependents(manifest, skipped)
+    if not blocked:
+        return
+    tables = ", ".join(skipped.tables) or "none"
+    nodes = ", ".join(blocked)
+    raise RuntimeError(
+        "Cannot build client models or tests that depend on skipped toolkit "
+        f"staging ({tables}): {nodes}"
+    )
 
 
 def log_skipped(logger: dg.DagsterLogManager, skipped: Unloaded) -> None:

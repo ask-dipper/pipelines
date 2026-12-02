@@ -104,6 +104,19 @@ def test_migration_copies_all_tables_verifies_counts_and_is_idempotent(
     assert _rows(
         pipeline, "select id, total from raw_shopify_orders.orders order by id"
     ) == [(1, 10), (2, 20)]
+    not_null = _rows(
+        pipeline,
+        "select column_name, is_nullable from duckdb_columns() "
+        "where database_name = current_database() "
+        "and schema_name = 'raw_shopify_orders' and table_name = 'orders' "
+        "order by column_index",
+    )
+    assert [(str(name), bool(nullable)) for name, nullable in not_null] == [
+        ("id", False),
+        ("total", True),
+        ("_dlt_load_id", False),
+        ("_dlt_id", False),
+    ]
     assert _ledger(pipeline) == [
         ("0001_unify_raw_schema_names", "shopify_orders", "started"),
         ("0001_unify_raw_schema_names", "shopify_orders", "completed"),
@@ -179,6 +192,19 @@ def test_interrupted_migration_resumes_safely_on_retry(
     assert _rows(
         pipeline, "select id, total from raw_shopify_orders.orders order by id"
     ) == [(1, 10), (2, 20)]
+    not_null = _rows(
+        pipeline,
+        "select column_name, is_nullable from duckdb_columns() "
+        "where database_name = current_database() "
+        "and schema_name = 'raw_shopify_orders' and table_name = 'orders' "
+        "order by column_index",
+    )
+    assert [(str(name), bool(nullable)) for name, nullable in not_null] == [
+        ("id", False),
+        ("total", True),
+        ("_dlt_load_id", False),
+        ("_dlt_id", False),
+    ]
     assert _ledger(pipeline)[-1][2] == "completed"
 
 
@@ -276,3 +302,77 @@ def test_interrupted_cutover_finalizes_started_ledger_receipt_on_retry(
         ("0001_unify_raw_schema_names", "shopify_orders", "completed"),
     ]
     assert migrate_destination(pipeline.destination, SHOPIFY_RENAME) == []
+
+
+def test_migration_refuses_schema_with_sequence(tmp_path: Path) -> None:
+    pipeline = _seed_legacy(duckdb_pipeline, tmp_path)
+    with pipeline.sql_client() as client:
+        _ = client.execute_sql("create sequence shopify_orders_raw.raw_ids start 42")
+
+    with pytest.raises(MigrationConflictError, match="raw_ids"):
+        _ = migrate_destination(pipeline.destination, SHOPIFY_RENAME)
+
+    assert "shopify_orders_raw" in _schemata(pipeline)
+    assert _rows(
+        pipeline,
+        "select sequence_name from duckdb_sequences() "
+        "where database_name = current_database() "
+        "and schema_name = 'shopify_orders_raw'",
+    ) == [("raw_ids",)]
+
+
+def test_migration_preserves_duckdb_constraints_and_refuses_foreign_keys(
+    tmp_path: Path,
+) -> None:
+    pipeline = _pipeline_for(duckdb_pipeline, tmp_path, "shopify_orders_raw")
+    with pipeline.sql_client() as client:
+        _ = client.execute_sql("create schema if not exists shopify_orders_raw")
+        _ = client.execute_sql(
+            "create table shopify_orders_raw.items ("
+            "id integer primary key, "
+            "code varchar not null default 'x', "
+            "sku integer unique, "
+            "check (sku > 0))"
+        )
+        _ = client.execute_sql(
+            "insert into shopify_orders_raw.items values (1, 'a', 5)"
+        )
+        expected_constraints = sorted(
+            _rows(
+                pipeline,
+                "select constraint_type, constraint_text from duckdb_constraints() "
+                "where database_name = current_database() "
+                "and schema_name = 'shopify_orders_raw' and table_name = 'items'",
+            )
+        )
+
+    _ = migrate_destination(pipeline.destination, SHOPIFY_RENAME)
+
+    migrated_constraints = sorted(
+        _rows(
+            pipeline,
+            "select constraint_type, constraint_text from duckdb_constraints() "
+            "where database_name = current_database() "
+            "and schema_name = 'raw_shopify_orders' and table_name = 'items'",
+        )
+    )
+    assert migrated_constraints == expected_constraints
+    assert _rows(pipeline, "select id, code, sku from raw_shopify_orders.items") == [
+        (1, "a", 5)
+    ]
+
+    fk_pipe = _pipeline_for(duckdb_pipeline, tmp_path / "fk", "shopify_orders_raw")
+    with fk_pipe.sql_client() as client:
+        _ = client.execute_sql("create schema if not exists shopify_orders_raw")
+        _ = client.execute_sql(
+            "create table shopify_orders_raw.parents (id integer primary key)"
+        )
+        _ = client.execute_sql(
+            "create table shopify_orders_raw.children ("
+            "id integer primary key, "
+            "parent_id integer references shopify_orders_raw.parents(id))"
+        )
+
+    with pytest.raises(MigrationConflictError, match="FOREIGN KEY"):
+        _ = migrate_destination(fk_pipe.destination, SHOPIFY_RENAME)
+    assert "shopify_orders_raw" in _schemata(fk_pipe)

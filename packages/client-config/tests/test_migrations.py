@@ -1,5 +1,7 @@
 """Declared breaking raw schema renames and collision guards."""
 
+from pathlib import Path
+
 import pytest
 
 from analytics_client_config import (
@@ -8,10 +10,14 @@ from analytics_client_config import (
     SchemaRename,
     migration_fingerprint,
     parse,
+    pending_legacy_roots,
+    pending_migration_sources,
     raw_dataset_name,
     raw_target_name,
+    read_pending_status,
     renames_for_config,
     renames_for_source,
+    write_pending_status,
 )
 from tests.test_config import MINIMAL
 
@@ -174,3 +180,71 @@ def test_renames_for_config_is_sorted_and_fingerprint_is_stable() -> None:
     assert len(fp) == 16
     assert fp == migration_fingerprint(tuple(reversed(renames)))
     assert fp != migration_fingerprint(renames[:1])
+
+
+def test_connection_matching_client_pipe_never_migrates() -> None:
+    config = parse(
+        MINIMAL
+        + "sources:\n"
+        + "  veracore:\n"
+        + "    oms: {history_start: 2025-01-01}\n"
+        + "pipes:\n"
+        + "  oms: {}\n"
+    )
+
+    assert renames_for_source("veracore.oms", config) == ()
+    assert renames_for_config(config) == ()
+
+
+def test_pending_legacy_roots_and_status_file_roundtrip(tmp_path: Path) -> None:
+    config = parse(
+        MINIMAL
+        + "sources:\n"
+        + "  shopify_orders: {history_start: 2025-01-01}\n"
+        + "  veracore:\n"
+        + "    oms: {history_start: 2025-01-01}\n"
+    )
+    state_root = tmp_path / "state"
+    orders_pkg = (
+        state_root / "shopify_orders/local/legacy_pipe/normalize/extracted/pkg1"
+    )
+    orders_pkg.mkdir(parents=True)
+    _ = (orders_pkg.parents[2] / "state.json").write_text(
+        '{"dataset_name": "shopify_orders_raw"}', encoding="utf-8"
+    )
+    _ = (orders_pkg / "orders.jsonl").write_text("{}\n", encoding="utf-8")
+
+    canonical_pkg = (
+        state_root / "shopify_orders/local/canon_pipe/normalize/extracted/pkg2"
+    )
+    canonical_pkg.mkdir(parents=True)
+    _ = (canonical_pkg.parents[2] / "state.json").write_text(
+        '{"dataset_name": "raw_shopify_orders"}', encoding="utf-8"
+    )
+    _ = (canonical_pkg / "orders.jsonl").write_text("{}\n", encoding="utf-8")
+
+    oms_pkg = state_root / "oms/development/old_pipe/load/new/pkg3"
+    oms_pkg.mkdir(parents=True)
+
+    assert pending_legacy_roots(
+        state_root,
+        "shopify_orders",
+        renames_for_source("shopify_orders", config),
+        environment="local",
+    ) == [state_root / "shopify_orders/local"]
+    assert pending_migration_sources(state_root, config, environment="local") == (
+        "shopify_orders",
+    )
+    assert pending_migration_sources(state_root, config) == (
+        "shopify_orders",
+        "veracore.oms",
+    )
+
+    status_file = tmp_path / "artifacts" / "raw-migrations-pending.json"
+    assert read_pending_status(status_file) == ()
+    write_pending_status(status_file, ("veracore.oms", "shopify_orders"))
+    assert read_pending_status(status_file) == ("shopify_orders", "veracore.oms")
+
+    _ = status_file.write_text("{not-json", encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid migration status file"):
+        _ = read_pending_status(status_file)

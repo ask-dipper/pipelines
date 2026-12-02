@@ -102,6 +102,11 @@ def _absolute(env: Mapping[str, str], name: str, default: str) -> Path:
     return path
 
 
+def state_root(env: Mapping[str, str]) -> Path:
+    """Durable state folder of every source."""
+    return _absolute(env, "ANALYTICS_INGESTION_STATE_ROOT", STATE_ROOT)
+
+
 def settings_path(env: Mapping[str, str], source: str) -> Path:
     return _absolute(env, SECRETS_ROOT_VARIABLE, SECRETS_ROOT) / (f"{source}.json")
 
@@ -377,7 +382,7 @@ def target(env: Mapping[str, str], source: str, *, local_only: bool = False) -> 
             f"{source} runs only on the local target; remote loads need "
             "separate authority"
         )
-    root = _absolute(env, "ANALYTICS_INGESTION_STATE_ROOT", STATE_ROOT)
+    root = state_root(env)
     root = root / source / environment
     if environment == "local":
         return Target(source, environment, root, None)
