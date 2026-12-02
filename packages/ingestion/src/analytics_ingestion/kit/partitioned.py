@@ -72,14 +72,13 @@ import dagster as dg
 from analytics_client_config.run_tags import API_BUDGET
 
 from analytics_ingestion.client import ClientConfig
-from analytics_ingestion.kit import coverage
+from analytics_ingestion.kit import coverage, incremental
 from analytics_ingestion.kit.dagster import (
     dataset_tag,
     job_tags,
     load_job,
     require_files,
 )
-from analytics_ingestion.kit.incremental import READ_FROM, complete_days
 from analytics_ingestion.kit.partitioned_schedules import (
     RANGE_END,
     RANGE_START,
@@ -220,8 +219,9 @@ def windowed_assets(
             span = (context.partition_key_range.start, context.partition_key_range.end)
             window = run_window(context, started)
         metadata = stoppable_load(source, window, list(chosen))
-        claim = held_back(context.instance, snapshots, window[1])
         loading = {key: key in selected for key in keys.values()}
+        at = held_back(context.instance, snapshots, window[1])
+        claim = incremental.held_back_windowed(context.instance, loading, span[1], at)
         if claim is not None and gap_free(context.instance, days.daily, span, loading):
             coverage.publish(source.pipeline(os.environ), source.name, claim)
         if plain:
@@ -239,7 +239,7 @@ def run_window(
     on when an incremental refresh names it."""
     partitions = context.partition_time_window
     start = partitions.start.astimezone(UTC)
-    if (resumed := context.run.tags.get(READ_FROM)) is not None:
+    if (resumed := context.run.tags.get(incremental.READ_FROM)) is not None:
         start = max(start, datetime.fromisoformat(resumed))
     return start, min(partitions.end.astimezone(UTC), started)
 
@@ -361,9 +361,9 @@ def gap_free(
     days = daily.get_partition_keys()
     for key, loads in loading.items():
         need = {d for d in days if d < (first if loads else last)}
-        if not need <= complete_days(instance, daily, key, need):
+        if not need <= incremental.complete_days(instance, daily, key, need):
             return False
-        if not loads and last not in instance.get_materialized_partitions(key):
+        if not loads and last not in incremental.latest_reads(instance, key, (last,)):
             return False
     return True
 

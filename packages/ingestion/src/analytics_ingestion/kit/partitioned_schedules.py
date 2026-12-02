@@ -39,24 +39,41 @@ def _refresh_rerun_days(cadence: Refresh, rerun_days: int) -> int:
     return rerun_days
 
 
+def _resume_window_start(
+    instance: dg.DagsterInstance,
+    daily: dg.DailyPartitionsDefinition,
+    window: tuple[str | None, Sequence[str]],
+    key: dg.AssetKey,
+) -> str | None:
+    """Earliest day in ``window[1]`` where recovery for ``key`` starts: ``window[1][0]``
+    when the immediately preceding day is complete (meaning the whole gap fits in the
+    recovery window), else its first materialized day in ``window[1]``."""
+    preceding, recent = window
+    materialized = instance.get_materialized_partitions(key)
+    if (
+        preceding is not None
+        and preceding in materialized
+        and preceding in complete_days(instance, daily, key, (preceding,))
+    ):
+        return recent[0]
+    prior = [part for part in materialized if recent[0] <= part <= recent[-1]]
+    return min(prior) if prior else None
+
+
 def _asset_resume_day(
     instance: dg.DagsterInstance,
     daily: dg.DailyPartitionsDefinition,
-    recent: Sequence[str],
+    window: tuple[str | None, Sequence[str]],
     key: dg.AssetKey,
 ) -> str | None:
-    """Earliest day in ``recent`` that ``key`` still needs after its first
-    materialized day in ``recent``, or None when ``recent`` has none."""
+    """Earliest day in ``recent`` that ``key`` still needs after its latest
+    started run, or None when ``recent`` has nothing to recover."""
+    _, recent = window
     if not recent:
         return None
-    prior = [
-        part
-        for part in instance.get_materialized_partitions(key)
-        if recent[0] <= part <= recent[-1]
-    ]
-    if not prior:
+    start = _resume_window_start(instance, daily, window, key)
+    if start is None:
         return None
-    start = min(prior)
     candidates = [day for day in recent if day >= start]
     complete = complete_days(instance, daily, key, candidates)
     for day in candidates:
@@ -68,15 +85,15 @@ def _asset_resume_day(
 def _refresh_start(
     instance: dg.DagsterInstance,
     daily: dg.DailyPartitionsDefinition,
-    recent: Sequence[str],
+    window: tuple[str | None, Sequence[str]],
     windowed: Iterable[dg.AssetKey],
 ) -> str | None:
     """Earliest day in ``recent`` that any materialized windowed asset still
-    needs before today, or None when none has loaded in ``recent``."""
+    needs before today, or None when none has loaded in or just before it."""
     found = [
         day
         for key in windowed
-        if (day := _asset_resume_day(instance, daily, recent, key)) is not None
+        if (day := _asset_resume_day(instance, daily, window, key)) is not None
     ]
     return min(found) if found else None
 
@@ -144,9 +161,13 @@ def refresh_schedule(
             return
         default_first = keys[max(0, len(keys) - 1 - rerun_days)]
         max_span = max(plan.days_per_run, rerun_days + 1, WEEKLY_RERUN_DAYS)
-        recent = keys[max(0, len(keys) - 1 - max_span) : -1]
+        window_start = max(0, len(keys) - 1 - max_span)
+        preceding = keys[window_start - 1] if window_start > 0 else None
         recovery = _refresh_start(
-            context.instance, daily, recent, windowed_keys(source).values()
+            context.instance,
+            daily,
+            (preceding, keys[window_start:-1]),
+            windowed_keys(source).values(),
         )
         first = default_first if recovery is None else min(default_first, recovery)
         yield dg.RunRequest(

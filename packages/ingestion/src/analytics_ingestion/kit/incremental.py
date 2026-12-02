@@ -5,7 +5,7 @@ windowed tables, from ``OVERLAP`` before the end of today's last read, which
 it names in the ``READ_FROM`` run tag.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 
 import dagster as dg
@@ -104,3 +104,22 @@ def complete_days(
         for day, read in latest_reads(instance, key, days).items()
         if read >= daily.time_window_for_partition_key(day).end.astimezone(UTC)
     }
+
+
+def held_back_windowed(
+    instance: dg.DagsterInstance,
+    loading: Mapping[dg.AssetKey, bool],
+    day: str,
+    claim: datetime | None,
+) -> datetime | None:
+    """Cap ``claim`` at every unselected windowed table's latest read for ``day``."""
+    if claim is None:
+        return None
+    for key, loads in loading.items():
+        if loads:
+            continue
+        read = latest_reads(instance, key, (day,)).get(day)
+        if read is None:
+            return None
+        claim = min(claim, read)
+    return claim

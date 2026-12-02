@@ -326,16 +326,17 @@ def _object_resources(
     ]
 
 
-def _check_hourly_retention(since: date) -> None:
+def _check_hourly_retention(since: date, account_zone: str) -> None:
     """Refuse hourly windows earlier than Meta's 390-day retention window so
     callers never mark unqueried partitions as loaded or covered."""
     cutoff = datetime.now(UTC).date() - HOURLY_RETENTION
     if since < cutoff:
         raise ValueError(
-            f"{HOURLY_SOURCE} cannot read {since.isoformat()}: Meta keeps "
-            f"hourly insights from {cutoff.isoformat()} onward "
-            f"({HOURLY_RETENTION.days} days); set history_start to "
-            f"{cutoff.isoformat()} or later."
+            f"{HOURLY_SOURCE} cannot read {since.isoformat()} ({account_zone}): "
+            f"Meta keeps hourly insights from {cutoff.isoformat()} "
+            f"{account_zone} onward ({HOURLY_RETENTION.days} days); set "
+            f"history_start to a reporting_time_zone date whose midnight is at "
+            f"or after {cutoff.isoformat()} 00:00 {account_zone}."
         )
 
 
@@ -348,7 +349,7 @@ def meta_ads(
     account_path = str(account["id"])
     since, until = account_days(account, window[0], window[1])
     if source_name == HOURLY_SOURCE:
-        _check_hourly_retention(since)
+        _check_hourly_retention(since, str(account["timezone_name"]))
 
     def pages(path: str, params: Row) -> Iterator[list[object]]:
         for page in client.paginate(
