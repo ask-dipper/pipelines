@@ -5,18 +5,15 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
 )
-from analytics_ingestion.shopify.settings import Settings
 from tests.extras_fakes import nodes_page
 from tests.shopify_fakes import (
     graphql_post,
-    local_settings,
     matches_window,
     objs,
     scopes_reply,
@@ -316,8 +313,3 @@ class FakeCatalogShop:
                 nodes = [self._shape(item) for item in nodes]
             shaped[name] = {**nodes_page(nodes, 0, self.child_size), "all": nodes}
         return shaped
-
-
-def product_settings(root: Path) -> Settings:
-    """Local settings that load ``root / "shopify_products.duckdb"``."""
-    return local_settings("shopify_products", root)

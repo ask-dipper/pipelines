@@ -36,10 +36,6 @@ ACCESS_TOKEN = "fixture-access-token"
 Values = tuple[list[str], list[str]]
 
 
-def report_named(table: str) -> Report:
-    return next(report for report in REPORTS if report.table == table)
-
-
 def default_values(report: Report) -> list[Values]:
     return [
         (
