@@ -126,7 +126,8 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 A tagged job is a load that is safe to repeat, or a deletion that refuses
 while what it deletes is in use. Every tagged job has a description, and each
 of its run settings has one. A source that `client.yaml` does not list
-registers no job. `tests/test_contract.py` holds the list.
+registers no job. `tests/fixtures/contract.json` records each source's jobs, and
+`tests/test_contract.py` lists the jobs that no source brings.
 
 ## Trimming a source's older history
 
