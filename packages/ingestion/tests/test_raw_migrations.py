@@ -256,7 +256,7 @@ def test_require_migrated_blocks_load_before_read_and_stoppable_disables_retries
         lambda _env: target_pipe,
         read,
     )
-    with pytest.raises(PendingMigrationError, match="raw_migrations_run"):
+    with pytest.raises(PendingMigrationError, match="raw_upgrade"):
         require_migrated(target_pipe, "shopify_orders", SHOPIFY_RENAME)
     with pytest.raises(dg.Failure) as failure:
         _ = stoppable_load(source, (START, END), ["orders"])

@@ -10,6 +10,10 @@ client `dbt_build` and `dbt_check` runs following an upgrade across
 [0036](0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md) and
 complements [0066](0066-add-declared-raw-columns-after-an-upgrade.md).
 
+Amended by [0074](0074-run-every-after-upgrade-step-in-one-job.md): one job,
+`raw_upgrade`, and one sensor, `raw_upgrade_after_release`, replace the job and
+sensor named below.
+
 ## Context
 
 Under [0036](0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md),
