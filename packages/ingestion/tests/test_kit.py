@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import cast
 
 import dagster as dg
+import duckdb
 import pytest
 from analytics_client_config import CADENCES, Cadence, Refresh
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
@@ -61,6 +62,18 @@ def test_local_target_uses_the_raw_file_local_dbt_attaches(tmp_path: Path) -> No
     assert local.duckdb_path == tmp_path / "state/fixture/local/fixture.duckdb"
     assert local.identity == ("duckdb", str(local.duckdb_path))
     assert local.warehouse is None
+
+
+def test_local_target_has_no_destination_until_something_loads(
+    tmp_path: Path,
+) -> None:
+    env = secrets(tmp_path, "fixture", {})
+    local = target(env, "fixture")
+    assert local.existing() is None
+    assert not local.duckdb_path.exists()
+    local.root.mkdir(parents=True)
+    duckdb.connect(str(local.duckdb_path)).close()
+    assert local.existing() is not None
 
 
 def test_pipeline_names_separate_destination_dataset_and_scope(
@@ -170,6 +183,7 @@ def test_remote_target_loads_ducklake_when_client_yaml_names_it(
         ("DUCKLAKE_CATALOG_PASSWORD_PATH", tmp_path / "catalog_password")
     ]
     assert "s3cr3t" not in repr(remote)
+    assert remote.existing() is not None
     destination = remote.pipeline("fixture", "raw_fixture").destination
     assert destination.destination_type == "dlt.destinations.ducklake"
     credentials = cast(object, destination.config_params["credentials"])

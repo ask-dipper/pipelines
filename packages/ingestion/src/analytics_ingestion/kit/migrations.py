@@ -349,17 +349,18 @@ def migrate_destination(
     return migrated
 
 
+def _migrate_existing(where: Target, rename: SchemaRename) -> list[MigrationResult]:
+    destination = where.existing()
+    return [] if destination is None else migrate_destination(destination, (rename,))
+
+
 def _migrate_local_old_target(
     env: Mapping[str, str], where: Target, rename: SchemaRename
 ) -> list[MigrationResult]:
     assert rename.old_target is not None
     old_db = target(env, rename.old_target).duckdb_path
     if not old_db.is_file():
-        return (
-            migrate_destination(where.destination(), (rename,))
-            if where.duckdb_path.is_file()
-            else []
-        )
+        return _migrate_existing(where, rename)
     done, expected_digest = prepare_local_target(where, rename, old_db)
     if done:
         return []
@@ -384,6 +385,6 @@ def migrate_target(
     for rename in renames:
         if rename.old_target is not None:
             migrated.extend(_migrate_local_old_target(env, where, rename))
-        elif where.duckdb_path.is_file():
-            migrated.extend(migrate_destination(where.destination(), (rename,)))
+        else:
+            migrated.extend(_migrate_existing(where, rename))
     return migrated

@@ -175,8 +175,8 @@ def check_target_migrated(
     if not renames:
         return
     _check_env_migrated(env, source, renames)
-    where = target(env, target_name(source))
-    if where.warehouse is None and not where.duckdb_path.is_file():
+    destination = target(env, target_name(source)).existing()
+    if destination is None:
         return
-    with sql_client(where.destination(), dataset_name(source)) as client:
+    with sql_client(destination, dataset_name(source)) as client:
         _raise_if_legacy_schema(client, source, renames)

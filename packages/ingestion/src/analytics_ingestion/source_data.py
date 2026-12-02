@@ -157,9 +157,8 @@ def drop_source(env: Mapping[str, str], what: Owned) -> Dropped:
     datasets: list[str] = []
     staging = _drop_staging(env, where, what.staging)
     coverage = 0
-    # Opening a missing raw DuckDB file would create it.
-    if where.warehouse is not None or where.duckdb_path.is_file():
-        destination = where.destination()
+    destination = where.existing()
+    if destination is not None:
         datasets = [d for d in what.datasets if drop_dataset(destination, d)]
         coverage = drop_coverage(destination, what.source)
     state = where.root.is_dir()
@@ -193,9 +192,7 @@ def add_declared_columns(env: Mapping[str, str], source: str) -> dict[str, list[
     if what is None or columns is None:
         raise ValueError(f"{source} declares no columns")
     check_pending_migrations(env, source)
-    where = target(env, what.target)
-    # On the local target a never-loaded source has no DuckDB file; opening
-    # one would create it.
-    if where.warehouse is None and not where.duckdb_path.is_file():
+    destination = target(env, what.target).existing()
+    if destination is None:
         return {}
-    return add_columns(where.destination(), what.datasets[0], columns)
+    return add_columns(destination, what.datasets[0], columns)

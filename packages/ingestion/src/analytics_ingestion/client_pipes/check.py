@@ -120,7 +120,7 @@ def check_pipe(env: Mapping[str, str], ref: str, name: str) -> Report:
 
 def drop_check(env: Mapping[str, str], name: str) -> bool:
     """Drop pipe ``name``'s scratch dataset; False when there was none."""
-    where = target(env, name)
-    if where.warehouse is None and not where.duckdb_path.is_file():
+    destination = target(env, name).existing()
+    if destination is None:
         return False
-    return drop_dataset(where.destination(), dataset_name(name))
+    return drop_dataset(destination, dataset_name(name))

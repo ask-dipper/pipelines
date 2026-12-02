@@ -116,10 +116,9 @@ def drop(
 ) -> tuple[tuple[str, ...], list[str]]:
     """Delete ``table`` and the listing of its keys: what it left, and the
     tables of those there were."""
-    where = target(env, target_name(source.name))
-    # On the local target a connection never loaded has no DuckDB file;
-    # opening one would create it.
-    if where.warehouse is None and not where.duckdb_path.is_file():
+    # A connection never loaded has nothing to drop, and its pipeline would
+    # create the local DuckDB file.
+    if target(env, target_name(source.name)).existing() is None:
         return left(source, table, {}), []
     pipeline = source.pipeline(env)
     names = left(source, table, table_hints(pipeline))
