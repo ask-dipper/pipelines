@@ -16,12 +16,14 @@ from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import WindowedSource
 from tests.client_files import client
+from tests.duckdb_reads import coverage
 from tests.test_partitioned import (
     FIRST,
     JOB,
     NAME,
     TABLES,
     Recorder,
+    database,
     definitions,
     env,
     run,
@@ -119,4 +121,98 @@ def test_weekly_refresh_keeps_larger_rerun_days(
     assert (request.tags[RANGE_START], request.tags[RANGE_END]) == (
         "2026-07-09",
         "2026-07-19",
+    )
+
+
+def _tick_at(
+    schedule: dg.ScheduleDefinition, instance: dg.DagsterInstance, at: datetime
+) -> dg.RunRequest:
+    with dg.build_schedule_context(
+        instance=instance, scheduled_execution_time=at
+    ) as context:
+        data = schedule.evaluate_tick(context)
+    [request] = data.run_requests or []
+    return request
+
+
+@pytest.mark.usefixtures("env")
+def test_refresh_bounds_recovery_and_withholds_coverage_across_large_gap(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clock = [datetime(2026, 7, 2, 16, tzinfo=UTC)]
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:
+            assert tz is UTC
+            return clock[0]
+
+    monkeypatch.setattr("analytics_ingestion.kit.partitioned.datetime", Frozen)
+    recorder = Recorder()
+    recorder.days_per_run = 3
+    defs = definitions(monkeypatch, tmp_path, recorder, Refresh("daily"))
+    schedule = defs.resolve_schedule_def("fake_refresh_schedule")
+    assert isinstance(schedule, dg.ScheduleDefinition)
+
+    with dg.instance_for_test() as instance:
+        assert run(defs, instance, ("2026-07-01", "2026-07-01")).success
+        request = _tick_at(schedule, instance, datetime(2026, 7, 15, 15, tzinfo=UTC))
+        assert (request.tags[RANGE_START], request.tags[RANGE_END]) == (
+            "2026-07-14",
+            "2026-07-15",
+        )
+        clock[0] = datetime(2026, 7, 15, 15, tzinfo=UTC)
+        assert run(
+            defs,
+            instance,
+            (request.tags[RANGE_START], request.tags[RANGE_END]),
+        ).success
+
+    # Run 1 published coverage through 2026-07-01; Run 2 must not advance
+    # coverage past the unmaterialized gap (2026-07-02..2026-07-13).
+    assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 2, 4, tzinfo=UTC)}
+
+    clock[0] = datetime(2026, 7, 1, 16, tzinfo=UTC)
+    bounded_path = tmp_path / "bounded"
+    bounded_path.mkdir()
+    config = client(
+        monkeypatch,
+        bounded_path,
+        "sources:\n  roster: {history_start: 2026-07-01}\n",
+        zone="America/New_York",
+    )
+    bounded_rec = Recorder()
+    bounded_source = WindowedSource(
+        NAME, TABLES, bounded_rec.pipeline, bounded_rec.read
+    )
+    bounded_defs = partitioned_capture(
+        config,
+        dict(os.environ),
+        bounded_source,
+        Plan(
+            FIRST,
+            Load(JOB, "raw_fake"),
+            Refresh("daily"),
+            rerun_days=7,
+            days_per_run=7,
+        ),
+    )
+    bounded_sched = bounded_defs.resolve_schedule_def("fake_refresh_schedule")
+    assert isinstance(bounded_sched, dg.ScheduleDefinition)
+    with dg.instance_for_test() as instance:
+        assert run(bounded_defs, instance, ("2026-07-01", "2026-07-01")).success
+        within_cap = _tick_at(
+            bounded_sched, instance, datetime(2026, 7, 9, 15, tzinfo=UTC)
+        )
+        beyond_cap = _tick_at(
+            bounded_sched, instance, datetime(2026, 7, 10, 15, tzinfo=UTC)
+        )
+
+    assert (within_cap.tags[RANGE_START], within_cap.tags[RANGE_END]) == (
+        "2026-07-01",
+        "2026-07-09",
+    )
+    assert (beyond_cap.tags[RANGE_START], beyond_cap.tags[RANGE_END]) == (
+        "2026-07-03",
+        "2026-07-10",
     )
