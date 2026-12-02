@@ -1,4 +1,4 @@
-"""Fail-fast migration gates and legacy pending-package checks (ADR 0072)."""
+"""Fail-fast migration gates and legacy pending-package checks (ADR 0073)."""
 
 from __future__ import annotations
 

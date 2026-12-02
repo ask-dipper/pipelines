@@ -334,7 +334,7 @@ service's environment and mounts ([one configuration path](#one-configuration-pa
 | --- | --- | --- |
 | `permissions` | None | Every named volume, to give UID 10001 ownership once |
 | `postgres` | `POSTGRES_PASSWORD` from `DAGSTER_POSTGRES_PASSWORD` | `postgres` volume. DuckLake adds the catalog and reader password files and `ducklake-catalog.sql` |
-| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `ANALYTICS_MIGRATION_STATUS_FILE`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1`; local and development add `ANALYTICS_CLIENT_REPO` and `ANALYTICS_CLIENT_PIPES_FOLDER` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local and development add the settings folder at `/run/secrets/sources`, the webhook file at `/run/secrets/slack_webhook` and the client repository at `/opt/client/repo`, read-only. DuckLake adds the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
+| `ingestion` | `ANALYTICS_ENVIRONMENT`, `DAGSTER_POSTGRES_PASSWORD`, `ANALYTICS_MIGRATION_STATUS_FILE`, `DAGSTER_CURRENT_IMAGE`. Local adds `SLACK_WEBHOOK_PATH` and `LOAD__WORKERS=1`; local and development add `ANALYTICS_CLIENT_REPO` and `ANALYTICS_CLIENT_PIPES_FOLDER` | `client.yaml`; `ingestion-state` and `artifacts` volumes. Local also mounts `working` so `source_drop` can remove staging. Local and development add the settings folder at `/run/secrets/sources`, the webhook file at `/run/secrets/slack_webhook` and the client repository at `/opt/client/repo`, read-only. DuckLake adds the `DUCKLAKE_*` settings, the catalog password file and the `lake` volume |
 | `transformations` | As `ingestion`, without the local additions. Local adds `DBT_RAW_ROOT`; local and development add `ANALYTICS_CLIENT_REPO` and `ANALYTICS_CLIENT_DBT_FOLDER` | `client.yaml`; `artifacts`, `working` and `docs` volumes. Local adds `ingestion-state`, read-only. Local and development add the client repository at `/opt/client/repo`, read-only. DuckLake adds the same lake settings and mounts as `ingestion` |
 | `webserver`, `daemon` | The shared Dagster values, and `ANALYTICS_NETWORK` | Docker socket; `artifacts` volume |
 | `docs` | `DOCS_SITE_ADDRESS`, `DOCS_PASSWORD_HASH` | `Caddyfile`; `docs` volume, read-only; `docs-state` volume |
@@ -347,12 +347,13 @@ defaults; a shared Snowflake deployment sets them in its own Compose override.
 | Setting | Read by | Default | Meaning |
 | --- | --- | --- | --- |
 | `ANALYTICS_CLIENT_CONFIG` | `ingestion`, `transformations` | `/etc/analytics/client.yaml` | Path of `client.yaml` |
+| `ANALYTICS_DAGSTER_URL` | `ingestion` | `http://webserver:3000` | Internal Dagster address for a source drop's read-only dbt ownership check |
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | `ingestion` | `/run/secrets/sources` | Folder of source settings files |
 | `ANALYTICS_INGESTION_STATE_ROOT` | `ingestion` | `/var/lib/analytics/ingestion` | Durable state of every source |
 | `ANALYTICS_MIGRATION_STATUS_FILE` | `ingestion`, `transformations` | `/var/lib/analytics/artifacts/raw-migrations-pending.json` | Payload-free list of enabled sources blocked by pending legacy load packages |
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_PRIVATE_KEY_PATH` | `ingestion`, `transformations` | Set by `snowflake.yaml` | Snowflake identity; the key is a mounted file |
 | `SNOWFLAKE_SCHEMA`, `DBT_STATEMENT_TIMEOUT_SECONDS` | `transformations` | See the [transformations guide](../../packages/transformations/README.md) | dbt's Snowflake target |
-| `DUCKDB_PATH` | `transformations` | `/var/lib/analytics/working/warehouse.duckdb` | dbt's local warehouse file |
+| `DUCKDB_PATH` | `transformations` and local `ingestion` | `/var/lib/analytics/working/warehouse.duckdb` | dbt's local warehouse file; set the same path for both services |
 | `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | `ingestion`, `transformations` | Set by `ducklake.yaml` | DuckLake catalog connection and data folder; the password is a mounted file |
 
 The toolkit sets the remaining values itself, such as

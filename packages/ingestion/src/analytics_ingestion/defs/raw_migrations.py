@@ -1,4 +1,4 @@
-"""Migrate breaking raw schema changes right after an upgrade (ADR 0072).
+"""Migrate breaking raw schema changes right after an upgrade (ADR 0073).
 
 The ``raw_migrations_after_upgrade`` sensor ships running, ticks every 30
 seconds, and starts ``raw_migrations_run`` once per enabled source whose

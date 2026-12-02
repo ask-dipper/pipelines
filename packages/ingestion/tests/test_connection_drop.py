@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import dlt
+import duckdb
 import pytest
 
 from analytics_ingestion import source_data
@@ -17,6 +18,8 @@ from analytics_ingestion.source_data import Owned, drop_source, owned
 from tests.dagster_runs import report
 from tests.source_environment import write_environment
 from tests.test_kit_coverage import NOON
+
+pytestmark = pytest.mark.usefixtures("release_contract", "staging_owners")
 
 VERACORE_B = "sources:\n  veracore:\n    b:\n      history_start: 2026-01-01\n"
 
@@ -70,6 +73,44 @@ def test_a_veracore_connection_drops_alone_while_another_is_listed(
     }
     assert not dropped.exists()
     assert (kept / "veracore_b.duckdb").is_file()
+
+
+def test_local_shared_staging_goes_only_with_the_last_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = _environment(tmp_path, monkeypatch, VERACORE_B)
+    warehouse = env["DUCKDB_PATH"]
+    with duckdb.connect(warehouse) as db:
+        _ = db.execute("create schema local_staging")
+        for name in (
+            "stg_veracore__canceled_orders",  # Published toolkit model.
+            "stg_veracore__orders",  # Client model with the same prefix.
+            "stg_klaviyo__events",
+        ):
+            _ = db.execute(f"create view local_staging.{name} as select 1 as id")
+
+        _ = db.execute(
+            "comment on view local_staging.stg_veracore__canceled_orders is "
+            "'model.analytics_toolkit.stg_veracore__canceled_orders'"
+        )
+
+    assert _drop("veracore.a")["staging"] == []
+    with duckdb.connect(warehouse) as db:
+        assert db.execute(
+            "select * from local_staging.stg_veracore__canceled_orders"
+        ).fetchall() == [(1,)]
+
+    _ = _environment(tmp_path, monkeypatch)
+    assert _drop("veracore.b")["staging"] == ["stg_veracore__canceled_orders"]
+    with duckdb.connect(warehouse) as db:
+        assert db.execute(
+            "select table_name from information_schema.tables "
+            "where table_schema = 'local_staging' order by table_name"
+        ).fetchall() == [("stg_klaviyo__events",), ("stg_veracore__orders",)]
+        assert db.execute(
+            "select * from local_staging.stg_klaviyo__events"
+        ).fetchall() == [(1,)]
+    assert _drop("veracore.b")["staging"] == []
 
 
 def test_the_last_veracore_connection_takes_the_shared_staging(

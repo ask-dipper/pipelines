@@ -8,7 +8,7 @@ lists breaking changes and the steps a client upgrade needs.
 ## Unreleased
 
 - Breaking raw schema migrations now run automatically after an upgrade
-  ([ADR 0072](docs/adrs/0072-migrate-breaking-raw-schema-changes-after-an-upgrade.md)):
+  ([ADR 0073](docs/adrs/0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md)):
   `analytics_client_config.migrations` declares legacy raw schema renames
   (`0001_unify_raw_schema_names`, unifying `<source>_raw`,
   `loop_return_headers_raw`, and unambiguous `raw_<connection>` into
@@ -48,6 +48,15 @@ lists breaking changes and the steps a client upgrade needs.
   `deploy/compose/.env.development.example` so `dbt_rules`, `dbt_check`,
   ref-pinned `dbt_build`, and client pipes can read commits from the client
   repository.
+- Dropping a source removes only the staging models listed for it in the
+  toolkit contract. On local DuckDB, it now removes them from `local_staging`
+  in dbt's database too. Before deleting anything, the job checks the current
+  project's aliases and each existing view's toolkit ID. A table or an unmarked
+  view, including one from a previous release, stops the whole drop. Review
+  those objects rather than marking them by name. Upgrade both code locations
+  together; new toolkit staging builds mark their own views. Leave
+  `persist_docs.relation` off for toolkit staging views so their comments
+  remain available for ownership.
 
 ## 2.0.0
 
