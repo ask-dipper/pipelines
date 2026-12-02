@@ -74,7 +74,6 @@ from analytics_client_config.run_tags import API_BUDGET
 from analytics_ingestion.client import ClientConfig
 from analytics_ingestion.kit import coverage
 from analytics_ingestion.kit.dagster import (
-    STARTABLE,
     dataset_tag,
     job_tags,
     load_job,
@@ -84,15 +83,13 @@ from analytics_ingestion.kit.incremental import READ_FROM
 from analytics_ingestion.kit.partitioned_schedules import (
     RANGE_END,
     RANGE_START,
-    refresh_schedule,
-    table_refresh_schedule,
-    weekly_schedule,
+    plan_schedules,
+    table_definitions,
 )
 from analytics_ingestion.kit.plan import (
     DAYS_PER_RUN,
     Plan,
     snapshot_keys,
-    table_keys,
     windowed_keys,
 )
 from analytics_ingestion.kit.runtime import target_name
@@ -156,61 +153,22 @@ def partitioned_capture(
         if plan.first_day is not None:
             first = datetime.combine(plan.first_day, time(), ZoneInfo(zone))
         assets.append(snapshot_assets(source, first.astimezone(UTC), plan.weekly, days))
-    tags = {
-        **{
-            name: value
-            for name, value in job_tags(
-                re.sub(r"[._]", "-", source.name), plan.max_runtime
-            ).items()
-            # Windows and snapshots are idempotent, so Dagster may retry them.
-            if name != "dagster/retry_on_asset_or_op_failure"
-        },
-        **dataset_tag(plan.job.dataset),
-        **({API_BUDGET: plan.api_budget} if plan.api_budget is not None else {}),
-    }
+    tags = _source_tags(source, plan)
     if plan.table_schedules is not None:
-        return _table_definitions(source, assets, tags, plan, zone)
+        jobs, timers = table_definitions(source, plan, tags, zone)
+        return dg.Definitions(assets=assets, jobs=jobs, schedules=timers)
     about = f"Load {source.name}: every table, or the table assets selected."
     capture = load_job(plan.job.name, assets, tags, about)
-    if plan.schedule is None:
-        return dg.Definitions(assets=assets, jobs=[capture])
-    daily = None if days is None else days.daily
-    timers = [refresh_schedule(source, plan, daily, zone)]
-    if plan.weekly or plan.weekly_rereads:
-        timers.append(weekly_schedule(source, plan, daily, zone))
+    timers = plan_schedules(source, plan, None if days is None else days.daily, zone)
     return dg.Definitions(assets=assets, jobs=[capture], schedules=timers)
 
 
-def _table_definitions(
-    source: WindowedSource,
-    assets: list[dg.AssetsDefinition],
-    tags: dict[str, str],
-    plan: Plan,
-    zone: str,
-) -> dg.Definitions:
-    """One startable job and optional refresh schedule per table of ``source``."""
-    assert plan.table_schedules is not None
-    keys = table_keys(source)
-    prefix = plan.job.name.removesuffix("_load")
-    jobs = []
-    timers: list[dg.ScheduleDefinition] = []
-    for table in source.tables:
-        job_name = f"{prefix}_{table.name}_load"
-        about = f"Load {source.name}.{table.name}."
-        jobs.append(
-            dg.define_asset_job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job builder returns partially unknown types.
-                name=job_name,
-                selection=dg.AssetSelection.assets(keys[table.name]),
-                description=about,
-                tags={**tags, **STARTABLE},
-                executor_def=dg.in_process_executor,
-            )
-        )
-        if (cadence := plan.table_schedules.get(table.name)) is not None:
-            timers.append(
-                table_refresh_schedule(source, job_name, table.name, cadence, zone)
-            )
-    return dg.Definitions(assets=assets, jobs=jobs, schedules=timers)
+def _source_tags(source: WindowedSource, plan: Plan) -> dict[str, str]:
+    base = job_tags(re.sub(r"[._]", "-", source.name), plan.max_runtime)
+    # Windows and snapshots are idempotent, so Dagster may retry them.
+    base.pop("dagster/retry_on_asset_or_op_failure", None)
+    budget = {API_BUDGET: plan.api_budget} if plan.api_budget is not None else {}
+    return {**base, **dataset_tag(plan.job.dataset), **budget}
 
 
 @dataclass(frozen=True)
