@@ -7,8 +7,9 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
-- On local DuckDB, dropping a source now removes its staging views from dbt's
-  database too. To clean up views left by an earlier drop, run `source_drop`
+- Dropping a source removes only the staging models listed for it in the
+  toolkit contract. On local DuckDB, it now removes them from `local_staging`
+  in dbt's database too. To clean up views left by an earlier drop, run `source_drop`
   again for the disabled source. No other upgrade step is required.
 
 ## 2.0.0

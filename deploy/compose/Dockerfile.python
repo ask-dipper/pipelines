@@ -36,6 +36,7 @@ COPY --from=lineage /opt/lineage /opt/lineage
 ENV COLIBRI_EXECUTABLE=/opt/lineage/bin/colibri
 COPY ${PROJECT_DIR}/ ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-editable
+COPY contract.json /workspace/contract.json
 COPY ruff.toml /workspace/ruff.toml
 COPY scripts/check-python.sh /workspace/scripts/check-python.sh
 # The transformations tests run analytics-check-client on the sample client.

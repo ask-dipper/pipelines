@@ -19,6 +19,8 @@ from tests.dagster_runs import report
 from tests.source_environment import write_environment
 from tests.test_kit_coverage import NOON
 
+pytestmark = pytest.mark.usefixtures("release_contract")
+
 VERACORE_B = "sources:\n  veracore:\n    b:\n      history_start: 2026-01-01\n"
 
 
@@ -80,22 +82,26 @@ def test_local_shared_staging_goes_only_with_the_last_connection(
     warehouse = env["DUCKDB_PATH"]
     with duckdb.connect(warehouse) as db:
         _ = db.execute("create schema local_staging")
-        for name in ("stg_veracore__orders", "stg_klaviyo__events"):
+        for name in (
+            "stg_veracore__canceled_orders",  # Published toolkit model.
+            "stg_veracore__orders",  # Client model with the same prefix.
+            "stg_klaviyo__events",
+        ):
             _ = db.execute(f"create view local_staging.{name} as select 1 as id")
 
     assert _drop("veracore.a")["staging"] == []
     with duckdb.connect(warehouse) as db:
         assert db.execute(
-            "select * from local_staging.stg_veracore__orders"
+            "select * from local_staging.stg_veracore__canceled_orders"
         ).fetchall() == [(1,)]
 
     _ = _environment(tmp_path, monkeypatch)
-    assert _drop("veracore.b")["staging"] == ["stg_veracore__orders"]
+    assert _drop("veracore.b")["staging"] == ["stg_veracore__canceled_orders"]
     with duckdb.connect(warehouse) as db:
         assert db.execute(
             "select table_name from information_schema.tables "
-            "where table_schema = 'local_staging'"
-        ).fetchall() == [("stg_klaviyo__events",)]
+            "where table_schema = 'local_staging' order by table_name"
+        ).fetchall() == [("stg_klaviyo__events",), ("stg_veracore__orders",)]
         assert db.execute(
             "select * from local_staging.stg_klaviyo__events"
         ).fetchall() == [(1,)]
