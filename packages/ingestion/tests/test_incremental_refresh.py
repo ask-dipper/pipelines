@@ -4,6 +4,7 @@ read of today."""
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -12,9 +13,12 @@ import dagster as dg
 import pytest
 from analytics_client_config import Refresh
 
+from analytics_ingestion.kit.dagster import Load
 from analytics_ingestion.kit.incremental import READ_FROM
+from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
-from analytics_ingestion.kit.windowed import Table
+from analytics_ingestion.kit.windowed import Table, WindowedSource
+from tests.client_files import client
 from tests.duckdb_reads import coverage
 from tests.source_environment import write_settings
 from tests.test_partitioned import (
@@ -126,3 +130,89 @@ def test_an_incremental_refresh_reads_in_full_while_a_table_missed_today(
         assert refreshed(defs, instance).asset_selection is None
         assert run(defs, instance, None, [IDS]).success
         assert refreshed(defs, instance).asset_selection == [EVENTS, OTHERS, CHANGED]
+
+
+@pytest.mark.usefixtures("env")
+def test_an_incremental_refresh_recovers_oldest_recoverable_gap_before_it_ages_out(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clock = [datetime(2026, 7, 2, 10, tzinfo=UTC)]
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:
+            assert tz is UTC
+            return clock[0]
+
+    monkeypatch.setattr("analytics_ingestion.kit.partitioned.datetime", Frozen)
+    config = client(
+        monkeypatch,
+        tmp_path,
+        "sources:\n  roster: {history_start: 2026-07-01}\n",
+        zone="UTC",
+    )
+    recorder = Recorder()
+    source = WindowedSource(NAME, TABLES, recorder.pipeline, recorder.read)
+    defs = partitioned_capture(
+        config,
+        dict(os.environ),
+        source,
+        Plan(
+            date(2026, 7, 1),
+            Load(JOB, "raw_fake"),
+            Refresh("every_5_minutes"),
+            rerun_days=1,
+            days_per_run=7,
+            incremental=True,
+        ),
+    )
+    [schedule] = list(defs.schedules or [])
+    assert isinstance(schedule, dg.ScheduleDefinition)
+
+    def tick_at(at: datetime) -> dg.RunRequest:
+        with dg.build_schedule_context(
+            instance=instance, scheduled_execution_time=at
+        ) as context:
+            [req] = schedule.evaluate_tick(context).run_requests or []
+        return req
+
+    with dg.instance_for_test() as instance:
+        assert run(defs, instance, ("2026-07-01", "2026-07-02")).success
+        assert coverage(database(tmp_path)) == {
+            NAME: datetime(2026, 7, 2, 10, tzinfo=UTC)
+        }
+
+        clock[0] = datetime(2026, 7, 9, 10, tzinfo=UTC)
+        assert run(defs, instance, ("2026-07-03", "2026-07-09")).success
+        assert coverage(database(tmp_path)) == {
+            NAME: datetime(2026, 7, 2, 10, tzinfo=UTC)
+        }
+
+        clock[0] = datetime(2026, 7, 9, 10, 5, tzinfo=UTC)
+        request = tick_at(clock[0])
+        assert READ_FROM not in request.tags
+        assert request.asset_selection is None
+        assert (request.tags[RANGE_START], request.tags[RANGE_END]) == (
+            "2026-07-02",
+            "2026-07-09",
+        )
+        assert (
+            defs.resolve_job_def(JOB)
+            .execute_in_process(
+                instance=instance,
+                tags=windows(request),
+                asset_selection=request.asset_selection,
+            )
+            .success
+        )
+        assert coverage(database(tmp_path)) == {
+            NAME: datetime(2026, 7, 9, 10, 5, tzinfo=UTC)
+        }
+
+        clock[0] = datetime(2026, 7, 9, 10, 10, tzinfo=UTC)
+        next_request = tick_at(clock[0])
+        assert READ_FROM in next_request.tags
+        assert (next_request.tags[RANGE_START], next_request.tags[RANGE_END]) == (
+            "2026-07-09",
+            "2026-07-09",
+        )

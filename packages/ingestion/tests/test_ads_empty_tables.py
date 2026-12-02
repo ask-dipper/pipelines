@@ -3,6 +3,8 @@ staging can read an account that has no rows for one of them."""
 
 from pathlib import Path
 
+import pytest
+
 from analytics_ingestion.meta_ads.fields import (
     OBJECTS_SOURCE,
     SOURCE_NESTED_TABLES,
@@ -10,6 +12,7 @@ from analytics_ingestion.meta_ads.fields import (
 )
 from tests import test_meta_ads as meta
 from tests.duckdb_reads import raw_count, raw_rows
+from tests.meta_fakes import freeze_meta_clock
 
 
 def tables(database: Path, schema: str) -> dict[str, int]:
@@ -23,9 +26,12 @@ def tables(database: Path, schema: str) -> dict[str, int]:
     return {str(name): raw_count(database, f"{schema}.{name}") for (name,) in names}
 
 
-def test_an_empty_meta_ad_account_has_every_table(tmp_path: Path) -> None:
+def test_an_empty_meta_ad_account_has_every_table(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     """The action tables are nested, so dlt would create each only when an
     insights row first carries that kind of action."""
+    freeze_meta_clock(monkeypatch, meta.END)
     for source_name, top_level in SOURCE_TABLES.items():
         _ = meta.load(tmp_path, meta.Meta(), source_name=source_name)
         found = tables(

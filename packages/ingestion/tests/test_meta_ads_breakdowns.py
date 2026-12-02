@@ -16,10 +16,14 @@ from analytics_ingestion.meta_ads.fields import (
     OBJECTS_SOURCE,
 )
 from analytics_ingestion.meta_ads.insights import complete_account_day_end
-from tests.test_meta_ads import ad, decoded, fixture, load, rows
+from tests.meta_fakes import freeze_meta_clock
+from tests.test_meta_ads import END, ad, decoded, fixture, load, rows
 
 
-def test_each_breakdown_is_its_own_request_and_table(tmp_path: Path) -> None:
+def test_each_breakdown_is_its_own_request_and_table(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    freeze_meta_clock(monkeypatch, END)
     meta = fixture()
     _ = load(tmp_path, meta, source_name=BREAKDOWNS_SOURCE)
     _ = load(tmp_path, meta, source_name=HOURLY_SOURCE)
@@ -205,13 +209,7 @@ def test_complete_account_day_end_caps_at_account_midnight() -> None:
 def test_hourly_retention_cutoff_uses_account_local_date(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    class Frozen(datetime):
-        @classmethod
-        def now(cls, tz: object = None) -> datetime:
-            assert tz is UTC
-            return datetime(2026, 12, 2, 2, tzinfo=UTC)
-
-    monkeypatch.setattr("analytics_ingestion.meta_ads.source.datetime", Frozen)
+    freeze_meta_clock(monkeypatch, datetime(2026, 12, 2, 2, tzinfo=UTC))
     ok = fixture()
     _ = load(
         tmp_path,
