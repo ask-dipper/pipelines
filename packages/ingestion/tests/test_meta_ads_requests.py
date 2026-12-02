@@ -8,7 +8,7 @@ import pytest
 import requests
 
 from analytics_ingestion.kit import windowed
-from analytics_ingestion.meta_ads.source import META_ADS
+from analytics_ingestion.meta_ads.source import META_ADS_INSIGHTS, META_ADS_OBJECTS
 from tests.conftest import ThrottledAdapter
 from tests.meta_fakes import Row
 from tests.source_environment import ACCOUNT
@@ -39,7 +39,7 @@ def test_live_requests_retry_server_errors_with_a_timeout(
 
     timeouts = throttled_adapter("graph.facebook.com", empty, status)
 
-    report = windowed.load(META_ADS, environment(tmp_path), (START, END))
+    report = windowed.load(META_ADS_OBJECTS, environment(tmp_path), (START, END))
 
     assert report["campaigns_rows"] == 0
     assert not statuses["campaigns"]
@@ -75,7 +75,7 @@ def test_live_requests_retry_meta_transient_errors(
     _ = throttled_adapter("graph.facebook.com", body, answer)
 
     report = windowed.load(
-        META_ADS, environment(tmp_path), (START, END), ["ad_insights"]
+        META_ADS_INSIGHTS, environment(tmp_path), (START, END), ["ad_insights"]
     )
 
     assert report["ad_insights_rows"] == 0

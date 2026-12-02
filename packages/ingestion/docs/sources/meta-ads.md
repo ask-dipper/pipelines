@@ -1,13 +1,25 @@
 # Meta Ads
-`analytics_ingestion.meta_ads` is a windowed source
+`analytics_ingestion.meta_ads` provides four windowed sources
 ([ADR 0058](../../../../docs/adrs/0058-sources-are-orchestrator-agnostic.md))
-that reads one ad account from Meta's Marketing API (Graph API v27.0) with
-dlt's REST client. The code location registers it when `client.yaml` lists
-`meta_ads`. Staging reads its tables as the `meta_ads` dbt source.
+under the shared `meta_ads` connector that read one ad account from Meta's
+Marketing API (Graph API v27.0) with dlt's REST client:
+
+- `meta_ads_objects` — ad account, campaigns, ad sets, ads, listed IDs,
+  creatives, and library images and videos.
+- `meta_ads_insights` — daily ad-level insights and their nested action tables.
+- `meta_ads_breakdowns` — daily ad-level breakdowns (age/gender, placement,
+  device) and their nested action tables.
+- `meta_ads_hourly` — hourly ad-level delivery insights.
+
+The code location registers each source listed in `client.yaml`. Staging reads
+each source's tables as its own dbt source (`meta_ads_objects`,
+`meta_ads_insights`, `meta_ads_breakdowns`, `meta_ads_hourly`).
 
 ## What it loads
 
-Dataset `raw_meta_ads`:
+Each source loads its own dataset (`raw_<source>`):
+
+### `meta_ads_objects` (`raw_meta_ads_objects`)
 
 | Table | Content | Kind |
 | --- | --- | --- |
@@ -16,17 +28,32 @@ Dataset `raw_meta_ads`:
 | `campaign_ids`, `ad_set_ids`, `ad_ids` | Every id Meta lists now, with when the listing began | Snapshot, replaced on every read |
 | `ad_creatives` | The creative each of those ads shows | Read through `ads`, merged on `id` |
 | `ad_images`, `ad_videos` | Library images and videos those creatives name | Read through `ad_creatives`, merged on `id` |
+
+### `meta_ads_insights` (`raw_meta_ads_insights`)
+
+| Table | Content | Kind |
+| --- | --- | --- |
 | `ad_insights` | Daily ad-level delivery, spend and video metrics | Windowed on `date_start`, merged on `ad_id`, `date_start` |
-| `ad_insights_age_gender`, `ad_insights_placement`, `ad_insights_device` | The same days split by age and gender, by platform and placement, by device platform | Windowed on `date_start`, merged on the key and the breakdown values |
+
+### `meta_ads_breakdowns` (`raw_meta_ads_breakdowns`)
+
+| Table | Content | Kind |
+| --- | --- | --- |
+| `ad_insights_age_gender`, `ad_insights_placement`, `ad_insights_device` | Daily ad delivery split by age and gender, by platform and placement, and by device platform | Windowed on `date_start`, merged on the key and the breakdown values |
+
+### `meta_ads_hourly` (`raw_meta_ads_hourly`)
+
+| Table | Content | Kind |
+| --- | --- | --- |
 | `ad_insights_hourly` | Spend, impressions and clicks by hour of the account's day | Windowed on `date_start`, merged on the key and the hour |
 
 - **Actions.** Conversions, their values and their cost per action land in
   nested tables (`ad_insights__actions`, `__action_values`,
-  `__cost_per_action_type`; the age, placement and device tables carry the
-  first two), one row per action type, with columns for the 1-day click,
-  7-day click and 1-day view windows. Meta stopped returning the 7-day and
-  28-day view windows on 2026-01-12. Three-second video views are the
-  `video_view` action.
+  `__cost_per_action_type` in `raw_meta_ads_insights`; the age, placement and
+  device tables in `raw_meta_ads_breakdowns` carry the first two), one row per
+  action type, with columns for the 1-day click, 7-day click and 1-day view
+  windows. Meta stopped returning the 7-day and 28-day view windows on
+  2026-01-12. Three-second video views are the `video_view` action.
 - **Video metrics.** Plays, ThruPlays, 25 to 100% watched, 30-second views
   and average watch time are columns; Meta reports each as a list, and the
   source keeps its `video_view` figure.
@@ -41,11 +68,14 @@ Dataset `raw_meta_ads`:
 
 ## How it reads
 
-`source.META_ADS` is the source: the manifest above and one dlt source per
-window. Any caller loads it with
-`kit.windowed.load(META_ADS, env, (start, end), tables)`; it imports no
-orchestrator and keeps no cursor. Every table merges on its key, so reading a
-window twice is harmless.
+`source.META_ADS_OBJECTS`, `source.META_ADS_INSIGHTS`,
+`source.META_ADS_BREAKDOWNS`, and `source.META_ADS_HOURLY` are the four
+sources: each has its manifest and one dlt source per window. Any caller loads
+one with `kit.windowed.load(source, env, (start, end), tables)`; they import
+no orchestrator and keep no cursor. Every table merges on its key (snapshots
+replace), so reading a window twice is harmless. Every source fetches the ad
+account object so insight sources know `timezone_name`; only `meta_ads_objects`
+writes `ad_accounts`.
 
 - **Objects** are filtered with Meta's `filtering` on `updated_time` inside
   `[start, end)`, so a one-day window reads only that day's changes.
@@ -79,21 +109,37 @@ window twice is harmless.
 
 ## How it runs
 
-In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
+In this repository, the reference Dagster consumer (`kit.partitioned`) runs
+each source independently while serializing them against Meta's ad-account
+rate limit:
 
-- Every table but `ad_accounts` and the three id listings is a
-  daily-partitioned asset (`raw/meta_ads/<table>`) in the client's reporting
-  time zone, from `history_start` through today. Those four are
-  unpartitioned, read in full by each refresh. A creative, image or video asset reads its parents for the
-  day without storing them.
-- `meta_ads_load` is startable by hand for any tables and days, and is
-  serialized on the `meta-ads` exclusive-resource tag. Run monitoring stops a
-  run after two hours.
-- A `schedule` block adds `meta_ads_refresh_schedule`, stopped at first.
-  Because Meta revises conversions after the fact, each tick rereads the
-  last seven days and today.
+- Every table except `ad_accounts` and the three id listings in
+  `meta_ads_objects` is a daily-partitioned asset (`raw/<source>/<table>`) in
+  the client's reporting time zone, from `history_start` through today. Those
+  four snapshots are unpartitioned and read in full by each refresh. A
+  creative, image or video asset reads its parents for the day without storing
+  them.
+- Each source exposes a startable `<source>_load` job
+  (`meta_ads_objects_load`, `meta_ads_insights_load`,
+  `meta_ads_breakdowns_load`, `meta_ads_hourly_load`), serialized on the shared
+  `meta-ads` API-budget tag (`analytics/api-budget: meta-ads`). Run monitoring
+  stops a run after two hours.
+- A `schedule` block adds `<source>_refresh_schedule`, stopped at first. Each
+  source has its own reread overlap and history-load chunk size:
+
+| Source | `rerun_days` (daily refresh) | `days_per_run` (history load) |
+| --- | --- | --- |
+| `meta_ads_objects` | 1 | 14 |
+| `meta_ads_insights` | 7 | 7 |
+| `meta_ads_breakdowns` | 7 | 2 |
+| `meta_ads_hourly` | 1 | 2 |
+
+- Because Meta revises conversions for up to seven days (`7d_click`),
+  `meta_ads_insights` and `meta_ads_breakdowns` reread the last seven days and
+  today on each scheduled refresh, while `meta_ads_objects` and
+  `meta_ads_hourly` reread only yesterday and today.
 - A first load is a Dagster backfill of the days you want. Meta keeps about
-  37 months of insights.
+  37 months of daily insights and 13 months of hourly insights.
 
 Another orchestrator can call the same `load` with its own windows.
 
@@ -106,14 +152,20 @@ Another orchestrator can call the same `load` with its own windows.
 
 ## Settings
 
-In `client.yaml`, under `sources.meta_ads`:
+In `client.yaml`, list any combination of `sources.meta_ads_objects`,
+`sources.meta_ads_insights`, `sources.meta_ads_breakdowns`, and
+`sources.meta_ads_hourly`:
 
 - `history_start`: the first day to load, `YYYY-MM-DD`, in the ad account's
-  time zone.
+  time zone. Set `meta_ads_objects.history_start` no later than the earliest
+  insights source (`meta_ads_insights`, `meta_ads_breakdowns`, or
+  `meta_ads_hourly`) so insight rows do not reference ads, ad sets, or
+  campaigns that were never loaded.
 - `schedule.refresh`: optional; `daily` or `weekly`.
 
-`meta_ads.json` holds `access_token` and `ad_account_id`, the `act_` ID of the
-ad account ([credentials](../credentials/meta-ads.md)). Use a system user
-token from Meta Business Settings with the `ads_read` permission on that ad
-account; it covers insights, breakdowns and the image and video library.
-Local runs load `<state root>/meta_ads/local/meta_ads.duckdb`.
+`meta_ads.json` is shared by all four sources and holds `access_token` and
+`ad_account_id`, the `act_` ID of the ad account
+([credentials](../credentials/meta-ads.md)). Use a system user token from Meta
+Business Settings with the `ads_read` permission on that ad account; it covers
+insights, breakdowns and the image and video library. Local runs load
+`<state root>/<source>/local/<source>.duckdb`.

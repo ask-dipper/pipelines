@@ -356,10 +356,28 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "google_search_console/local/google_search_console.duckdb",
         ),
         (
-            "meta_ads",
-            "raw_meta_ads",
-            "raw_meta_ads",
-            "meta_ads/local/meta_ads.duckdb",
+            "meta_ads_breakdowns",
+            "raw_meta_ads_breakdowns",
+            "raw_meta_ads_breakdowns",
+            "meta_ads_breakdowns/local/meta_ads_breakdowns.duckdb",
+        ),
+        (
+            "meta_ads_hourly",
+            "raw_meta_ads_hourly",
+            "raw_meta_ads_hourly",
+            "meta_ads_hourly/local/meta_ads_hourly.duckdb",
+        ),
+        (
+            "meta_ads_insights",
+            "raw_meta_ads_insights",
+            "raw_meta_ads_insights",
+            "meta_ads_insights/local/meta_ads_insights.duckdb",
+        ),
+        (
+            "meta_ads_objects",
+            "raw_meta_ads_objects",
+            "raw_meta_ads_objects",
+            "meta_ads_objects/local/meta_ads_objects.duckdb",
         ),
         # The Klaviyo loader names its dataset itself; no setting renames it.
         (

@@ -78,14 +78,25 @@ def test_schedules_are_stopped_in_the_reporting_zone_and_loads_are_exclusive(
         "shopify_store_credit_transactions_load",
         "shopify_subscriptions_load",
     }
+    meta_ads_jobs = {
+        "meta_ads_breakdowns_load",
+        "meta_ads_hourly_load",
+        "meta_ads_insights_load",
+        "meta_ads_objects_load",
+    }
     assert {
         job.name
         for job in loads
         if (job.tags or {}).get("analytics/api-budget") == "shopifyql"
     } == shopifyql_jobs
     assert {
+        job.name
+        for job in loads
+        if (job.tags or {}).get("analytics/api-budget") == "meta-ads"
+    } == meta_ads_jobs
+    assert {
         job.name for job in loads if "analytics/api-budget" in (job.tags or {})
-    } == shopifyql_jobs
+    } == shopifyql_jobs | meta_ads_jobs
 
 
 def test_every_source_has_a_lane_and_registers_a_schedule(

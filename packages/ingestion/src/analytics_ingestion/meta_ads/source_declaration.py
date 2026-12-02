@@ -1,4 +1,4 @@
-"""Meta Ads connector declaration for ingestion."""
+"""Meta Ads connector declarations for ingestion."""
 
 from collections.abc import Mapping
 from datetime import timedelta
@@ -9,6 +9,8 @@ from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import Declared, SourceDeclaration
+
+API_BUDGET = "meta-ads"
 
 SETTINGS = SettingsFile(
     "meta_ads",
@@ -31,58 +33,146 @@ SETTINGS = SettingsFile(
 )
 
 
-def _declared() -> Declared:
-    from analytics_ingestion.meta_ads import source as meta_ads
-    from analytics_ingestion.meta_ads.actions import ACTION
+def _objects_declared() -> Declared:
+    from analytics_ingestion.meta_ads import fields as meta_fields
 
     return {
-        "ad_accounts": columns(meta_ads.ACCOUNT, ("id",)),
+        "ad_accounts": columns(meta_fields.ACCOUNT, ("id",)),
         **{
             table: columns(fields, ("id",))
-            for table, (_, fields, _, _) in meta_ads.OBJECTS.items()
+            for table, (_, fields, _, _) in meta_fields.OBJECTS.items()
         },
         **{
-            table: columns(meta_ads.listed_fields(name), ("id",))
-            for table, (_, name) in meta_ads.LISTED.items()
+            table: columns(meta_fields.listed_fields(name), ("id",))
+            for table, (_, name) in meta_fields.LISTED.items()
         },
         **{
             table: columns(fields, ("id",))
-            for table, (_, fields, _) in meta_ads.ASSETS.items()
-        },
-        "ad_insights": columns(meta_ads.INSIGHT, ("ad_id", "date_start")),
-        **{
-            f"ad_insights__{name}": columns(ACTION, ("action_type",))
-            for name in meta_ads.ACTION_LISTS
-        },
-        **{
-            table: columns(
-                meta_ads.breakdown_fields(table), ("ad_id", "date_start", *keys)
-            )
-            for table, (keys, _, _) in meta_ads.BREAKDOWNS.items()
-        },
-        **{
-            f"{table}__{name}": columns(ACTION, ("action_type",))
-            for table, (_, rich, _) in meta_ads.BREAKDOWNS.items()
-            if rich
-            for name in meta_ads.BREAKDOWN_ACTIONS
+            for table, (_, fields, _) in meta_fields.ASSETS.items()
         },
     }
 
 
-def _loader(
+def _insights_declared() -> Declared:
+    from analytics_ingestion.meta_ads import fields as meta_fields
+    from analytics_ingestion.meta_ads.actions import ACTION, ACTION_LISTS
+
+    return {
+        "ad_insights": columns(meta_fields.INSIGHT, ("ad_id", "date_start")),
+        **{
+            f"ad_insights__{name}": columns(ACTION, ("action_type",))
+            for name in ACTION_LISTS
+        },
+    }
+
+
+def _breakdowns_declared() -> Declared:
+    from analytics_ingestion.meta_ads import fields as meta_fields
+    from analytics_ingestion.meta_ads.actions import ACTION
+
+    return {
+        **{
+            table: columns(
+                meta_fields.breakdown_fields(table),
+                ("ad_id", "date_start", *meta_fields.BREAKDOWNS[table][0]),
+            )
+            for table in meta_fields.BREAKDOWN_TABLES
+        },
+        **{
+            f"{table}__{name}": columns(ACTION, ("action_type",))
+            for table in meta_fields.BREAKDOWN_TABLES
+            for name in meta_fields.BREAKDOWN_ACTIONS
+        },
+    }
+
+
+def _hourly_declared() -> Declared:
+    from analytics_ingestion.meta_ads import fields as meta_fields
+
+    return {
+        table: columns(
+            meta_fields.breakdown_fields(table),
+            ("ad_id", "date_start", *meta_fields.BREAKDOWNS[table][0]),
+        )
+        for table in meta_fields.HOURLY_TABLES
+    }
+
+
+def _objects_loader(
     _config: ClientConfig, _env: Mapping[str, str], _connection: str | None
 ) -> WindowedSource:
-    from analytics_ingestion.meta_ads.source import META_ADS
+    from analytics_ingestion.meta_ads.source import META_ADS_OBJECTS
 
-    return META_ADS
+    return META_ADS_OBJECTS
 
 
-SOURCE = SourceDeclaration(
-    name="meta_ads",
-    connector="meta_ads",
-    settings=SETTINGS,
-    loader=_loader,
-    declared_columns=_declared,
-    rerun_days=7,
-    max_runtime=timedelta(hours=2),
+def _insights_loader(
+    _config: ClientConfig, _env: Mapping[str, str], _connection: str | None
+) -> WindowedSource:
+    from analytics_ingestion.meta_ads.source import META_ADS_INSIGHTS
+
+    return META_ADS_INSIGHTS
+
+
+def _breakdowns_loader(
+    _config: ClientConfig, _env: Mapping[str, str], _connection: str | None
+) -> WindowedSource:
+    from analytics_ingestion.meta_ads.source import META_ADS_BREAKDOWNS
+
+    return META_ADS_BREAKDOWNS
+
+
+def _hourly_loader(
+    _config: ClientConfig, _env: Mapping[str, str], _connection: str | None
+) -> WindowedSource:
+    from analytics_ingestion.meta_ads.source import META_ADS_HOURLY
+
+    return META_ADS_HOURLY
+
+
+SOURCES: tuple[SourceDeclaration, ...] = (
+    SourceDeclaration(
+        name="meta_ads_objects",
+        connector="meta_ads",
+        settings=SETTINGS,
+        loader=_objects_loader,
+        declared_columns=_objects_declared,
+        rerun_days=1,
+        days_per_run=14,
+        max_runtime=timedelta(hours=2),
+        api_budget=API_BUDGET,
+    ),
+    SourceDeclaration(
+        name="meta_ads_insights",
+        connector="meta_ads",
+        settings=SETTINGS,
+        loader=_insights_loader,
+        declared_columns=_insights_declared,
+        rerun_days=7,
+        days_per_run=7,
+        max_runtime=timedelta(hours=2),
+        api_budget=API_BUDGET,
+    ),
+    SourceDeclaration(
+        name="meta_ads_breakdowns",
+        connector="meta_ads",
+        settings=SETTINGS,
+        loader=_breakdowns_loader,
+        declared_columns=_breakdowns_declared,
+        rerun_days=7,
+        days_per_run=2,
+        max_runtime=timedelta(hours=2),
+        api_budget=API_BUDGET,
+    ),
+    SourceDeclaration(
+        name="meta_ads_hourly",
+        connector="meta_ads",
+        settings=SETTINGS,
+        loader=_hourly_loader,
+        declared_columns=_hourly_declared,
+        rerun_days=1,
+        days_per_run=2,
+        max_runtime=timedelta(hours=2),
+        api_budget=API_BUDGET,
+    ),
 )
