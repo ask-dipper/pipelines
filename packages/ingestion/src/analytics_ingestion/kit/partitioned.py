@@ -156,11 +156,11 @@ def partitioned_capture(
     tags = _source_tags(source, plan)
     if plan.table_schedules is not None:
         jobs, timers = table_definitions(source, plan, tags, zone)
-        return dg.Definitions(assets=assets, jobs=jobs, schedules=timers)
+        return dg.Definitions(assets=assets, jobs=jobs, schedules=timers or None)
     about = f"Load {source.name}: every table, or the table assets selected."
     capture = load_job(plan.job.name, assets, tags, about)
     timers = plan_schedules(source, plan, None if days is None else days.daily, zone)
-    return dg.Definitions(assets=assets, jobs=[capture], schedules=timers)
+    return dg.Definitions(assets=assets, jobs=[capture], schedules=timers or None)
 
 
 def _source_tags(source: WindowedSource, plan: Plan) -> dict[str, str]:
