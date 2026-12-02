@@ -41,7 +41,7 @@ lists breaking changes and the steps a client upgrade needs.
   dlt load packages remain in legacy state folders before restarting the stack;
   if a legacy schema and target schema already coexist independently, reconcile
   them before running `raw_upgrade`.
-- **Breaking:** one job and one sensor now bring a source's raw data up to a
+- One job and one sensor now bring a source's raw data up to a
   release ([ADR 0074](docs/adrs/0074-run-every-after-upgrade-step-in-one-job.md)).
   `raw_upgrade`, started by `raw_upgrade_after_release`, migrates the source's
   legacy raw schemas and then adds its declared columns, in one run. It
