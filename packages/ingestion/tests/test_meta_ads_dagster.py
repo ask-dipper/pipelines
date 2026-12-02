@@ -36,8 +36,25 @@ ALL_SOURCES = {
 }
 
 
-def listed(source_name: str, *, refresh: str | None = None) -> str:
-    body = f"sources:\n  {source_name}:\n    history_start: 2026-10-01\n"
+def _freeze_clock(monkeypatch: pytest.MonkeyPatch, at: datetime) -> list[datetime]:
+    """Freeze Dagster and Meta source clocks at ``at``."""
+    clock = [at]
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:
+            assert tz is UTC
+            return clock[0]
+
+    monkeypatch.setattr(partitioned, "datetime", Frozen)
+    monkeypatch.setattr("analytics_ingestion.meta_ads.source.datetime", Frozen)
+    return clock
+
+
+def listed(
+    source_name: str, *, refresh: str | None = None, start: str = "2026-10-01"
+) -> str:
+    body = f"sources:\n  {source_name}:\n    history_start: {start}\n"
     if refresh is not None:
         body += f"    schedule: {{refresh: {refresh}}}\n"
     return body
@@ -192,15 +209,7 @@ def test_daily_refresh_recovers_after_two_missed_ticks(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setattr(partitioned, "RETRY", dg.RetryPolicy(max_retries=0))
-    clock = [datetime(2026, 10, 12, 10, tzinfo=UTC)]
-
-    class Frozen(datetime):
-        @classmethod
-        def now(cls, tz: object = None) -> datetime:
-            assert tz is UTC
-            return clock[0]
-
-    monkeypatch.setattr(partitioned, "datetime", Frozen)
+    clock = _freeze_clock(monkeypatch, datetime(2026, 10, 12, 10, tzinfo=UTC))
     healthy = Meta(
         {
             "campaigns": [
@@ -219,7 +228,15 @@ def test_daily_refresh_recovers_after_two_missed_ticks(
             self.session = sessions[0]
 
     monkeypatch.setattr("analytics_ingestion.meta_ads.source.Client", Answered)
-    loaded = definitions(monkeypatch, tmp_path, OBJECTS_SOURCE, refresh="daily")
+    env = environment(tmp_path)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    cfg = client(
+        monkeypatch,
+        tmp_path,
+        listed(OBJECTS_SOURCE, refresh="daily", start="2026-10-10"),
+    )
+    loaded = for_source(OBJECTS_SOURCE)(cfg, env)
     job = loaded.resolve_job_def(f"{OBJECTS_SOURCE}_load")
     schedule = loaded.resolve_schedule_def(f"{OBJECTS_SOURCE}_refresh_schedule")
     assert isinstance(schedule, dg.ScheduleDefinition)
@@ -275,16 +292,7 @@ def test_daily_refresh_recovers_after_two_missed_ticks(
 def test_hourly_daily_refresh_recovers_after_two_missed_ticks(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    clock = [datetime(2026, 10, 12, 10, tzinfo=UTC)]
-
-    class Frozen(datetime):
-        @classmethod
-        def now(cls, tz: object = None) -> datetime:
-            assert tz is UTC
-            return clock[0]
-
-    monkeypatch.setattr(partitioned, "datetime", Frozen)
-    monkeypatch.setattr("analytics_ingestion.meta_ads.source.datetime", Frozen)
+    clock = _freeze_clock(monkeypatch, datetime(2026, 10, 12, 10, tzinfo=UTC))
     meta = Meta(
         {"insights": [insight("101", "2026-10-11"), insight("101", "2026-10-12")]}
     )
@@ -367,22 +375,13 @@ def test_meta_needs_its_listing(
 
 def _freeze_meta(monkeypatch: pytest.MonkeyPatch, at: datetime) -> list[datetime]:
     """Freeze Dagster/Meta clocks and wire Meta Client to an offline fixture."""
-    clock = [at]
-
-    class Frozen(datetime):
-        @classmethod
-        def now(cls, tz: object = None) -> datetime:
-            assert tz is UTC
-            return clock[0]
-
+    clock = _freeze_clock(monkeypatch, at)
     meta = fixture()
 
     class Answered:
         def __init__(self, **_: object) -> None:
             self.session = meta
 
-    monkeypatch.setattr(partitioned, "datetime", Frozen)
-    monkeypatch.setattr("analytics_ingestion.meta_ads.source.datetime", Frozen)
     monkeypatch.setattr("analytics_ingestion.meta_ads.source.Client", Answered)
     return clock
 

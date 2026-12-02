@@ -118,7 +118,8 @@ def test_hourly_rejects_windows_older_than_meta_keeps(tmp_path: Path) -> None:
         == recent_start.astimezone(ZoneInfo("America/Los_Angeles")).date().isoformat()
     )
 
-    cutoff = today.date() - timedelta(days=390)
+    account_today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
+    cutoff = account_today - timedelta(days=390)
     ny_midnight = datetime(
         cutoff.year, cutoff.month, cutoff.day, tzinfo=ZoneInfo("America/New_York")
     )
@@ -199,3 +200,41 @@ def test_complete_account_day_end_caps_at_account_midnight() -> None:
         "Asia/Tokyo",
         datetime(2026, 1, 10, 16, tzinfo=UTC),
     ) == datetime(2026, 1, 10, 15, tzinfo=UTC)
+
+
+def test_hourly_retention_cutoff_uses_account_local_date(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:
+            assert tz is UTC
+            return datetime(2026, 12, 2, 2, tzinfo=UTC)
+
+    monkeypatch.setattr("analytics_ingestion.meta_ads.source.datetime", Frozen)
+    ok = fixture()
+    _ = load(
+        tmp_path,
+        ok,
+        (datetime(2025, 11, 6, 8, tzinfo=UTC), datetime(2025, 11, 7, 8, tzinfo=UTC)),
+        source_name=HOURLY_SOURCE,
+    )
+    [hourly] = [
+        q for q in ok.query("insights") if "hourly" in q.get("breakdowns", [""])[0]
+    ]
+    since = cast(dict[str, str], decoded(hourly["time_range"][0]))["since"]
+    assert since == "2025-11-06"
+
+    too_old = fixture()
+    with pytest.raises(ValueError) as exc_info:
+        _ = load(
+            tmp_path,
+            too_old,
+            (
+                datetime(2025, 11, 5, 8, tzinfo=UTC),
+                datetime(2025, 11, 6, 8, tzinfo=UTC),
+            ),
+            source_name=HOURLY_SOURCE,
+        )
+    assert "2025-11-06" in str(exc_info.value)
+    assert "America/Los_Angeles" in str(exc_info.value)

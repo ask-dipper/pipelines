@@ -330,7 +330,8 @@ def _object_resources(
 def _check_hourly_retention(since: date, account_zone: str) -> None:
     """Refuse hourly windows earlier than Meta's 390-day retention window so
     callers never mark unqueried partitions as loaded or covered."""
-    cutoff = datetime.now(UTC).date() - HOURLY_RETENTION
+    local_today = datetime.now(UTC).astimezone(ZoneInfo(account_zone)).date()
+    cutoff = local_today - HOURLY_RETENTION
     if since < cutoff:
         raise ValueError(
             f"{HOURLY_SOURCE} cannot read {since.isoformat()} ({account_zone}): "
