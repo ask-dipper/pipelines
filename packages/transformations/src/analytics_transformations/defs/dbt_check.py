@@ -53,6 +53,7 @@ from analytics_transformations.dbt_runs import (
     dbt_build,
     failure_reason,
     log_skipped,
+    reject_skipped_dependents,
     results,
     run_dbt,
     unloaded,
@@ -161,12 +162,12 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
         try:
             run_dbt(dbt_env, "parse", where)
             step = "rules"
-            check_manifest(
-                read_json(where.target / "manifest.json"), namespace=namespace
-            )
+            manifest = read_json(where.target / "manifest.json")
+            check_manifest(manifest, namespace=namespace)
             if build:
                 step = "build"
                 skipped = unloaded(dbt_env, where)
+                reject_skipped_dependents(manifest, skipped)
                 dbt_build(dbt_env, where, skipped)
                 if skipped.models and not results(where.target):
                     tables = ", ".join(skipped.tables) or "none"

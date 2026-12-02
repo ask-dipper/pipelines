@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import dlt
+import duckdb
 import pytest
 from analytics_client_config import SchemaRename, renames_for_source
 from dlt.destinations.sql_client import SqlClientBase
@@ -17,6 +18,7 @@ from analytics_ingestion.kit.migrations import (
     MigrationConflictError,
     PendingMigrationError,
     check_target_migrated,
+    migrate_destination,
     migrate_target,
     require_migrated,
     snowflake_rename_sql,
@@ -225,3 +227,76 @@ def test_snowflake_rename_sql_is_built_offline_without_connecting() -> None:
         ),
     )
     assert sql == 'ALTER SCHEMA "SHOPIFY_ORDERS_RAW" RENAME TO "RAW_SHOPIFY_ORDERS"'
+
+
+def test_local_duckdb_migration_refuses_stale_unverified_target_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = _local_env(tmp_path, monkeypatch)
+    old_db = _seed_local_legacy(env)
+    new_where = target(env, "veracore_oms")
+    new_where.duckdb_path.parent.mkdir(parents=True, exist_ok=True)
+    # Create an older copy at the canonical path with no migration file receipt.
+    _ = new_where.duckdb_path.write_bytes(old_db.read_bytes())
+    with duckdb.connect(str(old_db)) as con:
+        _ = con.execute(
+            "insert into raw_oms.orders (id, _dlt_load_id, _dlt_id) "
+            "values (2, 'newer', 'row2')"
+        )
+
+    with pytest.raises(MigrationConflictError, match="receipt"):
+        _ = migrate_target(env, "veracore.oms", VERACORE_RENAME)
+
+    assert old_db.is_file()
+    assert raw_rows(old_db, "select id from raw_oms.orders order by id") == [(1,), (2,)]
+
+
+def test_local_duckdb_migration_verifies_receipt_before_post_cutover_cleanup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = _local_env(tmp_path, monkeypatch)
+    old_db = _seed_local_legacy(env)
+    new_where = target(env, "veracore_oms")
+    original = module.copy_table
+
+    def fail_first(
+        _client: SqlClientBase[object], _old_schema: str, _new_schema: str, table: str
+    ) -> None:
+        raise RuntimeError(f"crash on {table}")
+
+    monkeypatch.setattr(module, "copy_table", fail_first)
+    with pytest.raises(RuntimeError, match="crash on"):
+        _ = migrate_target(env, "veracore.oms", VERACORE_RENAME)
+    monkeypatch.setattr(module, "copy_table", original)
+
+    # Complete the destination cutover while leaving old_db on disk, then mutate
+    # old_db: cleanup must refuse to delete the modified legacy file.
+    _ = migrate_destination(new_where.destination(), VERACORE_RENAME)
+    with duckdb.connect(str(old_db)) as con:
+        _ = con.execute(
+            "insert into raw_oms.orders (id, _dlt_load_id, _dlt_id) "
+            "values (2, 'newer', 'row2')"
+        )
+    with pytest.raises(MigrationConflictError, match="receipt"):
+        _ = migrate_target(env, "veracore.oms", VERACORE_RENAME)
+    assert old_db.is_file()
+    assert raw_rows(old_db, "select id from raw_oms.orders order by id") == [(1,), (2,)]
+
+    # When old_db matches its recorded receipt after cutover, cleanup succeeds.
+    clean_root = tmp_path / "clean"
+    clean_root.mkdir()
+    clean_env = _local_env(clean_root, monkeypatch)
+    clean_old = _seed_local_legacy(clean_env)
+    clean_new = target(clean_env, "veracore_oms")
+    monkeypatch.setattr(module, "copy_table", fail_first)
+    with pytest.raises(RuntimeError, match="crash on"):
+        _ = migrate_target(clean_env, "veracore.oms", VERACORE_RENAME)
+    monkeypatch.setattr(module, "copy_table", original)
+    _ = migrate_destination(clean_new.destination(), VERACORE_RENAME)
+    assert clean_old.is_file()
+
+    assert migrate_target(clean_env, "veracore.oms", VERACORE_RENAME) == []
+    assert not clean_old.exists()
+    assert raw_rows(
+        clean_new.duckdb_path, "select id from raw_veracore_oms.orders"
+    ) == [(1,)]

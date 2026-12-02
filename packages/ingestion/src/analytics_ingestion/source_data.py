@@ -26,6 +26,7 @@ from analytics_ingestion.client_pipes.repository import ever_published
 from analytics_ingestion.declared_columns import declared
 from analytics_ingestion.kit.add_columns import add_columns
 from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging
+from analytics_ingestion.kit.migration_gates import sync_pending_status
 from analytics_ingestion.kit.migrations import (
     MigrationResult,
     check_target_migrated,
@@ -160,8 +161,13 @@ def check_pending_migrations(env: Mapping[str, str], source: str) -> None:
 
 def migrate_source(env: Mapping[str, str], source: str) -> list[MigrationResult]:
     """Execute declared raw schema migrations for ``source``."""
-    renames = renames_for_source(source, load(env))
-    return migrate_target(env, source, renames)
+    config = load(env)
+    renames = renames_for_source(source, config)
+    _ = sync_pending_status(env, config)
+    try:
+        return migrate_target(env, source, renames)
+    finally:
+        _ = sync_pending_status(env, config)
 
 
 def add_declared_columns(env: Mapping[str, str], source: str) -> dict[str, list[str]]:

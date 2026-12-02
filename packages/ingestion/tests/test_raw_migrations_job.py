@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
@@ -9,13 +10,14 @@ from typing import cast
 import dagster as dg
 import dlt
 import pytest
-from analytics_client_config import renames_for_source
+from analytics_client_config import MIGRATION_STATUS_VARIABLE, renames_for_source
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 
 from analytics_ingestion.defs import raw_migrations as module
+from analytics_ingestion.kit.migrations import MigrationConflictError
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.writes import open_writes
-from analytics_ingestion.source_data import owned
+from analytics_ingestion.source_data import migrate_source, owned
 from tests.dagster_runs import report
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import write_environment
@@ -197,3 +199,38 @@ def test_definitions_omit_job_and_sensor_without_migrations(
     loaded = module.defs()
     assert list(loaded.jobs or []) == []
     assert list(loaded.sensors or []) == []
+
+
+def test_sensor_tick_and_migrate_source_publish_payload_free_pending_status(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = _environment(tmp_path, monkeypatch, TWO)
+    status_file = tmp_path / "artifacts" / "raw-migrations-pending.json"
+    monkeypatch.setenv(MIGRATION_STATUS_VARIABLE, str(status_file))
+    full_env = {**env, MIGRATION_STATUS_VARIABLE: str(status_file)}
+
+    where = target(full_env, "shopify_orders")
+    legacy = where.source_pipeline("shopify_orders_raw")
+    _ = legacy.extract(dlt.resource([{"secret_row": "do-not-leak"}], name="orders"))
+
+    sensor = module.defs().resolve_sensor_def(module.SENSOR_NAME)
+    with dg.instance_for_test() as instance:
+        _ = sensor.evaluate_tick(dg.build_sensor_context(instance=instance))
+
+    raw_text = status_file.read_text(encoding="utf-8")
+    assert "do-not-leak" not in raw_text
+    assert str(where.root) not in raw_text
+    assert json.loads(raw_text) == {"pending_sources": ["shopify_orders"]}
+
+    with pytest.raises(MigrationConflictError, match="pending"):
+        _ = migrate_source(full_env, "shopify_orders")
+    assert json.loads(status_file.read_text(encoding="utf-8")) == {
+        "pending_sources": ["shopify_orders"]
+    }
+
+    _ = legacy.normalize()
+    _ = legacy.load()
+    _ = migrate_source(full_env, "shopify_orders")
+    assert json.loads(status_file.read_text(encoding="utf-8")) == {
+        "pending_sources": []
+    }

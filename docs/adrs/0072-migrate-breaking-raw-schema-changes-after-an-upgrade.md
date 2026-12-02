@@ -34,8 +34,8 @@ and DuckLake refuses concurrent updates to the same ledger table.
   (`raw_target_name`, `raw_dataset_name`) and unambiguous named-connection
   renames (`raw_<connection>` to `raw_<source>_<connection>` with
   `old_target=<connection>`). Connections whose name matches a toolkit source,
-  another enabled connection source, or another enabled connection's canonical
-  target name are skipped rather than guessed.
+  an enabled client pipe, another enabled connection source, or another enabled
+  connection's canonical target name are skipped rather than guessed.
 - **Execute migrations automatically after an upgrade.** Ingestion registers
   `raw_migrations_run` and its 30-second `RUNNING` sensor
   `raw_migrations_after_upgrade` while `client.yaml` enables any source with
@@ -47,20 +47,30 @@ and DuckLake refuses concurrent updates to the same ledger table.
 - **Copy-and-swap safely across backends.** Before any migration, ingestion
   refuses legacy state folders that still hold pending dlt load packages.
   Snowflake executes `ALTER SCHEMA ... RENAME TO ...`. DuckDB and DuckLake
-  checkpoint any local WAL before copying a legacy file, verify every object in
-  the legacy schema is a base table, copy all base tables (including `_dlt_*`)
-  into the target schema via `CREATE OR REPLACE TABLE ... AS SELECT * FROM ...`,
-  verify exact per-table row counts, drop the legacy schema with `CASCADE`, and
-  append `'started'` / `'completed'` entries to `pipelines.raw_migrations`.
-  Interrupted runs resume (and finalize `'completed'` receipts if cutover
-  already completed) when the latest ledger status is `'started'`; unexpected
-  dual-schema states, non-base-table objects, and pending dlt load packages fail
+  verify every schema object is a base table (rejecting views, sequences,
+  non-internal functions and types, and explicit indexes), copy all base tables
+  (including `_dlt_*`) with their column types, defaults, and supported
+  constraints (`NOT NULL`, `PRIMARY KEY`, `UNIQUE`, `CHECK`; rejecting
+  `FOREIGN KEY` constraints), verify exact row counts, columns, and constraints,
+  drop the legacy schema with `CASCADE`, and append `'started'` / `'completed'`
+  entries to `pipelines.raw_migrations`. Local connection file moves checkpoint
+  the legacy database, record its SHA-256 receipt in
+  `pipelines.raw_migration_files` alongside `'started'` in the staged copy
+  before swapping, and delete the legacy file only when its digest still
+  matches. Interrupted runs resume (and finalize `'completed'` receipts if
+  cutover already completed) when the latest ledger status is `'started'` and
+  local file receipts match; unexpected dual-schema states, unverified dual
+  files, unsupported objects or constraints, and pending dlt load packages fail
   fast as `MigrationConflictError`.
 - **Fail fast everywhere until migrated.** Source loads
   (`kit.windowed.load` and `kit.partitioned`), `raw_columns_add`, `dbt_build`,
   and `dbt_check` all fail fast with an actionable `PendingMigrationError`
-  whenever an enabled source still has an unmigrated legacy schema, local
-  connection DuckDB file, or pending legacy load package.
+  whenever an enabled source still has an unmigrated legacy schema (including
+  local canonical connection DuckDB files without dbt sources), local
+  connection DuckDB file, or pending legacy load package. Ingestion shares
+  payload-free pending-package status (source names only) with transformations
+  through `ANALYTICS_MIGRATION_STATUS_FILE` on the shared `artifacts` volume,
+  while local dbt builds also scan `DBT_RAW_ROOT` metadata directly.
 
 ## Consequences
 

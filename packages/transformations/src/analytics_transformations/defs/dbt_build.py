@@ -48,10 +48,12 @@ from analytics_transformations.dbt_runs import (
     dbt_build,
     failure_reason,
     log_skipped,
+    reject_skipped_dependents,
     results,
     unloaded,
 )
 from analytics_transformations.defs.dbt_docs import DBT_PROJECT, docs_namespace
+from analytics_transformations.manifest_values import read_json
 
 JOB_NAME = "dbt_build"
 SENSOR_NAME = "dbt_build_after_loads"
@@ -229,6 +231,9 @@ def build(env: Mapping[str, str], ref: str | None = None) -> Built:
         where = Where(project.path, docs_namespace(env), Path(target))
         try:
             skipped = unloaded(dbt_env, where)
+            reject_skipped_dependents(
+                read_json(where.target / "missing" / "manifest.json"), skipped
+            )
             dbt_build(dbt_env, where, skipped)
         except RuntimeError as error:
             reason = failure_reason(str(error), results(where.target))

@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import cast
 
 import dlt
-from analytics_client_config import SchemaRename
+from analytics_client_config import (
+    MIGRATION_STATUS_VARIABLE,
+    ClientConfig,
+    SchemaRename,
+    pending_legacy_roots,
+    pending_migration_sources,
+    write_pending_status,
+)
 from dlt.common.destination import TDestinationReferenceArg
 from dlt.common.schema import Schema
 from dlt.destinations.impl.duckdb.sql_client import DuckDbSqlClient
@@ -16,8 +21,12 @@ from dlt.destinations.impl.ducklake.sql_client import DuckLakeSqlClient
 from dlt.destinations.sql_client import SqlClientBase
 from dlt.pipeline.pipeline import Pipeline
 
-from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import dataset_name, target, target_name
+from analytics_ingestion.kit.runtime import (
+    dataset_name,
+    state_root,
+    target,
+    target_name,
+)
 
 ENVIRONMENTS = ("local", "development", "production")
 
@@ -46,64 +55,29 @@ def schemata(client: SqlClientBase[object]) -> dict[str, str]:
     return {str(name).lower(): str(name) for (name,) in rows or []}
 
 
-def _has_pending_in_dir(entry: Path) -> bool:
-    for stage in (
-        entry / "normalize" / "extracted",
-        entry / "load" / "new",
-        entry / "load" / "normalized",
-    ):
-        if stage.is_dir() and any(
-            item for item in stage.iterdir() if not item.name.startswith(".")
-        ):
-            return True
-    return False
-
-
-def _is_legacy_pipeline(entry: Path, old_schemas: frozenset[str]) -> bool:
-    state_file = entry / "state.json"
-    try:
-        raw = cast(object, json.loads(state_file.read_text()))
-    except (OSError, ValueError):
-        return True
-    parsed = json_object(raw)
-    if parsed is None:
-        return True
-    dataset = parsed.get("dataset_name")
-    if not isinstance(dataset, str) or not dataset.strip():
-        return True
-    return dataset.strip().lower() in old_schemas
-
-
-def _pending_in_root(root: Path, old_schemas: frozenset[str] | None) -> bool:
-    if not root.is_dir():
-        return False
-    for entry in root.iterdir():
-        if not entry.is_dir() or not _has_pending_in_dir(entry):
-            continue
-        if old_schemas is None or _is_legacy_pipeline(entry, old_schemas):
-            return True
-    return False
-
-
 def legacy_pending_roots(
     env: Mapping[str, str], source: str, renames: Sequence[SchemaRename]
 ) -> list[Path]:
     """Legacy state folders with uncompleted dlt packages for ``source``."""
-    old_schemas = frozenset(rename.old_schema.lower() for rename in renames)
-    roots: list[Path] = []
-    seen: set[Path] = set()
-    where = target(env, target_name(source))
-    if _pending_in_root(where.root, old_schemas):
-        roots.append(where.root)
-        seen.add(where.root)
-    for rename in renames:
-        if rename.old_target is None:
-            continue
-        old_root = target(env, rename.old_target).root
-        if old_root not in seen and _pending_in_root(old_root, None):
-            roots.append(old_root)
-            seen.add(old_root)
-    return roots
+    environment = env.get("ANALYTICS_ENVIRONMENT", "")
+    if environment not in ENVIRONMENTS:
+        _ = target(env, target_name(source))
+    return pending_legacy_roots(
+        state_root(env), source, renames, environment=environment
+    )
+
+
+def sync_pending_status(
+    env: Mapping[str, str], config: ClientConfig
+) -> tuple[str, ...]:
+    """Publish payload-free pending migration sources when configured."""
+    environment = env.get("ANALYTICS_ENVIRONMENT", "")
+    selected = environment if environment in ENVIRONMENTS else None
+    pending = pending_migration_sources(state_root(env), config, environment=selected)
+    status_path = env.get(MIGRATION_STATUS_VARIABLE, "").strip()
+    if status_path:
+        write_pending_status(Path(status_path), pending)
+    return pending
 
 
 def pending_packages_message(source: str, roots: Sequence[Path]) -> str:
