@@ -93,7 +93,7 @@ def _pending_message(source: str, pending: Sequence[tuple[str, str]]) -> str:
     details = ", ".join(f"{old} -> {new}" for old, new in pending)
     return (
         f"{source} has unmigrated legacy raw data ({details}). Run "
-        "raw_migrations_run or wait for raw_migrations_after_upgrade before "
+        "raw_upgrade or wait for raw_upgrade_after_release before "
         "loading or transforming."
     )
 

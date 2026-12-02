@@ -209,7 +209,7 @@ def _check_pending_packages(
         listed = ", ".join(sorted(pending))
         raise PendingMigrationError(
             f"Pending legacy load packages block dbt ({listed}). "
-            "Complete or discard them and run raw_migrations_run."
+            "Complete or discard them and run raw_upgrade."
         )
 
 
@@ -232,7 +232,7 @@ def unloaded(env: Mapping[str, str], where: Where) -> Unloaded:
     if pending:
         raise PendingMigrationError(
             f"Unmigrated legacy raw data blocks dbt ({_pending_details(pending)}). "
-            "Run raw_migrations_run or wait for raw_migrations_after_upgrade."
+            "Run raw_upgrade or wait for raw_upgrade_after_release."
         )
     return Unloaded(_marked(output, MISSING_RAW), _marked(output, SKIPPED_MODEL))
 

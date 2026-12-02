@@ -60,14 +60,13 @@ SENSOR_NAME = "dbt_build_after_loads"
 # The ingestion code location's name in deploy/dagster/workspace.yaml.
 INGESTION_LOCATION = "ingestion"
 # The diagnostic writes nothing. History trim previews too; the caller of
-# an applied trim owns its one linked rebuild. Post-upgrade declared-column
-# and raw-schema-migration jobs load no rows either.
+# an applied trim owns its one linked rebuild. The post-upgrade raw
+# migration and declared-column job loads no rows either.
 NOT_LOADS = frozenset(
     {
         "scaffold_check",
         "source_history_trim",
-        "raw_columns_add",
-        "raw_migrations_run",
+        "raw_upgrade",
     }
 )
 # A build that has been asked for and has not started yet.
