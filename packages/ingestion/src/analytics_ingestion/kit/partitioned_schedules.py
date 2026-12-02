@@ -45,9 +45,12 @@ def _resume_window_start(
     window: tuple[str | None, Sequence[str]],
     key: dg.AssetKey,
 ) -> str | None:
-    """Earliest day in ``window[1]`` where recovery for ``key`` starts: ``window[1][0]``
-    when the immediately preceding day is complete (meaning the whole gap fits in the
-    recovery window), else its first materialized day in ``window[1]``."""
+    """Earliest day in ``window[1]`` where recovery for ``key`` starts:
+    ``window[1][0]`` when the immediately preceding day is complete (whole gap
+    fits in the recovery window) or when ``window[1]`` starts at
+    ``history_start`` (``window[0] is None``) and ``key`` has later
+    materializations in ``window[1]``, else its earliest materialized day in
+    ``window[1]``."""
     preceding, recent = window
     materialized = instance.get_materialized_partitions(key)
     if (
@@ -57,7 +60,9 @@ def _resume_window_start(
     ):
         return recent[0]
     prior = [part for part in materialized if recent[0] <= part <= recent[-1]]
-    return min(prior) if prior else None
+    if not prior:
+        return None
+    return recent[0] if preceding is None else min(prior)
 
 
 def _asset_resume_day(
