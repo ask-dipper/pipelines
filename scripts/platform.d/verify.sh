@@ -7,6 +7,12 @@ if [ "$#" -ne 0 ] && { [ "$#" -ne 2 ] || [ "$1" != --base ] || [ -z "$2" ]; }; t
     exit 2
 fi
 
+# Without a base this is the full check, which runs only in CI (CI is set there).
+if [ "$#" -eq 0 ] && [ -z "${CI:-}" ]; then
+    echo 'The full check runs only in CI. Here, name a base: verify --base main' >&2
+    exit 2
+fi
+
 if [ "$(uname -s)" = Linux ] && [ -z "${DOCKER_SOCKET_GID:-}" ]; then
     DOCKER_SOCKET_GID=$(stat -c '%g' /var/run/docker.sock)
     export DOCKER_SOCKET_GID
@@ -57,8 +63,8 @@ CLIENT_DIR=$verify_snowflake \
 verify_snowflake_rc=$?
 rm -r "$verify_snowflake"
 [ "$verify_snowflake_rc" -eq 0 ] || exit "$verify_snowflake_rc"
-# Integration does not make unrelated packages relevant. With no base this
-# still runs every package and every dbt test, as required before merging.
+# Integration does not make unrelated packages relevant. With no base, in CI,
+# this still runs every package and every dbt test.
 ./scripts/platform ci check "$@" || exit $?
 ./scripts/platform ci up || exit $?
 ./scripts/platform ci smoke || exit $?

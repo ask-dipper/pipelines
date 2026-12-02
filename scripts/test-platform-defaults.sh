@@ -31,7 +31,7 @@ printf 'import os\nprint(os.environ.get("BUILDX_BUILDER", "default"))\n' \
 
 resolved() {
     env -u ANALYTICS_ENV_FILE -u ANALYTICS_PROJECT -u CLIENT_DIR -u ANALYTICS_GHA_CACHE \
-        -u BUILDX_BUILDER "$@"
+        -u BUILDX_BUILDER -u CI -u HEAVY_CHECKS_QUEUED "$@"
 }
 expect() {
     if [ "$1" != "$2" ]; then
@@ -114,5 +114,29 @@ for warehouse in snowflake motherduck; do
         exit 1
     fi
     grep -q 'warehouse' "$defaults_fixture/warehouse.err"
+done
+
+# On a developer machine check and verify wait in the machine's queue, once.
+# CI runs them directly, and so does a command that already holds its place.
+printf 'version: 1\nwarehouse: ducklake\n' > "$sample/client.yaml"
+for queued in check verify; do
+    cat > "$checkout/scripts/platform.d/$queued.sh" <<'SH'
+# shellcheck shell=sh
+# summary: Print whether the command holds a place in the queue
+# targets: local ci
+echo "ran ${HEAVY_CHECKS_QUEUED:-0}"
+SH
+done
+cat > "$checkout/scripts/queue.sh" <<'SH'
+#!/bin/sh
+echo queued
+HEAVY_CHECKS_QUEUED=1 exec "$@"
+SH
+chmod +x "$checkout/scripts/queue.sh"
+for queued in check verify; do
+    expect "$(resolved sh "$checkout/scripts/platform" local "$queued")" "queued
+ran 1"
+    expect "$(resolved env CI=true sh "$checkout/scripts/platform" ci "$queued")" "ran 0"
+    expect "$(resolved env HEAVY_CHECKS_QUEUED=1 sh "$checkout/scripts/platform" local "$queued")" "ran 1"
 done
 echo 'Platform defaults PASS'

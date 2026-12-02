@@ -34,6 +34,10 @@ The cost of dbt checks follows the change, not the project.
   `scripts/platform ci check --base <base>` asks the change router for the
   selection; without a base, `ci check` and `ci verify` run every check. The
   full run before a dbt-affecting merge to main is a local step.
+- Amended 2026-12-02: the full run is a CI step only, since it leaves a
+  developer machine too slow to use. Outside CI, `ci check` and `ci verify`
+  need a base, `local check` compares with `main`, and a change that selects
+  every dbt test runs the changed dbt tests.
 - A test that executes models of the real dbt project declares the nodes it
   exercises with a dbt selector. The suite fails a test that executes nodes
   outside its declaration, so change selection cannot silently skip it.

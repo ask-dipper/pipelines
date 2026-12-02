@@ -18,6 +18,7 @@ sh scripts/test-check-versions.sh
 # Every scripts/test_*.py; scripts/uncollected_tests.py relies on this.
 python3 -m unittest discover -s scripts -p 'test_*.py'
 sh scripts/test-platform-defaults.sh
+sh scripts/test-queue.sh
 sh scripts/test-check.sh
 sh scripts/test-verify.sh
 sh scripts/test-release.sh

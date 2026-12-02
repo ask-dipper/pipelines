@@ -111,6 +111,16 @@ case " $allowed_targets " in
         ;;
 esac
 
+# On a developer machine, heavy commands wait for their turn: one at a time
+# across every checkout, and across Dipper's checks. CI machines run one job.
+case "$command_name" in
+    check|verify)
+        if [ -z "${CI:-}" ] && [ -z "${HEAVY_CHECKS_QUEUED:-}" ]; then
+            exec "$repo_root/scripts/queue.sh" sh "$repo_root/scripts/platform" "$target" "$command_name" "$@"
+        fi
+        ;;
+esac
+
 # Command files call compose to use this target's files and environment.
 compose() {
     # Overlay names contain no spaces; split them into -f arguments.
