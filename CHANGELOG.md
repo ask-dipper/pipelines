@@ -7,6 +7,8 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+## 2.0.0
+
 - Breaking: The monolithic `meta_ads` source is split into four independent
   sources under the shared `meta_ads` connector and `meta-ads` API budget:
   `meta_ads_objects` (`rerun_days=2`, `days_per_run=14`), `meta_ads_insights`
