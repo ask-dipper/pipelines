@@ -24,7 +24,7 @@ from analytics_ingestion.meta_ads.source import (
 )
 from tests.client_files import client, listing
 from tests.meta_fakes import Meta
-from tests.test_meta_ads import campaign, environment, fixture, rows
+from tests.test_meta_ads import campaign, environment, fixture, insight, rows
 from tests.test_partitioned import ticked
 
 ALL_SOURCES = {
@@ -187,7 +187,7 @@ def _tick_at(
     return request
 
 
-def test_daily_refresh_recovers_after_one_failed_tick(
+def test_daily_refresh_recovers_after_two_missed_ticks(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setattr(partitioned, "RETRY", dg.RetryPolicy(max_retries=0))
@@ -239,6 +239,7 @@ def test_daily_refresh_recovers_after_one_failed_tick(
             source_name=OBJECTS_SOURCE,
         ) == [("1",)]
 
+        # Two consecutive missed daily refreshes (Tuesday fails, Wednesday skipped).
         clock[0] = datetime(2026, 10, 13, 10, tzinfo=UTC)
         sessions[0] = failing
         tuesday = _tick_at(schedule, instance, clock[0])
@@ -253,15 +254,15 @@ def test_daily_refresh_recovers_after_one_failed_tick(
             raise_on_error=False,
         ).success
 
-        clock[0] = datetime(2026, 10, 14, 10, tzinfo=UTC)
+        clock[0] = datetime(2026, 10, 15, 10, tzinfo=UTC)
         sessions[0] = healthy
-        wednesday = _tick_at(schedule, instance, clock[0])
-        assert (wednesday.tags[RANGE_START], wednesday.tags[RANGE_END]) == (
+        thursday = _tick_at(schedule, instance, clock[0])
+        assert (thursday.tags[RANGE_START], thursday.tags[RANGE_END]) == (
             "2026-10-12",
-            "2026-10-14",
+            "2026-10-15",
         )
         assert job.execute_in_process(
-            instance=instance, tags=wednesday.tags, asset_selection=campaigns
+            instance=instance, tags=thursday.tags, asset_selection=campaigns
         ).success
         assert rows(
             tmp_path,
@@ -269,19 +270,51 @@ def test_daily_refresh_recovers_after_one_failed_tick(
             source_name=OBJECTS_SOURCE,
         ) == [("1",), ("2",)]
 
-    hourly = definitions(monkeypatch, tmp_path, HOURLY_SOURCE, refresh="daily")
-    hourly_schedule = hourly.resolve_schedule_def(f"{HOURLY_SOURCE}_refresh_schedule")
-    assert isinstance(hourly_schedule, dg.ScheduleDefinition)
-    hourly_mon = ticked(hourly_schedule, datetime(2026, 10, 12, 10, tzinfo=UTC))
-    hourly_wed = ticked(hourly_schedule, datetime(2026, 10, 14, 10, tzinfo=UTC))
-    assert (hourly_mon.tags[RANGE_START], hourly_mon.tags[RANGE_END]) == (
-        "2026-10-10",
-        "2026-10-12",
+
+def test_hourly_daily_refresh_recovers_after_two_missed_ticks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clock = [datetime(2026, 10, 12, 10, tzinfo=UTC)]
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:
+            assert tz is UTC
+            return clock[0]
+
+    monkeypatch.setattr(partitioned, "datetime", Frozen)
+    meta = Meta(
+        {"insights": [insight("101", "2026-10-11"), insight("101", "2026-10-12")]}
     )
-    assert (hourly_wed.tags[RANGE_START], hourly_wed.tags[RANGE_END]) == (
-        "2026-10-12",
-        "2026-10-14",
-    )
+
+    class Answered:
+        def __init__(self, **_: object) -> None:
+            self.session = meta
+
+    monkeypatch.setattr("analytics_ingestion.meta_ads.source.Client", Answered)
+    loaded = definitions(monkeypatch, tmp_path, HOURLY_SOURCE, refresh="daily")
+    job = loaded.resolve_job_def(f"{HOURLY_SOURCE}_load")
+    schedule = loaded.resolve_schedule_def(f"{HOURLY_SOURCE}_refresh_schedule")
+    assert isinstance(schedule, dg.ScheduleDefinition)
+    hourly_asset = [key(HOURLY_SOURCE, "ad_insights_hourly")]
+
+    with dg.instance_for_test() as instance:
+        monday = _tick_at(schedule, instance, clock[0])
+        assert (monday.tags[RANGE_START], monday.tags[RANGE_END]) == (
+            "2026-10-10",
+            "2026-10-12",
+        )
+        assert job.execute_in_process(
+            instance=instance, tags=monday.tags, asset_selection=hourly_asset
+        ).success
+
+        # Skip Tuesday and Wednesday, then evaluate Thursday morning.
+        clock[0] = datetime(2026, 10, 15, 10, tzinfo=UTC)
+        thursday = _tick_at(schedule, instance, clock[0])
+        assert (thursday.tags[RANGE_START], thursday.tags[RANGE_END]) == (
+            "2026-10-12",
+            "2026-10-15",
+        )
 
 
 @pytest.mark.parametrize("source_name", tuple(ALL_SOURCES))

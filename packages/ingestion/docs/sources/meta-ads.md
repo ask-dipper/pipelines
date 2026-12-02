@@ -137,10 +137,11 @@ rate limit:
 - Because Meta revises conversions for up to seven days (`7d_click`),
   `meta_ads_insights` and `meta_ads_breakdowns` reread the last seven days and
   today on each scheduled refresh, while `meta_ads_objects` and
-  `meta_ads_hourly` reread the last two days and today on daily refreshes (so a
-  single missed daily run recovers on the next tick, and the last seven days
-  and today on weekly refreshes so consecutive weekly runs overlap without
-  gaps).
+  `meta_ads_hourly` reread the last two days and today on daily refreshes (and
+  the last seven days and today on weekly refreshes so consecutive weekly runs
+  overlap without gaps). Every scheduled refresh also extends back to the
+  earliest incomplete or missed day (up to its recovery cap) so missed daily
+  ticks do not leave silent gaps.
 - A first load is a Dagster backfill of the days you want. Meta keeps about
   37 months of daily insights and 13 months of hourly insights.
 
@@ -164,7 +165,11 @@ In `client.yaml`, list any combination of `sources.meta_ads_objects`,
   `ads` on `updated_time` rather than delivery date, set
   `meta_ads_objects.history_start` early enough to cover when the campaigns,
   ad sets, and ads referenced by insights were last updated (or retain older
-  objects copied from an existing dataset).
+  objects copied from an existing dataset). Keep `meta_ads_hourly.history_start`
+  within the last 390 days (`HOURLY_RETENTION`) and `meta_ads_insights` /
+  `meta_ads_breakdowns` within Meta's ~37-month replay window unless earlier
+  history was migrated and verified in the dataset, so Dagster does not publish
+  coverage over unqueried dates.
 - `schedule.refresh`: optional; `daily` or `weekly`.
 
 `meta_ads.json` is shared by all four sources and holds `access_token` and

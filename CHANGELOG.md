@@ -21,12 +21,16 @@ lists breaking changes and the steps a client upgrade needs.
     removing `raw_meta_ads`. Meta's API does not replay `DELETED` campaigns,
     ad sets, or ads (which `raw_meta_ads` kept for historical insight joins),
     and `meta_ads_hourly` clips backfills to the last 390 days
-    (`HOURLY_RETENTION`). To preserve retained history, copy each table
-    (including `_dlt_*` columns so nested action tables keep their parent links)
-    from `raw_meta_ads` into its new target dataset and verify row counts before
-    deleting `raw_meta_ads` (on local DuckDB, copy from
-    `<state_root>/meta_ads/local/meta_ads.duckdb` into each
-    `<state_root>/<source>/local/<source>.duckdb`):
+    (`HOURLY_RETENTION`), while Meta retains roughly 37 months of daily
+    insights and breakdowns. Before dropping `raw_meta_ads`, copy **every**
+    table whose retained history extends beyond its API replay window —
+    previously `DELETED` objects in `raw_meta_ads_objects`, daily insights or
+    breakdowns older than ~37 months in `raw_meta_ads_insights` /
+    `raw_meta_ads_breakdowns`, or hourly rows older than 390 days in
+    `raw_meta_ads_hourly` — including `_dlt_*` columns so nested action tables
+    keep their parent links, and verify row counts in each target dataset (on
+    local DuckDB, copy from `<state_root>/meta_ads/local/meta_ads.duckdb` into
+    each `<state_root>/<source>/local/<source>.duckdb`):
     - `raw_meta_ads_objects`: `ad_accounts`, `campaigns`, `ad_sets`, `ads`,
       `campaign_ids`, `ad_set_ids`, `ad_ids`, `ad_creatives`, `ad_images`,
       `ad_videos`
@@ -36,28 +40,41 @@ lists breaking changes and the steps a client upgrade needs.
       `ad_insights_placement`, `ad_insights_device`, and their `__actions` and
       `__action_values` tables
     - `raw_meta_ads_hourly`: `ad_insights_hourly`
-    Clients that do not need deleted objects or hourly rows older than 390
-    days can skip copying and backfill the API-retained windows directly.
+    Clients may skip copying only for sources with no retained history outside
+    those API replay windows (or where discarding older or deleted rows is
+    acceptable).
   - Replace `sources.meta_ads` in `client.yaml` with the desired
     `meta_ads_objects`, `meta_ads_insights`, `meta_ads_breakdowns`, and
-    `meta_ads_hourly` blocks carrying `history_start` and `schedule` (setting
+    `meta_ads_hourly` blocks carrying `history_start` and `schedule`. Set
     `meta_ads_objects.history_start` early enough to cover when referenced
-    campaigns, ad sets, and ads were last updated, or retaining older objects
-    copied from `raw_meta_ads`). `meta_ads.json` is unchanged and shared by all
+    campaigns, ad sets, and ads were last updated (or retain older objects
+    copied from `raw_meta_ads`). Set `meta_ads_hourly.history_start` within
+    the last 390 days (`HOURLY_RETENTION`) — and `meta_ads_insights` /
+    `meta_ads_breakdowns` within Meta's ~37-month replay window — unless
+    earlier history was copied from `raw_meta_ads` and verified first, because
+    `meta_ads_hourly` clamps API reads to 390 days while Dagster materializes
+    every requested partition and would otherwise publish coverage over
+    unqueried dates (ADR 0041). `meta_ads.json` is unchanged and shared by all
     four sources. Update any client dbt models referencing `stg_meta_ads__*` to
     the new `stg_meta_ads_<source>__*` model names.
   - On the new toolkit release, populate Dagster partitions and coverage for
     each enabled Meta Ads source (ADR 0041): `pipelines.coverage` publishes a
     source's coverage claim only once every partition from `history_start`
-    through today is materialized in Dagster (`gap_free()`). Operators who copy
-    existing tables from `raw_meta_ads` must either set `history_start` to the
-    first day they backfill in Dagster (older copied rows remain intact in
-    raw) or run a history load in Dipper from their configured `history_start`
-    through today so every partition is materialized (windowed Meta Ads tables
-    merge on their keys without deleting copied `DELETED` objects or >390-day
-    hourly rows). Verify the new raw datasets, `stg_meta_ads_*` staging views,
-    and `pipelines.coverage` rows for every enabled `meta_ads_*` source before
-    retiring `raw_meta_ads`.
+    through today is materialized in Dagster (`gap_free()`), and for
+    `meta_ads_objects` only once all four snapshot assets (`ad_accounts`,
+    `campaign_ids`, `ad_set_ids`, `ad_ids`) have materialized (`held_back()`).
+    Operators who copy existing tables from `raw_meta_ads` must either set
+    `history_start` to the first day they backfill in Dagster (older copied
+    rows remain intact in raw) or, after verifying copied history, run a
+    history load in Dipper from `history_start` through today so every
+    partition is materialized (windowed Meta Ads tables merge on their keys
+    without deleting copied `DELETED` objects, >37-month daily rows, or
+    >390-day hourly rows). For `meta_ads_objects`, load its four snapshot
+    assets and run a `meta_ads_objects` refresh (or run `meta_ads_objects_load`
+    selecting all assets) after the backfill, because a snapshot-only run does
+    not publish coverage for a mixed source. Verify the new raw datasets,
+    `stg_meta_ads_*` staging views, and `pipelines.coverage` rows for every
+    enabled `meta_ads_*` source before retiring `raw_meta_ads`.
   - Clean up the retired `meta_ads` source: because `source_drop` resolves
     only active `SOURCE_NAMES`, it rejects `meta_ads` after upgrading to this
     release. Either run `source_drop` with `source: meta_ads` **before**
