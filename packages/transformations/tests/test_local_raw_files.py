@@ -92,6 +92,11 @@ def test_local_build_reads_a_separate_raw_file_read_only(tmp_path: Path) -> None
     assert raw.read_bytes() == before
     assert not (root / SHOPIFY_FILE).exists()
     with duckdb.connect(str(tmp_path / "warehouse.duckdb"), read_only=True) as db:
+        assert db.execute(
+            "select table_comment from information_schema.tables "
+            "where table_schema = 'ci_raw_files_staging' "
+            "and table_name = 'stg_roster__clicks'"
+        ).fetchone() == ("model.analytics_toolkit.stg_roster__clicks",)
         # The warehouse holds no copy of raw tables.
         assert db.execute(
             "select count(*) from information_schema.schemata "

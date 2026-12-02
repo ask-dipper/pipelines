@@ -19,6 +19,7 @@ def test_every_job_but_the_diagnostic_queues_in_a_lane() -> None:
     assert lanes.pop("dbt_check_drop") == "check"
     assert lanes.pop("dbt_rules") == "rules"
     assert lanes.pop("dbt_history_trim_check") == "rules"
+    assert lanes.pop("dbt_staging_owners") == "rules"
     assert lanes
     assert set(lanes.values()) == {"work"}
 
@@ -43,4 +44,9 @@ def test_only_the_rules_check_and_the_diagnostic_leave_the_warehouse_alone() -> 
         for name, tags in jobs.items()
         if tags.get("analytics/uses-warehouse") != "true"
     }
-    assert free == {"dbt_rules", "dbt_history_trim_check", "scaffold_check"}
+    assert free == {
+        "dbt_rules",
+        "dbt_history_trim_check",
+        "dbt_staging_owners",
+        "scaffold_check",
+    }

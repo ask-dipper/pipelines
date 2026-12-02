@@ -24,12 +24,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import dagster as dg
-from analytics_client_config.run_tags import STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import DBT_PROJECT, STARTABLE, WORK_LANE
 from pydantic import Field
 
 from analytics_transformations.client_project import ProjectError, client_project
 from analytics_transformations.dbt_runs import Where, run_dbt, run_operation
-from analytics_transformations.defs.dbt_docs import DBT_PROJECT, docs_namespace
+from analytics_transformations.defs.dbt_docs import docs_namespace
 from analytics_transformations.drops import dropped
 from analytics_transformations.manifest_values import mapping, read_json, sequence
 

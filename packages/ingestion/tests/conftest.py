@@ -1,15 +1,20 @@
 """Keep test-session imports out of repeated garbage-collection scans."""
 
 import gc
+import hashlib
 import os
 from collections.abc import Callable
+from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
 
 import pytest
 import requests
+from analytics_client_config import config_path
 from requests.adapters import HTTPAdapter
 from requests.hooks import dispatch_hook
+
+from analytics_ingestion.defs.staging_ownership import Claim, Ownership
 
 # dlt reads this when it resolves its runtime configuration, so set it before any
 # test module builds a pipeline. Fakes then see only source traffic.
@@ -22,6 +27,35 @@ def pytest_collection_finish() -> None:
     _ = gc.collect()
     gc.freeze()
     gc.set_threshold(50_000, 20, 20)
+
+
+@pytest.fixture
+def release_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use the checkout's copy of the contract the runtime image ships."""
+    monkeypatch.setattr(
+        "analytics_ingestion.kit.drop.CONTRACT",
+        Path(__file__).resolve().parents[3] / "contract.json",
+    )
+
+
+@pytest.fixture
+def staging_owners(monkeypatch: pytest.MonkeyPatch) -> list[Claim]:
+    """Replace only the cross-location call, not the deletion guard."""
+    models: list[Claim] = []
+
+    def parsed(_: object) -> Ownership:
+        return Ownership(
+            commit=None,
+            settings=hashlib.sha256(config_path(os.environ).read_bytes()).hexdigest(),
+            staging_schema="local_staging",
+            catalog="warehouse",
+            models=models,
+        )
+
+    monkeypatch.setattr(
+        "analytics_ingestion.defs.staging_ownership.fresh_ownership", parsed
+    )
+    return models
 
 
 type Body = str | bytes | Callable[[requests.PreparedRequest], str | bytes]

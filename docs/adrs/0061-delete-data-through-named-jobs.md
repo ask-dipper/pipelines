@@ -6,6 +6,8 @@ Date: 2026-11-27
 
 Amended by [0062](0062-read-seeds-and-snapshots-from-every-layer.md):
 `dbt_model_drop` also drops a removed seed or snapshot.
+[0072](0072-protect-client-models-when-dropping-source-staging.md) requires a
+current project ownership check before dropping source staging.
 
 Accepted on 2026-11-27 by the owner, so a source turned off can start over
 when it is turned on again. Amends
@@ -86,6 +88,15 @@ name owns, and deletes nothing else.
   `source_drop` deletes that file.
 - **The report** is run metadata: what the job deleted, by kind, or why it
   refused.
+
+### Clarification (2026-12-02)
+
+On local DuckDB, staging belongs to the source even though dbt keeps it in a
+separate file. Drop its staging there; keep shared staging while another
+enabled connection uses it. A successful run lists what it deleted in output
+metadata. A refused run exposes the reason in Dagster's failure description,
+so a caller can show it without reading log text. No separate reason code is
+required.
 
 ## Consequences
 
