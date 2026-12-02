@@ -92,6 +92,14 @@ lists breaking changes and the steps a client upgrade needs.
     retired `stg_meta_ads__*` views, the `meta_ads` rows in
     `pipelines.coverage_records`, and `<state_root>/meta_ads/` directly in the
     warehouse and local state directory.
+- Breaking: Google Sheets connections now register one startable Dagster job
+  (`google_sheets_<connection>_<table>_load`) and one refresh schedule
+  (`google_sheets_<connection>_<table>_refresh_schedule`) per listed tab instead
+  of one combined job per connection. Each tab may set an optional
+  `tables.<table>.schedule` in `client.yaml` to override the connection's
+  `schedule`; existing `client.yaml` files with only connection-level `schedule`
+  continue to work. Upgrade step: switch on the per-tab schedules you want in
+  Dagster/Dipper after upgrading.
 - Breaking: Named connections now belong to their connector rather than the
   whole client (ADR 0069 / #212). `CONNECTION_CONNECTORS` replaces per-source
   connection ownership, connection settings files are named

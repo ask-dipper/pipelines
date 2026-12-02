@@ -5,7 +5,9 @@ import re
 from dataclasses import dataclass
 from typing import cast
 
+from analytics_client_config.lanes import Lane
 from analytics_client_config.reader import Reader
+from analytics_client_config.schedules import Refresh, refresh
 
 _COLUMN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SPREADSHEET = re.compile(r"[A-Za-z0-9_-]+")
@@ -67,15 +69,16 @@ class SheetTab:
     """One spreadsheet tab to load into ``table``, named by ``tab_id``, the
     number after ``gid=`` in its URL, which a rename leaves as it was. Each
     load replaces the table, or with ``daily_snapshots`` keeps one copy of
-    the tab per day."""
+    the tab per day. ``schedule`` overrides the connection's schedule when set."""
 
     table: str
     spreadsheet_id: str
     tab_id: int
     daily_snapshots: bool = False
+    schedule: Refresh | None = None
 
 
-def sheet_tab(tab: Reader) -> SheetTab:
+def sheet_tab(tab: Reader, lane: Lane = "sub_hourly") -> SheetTab:
     """The tab client.yaml lists under its table's name, as BigQuery and
     Snowflake list a table: ``tables.<table>``."""
     if tab.has("tab"):
@@ -84,11 +87,12 @@ def sheet_tab(tab: Reader) -> SheetTab:
             "gid= in its URL",
             "tab",
         )
-    tab.only("spreadsheet_id", "tab_id", "daily_snapshots")
+    tab.only("spreadsheet_id", "tab_id", "daily_snapshots", "schedule")
     return SheetTab(
         table=tab.path.rpartition(".")[2],
         spreadsheet_id=tab.text("spreadsheet_id", _SPREADSHEET),
         # No default: -1 is refused, so a tab without its ID is too.
         tab_id=tab.integer("tab_id", -1, 0),
         daily_snapshots=tab.boolean("daily_snapshots", False),
+        schedule=refresh(tab, lane),
     )

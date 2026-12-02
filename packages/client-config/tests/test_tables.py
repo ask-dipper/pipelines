@@ -2,7 +2,13 @@
 
 import pytest
 
-from analytics_client_config import ConfigError, SheetsConnection, SheetTab, parse
+from analytics_client_config import (
+    ConfigError,
+    Refresh,
+    SheetsConnection,
+    SheetTab,
+    parse,
+)
 from analytics_client_config.sources import google_sheets
 from tests.test_config import FULL, MINIMAL
 
@@ -90,3 +96,17 @@ def test_two_connections_may_load_tables_of_the_same_name() -> None:
     assert config.sources.connections_of(google_sheets.SOURCE)["b"].tables == {
         "t": SheetTab("t", "s", 0)
     }
+
+
+def test_a_tab_may_override_the_connections_schedule() -> None:
+    tab = "{spreadsheet_id: s, tab_id: 7, schedule: {refresh: hourly}}"
+    listed = parse(MINIMAL + sheets(t=tab)).sources.connections_of(
+        google_sheets.SOURCE
+    )["a"]
+    assert listed.tables == {"t": SheetTab("t", "s", 7, schedule=Refresh("hourly"))}
+
+
+def test_a_tabs_schedule_checks_its_cadence() -> None:
+    tab = "{spreadsheet_id: s, tab_id: 7, schedule: {refresh: every_minute}}"
+    with pytest.raises(ConfigError, match="refresh"):
+        _ = parse(MINIMAL + sheets(t=tab))

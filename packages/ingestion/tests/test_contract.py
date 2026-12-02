@@ -74,7 +74,7 @@ STARTABLE_JOBS = {
     "ga4_load",
     "google_ads_load",
     "google_search_console_load",
-    f"google_sheets_{SHEETS_CONNECTION}_load",
+    f"google_sheets_{SHEETS_CONNECTION}_products_load",
     "source_table_drop",
     "google_sheets_tabs",
     "gorgias_load",
@@ -113,7 +113,11 @@ STARTABLE_JOBS = {
 
 
 def general(job: str) -> str:
-    """A job's name with the fixture's connection names made general."""
+    """A job's name with the fixture's connection and per-table names made general."""
+    job = job.replace(
+        f"google_sheets_{SHEETS_CONNECTION}_products_",
+        "google_sheets_<connection>_<table>_",
+    )
     for source, name in CONNECTIONS.items():
         job = job.replace(f"{source}_{name}_", f"{source}_<connection>_")
     return job

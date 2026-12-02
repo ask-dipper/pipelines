@@ -52,8 +52,14 @@ def test_a_load_names_the_dataset_its_source_writes(
 ) -> None:
     found = datasets(load(monkeypatch, tmp_path))
 
+    sheets_conn = CONNECTIONS["google_sheets"]
+    sheets_job = f"google_sheets_{sheets_conn}_products_load"
     for job_name, ds in found.items():
-        source = job_name.removesuffix("_load")
+        source = (
+            f"google_sheets_{sheets_conn}"
+            if job_name == sheets_job
+            else job_name.removesuffix("_load")
+        )
         assert ds == dataset_name(source), (
             f"{job_name}: expected {dataset_name(source)}, got {ds}"
         )
@@ -65,7 +71,9 @@ def test_a_load_names_the_dataset_its_source_writes(
         "meta_ads_breakdowns_load": "raw_meta_ads_breakdowns",
         "meta_ads_hourly_load": "raw_meta_ads_hourly",
         **{
-            f"{source}_{name}_load": f"raw_{source}_{name}"
+            (
+                sheets_job if source == "google_sheets" else f"{source}_{name}_load"
+            ): f"raw_{source}_{name}"
             for source, name in CONNECTIONS.items()
         },
         "shopify_orders_load": "raw_shopify_orders",
