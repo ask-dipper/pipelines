@@ -26,6 +26,22 @@ from analytics_client_config.connections import (
     connections,
 )
 from analytics_client_config.lanes import CADENCES, FASTEST, Cadence, Lane
+from analytics_client_config.legacy_state import (
+    MIGRATION_STATUS_VARIABLE,
+    pending_legacy_roots,
+    pending_migration_sources,
+    read_pending_status,
+    write_pending_status,
+)
+from analytics_client_config.migrations import (
+    MIGRATION_UNIFY_RAW_SCHEMAS,
+    SchemaRename,
+    migration_fingerprint,
+    raw_dataset_name,
+    raw_target_name,
+    renames_for_config,
+    renames_for_source,
+)
 from analytics_client_config.options import (
     LoopReturns,
     Refreshed,
@@ -248,6 +264,8 @@ __all__ = [
     "FASTEST",
     "HISTORY_TRIM_SOURCES",
     "LANES",
+    "MIGRATION_STATUS_VARIABLE",
+    "MIGRATION_UNIFY_RAW_SCHEMAS",
     "SOURCE_NAMES",
     "WAREHOUSES",
     "Alerts",
@@ -261,6 +279,7 @@ __all__ = [
     "Pipe",
     "Refresh",
     "Refreshed",
+    "SchemaRename",
     "ShopifyCustomers",
     "SheetTab",
     "SheetsConnection",
@@ -276,5 +295,14 @@ __all__ = [
     "captures_table",
     "config_path",
     "load",
+    "migration_fingerprint",
     "parse",
+    "pending_legacy_roots",
+    "pending_migration_sources",
+    "raw_dataset_name",
+    "raw_target_name",
+    "read_pending_status",
+    "renames_for_config",
+    "renames_for_source",
+    "write_pending_status",
 ]

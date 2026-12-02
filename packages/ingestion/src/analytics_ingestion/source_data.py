@@ -14,7 +14,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import dlt
-from analytics_client_config import CONNECTION_SOURCES, SOURCE_NAMES, load
+from analytics_client_config import (
+    CONNECTION_SOURCES,
+    SOURCE_NAMES,
+    load,
+    renames_for_source,
+)
 
 from analytics_ingestion.client_pipes.check import dataset_name as check_dataset
 from analytics_ingestion.client_pipes.load import dataset_name as pipe_dataset
@@ -23,7 +28,19 @@ from analytics_ingestion.client_pipes.repository import ever_published
 from analytics_ingestion.declared_columns import declared
 from analytics_ingestion.kit.add_columns import add_columns
 from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging
-from analytics_ingestion.kit.runtime import Target, dataset_name, target, target_name
+from analytics_ingestion.kit.migration_gates import sync_pending_status
+from analytics_ingestion.kit.migrations import (
+    MigrationResult,
+    check_target_migrated,
+    migrate_target,
+)
+from analytics_ingestion.kit.runtime import (
+    Target,
+    dataset_name,
+    resource_tag,
+    target,
+    target_name,
+)
 from analytics_ingestion.registry import default_registry
 
 CONNECTION = re.compile(r"([a-z][a-z_]*)\.([a-z][a-z0-9_]*)")
@@ -59,11 +76,6 @@ class Dropped:
     staging: list[str]
     coverage: int
     state: bool
-
-
-def resource_tag(source: str) -> str:
-    """The exclusive-resource tag of ``source``'s loads."""
-    return re.sub(r"[._]", "-", source)
 
 
 def owned(env: Mapping[str, str], source: str) -> Owned | None:
@@ -156,6 +168,23 @@ def drop_source(env: Mapping[str, str], what: Owned) -> Dropped:
     return Dropped(datasets, staging, coverage, state)
 
 
+def check_pending_migrations(env: Mapping[str, str], source: str) -> None:
+    """Fail fast when ``source`` still has an unmigrated legacy schema or file."""
+    renames = renames_for_source(source, load(env))
+    check_target_migrated(env, source, renames)
+
+
+def migrate_source(env: Mapping[str, str], source: str) -> list[MigrationResult]:
+    """Execute declared raw schema migrations for ``source``."""
+    config = load(env)
+    renames = renames_for_source(source, config)
+    _ = sync_pending_status(env, config)
+    try:
+        return migrate_target(env, source, renames)
+    finally:
+        _ = sync_pending_status(env, config)
+
+
 def add_declared_columns(env: Mapping[str, str], source: str) -> dict[str, list[str]]:
     """Add to ``source``'s existing raw tables the columns it declares that
     they lack (``kit.add_columns``); the names added, by table."""
@@ -163,6 +192,7 @@ def add_declared_columns(env: Mapping[str, str], source: str) -> dict[str, list[
     columns = declared(source)
     if what is None or columns is None:
         raise ValueError(f"{source} declares no columns")
+    check_pending_migrations(env, source)
     where = target(env, what.target)
     # On the local target a never-loaded source has no DuckDB file; opening
     # one would create it.

@@ -47,19 +47,29 @@ from analytics_transformations.dbt_runs import (
     Where,
     dbt_build,
     failure_reason,
+    log_skipped,
+    reject_skipped_dependents,
     results,
     unloaded,
 )
 from analytics_transformations.defs.dbt_docs import docs_namespace
+from analytics_transformations.manifest_values import read_json
 
 JOB_NAME = "dbt_build"
 SENSOR_NAME = "dbt_build_after_loads"
 # The ingestion code location's name in deploy/dagster/workspace.yaml.
 INGESTION_LOCATION = "ingestion"
 # The diagnostic writes nothing. History trim previews too; the caller of
-# an applied trim owns its one linked rebuild. Adding a release's declared
-# columns to raw tables (ADR 0066) loads no rows.
-NOT_LOADS = frozenset({"scaffold_check", "source_history_trim", "raw_columns_add"})
+# an applied trim owns its one linked rebuild. Post-upgrade declared-column
+# and raw-schema-migration jobs load no rows either.
+NOT_LOADS = frozenset(
+    {
+        "scaffold_check",
+        "source_history_trim",
+        "raw_columns_add",
+        "raw_migrations_run",
+    }
+)
 # A build that has been asked for and has not started yet.
 WAITING = [
     dg.DagsterRunStatus.QUEUED,
@@ -221,6 +231,9 @@ def build(env: Mapping[str, str], ref: str | None = None) -> Built:
         where = Where(project.path, docs_namespace(env), Path(target))
         try:
             skipped = unloaded(dbt_env, where)
+            reject_skipped_dependents(
+                read_json(where.target / "missing" / "manifest.json"), skipped
+            )
             dbt_build(dbt_env, where, skipped)
         except RuntimeError as error:
             reason = failure_reason(str(error), results(where.target))
@@ -232,13 +245,7 @@ def build(env: Mapping[str, str], ref: str | None = None) -> Built:
 def build_dbt_project(context: dg.OpExecutionContext, config: BuildConfig) -> None:
     built = build(os.environ, config.ref)
     commit, skipped = built.commit, built.skipped
-    if skipped.tables:
-        context.log.warning(
-            "Left out toolkit staging whose raw tables have not loaded yet. "
-            "Tables: %s. Models: %s.",
-            ", ".join(skipped.tables),
-            ", ".join(skipped.models) or "none",
-        )
+    log_skipped(context.log, skipped)
     context.log.info(
         "dbt build passed on %s",
         f"commit {commit}" if commit else "the image's project",
