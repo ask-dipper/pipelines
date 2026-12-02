@@ -7,6 +7,26 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: The monolithic `meta_ads` source is split into four independent
+  sources under the shared `meta_ads` connector and `meta-ads` API budget:
+  `meta_ads_objects` (`rerun_days=1`, `days_per_run=14`), `meta_ads_insights`
+  (`rerun_days=7`, `days_per_run=7`), `meta_ads_breakdowns` (`rerun_days=7`,
+  `days_per_run=2`), and `meta_ads_hourly` (`rerun_days=1`, `days_per_run=2`).
+  The `meta_ads` source, `meta_ads_load` job, `sources.meta_ads` configuration
+  block, and all 18 `stg_meta_ads__*` staging models are removed and replaced
+  by `stg_meta_ads_objects__*`, `stg_meta_ads_insights__*`,
+  `stg_meta_ads_breakdowns__*`, and `stg_meta_ads_hourly__ad_insights_by_hour`.
+  Upgrade steps:
+  - Replace `sources.meta_ads` in `client.yaml` with the desired
+    `meta_ads_objects`, `meta_ads_insights`, `meta_ads_breakdowns`, and
+    `meta_ads_hourly` blocks carrying `history_start` and `schedule` (keeping
+    `meta_ads_objects.history_start` no later than the earliest insights
+    source). `meta_ads.json` is unchanged and shared by all four sources.
+  - Update any client dbt models referencing `stg_meta_ads__*` to the new
+    `stg_meta_ads_<source>__*` model names.
+  - Run a history load for each enabled Meta Ads source in Dipper.
+  - Drop the old `raw_meta_ads` dataset through the `source_drop` job
+    (ADR 0061).
 - Breaking: Named connections now belong to their connector rather than the
   whole client (ADR 0069 / #212). `CONNECTION_CONNECTORS` replaces per-source
   connection ownership, connection settings files are named

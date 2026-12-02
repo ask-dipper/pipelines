@@ -1,14 +1,19 @@
 with actions as (
-    select * from {{ source('meta_ads', 'ad_insights_age_gender__actions') }}
+    select *
+    from {{ source(
+        'meta_ads_breakdowns', 'ad_insights_device__actions'
+    ) }}
 ),
 
 action_values as (
     select *
-    from {{ source('meta_ads', 'ad_insights_age_gender__action_values') }}
+    from {{ source(
+        'meta_ads_breakdowns', 'ad_insights_device__action_values'
+    ) }}
 ),
 
 insights as (
-    select * from {{ source('meta_ads', 'ad_insights_age_gender') }}
+    select * from {{ source('meta_ads_breakdowns', 'ad_insights_device') }}
 ),
 
 combined as (
@@ -28,8 +33,7 @@ combined as (
 select
     insights.ad_id,
     insights.date_start as report_date,
-    insights.age,
-    insights.gender,
+    insights.device_platform,
     combined.action_type,
     combined.action_quantity,
     combined.action_value_amount

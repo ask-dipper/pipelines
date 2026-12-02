@@ -1,14 +1,19 @@
 with actions as (
-    select * from {{ source('meta_ads', 'ad_insights_placement__actions') }}
+    select *
+    from {{ source(
+        'meta_ads_breakdowns', 'ad_insights_placement__actions'
+    ) }}
 ),
 
 action_values as (
     select *
-    from {{ source('meta_ads', 'ad_insights_placement__action_values') }}
+    from {{ source(
+        'meta_ads_breakdowns', 'ad_insights_placement__action_values'
+    ) }}
 ),
 
 insights as (
-    select * from {{ source('meta_ads', 'ad_insights_placement') }}
+    select * from {{ source('meta_ads_breakdowns', 'ad_insights_placement') }}
 ),
 
 combined as (

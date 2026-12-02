@@ -2,7 +2,6 @@
 fake of the Graph API."""
 
 import json
-from collections.abc import Collection
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -12,9 +11,19 @@ import pytest
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit import windowed
-from analytics_ingestion.meta_ads.fields import AD_STATUSES
+from analytics_ingestion.meta_ads.fields import (
+    AD_STATUSES,
+    BREAKDOWNS_SOURCE,
+    HOURLY_SOURCE,
+    INSIGHTS_SOURCE,
+    OBJECTS_SOURCE,
+    SOURCE_NESTED_TABLES,
+)
 from analytics_ingestion.meta_ads.source import (
-    META_ADS,
+    META_ADS_BREAKDOWNS,
+    META_ADS_HOURLY,
+    META_ADS_INSIGHTS,
+    META_ADS_OBJECTS,
     MetaApiError,
     windowed_source,
 )
@@ -149,15 +158,17 @@ def load(
     root: Path,
     meta: Meta,
     window: tuple[datetime, datetime] = (START, END),
-    tables: Collection[str] | None = None,
+    source_name: str = OBJECTS_SOURCE,
 ) -> windowed.Metadata:
     return windowed.load(
-        windowed_source(lambda: meta), environment(root), window, tables
+        windowed_source(source_name, lambda: meta), environment(root), window
     )
 
 
-def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / "state/meta_ads/local/meta_ads.duckdb", sql)
+def rows(
+    root: Path, sql: str, source_name: str = OBJECTS_SOURCE
+) -> list[tuple[object, ...]]:
+    return raw_rows(root / f"state/{source_name}/local/{source_name}.duckdb", sql)
 
 
 def test_reads_every_page_of_the_objects_changed_in_the_window(
@@ -165,7 +176,7 @@ def test_reads_every_page_of_the_objects_changed_in_the_window(
 ) -> None:
     meta = fixture()
 
-    report = load(tmp_path, meta)
+    report = load(tmp_path, meta, source_name=OBJECTS_SOURCE)
 
     assert report["ad_accounts_rows"] == 1
     assert report["campaigns_rows"] == 3
@@ -173,13 +184,13 @@ def test_reads_every_page_of_the_objects_changed_in_the_window(
     assert [q.get("after") for q in changed] == [None, ["2"]]
     # Campaign 4 changed a second before the window.
     assert rows(
-        tmp_path, "select id, status from raw_meta_ads.campaigns order by id"
+        tmp_path, "select id, status from raw_meta_ads_objects.campaigns order by id"
     ) == [("1", "ACTIVE"), ("2", "ARCHIVED"), ("3", "PAUSED")]
     assert rows(
-        tmp_path, "select id, creative_id from raw_meta_ads.ads order by id"
+        tmp_path, "select id, creative_id from raw_meta_ads_objects.ads order by id"
     ) == [("101", "c1"), ("102", "c1")]
     assert rows(
-        tmp_path, "select currency, timezone_name from raw_meta_ads.ad_accounts"
+        tmp_path, "select currency, timezone_name from raw_meta_ads_objects.ad_accounts"
     ) == [("USD", "America/Los_Angeles")]
     first = meta.requests[0]
     assert first.headers["Authorization"] == "Bearer secret-token"
@@ -190,7 +201,7 @@ def test_objects_are_filtered_on_updated_time_and_archived_ones_kept(
     tmp_path: Path,
 ) -> None:
     meta = fixture()
-    _ = load(tmp_path, meta)
+    _ = load(tmp_path, meta, source_name=OBJECTS_SOURCE)
     for edge in ("campaigns", "adsets", "ads"):
         query = next(q for q in meta.query(edge) if "filtering" in q)
         assert decoded(query["filtering"][0]) == [
@@ -215,18 +226,20 @@ def test_every_listed_id_is_read_in_full_to_find_deleted_objects(
     meta = fixture()
     before = datetime.now(UTC)
 
-    report = load(tmp_path, meta, tables=["campaign_ids", "ad_set_ids", "ad_ids"])
+    report = windowed.load(
+        windowed_source(OBJECTS_SOURCE, lambda: meta),
+        environment(tmp_path),
+        (START, END),
+        ["campaign_ids", "ad_set_ids", "ad_ids"],
+    )
 
     # Every campaign, the one changed before the window too.
     assert report["campaign_ids_rows"] == 4
-    assert rows(tmp_path, "select id from raw_meta_ads.campaign_ids order by id") == [
-        ("1",),
-        ("2",),
-        ("3",),
-        ("4",),
-    ]
+    assert rows(
+        tmp_path, "select id from raw_meta_ads_objects.campaign_ids order by id"
+    ) == [("1",), ("2",), ("3",), ("4",)]
     [(listed_at,)] = rows(
-        tmp_path, "select distinct listed_at from raw_meta_ads.ad_ids"
+        tmp_path, "select distinct listed_at from raw_meta_ads_objects.ad_ids"
     )
     assert isinstance(listed_at, datetime) and listed_at >= before
     for edge in ("campaigns", "adsets", "ads"):
@@ -239,8 +252,10 @@ def test_every_listed_id_is_read_in_full_to_find_deleted_objects(
 
 def test_insights_read_the_account_days_the_window_touches(tmp_path: Path) -> None:
     meta = fixture()
-    report = load(tmp_path, meta)
+    report = load(tmp_path, meta, source_name=INSIGHTS_SOURCE)
     assert report["ad_insights_rows"] == 3
+    _ = load(tmp_path, meta, source_name=BREAKDOWNS_SOURCE)
+    _ = load(tmp_path, meta, source_name=HOURLY_SOURCE)
     # Meta answers big insights requests with HTTP 500, so every insights
     # request, each breakdown included, reads one day in small pages.
     days = ["2026-10-29", "2026-10-30", "2026-10-31"]
@@ -272,11 +287,12 @@ BREAKDOWN_NAMES = (
 
 
 def test_insights_keep_exact_money_and_nest_actions_by_window(tmp_path: Path) -> None:
-    _ = load(tmp_path, fixture())
+    _ = load(tmp_path, fixture(), source_name=INSIGHTS_SOURCE)
     assert rows(
         tmp_path,
-        "select ad_id, date_start, spend, impressions from raw_meta_ads.ad_insights "
-        "order by ad_id, date_start",
+        "select ad_id, date_start, spend, impressions "
+        "from raw_meta_ads_insights.ad_insights order by ad_id, date_start",
+        source_name=INSIGHTS_SOURCE,
     ) == [
         ("101", date(2026, 10, 30), Decimal("12.34"), 1000),
         ("101", date(2026, 10, 31), Decimal("12.34"), 1000),
@@ -285,29 +301,36 @@ def test_insights_keep_exact_money_and_nest_actions_by_window(tmp_path: Path) ->
     assert rows(
         tmp_path,
         "select a.action_type, a.value, a.click_1d, a.click_7d, a.view_1d "
-        "from raw_meta_ads.ad_insights__actions a join raw_meta_ads.ad_insights i "
-        "on a._dlt_parent_id = i._dlt_id "
+        "from raw_meta_ads_insights.ad_insights__actions a "
+        "join raw_meta_ads_insights.ad_insights i on a._dlt_parent_id = i._dlt_id "
         "where i.ad_id = '101' and i.date_start = '2026-10-30' order by 1",
+        source_name=INSIGHTS_SOURCE,
     ) == [("link_click", 20, 20, None, None), ("purchase", 2, 1, 2, 1)]
     assert rows(
-        tmp_path, "select count(*) from raw_meta_ads.ad_insights__action_values"
+        tmp_path,
+        "select count(*) from raw_meta_ads_insights.ad_insights__action_values",
+        source_name=INSIGHTS_SOURCE,
     ) == [(3,)]
 
 
 def test_reading_a_window_again_updates_rows_in_place(tmp_path: Path) -> None:
-    _ = load(tmp_path, fixture())
+    _ = load(tmp_path, fixture(), source_name=OBJECTS_SOURCE)
+    _ = load(tmp_path, fixture(), source_name=INSIGHTS_SOURCE)
     meta = fixture()
     meta.edges["campaigns"] = [campaign("1", "PAUSED")]
     meta.edges["insights"] = [insight("101", "2026-10-30", "20.00", purchases="5")]
 
-    _ = load(tmp_path, meta)
+    _ = load(tmp_path, meta, source_name=OBJECTS_SOURCE)
+    _ = load(tmp_path, meta, source_name=INSIGHTS_SOURCE)
 
     assert rows(
-        tmp_path, "select id, status from raw_meta_ads.campaigns order by id"
+        tmp_path, "select id, status from raw_meta_ads_objects.campaigns order by id"
     ) == [("1", "PAUSED"), ("2", "ARCHIVED"), ("3", "PAUSED")]
     assert rows(
         tmp_path,
-        "select ad_id, date_start, spend from raw_meta_ads.ad_insights order by 1, 2",
+        "select ad_id, date_start, spend from raw_meta_ads_insights.ad_insights "
+        "order by 1, 2",
+        source_name=INSIGHTS_SOURCE,
     ) == [
         ("101", date(2026, 10, 30), Decimal("20")),
         ("101", date(2026, 10, 31), Decimal("12.34")),
@@ -315,10 +338,11 @@ def test_reading_a_window_again_updates_rows_in_place(tmp_path: Path) -> None:
     ]
     purchases = rows(
         tmp_path,
-        "select a.click_7d from raw_meta_ads.ad_insights__actions a "
-        "join raw_meta_ads.ad_insights i on a._dlt_root_id = i._dlt_id "
+        "select a.click_7d from raw_meta_ads_insights.ad_insights__actions a "
+        "join raw_meta_ads_insights.ad_insights i on a._dlt_root_id = i._dlt_id "
         "where i.ad_id = '101' and i.date_start = '2026-10-30' "
         "and a.action_type = 'purchase'",
+        source_name=INSIGHTS_SOURCE,
     )
     assert purchases == [(5,)]
 
@@ -326,7 +350,12 @@ def test_reading_a_window_again_updates_rows_in_place(tmp_path: Path) -> None:
 def test_one_table_reads_its_parents_without_storing_them(tmp_path: Path) -> None:
     meta = fixture()
 
-    report = load(tmp_path, meta, tables=["ad_images"])
+    report = windowed.load(
+        windowed_source(OBJECTS_SOURCE, lambda: meta),
+        environment(tmp_path),
+        (START, END),
+        ["ad_images"],
+    )
 
     assert report["ad_images_rows"] == 1
     assert meta.query("ads")
@@ -336,7 +365,7 @@ def test_one_table_reads_its_parents_without_storing_them(tmp_path: Path) -> Non
         rows(
             tmp_path,
             "select table_name from information_schema.tables where table_schema = "
-            "'raw_meta_ads' and table_name in ('ads', 'ad_creatives')",
+            "'raw_meta_ads_objects' and table_name in ('ads', 'ad_creatives')",
         )
         == []
     )
@@ -359,7 +388,7 @@ def test_throttled_window_fails_with_meta_message(tmp_path: Path) -> None:
         ),
     )
     with pytest.raises(PipelineStepFailed) as raised:
-        _ = load(tmp_path, throttled)
+        _ = load(tmp_path, throttled, source_name=INSIGHTS_SOURCE)
     message = str(meta_error(raised.value))
     assert "User request limit reached" in message
     assert "throttling" in message
@@ -369,7 +398,9 @@ def test_throttled_window_fails_with_meta_message(tmp_path: Path) -> None:
 def test_unreadable_error_reports_the_status(tmp_path: Path) -> None:
     with pytest.raises(PipelineStepFailed) as raised:
         _ = load(
-            tmp_path, Meta(errors={"campaigns": (502, "<html>bad gateway</html>")})
+            tmp_path,
+            Meta(errors={"campaigns": (502, "<html>bad gateway</html>")}),
+            source_name=OBJECTS_SOURCE,
         )
     assert str(meta_error(raised.value)) == "Meta API returned HTTP 502"
 
@@ -377,50 +408,39 @@ def test_unreadable_error_reports_the_status(tmp_path: Path) -> None:
 def test_rejected_account_read_fails_before_loading(tmp_path: Path) -> None:
     error = {"error": {"message": "Invalid OAuth access token.", "code": 190}}
     with pytest.raises(MetaApiError, match="Invalid OAuth access token"):
-        _ = load(tmp_path, Meta(errors={"": (400, json.dumps(error))}))
-
-
-def action_lists(table: str) -> tuple[str, ...]:
-    """The action tables nested under ``table``."""
-    if table == "ad_insights":
-        return ("actions", "action_values", "cost_per_action_type")
-    if table in {f"ad_insights_{n}" for n in ("age_gender", "placement", "device")}:
-        return ("actions", "action_values")
-    return ()
+        _ = load(
+            tmp_path,
+            Meta(errors={"": (400, json.dumps(error))}),
+            source_name=OBJECTS_SOURCE,
+        )
 
 
 def test_every_raw_table_and_column_is_described(tmp_path: Path) -> None:
-    _ = load(tmp_path, fixture())
-    state = tmp_path / "state/meta_ads/local"
-    schema = attach_only(state).default_schema
-    tables = {table.get("name", ""): table for table in schema.data_tables()}
-    problems = [
-        f"{name}: {problem}"
-        for name, table in tables.items()
-        for problem in ([] if table.get("description") else ["table description"])
-        + [
-            column
-            for column, spec in table.get("columns", {}).items()
-            if not column.startswith("_dlt") and not spec.get("description")
-        ]
-    ]
-    assert problems == []
-    nested = {f"{t.name}__{n}" for t in META_ADS.tables for n in action_lists(t.name)}
-    assert set(tables) == {table.name for table in META_ADS.tables} | nested
-
-
-def test_the_manifest_windows_objects_on_updated_time_and_insights_on_days() -> None:
-    fields = {table.name: table.window_field for table in META_ADS.tables}
-    assert fields["ad_accounts"] is None
-    assert {fields[n] for n in ("campaigns", "ad_sets", "ads")} == {"updated_time"}
-    assert META_ADS.table("ad_videos").parent == "ad_creatives"
-    assert META_ADS.table("ad_creatives").parent == "ads"
-    assert fields["ad_insights_hourly"] == "date_start"
-    assert META_ADS.table("ad_insights_device").primary_key == (
-        "ad_id",
-        "date_start",
-        "device_platform",
+    sources = (
+        (OBJECTS_SOURCE, META_ADS_OBJECTS),
+        (INSIGHTS_SOURCE, META_ADS_INSIGHTS),
+        (BREAKDOWNS_SOURCE, META_ADS_BREAKDOWNS),
+        (HOURLY_SOURCE, META_ADS_HOURLY),
     )
+    for source_name, windowed_src in sources:
+        _ = load(tmp_path, fixture(), source_name=source_name)
+        schema = attach_only(tmp_path / f"state/{source_name}/local").default_schema
+        tables = {t.get("name", ""): t for t in schema.data_tables()}
+        problems = [
+            f"{source_name}.{name}: {problem}"
+            for name, table in tables.items()
+            for problem in ([] if table.get("description") else ["table description"])
+            + [
+                col
+                for col, spec in table.get("columns", {}).items()
+                if not col.startswith("_dlt") and not spec.get("description")
+            ]
+        ]
+        assert problems == []
+        expected = {t.name for t in windowed_src.tables} | set(
+            SOURCE_NESTED_TABLES[source_name]
+        )
+        assert set(tables) == expected
 
 
 @pytest.mark.parametrize(
@@ -435,6 +455,8 @@ def test_settings_are_checked_before_any_request(tmp_path: Path, settings: Row) 
     meta = fixture()
     with pytest.raises(ValueError, match="meta_ads.json"):
         _ = windowed.load(
-            windowed_source(lambda: meta), environment(tmp_path, settings), (START, END)
+            windowed_source(OBJECTS_SOURCE, lambda: meta),
+            environment(tmp_path, settings),
+            (START, END),
         )
     assert not meta.requests

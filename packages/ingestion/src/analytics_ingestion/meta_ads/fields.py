@@ -264,6 +264,12 @@ BREAKDOWNS: dict[str, tuple[tuple[str, ...], bool, str]] = {
     ),
 }
 BREAKDOWN_ACTIONS = {"actions", "action_values"}
+BREAKDOWN_TABLES: tuple[str, ...] = tuple(
+    table for table, (_, rich, _) in BREAKDOWNS.items() if rich
+)
+HOURLY_TABLES: tuple[str, ...] = tuple(
+    table for table, (_, rich, _) in BREAKDOWNS.items() if not rich
+)
 
 
 def breakdown_fields(table: str) -> Fields:
@@ -352,4 +358,27 @@ DESCRIPTIONS = {
         if rich
         for name in sorted(BREAKDOWN_ACTIONS)
     },
+}
+
+OBJECTS_SOURCE = "meta_ads_objects"
+INSIGHTS_SOURCE = "meta_ads_insights"
+BREAKDOWNS_SOURCE = "meta_ads_breakdowns"
+HOURLY_SOURCE = "meta_ads_hourly"
+
+SOURCE_TABLES: dict[str, tuple[str, ...]] = {
+    OBJECTS_SOURCE: ("ad_accounts", *OBJECTS, *LISTED, *ASSETS),
+    INSIGHTS_SOURCE: ("ad_insights",),
+    BREAKDOWNS_SOURCE: BREAKDOWN_TABLES,
+    HOURLY_SOURCE: HOURLY_TABLES,
+}
+
+SOURCE_NESTED_TABLES: dict[str, tuple[str, ...]] = {
+    OBJECTS_SOURCE: (),
+    INSIGHTS_SOURCE: tuple(f"ad_insights__{name}" for name in ACTION_LISTS),
+    BREAKDOWNS_SOURCE: tuple(
+        f"{table}__{name}"
+        for table in BREAKDOWN_TABLES
+        for name in sorted(BREAKDOWN_ACTIONS)
+    ),
+    HOURLY_SOURCE: (),
 }

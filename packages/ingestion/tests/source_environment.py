@@ -237,9 +237,21 @@ SOURCES: dict[str, object] = {
         "history_start": "2026-11-01",
         "schedule": {"refresh": FASTEST[LANES["klaviyo"]]},
     },
-    "meta_ads": {
+    "meta_ads_objects": {
         "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["meta_ads"]]},
+        "schedule": {"refresh": FASTEST[LANES["meta_ads_objects"]]},
+    },
+    "meta_ads_insights": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["meta_ads_insights"]]},
+    },
+    "meta_ads_breakdowns": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["meta_ads_breakdowns"]]},
+    },
+    "meta_ads_hourly": {
+        "history_start": "2026-11-01",
+        "schedule": {"refresh": FASTEST[LANES["meta_ads_hourly"]]},
     },
     "roster": {
         "history_start": "2026-11-01",

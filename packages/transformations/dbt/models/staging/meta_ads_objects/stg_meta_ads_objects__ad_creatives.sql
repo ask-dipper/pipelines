@@ -1,5 +1,5 @@
 with source as (
-    select * from {{ source('meta_ads', 'ad_creatives') }}
+    select * from {{ source('meta_ads_objects', 'ad_creatives') }}
 )
 
 select

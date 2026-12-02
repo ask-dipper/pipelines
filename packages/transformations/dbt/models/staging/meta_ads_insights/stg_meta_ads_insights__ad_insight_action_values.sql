@@ -1,9 +1,10 @@
 with actions as (
-    select * from {{ source('meta_ads', 'ad_insights__action_values') }}
+    select *
+    from {{ source('meta_ads_insights', 'ad_insights__action_values') }}
 ),
 
 insights as (
-    select * from {{ source('meta_ads', 'ad_insights') }}
+    select * from {{ source('meta_ads_insights', 'ad_insights') }}
 )
 
 select

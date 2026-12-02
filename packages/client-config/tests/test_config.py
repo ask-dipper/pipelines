@@ -102,7 +102,10 @@ sources:
       tables:
         products: {spreadsheet_id: fixture-spreadsheet, tab_id: 1789}
   klaviyo: {history_start: 2024-06-01, schedule: {refresh: daily}}
-  meta_ads: {history_start: 2024-03-01, schedule: {refresh: weekly}}
+  meta_ads_objects: {history_start: 2024-03-01, schedule: {refresh: daily}}
+  meta_ads_insights: {history_start: 2024-03-01, schedule: {refresh: weekly}}
+  meta_ads_breakdowns: {history_start: 2024-03-01, schedule: {refresh: daily}}
+  meta_ads_hourly: {history_start: 2024-03-01, schedule: {refresh: daily}}
   roster: {history_start: 2024-06-01, schedule: {refresh: daily}}
   fairing: {history_start: 2024-06-01, schedule: {refresh: daily}}
   okendo: {schedule: {refresh: daily}}
@@ -136,7 +139,10 @@ def test_full_file_parses_every_setting() -> None:
         "impact_radius",
         "klaviyo",
         "loop_returns",
-        "meta_ads",
+        "meta_ads_breakdowns",
+        "meta_ads_hourly",
+        "meta_ads_insights",
+        "meta_ads_objects",
         "northbeam",
         "okendo",
         "postscript",
@@ -177,9 +183,13 @@ def test_full_file_parses_every_setting() -> None:
     assert config.sources.get(google_ads.SOURCE) == Windowed(
         date(2024, 3, 1), Refresh("daily")
     )
-    assert config.sources.get(meta_ads.SOURCE) == Windowed(
-        date(2024, 3, 1), Refresh("weekly")
-    )
+    for source, refresh in (
+        (meta_ads.OBJECTS, Refresh("daily")),
+        (meta_ads.INSIGHTS, Refresh("weekly")),
+        (meta_ads.BREAKDOWNS, Refresh("daily")),
+        (meta_ads.HOURLY, Refresh("daily")),
+    ):
+        assert config.sources.get(source) == Windowed(date(2024, 3, 1), refresh)
     assert config.sources.get(ga4.SOURCE) == Windowed(
         date(2024, 2, 1), Refresh("daily")
     )
@@ -358,10 +368,10 @@ def test_source_without_schedule_registers_none() -> None:
         ),
         (
             (
-                "sources:\n  meta_ads:\n    history_start: 2024-01-01\n"
+                "sources:\n  meta_ads_insights:\n    history_start: 2024-01-01\n"
                 "    schedule: {start: 2024-01-01T00:00:00Z}\n"
             ),
-            r"meta_ads\.schedule\.start is not a setting",
+            r"meta_ads_insights\.schedule\.start is not a setting",
         ),
         ("alerts:\n  slack: {dagster_url: dagster}\n", r"dagster_url must match"),
         ("alerts:\n  email: {}\n", r"alerts\.email is not a setting"),

@@ -1,16 +1,16 @@
 with source as (
-    select * from {{ source('meta_ads', 'ads') }}
+    select * from {{ source('meta_ads_objects', 'campaigns') }}
 ),
 
 -- Every id Meta lists now. Meta stops listing an object it deletes, so one
 -- read before the listing began and not in it was deleted.
 listed as (
-    select id from {{ source('meta_ads', 'ad_ids') }}
+    select id from {{ source('meta_ads_objects', 'campaign_ids') }}
 ),
 
 listing as (
     select max(listed_at) as listed_at
-    from {{ source('meta_ads', 'ad_ids') }}
+    from {{ source('meta_ads_objects', 'campaign_ids') }}
 ),
 
 deleted as (
@@ -22,19 +22,25 @@ deleted as (
 )
 
 select
-    source.id as ad_id,
+    source.id as campaign_id,
     source.account_id,
-    source.campaign_id,
-    source.adset_id as ad_set_id,
-    source.creative_id as ad_creative_id,
-    source.name as ad_name,
+    source.name as campaign_name,
+    source.objective,
     case
         when deleted.id is not null then 'DELETED' else source.status
     end as status,
     case
         when deleted.id is not null then 'DELETED' else source.effective_status
     end as effective_status,
-    source.tracking_specs,
+    source.buying_type,
+    source.bid_strategy,
+    source.daily_budget as daily_budget_minor_units,
+    source.lifetime_budget as lifetime_budget_minor_units,
+    source.budget_remaining as budget_remaining_minor_units,
+    source.spend_cap as spend_cap_minor_units,
+    source.special_ad_categories,
+    {{ utc_timestamp('source.start_time') }} as start_at,
+    {{ utc_timestamp('source.stop_time') }} as end_at,
     {{ utc_timestamp('source.created_time') }} as created_at,
     {{ utc_timestamp('source.updated_time') }} as updated_at
 from source
