@@ -11,7 +11,10 @@ from analytics_client_config.schema import (
     schedule_schema,
     text_schema,
 )
-from analytics_client_config.sources import SourceDeclaration
+from analytics_client_config.sources import (
+    MIGRATION_UNIFY_RAW_SCHEMAS,
+    SourceDeclaration,
+)
 
 LANE = "hourly"
 _SHOP_ID = re.compile(r"gid://shopify/Shop/[0-9]+")
@@ -45,4 +48,5 @@ SOURCE = SourceDeclaration(
         ("shop_id", "history_start"),
         empty=False,
     ),
+    legacy_raw_schemas=((MIGRATION_UNIFY_RAW_SCHEMAS, "loop_return_headers_raw"),),
 )

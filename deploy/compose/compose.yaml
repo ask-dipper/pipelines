@@ -16,6 +16,7 @@ x-python-build: &python-build
 x-python-environment: &python-environment
   ANALYTICS_ENVIRONMENT: ${ANALYTICS_ENVIRONMENT:?Select an environment}
   DAGSTER_POSTGRES_PASSWORD: ${DAGSTER_POSTGRES_PASSWORD:?Set metadata password}
+  ANALYTICS_MIGRATION_STATUS_FILE: /var/lib/analytics/artifacts/raw-migrations-pending.json
   # The Dagster instance, which sets the runs at once. A DuckDB target runs
   # one run that opens the warehouse at a time, since its runs share working
   # files, and a rules check beside it; a warehouse that takes concurrent

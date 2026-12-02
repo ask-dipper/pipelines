@@ -22,6 +22,8 @@ from analytics_client_config.schema import (
     windowed_schema,
 )
 
+MIGRATION_UNIFY_RAW_SCHEMAS = "0001_unify_raw_schema_names"
+
 
 @dataclass(frozen=True)
 class SourceDeclaration[T]:
@@ -36,6 +38,7 @@ class SourceDeclaration[T]:
     history_trim: bool = False
     flat_settings: tuple[str, ...] = ()
     kind: Literal["windowed", "refreshed", "custom"] = "custom"
+    legacy_raw_schemas: tuple[tuple[str, str], ...] = ()
 
     @property
     def block_path(self) -> str:

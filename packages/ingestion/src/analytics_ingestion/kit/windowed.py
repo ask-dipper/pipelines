@@ -30,10 +30,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from analytics_client_config import CONFIG_VARIABLE, DEFAULT_PATH, renames_for_source
+from analytics_client_config import load as load_config
 from dlt.common.schema.utils import normalize_table_identifiers
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.migrations import require_migrated
 from analytics_ingestion.kit.prune import prune
 from analytics_ingestion.kit.tables import ensure_nested_tables
 from analytics_ingestion.kit.writes import open_writes, row_counts
@@ -161,7 +164,16 @@ def load(
         raise ValueError(f"Window {start.isoformat()} .. {end.isoformat()} is empty")
     names = [table.name for table in source.tables] if tables is None else tables
     chosen = [source.table(name).name for name in names]
-    writes = open_writes(source.pipeline(env))
+    config = (
+        load_config(env)
+        if env.get(CONFIG_VARIABLE, "").strip() or DEFAULT_PATH.is_file()
+        else None
+    )
+    pipeline = source.pipeline(env)
+    require_migrated(
+        pipeline, source.name, renames_for_source(source.name, config), env
+    )
+    writes = open_writes(pipeline)
     began = datetime.now(UTC)
     opened = source.read(env, start, end)
     dlt_source = opened.source if isinstance(opened, WindowRead) else opened
