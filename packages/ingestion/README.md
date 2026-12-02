@@ -121,7 +121,7 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 | --- | --- |
 | Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, `snowflake_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
 | Yes, deletions | `source_drop`, below, `source_table_drop` for one table a connection no longer lists ([ADR 0071](../../docs/adrs/0071-list-and-drop-a-connections-tables-one-way.md)), and `source_history_trim` for a confirmed date cutoff ([ADR 0065](../../docs/adrs/0065-trim-history-through-reviewed-named-jobs.md)) |
-| No | `scaffold_check`, `raw_columns_add`, `raw_migrations_run` |
+| No | `scaffold_check`, `raw_upgrade` |
 
 A tagged job is a load that is safe to repeat, or a deletion that refuses
 while what it deletes is in use. Every tagged job has a description, and each
@@ -177,53 +177,57 @@ An unmarked view (including one from an older release) or a table stops the
 whole drop. Inspect that object before moving or removing it; retrying alone
 does not establish ownership. The caller starts only `source_drop`.
 
-## Raw columns after an upgrade
+## Raw data after an upgrade
 
-A release can declare a raw column that a client's tables don't have yet; dlt
-adds it only on the source's next load, and until then a dbt build that reads
-it fails. The `raw_columns_after_upgrade` sensor closes that gap
-([ADR 0066](../../docs/adrs/0066-add-declared-raw-columns-after-an-upgrade.md)).
-It ships running, ticks every 30 seconds and starts `raw_columns_add` for each
-enabled source whose declared columns changed since that job last succeeded
-for it, including on a stack's first start. A failed run is asked for again,
-up to three runs per change.
+A release can change what a client's raw data must look like in two ways. It
+can rename raw schemas or local DuckDB targets
+([ADR 0073](../../docs/adrs/0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md)),
+and it can declare a raw column that the client's tables don't have yet
+([ADR 0066](../../docs/adrs/0066-add-declared-raw-columns-after-an-upgrade.md));
+dlt adds such a column only on the source's next load, and until then a dbt
+build that reads it fails. One job, `raw_upgrade`, does both for a source, and
+one sensor starts it
+([ADR 0074](../../docs/adrs/0074-run-every-after-upgrade-step-in-one-job.md)).
 
-`raw_columns_add` adds to the source's existing raw tables the columns
+The `raw_upgrade_after_release` sensor ships running, ticks every 30 seconds
+and starts `raw_upgrade` for each enabled source whose declared renames or
+declared columns changed since that job last succeeded for it, including on a
+stack's first start. A failed run is asked for again, up to three runs per
+change. Job and sensor register while `client.yaml` turns on a source that
+declares a rename or its columns.
+
+A `raw_upgrade` run takes one source and works in a fixed order: it migrates
+the source's legacy raw schemas, then adds the declared columns, so the
+columns land on the tables the migration moved. A source that declares only
+one of the two gets that one. The run loads no rows, so it starts no dbt
+build. Its run metadata lists the schemas migrated and the columns added by
+table. It refuses a source `client.yaml` doesn't turn on, a source with
+neither a declared rename nor declared columns, and a run without the source's
+`analytics/exclusive-resource` tag, which keeps it apart from the source's
+loads. It is not a startable job; to run it by hand, give it the source and
+that tag.
+
+### Declared columns
+
+`raw_upgrade` adds to the source's existing raw tables the columns
 `analytics_ingestion.declared_columns` lists that they lack, with the types a
-load would give them, all nullable. It creates no table, changes no column and
-loads no rows, so it starts no dbt build. Its run metadata lists the columns
-added by table. It refuses a source `client.yaml` doesn't turn on, a source
-whose columns are inferred at load time (the registry's `INFERRED` set), and
-a run without the source's `analytics/exclusive-resource` tag, which keeps it
-apart from the source's loads. It is not a startable job; to run it by hand,
-give it the source and that tag. Job and sensor register while `client.yaml`
-turns on a source that declares its columns.
+load would give them, all nullable. It creates no table and changes no column.
+A source whose columns are inferred at load time (the registry's `INFERRED`
+set) has none to add.
 
 A windowed load also puts each table's declared columns in the schema dlt
 checks before loading, so a source that freezes its columns loads a column a
 release newly declares, and still fails on one it doesn't declare.
 
-## Raw schema migrations after an upgrade
+### Raw schema migrations
 
 When a release renames raw schemas or local DuckDB targets (such as unifying
 `<source>_raw`, `loop_return_headers_raw`, and `raw_<connection>` under
 [ADR 0069](../../docs/adrs/0069-give-named-connections-to-connectors.md)),
-`analytics_client_config.migrations` declares the renames and ingestion runs
-them automatically right after the upgrade
-([ADR 0073](../../docs/adrs/0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md)).
-The `raw_migrations_after_upgrade` sensor ships running, ticks every 30
-seconds, and starts `raw_migrations_run` once per enabled source whose
-migration fingerprint has not succeeded yet, retrying up to three runs per
-fingerprint. Job and sensor register while `client.yaml` enables any source
-with declared migrations.
+`analytics_client_config.migrations` declares the renames.
 
-`raw_migrations_run` carries the source's `analytics/exclusive-resource` tag so
-it never runs beside that source's loads or `raw_columns_add`,
-`raw_columns_after_upgrade` waits while a `raw_migrations_run` for a source is
-active, and completed migrations trigger a fresh `raw_columns_add` check so
-newly migrated tables receive declared columns. Before running any schema
-migration, `raw_migrations_run` refuses legacy state folders that still hold
-pending dlt load packages. On Snowflake, it executes
+Before running any schema migration, `raw_upgrade` refuses legacy state
+folders that still hold pending dlt load packages. On Snowflake, it executes
 `ALTER SCHEMA ... RENAME TO ...`. On DuckDB and DuckLake, it verifies every
 object in the legacy schema is a base table (refusing views, sequences,
 non-internal functions and types, and explicit indexes), copies all base tables
@@ -243,10 +247,10 @@ dual-schema states or unverified dual files raise `MigrationConflictError`
 without overwriting or deleting data.
 
 Until migration completes, source loads (`kit.windowed.load` and
-`kit.partitioned`), `raw_columns_add`, `dbt_build`, and `dbt_check` all fail
+`kit.partitioned`), `dbt_build`, and `dbt_check` all fail
 fast with `PendingMigrationError` whenever an enabled source still has an
-unmigrated legacy schema, local file, or pending legacy load package
-(`raw_migrations_run` asks for no dbt build). `raw_migrations_after_upgrade` and
+unmigrated legacy schema, local file, or pending legacy load package.
+`raw_upgrade_after_release` and
 `migrate_source` also publish payload-free pending-package source names to
 `ANALYTICS_MIGRATION_STATUS_FILE` when set so `transformations` can fail fast
 without reading `ingestion-state`. Named connections whose name collides with a

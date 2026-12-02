@@ -19,20 +19,19 @@ lists breaking changes and the steps a client upgrade needs.
   (`0001_unify_raw_schema_names`, unifying `<source>_raw`,
   `loop_return_headers_raw`, and unambiguous `raw_<connection>` into
   `raw_<source>` / `raw_<source>_<connection>`), ingestion's
-  `raw_migrations_after_upgrade` sensor (30s, running by default) runs
-  `raw_migrations_run` with each source's `analytics/exclusive-resource` tag
+  `raw_upgrade_after_release` sensor (30s, running by default) runs
+  `raw_upgrade` with each source's `analytics/exclusive-resource` tag
   and an append-only `pipelines.raw_migrations` ledger (SQL copy-and-swap on
   DuckDB/DuckLake preserving column types, defaults, and `NOT NULL`/table
   constraints while rejecting unsupported objects such as views, sequences,
   functions, types, indexes, and foreign keys; local DuckDB file migration
   verified by SHA-256 receipts in `pipelines.raw_migration_files`; and
   `ALTER SCHEMA ... RENAME TO ...` on Snowflake), and loads,
-  `raw_columns_add`, `dbt_build`, and `dbt_check` all fail fast until pending
+  `dbt_build`, and `dbt_check` all fail fast until pending
   migrations finish (including on local canonical connection DuckDB files not
   referenced by dbt sources, and on pending legacy load packages read from
   `DBT_RAW_ROOT` locally or payload-free `ANALYTICS_MIGRATION_STATUS_FILE` on
-  remote stacks; `raw_columns_after_upgrade` also rechecks declared columns
-  after migration succeeds). Legacy state with pending dlt load packages is
+  remote stacks). Legacy state with pending dlt load packages is
   refused before migrating, local legacy DuckDB files are checkpointed before
   copying and verified by receipt before cleanup, interrupted cutovers finalize
   their ledger receipts on retry, and connections whose name matches a toolkit
@@ -41,7 +40,16 @@ lists breaking changes and the steps a client upgrade needs.
   still require manual migration. Upgrade step: none beyond ensuring no pending
   dlt load packages remain in legacy state folders before restarting the stack;
   if a legacy schema and target schema already coexist independently, reconcile
-  them before running `raw_migrations_run`.
+  them before running `raw_upgrade`.
+- **Breaking:** one job and one sensor now bring a source's raw data up to a
+  release ([ADR 0074](docs/adrs/0074-run-every-after-upgrade-step-in-one-job.md)).
+  `raw_upgrade`, started by `raw_upgrade_after_release`, migrates the source's
+  legacy raw schemas and then adds its declared columns, in one run. It
+  replaces `raw_columns_add` and `raw_columns_after_upgrade`, which are gone
+  with no alias. Upgrade step: none. The new sensor ships running and asks for
+  one `raw_upgrade` run per source on the first start, which changes nothing
+  on a stack that is already up to date. Anything that started
+  `raw_columns_add` by name must start `raw_upgrade` instead.
 - `dbt_check` now fails fast on unmigrated legacy raw schemas or pending
   legacy load packages and skips toolkit staging whose raw tables have not
   loaded yet—matching `dbt_build`—logging one warning and reporting

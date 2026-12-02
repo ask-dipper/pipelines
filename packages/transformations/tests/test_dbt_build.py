@@ -58,8 +58,7 @@ def test_runs_that_write_no_raw_data_ask_for_none() -> None:
         _run("dbt_build", 3, location="transformations"),
         _run("dbt_docs", 4, location="transformations"),
         _run("scaffold_check", 6),
-        _run("raw_columns_add", 7),
-        _run("raw_migrations_run", 8),
+        _run("raw_upgrade", 8),
     ]
     decision = module.decide(runs, START.isoformat(), build_waiting=False)
 
@@ -442,7 +441,7 @@ def test_build_fails_fast_when_legacy_schema_is_unmigrated(tmp_path: Path) -> No
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as con:
         _ = con.execute("create schema shopify_orders_raw")
 
-    with pytest.raises(dg.Failure, match="raw_migrations_run"):
+    with pytest.raises(dg.Failure, match="raw_upgrade"):
         _ = module.build(dbt_env(tmp_path))
 
 
@@ -459,5 +458,5 @@ def test_build_fails_fast_when_local_connection_file_is_unmigrated(
         "DBT_RAW_ROOT": str(root),
     }
 
-    with pytest.raises(dg.Failure, match="raw_migrations_run"):
+    with pytest.raises(dg.Failure, match="raw_upgrade"):
         _ = module.build(env)

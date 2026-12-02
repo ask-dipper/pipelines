@@ -8,6 +8,10 @@ Accepted by the owner on 2026-11-30, after a client's dbt builds failed
 between an upgrade and its next Shopify Orders load. Extends
 [0036](0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md).
 
+Amended by [0074](0074-run-every-after-upgrade-step-in-one-job.md): one job,
+`raw_upgrade`, and one sensor, `raw_upgrade_after_release`, replace the job and
+sensor named below.
+
 ## Context
 
 A release can declare a new raw column, such as Shopify Orders'
