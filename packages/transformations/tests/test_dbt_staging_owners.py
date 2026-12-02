@@ -20,7 +20,8 @@ def test_the_check_reads_the_committed_client_alias_of_a_disabled_source(
     _ = shutil.copytree(SAMPLE, project)
     model = project / "models" / "my_events.sql"
     _ = model.write_text(
-        "{{ config(schema='staging', alias='stg_klaviyo__events') }} select 1 as id"
+        "{{ config(schema='staging', alias='stg_klaviyo__events' "
+        "if flags.WHICH == 'build' else 'parse_only_alias') }} select 1 as id"
     )
     _ = (project / "models" / "archived.sql").write_text(
         "{{ config(enabled=false, schema='staging', alias='stg_klaviyo__profiles') }} "

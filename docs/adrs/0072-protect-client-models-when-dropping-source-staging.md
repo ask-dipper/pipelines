@@ -20,13 +20,19 @@ hold the same exclusive resource as dbt builds. Start a fresh parse-only
 `dbt_staging_owners` run in the rules lane, which has a slot beside a warehouse
 writer. Compare the release's exact staging names with the parsed project’s
 non-toolkit relations in the destination catalog and staging schema, using
-dbt's resolved aliases. Use the image project or the latest mounted client
+dbt's resolved aliases under the build command's flags. Use the image project or the latest mounted client
 commit, just as a normal build does. Do not accept a list of tables from the
 caller or reuse a previous run's approval.
 
 Before any deletion, refuse a conflict by naming the model and relation. Refuse
 if the check is unavailable, the code location changes during the check, the
 project or settings no longer match, or the source is no longer safe to remove.
+
+Verify the existing objects too. A build of a different commit may have
+created them. Toolkit staging builds write the model ID to the view's catalog
+comment. Require the expected ID on every candidate view before deleting
+anything. A table, a missing marker, or a mismatched ID refuses the whole
+drop. Do not infer ownership or backfill markers from names.
 
 ## Consequences
 

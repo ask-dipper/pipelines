@@ -89,6 +89,11 @@ def test_local_shared_staging_goes_only_with_the_last_connection(
         ):
             _ = db.execute(f"create view local_staging.{name} as select 1 as id")
 
+        _ = db.execute(
+            "comment on view local_staging.stg_veracore__canceled_orders is "
+            "'model.analytics_toolkit.stg_veracore__canceled_orders'"
+        )
+
     assert _drop("veracore.a")["staging"] == []
     with duckdb.connect(warehouse) as db:
         assert db.execute(
