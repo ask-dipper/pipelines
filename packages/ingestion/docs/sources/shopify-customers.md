@@ -10,7 +10,7 @@ are not read: order metrics come from orders.
 
 ## What it loads
 
-Dataset `SHOPIFY_CUSTOMERS_RAW`, three tables:
+Dataset `raw_shopify_customers`, three tables:
 
 | Table | Nested tables | Kind |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ and retries throttled and failed requests.
 | `customer_queries` | Pinned selections per field group and page sizes |
 | `customer_parse` | Source customer to rows; NULLs for groups not read |
 | `customer_source` | The manifest, the probes, the reads and the dlt resources |
-| `defs/shopify_customers.py` | The reference Dagster consumer |
+| `source_declaration`, `defs/sources.py` | The source's declaration, and the reference Dagster consumer built from it |
 
 ## How it runs
 

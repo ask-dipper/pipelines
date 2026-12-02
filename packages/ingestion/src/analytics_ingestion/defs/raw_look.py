@@ -28,7 +28,7 @@ class RawLookConfig(dg.Config):
     dataset: str = Field(
         description=(
             "The dataset to look at: one a load's analytics/dataset tag names, "
-            "such as raw_klaviyo or SHOPIFY_ORDERS_RAW."
+            "such as raw_klaviyo or raw_shopify_orders."
         )
     )
     table: str = Field(

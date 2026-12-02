@@ -2,7 +2,7 @@
 
 ``source(name, connection)`` is the source of one client.yaml connection: the
 tables of one schema of a Snowflake database, read with the key pair in the
-settings file ``snowflake_<name>.json`` and loaded into ``raw_<name>``. A
+settings file ``snowflake_<name>.json`` and loaded into ``raw_snowflake_<name>``. A
 data share, such as Heap's export, is mounted in the reading account as a
 database and read like any other. The source's name is ``snowflake.<name>``,
 as client.yaml lists it. It imports no orchestrator and keeps no cursor;

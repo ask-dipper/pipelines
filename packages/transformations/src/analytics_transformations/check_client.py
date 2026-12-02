@@ -63,7 +63,8 @@ def create_raw(
     which ``attach_raw_files()`` attaches under that database name. A source
     marked ``meta.connections`` (ADR 0067) is created once for each of its
     connections in ``enabled``, the ``ANALYTICS_ENABLED_SOURCES`` entries:
-    ``<source>.<name>`` in ``raw_<name>`` of ``<name>/local/<name>.duckdb``.
+    ``<source>.<name>`` in ``raw_<source>_<name>`` of
+    ``<source>_<name>/local/<source>_<name>.duckdb``.
     """
     tables: defaultdict[Path, list[str]] = defaultdict(list)
     for unique_id, value in mapping(mapping(manifest).get("sources")).items():
