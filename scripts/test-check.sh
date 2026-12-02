@@ -15,6 +15,13 @@ for check_stub in $check_stubs; do
     : > "$repo/$check_stub"
 done
 cp scripts/ci_docs.py "$repo/scripts/"
+# The packages check.sh and the router find: each folder with a pyproject.toml.
+for check_fixture_package in ingestion transformations client-config; do
+    mkdir -p "$repo/packages/$check_fixture_package"
+    : > "$repo/packages/$check_fixture_package/pyproject.toml"
+done
+printf '[tool.dg]\n' | tee "$repo/packages/ingestion/pyproject.toml" \
+    > "$repo/packages/transformations/pyproject.toml"
 printf 'select 1\n' > "$repo/packages/transformations/dbt/models/orders.sql"
 printf '# Guide\n' > "$repo/README.md"
 # The sample client's check: the last lane, in the second pair of checks.
@@ -220,7 +227,7 @@ test "$(find "$CHECK_STATE" -name '*.started' | wc -l)" -eq 1
 reset_fixture
 run_check transformations --base "$base" --no-build
 grep -q -- '-T -e DBT_CHECKS=none transformations-check' "$CHECK_TRACE"
-rm -r "$repo/packages/ingestion"
+rm -r "$repo/packages/ingestion/src"
 
 # A documentation-only change builds and runs no package, but checks its links.
 printf '# Guide\n\nSee [setup](docs/setup.md).\n' > "$repo/README.md"
@@ -278,7 +285,7 @@ reset_fixture
 CI='' ANALYTICS_ENVIRONMENT=local run_check --no-build
 test -f "$CHECK_STATE/ingestion-check.finished"
 test "$(find "$CHECK_STATE" -name '*.started' | wc -l)" -eq 1
-rm -r "$repo/packages/ingestion"
+rm -r "$repo/packages/ingestion/src"
 # A change that selects every dbt test in CI runs the changed dbt tests here.
 mkdir -p "$repo/packages/transformations/src"
 printf 'pass\n' > "$repo/packages/transformations/src/build.py"
