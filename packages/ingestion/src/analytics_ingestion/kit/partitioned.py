@@ -72,7 +72,7 @@ import dagster as dg
 from analytics_client_config.run_tags import API_BUDGET
 
 from analytics_ingestion.client import ClientConfig
-from analytics_ingestion.kit import coverage, incremental
+from analytics_ingestion.kit import coverage, incremental, windowed
 from analytics_ingestion.kit.dagster import (
     dataset_tag,
     job_tags,
@@ -220,7 +220,9 @@ def windowed_assets(
             window = run_window(context, started)
         metadata = stoppable_load(source, window, list(chosen))
         loading = {key: key in selected for key in keys.values()}
-        at = held_back(context.instance, snapshots, window[1])
+        at = held_back(
+            context.instance, snapshots, windowed.coverage_end(metadata, window[1])
+        )
         claim = incremental.held_back_windowed(context.instance, loading, span[1], at)
         if claim is not None and gap_free(context.instance, days.daily, span, loading):
             coverage.publish(source.pipeline(os.environ), source.name, claim)
@@ -322,24 +324,24 @@ def results(
     keys: Mapping[str, dg.AssetKey], chosen: Iterable[str], metadata: Metadata
 ) -> Iterator[dg.MaterializeResult[None]]:
     """One materialization per table loaded, with its rows and the load."""
+    facts = windowed.read_facts(metadata)
     for name in chosen:
         yield dg.MaterializeResult(
             value=None,
             asset_key=keys[name],
-            metadata={
-                "window_start": metadata["window_start"],
-                "window_end": metadata["window_end"],
-                "dagster/row_count": metadata[f"{name}_rows"],
-                "load_ids": metadata["load_ids"],
-            },
+            metadata={**facts, "dagster/row_count": metadata[f"{name}_rows"]},
         )
 
 
 def held_back(
-    instance: dg.DagsterInstance, snapshots: Iterable[dg.AssetKey], claim: datetime
+    instance: dg.DagsterInstance,
+    snapshots: Iterable[dg.AssetKey],
+    claim: datetime | None,
 ) -> datetime | None:
     """``claim``, no later than the start of each snapshot table's last read;
     None while one has never been read."""
+    if claim is None:
+        return None
     for key in snapshots:
         event = instance.get_latest_materialization_event(key)
         found = None if event is None else event.asset_materialization
@@ -440,11 +442,7 @@ def log_days(
     every = daily.get_partition_keys_in_range(dg.PartitionKeyRange(first, last))
     for name, key in keys.items():
         for day in every:
-            facts: dict[str, str | int | list[str]] = {
-                "window_start": metadata["window_start"],
-                "window_end": metadata["window_end"],
-                "load_ids": metadata["load_ids"],
-            }
+            facts = windowed.read_facts(metadata)
             if day == last:
                 facts["dagster/row_count"] = metadata[f"{name}_rows"]
             context.log_event(

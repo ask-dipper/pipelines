@@ -15,6 +15,7 @@ from analytics_ingestion.meta_ads.fields import (
     INSIGHTS_SOURCE,
     OBJECTS_SOURCE,
 )
+from analytics_ingestion.meta_ads.insights import complete_account_day_end
 from tests.test_meta_ads import ad, decoded, fixture, load, rows
 
 
@@ -167,3 +168,34 @@ def test_lookups_skip_what_meta_will_not_show(tmp_path: Path) -> None:
     assert report["ad_videos_rows"] == 1
     # One unreadable id fails Meta's whole lookup, so each is asked alone.
     assert sorted(len(ids) for ids in meta.lookups()) == [1, 1, 2, 10, 50]
+
+
+def test_complete_account_day_end_caps_at_account_midnight() -> None:
+    la = "America/Los_Angeles"
+    assert complete_account_day_end(
+        date(2026, 1, 8),
+        date(2026, 1, 10),
+        la,
+        datetime(2026, 1, 10, 10, tzinfo=UTC),
+    ) == datetime(2026, 1, 10, 8, tzinfo=UTC)
+    assert complete_account_day_end(
+        date(2026, 1, 8),
+        date(2026, 1, 9),
+        la,
+        datetime(2026, 1, 10, 8, tzinfo=UTC),
+    ) == datetime(2026, 1, 10, 8, tzinfo=UTC)
+    assert (
+        complete_account_day_end(
+            date(2026, 1, 10),
+            date(2026, 1, 10),
+            la,
+            datetime(2026, 1, 10, 10, tzinfo=UTC),
+        )
+        is None
+    )
+    assert complete_account_day_end(
+        date(2026, 1, 1),
+        date(2026, 1, 11),
+        "Asia/Tokyo",
+        datetime(2026, 1, 10, 16, tzinfo=UTC),
+    ) == datetime(2026, 1, 10, 15, tzinfo=UTC)

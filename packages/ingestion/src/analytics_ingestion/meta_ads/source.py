@@ -94,6 +94,7 @@ from analytics_ingestion.meta_ads.graph import (
 from analytics_ingestion.meta_ads.insights import (
     Pages,
     action_hints,
+    complete_account_day_end,
     insight_pages,
     insight_params,
     insight_row,
@@ -398,7 +399,9 @@ def windowed_source(
     """One Meta Ads source behind the ``kit.windowed`` interface; ``session``
     opens the HTTP session each read uses, so tests can answer for Meta."""
 
-    def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+    def read(
+        env: Mapping[str, str], start: datetime, end: datetime
+    ) -> DltSource | windowed.WindowRead:
         settings = SETTINGS.read(env)
         token = text_value(settings, "access_token")
         account_id = text_value(settings, "ad_account_id")
@@ -412,7 +415,14 @@ def windowed_source(
         account = record(body(response), "an ad account")
         if account.get("id") != account_id:
             raise MetaApiError(f"Meta returned no ad account {account_id}")
-        return meta_ads(source_name, client, account, (start, end))
+        loaded = meta_ads(source_name, client, account, (start, end))
+        if source_name == OBJECTS_SOURCE:
+            return loaded
+        since, until = account_days(account, start, end)
+        end_at = complete_account_day_end(
+            since, until, str(account["timezone_name"]), min(end, datetime.now(UTC))
+        )
+        return windowed.WindowRead(loaded, end_at)
 
     return windowed.WindowedSource(
         source_name, tables_for(source_name), partial(pipeline, source_name), read

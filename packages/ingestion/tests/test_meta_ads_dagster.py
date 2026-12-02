@@ -363,3 +363,107 @@ def test_meta_needs_its_listing(
 ) -> None:
     env = environment(tmp_path)
     assert not for_source(source_name)(listing(monkeypatch, tmp_path), env).jobs
+
+
+def _freeze_meta(monkeypatch: pytest.MonkeyPatch, at: datetime) -> list[datetime]:
+    """Freeze Dagster/Meta clocks and wire Meta Client to an offline fixture."""
+    clock = [at]
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:
+            assert tz is UTC
+            return clock[0]
+
+    meta = fixture()
+
+    class Answered:
+        def __init__(self, **_: object) -> None:
+            self.session = meta
+
+    monkeypatch.setattr(partitioned, "datetime", Frozen)
+    monkeypatch.setattr("analytics_ingestion.meta_ads.source.datetime", Frozen)
+    monkeypatch.setattr("analytics_ingestion.meta_ads.source.Client", Answered)
+    return clock
+
+
+def _configured_job(
+    monkeypatch: pytest.MonkeyPatch, root: Path, spec: tuple[str, str, str]
+) -> tuple[dg.JobDefinition, Path]:
+    """Build ``<source>_load`` and its DuckDB path for ``(source, start, zone)``."""
+    source_name, start, zone = spec
+    root.mkdir(parents=True, exist_ok=True)
+    env = environment(root)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    cfg = client(
+        monkeypatch,
+        root,
+        f"sources:\n  {source_name}:\n    history_start: {start}\n",
+        zone=zone,
+    )
+    job = for_source(source_name)(cfg, env).resolve_job_def(f"{source_name}_load")
+    return job, root / f"state/{source_name}/local/{source_name}.duckdb"
+
+
+@pytest.mark.parametrize(
+    "source_name", (INSIGHTS_SOURCE, BREAKDOWNS_SOURCE, HOURLY_SOURCE)
+)
+def test_report_sources_cap_coverage_at_last_complete_account_day(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source_name: str
+) -> None:
+    _ = _freeze_meta(monkeypatch, datetime(2026, 1, 10, 10, tzinfo=UTC))
+    job, db = _configured_job(monkeypatch, tmp_path, (source_name, "2026-01-09", "UTC"))
+    with dg.instance_for_test() as instance:
+        assert job.execute_in_process(
+            instance=instance,
+            tags={RANGE_START: "2026-01-09", RANGE_END: "2026-01-10"},
+        ).success
+
+    assert coverage(db) == {source_name: datetime(2026, 1, 10, 8, tzinfo=UTC)}
+
+
+def test_partial_breakdowns_and_incomplete_first_day_respect_account_coverage(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clock = _freeze_meta(monkeypatch, datetime(2026, 1, 10, 10, tzinfo=UTC))
+    ins_job, ins_db = _configured_job(
+        monkeypatch,
+        tmp_path / "insights",
+        (INSIGHTS_SOURCE, "2026-01-10", "America/Los_Angeles"),
+    )
+    with dg.instance_for_test() as instance:
+        assert ins_job.execute_in_process(
+            instance=instance, partition_key="2026-01-10"
+        ).success
+    assert not ins_db.exists() or coverage(ins_db) == {}
+
+    bd_job, bd_db = _configured_job(
+        monkeypatch, tmp_path / "breakdowns", (BREAKDOWNS_SOURCE, "2026-01-09", "UTC")
+    )
+    age = [key(BREAKDOWNS_SOURCE, "ad_insights_age_gender")]
+    rest = [
+        key(BREAKDOWNS_SOURCE, "ad_insights_placement"),
+        key(BREAKDOWNS_SOURCE, "ad_insights_device"),
+    ]
+    day8 = {BREAKDOWNS_SOURCE: datetime(2026, 1, 9, 8, tzinfo=UTC)}
+    with dg.instance_for_test() as instance:
+        clock[0] = datetime(2026, 1, 10, 7, tzinfo=UTC)
+        assert bd_job.execute_in_process(
+            instance=instance,
+            tags={RANGE_START: "2026-01-09", RANGE_END: "2026-01-10"},
+        ).success
+        assert coverage(bd_db) == day8
+
+        clock[0] = datetime(2026, 1, 10, 9, tzinfo=UTC)
+        assert bd_job.execute_in_process(
+            instance=instance, partition_key="2026-01-10", asset_selection=age
+        ).success
+        assert coverage(bd_db) == day8
+
+        assert bd_job.execute_in_process(
+            instance=instance, partition_key="2026-01-10", asset_selection=rest
+        ).success
+        assert coverage(bd_db) == {
+            BREAKDOWNS_SOURCE: datetime(2026, 1, 10, 8, tzinfo=UTC)
+        }

@@ -143,6 +143,11 @@ rate limit:
   overlap without gaps). Every scheduled refresh also extends back to the
   earliest incomplete or missed day (up to its recovery cap) so missed daily
   ticks do not leave silent gaps.
+- For coverage ([ADR 0041](../../../../docs/adrs/0041-publish-source-coverage-from-ingestion.md)),
+  `meta_ads_insights`, `meta_ads_breakdowns`, and `meta_ads_hourly` publish the
+  end of the last completed ad-account calendar day held in full (rather than
+  a partial day's `window_end`), whereas `meta_ads_objects` publishes at the end
+  of its `updated_time` window (held back by its snapshots).
 - A first load is a Dagster backfill of the days you want. Meta keeps about
   37 months of daily insights and 13 months of hourly insights.
 

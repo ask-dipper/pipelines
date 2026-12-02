@@ -106,6 +106,24 @@ def complete_days(
     }
 
 
+def latest_claim(
+    instance: dg.DagsterInstance, key: dg.AssetKey, day: str
+) -> datetime | None:
+    """Coverage ceiling on ``key``'s latest materialization of ``day``:
+    ``coverage_end`` when present (``None`` if empty), else ``window_end``."""
+    scope = dg.AssetRecordsFilter(asset_key=key, asset_partitions=[day])
+    records = instance.fetch_materializations(scope, limit=1).records
+    found = records[0].asset_materialization if records else None
+    if found is None:
+        return None
+    if "coverage_end" in found.metadata:
+        raw = str(found.metadata["coverage_end"].value)
+        return None if not raw else datetime.fromisoformat(raw)
+    if "window_end" not in found.metadata:
+        return None
+    return datetime.fromisoformat(str(found.metadata["window_end"].value))
+
+
 def held_back_windowed(
     instance: dg.DagsterInstance,
     loading: Mapping[dg.AssetKey, bool],
@@ -118,7 +136,7 @@ def held_back_windowed(
     for key, loads in loading.items():
         if loads:
             continue
-        read = latest_reads(instance, key, (day,)).get(day)
+        read = latest_claim(instance, key, day)
         if read is None:
             return None
         claim = min(claim, read)
