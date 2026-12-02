@@ -1,12 +1,12 @@
 #!/bin/sh
 # Every exact pin (name==version) that more than one Python project declares
 # must name the same version everywhere: runtime, development and build pins.
-# Arguments replace the default list of pyproject.toml files.
+# Arguments replace the default: every project's pyproject.toml, found by its
+# place, so a new project is checked without being listed.
 set -eu
 
 if [ "$#" -eq 0 ]; then
-    set -- packages/ingestion/pyproject.toml packages/transformations/pyproject.toml \
-        packages/client-config/pyproject.toml deploy/dagster/pyproject.toml
+    set -- packages/*/pyproject.toml packages/*/*/pyproject.toml deploy/*/pyproject.toml
 fi
 for versions_file do
     if [ ! -f "$versions_file" ]; then

@@ -33,8 +33,10 @@ if [ -f "$setup_source" ] && [ ! -e "$setup_target" ] && [ ! -L "$setup_target" 
 fi
 
 # Override inherited environment locations; every checkout owns its dependencies.
-for setup_project in packages/client-config packages/ingestion packages/transformations \
-    packages/transformations/lineage deploy/dagster; do
+# Every project is found by its pyproject.toml, so a new one needs no line here.
+for setup_project in packages/*/pyproject.toml packages/*/*/pyproject.toml \
+    deploy/*/pyproject.toml; do
+    setup_project=${setup_project%/pyproject.toml}
     UV_PROJECT_ENVIRONMENT="$setup_destination/$setup_project/.venv" \
         uv sync --project "$setup_project" --locked
 done
