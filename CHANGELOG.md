@@ -13,7 +13,9 @@ lists breaking changes and the steps a client upgrade needs.
   project's aliases and each existing view's toolkit ID. A table or an unmarked
   view, including one from a previous release, stops the whole drop. Review
   those objects rather than marking them by name. Upgrade both code locations
-  together; new toolkit staging builds mark their own views.
+  together; new toolkit staging builds mark their own views. Leave
+  `persist_docs.relation` off for toolkit staging views so their comments
+  remain available for ownership.
 
 ## 2.0.0
 

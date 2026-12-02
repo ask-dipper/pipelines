@@ -29,6 +29,8 @@ def claims(raw: object, schema: str) -> list[dict[str, str]]:
     for node in map(mapping, nodes):
         if node.get("resource_type") not in ("model", "seed", "snapshot"):
             continue
+        if mapping(node["config"]).get("materialized") == "ephemeral":
+            continue  # Inlined SQL has no warehouse relation.
         if text(node["package_name"]) == TOOLKIT_PROJECT:
             continue
         if text(node["schema"]).lower() == schema.lower():

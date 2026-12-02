@@ -23,6 +23,10 @@ def test_the_check_reads_the_committed_client_alias_of_a_disabled_source(
         "{{ config(schema='staging', alias='stg_klaviyo__events' "
         "if flags.WHICH == 'build' else 'parse_only_alias') }} select 1 as id"
     )
+    _ = (project / "models" / "inlined.sql").write_text(
+        "{{ config(materialized='ephemeral', schema='staging', "
+        "alias='stg_klaviyo__flows') }} select 1 as id"
+    )
     _ = (project / "models" / "archived.sql").write_text(
         "{{ config(enabled=false, schema='staging', alias='stg_klaviyo__profiles') }} "
         "select 1 as id"
