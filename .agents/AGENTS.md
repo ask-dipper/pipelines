@@ -45,9 +45,8 @@ Dipper. Its `pnpm e2e` verifies compatibility and does not gate Pipelines merges
 ## Working and validating changes
 
 - Preserve unrelated work in the checkout and keep changes scoped to the request.
-- For now, local development does not use GitHub: no pushes, pull requests, or GitHub
-  commands. Create branches only locally, and commit and merge to `main` locally from
-  worktrees. Cloud agents may commit and push directly to `main` from their branches.
+- Work locally in worktrees without GitHub commands or pushes. Merge to `main` locally,
+  including release branches in place of release PRs. Cloud agents may push directly to `main`.
 - Keep package dependencies, lockfiles and environments independent, and use
   another package's public API, not its internals.
 - Follow `engineering-standards.md` and the owning package's guide for data
@@ -55,10 +54,7 @@ Dipper. Its `pnpm e2e` verifies compatibility and does not gate Pipelines merges
 - For nontrivial behavior changes, start with a meaningful failing test. Run
   relevant checks in the owning component's container and update its documentation.
   `scripts/check-python.sh` contains the Python validation gates.
-- ~~CI (`.github/workflows/check.yml`) runs the platform checks on every push and
-  is the gate; local runs are optional, for faster feedback
-  ([CI checks](../deploy/compose/README.md#ci-checks)). Report the CI result.~~
-  Superseded for local work until we use GitHub again: no CI runs.
+- Run checks locally while GitHub use is paused; local merges do not trigger CI.
 - For documentation-only changes, verify paths, links, and instruction symlinks.
   Report checks actually run and distinguish local validation from deployment.
 - Keep secrets out of source and output. Live integration and deployment commands
