@@ -264,6 +264,23 @@ def test_dbt_project_gates_match_declared_sources() -> None:
     connection_dbt_sources = _dbt_connection_sources()
     gates = _project_gates(project)
     assert gates
+    staging_folders = {
+        path.name
+        for path in (ROOT / "dbt/models/staging").iterdir()
+        if path.is_dir() and not path.name.startswith("_")
+    }
+    model_gates = {folder for section, folder, _ in gates if section == "models"}
+    source_gates = {folder for section, folder, _ in gates if section == "sources"}
+    assert model_gates == staging_folders, (
+        f"Missing or extra staging model +enabled gates: "
+        f"missing={sorted(staging_folders - model_gates)}, "
+        f"extra={sorted(model_gates - staging_folders)}"
+    )
+    assert source_gates == staging_folders, (
+        f"Missing or extra staging source +enabled gates: "
+        f"missing={sorted(staging_folders - source_gates)}, "
+        f"extra={sorted(source_gates - staging_folders)}"
+    )
     for section, folder, expr in gates:
         assert folder in SOURCE_NAMES, (
             f"dbt_project.yml {section}.{folder}: {folder!r} is not in SOURCE_NAMES"
