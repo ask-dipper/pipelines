@@ -8,14 +8,12 @@ trap 'rm -rf "$fixture"' EXIT
 repo="$fixture/repo"
 mkdir -p "$repo/scripts" "$repo/packages/transformations/dbt/models" \
     "$repo/examples/sample-client" "$fixture/bin"
-printf '#!/bin/sh\nexit 0\n' > "$repo/scripts/check-versions.sh"
-printf '' > "$repo/scripts/raw_columns.py"
-printf '' > "$repo/scripts/staging_agreement.py"
-printf '' > "$repo/scripts/contract.py"
-printf '' > "$repo/scripts/check_suppressions.py"
-printf '' > "$repo/scripts/uncollected_tests.py"
-printf '' > "$repo/scripts/agents_md.py"
-printf '#!/bin/sh\nexit 0\n' > "$repo/scripts/check-size.sh"
+# The repository checks that check.sh runs first pass here: each is an empty
+# file, found from check.sh so a new one needs no stub of its own.
+check_stubs=$(sed -n -E 's/^(python3|sh) (scripts\/[a-z_-]+\.(py|sh)) \|\| exit \$\?$/\2/p' "$check_source")
+for check_stub in $check_stubs; do
+    : > "$repo/$check_stub"
+done
 cp scripts/ci_docs.py "$repo/scripts/"
 printf 'select 1\n' > "$repo/packages/transformations/dbt/models/orders.sql"
 printf '# Guide\n' > "$repo/README.md"

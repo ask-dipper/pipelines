@@ -248,7 +248,8 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
     )
     sources = {
         (
-            cast(str, node["source_name"]),
+            # The folder is the client.yaml source that loads the file.
+            Path(cast(str, node["original_file_path"])).parent.name,
             cast(str, node["database"]),
             cast(str, node["schema"]),
             # A source with named connections reads each one's file.
@@ -256,193 +257,15 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
         )
         for node in manifest["sources"].values()
     }
+    folders = {path.name for path in (ROOT / "dbt/models/staging").iterdir()}
 
+    # Each VeraCore connection loads raw_veracore_<name>; the source carries
+    # no parse-time database/schema Jinja because union_connections() and
+    # attach_raw_files() resolve each enabled connection at runtime (#213).
     assert sources == {
-        (
-            "shopify_orders",
-            "raw_shopify_orders",
-            "raw_shopify_orders",
-            "shopify_orders/local/shopify_orders.duckdb",
-        ),
-        (
-            "shopify_customers",
-            "raw_shopify_customers",
-            "raw_shopify_customers",
-            "shopify_customers/local/shopify_customers.duckdb",
-        ),
-        (
-            "loop_return_headers",
-            "raw_loop_returns",
-            "raw_loop_returns",
-            "loop_returns/local/loop_returns.duckdb",
-        ),
-        (
-            "shopify_sessions",
-            "raw_shopify_sessions",
-            "raw_shopify_sessions",
-            "shopify_sessions/local/shopify_sessions.duckdb",
-        ),
-        (
-            "shopify_landing_pages",
-            "raw_shopify_landing_pages",
-            "raw_shopify_landing_pages",
-            "shopify_landing_pages/local/shopify_landing_pages.duckdb",
-        ),
-        (
-            "shopify_costs",
-            "raw_shopify_costs",
-            "raw_shopify_costs",
-            "shopify_costs/local/shopify_costs.duckdb",
-        ),
-        (
-            "shopify_gift_cards",
-            "raw_shopify_gift_cards",
-            "raw_shopify_gift_cards",
-            "shopify_gift_cards/local/shopify_gift_cards.duckdb",
-        ),
-        (
-            "shopify_store_credit_summaries",
-            "raw_shopify_store_credit_summaries",
-            "raw_shopify_store_credit_summaries",
-            "shopify_store_credit_summaries/local/shopify_store_credit_summaries.duckdb",
-        ),
-        (
-            "shopify_store_credit_transactions",
-            "raw_shopify_store_credit_transactions",
-            "raw_shopify_store_credit_transactions",
-            "shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb",
-        ),
-        (
-            "shopify_subscriptions",
-            "raw_shopify_subscriptions",
-            "raw_shopify_subscriptions",
-            "shopify_subscriptions/local/shopify_subscriptions.duckdb",
-        ),
-        (
-            "shopify_inventory_history",
-            "raw_shopify_inventory_history",
-            "raw_shopify_inventory_history",
-            "shopify_inventory_history/local/shopify_inventory_history.duckdb",
-        ),
-        (
-            "shopify_discounts",
-            "raw_shopify_discounts",
-            "raw_shopify_discounts",
-            "shopify_discounts/local/shopify_discounts.duckdb",
-        ),
-        (
-            "shopify_products",
-            "raw_shopify_products",
-            "raw_shopify_products",
-            "shopify_products/local/shopify_products.duckdb",
-        ),
-        (
-            "shopify_inventory",
-            "raw_shopify_inventory",
-            "raw_shopify_inventory",
-            "shopify_inventory/local/shopify_inventory.duckdb",
-        ),
-        (
-            "tiktok_ads",
-            "raw_tiktok_ads",
-            "raw_tiktok_ads",
-            "tiktok_ads/local/tiktok_ads.duckdb",
-        ),
-        (
-            "google_ads",
-            "raw_google_ads",
-            "raw_google_ads",
-            "google_ads/local/google_ads.duckdb",
-        ),
-        (
-            "google_search_console",
-            "raw_google_search_console",
-            "raw_google_search_console",
-            "google_search_console/local/google_search_console.duckdb",
-        ),
-        (
-            "meta_ads_breakdowns",
-            "raw_meta_ads_breakdowns",
-            "raw_meta_ads_breakdowns",
-            "meta_ads_breakdowns/local/meta_ads_breakdowns.duckdb",
-        ),
-        (
-            "meta_ads_hourly",
-            "raw_meta_ads_hourly",
-            "raw_meta_ads_hourly",
-            "meta_ads_hourly/local/meta_ads_hourly.duckdb",
-        ),
-        (
-            "meta_ads_insights",
-            "raw_meta_ads_insights",
-            "raw_meta_ads_insights",
-            "meta_ads_insights/local/meta_ads_insights.duckdb",
-        ),
-        (
-            "meta_ads_objects",
-            "raw_meta_ads_objects",
-            "raw_meta_ads_objects",
-            "meta_ads_objects/local/meta_ads_objects.duckdb",
-        ),
-        # The Klaviyo loader names its dataset itself; no setting renames it.
-        (
-            "klaviyo",
-            "raw_klaviyo",
-            "raw_klaviyo",
-            "klaviyo/local/klaviyo.duckdb",
-        ),
-        # The Roster loader names its dataset itself too.
-        (
-            "roster",
-            "raw_roster",
-            "raw_roster",
-            "roster/local/roster.duckdb",
-        ),
-        (
-            "fairing",
-            "raw_fairing",
-            "raw_fairing",
-            "fairing/local/fairing.duckdb",
-        ),
-        (
-            "okendo",
-            "raw_okendo",
-            "raw_okendo",
-            "okendo/local/okendo.duckdb",
-        ),
-        (
-            "postscript",
-            "raw_postscript",
-            "raw_postscript",
-            "postscript/local/postscript.duckdb",
-        ),
-        (
-            "rivo",
-            "raw_rivo",
-            "raw_rivo",
-            "rivo/local/rivo.duckdb",
-        ),
-        # Each VeraCore connection loads raw_veracore_<name>; the source carries
-        # no parse-time database/schema Jinja because union_connections() and
-        # attach_raw_files() resolve each enabled connection at runtime (#213).
-        (
-            "veracore",
-            "warehouse",
-            "veracore",
-            "<each connection>",
-        ),
-        # So does the Gorgias loader.
-        (
-            "gorgias",
-            "raw_gorgias",
-            "raw_gorgias",
-            "gorgias/local/gorgias.duckdb",
-        ),
-        # So does the Northbeam loader.
-        (
-            "northbeam",
-            "raw_northbeam",
-            "raw_northbeam",
-            "northbeam/local/northbeam.duckdb",
+        ("veracore", "warehouse", "veracore", "<each connection>"),
+        *(
+            (name, f"raw_{name}", f"raw_{name}", f"{name}/local/{name}.duckdb")
+            for name in folders - {"veracore"}
         ),
     }

@@ -165,37 +165,11 @@ def test_selection_enables_every_source() -> None:
             ),
         )
     }
+    # Every staging folder is a client.yaml source with a gate of its own.
+    connections = _dbt_connection_sources()
     assert gated == {
-        "meta_ads_breakdowns",
-        "meta_ads_hourly",
-        "meta_ads_insights",
-        "meta_ads_objects",
-        "google_ads",
-        "google_search_console",
-        "tiktok_ads",
-        "klaviyo",
-        "okendo",
-        "postscript",
-        "rivo",
-        "roster",
-        "fairing",
-        "gorgias",
-        "northbeam",
-        "loop_returns",
-        "shopify_costs",
-        "shopify_customers",
-        "shopify_discounts",
-        "shopify_gift_cards",
-        "shopify_inventory",
-        "shopify_inventory_history",
-        "shopify_landing_pages",
-        "shopify_orders",
-        "shopify_products",
-        "shopify_sessions",
-        "shopify_store_credit_summaries",
-        "shopify_store_credit_transactions",
-        "shopify_subscriptions",
-        "veracore.",
+        f"{path.name}." if path.name in connections else path.name
+        for path in (ROOT / "dbt/models/staging").iterdir()
     }
     enabled = dbt_selection.ENV["ANALYTICS_ENABLED_SOURCES"].split(",")
     # BigQuery, Snowflake and Google Sheets connections hold the client's own
