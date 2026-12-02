@@ -220,11 +220,11 @@ def test_refresh_bounds_recovery_and_withholds_coverage_across_large_gap(
     )
 
 
-@pytest.mark.usefixtures("env")
-def test_newer_backfill_does_not_hide_earlier_partial_day_from_recovery_or_coverage(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    clock = [datetime(2026, 7, 5, 10, tzinfo=UTC)]
+def _utc_plan(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, at: datetime
+) -> tuple[list[datetime], dg.Definitions, dg.ScheduleDefinition]:
+    """Freeze partitioned clocks and build a 2-rerun / 7-per-run UTC test plan."""
+    clock = [at]
 
     class Frozen(datetime):
         @classmethod
@@ -255,6 +255,16 @@ def test_newer_backfill_does_not_hide_earlier_partial_day_from_recovery_or_cover
     )
     schedule = defs.resolve_schedule_def("fake_refresh_schedule")
     assert isinstance(schedule, dg.ScheduleDefinition)
+    return clock, defs, schedule
+
+
+@pytest.mark.usefixtures("env")
+def test_newer_backfill_does_not_hide_earlier_partial_day_from_recovery_or_coverage(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clock, defs, schedule = _utc_plan(
+        monkeypatch, tmp_path, datetime(2026, 7, 5, 10, tzinfo=UTC)
+    )
 
     with dg.instance_for_test() as instance:
         # July 1-4 complete, July 5 partial (read through 10:00 UTC).
@@ -288,37 +298,9 @@ def test_newer_backfill_does_not_hide_earlier_partial_day_from_recovery_or_cover
 def test_refresh_recovers_when_last_completed_day_immediately_precedes_recovery_window(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    clock = [datetime(2026, 7, 2, 10, tzinfo=UTC)]
-
-    class Frozen(datetime):
-        @classmethod
-        def now(cls, tz: object = None) -> datetime:
-            assert tz is UTC
-            return clock[0]
-
-    monkeypatch.setattr("analytics_ingestion.kit.partitioned.datetime", Frozen)
-    config = client(
-        monkeypatch,
-        tmp_path,
-        "sources:\n  roster: {history_start: 2026-07-01}\n",
-        zone="UTC",
+    clock, defs, schedule = _utc_plan(
+        monkeypatch, tmp_path, datetime(2026, 7, 2, 10, tzinfo=UTC)
     )
-    recorder = Recorder()
-    source = WindowedSource(NAME, TABLES, recorder.pipeline, recorder.read)
-    defs = partitioned_capture(
-        config,
-        dict(os.environ),
-        source,
-        Plan(
-            FIRST,
-            Load(JOB, "raw_fake"),
-            Refresh("daily"),
-            rerun_days=2,
-            days_per_run=7,
-        ),
-    )
-    schedule = defs.resolve_schedule_def("fake_refresh_schedule")
-    assert isinstance(schedule, dg.ScheduleDefinition)
 
     with dg.instance_for_test() as instance:
         assert run(defs, instance, ("2026-07-01", "2026-07-01")).success
@@ -350,34 +332,8 @@ def test_refresh_recovers_when_last_completed_day_immediately_precedes_recovery_
 def test_partial_table_refresh_caps_coverage_at_unselected_tables_last_read(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    clock = [datetime(2026, 7, 10, 9, tzinfo=UTC)]
-
-    class Frozen(datetime):
-        @classmethod
-        def now(cls, tz: object = None) -> datetime:
-            assert tz is UTC
-            return clock[0]
-
-    monkeypatch.setattr("analytics_ingestion.kit.partitioned.datetime", Frozen)
-    config = client(
-        monkeypatch,
-        tmp_path,
-        "sources:\n  roster: {history_start: 2026-07-01}\n",
-        zone="UTC",
-    )
-    recorder = Recorder()
-    source = WindowedSource(NAME, TABLES, recorder.pipeline, recorder.read)
-    defs = partitioned_capture(
-        config,
-        dict(os.environ),
-        source,
-        Plan(
-            FIRST,
-            Load(JOB, "raw_fake"),
-            Refresh("daily"),
-            rerun_days=2,
-            days_per_run=7,
-        ),
+    clock, defs, _ = _utc_plan(
+        monkeypatch, tmp_path, datetime(2026, 7, 10, 9, tzinfo=UTC)
     )
 
     with dg.instance_for_test() as instance:
@@ -402,37 +358,9 @@ def test_partial_table_refresh_caps_coverage_at_unselected_tables_last_read(
 def test_refresh_recovers_missing_history_start_when_later_days_loaded(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    clock = [datetime(2026, 7, 5, 10, tzinfo=UTC)]
-
-    class Frozen(datetime):
-        @classmethod
-        def now(cls, tz: object = None) -> datetime:
-            assert tz is UTC
-            return clock[0]
-
-    monkeypatch.setattr("analytics_ingestion.kit.partitioned.datetime", Frozen)
-    config = client(
-        monkeypatch,
-        tmp_path,
-        "sources:\n  roster: {history_start: 2026-07-01}\n",
-        zone="UTC",
+    clock, defs, schedule = _utc_plan(
+        monkeypatch, tmp_path, datetime(2026, 7, 5, 10, tzinfo=UTC)
     )
-    recorder = Recorder()
-    source = WindowedSource(NAME, TABLES, recorder.pipeline, recorder.read)
-    defs = partitioned_capture(
-        config,
-        dict(os.environ),
-        source,
-        Plan(
-            FIRST,
-            Load(JOB, "raw_fake"),
-            Refresh("daily"),
-            rerun_days=2,
-            days_per_run=7,
-        ),
-    )
-    schedule = defs.resolve_schedule_def("fake_refresh_schedule")
-    assert isinstance(schedule, dg.ScheduleDefinition)
 
     with dg.instance_for_test() as instance:
         assert run(defs, instance, ("2026-07-02", "2026-07-04")).success
@@ -448,3 +376,37 @@ def test_refresh_recovers_missing_history_start_when_later_days_loaded(
         ).success
 
     assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 5, 10, tzinfo=UTC)}
+
+
+@pytest.mark.usefixtures("env")
+def test_refresh_recovers_missing_day_when_preceding_partition_is_partial(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clock, defs, schedule = _utc_plan(
+        monkeypatch, tmp_path, datetime(2026, 7, 1, 10, tzinfo=UTC)
+    )
+
+    with dg.instance_for_test() as instance:
+        assert run(defs, instance, ("2026-07-01", "2026-07-01")).success
+        assert coverage(database(tmp_path)) == {
+            NAME: datetime(2026, 7, 1, 10, tzinfo=UTC)
+        }
+
+        # Skip July 2 while July 1 preceding the 7-day window is partial.
+        clock[0] = datetime(2026, 7, 9, 10, tzinfo=UTC)
+        assert run(defs, instance, ("2026-07-03", "2026-07-08")).success
+        assert coverage(database(tmp_path)) == {
+            NAME: datetime(2026, 7, 1, 10, tzinfo=UTC)
+        }
+
+        refresh = _tick_at(schedule, instance, clock[0])
+        assert (refresh.tags[RANGE_START], refresh.tags[RANGE_END]) == (
+            "2026-07-02",
+            "2026-07-09",
+        )
+        assert run(
+            defs, instance, (refresh.tags[RANGE_START], refresh.tags[RANGE_END])
+        ).success
+
+    # Coverage remains withheld until July 1 is backfilled completely.
+    assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 1, 10, tzinfo=UTC)}

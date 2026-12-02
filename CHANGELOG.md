@@ -90,11 +90,14 @@ lists breaking changes and the steps a client upgrade needs.
     only active `SOURCE_NAMES`, it rejects `meta_ads` after upgrading to this
     release. Either run `source_drop` with `source: meta_ads` **before**
     bumping the toolkit pin (after copying or backing up any retained history
-    and removing `sources.meta_ads` from `client.yaml`), or keep `raw_meta_ads`
-    until the new datasets are verified and then drop `raw_meta_ads`, the
-    retired `stg_meta_ads__*` views, the `meta_ads` rows in
-    `pipelines.coverage_records`, and `<state_root>/meta_ads/` directly in the
-    warehouse and local state directory.
+    and removing `sources.meta_ads` from `client.yaml`; on the local DuckDB
+    target, `source_drop` only removes the raw DuckDB file, coverage, and
+    `<state_root>/meta_ads/` because `drop_staging()` runs only against a
+    shared warehouse, so also drop the retired `stg_meta_ads__*` views in
+    dbt's local DuckDB file), or keep `raw_meta_ads` until the new datasets are
+    verified and then drop `raw_meta_ads`, the retired `stg_meta_ads__*` views,
+    the `meta_ads` rows in `pipelines.coverage_records`, and
+    `<state_root>/meta_ads/` directly in the warehouse and local directories.
 - Windowed refresh schedules across all sources (`kit.partitioned_schedules`)
   now reread at least seven days before today when `schedule.refresh` is
   `weekly` (`WEEKLY_RERUN_DAYS`) so consecutive weekly runs overlap without
