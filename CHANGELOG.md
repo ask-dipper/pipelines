@@ -7,6 +7,8 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+## 2.1.0
+
 - Checks are lighter on a developer machine. `scripts/platform local check`
   now checks only what the checkout changes compared with `main`, and
   `ci check` and `ci verify` need `--base` outside CI: every package with every
