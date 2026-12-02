@@ -11,7 +11,7 @@ ALL_SOURCES = ROOT / "tests" / "client-all-sources.yaml"
 # Sources whose client.yaml entry requires options.
 _OPTIONS = {
     "bigquery": (
-        "    goodday:\n      project: vendor-project\n      dataset: exports\n"
+        "    exports:\n      project: vendor-project\n      dataset: exports\n"
         "      billing_project: billing-project\n      location: US\n"
         "      history_start: 2024-01-01\n"
         "      tables: {inventory_by_item: {keep_history: true}}\n"

@@ -48,14 +48,14 @@ def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
 
 
 def count(root: Path, table: str) -> int:
-    return raw_count(root / DATABASE, f"shopify_discounts_raw.{table}")
+    return raw_count(root / DATABASE, f"raw_shopify_discounts.{table}")
 
 
 def codes(root: Path) -> list[object]:
     return [
         text
         for (text,) in query(
-            root, "select code from shopify_discounts_raw.discount_codes order by 1"
+            root, "select code from raw_shopify_discounts.discount_codes order by 1"
         )
     ]
 
@@ -98,7 +98,7 @@ def test_a_load_keeps_each_discount_type_with_every_child(tmp_path: Path) -> Non
         tmp_path,
         "select method, discount_type, title, updated_at, gets_value_type,"
         " gets_percentage, minimum_type, minimum_subtotal_amount, usage_limit,"
-        " buyer_selection from shopify_discounts_raw.discounts where discount_id = ?",
+        " buyer_selection from raw_shopify_discounts.discounts where discount_id = ?",
         BASIC,
     ) == [
         (
@@ -118,7 +118,7 @@ def test_a_load_keeps_each_discount_type_with_every_child(tmp_path: Path) -> Non
         tmp_path,
         "select method, gets_value_type, gets_effect_type, gets_quantity,"
         " gets_percentage, buys_value_type, buys_quantity, uses_per_order_limit"
-        " from shopify_discounts_raw.discounts where discount_type = ?",
+        " from raw_shopify_discounts.discounts where discount_type = ?",
         "DiscountAutomaticBxgy",
     ) == [
         (
@@ -135,13 +135,13 @@ def test_a_load_keeps_each_discount_type_with_every_child(tmp_path: Path) -> Non
     assert query(
         tmp_path,
         "select minimum_quantity, max_shipping_price_amount, destination_type,"
-        " recurring_cycle_limit from shopify_discounts_raw.discounts"
+        " recurring_cycle_limit from raw_shopify_discounts.discounts"
         " where discount_type = 'DiscountCodeFreeShipping'",
     ) == [(2, Decimal("20.0"), "DiscountCountries", 1)]
     assert query(
         tmp_path,
         "select app_id, app_key, app_discount_title"
-        " from shopify_discounts_raw.discounts"
+        " from raw_shopify_discounts.discounts"
         " where discount_type = 'DiscountAutomaticApp'",
     ) == [("gid://shopify/App/7", "bundler-key", "Bundle discount")]
     children = {
@@ -155,18 +155,18 @@ def test_a_load_keeps_each_discount_type_with_every_child(tmp_path: Path) -> Non
     assert {table: count(tmp_path, table) for table in children} == children
     assert query(
         tmp_path,
-        "select side, count(*) from shopify_discounts_raw.discounts__items"
+        "select side, count(*) from raw_shopify_discounts.discounts__items"
         " group by 1 order by 1",
     ) == [("customer_buys", 5), ("customer_gets", 6)]
     # Secret-capable metafields never reach the destination.
     assert query(
         tmp_path,
-        "select distinct namespace from shopify_discounts_raw.discounts__metafields",
+        "select distinct namespace from raw_shopify_discounts.discounts__metafields",
     ) == [("custom",)]
     assert query(
         tmp_path,
         "select code, discount_id, created_by_app_id"
-        " from shopify_discounts_raw.discount_codes where code = 'CODE10'",
+        " from raw_shopify_discounts.discount_codes where code = 'CODE10'",
     ) == [("CODE10", BASIC, "gid://shopify/App/9")]
     assert codes(tmp_path) == [
         *[f"CODE{n}" for n in range(10, 15)],
@@ -194,10 +194,10 @@ def test_a_later_load_replaces_a_changed_discount_and_its_children(
 
     assert query(
         tmp_path,
-        "select gets_percentage, updated_at from shopify_discounts_raw.discounts",
+        "select gets_percentage, updated_at from raw_shopify_discounts.discounts",
     ) == [(Decimal("0.4"), at("2026-10-01T01:30:00Z"))]
     assert query(
-        tmp_path, "select item_id from shopify_discounts_raw.discounts__items"
+        tmp_path, "select item_id from raw_shopify_discounts.discounts__items"
     ) == [("gid://shopify/Product/3",)]
     assert codes(tmp_path) == ["CODE1", "CODE2"]
 
@@ -229,7 +229,7 @@ def test_the_snapshot_of_ids_shows_a_deleted_discount_is_gone(
     # The window's discount stays in raw; the snapshot no longer lists it.
     assert count(tmp_path, "discounts") == 1
     assert query(
-        tmp_path, "select discount_id from shopify_discounts_raw.discount_ids"
+        tmp_path, "select discount_id from raw_shopify_discounts.discount_ids"
     ) == [("gid://shopify/DiscountAutomaticNode/2",)]
 
 
@@ -313,7 +313,7 @@ def test_a_discount_deleted_during_the_read_is_left_out(tmp_path: Path) -> None:
     _ = run(tmp_path, shop)
 
     assert query(
-        tmp_path, "select discount_id from shopify_discounts_raw.discounts"
+        tmp_path, "select discount_id from raw_shopify_discounts.discounts"
     ) == [("gid://shopify/DiscountAutomaticNode/2",)]
 
 

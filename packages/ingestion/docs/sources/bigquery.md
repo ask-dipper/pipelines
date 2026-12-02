@@ -37,12 +37,12 @@ read with one service account. Each table is one of two kinds:
   `_snapshot_at`, so a retried read replaces only itself, and earlier reads
   stay. A read with no rows adds nothing.
 
-GoodDay inventory is the connection `goodday`:
+For example, a vendor export connection named `vendor_export`:
 
 ```yaml
 sources:
   bigquery:
-    goodday:
+    vendor_export:
       project: vendor-project          # where the tables are
       dataset: merchant_export
       billing_project: my-billing      # charged for query jobs
@@ -56,15 +56,15 @@ sources:
         orders: {window_column: updated_at, primary_key: [order_id]}
 ```
 
-The connection name is lowercase (`[a-z][a-z0-9_]*`) and may not be another
-source's name or a Snowflake connection's. It names everything the connection owns:
+The connection name is lowercase (`[a-z][a-z0-9_]*`), scoped to the BigQuery
+connector. It names everything the connection owns:
 
 | Item | Value |
 | --- | --- |
 | Source | `bigquery.<name>`, as `client.yaml` lists it |
 | Settings file | `bigquery_<name>.json`: `{"service_account": <the read-only service-account key, exactly as Google issues it>}`, which a person can enter in Dipper's form. No generic Google credential is used. |
-| Raw schema | `raw_<name>`; each table loads under its source name |
-| Local raw file | `<state root>/<name>/local/<name>.duckdb`, which local dbt attaches ([ADR 0029](../../../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
+| Raw schema | `raw_bigquery_<name>`; each table loads under its source name |
+| Local raw file | `<state root>/bigquery_<name>/local/bigquery_<name>.duckdb`, which local dbt attaches ([ADR 0029](../../../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
 | Dagster | one asset per table, `raw/bigquery/<name>/<table>`; job `bigquery_<name>_load`; schedule `bigquery_<name>_refresh_schedule` |
 | dbt gate | `bigquery.<name>` in `ANALYTICS_ENABLED_SOURCES` |
 
@@ -106,21 +106,6 @@ the claim. Imports and definition checks make no network calls.
   `_dlt_load_id` to every row.
 - Raw columns carry no meaning of their own; the staging models describe what
   each column means.
-
-## GoodDay inventory
-
-The `goodday` connection reads the vendor's `inventory_by_item` view as a
-snapshot with `keep_history: true`, so `raw_goodday.inventory_by_item` holds
-every read. `stg_goodday__inventory_daily` keeps each reporting day's last
-read; its latest day is the current inventory. The staging model needs that
-connection name, table and setting. A daily `schedule` gives one read a day;
-without one, nothing reads it on its own. Retained reads have no automatic
-expiry. The
-legacy business grain is merchant/item/location/channel, but key columns can
-be null and uniqueness is unverified, so raw loading does not deduplicate.
-Average cost is approximate raw data, **not approved exact money**: currency
-and cost basis are unverified. Approve source access and cost, and reconcile
-to a named ERP report before relying on it.
 
 A table taken out of `tables` stops loading and keeps its table in
 `raw_<connection>`. `source_table_drop` deletes it, with the listing of its

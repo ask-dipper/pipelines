@@ -10,13 +10,16 @@ import dagster as dg
 import pytest
 import requests
 
-from analytics_ingestion.defs.fairing import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.fairing.source import FAIRING
 from analytics_ingestion.kit.windowed import load
 from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import FAIRING_KEY, write_settings
+
+JOB_NAME = "fairing_load"
+build_definitions = for_source("fairing")
 
 HOST = "app.fairing.co"
 START = datetime(2026, 11, 1, tzinfo=UTC)

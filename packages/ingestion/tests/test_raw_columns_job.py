@@ -41,7 +41,7 @@ def _older_orders(env: Mapping[str, str]) -> Path:
     """Load ``orders`` with two of its declared columns, as an older
     release would have; the local DuckDB file."""
     where = target(env, "shopify_orders")
-    pipeline = where.source_pipeline("shopify_orders_raw")
+    pipeline = where.source_pipeline("raw_shopify_orders")
     hints = DECLARED["shopify_orders"]["orders"]
     kept = {name: hints[name] for name in ("shop_id", "order_id")}
     rows = dlt.resource(
@@ -55,7 +55,7 @@ def _orders_columns(database: Path) -> set[str]:
     rows = raw_rows(
         database,
         "select column_name from information_schema.columns "
-        "where table_schema = 'shopify_orders_raw' and table_name = 'orders'",
+        "where table_schema = 'raw_shopify_orders' and table_name = 'orders'",
     )
     return {str(name) for (name,) in rows}
 
@@ -118,11 +118,11 @@ def test_a_connection_gets_its_source_s_declared_columns(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     env = _environment(tmp_path, monkeypatch, VERACORE_A)
-    where = target(env, "a")
+    where = target(env, "veracore_a")
     hints = DECLARED["veracore"]["offers"]
     first = next(iter(hints))
     rows = dlt.resource([{first: "x"}], name="offers", columns={first: hints[first]})
-    _ = open_writes(where.source_pipeline("raw_a")).run(rows)
+    _ = open_writes(where.source_pipeline("raw_veracore_a")).run(rows)
     tags = _resource(env, "veracore.a")
 
     result = _execute("veracore.a", tags)

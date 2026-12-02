@@ -14,7 +14,8 @@
   {%- set optional = {} -%}
   {%- for source in graph.sources.values() if source.meta.get('connections') -%}
     {%- for name in enabled_connections(source.source_name) -%}
-      {%- do optional.update({'raw_' ~ name: root ~ '/' ~ name ~ '/local/' ~ name ~ '.duckdb'}) -%}
+      {%- set stem = source.source_name ~ '_' ~ name -%}
+      {%- do optional.update({'raw_' ~ stem: root ~ '/' ~ stem ~ '/local/' ~ stem ~ '.duckdb'}) -%}
     {%- endfor -%}
   {%- endfor -%}
   {%- do files.update(optional) -%}

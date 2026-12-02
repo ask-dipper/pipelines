@@ -55,14 +55,13 @@ from dlt.sources.rest_api.typing import EndpointResource, RESTAPIConfig
 from requests import Request, Response
 
 from analytics_ingestion.kit.parse import declared, json_object
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import DECLARED_ONLY, Fields, columns
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.kit.windowed import Table, WindowedSource, utc_text
-from analytics_ingestion.settings_forms import POSTSCRIPT as SETTINGS
+from analytics_ingestion.postscript.source_declaration import SETTINGS
 
 SOURCE = "postscript"
-DATASET = "raw_postscript"
 BASE_URL = "https://api.postscript.io/api/v2/"
 SUBSCRIBERS = "subscribers"
 SUBSCRIBER_IDS = "subscriber_ids"
@@ -131,7 +130,7 @@ TABLES = (
 
 
 def pipeline(env: Mapping[str, str]) -> Pipeline:
-    return target(env, SOURCE).source_pipeline(DATASET)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE))
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:

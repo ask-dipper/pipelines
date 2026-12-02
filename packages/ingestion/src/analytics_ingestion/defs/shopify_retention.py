@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 import dagster as dg
 from analytics_client_config import ClientConfig, Windowed, load
+from analytics_client_config.sources import shopify as shopify_config
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit.windowed import WindowedSource
@@ -20,10 +21,10 @@ def options_for(config: ClientConfig, source: str) -> Windowed | None:
     """The configured options for a Shopify source with trim support."""
     sources = config.sources
     return {
-        "shopify_orders": sources.shopify_orders,
-        "shopify_inventory_history": sources.shopify_inventory_history,
-        "shopify_sessions": sources.shopify_sessions,
-        "shopify_landing_pages": sources.shopify_landing_pages,
+        "shopify_orders": sources.get(shopify_config.ORDERS),
+        "shopify_inventory_history": sources.get(shopify_config.INVENTORY_HISTORY),
+        "shopify_sessions": sources.get(shopify_config.SESSIONS),
+        "shopify_landing_pages": sources.get(shopify_config.LANDING_PAGES),
     }.get(source)
 
 

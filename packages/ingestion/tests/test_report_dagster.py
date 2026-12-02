@@ -9,7 +9,7 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.shopify_reports import build_report_definitions
+from analytics_ingestion.defs.sources import build_definitions as _build_sources
 from analytics_ingestion.shopify.report_source import KEYS
 from analytics_ingestion.shopify.reports import ReportKind
 from tests.client_files import client
@@ -30,7 +30,9 @@ def definitions(
     body = f"sources:\n  shopify_{kind}:\n    history_start: 2026-09-01\n" + (
         f"    schedule: {{refresh: {schedule}}}\n" if schedule else ""
     )
-    return build_report_definitions(client(monkeypatch, tmp_path, body), env, kind)
+    return _build_sources(
+        client(monkeypatch, tmp_path, body), env, sources=(f"shopify_{kind}",)
+    )
 
 
 @pytest.mark.parametrize("kind", list(KEYS))
@@ -44,7 +46,7 @@ def test_each_report_is_one_partitioned_asset_of_its_own_job(
     assert set(graph.get_all_asset_keys()) == {asset}
     assert graph.get(asset).is_partitioned
     job = loaded.resolve_job_def(f"shopify_{kind}_load")
-    assert job.tags["analytics/dataset"] == f"shopify_{kind}_raw"
+    assert job.tags["analytics/dataset"] == f"raw_shopify_{kind}"
     assert job.tags.get("analytics/startable") == "true"
     assert not loaded.schedules
 
@@ -66,7 +68,7 @@ def test_a_run_of_one_day_loads_that_shop_day(
 
     assert result.success
     assert reports.reads == [date(2026, 9, 30), date(2026, 10, 1)]
-    assert query(tmp_path, "select day from shopify_sessions_raw.sessions") == [
+    assert query(tmp_path, "select day from raw_shopify_sessions.sessions") == [
         (date(2026, 10, 1),)
     ]
 

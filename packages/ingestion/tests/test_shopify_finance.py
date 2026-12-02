@@ -250,7 +250,7 @@ def test_store_credit_transactions_load_with_their_own_currency(
         tmp_path,
         "select store_credit_id, customer_id, currency_code, "
         "credited_store_credit_value, debited_store_credit_value "
-        "from shopify_store_credit_transactions_raw.store_credit_transactions",
+        "from raw_shopify_store_credit_transactions.store_credit_transactions",
         kind,
     ) == [("7", "gid://shopify/Customer/42", "CAD", Decimal(12), None)]
 
@@ -263,6 +263,6 @@ def test_finance_totals_create_their_tables_on_an_empty_day(
 ) -> None:
     SourceReports(kind).install(monkeypatch)
     _ = load(tmp_path, kind=kind)
-    assert query(tmp_path, f"select count(*) from shopify_{kind}_raw.{kind}", kind) == [
+    assert query(tmp_path, f"select count(*) from raw_shopify_{kind}.{kind}", kind) == [
         (0,)
     ]

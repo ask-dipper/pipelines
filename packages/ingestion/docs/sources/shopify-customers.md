@@ -140,7 +140,6 @@ In `client.yaml`, under `sources.shopify_customers`:
 The code location reads them when it loads, so a change applies once it
 reloads. `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds the shop
 domain and Admin API token, as for every Shopify source.
-`SHOPIFY_CUSTOMERS_DATASET` names the raw schema (default
-`SHOPIFY_CUSTOMERS_RAW`). Local runs load
+The raw schema is `raw_shopify_customers`. Local runs load
 `<state root>/shopify_customers/local/shopify_customers.duckdb`; the pipeline
 is `shopify_customers_dlt_<environment>_<shop>`.

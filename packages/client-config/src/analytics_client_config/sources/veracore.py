@@ -1,0 +1,22 @@
+"""VeraCore named-connection declaration for client.yaml."""
+
+from analytics_client_config.options import parse_windowed
+from analytics_client_config.schema import windowed_schema
+from analytics_client_config.sources import SourceDeclaration
+
+LANE = "daily"
+
+SOURCE = SourceDeclaration(
+    name="veracore",
+    connector="veracore",
+    lane=LANE,
+    parse=lambda reader: parse_windowed(reader, LANE),
+    schema=windowed_schema(
+        LANE,
+        "The first day of warehouse orders, packages and cancellations, in the "
+        "reporting time zone.",
+    ),
+    takes_connections=True,
+    flat_settings=("history_start", "schedule"),
+    kind="windowed",
+)

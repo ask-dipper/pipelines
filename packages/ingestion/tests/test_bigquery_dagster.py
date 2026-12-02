@@ -6,11 +6,13 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.bigquery import build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.dagster import cron
 from tests.bigquery_fakes import FakeBigQuery, environment, raw_file
 from tests.client_files import client
 from tests.duckdb_reads import coverage, raw_rows
+
+build_definitions = for_source("bigquery")
 
 JOB = "bigquery_goodday_load"
 LISTED = """\
@@ -61,7 +63,7 @@ def test_each_table_is_an_asset_and_a_table_without_a_window_a_snapshot(
     assert not graph.get(key("orders_keys")).is_partitioned
     job = loaded.resolve_job_def(JOB)
     assert job.tags["analytics/exclusive-resource"] == "bigquery-goodday"
-    assert job.tags["analytics/dataset"] == "raw_goodday"
+    assert job.tags["analytics/dataset"] == "raw_bigquery_goodday"
     assert not loaded.schedules
 
 
@@ -87,11 +89,11 @@ def test_a_run_of_one_day_loads_that_day_and_the_snapshot(
         )
 
     assert days.success and snapshot.success
-    assert raw_rows(raw_file(tmp_path), "select order_id from raw_goodday.orders") == [
-        (2,)
-    ]
     assert raw_rows(
-        raw_file(tmp_path), "select item_id from raw_goodday.inventory_by_item"
+        raw_file(tmp_path), "select order_id from raw_bigquery_goodday.orders"
+    ) == [(2,)]
+    assert raw_rows(
+        raw_file(tmp_path), "select item_id from raw_bigquery_goodday.inventory_by_item"
     ) == [(1,)]
     # Days before the 9th are missing, so nothing is claimed complete.
     assert "bigquery.goodday" not in coverage(raw_file(tmp_path))

@@ -41,7 +41,7 @@ def run(
 
 
 def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
-    return raw_rows(root / DATABASE, sql.replace("{s}", "shopify_orders_raw"))
+    return raw_rows(root / DATABASE, sql.replace("{s}", "raw_shopify_orders"))
 
 
 def minute(n: int) -> str:

@@ -72,7 +72,7 @@ VALUES: dict[str, dict[str, str]] = {
 def _raw(path: Path) -> None:
     tables = {"orders": {**KEYS, **EXTRA_ORDER_COLUMNS}, **EXTRA_TABLES}
     with duckdb.connect(str(path)) as db:
-        _ = db.execute("create schema raw")
+        _ = db.execute("create schema raw_shopify_orders")
         for table, columns in tables.items():
             values = {"shop_id": "'shop-1'", "order_id": "'order-1'"}
             values |= VALUES[table]
@@ -80,7 +80,9 @@ def _raw(path: Path) -> None:
                 f"cast({values.get(name, 'null')} as {kind}) as {name}"
                 for name, kind in columns.items()
             )
-            _ = db.execute(f"create table raw.{table} as select {select}")
+            _ = db.execute(
+                f"create table raw_shopify_orders.{table} as select {select}"
+            )
 
 
 def _build(path: Path) -> subprocess.CompletedProcess[str]:
@@ -106,7 +108,6 @@ def _build(path: Path) -> subprocess.CompletedProcess[str]:
             "ANALYTICS_ENVIRONMENT": "ci",
             "DBT_NAMESPACE": "fulfillment",
             "DUCKDB_PATH": str(path),
-            "SHOPIFY_ORDERS_DATASET": "raw",
         },
         timeout=120,
         capture_output=True,

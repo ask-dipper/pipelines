@@ -10,7 +10,7 @@ import dagster as dg
 import pytest
 import requests
 
-from analytics_ingestion.defs.rivo import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.rivo.source import RIVO
@@ -18,6 +18,9 @@ from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import RIVO_KEY, write_settings
+
+JOB_NAME = "rivo_load"
+build_definitions = for_source("rivo")
 
 HOST = "developer-api.rivo.io"
 PREFIX = "/merchant_api/v1/"

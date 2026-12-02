@@ -76,16 +76,15 @@ unquoted names uppercase, and the driver matches either. A table created with
 a quoted mixed-case name cannot be listed. `database`, `schema` and
 `warehouse` are Snowflake identifiers, written unquoted.
 
-The connection name is lowercase (`[a-z][a-z0-9_]*`) and may not be another
-source's name or a BigQuery connection's. It names everything the connection
-owns:
+The connection name is lowercase (`[a-z][a-z0-9_]*`), scoped to the Snowflake
+connector. It names everything the connection owns:
 
 | Item | Value |
 | --- | --- |
 | Source | `snowflake.<name>`, as `client.yaml` lists it |
 | Settings file | `snowflake_<name>.json`: the account, user, role and key pair ([credentials](../credentials/snowflake.md)) |
-| Raw schema | `raw_<name>`; each table loads under its source name |
-| Local raw file | `<state root>/<name>/local/<name>.duckdb` ([ADR 0029](../../../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
+| Raw schema | `raw_snowflake_<name>`; each table loads under its source name |
+| Local raw file | `<state root>/snowflake_<name>/local/snowflake_<name>.duckdb` ([ADR 0029](../../../../docs/adrs/0029-load-every-source-into-local-duckdb.md)) |
 | Dagster | one asset per table, `raw/snowflake/<name>/<table>`; job `snowflake_<name>_load`; schedule `snowflake_<name>_refresh_schedule` |
 
 ## Windows
@@ -139,9 +138,9 @@ through the claim. Imports and definition checks make no network calls.
 - Type changes fail; new columns are added. dlt normalizes column names to
   snake_case and adds `_dlt_id` and `_dlt_load_id` to every row.
 - The toolkit has no staging models for these tables: they are whatever the
-  client lists. A client's own dbt models read them from `raw_<name>`.
+  client lists. A client's own dbt models read them from `raw_snowflake_<name>`.
 
 A table taken out of `tables` stops loading and keeps its table in
-`raw_<connection>`. `source_table_drop` deletes it, with the listing of its
+`raw_snowflake_<connection>`. `source_table_drop` deletes it, with the listing of its
 keys, named `snowflake.<connection>.<table>`: see
 [client configuration](../client-configuration.md).

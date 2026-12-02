@@ -121,8 +121,10 @@ def test_the_keys_of_a_windowed_table_prune_rows_deleted_at_the_source(
     report = load(goodday(), env, (START, END), ["orders_keys"])
 
     assert report["orders_keys_rows"] == 1
-    assert rows(tmp_path, "select order_id from raw_goodday.orders_keys") == [(2,)]
-    assert rows(tmp_path, "select order_id from raw_goodday.orders") == [(2,)]
+    assert rows(tmp_path, "select order_id from raw_bigquery_goodday.orders_keys") == [
+        (2,)
+    ]
+    assert rows(tmp_path, "select order_id from raw_bigquery_goodday.orders") == [(2,)]
 
 
 def test_a_windowed_table_reads_only_rows_in_the_window(
@@ -140,7 +142,9 @@ def test_a_windowed_table_reads_only_rows_in_the_window(
     report = load(goodday(), environment(tmp_path), (START, END), ["orders"])
 
     assert report["orders_rows"] == 2
-    assert rows(tmp_path, "select order_id from raw_goodday.orders order by 1") == [
+    assert rows(
+        tmp_path, "select order_id from raw_bigquery_goodday.orders order by 1"
+    ) == [
         (2,),
         (3,),
     ]
@@ -159,9 +163,9 @@ def test_a_window_read_again_keeps_one_row_at_its_latest_state(
 
     _ = load(goodday(), env, (START, END), ["orders"])
 
-    assert rows(tmp_path, "select order_id, status from raw_goodday.orders") == [
-        (1, "paid")
-    ]
+    assert rows(
+        tmp_path, "select order_id, status from raw_bigquery_goodday.orders"
+    ) == [(1, "paid")]
 
 
 def test_a_snapshot_is_read_in_full_and_replaced(
@@ -176,7 +180,9 @@ def test_a_snapshot_is_read_in_full_and_replaced(
     report = load(goodday(), env, (START, END), ["inventory_by_item"])
 
     assert report["inventory_by_item_rows"] == 1
-    assert rows(tmp_path, "select item_id from raw_goodday.inventory_by_item") == [(2,)]
+    assert rows(
+        tmp_path, "select item_id from raw_bigquery_goodday.inventory_by_item"
+    ) == [(2,)]
 
 
 def test_a_snapshot_with_history_keeps_each_read_once(
@@ -199,8 +205,8 @@ def test_a_snapshot_with_history_keeps_each_read_once(
     assert report["inventory_by_item_rows"] == 2
     assert rows(
         tmp_path,
-        "select _snapshot_at, item_id, on_hand from raw_goodday.inventory_by_item "
-        "order by 1, 2",
+        "select _snapshot_at, item_id, on_hand "
+        "from raw_bigquery_goodday.inventory_by_item order by 1, 2",
     ) == [
         (END, 1, Decimal(5)),
         (END, 2, Decimal(7)),
@@ -223,11 +229,12 @@ def test_columns_keep_their_reflected_types(
     assert rows(
         tmp_path,
         "select data_type from information_schema.columns where table_schema = "
-        "'raw_goodday' and column_name in ('on_hand', 'updated_at') order by 1",
+        "'raw_bigquery_goodday' and column_name in ('on_hand', 'updated_at') "
+        "order by 1",
     ) == [("DECIMAL(38,9)",), ("TIMESTAMP WITH TIME ZONE",)]
-    assert rows(tmp_path, "select on_hand from raw_goodday.inventory_by_item") == [
-        (Decimal("12.5"),)
-    ]
+    assert rows(
+        tmp_path, "select on_hand from raw_bigquery_goodday.inventory_by_item"
+    ) == [(Decimal("12.5"),)]
 
 
 def test_only_the_tables_asked_for_are_read(

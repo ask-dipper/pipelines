@@ -10,13 +10,15 @@ import dagster as dg
 import pytest
 import requests
 
-from analytics_ingestion.defs.impact_radius import build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.impact_radius.source import TABLES, windowed
 from analytics_ingestion.kit.windowed import load
 from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import SID, write_settings
+
+build_definitions = for_source("impact_radius")
 
 HOST = "api.impact.com"
 START = datetime(2026, 11, 1, tzinfo=UTC)

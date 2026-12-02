@@ -2,7 +2,6 @@
 same way. The sources are found from ``Sources``, so a new one is covered
 without a test of its own."""
 
-from dataclasses import fields
 from datetime import date
 from typing import cast
 
@@ -10,20 +9,20 @@ import pytest
 
 from analytics_client_config import (
     CADENCES,
+    DEFAULT_REGISTRY,
     FASTEST,
     LANES,
     ConfigError,
     Refresh,
-    Sources,
     Windowed,
     parse,
 )
 from tests.test_config import MINIMAL
 
 WINDOWED = [
-    field.name
-    for field in fields(Sources)
-    if cast(object, field.type) == Windowed | None
+    decl.name
+    for decl in DEFAULT_REGISTRY.declarations.values()
+    if decl.kind == "windowed" and not decl.takes_connections
 ]
 DAY = date(2024, 6, 1)
 TRIM_SOURCES = (
@@ -36,7 +35,7 @@ TRIM_SOURCES = (
 
 def block(source: str, settings: str) -> Windowed | None:
     config = parse(MINIMAL + f"sources:\n  {source}: {settings}\n")
-    return cast(Windowed | None, getattr(config.sources, source))
+    return cast(Windowed | None, config.sources.raw(source))
 
 
 def test_the_sources_set_by_a_first_day_are_found() -> None:

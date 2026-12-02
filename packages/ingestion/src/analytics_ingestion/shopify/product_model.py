@@ -1,6 +1,6 @@
 """Raw product catalog contract: table and column declarations.
 
-Physical tables in the product dataset (``SHOPIFY_PRODUCTS_DATASET``):
+Physical tables in the product dataset (``raw_shopify_<source>``):
 
 ==========================================  ==================================
 Table                                       Content

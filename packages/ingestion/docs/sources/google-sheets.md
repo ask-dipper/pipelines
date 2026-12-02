@@ -13,7 +13,7 @@ catalog. It has no dbt models yet.
 ## What it loads
 
 One table per tab, named by the tab's `table` in `client.yaml`, in the
-connection's dataset, `raw_<connection>`. The tab's first row names the columns, in dlt's
+connection's dataset, `raw_google_sheets_<connection>`. The tab's first row names the columns, in dlt's
 snake_case (`Product Name` loads as `product_name`). Every cell loads as the
 text the sheet displays, such as `$10.00` or `1/2/2026`, so a column's type
 never changes with what someone types in it; staging casts. A column with a
@@ -101,7 +101,7 @@ shared with the service account.
 ### Deleting a tab's table
 
 A tab taken out of `client.yaml` stops loading, and its table stays in
-`raw_<connection>` with the rows it last held. `source_table_drop` deletes
+`raw_google_sheets_<connection>` with the rows it last held. `source_table_drop` deletes
 that one table, named `google_sheets.<connection>.<table>`, as it does a
 table a BigQuery or Snowflake connection no longer lists: see
 [client configuration](../client-configuration.md) and
@@ -128,9 +128,9 @@ sources:
           daily_snapshots: true
 ```
 
-- The connection's name, `catalog` here, names its dataset, `raw_catalog`,
-  and its settings file. It is unique across the client's connections and is
-  never a source's name. `tables` or `schedule` directly under
+- The connection's name, `catalog` here, names its dataset, `raw_google_sheets_catalog`,
+  and its settings file (`google_sheets_catalog.json`). It is scoped to the
+  Google Sheets connector. `tables` or `schedule` directly under
   `google_sheets` fails, asking for a connection name.
 - `tables`: the tabs to load, each listed under the name of the table it
   loads into, as a BigQuery or Snowflake connection lists its tables, with
@@ -149,5 +149,5 @@ source asks Google only for the `spreadsheets.readonly` scope. A person can
 enter the key in Dipper's form
 ([ADR 0047](../../../../docs/adrs/0047-describe-each-settings-file-a-person-fills-in.md)).
 `ANALYTICS_ENVIRONMENT` selects the target: local runs load
-`<state root>/<connection>/local/<connection>.duckdb`, and development and
+`<state root>/google_sheets_<connection>/local/google_sheets_<connection>.duckdb`, and development and
 production load the warehouse `client.yaml` names.

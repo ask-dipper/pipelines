@@ -6,7 +6,7 @@ import pytest
 
 from analytics_ingestion.client import ConfigError, not_listed
 from analytics_ingestion.definitions import defs
-from analytics_ingestion.defs.shopify_orders import defs as orders
+from analytics_ingestion.defs.sources import defs as orders
 from tests.client_files import write_client
 from tests.source_environment import write_settings
 

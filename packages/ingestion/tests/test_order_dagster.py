@@ -10,16 +10,19 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs import shopify_orders
-from analytics_ingestion.defs.shopify_orders import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.incremental import READ_FROM
 from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.shopify import order_source as shopify_orders
 from analytics_ingestion.shopify.order_source import windowed
 from tests.client_files import client, listing
 from tests.duckdb_reads import raw_rows
 from tests.no_sleep import no_sleep
 from tests.shopify_fakes import FakeShop, order
 from tests.source_environment import write_settings
+
+JOB_NAME = "shopify_orders_load"
+build_definitions = for_source("shopify_orders")
 
 LISTED = "sources:\n  shopify_orders:\n    history_start: 2026-09-01\n"
 SCHEDULED = LISTED + "    schedule: {refresh: every_5_minutes}\n"
@@ -50,7 +53,7 @@ def test_orders_are_partitioned_by_day_and_their_ids_are_a_snapshot(
     assert not graph.get(key("order_ids")).is_partitioned
     job = loaded.resolve_job_def(JOB_NAME)
     assert job.tags["analytics/exclusive-resource"] == "shopify-orders"
-    assert job.tags["analytics/dataset"] == "shopify_orders_raw"
+    assert job.tags["analytics/dataset"] == "raw_shopify_orders"
     assert job.tags.get("analytics/startable") == "true"
     assert not loaded.schedules
 
@@ -83,10 +86,10 @@ def test_a_run_of_one_day_loads_that_days_orders(
 
     assert result.success
     database = tmp_path / "state/shopify_orders/local/shopify_orders.duckdb"
-    assert raw_rows(database, "select order_id from shopify_orders_raw.orders") == [
+    assert raw_rows(database, "select order_id from raw_shopify_orders.orders") == [
         ("gid://shopify/Order/1",)
     ]
-    assert raw_rows(database, "select count(*) from shopify_orders_raw.order_ids") == [
+    assert raw_rows(database, "select count(*) from raw_shopify_orders.order_ids") == [
         (2,)
     ]
 

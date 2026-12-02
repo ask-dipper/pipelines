@@ -37,9 +37,8 @@ from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.helpers.rest_client.client import RESTClient
 
 from analytics_ingestion.kit import windowed
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.klaviyo.api import (
-    DATASET,
     SOURCE,
     Entity,
     Settings,
@@ -72,7 +71,7 @@ from analytics_ingestion.klaviyo.reports import (
     flow_daily,
 )
 
-__all__ = ["DATASET", "KLAVIYO", "SOURCE", "TABLES", "pipeline", "read"]
+__all__ = ["KLAVIYO", "SOURCE", "TABLES", "pipeline", "read"]
 
 TABLES: tuple[Table, ...] = (
     *(entity_table(entity) for entity in ENTITIES),
@@ -204,7 +203,7 @@ def klaviyo(
 
 
 def pipeline(env: Mapping[str, str]) -> Pipeline:
-    return target(env, SOURCE).source_pipeline(DATASET)
+    return target(env, SOURCE).source_pipeline(dataset_name(SOURCE))
 
 
 def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:

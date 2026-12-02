@@ -55,7 +55,7 @@ def test_a_window_reads_every_page_of_its_updates_without_personal_data(
     assert rows(
         tmp_path,
         "select return_id, shop_id, shopify_order_id, exchange_total, refund "
-        "from loop_return_headers_raw.returns order by return_id limit 1",
+        "from raw_loop_returns.returns order by return_id limit 1",
     ) == [("0", SHOP_ID, "12600441897332", None, Decimal("174.480000000"))]
     columns = {
         str(name)
@@ -71,7 +71,7 @@ def test_a_window_reads_every_page_of_its_updates_without_personal_data(
     assert rows(
         tmp_path,
         "select table_name from information_schema.tables where table_schema = "
-        "'loop_return_headers_raw' and table_name not like '_dlt%'",
+        "'raw_loop_returns' and table_name not like '_dlt%'",
     ) == [("returns",)]
 
 
@@ -94,7 +94,7 @@ def test_a_return_read_again_keeps_one_row_at_its_latest_state(
     _ = load(windowed(SHOP_ID), env, (START, END))
 
     assert rows(
-        tmp_path, "select return_id, return_state from loop_return_headers_raw.returns"
+        tmp_path, "select return_id, return_state from raw_loop_returns.returns"
     ) == [("1", "closed")]
 
 
@@ -121,7 +121,7 @@ def test_a_cancelled_return_leaves_its_open_state(
 
     assert rows(
         tmp_path,
-        "select return_id, return_state from loop_return_headers_raw.returns "
+        "select return_id, return_state from raw_loop_returns.returns "
         "order by return_id",
     ) == [("1", "cancelled"), ("2", "review")]
     assert {query["state"] for query in api.asked} == set(STATES)

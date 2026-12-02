@@ -43,7 +43,7 @@ def test_customers_are_their_own_source(tmp_path: Path) -> None:
     assert settings.target.duckdb_path == (
         tmp_path / "state" / "shopify_customers" / "local" / "shopify_customers.duckdb"
     )
-    assert settings.dataset == "SHOPIFY_CUSTOMERS_RAW"
+    assert settings.dataset == "raw_shopify_customers"
 
 
 def test_products_are_their_own_source(tmp_path: Path) -> None:
@@ -52,24 +52,10 @@ def test_products_are_their_own_source(tmp_path: Path) -> None:
     assert settings.target.duckdb_path == (
         tmp_path / "state" / "shopify_products" / "local" / "shopify_products.duckdb"
     )
-    assert settings.dataset == "SHOPIFY_PRODUCTS_RAW"
+    assert settings.dataset == "raw_shopify_products"
     assert pipeline(settings, "products").pipeline_name == (
         "shopify_products_dlt_local_example"
     )
-
-
-def test_a_source_reads_only_its_own_dataset_variable(tmp_path: Path) -> None:
-    values = env(
-        tmp_path,
-        SHOPIFY_ORDERS_DATASET="not-an-identifier",
-        SHOPIFY_CUSTOMERS_DATASET="CUSTOMERS_FIXTURE",
-    )
-
-    assert settings_from_env(values, "shopify_customers").dataset == (
-        "CUSTOMERS_FIXTURE"
-    )
-    with pytest.raises(ConfigurationError, match="SHOPIFY_ORDERS_DATASET"):
-        _ = settings_from_env(values, "shopify_orders")
 
 
 def test_pipeline_names_keep_their_destination_state(tmp_path: Path) -> None:

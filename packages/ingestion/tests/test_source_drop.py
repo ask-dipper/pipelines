@@ -140,7 +140,6 @@ def test_a_pipe_removed_from_the_repository_is_still_dropped(
         ("orders", "no source the toolkit knows"),
         ("bigquery", "no source the toolkit knows"),
         ("snowflake", "no source the toolkit knows"),
-        ("bigquery.klaviyo", "no source the toolkit knows"),
         ("raw_klaviyo; drop", "is not a source name"),
         ("Klaviyo", "is not a source name"),
     ],
@@ -172,14 +171,15 @@ def test_a_drop_refuses_a_pipe_whose_place_an_enabled_source_writes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
 ) -> None:
     name = CONNECTIONS[source]
+    pipe_name = f"{source}_{name}"
     repo = client_repo(tmp_path)
-    _ = commit(repo, {f"pipes/{name}.yaml": PIPE})
+    _ = commit(repo, {f"pipes/{pipe_name}.yaml": PIPE})
     monkeypatch.setenv("ANALYTICS_CLIENT_REPO", str(repo))
     body = "sources: " + json.dumps({source: SOURCES[source]}) + "\n"
     _ = _environment(tmp_path, monkeypatch, body)
 
     with pytest.raises(dg.Failure, match=rf"{source}\.{name}, which client.yaml"):
-        _ = job.execute_in_process(run_config=_settings(name))
+        _ = job.execute_in_process(run_config=_settings(pipe_name))
 
 
 def _running(instance: dg.DagsterInstance, run: dg.DagsterRun) -> None:

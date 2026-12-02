@@ -33,8 +33,8 @@ def _environment(
 def _loaded(env: dict[str, str], source: str, name: str) -> Path:
     """Load a row into ``raw_<name>`` and publish coverage of connection
     ``<source>.<name>``, as its load would; the connection's state folder."""
-    where = target(env, name)
-    pipeline = where.source_pipeline(f"raw_{name}")
+    where = target(env, f"{source}_{name}")
+    pipeline = where.source_pipeline(f"raw_{source}_{name}")
     _ = open_writes(pipeline).run(dlt.resource([{"id": 1}], name="rows"))
     publish(pipeline, f"{source}.{name}", NOON)
     return where.root
@@ -54,18 +54,22 @@ def test_a_veracore_connection_drops_alone_while_another_is_listed(
 
     what = owned(env, "veracore.a")
     assert what is not None
-    assert (what.target, what.datasets, what.staging) == ("a", ("raw_a",), None)
+    assert (what.target, what.datasets, what.staging) == (
+        "veracore_a",
+        ("raw_veracore_a",),
+        None,
+    )
     assert (what.resource, what.assets) == ("veracore-a", ("raw", "veracore", "a"))
     assert _drop("veracore.a") == {
         "source": "veracore.a",
-        "datasets": ["raw_a"],
+        "datasets": ["raw_veracore_a"],
         "staging": [],
         "coverage": 1,
         "state": True,
         "assets": [],
     }
     assert not dropped.exists()
-    assert (kept / "b.duckdb").is_file()
+    assert (kept / "veracore_b.duckdb").is_file()
 
 
 def test_the_last_veracore_connection_takes_the_shared_staging(
@@ -90,10 +94,33 @@ def test_a_google_sheets_connection_drops_like_a_bigquery_connection(
 
     what = owned(env, "google_sheets.c")
     assert what is not None
-    assert (what.target, what.datasets, what.staging) == ("c", ("raw_c",), "c")
+    assert (what.target, what.datasets, what.staging) == (
+        "google_sheets_c",
+        ("raw_google_sheets_c",),
+        None,
+    )
     said = _drop("google_sheets.c")
-    assert (said["datasets"], said["coverage"], said["state"]) == (["raw_c"], 1, True)
+    assert (said["datasets"], said["coverage"], said["state"]) == (
+        ["raw_google_sheets_c"],
+        1,
+        True,
+    )
     assert not root.exists()
+
+
+def test_a_connection_named_like_a_source_still_drops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = _environment(tmp_path, monkeypatch)
+
+    what = owned(env, "bigquery.klaviyo")
+
+    assert what is not None
+    assert (what.target, what.datasets, what.staging) == (
+        "bigquery_klaviyo",
+        ("raw_bigquery_klaviyo",),
+        None,
+    )
 
 
 @dataclass

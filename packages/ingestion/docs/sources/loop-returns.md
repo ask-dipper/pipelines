@@ -5,8 +5,7 @@ The code location registers it when `client.yaml` lists `loop_returns`.
 
 ## What it loads
 
-One table, `returns`, in the dataset `LOOP_RETURN_HEADERS_RAW` (or what
-`LOOP_RETURNS_DATASET` names; the load writes it in lowercase). It holds the
+One table, `returns`, in the dataset `raw_loop_returns`. It holds the
 shop, return and Shopify order IDs, state, created and updated times,
 currency and six exact-decimal amounts. `loop_returns.contract` parses each
 record and keeps only those header fields: customer, address, tracking and

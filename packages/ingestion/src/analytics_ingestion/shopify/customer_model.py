@@ -1,6 +1,6 @@
 """Raw customer contract: table and column declarations.
 
-Physical tables in the customer dataset (``SHOPIFY_CUSTOMERS_DATASET``):
+Physical tables in the customer dataset (``raw_shopify_<source>``):
 
 ======================================  =====================================
 Table                                   Content

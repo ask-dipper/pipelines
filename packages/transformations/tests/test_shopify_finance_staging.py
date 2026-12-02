@@ -35,8 +35,8 @@ def bounds(day: str = "date '2026-11-01'") -> str:
 
 METADATA = bounds()
 RAW = f"""
-create schema raw_gift_cards;
-create table raw_gift_cards.gift_cards as
+create schema raw_shopify_gift_cards;
+create table raw_shopify_gift_cards.gift_cards as
 select '{SHOP}' as shop_id, date '2026-11-01' as day, currency as currency_code,
     cast(100 as decimal(38, 9)) as starting_gift_card_balance,
     cast(0 as decimal(38, 9)) as issued_gift_card_balance,
@@ -50,15 +50,15 @@ select '{SHOP}' as shop_id, date '2026-11-01' as day, currency as currency_code,
     cast(0 as bigint) as gift_cards_disabled, {METADATA}
 from (values ('USD'), ('CAD')) as rows(currency);
 
-create schema raw_credit_summaries;
-create table raw_credit_summaries.store_credit_summaries as
+create schema raw_shopify_store_credit_summaries;
+create table raw_shopify_store_credit_summaries.store_credit_summaries as
 select '{SHOP}' as shop_id, date '2026-11-01' as day, 'USD' as currency_code,
     cast(10.5 as decimal(38, 9)) as starting_store_credit_balance,
     cast(22.5 as decimal(38, 9)) as ending_store_credit_balance,
     cast(12 as decimal(38, 9)) as store_credit_balance_net_change, {METADATA};
 
-create schema raw_credit_transactions;
-create table raw_credit_transactions.store_credit_transactions as
+create schema raw_shopify_store_credit_transactions;
+create table raw_shopify_store_credit_transactions.store_credit_transactions as
 select '{SHOP}' as shop_id, date '2026-11-01' as day, number as store_credit_id,
     timestamptz '2026-11-01 14:30:15+00' as occurred_at,
     'Order refund' as store_credit_event, 'Shopify' as store_credit_source,
@@ -73,8 +73,8 @@ select '{SHOP}' as shop_id, date '2026-11-01' as day, number as store_credit_id,
     cast(0 as decimal(38, 9)) as expired_store_credit_value, {METADATA}
 from (values ('7'), ('8')) as rows(number);
 
-create schema raw_subscriptions;
-create table raw_subscriptions.subscriptions as
+create schema raw_shopify_subscriptions;
+create table raw_shopify_subscriptions.subscriptions as
 select '{SHOP}' as shop_id, date '2026-11-01' as day,
     cast(40 as bigint) as active_subscriptions,
     cast(3 as bigint) as subscriptions_added,
@@ -93,12 +93,7 @@ def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "shopify_store_credit_transactions",
         "shopify_subscriptions",
         namespace="finance",
-        datasets={
-            "SHOPIFY_GIFT_CARDS_DATASET": "raw_gift_cards",
-            "SHOPIFY_STORE_CREDIT_SUMMARIES_DATASET": "raw_credit_summaries",
-            "SHOPIFY_STORE_CREDIT_TRANSACTIONS_DATASET": "raw_credit_transactions",
-            "SHOPIFY_SUBSCRIPTIONS_DATASET": "raw_subscriptions",
-        },
+        datasets={},
     )
 
 
@@ -159,9 +154,9 @@ def test_a_store_credit_transaction_twice_fails_the_build(
     raw = tmp_path / "finance.duckdb"
     write_raw(
         raw,
-        "insert into raw_credit_transactions.store_credit_transactions "
+        "insert into raw_shopify_store_credit_transactions.store_credit_transactions "
         "select * replace (date '2026-11-02' as day) "
-        "from raw_credit_transactions.store_credit_transactions "
+        "from raw_shopify_store_credit_transactions.store_credit_transactions "
         "where store_credit_id = '7';",
     )
 

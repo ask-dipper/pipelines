@@ -7,8 +7,8 @@ from zoneinfo import ZoneInfo
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs import shopify_orders
 from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.shopify import order_source
 from analytics_ingestion.shopify.history_trim import (
     ConfirmedTrim,
     Trim,
@@ -34,7 +34,7 @@ def test_a_queued_load_checks_the_committed_cutoff_and_receipt(
     def fake(*, retain_from: datetime | None = None) -> WindowedSource:
         return windowed(transport=shop, sleeper=no_sleep, retain_from=retain_from)
 
-    monkeypatch.setattr(shopify_orders, "windowed", fake)
+    monkeypatch.setattr(order_source, "windowed", fake)
     stale = definitions(monkeypatch, tmp_path).resolve_job_def(JOB_NAME)
     retained = LISTED + "    retain_from: 2026-01-01\n"
     updated = definitions(monkeypatch, tmp_path, retained).resolve_job_def(JOB_NAME)

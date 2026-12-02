@@ -5,10 +5,13 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.gorgias import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from tests.client_files import client, listing
 from tests.conftest import ThrottledAdapter
 from tests.gorgias_fakes import FakeGorgias, environment, rows
+
+JOB_NAME = "gorgias_load"
+build_definitions = for_source("gorgias")
 
 LISTED = """\
 sources:

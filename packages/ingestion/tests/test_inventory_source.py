@@ -41,7 +41,7 @@ def query(root: Path, sql: str, *args: object) -> list[tuple[object, ...]]:
 
 
 def count(root: Path, table: str) -> int:
-    return raw_count(root / DATABASE, f"shopify_inventory_raw.{table}")
+    return raw_count(root / DATABASE, f"raw_shopify_inventory.{table}")
 
 
 def shop() -> FakeInventoryShop:
@@ -90,7 +90,7 @@ def test_a_load_keeps_every_record_with_every_child(tmp_path: Path) -> None:
         "select shop_id, inventory_item_id, location_id, updated_at,"
         " available_quantity, on_hand_quantity, damaged_quantity,"
         " available_updated_at, damaged_updated_at"
-        " from shopify_inventory_raw.inventory_levels where inventory_level_id = ?",
+        " from raw_shopify_inventory.inventory_levels where inventory_level_id = ?",
         LEVEL,
     ) == [
         (
@@ -108,7 +108,7 @@ def test_a_load_keeps_every_record_with_every_child(tmp_path: Path) -> None:
     assert query(
         tmp_path,
         "select variant_id, unit_cost_amount, weight_value, updated_at"
-        " from shopify_inventory_raw.inventory_items order by 1",
+        " from raw_shopify_inventory.inventory_items order by 1",
     )[0] == (
         "gid://shopify/ProductVariant/1",
         Decimal("45.0"),
@@ -119,7 +119,7 @@ def test_a_load_keeps_every_record_with_every_child(tmp_path: Path) -> None:
     assert query(
         tmp_path,
         "select distinct shop_id, inventory_transfer_id"
-        " from shopify_inventory_raw.inventory_transfers__line_items",
+        " from raw_shopify_inventory.inventory_transfers__line_items",
     ) == [(SHOP, "gid://shopify/InventoryTransfer/1")]
 
 
@@ -136,7 +136,7 @@ def test_a_later_load_replaces_inventory(tmp_path: Path) -> None:
     assert query(
         tmp_path,
         "select inventory_level_id, available_quantity"
-        " from shopify_inventory_raw.inventory_levels order by 1",
+        " from raw_shopify_inventory.inventory_levels order by 1",
     ) == [
         (LEVEL, 7),
         ("gid://shopify/InventoryLevel/2?inventory_item_id=1", 4),
@@ -144,7 +144,7 @@ def test_a_later_load_replaces_inventory(tmp_path: Path) -> None:
     assert query(
         tmp_path,
         "select distinct inventory_transfer_id"
-        " from shopify_inventory_raw.inventory_transfers__line_items",
+        " from raw_shopify_inventory.inventory_transfers__line_items",
     ) == [("gid://shopify/InventoryTransfer/2",)]
     assert count(tmp_path, "inventory_shipments") == 0
     assert count(tmp_path, "inventory_shipments__line_items") == 0
@@ -178,7 +178,7 @@ def test_a_location_deleted_during_the_read_is_left_out(tmp_path: Path) -> None:
 
     assert query(
         tmp_path,
-        "select distinct location_id from shopify_inventory_raw.inventory_levels",
+        "select distinct location_id from raw_shopify_inventory.inventory_levels",
     ) == [("gid://shopify/Location/1",)]
 
 

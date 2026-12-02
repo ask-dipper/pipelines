@@ -280,7 +280,9 @@ def _write_loaded(database: Path) -> None:
     """Every Shopify orders raw table, as a load leaves them."""
     write_raw(database, GOOD_ORDERS, GOOD_LINES)
     with duckdb.connect(str(database)) as con:
-        _ = con.execute("create table raw.order_ids (shop_id text, order_id text)")
+        _ = con.execute(
+            "create table raw_shopify_orders.order_ids (shop_id text, order_id text)"
+        )
 
 
 def _two_sources(tmp_path: Path) -> dict[str, str]:
@@ -320,7 +322,7 @@ def test_build_leaves_out_toolkit_staging_whose_raw_tables_never_loaded(
 def test_build_leaves_out_only_the_missing_table(tmp_path: Path) -> None:
     _write_loaded(tmp_path / "warehouse.duckdb")
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as con:
-        _ = con.execute("drop table raw.orders__transactions")
+        _ = con.execute("drop table raw_shopify_orders.orders__transactions")
 
     built = module.build(dbt_env(tmp_path))
 

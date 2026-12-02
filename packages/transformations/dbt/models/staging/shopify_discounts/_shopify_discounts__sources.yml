@@ -5,7 +5,7 @@ sources:
   database: '{{ ''raw_shopify_discounts'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
   # lookups match case.
-  schema: '{{ env_var(''SHOPIFY_DISCOUNTS_DATASET'', ''SHOPIFY_DISCOUNTS_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_DISCOUNTS_DATASET'', ''SHOPIFY_DISCOUNTS_RAW'') }}'
+  schema: raw_shopify_discounts
   config:
     meta: {raw_file: shopify_discounts/local/shopify_discounts.duckdb}
   tables:

@@ -10,7 +10,6 @@ setting keep reading the target database.
 import json
 import os
 import subprocess
-from datetime import date
 from pathlib import Path
 from typing import cast
 
@@ -18,17 +17,16 @@ import duckdb
 import pytest
 
 from tests.client_files import ALL_SOURCES, write_client
-from tests.goodday_fixtures import write_inventory
 
 # Real dbt project nodes these tests execute or parse (ADR 0026).
 pytestmark = pytest.mark.dbt(
-    "+stg_goodday__inventory_daily",
+    "+stg_roster__clicks",
     "stg_shopify_orders__orders",
     "+stg_shopify_orders__order_tags",
 )
 
 ROOT = Path(__file__).parents[1]
-GOODDAY_FILE = Path("goodday/local/goodday.duckdb")
+ROSTER_FILE = Path("roster/local/roster.duckdb")
 SHOPIFY_FILE = Path("shopify_orders/local/shopify_orders.duckdb")
 
 
@@ -57,16 +55,27 @@ def _local(tmp_path: Path, root: Path) -> dict[str, str]:
         "DBT_NAMESPACE": "ci_raw_files",
         "DUCKDB_PATH": str(tmp_path / "warehouse.duckdb"),
         "DBT_RAW_ROOT": str(root),
-        **write_client(tmp_path / "client", "bigquery", "shopify_orders"),
-        "GOODDAY_DATASET": "goodday_raw",
+        **write_client(tmp_path / "client", "roster", "shopify_orders"),
     }
 
 
 def test_local_build_reads_a_separate_raw_file_read_only(tmp_path: Path) -> None:
     root = tmp_path / "ingestion"
-    raw = root / GOODDAY_FILE
+    raw = root / ROSTER_FILE
     raw.parent.mkdir(parents=True)
-    write_inventory(raw)
+    with duckdb.connect(str(raw)) as db:
+        _ = db.execute("create schema raw_roster")
+        _ = db.execute(
+            "create table raw_roster.clicks as select "
+            "'c1' as click_id, '1' as ambassador__contact_id, "
+            "'a@example.com' as ambassador__email_address, "
+            "'Ada' as ambassador__first_name, 'Lovelace' as ambassador__last_name, "
+            "'l1' as referral_link_id, 'https://example.com' as landing_page_url, "
+            "null::varchar as referrer_url, 'ua' as user_agent, "
+            "null::varchar as query_params, null::varchar as utm_params, "
+            "'2026-10-26 12:00:00' as created_at, "
+            "'2026-10-26T12:05:00Z'::timestamptz as _synced_at"
+        )
     before = raw.read_bytes()
 
     # The Shopify file is absent, but this selection does not read it.
@@ -75,7 +84,7 @@ def test_local_build_reads_a_separate_raw_file_read_only(tmp_path: Path) -> None
         "--target-path",
         str(tmp_path / "target"),
         "--select",
-        "+stg_goodday__inventory_daily",
+        "+stg_roster__clicks",
         env=_local(tmp_path, root),
     )
 
@@ -86,20 +95,14 @@ def test_local_build_reads_a_separate_raw_file_read_only(tmp_path: Path) -> None
         # The warehouse holds no copy of raw tables.
         assert db.execute(
             "select count(*) from information_schema.schemata "
-            "where schema_name = 'goodday_raw'"
+            "where schema_name = 'raw_roster'"
         ).fetchone() == (0,)
         # The staging view reads the raw file through its attachment.
-        _ = db.execute(f"attach '{raw}' as raw_goodday (read_only)")
-        # Each reporting day keeps its last read.
+        _ = db.execute(f"attach '{raw}' as raw_roster (read_only)")
         assert db.execute(
-            "select inventory_date, inventory_row_id "
-            "from ci_raw_files_staging.stg_goodday__inventory_daily order by 1, 2"
-        ).fetchall() == [
-            (date(2026, 10, 25), "old"),
-            (date(2026, 10, 26), "a"),
-            (date(2026, 10, 26), "b"),
-            (date(2026, 10, 26), "c"),
-        ]
+            "select click_id, ambassador_contact_id, ambassador_email "
+            "from ci_raw_files_staging.stg_roster__clicks"
+        ).fetchall() == [("c1", 1, "a@example.com")]
 
 
 def test_missing_raw_file_fails_the_dependent_build_clearly(tmp_path: Path) -> None:
@@ -131,9 +134,9 @@ def test_loader_shaped_shopify_file_reads_its_lowercase_schema(
     raw = root / SHOPIFY_FILE
     raw.parent.mkdir(parents=True)
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute("create schema shopify_orders_raw")
+        _ = db.execute("create schema raw_shopify_orders")
         _ = db.execute(
-            "create table shopify_orders_raw.orders__tags as select "
+            "create table raw_shopify_orders.orders__tags as select "
             "'s1' as shop_id, 'o1' as order_id, ' Gift ' as tag"
         )
 
@@ -220,7 +223,7 @@ def test_local_target_names_attached_files_only_when_configured(
     assert set(plain) == set(attached)
     assert {name.split(".")[0] for name in plain.values()} == {'"warehouse"'}
     assert database(attached, "shopify_orders") == {'"raw_shopify_orders"'}
-    assert database(attached, "goodday") == {'"raw_goodday"'}
+    assert database(attached, "roster") == {'"raw_roster"'}
 
 
 def test_every_source_reads_its_loader_file_and_lowercase_schema(
@@ -231,17 +234,6 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
     target = tmp_path / "target"
     env = _local(tmp_path, tmp_path) | {
         "ANALYTICS_CLIENT_CONFIG": str(ALL_SOURCES),
-        "SHOPIFY_ORDERS_DATASET": "ORDERS_RAW",
-        "SHOPIFY_CUSTOMERS_DATASET": "CUSTOMERS_RAW",
-        "LOOP_RETURNS_DATASET": "LOOP_RAW",
-        "SHOPIFY_SESSIONS_DATASET": "SESSIONS_RAW",
-        "SHOPIFY_LANDING_PAGES_DATASET": "LANDING_RAW",
-        "SHOPIFY_COSTS_DATASET": "COSTS_RAW",
-        "SHOPIFY_PRODUCTS_DATASET": "PRODUCTS_RAW",
-        "SHOPIFY_DISCOUNTS_DATASET": "DISCOUNTS_RAW",
-        "SHOPIFY_INVENTORY_DATASET": "INVENTORY_RAW",
-        "SHOPIFY_INVENTORY_HISTORY_DATASET": "INVENTORY_HISTORY_RAW",
-        "GOODDAY_DATASET": "GOODDAY_RAW",
     }
     result = _dbt("parse", "--target-path", str(target), env=env)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -264,92 +256,86 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
         (
             "shopify_orders",
             "raw_shopify_orders",
-            "orders_raw",
+            "raw_shopify_orders",
             "shopify_orders/local/shopify_orders.duckdb",
         ),
         (
             "shopify_customers",
             "raw_shopify_customers",
-            "customers_raw",
+            "raw_shopify_customers",
             "shopify_customers/local/shopify_customers.duckdb",
         ),
         (
             "loop_return_headers",
             "raw_loop_returns",
-            "loop_raw",
+            "raw_loop_returns",
             "loop_returns/local/loop_returns.duckdb",
         ),
         (
             "shopify_sessions",
             "raw_shopify_sessions",
-            "sessions_raw",
+            "raw_shopify_sessions",
             "shopify_sessions/local/shopify_sessions.duckdb",
         ),
         (
             "shopify_landing_pages",
             "raw_shopify_landing_pages",
-            "landing_raw",
+            "raw_shopify_landing_pages",
             "shopify_landing_pages/local/shopify_landing_pages.duckdb",
         ),
         (
             "shopify_costs",
             "raw_shopify_costs",
-            "costs_raw",
+            "raw_shopify_costs",
             "shopify_costs/local/shopify_costs.duckdb",
         ),
         (
             "shopify_gift_cards",
             "raw_shopify_gift_cards",
-            "shopify_gift_cards_raw",
+            "raw_shopify_gift_cards",
             "shopify_gift_cards/local/shopify_gift_cards.duckdb",
         ),
         (
             "shopify_store_credit_summaries",
             "raw_shopify_store_credit_summaries",
-            "shopify_store_credit_summaries_raw",
+            "raw_shopify_store_credit_summaries",
             "shopify_store_credit_summaries/local/shopify_store_credit_summaries.duckdb",
         ),
         (
             "shopify_store_credit_transactions",
             "raw_shopify_store_credit_transactions",
-            "shopify_store_credit_transactions_raw",
+            "raw_shopify_store_credit_transactions",
             "shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb",
         ),
         (
             "shopify_subscriptions",
             "raw_shopify_subscriptions",
-            "shopify_subscriptions_raw",
+            "raw_shopify_subscriptions",
             "shopify_subscriptions/local/shopify_subscriptions.duckdb",
         ),
         (
             "shopify_inventory_history",
             "raw_shopify_inventory_history",
-            "inventory_history_raw",
+            "raw_shopify_inventory_history",
             "shopify_inventory_history/local/shopify_inventory_history.duckdb",
         ),
         (
             "shopify_discounts",
             "raw_shopify_discounts",
-            "discounts_raw",
+            "raw_shopify_discounts",
             "shopify_discounts/local/shopify_discounts.duckdb",
         ),
         (
             "shopify_products",
             "raw_shopify_products",
-            "products_raw",
+            "raw_shopify_products",
             "shopify_products/local/shopify_products.duckdb",
         ),
         (
             "shopify_inventory",
             "raw_shopify_inventory",
-            "inventory_raw",
+            "raw_shopify_inventory",
             "shopify_inventory/local/shopify_inventory.duckdb",
-        ),
-        (
-            "goodday",
-            "raw_goodday",
-            "goodday_raw",
-            "goodday/local/goodday.duckdb",
         ),
         (
             "tiktok_ads",
@@ -413,12 +399,13 @@ def test_every_source_reads_its_loader_file_and_lowercase_schema(
             "raw_rivo",
             "rivo/local/rivo.duckdb",
         ),
-        # Each VeraCore connection loads raw_<name>; dbt's own lookups name
-        # the first (ADR 0067).
+        # Each VeraCore connection loads raw_veracore_<name>; the source carries
+        # no parse-time database/schema Jinja because union_connections() and
+        # attach_raw_files() resolve each enabled connection at runtime (#213).
         (
             "veracore",
-            "raw_oms",
-            "raw_oms",
+            "warehouse",
+            "veracore",
             "<each connection>",
         ),
         # So does the Gorgias loader.

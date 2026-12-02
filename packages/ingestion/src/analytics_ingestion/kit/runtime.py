@@ -55,6 +55,17 @@ DUCKLAKE_RETRIES: dict[str, object] = {
 CPU_MAX = Path("/sys/fs/cgroup/cpu.max")
 
 
+def target_name(source: str) -> str:
+    """State folder and local DuckDB file stem for ``source``."""
+    return source.replace(".", "_")
+
+
+def dataset_name(source: str) -> str:
+    """Raw warehouse schema for ``source``: ``raw_<source>`` or
+    ``raw_<source>_<connection>``."""
+    return f"raw_{target_name(source)}"
+
+
 def cpus(cpu_max: Path = CPU_MAX) -> int:
     """The CPUs this process may use: its container's quota where one is set.
     DuckDB counts the host's CPUs, and each thread holds its own buffers."""

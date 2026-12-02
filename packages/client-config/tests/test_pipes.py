@@ -37,7 +37,24 @@ def test_invalid_pipes_name_the_field(pipes: str, message: str) -> None:
         _ = parse(MINIMAL + "pipes:\n" + pipes)
 
 
-def test_a_pipe_may_not_share_a_bigquery_connections_name() -> None:
+def test_a_pipe_may_not_share_a_bigquery_connections_dataset_name() -> None:
+    connection = """sources:
+  bigquery:
+    vendor:
+      project: p
+      dataset: d
+      billing_project: b
+      location: US
+      history_start: 2024-01-01
+      tables: {t: {}}
+pipes:
+  bigquery_vendor:
+"""
+    with pytest.raises(ConfigError, match="pipes.bigquery_vendor must not reuse"):
+        _ = parse(MINIMAL + connection)
+
+
+def test_a_pipe_may_share_a_connections_short_name() -> None:
     connection = """sources:
   bigquery:
     vendor:
@@ -50,5 +67,16 @@ def test_a_pipe_may_not_share_a_bigquery_connections_name() -> None:
 pipes:
   vendor:
 """
-    with pytest.raises(ConfigError, match="pipes.vendor must not reuse"):
-        _ = parse(MINIMAL + connection)
+    config = parse(MINIMAL + connection)
+    assert config.enabled("bigquery.vendor")
+    assert "vendor" in config.pipes
+
+
+@pytest.mark.parametrize("name", ["bigquery_vendor", "veracore_oms"])
+def test_a_pipe_cannot_use_a_connection_source_prefix_even_when_unlisted(
+    name: str,
+) -> None:
+    """A pipe cannot claim a ``<connection_source>_<name>`` namespace even if
+    that connection is currently off, preventing a later collision on enable."""
+    with pytest.raises(ConfigError, match="must not reuse the name"):
+        _ = parse(MINIMAL + f"pipes:\n  {name}:\n")
