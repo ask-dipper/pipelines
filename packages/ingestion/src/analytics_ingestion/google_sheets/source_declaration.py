@@ -42,4 +42,5 @@ SOURCE = SourceDeclaration(
     declared_columns=None,
     first_day_override=date(1970, 1, 1),
     lists_tables=True,
+    job_per_table=True,
 )

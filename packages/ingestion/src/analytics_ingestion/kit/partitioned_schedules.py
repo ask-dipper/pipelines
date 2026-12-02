@@ -7,6 +7,10 @@ from datetime import UTC, timedelta
 
 import dagster as dg
 from analytics_client_config import Refresh
+from analytics_client_config.lanes import allowed
+from dagster._core.definitions.unresolved_asset_job_definition import (
+    UnresolvedAssetJobDefinition,
+)
 
 from analytics_ingestion.kit.dagster import (
     ACTIVE,
@@ -15,7 +19,9 @@ from analytics_ingestion.kit.dagster import (
     REFRESH_PRIORITY,
     cadence_tags,
     cron,
+    load_job,
     refresh_cron,
+    schedule_tags,
     tick,
 )
 from analytics_ingestion.kit.incremental import READ_FROM, read_on_from
@@ -150,3 +156,81 @@ def weekly_schedule(
         execution_fn=evaluate,
         default_status=dg.DefaultScheduleStatus.STOPPED,
     )
+
+
+def plan_schedules(
+    source: WindowedSource,
+    plan: Plan,
+    daily: dg.DailyPartitionsDefinition | None,
+    time_zone: str,
+) -> list[dg.ScheduleDefinition]:
+    """The refresh and optional weekly schedules for a single-job ``plan``."""
+    if plan.schedule is None:
+        return []
+    timers = [refresh_schedule(source, plan, daily, time_zone)]
+    if plan.weekly or plan.weekly_rereads:
+        timers.append(weekly_schedule(source, plan, daily, time_zone))
+    return timers
+
+
+def table_refresh_schedule(
+    source: WindowedSource,
+    plan: Plan,
+    table: str,
+    time_zone: str,
+) -> dg.ScheduleDefinition | None:
+    """``<job without _load>_refresh_schedule`` for a single table's job,
+    stopped at first, tagged with ``sources.<source>.tables.<table>.schedule``."""
+    if (
+        plan.table_schedules is None
+        or (cadence := plan.table_schedules.get(table)) is None
+    ):
+        return None
+    job = f"{plan.job.name.removesuffix('_load')}_{table}_load"
+
+    def evaluate(
+        context: dg.ScheduleEvaluationContext,
+    ) -> Iterator[dg.RunRequest | dg.SkipReason]:
+        now = tick(context)
+        if context.instance.get_run_records(
+            filters=dg.RunsFilter(job_name=job, statuses=ACTIVE), limit=1
+        ):
+            yield dg.SkipReason(f"A {job} run is queued, running or canceling")
+            return
+        yield dg.RunRequest(run_key=f"{job}:{now.isoformat()}", tags=REFRESH_PRIORITY)
+
+    name = f"{job.removesuffix('_load')}_refresh_schedule"
+    block = f"sources.{source.name}.tables.{table}"
+    return dg.ScheduleDefinition(
+        name=name,
+        job_name=job,
+        cron_schedule=refresh_cron(cadence, name),
+        execution_timezone=time_zone,
+        execution_fn=evaluate,
+        tags=schedule_tags(block, allowed(source.name.split(".")[0])),
+        default_status=dg.DefaultScheduleStatus.STOPPED,
+    )
+
+
+def table_definitions(
+    source: WindowedSource,
+    plan: Plan,
+    tags: dict[str, str],
+    time_zone: str,
+) -> tuple[list[UnresolvedAssetJobDefinition], list[dg.ScheduleDefinition]]:
+    """One startable job and optional refresh schedule per table of ``source``."""
+    keys = table_keys(source)
+    prefix = plan.job.name.removesuffix("_load")
+    jobs: list[UnresolvedAssetJobDefinition] = []
+    timers: list[dg.ScheduleDefinition] = []
+    for table in source.tables:
+        job_name = f"{prefix}_{table.name}_load"
+        about = f"Load {source.name}.{table.name}."
+        jobs.append(
+            load_job(job_name, dg.AssetSelection.assets(keys[table.name]), tags, about)
+        )
+        if (
+            timer := table_refresh_schedule(source, plan, table.name, time_zone)
+        ) is not None:
+            timers.append(timer)
+    return jobs, timers

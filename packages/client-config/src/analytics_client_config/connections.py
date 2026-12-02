@@ -88,7 +88,9 @@ def connections[T](
 
 def sheets_connection(source: Reader, lane: Lane) -> SheetsConnection:
     source.only("schedule", "tables")
-    return SheetsConnection(refresh(source, lane), _tables(source, sheet_tab))
+    return SheetsConnection(
+        refresh(source, lane), _tables(source, lambda tab: sheet_tab(tab, lane))
+    )
 
 
 def _tables[T](source: Reader, parse: Callable[[Reader], T]) -> dict[str, T]:
