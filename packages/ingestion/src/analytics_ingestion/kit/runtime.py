@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import TypedDict, cast
 
 import dlt
-from analytics_client_config import load
+from analytics_client_config import load, raw_dataset_name, raw_target_name
 from dlt.common.configuration.specs.connection_string_credentials import (
     ConnectionStringCredentials,
 )
@@ -57,13 +57,18 @@ CPU_MAX = Path("/sys/fs/cgroup/cpu.max")
 
 def target_name(source: str) -> str:
     """State folder and local DuckDB file stem for ``source``."""
-    return source.replace(".", "_")
+    return raw_target_name(source)
 
 
 def dataset_name(source: str) -> str:
     """Raw warehouse schema for ``source``: ``raw_<source>`` or
     ``raw_<source>_<connection>``."""
-    return f"raw_{target_name(source)}"
+    return raw_dataset_name(source)
+
+
+def resource_tag(source: str) -> str:
+    """The exclusive-resource tag of ``source``'s loads and upgrades."""
+    return re.sub(r"[._]", "-", source)
 
 
 def cpus(cpu_max: Path = CPU_MAX) -> int:
@@ -95,6 +100,11 @@ def _absolute(env: Mapping[str, str], name: str, default: str) -> Path:
     if not path.is_absolute():
         raise ValueError(f"{name} must be an absolute path")
     return path
+
+
+def state_root(env: Mapping[str, str]) -> Path:
+    """Durable state folder of every source."""
+    return _absolute(env, "ANALYTICS_INGESTION_STATE_ROOT", STATE_ROOT)
 
 
 def settings_path(env: Mapping[str, str], source: str) -> Path:
@@ -372,7 +382,7 @@ def target(env: Mapping[str, str], source: str, *, local_only: bool = False) -> 
             f"{source} runs only on the local target; remote loads need "
             "separate authority"
         )
-    root = _absolute(env, "ANALYTICS_INGESTION_STATE_ROOT", STATE_ROOT)
+    root = state_root(env)
     root = root / source / environment
     if environment == "local":
         return Target(source, environment, root, None)

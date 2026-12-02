@@ -1,5 +1,6 @@
 """Shopify connector source declarations for client.yaml."""
 
+from dataclasses import replace
 from typing import cast
 
 from analytics_client_config.options import ShopifyCustomers, parse_windowed
@@ -7,6 +8,7 @@ from analytics_client_config.reader import Reader
 from analytics_client_config.schedules import refresh
 from analytics_client_config.schema import Schema, text_schema, windowed_schema
 from analytics_client_config.sources import (
+    MIGRATION_UNIFY_RAW_SCHEMAS,
     SourceDeclaration,
     refreshed_source,
     report_source,
@@ -108,18 +110,29 @@ INVENTORY_HISTORY = report_source(
     "shopify_inventory_history", "hourly", connector=CONNECTOR, history_trim=True
 )
 
-SOURCES: tuple[SourceDeclaration[object], ...] = (
-    ORDERS,
-    CUSTOMERS,
-    PRODUCTS,
-    INVENTORY,
-    DISCOUNTS,
-    SESSIONS,
-    LANDING_PAGES,
-    COSTS,
-    GIFT_CARDS,
-    STORE_CREDIT_SUMMARIES,
-    STORE_CREDIT_TRANSACTIONS,
-    SUBSCRIPTIONS,
-    INVENTORY_HISTORY,
+
+def _legacy[T](declaration: SourceDeclaration[T]) -> SourceDeclaration[T]:
+    return replace(
+        declaration,
+        legacy_raw_schemas=((MIGRATION_UNIFY_RAW_SCHEMAS, f"{declaration.name}_raw"),),
+    )
+
+
+SOURCES: tuple[SourceDeclaration[object], ...] = tuple(
+    _legacy(source)
+    for source in (
+        ORDERS,
+        CUSTOMERS,
+        PRODUCTS,
+        INVENTORY,
+        DISCOUNTS,
+        SESSIONS,
+        LANDING_PAGES,
+        COSTS,
+        GIFT_CARDS,
+        STORE_CREDIT_SUMMARIES,
+        STORE_CREDIT_TRANSACTIONS,
+        SUBSCRIPTIONS,
+        INVENTORY_HISTORY,
+    )
 )

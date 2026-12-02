@@ -121,7 +121,7 @@ tool can list the tagged jobs and build a run without knowing the toolkit.
 | --- | --- |
 | Yes | Every source's load: `shopify_orders_load`, `loop_returns_load`, `roster_load`, `bigquery_<connection>_load`, `snowflake_<connection>_load`, and each kit source's job, such as `klaviyo_load` |
 | Yes, deletions | `source_drop`, below, `source_table_drop` for one table a connection no longer lists ([ADR 0071](../../docs/adrs/0071-list-and-drop-a-connections-tables-one-way.md)), and `source_history_trim` for a confirmed date cutoff ([ADR 0065](../../docs/adrs/0065-trim-history-through-reviewed-named-jobs.md)) |
-| No | `scaffold_check` |
+| No | `scaffold_check`, `raw_columns_add`, `raw_migrations_run` |
 
 A tagged job is a load that is safe to repeat, or a deletion that refuses
 while what it deletes is in use. Every tagged job has a description, and each
@@ -201,6 +201,57 @@ turns on a source that declares its columns.
 A windowed load also puts each table's declared columns in the schema dlt
 checks before loading, so a source that freezes its columns loads a column a
 release newly declares, and still fails on one it doesn't declare.
+
+## Raw schema migrations after an upgrade
+
+When a release renames raw schemas or local DuckDB targets (such as unifying
+`<source>_raw`, `loop_return_headers_raw`, and `raw_<connection>` under
+[ADR 0069](../../docs/adrs/0069-give-named-connections-to-connectors.md)),
+`analytics_client_config.migrations` declares the renames and ingestion runs
+them automatically right after the upgrade
+([ADR 0073](../../docs/adrs/0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md)).
+The `raw_migrations_after_upgrade` sensor ships running, ticks every 30
+seconds, and starts `raw_migrations_run` once per enabled source whose
+migration fingerprint has not succeeded yet, retrying up to three runs per
+fingerprint. Job and sensor register while `client.yaml` enables any source
+with declared migrations.
+
+`raw_migrations_run` carries the source's `analytics/exclusive-resource` tag so
+it never runs beside that source's loads or `raw_columns_add`,
+`raw_columns_after_upgrade` waits while a `raw_migrations_run` for a source is
+active, and completed migrations trigger a fresh `raw_columns_add` check so
+newly migrated tables receive declared columns. Before running any schema
+migration, `raw_migrations_run` refuses legacy state folders that still hold
+pending dlt load packages. On Snowflake, it executes
+`ALTER SCHEMA ... RENAME TO ...`. On DuckDB and DuckLake, it verifies every
+object in the legacy schema is a base table (refusing views, sequences,
+non-internal functions and types, and explicit indexes), copies all base tables
+(including `_dlt_*`) with their column types, defaults, and supported
+constraints (`NOT NULL`, `PRIMARY KEY`, `UNIQUE`, `CHECK`; refusing
+`FOREIGN KEY`), verifies exact per-table row counts, columns, and constraints,
+drops the legacy schema with `CASCADE`, and records append-only `'started'` and
+`'completed'` rows in `pipelines.raw_migrations`. On local DuckDB targets for
+named connections, it checkpoints any WAL on `<old_target>.duckdb`, records its
+SHA-256 digest in `pipelines.raw_migration_files` alongside `'started'` in the
+staged copy at `<new_target>.duckdb`, completes the in-database swap, and
+deletes the legacy file only after verifying the recorded digest still matches.
+Interrupted DuckDB/DuckLake runs resume when the latest ledger status is
+`'started'` (including finalizing `'completed'` receipts if cutover finished
+before recording completion) and any local copy matches its receipt; unexpected
+dual-schema states or unverified dual files raise `MigrationConflictError`
+without overwriting or deleting data.
+
+Until migration completes, source loads (`kit.windowed.load` and
+`kit.partitioned`), `raw_columns_add`, `dbt_build`, and `dbt_check` all fail
+fast with `PendingMigrationError` whenever an enabled source still has an
+unmigrated legacy schema, local file, or pending legacy load package
+(`raw_migrations_run` asks for no dbt build). `raw_migrations_after_upgrade` and
+`migrate_source` also publish payload-free pending-package source names to
+`ANALYTICS_MIGRATION_STATUS_FILE` when set so `transformations` can fail fast
+without reading `ingestion-state`. Named connections whose name collides with a
+toolkit source name, an enabled client pipe, another enabled connection, or
+another enabled connection's canonical target name are skipped by automatic
+migration rather than guessed.
 
 ## Contract record
 

@@ -27,6 +27,7 @@ def test_only_listed_sources_register(
     assert {job.name for job in loaded.jobs or []} == {
         "loop_returns_load",
         "raw_columns_add",
+        "raw_migrations_run",
         "source_table_drop",
         "google_sheets_tabs",
         "raw_look",
@@ -36,7 +37,26 @@ def test_only_listed_sources_register(
     }
     assert list(loaded.schedules or []) == []
     assert {sensor.name for sensor in loaded.sensors or []} == {
-        "raw_columns_after_upgrade"
+        "raw_columns_after_upgrade",
+        "raw_migrations_after_upgrade",
+    }
+
+
+def test_non_migrated_source_registers_no_migration_job(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    klaviyo = """\
+        sources:
+          klaviyo:
+            history_start: 2026-01-01
+        """
+    _ = write_client(monkeypatch, tmp_path, klaviyo)
+    for name, value in write_settings(tmp_path).items():
+        monkeypatch.setenv(name, value)
+    loaded = defs()
+    assert "raw_migrations_run" not in {job.name for job in loaded.jobs or []}
+    assert "raw_migrations_after_upgrade" not in {
+        sensor.name for sensor in loaded.sensors or []
     }
 
 
