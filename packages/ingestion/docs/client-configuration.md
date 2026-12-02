@@ -29,37 +29,6 @@ sources:
   shopify_products:
     schedule:
       refresh: hourly
-  shopify_inventory:
-    schedule:
-      refresh: hourly
-  shopify_sessions:
-    history_start: "2025-01-01"  # first report day, in the reporting time zone
-    schedule: {refresh: hourly}
-  shopify_landing_pages:
-    history_start: "2025-01-01"
-    schedule: {refresh: daily}
-  shopify_costs:
-    history_start: "2025-01-01"
-    schedule: {refresh: hourly}
-  shopify_store_credit_transactions:  # gift cards, summaries, subscriptions alike
-    history_start: "2025-01-01"
-    schedule: {refresh: hourly}
-  shopify_inventory_history:
-    history_start: "2025-01-01"
-    schedule: {refresh: daily}
-  shopify_discounts:
-    history_start: "2024-01-01"
-    schedule: {refresh: daily}
-  loop_returns:
-    shop_id: gid://shopify/Shop/1
-    history_start: "2024-06-01"
-    schedule: {refresh: hourly}
-  tiktok_ads:
-    history_start: "2026-01-01"
-    schedule: {refresh: daily}
-  google_ads:
-    history_start: "2026-01-01"
-    schedule: {refresh: daily}
   bigquery:
     vendor_export:
       project: vendor-project
@@ -83,53 +52,6 @@ sources:
       tables:
         product_catalog: {spreadsheet_id: <ID>, tab_id: 0}
         stock: {spreadsheet_id: <ID>, tab_id: 1789, daily_snapshots: true}
-  impact_radius:
-    history_start: "2024-06-01"
-    schedule: {refresh: hourly}
-  klaviyo:
-    history_start: 2024-01-01
-    schedule: {refresh: daily}
-  roster:
-    history_start: 2024-01-01
-    schedule: {refresh: daily}
-  fairing:
-    history_start: 2024-01-01
-    schedule: {refresh: daily}
-  northbeam:
-    history_start: 2024-01-01
-    schedule: {refresh: daily}
-  okendo:
-  postscript:
-    history_start: 2024-01-01
-    schedule: {refresh: daily}
-  rivo:
-    history_start: 2024-01-01
-    schedule: {refresh: daily}
-  veracore:
-    oms:                     # one VeraCore system: raw_veracore_oms, veracore_oms.json
-      history_start: 2024-01-01
-      schedule: {refresh: daily}
-  gorgias:
-    history_start: 2024-01-01
-    schedule: {refresh: daily}
-  ga4:
-    history_start: 2024-01-01
-    schedule: {refresh: daily}
-  google_search_console:
-    history_start: 2025-08-01
-    schedule: {refresh: daily}
-  meta_ads_objects:
-    history_start: 2026-01-01  # set no later than the earliest insights source
-    schedule: {refresh: daily}
-  meta_ads_insights:
-    history_start: 2026-01-01  # first day to backfill, in reporting_time_zone
-    schedule: {refresh: daily}
-  meta_ads_breakdowns:
-    history_start: 2026-01-01
-    schedule: {refresh: daily}
-  meta_ads_hourly:
-    history_start: 2026-01-01
-    schedule: {refresh: daily}
 alerts:
   slack:
     dagster_url: https://dagster.example.com
@@ -151,8 +73,9 @@ pipes:
   a connection may share a toolkit source or connector name.
 - **Schedules.** A configured refresh schedule starts stopped and runs in the
   client's `reporting_time_zone`. See [schedules and lanes](#schedules-and-lanes).
-- **Options.** The [source guides](../README.md#source-guides) describe the
-  settings for each source.
+- **Options.** The example shows each shape of block, not every source. The
+  [source guides](../README.md#source-guides) describe the settings for each
+  source, and `contract.json` lists them under `client_yaml.settings`.
 - **Alerts.** With `alerts.slack` set, the code location registers
   `slack_run_failure_alert`, a run failure sensor that runs from the start and
   watches every code location. Each message names the job, code location, run
@@ -196,36 +119,17 @@ A lane is a floor. A client may name the lane's fastest cadence or any slower
 one; a faster one fails when `client.yaml` is parsed, and the error lists the
 cadences the source accepts.
 
-| Lane | Fastest cadence | Sources | Why |
-| --- | --- | --- | --- |
-| `sub_hourly` | `every_5_minutes` | `shopify_orders` | Each tick reads the orders changed since the last read; a day's first rereads yesterday and today and lists every order ID |
-| | | `google_sheets.<connection>` | Each tab has its own load, one read of that tab |
-| `quarter_hourly` | `every_15_minutes` | `shopify_sessions` | Hourly rows that Shopify fills in through the hour; a refresh rereads yesterday and today with a few ShopifyQL queries, against a budget all ShopifyQL sources share |
-| `hourly` | `hourly` | `shopify_products` | Every run reads the whole catalog |
-| | | `shopify_inventory` | Every run reads every location's inventory levels |
-| | | `shopify_costs` | A row per sale; a refresh rereads yesterday and today |
-| | | `shopify_store_credit_transactions` | A row per transaction; a refresh rereads yesterday and today |
-| | | `loop_returns` | A refresh rereads yesterday's and today's changed returns, a few pages |
-| | | `impact_radius` | A refresh rereads yesterday's and today's actions, a page |
-| `daily` | `daily` | `shopify_landing_pages` | Daily rows; a refresh rereads yesterday and today |
-| | | `shopify_gift_cards`, `shopify_store_credit_summaries`, `shopify_subscriptions` | Shopify's daily totals; a refresh rereads yesterday and today |
-| | | `shopify_discounts` | A refresh rereads yesterday's and today's changed discounts with every code of each |
-| | | `shopify_customers` | A refresh rereads yesterday's and today's changed customers and lists every customer's ID, 250 a request |
-| | | `klaviyo` | A refresh rereads recent events and routine snapshots; a separate weekly run reads segment membership and the profile ID list |
-| | | `roster` | A refresh rereads yesterday and today and every contact, a quarter of an hour or more |
-| | | `fairing` | A refresh rereads yesterday's and today's changed responses and lists every response's ID, a thousand a request at 100 requests a minute |
-| | | `northbeam` | A refresh exports the last week of attributed ad performance, which Northbeam reprocesses a few times a day; one export, then its files |
-| | | `okendo` | Every run reads every review, 100 a request at two requests a second |
-| | | `postscript` | A refresh rereads yesterday's and today's changed subscribers, 25 a request, about 1,600 requests on a large shop; every subscriber's ID is listed weekly |
-| | | `rivo` | A refresh rereads the last three days of points events, widget events and metrics, which Rivo recomputes, and every customer, redemption, referral and setting, 250 a request; points events are reread weekly for revocations |
-| | | `veracore.<connection>` | A refresh rereads yesterday's and today's warehouse orders, packages and cancellations, and every offer and its stock; VeraCore asks that stock be read after the day's orders, not through the day |
-| | | `gorgias` | A refresh rereads yesterday's and today's changed tickets, messages, customers, events and surveys, and every user, team and tag |
-| | | `google_ads`, `meta_ads_insights`, `meta_ads_breakdowns`, `tiktok_ads` | Platforms report per day and restate recent days |
-| | | `meta_ads_objects`, `meta_ads_hourly` | A refresh rereads today and the two days before it; objects read changed campaigns, ad sets, ads and creatives, hourly reads hourly delivery |
-| | | `ga4` | Reports are per day; a refresh rereads today and the 13 days before it |
-| | | `google_search_console` | Google publishes days two to three days late; a refresh rereads today and the 4 days before it |
-| | | BigQuery connections | One billed query job per table; a refresh rereads yesterday and today and every snapshot |
-| | | Snowflake connections | One query per table on the connection's warehouse, which bills while it runs; a refresh rereads yesterday and today and every snapshot |
+| Lane | Fastest cadence |
+| --- | --- |
+| `sub_hourly` | `every_5_minutes` |
+| `quarter_hourly` | `every_15_minutes` |
+| `hourly` | `hourly` |
+| `daily` | `daily` |
+
+Each [source guide](../README.md#source-guides) names its source's fastest
+cadence under Settings, and says what a refresh reads, which is why the lane
+is what it is, under How it runs. `contract.json` lists every source's lane
+under `client_yaml.lanes`.
 
 The lanes are estimates from each load's cost and its source's limits, not measurements
 across brands; they live in `LANES` in `packages/client-config`.

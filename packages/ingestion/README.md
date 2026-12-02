@@ -27,33 +27,10 @@ settings file goes and how to get what goes in it.
 
 ## Source guides
 
-Each source has a page of its own in `docs/sources/`:
-
-- [Shopify orders](docs/sources/shopify-orders.md)
-- [Shopify customers](docs/sources/shopify-customers.md)
-- [Shopify products](docs/sources/shopify-products.md)
-- [Shopify inventory](docs/sources/shopify-inventory.md)
-- [Shopify sessions, landing pages, sale costs, inventory history, gift cards, store credit and subscriptions](docs/sources/shopify-sessions.md)
-- [Shopify discounts](docs/sources/shopify-discounts.md)
-- [Loop Returns headers](docs/sources/loop-returns.md)
-- [GA4 reports](docs/sources/ga4.md)
-- [Google Search Console](docs/sources/google-search-console.md)
-- [Impact Radius actions](docs/sources/impact-radius.md)
-- [TikTok Ads](docs/sources/tiktok-ads.md)
-- [Klaviyo](docs/sources/klaviyo.md)
-- [Roster](docs/sources/roster.md)
-- [Fairing](docs/sources/fairing.md)
-- [Northbeam](docs/sources/northbeam.md)
-- [Okendo reviews](docs/sources/okendo.md)
-- [Postscript](docs/sources/postscript.md)
-- [Rivo](docs/sources/rivo.md)
-- [VeraCore](docs/sources/veracore.md)
-- [Gorgias](docs/sources/gorgias.md)
-- [Google Ads](docs/sources/google-ads.md)
-- [Meta Ads](docs/sources/meta-ads.md)
-- [BigQuery tables](docs/sources/bigquery.md)
-- [Snowflake tables and shares](docs/sources/snowflake.md)
-- [Google Sheets](docs/sources/google-sheets.md)
+Each source has a page of its own in [`docs/sources/`](docs/sources/), named
+for the system it reads. Sources that share one system may share a page, as
+the four Meta Ads sources and the Shopify report sources do. `contract.json`
+lists every source name under `client_yaml.lanes`.
 
 ## Published coverage
 
