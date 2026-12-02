@@ -6,17 +6,19 @@ from pathlib import Path
 
 import dagster as dg
 import dlt
+import duckdb
 import pytest
 from analytics_client_config import SOURCE_NAMES
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 from dlt.pipeline.pipeline import Pipeline
 from dulwich import porcelain
 
-from analytics_ingestion.defs import source_check
+from analytics_ingestion.defs import source_check, staging_ownership
 from analytics_ingestion.defs.source_drop import JOB_NAME, METADATA, job
+from analytics_ingestion.defs.staging_ownership import Claim
 from analytics_ingestion.kit.coverage import publish
 from analytics_ingestion.kit.dagster import DATASET
-from analytics_ingestion.kit.drop import drop_coverage, drop_staging
+from analytics_ingestion.kit.drop import DropFailed, drop_coverage, drop_staging
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.source_data import owned
@@ -27,6 +29,8 @@ from tests.test_contract import CONNECTIONS
 from tests.test_kit_coverage import NOON, coverage, ducklake, loaded
 from tests.test_kit_coverage import duckdb as duckdb_pipeline
 from tests.test_source_contract import load
+
+pytestmark = pytest.mark.usefixtures("release_contract", "staging_owners")
 
 KLAVIYO = "sources:\n  klaviyo:\n    history_start: 2026-01-01\n"
 
@@ -90,6 +94,97 @@ def test_a_drop_deletes_the_source_and_forgets_its_assets(
     assert (kept / "fairing.duckdb").is_file()
 
 
+def test_an_exact_client_alias_refuses_before_any_data_is_deleted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, staging_owners: list[Claim]
+) -> None:
+    env = _environment(tmp_path, monkeypatch)
+    root = _loaded(env, "klaviyo", "raw_klaviyo")
+    with duckdb.connect(env["DUCKDB_PATH"]) as db:
+        _ = db.execute("create schema local_staging")
+        _ = db.execute(
+            "create table local_staging.stg_klaviyo__events as select 42 as id"
+        )
+
+    staging_owners.append(
+        Claim(
+            database="warehouse",
+            alias="stg_klaviyo__events",
+            unique_id="model.client.my_events",
+        )
+    )
+    with dg.instance_for_test() as instance:
+        _materialized(instance, "raw/klaviyo/events")
+        result = job.execute_in_process(
+            run_config=_settings("klaviyo"), instance=instance, raise_on_error=False
+        )
+        failure = result.failure_data_for_node("drop_source")
+        assert failure and failure.user_failure_data
+        assert "my_events" in str(failure.user_failure_data.description)
+        assert instance.get_asset_keys() == [dg.AssetKey(["raw", "klaviyo", "events"])]
+    with duckdb.connect(env["DUCKDB_PATH"], read_only=True) as db:
+        assert db.execute(
+            "select * from local_staging.stg_klaviyo__events"
+        ).fetchall() == [(42,)]
+    assert root.is_dir()
+    with duckdb.connect(str(root / "klaviyo.duckdb"), read_only=True) as raw:
+        assert raw.execute("select id from raw_klaviyo.rows").fetchall() == [(1,)]
+        assert raw.execute(
+            "select source from pipelines.coverage_records"
+        ).fetchall() == [("klaviyo",)]
+
+    # HEAD relinquishing the alias doesn't transfer the old build's table.
+    staging_owners.clear()
+    result = job.execute_in_process(
+        run_config=_settings("klaviyo"), raise_on_error=False
+    )
+    failure = result.failure_data_for_node("drop_source")
+    assert failure and failure.user_failure_data
+    assert "Cannot verify toolkit ownership" in str(
+        failure.user_failure_data.description
+    )
+    assert root.is_dir()
+    with duckdb.connect(env["DUCKDB_PATH"]) as db:
+        assert db.execute(
+            "select id from local_staging.stg_klaviyo__events"
+        ).fetchall() == [(42,)]
+        _ = db.execute("drop table local_staging.stg_klaviyo__events")
+        _ = db.execute("create view local_staging.stg_klaviyo__events as select 1")
+        _ = db.execute(
+            "comment on view local_staging.stg_klaviyo__events is "
+            "'model.analytics_toolkit.stg_klaviyo__events'"
+        )
+    assert report(job.execute_in_process(run_config=_settings("klaviyo")))[
+        "staging"
+    ] == ["stg_klaviyo__events"]
+    assert not root.exists()
+
+
+def test_a_commit_during_the_project_check_refuses_the_drop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = _environment(tmp_path, monkeypatch)
+    repo = client_repo(tmp_path)
+    _ = commit(repo, {"transform/model.sql": "select 1"})
+    monkeypatch.setenv("ANALYTICS_CLIENT_REPO", str(repo))
+    root = _loaded(env, "klaviyo", "raw_klaviyo")
+    revision, settings = staging_ownership.project_state(os.environ)
+
+    def changed(_: object) -> staging_ownership.Ownership:
+        _ = commit(repo, {"transform/model.sql": "select 2"})
+        return staging_ownership.Ownership(
+            commit=revision,
+            settings=settings,
+            catalog="warehouse",
+            staging_schema="local_staging",
+            models=[],
+        )
+
+    monkeypatch.setattr(staging_ownership, "fresh_ownership", changed)
+    with pytest.raises(dg.Failure, match="changed during the check; retry"):
+        _ = job.execute_in_process(run_config=_settings("klaviyo"))
+    assert (root / "klaviyo.duckdb").is_file()
+
+
 def test_a_second_drop_finds_nothing_and_succeeds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -105,6 +200,7 @@ def test_a_second_drop_finds_nothing_and_succeeds(
     assert said["coverage"] == 0
     assert said["state"] is False
     assert not target(env, "klaviyo").duckdb_path.exists()
+    assert not Path(env["DUCKDB_PATH"]).exists()
 
 
 def _published_then_removed(root: Path) -> Path:
@@ -160,9 +256,15 @@ def test_a_drop_refuses_a_source_client_yaml_turns_on(
     env = _environment(tmp_path, monkeypatch, KLAVIYO)
     root = _loaded(env, "klaviyo", "raw_klaviyo")
 
-    with pytest.raises(dg.Failure, match="client.yaml turns klaviyo on"):
-        _ = job.execute_in_process(run_config=_settings("klaviyo"))
+    result = job.execute_in_process(
+        run_config=_settings("klaviyo"), raise_on_error=False
+    )
 
+    failure = result.failure_data_for_node("drop_source")
+    assert failure is not None and failure.user_failure_data is not None
+    assert failure.user_failure_data.description == (
+        "client.yaml turns klaviyo on; turn it off, then drop it."
+    )
     assert root.is_dir()
 
 
@@ -225,7 +327,7 @@ def test_the_job_is_startable_work_that_never_retries() -> None:
     assert STARTABLE.items() <= job.tags.items()
     assert WORK_LANE.items() <= job.tags.items()
     assert job.tags["dagster/max_retries"] == "0"
-    assert job.tags[EXCLUSIVE_RESOURCE] == "source-drop"
+    assert job.tags[EXCLUSIVE_RESOURCE] == "dbt_project"
 
 
 @pytest.mark.parametrize("warehouse", [duckdb_pipeline, ducklake])
@@ -264,7 +366,20 @@ def test_only_the_source_s_own_staging_models_are_dropped(
                 f"create view development_staging.{name} as select 1 as id"
             )
         _ = client.execute_sql(
-            "create table development_staging.stg_klaviyo__profiles as select 1 as id"
+            "comment on view development_staging.stg_klaviyo__events is "
+            "'model.analytics_toolkit.stg_klaviyo__events'"
+        )
+        _ = client.execute_sql(
+            "create view development_staging.stg_klaviyo__profiles as select 1"
+        )
+
+    with pytest.raises(DropFailed, match="Cannot verify toolkit ownership.*profiles"):
+        drop_staging(pipeline.destination, "development_staging", "klaviyo")
+
+    with pipeline.sql_client() as client:
+        _ = client.execute_sql(
+            "comment on view development_staging.stg_klaviyo__profiles is "
+            "'model.analytics_toolkit.stg_klaviyo__profiles'"
         )
 
     dropped = drop_staging(pipeline.destination, "development_staging", "klaviyo")
