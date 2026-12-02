@@ -5,8 +5,8 @@ own definitions, so no relation or SQL comes from outside. Deleting what is
 already gone does nothing and says so, so a drop is safe to repeat.
 """
 
-import re
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 import dlt
 from dlt.common.destination import TDestinationReferenceArg
@@ -15,6 +15,7 @@ from dlt.destinations.exceptions import DatabaseException
 from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.helpers import pipeline_drop
 from dlt.pipeline.pipeline import Pipeline
+from pydantic import AliasPath, BaseModel, Field
 
 from analytics_ingestion.kit.coverage import RECORDS, SCHEMA
 
@@ -89,11 +90,20 @@ def drop_coverage(destination: TDestinationReferenceArg, source: str) -> int:
     return int(str(count))
 
 
-def staging_view(key: str) -> re.Pattern[str]:
-    """The names of the toolkit's staging models of source folder ``key``:
-    ``stg_<key>__<entity>``, the entity without a double underscore, so one
-    key never matches another's models."""
-    return re.compile(rf"stg_{re.escape(key)}__(?!.*__)[a-z0-9_]+", re.IGNORECASE)
+# Shipped in every runtime image. A matching name prefix alone does not
+# distinguish a toolkit model from a client's own staging model.
+CONTRACT = Path("/opt/analytics/contract.json")
+
+
+class StagingInventory(BaseModel):
+    by_source: dict[str, dict[str, object]] = Field(
+        validation_alias=AliasPath("staging", "by_source")
+    )
+
+
+def staging_names(key: str) -> set[str]:
+    inventory = StagingInventory.model_validate_json(CONTRACT.read_bytes())
+    return set(inventory.by_source.get(key, {}))
 
 
 def drop_staging(
@@ -101,22 +111,49 @@ def drop_staging(
 ) -> list[str]:
     """Drop the staging models of source folder ``key`` from ``schema``;
     the names dropped, sorted."""
-    names = staging_view(key)
+    names = staging_names(key)
+    if not names:
+        return []
     client = dlt.dataset(destination, schema).sql_client
     dropped: list[str] = []
     try:
         with client:
+            # DuckDB (including DuckLake) and Snowflake expose the comment
+            # on the current object, not the last object with the same name.
+            comment = (
+                "table_comment"
+                if client.capabilities.sqlglot_dialect == "duckdb"
+                else "comment"
+            )
             rows: Sequence[Sequence[object]] | None = client.execute_sql(
-                "select table_name, table_type from information_schema.tables "
+                f"select table_name, table_type, {comment} "
+                "from information_schema.tables "
                 "where table_catalog = current_database() and table_schema = %s",
                 client.capabilities.casefold_identifier(schema),
             )
-            for name, kind in sorted((str(n), str(k)) for n, k in rows or []):
-                if not names.fullmatch(name):
+            # Validate every candidate before issuing the first DROP.
+            verified: list[str] = []
+            for physical, kind, marker in rows or []:
+                name = str(physical)
+                if name.lower() not in names:
                     continue
-                relation = client.make_qualified_table_name(name)
-                what = "view" if "VIEW" in kind.upper() else "table"
-                _ = client.execute_sql(f"drop {what} if exists {relation}")
+                if (
+                    kind != "VIEW"
+                    or marker != f"model.analytics_toolkit.{name.lower()}"
+                ):
+                    raise DropFailed(
+                        f"Cannot verify toolkit ownership of {schema}.{name}; "
+                        "nothing was deleted. Check who owns the existing relation."
+                    )
+                verified.append(name)
+            for name in sorted(verified):
+                # Preserve the exact spelling returned by the catalog.
+                relation = (
+                    client.fully_qualified_dataset_name()
+                    + "."
+                    + client.escape_column_name(name, casefold=False)
+                )
+                _ = client.execute_sql(f"drop view {relation}")
                 dropped.append(name.lower())
     except DatabaseException as error:
         raise DropFailed(f"The warehouse refused to drop staging: {error}") from None
