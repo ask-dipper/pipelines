@@ -88,10 +88,10 @@ def test_source_declarations_share_connector_settings_and_budget() -> None:
     assert set(by_name) == set(EXPECTED_TABLES)
 
     expected_pacing = {
-        OBJECTS_SOURCE: (1, 14),
+        OBJECTS_SOURCE: (2, 14),
         INSIGHTS_SOURCE: (7, 7),
         BREAKDOWNS_SOURCE: (7, 2),
-        HOURLY_SOURCE: (1, 2),
+        HOURLY_SOURCE: (2, 2),
     }
     for name, (rerun_days, days_per_run) in expected_pacing.items():
         decl = by_name[name]
