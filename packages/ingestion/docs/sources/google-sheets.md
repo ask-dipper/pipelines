@@ -73,15 +73,14 @@ tab's ID.
 In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 
 - One unpartitioned asset per tab, `raw/google_sheets/<connection>/<table>`.
-  Each run reads the tabs it selects in full.
-- `google_sheets_<connection>_load` is startable by hand for every tab or the
-  assets selected, and is serialized on the `google-sheets-<connection>`
-  exclusive-resource tag. A failed read is retried twice. One connection's
-  failure never fails another's job.
-- A connection's `schedule` block adds
-  `google_sheets_<connection>_refresh_schedule`, stopped at first, reading
-  every tab of the connection at its cadence, from `every_5_minutes`. It
-  skips while a run of the job is active.
+- One startable job per tab, `google_sheets_<connection>_<table>_load`,
+  serialized on the `google-sheets-<connection>` exclusive-resource tag. A
+  failed read is retried twice. One connection's failure never fails another's
+  job.
+- A connection's `schedule` block (or a tab's own `tables.<table>.schedule`
+  override) adds `google_sheets_<connection>_<table>_refresh_schedule`, stopped
+  at first, reading that tab at its cadence, from `every_5_minutes`. It skips
+  while a run of the job is active.
 - Coverage (`google_sheets.<connection>` in `pipelines.coverage`) moves to
   the start of the oldest tab's last read once every tab has been read.
 

@@ -43,6 +43,9 @@ class Plan:
     # Shared upstream API budget name (``analytics/api-budget``), when several
     # sources draw from one quota and should take turns in the run queue.
     api_budget: str | None = None
+    # When set, one job and optional refresh schedule is built per table
+    # (keyed by table name) instead of one combined job for the whole source.
+    table_schedules: Mapping[str, Refresh | None] | None = None
 
     def __post_init__(self) -> None:
         if self.days_per_run < 1:

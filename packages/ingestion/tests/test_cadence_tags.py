@@ -39,7 +39,13 @@ def test_each_source_with_a_lane_tags_its_schedules_with_its_setting_and_cadence
     found = tagged(load(monkeypatch, tmp_path))
 
     listings = {
-        source: f"{source}.{CONNECTIONS[source]}" if source in CONNECTIONS else source
+        source: (
+            f"{source}.{CONNECTIONS[source]}.tables.products"
+            if source == "google_sheets"
+            else f"{source}.{CONNECTIONS[source]}"
+            if source in CONNECTIONS
+            else source
+        )
         for source in LANES
     }
     expected = {
