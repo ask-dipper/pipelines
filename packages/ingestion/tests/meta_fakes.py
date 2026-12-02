@@ -1,13 +1,15 @@
 """An offline fake of Meta's Graph API v27.0 for the Meta Ads tests."""
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import cast
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+import pytest
 import requests
 from requests.hooks import dispatch_hook
 
+from analytics_ingestion.meta_ads.graph import MetaApiError
 from tests.source_environment import ACCOUNT
 
 Row = dict[str, object]
@@ -20,6 +22,27 @@ BREAKDOWN_VALUES = {
     "device_platform": "mobile_app",
     "hourly_stats_aggregated_by_advertiser_time_zone": "13:00:00 - 13:59:59",
 }
+
+
+def freeze_meta_clock(monkeypatch: pytest.MonkeyPatch, at: datetime) -> None:
+    """Freeze ``meta_ads.source.datetime.now(UTC)`` at ``at`` for retention checks."""
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:
+            assert tz is UTC
+            return at
+
+    monkeypatch.setattr("analytics_ingestion.meta_ads.source.datetime", Frozen)
+
+
+def meta_error(raised: BaseException) -> MetaApiError:
+    """dlt wraps a resource's error; Dagster shows the whole chain."""
+    error: BaseException | None = raised
+    while error is not None and not isinstance(error, MetaApiError):
+        error = error.__cause__
+    assert error is not None, f"no Meta error in {raised!r}"
+    return error
 
 
 def decoded(text: str) -> object:

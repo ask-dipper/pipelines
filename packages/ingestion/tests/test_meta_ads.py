@@ -29,22 +29,13 @@ from analytics_ingestion.meta_ads.source import (
 )
 from tests.client_files import attach_only
 from tests.duckdb_reads import raw_rows
-from tests.meta_fakes import Meta, Row, decoded
+from tests.meta_fakes import Meta, Row, decoded, freeze_meta_clock, meta_error
 from tests.source_environment import ACCOUNT, write_settings
 
 # The account's Los Angeles days 29 to 31 October.
 START = datetime(2026, 10, 30, tzinfo=UTC)
 END = datetime(2026, 11, 1, tzinfo=UTC)
 IN_WINDOW = "2026-10-30T10:00:00-0700"
-
-
-def meta_error(raised: BaseException) -> MetaApiError:
-    """dlt wraps a resource's error; Dagster shows the whole chain."""
-    error: BaseException | None = raised
-    while error is not None and not isinstance(error, MetaApiError):
-        error = error.__cause__
-    assert error is not None, f"no Meta error in {raised!r}"
-    return error
 
 
 def campaign(campaign_id: str, status: str = "ACTIVE", at: str = IN_WINDOW) -> Row:
@@ -250,7 +241,10 @@ def test_every_listed_id_is_read_in_full_to_find_deleted_objects(
         assert "DELETED" not in cast(list[str], decoded(query["effective_status"][0]))
 
 
-def test_insights_read_the_account_days_the_window_touches(tmp_path: Path) -> None:
+def test_insights_read_the_account_days_the_window_touches(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    freeze_meta_clock(monkeypatch, END)
     meta = fixture()
     report = load(tmp_path, meta, source_name=INSIGHTS_SOURCE)
     assert report["ad_insights_rows"] == 3
@@ -415,7 +409,10 @@ def test_rejected_account_read_fails_before_loading(tmp_path: Path) -> None:
         )
 
 
-def test_every_raw_table_and_column_is_described(tmp_path: Path) -> None:
+def test_every_raw_table_and_column_is_described(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    freeze_meta_clock(monkeypatch, END)
     sources = (
         (OBJECTS_SOURCE, META_ADS_OBJECTS),
         (INSIGHTS_SOURCE, META_ADS_INSIGHTS),

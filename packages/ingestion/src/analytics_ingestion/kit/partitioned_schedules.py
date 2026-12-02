@@ -149,8 +149,18 @@ def refresh_schedule(
             yield dg.SkipReason("Before the source's first day")
             return
         today = keys[-1]
+        default_first = keys[max(0, len(keys) - 1 - rerun_days)]
+        max_span = max(plan.days_per_run, rerun_days + 1, WEEKLY_RERUN_DAYS)
+        window_start = max(0, len(keys) - 1 - max_span)
+        preceding = keys[window_start - 1] if window_start > 0 else None
+        recovery = _refresh_start(
+            context.instance,
+            daily,
+            (preceding, keys[window_start:-1]),
+            windowed_keys(source).values(),
+        )
         since = None
-        if plan.incremental:
+        if plan.incremental and recovery is None:
             began = daily.time_window_for_partition_key(today).start
             since = read_on_from(
                 context.instance,
@@ -170,16 +180,6 @@ def refresh_schedule(
                 },
             )
             return
-        default_first = keys[max(0, len(keys) - 1 - rerun_days)]
-        max_span = max(plan.days_per_run, rerun_days + 1, WEEKLY_RERUN_DAYS)
-        window_start = max(0, len(keys) - 1 - max_span)
-        preceding = keys[window_start - 1] if window_start > 0 else None
-        recovery = _refresh_start(
-            context.instance,
-            daily,
-            (preceding, keys[window_start:-1]),
-            windowed_keys(source).values(),
-        )
         first = default_first if recovery is None else min(default_first, recovery)
         yield dg.RunRequest(
             run_key=run_key,
