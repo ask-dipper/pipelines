@@ -3,7 +3,7 @@
 #
 # It runs on every pushed branch. A pull request shows the run on its head.
 #
-# `pick-runner` runs first on a small Blacksmith runner and reads the org's
+# `pick-runner` runs first on a self-hosted Dipper runner on lyon-server and reads the org's
 # Actions minutes for this month from the billing API, with the
 # `ACTIONS_BILLING_TOKEN` org secret: a fine-grained token with read access to
 # the org's Administration, since the workflow's own token can't read billing.
@@ -50,7 +50,7 @@ permissions:
 
 jobs:
   pick-runner:
-    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
+    runs-on: [self-hosted, linux, x64, dipper]
     timeout-minutes: 2
     outputs:
       runs-on: ${{ steps.pick.outputs.runs-on }}
