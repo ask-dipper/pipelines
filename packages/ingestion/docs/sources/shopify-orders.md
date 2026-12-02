@@ -17,7 +17,7 @@ covers it).
 
 ## What it loads
 
-Dataset `SHOPIFY_ORDERS_RAW`, two tables:
+Dataset `raw_shopify_orders`, two tables:
 
 | Table | Nested tables | Kind |
 | --- | --- | --- |

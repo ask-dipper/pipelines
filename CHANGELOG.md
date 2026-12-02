@@ -28,10 +28,13 @@ lists breaking changes and the steps a client upgrade needs.
     `LOOP_RETURN_HEADERS_RAW` -> `raw_loop_returns`) and connection schemas to
     `raw_<source>_<connection>` (for example `raw_oms` -> `raw_veracore_oms`),
     or drop and reload them.
-  - On local DuckDB targets, move each connection's state folder and DuckDB
-    file from `<state_root>/<connection>/local/<connection>.duckdb` to
+  - On local DuckDB targets, finish any pending loads first (because dlt's
+    pipeline subdirectory name includes the database path and dataset, so
+    unloaded packages from before the move would not be picked up), then move
+    each connection's state folder and DuckDB file from
+    `<state_root>/<connection>/local/<connection>.duckdb` to
     `<state_root>/<source>_<connection>/local/<source>_<connection>.duckdb`
-    (or run a full reload, otherwise coverage and progress reset).
+    — or run a full reload as the recovery path (coverage and progress reset).
   - Remove any `<SOURCE>_DATASET` and `LOOP_RETURNS_DATASET` environment
     variables and update client dbt sources that read named connections to
     `raw_<source>_<connection>`.

@@ -201,11 +201,10 @@ def _parse(
     taken = {
         *registry.source_names,
         *registry.connectors.values(),
-        *(f"{source}_{name}" for source, name in sources.connections),
-        *(
-            f"{registry.connectors[source]}_{name}"
-            for source, name in sources.connections
-        ),
+    }
+    reserved_prefixes = {
+        *(f"{source}_" for source in registry.connection_sources),
+        *(f"{connector}_" for connector in registry.connection_connectors),
     }
     return ClientConfig(
         client=root.text("client", _SLUG),
@@ -214,7 +213,7 @@ def _parse(
         sources=sources,
         alerts=alerts(root.child("alerts")),
         dbt=dbt(root.child("dbt")),
-        pipes=parse_pipes(root.child("pipes"), taken),
+        pipes=parse_pipes(root.child("pipes"), taken, reserved_prefixes),
     )
 
 

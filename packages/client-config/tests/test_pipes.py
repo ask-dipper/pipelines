@@ -70,3 +70,13 @@ pipes:
     config = parse(MINIMAL + connection)
     assert config.enabled("bigquery.vendor")
     assert "vendor" in config.pipes
+
+
+@pytest.mark.parametrize("name", ["bigquery_vendor", "veracore_oms"])
+def test_a_pipe_cannot_use_a_connection_source_prefix_even_when_unlisted(
+    name: str,
+) -> None:
+    """A pipe cannot claim a ``<connection_source>_<name>`` namespace even if
+    that connection is currently off, preventing a later collision on enable."""
+    with pytest.raises(ConfigError, match="must not reuse the name"):
+        _ = parse(MINIMAL + f"pipes:\n  {name}:\n")
