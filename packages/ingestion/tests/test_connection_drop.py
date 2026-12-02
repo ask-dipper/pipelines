@@ -176,6 +176,9 @@ class _Warehouse:
     def destination(self) -> str:
         return "warehouse"
 
+    def existing(self) -> str:
+        return self.destination()
+
 
 def _warehouse_drop(
     env: dict[str, str],

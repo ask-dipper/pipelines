@@ -285,13 +285,28 @@ class Target:
             progress=ProgressLog(),
         )
 
+    def existing(
+        self,
+    ) -> (
+        dlt.destinations.duckdb
+        | dlt.destinations.snowflake
+        | dlt.destinations.ducklake
+        | None
+    ):
+        """``destination()`` for work that must find data, never make it: None
+        on the local target until a load has made the DuckDB file, which
+        opening would create. A warehouse always exists."""
+        if self.warehouse is None and not self.duckdb_path.is_file():
+            return None
+        return self.destination()
+
     def destination(
         self, replace_strategy: TLoaderReplaceStrategy | None = None
     ) -> (
         dlt.destinations.duckdb | dlt.destinations.snowflake | dlt.destinations.ducklake
     ):
         """The dlt destination of this target. On the local target, opening
-        it creates the DuckDB file when there is none."""
+        it creates the DuckDB file when there is none; ``existing`` doesn't."""
         # An explicit None would hide dlt's environment configuration.
         options: _DestinationOptions = {}
         if replace_strategy is not None:
