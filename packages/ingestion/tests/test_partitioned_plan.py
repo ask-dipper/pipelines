@@ -206,17 +206,27 @@ def test_refresh_bounds_recovery_and_withholds_coverage_across_large_gap(
         within_cap = _tick_at(
             bounded_sched, instance, datetime(2026, 7, 9, 15, tzinfo=UTC)
         )
-        beyond_cap = _tick_at(
+        after_partial_predecessor = _tick_at(
             bounded_sched, instance, datetime(2026, 7, 10, 15, tzinfo=UTC)
+        )
+        beyond_cap = _tick_at(
+            bounded_sched, instance, datetime(2026, 7, 11, 15, tzinfo=UTC)
         )
 
     assert (within_cap.tags[RANGE_START], within_cap.tags[RANGE_END]) == (
         "2026-07-01",
         "2026-07-09",
     )
-    assert (beyond_cap.tags[RANGE_START], beyond_cap.tags[RANGE_END]) == (
-        "2026-07-03",
+    assert (
+        after_partial_predecessor.tags[RANGE_START],
+        after_partial_predecessor.tags[RANGE_END],
+    ) == (
+        "2026-07-02",
         "2026-07-10",
+    )
+    assert (beyond_cap.tags[RANGE_START], beyond_cap.tags[RANGE_END]) == (
+        "2026-07-04",
+        "2026-07-11",
     )
 
 
@@ -392,8 +402,21 @@ def test_refresh_recovers_missing_day_when_preceding_partition_is_partial(
             NAME: datetime(2026, 7, 1, 10, tzinfo=UTC)
         }
 
-        # Skip July 2 while July 1 preceding the 7-day window is partial.
+        # While July 1 preceding the 7-day window is partial, missed days in
+        # the window still recover inside the cap before aging out on July 10.
         clock[0] = datetime(2026, 7, 9, 10, tzinfo=UTC)
+        before_gap = _tick_at(schedule, instance, clock[0])
+        assert (before_gap.tags[RANGE_START], before_gap.tags[RANGE_END]) == (
+            "2026-07-02",
+            "2026-07-09",
+        )
+        aged_out = _tick_at(schedule, instance, datetime(2026, 7, 10, 10, tzinfo=UTC))
+        assert (aged_out.tags[RANGE_START], aged_out.tags[RANGE_END]) == (
+            "2026-07-08",
+            "2026-07-10",
+        )
+
+        # Skip July 2 while July 1 preceding the 7-day window is partial.
         assert run(defs, instance, ("2026-07-03", "2026-07-08")).success
         assert coverage(database(tmp_path)) == {
             NAME: datetime(2026, 7, 1, 10, tzinfo=UTC)
