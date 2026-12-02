@@ -5,7 +5,7 @@ sources:
   database: '{{ ''raw_loop_returns'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
   # lookups match case.
-  schema: '{{ env_var(''LOOP_RETURNS_DATASET'', ''LOOP_RETURN_HEADERS_RAW'') | lower if target.type == ''duckdb'' else env_var(''LOOP_RETURNS_DATASET'', ''LOOP_RETURN_HEADERS_RAW'') }}'
+  schema: raw_loop_returns
   config:
     meta: {raw_file: loop_returns/local/loop_returns.duckdb}
   tables:

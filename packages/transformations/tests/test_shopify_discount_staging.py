@@ -57,13 +57,12 @@ def test_staging_leaves_out_deleted_discounts_and_their_codes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "discounts.duckdb"
-    write_tables(raw, "raw_discounts", DISCOUNT_TABLES, RAW)
+    write_tables(raw, "raw_shopify_discounts", DISCOUNT_TABLES, RAW)
     _ = build_sources(
         monkeypatch,
         raw,
         "shopify_discounts",
         namespace="discounts",
-        datasets={"SHOPIFY_DISCOUNTS_DATASET": "raw_discounts"},
     )
 
     assert rows(

@@ -8,15 +8,18 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs import shopify_products
-from analytics_ingestion.defs.shopify_products import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.shopify import product_source as shopify_products
 from analytics_ingestion.shopify.product_source import windowed
 from tests.client_files import client, listing
 from tests.duckdb_reads import raw_count
 from tests.no_sleep import no_sleep
 from tests.product_fakes import FakeCatalogShop, collection, product
 from tests.source_environment import write_settings
+
+JOB_NAME = "shopify_products_load"
+build_definitions = for_source("shopify_products")
 
 LISTED = "sources:\n  shopify_products:\n"
 SCHEDULED = "sources:\n  shopify_products: {schedule: {refresh: hourly}}\n"
@@ -47,7 +50,7 @@ def test_each_table_is_an_unpartitioned_asset_of_one_job(
     assert not any(graph.get(key(name)).is_partitioned for name in TABLES)
     job = loaded.resolve_job_def(JOB_NAME)
     assert job.tags["analytics/exclusive-resource"] == "shopify-products"
-    assert job.tags["analytics/dataset"] == "shopify_products_raw"
+    assert job.tags["analytics/dataset"] == "raw_shopify_products"
     assert job.tags.get("analytics/startable") == "true"
     assert not loaded.schedules
 
@@ -80,7 +83,7 @@ def test_a_run_replaces_the_tables_it_selects(
     }
     assert counts == {"products": 2}
     database = tmp_path / "state/shopify_products/local/shopify_products.duckdb"
-    assert raw_count(database, "shopify_products_raw.products") == 2
+    assert raw_count(database, "raw_shopify_products.products") == 2
     assert "collections_page" not in shop.calls
 
 

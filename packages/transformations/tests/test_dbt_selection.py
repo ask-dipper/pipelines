@@ -1,5 +1,7 @@
 """Declared dbt tests run only when their nodes or code change (ADR 0026)."""
 
+import json
+import os
 import re
 import shutil
 from collections.abc import Iterator
@@ -7,6 +9,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+import yaml
 from analytics_client_config import CONNECTION_SOURCES, SOURCE_NAMES
 
 from tests import dbt_selection
@@ -167,7 +170,6 @@ def test_selection_enables_every_source() -> None:
         "google_ads",
         "google_search_console",
         "tiktok_ads",
-        "bigquery.goodday",
         "klaviyo",
         "okendo",
         "postscript",
@@ -193,13 +195,160 @@ def test_selection_enables_every_source() -> None:
         "veracore.",
     }
     enabled = dbt_selection.ENV["ANALYTICS_ENABLED_SOURCES"].split(",")
-    # Snowflake and Google Sheets connections hold the client's own tables,
-    # which no toolkit model reads.
+    # BigQuery, Snowflake and Google Sheets connections hold the client's own
+    # tables, which no toolkit model reads.
     assert enabled == sorted(
         [
-            "bigquery.goodday",
             "google_sheets.catalog",
             "veracore.oms",
             *(name for name in SOURCE_NAMES if name not in CONNECTION_SOURCES),
         ]
     )
+
+
+def _dbt_connection_sources() -> set[str]:
+    """Toolkit dbt staging sources whose source YAML sets meta.connections: true."""
+    found: set[str] = set()
+    for path in sorted((ROOT / "dbt/models/staging").glob("*/*__sources.yml")):
+        data = cast(dict[str, object], yaml.safe_load(path.read_text()))
+        for entry in cast(list[dict[str, object]], data.get("sources", [])):
+            config = cast(dict[str, object], entry.get("config", {}))
+            meta = cast(dict[str, object], config.get("meta", entry.get("meta", {})))
+            if meta.get("connections") is True:
+                found.add(cast(str, entry["name"]))
+    return found
+
+
+def test_staging_connections_record_matches_dbt_source_yaml() -> None:
+    """Keep fixtures/staging_connections.json equal to dbt meta.connections: true."""
+    snapshot = ROOT / "tests/fixtures/staging_connections.json"
+    expected = (
+        json.dumps({"connection_sources": sorted(_dbt_connection_sources())}, indent=2)
+        + "\n"
+    )
+    if os.environ.get("UPDATE_STAGING_CONNECTIONS"):
+        _ = snapshot.write_text(expected)
+    assert snapshot.is_file(), "No staging_connections.json record"
+    assert snapshot.read_text() == expected
+
+
+def _project_gates(
+    project: dict[str, object],
+) -> list[tuple[str, str, str]]:
+    """Every (section, folder, +enabled expression) gate in dbt_project.yml."""
+    gates: list[tuple[str, str, str]] = []
+    for section, path in (
+        ("models", ("models", "analytics_toolkit", "staging")),
+        ("sources", ("sources", "analytics_toolkit", "staging")),
+        ("data_tests", ("data_tests", "analytics_toolkit")),
+    ):
+        node = project
+        for key in path:
+            node = cast(dict[str, object], node[key])
+        for name, value in node.items():
+            if name.startswith("+") or not isinstance(value, dict):
+                continue
+            enabled = cast(dict[str, object], value).get("+enabled")
+            if isinstance(enabled, str):
+                gates.append((section, name, enabled))
+    return gates
+
+
+def test_dbt_project_gates_match_declared_sources() -> None:
+    """Every +enabled gate in dbt_project.yml names a declared source and uses
+    the <source>. prefix form iff the source takes named connections."""
+    project = cast(
+        dict[str, object],
+        yaml.safe_load((ROOT / "dbt/dbt_project.yml").read_text()),
+    )
+    connection_dbt_sources = _dbt_connection_sources()
+    gates = _project_gates(project)
+    assert gates
+    staging_folders = {
+        path.name
+        for path in (ROOT / "dbt/models/staging").iterdir()
+        if path.is_dir() and not path.name.startswith("_")
+    }
+    model_gates = {folder for section, folder, _ in gates if section == "models"}
+    source_gates = {folder for section, folder, _ in gates if section == "sources"}
+    assert model_gates == staging_folders, (
+        f"Missing or extra staging model +enabled gates: "
+        f"missing={sorted(staging_folders - model_gates)}, "
+        f"extra={sorted(model_gates - staging_folders)}"
+    )
+    assert source_gates == staging_folders, (
+        f"Missing or extra staging source +enabled gates: "
+        f"missing={sorted(staging_folders - source_gates)}, "
+        f"extra={sorted(source_gates - staging_folders)}"
+    )
+    for section, folder, expr in gates:
+        assert folder in SOURCE_NAMES, (
+            f"dbt_project.yml {section}.{folder}: {folder!r} is not in SOURCE_NAMES"
+        )
+        if folder in CONNECTION_SOURCES:
+            expected = (
+                f"{{{{ ',{folder}.' in ',' ~ env_var('ANALYTICS_ENABLED_SOURCES') }}}}"
+            )
+            assert expr == expected, (
+                f"dbt_project.yml {section}.{folder}: connection source must gate "
+                f"with {expected!r}, got {expr!r}"
+            )
+            assert folder in connection_dbt_sources, (
+                f"dbt_project.yml {section}.{folder}: connection source has no "
+                "meta.connections: true in its source YAML"
+            )
+        else:
+            expected = (
+                f"{{{{ '{folder}' in "
+                "env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+            )
+            assert expr == expected, (
+                f"dbt_project.yml {section}.{folder}: single source must gate "
+                f"with {expected!r}, got {expr!r}"
+            )
+            assert folder not in connection_dbt_sources, (
+                f"dbt_project.yml {section}.{folder}: non-connection source sets "
+                "meta.connections: true"
+            )
+
+
+def test_dbt_staging_source_yaml_follows_unified_naming_and_connection_rules() -> None:
+    """Every staging ``*__sources.yml`` follows unified raw naming (ADR 0069)
+    and keeps connection sources free of copied database/schema Jinja (#213)."""
+    for path in sorted((ROOT / "dbt/models/staging").glob("*/*__sources.yml")):
+        folder = path.parent.name
+        raw_text = path.read_text()
+        assert not re.search(r"[A-Z0-9_]+_DATASET", raw_text), (
+            f"{path.name}: must not reference *_DATASET environment variables"
+        )
+        data = cast(dict[str, object], yaml.safe_load(raw_text))
+        sources = cast(list[dict[str, object]], data.get("sources", []))
+        assert sources, f"{path.name}: expected at least one source entry"
+        for entry in sources:
+            config = cast(dict[str, object], entry.get("config", {}))
+            meta = cast(dict[str, object], config.get("meta", entry.get("meta", {})))
+            if meta.get("connections") is True:
+                assert "database" not in entry, (
+                    f"{path.name}: connection source must not define database Jinja"
+                )
+                assert "schema" not in entry, (
+                    f"{path.name}: connection source must not define schema Jinja"
+                )
+                assert "raw_file" not in meta, (
+                    f"{path.name}: connection source must not define meta.raw_file"
+                )
+            else:
+                expected_schema = f"raw_{folder}"
+                expected_file = f"{folder}/local/{folder}.duckdb"
+                assert entry.get("schema") == expected_schema, (
+                    f"{path.name}: expected schema {expected_schema!r}, "
+                    f"got {entry.get('schema')!r}"
+                )
+                assert meta.get("raw_file") == expected_file, (
+                    f"{path.name}: expected meta.raw_file {expected_file!r}, "
+                    f"got {meta.get('raw_file')!r}"
+                )
+                database = cast(str, entry.get("database", ""))
+                assert expected_schema in database, (
+                    f"{path.name}: database expression must attach {expected_schema!r}"
+                )

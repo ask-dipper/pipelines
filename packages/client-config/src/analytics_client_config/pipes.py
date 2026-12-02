@@ -38,16 +38,24 @@ class Pipe:
     schedule: Refresh | None
 
 
-def parse_pipes(reader: Reader, taken: Collection[str]) -> dict[str, Pipe]:
+def parse_pipes(
+    reader: Reader,
+    taken: Collection[str],
+    reserved_prefixes: Collection[str] = (),
+) -> dict[str, Pipe]:
     """The listed pipes by name. ``taken`` are the names whose raw dataset or
-    settings file a pipe would share: the toolkit's sources and the client's
-    BigQuery and Snowflake connections."""
+    settings file a pipe would share (toolkit sources and connectors), and
+    ``reserved_prefixes`` are ``<connection_source>_`` / ``<connection_connector>_``
+    prefixes reserved for named connections so a pipe can never collide with a
+    connection even when the connection is currently off."""
     pipes: dict[str, Pipe] = {}
     for key in reader.values:
         name = cast(str, key)
         if not NAME.fullmatch(name):
             raise reader.error(f"must match {NAME.pattern}", name)
-        if name in taken:
+        if name in taken or any(
+            name.startswith(prefix) for prefix in reserved_prefixes
+        ):
             raise reader.error(
                 "must not reuse the name of a source or a connection", name
             )

@@ -27,11 +27,11 @@ from dlt.pipeline.pipeline import Pipeline
 from dlt.sources.sql_database.schema_types import TypeEngineAny
 from google.cloud import bigquery
 
+from analytics_ingestion.bigquery.source_declaration import SETTINGS as BIGQUERY
 from analytics_ingestion.kit import sql, windowed
 from analytics_ingestion.kit.google import service_account_credentials
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.settings_file import json_value
-from analytics_ingestion.settings_forms import BIGQUERY
 
 SOURCE = "bigquery"
 SCOPE = "https://www.googleapis.com/auth/bigquery"
@@ -44,7 +44,9 @@ def source(name: str, connection: BigQueryConnection) -> windowed.WindowedSource
 
     def pipeline(env: Mapping[str, str]) -> Pipeline:
         # The scope keeps another project or dataset from sharing its state.
-        return target(env, name).source_pipeline(sql.dataset_name(name), scope=relation)
+        return target(env, target_name(f"{SOURCE}.{name}")).source_pipeline(
+            dataset_name(f"{SOURCE}.{name}"), scope=relation
+        )
 
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         engine, schema = connect(env, name, connection)

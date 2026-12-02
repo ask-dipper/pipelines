@@ -97,7 +97,7 @@ quarterly and before retirement; never dynamically select “latest.”
 read_all_orders enables older access but does not prove complete history.
 
 Use an explicit environment database and the raw dataset named by
-`SHOPIFY_ORDERS_DATASET` (default `SHOPIFY_ORDERS_RAW`). Commit exact queries and
+`raw_shopify_orders` (formerly `SHOPIFY_ORDERS_RAW`). Commit exact queries and
 a field/type/nullability/key mapping before accepting a source change.
 
 | Logical table / grain | Required source fields |

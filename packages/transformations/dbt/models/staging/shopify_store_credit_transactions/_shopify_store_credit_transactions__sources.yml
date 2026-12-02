@@ -5,7 +5,7 @@ sources:
   database: '{{ ''raw_shopify_store_credit_transactions'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
   # lookups match case.
-  schema: '{{ env_var(''SHOPIFY_STORE_CREDIT_TRANSACTIONS_DATASET'', ''SHOPIFY_STORE_CREDIT_TRANSACTIONS_RAW'') | lower if target.type == ''duckdb'' else env_var(''SHOPIFY_STORE_CREDIT_TRANSACTIONS_DATASET'', ''SHOPIFY_STORE_CREDIT_TRANSACTIONS_RAW'') }}'
+  schema: raw_shopify_store_credit_transactions
   config:
     meta: {raw_file: shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb}
   tables:

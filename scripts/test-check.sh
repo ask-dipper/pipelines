@@ -10,6 +10,7 @@ mkdir -p "$repo/scripts" "$repo/packages/transformations/dbt/models" \
     "$repo/examples/sample-client" "$fixture/bin"
 printf '#!/bin/sh\nexit 0\n' > "$repo/scripts/check-versions.sh"
 printf '' > "$repo/scripts/raw_columns.py"
+printf '' > "$repo/scripts/staging_agreement.py"
 printf '' > "$repo/scripts/contract.py"
 printf '' > "$repo/scripts/check_suppressions.py"
 printf '' > "$repo/scripts/uncollected_tests.py"

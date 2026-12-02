@@ -24,7 +24,6 @@ def dbt_env(tmp_path: Path) -> dict[str, str]:
         "DUCKDB_PATH": str(tmp_path / "warehouse.duckdb"),
         "DBT_PROJECT_DIR": str(DBT),
         "DBT_PROFILES_DIR": str(DBT),
-        "SHOPIFY_ORDERS_DATASET": "raw",
     }
 
 

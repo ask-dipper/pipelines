@@ -6,11 +6,13 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs.snowflake import build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.dagster import cron
 from tests.client_files import client
 from tests.duckdb_reads import coverage, raw_rows
 from tests.snowflake_fakes import FakeSnowflake, environment, raw_file
+
+build_definitions = for_source("snowflake")
 
 JOB = "snowflake_heap_load"
 LISTED = """\
@@ -60,7 +62,7 @@ def test_each_table_is_an_asset_and_a_table_without_a_window_a_snapshot(
     assert not graph.get(key("all_events_keys")).is_partitioned
     job = loaded.resolve_job_def(JOB)
     assert job.tags["analytics/exclusive-resource"] == "snowflake-heap"
-    assert job.tags["analytics/dataset"] == "raw_heap"
+    assert job.tags["analytics/dataset"] == "raw_snowflake_heap"
     assert not loaded.schedules
 
 
@@ -86,10 +88,12 @@ def test_a_run_of_one_day_loads_that_day_and_the_snapshot(
         )
 
     assert days.success and snapshot.success
-    assert raw_rows(raw_file(tmp_path), "select event_id from raw_heap.all_events") == [
-        (2,)
-    ]
-    assert raw_rows(raw_file(tmp_path), "select user_id from raw_heap.users") == [(10,)]
+    assert raw_rows(
+        raw_file(tmp_path), "select event_id from raw_snowflake_heap.all_events"
+    ) == [(2,)]
+    assert raw_rows(
+        raw_file(tmp_path), "select user_id from raw_snowflake_heap.users"
+    ) == [(10,)]
     # Days before the 9th are missing, so nothing is claimed complete.
     assert "snowflake.heap" not in coverage(raw_file(tmp_path))
 

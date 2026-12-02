@@ -37,8 +37,8 @@ def bounds(day: str = "date '2026-11-01'") -> str:
 
 METADATA = bounds()
 RAW = f"""
-create schema raw_sessions;
-create table raw_sessions.sessions as
+create schema raw_shopify_sessions;
+create table raw_shopify_sessions.sessions as
 select 'gid://shopify/Shop/1' as shop_id, date '2026-11-01' as day,
     timestamptz '2026-11-01 05:00:00-05' as hour,
     device as device_type, 'US' as country_code, 'direct' as traffic_type,
@@ -51,8 +51,8 @@ from (
     values ('mobile', false), ('desktop', cast(null as boolean))
 ) as rows(device, bot);
 
-create schema raw_landing;
-create table raw_landing.landing_pages as
+create schema raw_shopify_landing_pages;
+create table raw_shopify_landing_pages.landing_pages as
 select 'gid://shopify/Shop/1' as shop_id, day, 'product' as landing_page_type,
     '/products/Case' as landing_page_path, false as is_bot,
     cast(9 as bigint) as sessions, cast(4 as bigint) as bounces,
@@ -61,8 +61,8 @@ select 'gid://shopify/Shop/1' as shop_id, day, 'product' as landing_page_type,
     cast(1 as bigint) as sessions_that_completed_checkout, {bounds("day")}
 from (values (date '2026-11-01'), (date '2026-11-02')) as rows(day);
 
-create schema raw_costs;
-create table raw_costs.costs as
+create schema raw_shopify_costs;
+create table raw_shopify_costs.costs as
 select 'gid://shopify/Shop/1' as shop_id, date '2026-11-01' as day,
     'gid://shopify/Sale/' || number as sale_id,
     cast(amount as decimal(38, 9)) as cost, 'USD' as currency_code, {METADATA}
@@ -85,11 +85,7 @@ def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "shopify_landing_pages",
         "shopify_costs",
         namespace="reports",
-        datasets={
-            "SHOPIFY_SESSIONS_DATASET": "raw_sessions",
-            "SHOPIFY_LANDING_PAGES_DATASET": "raw_landing",
-            "SHOPIFY_COSTS_DATASET": "raw_costs",
-        },
+        datasets={},
     )
 
 
@@ -191,8 +187,9 @@ def test_a_sale_with_two_costs_fails_the_build(
     raw = tmp_path / "reports.duckdb"
     write_raw(
         raw,
-        "insert into raw_costs.costs select * replace (date '2026-11-02' as day) "
-        "from raw_costs.costs where sale_id = 'gid://shopify/Sale/11';",
+        "insert into raw_shopify_costs.costs "
+        "select * replace (date '2026-11-02' as day) "
+        "from raw_shopify_costs.costs where sale_id = 'gid://shopify/Sale/11';",
     )
 
     with pytest.raises(RuntimeError, match="shopify_costs_sale_costs_unique_key"):

@@ -92,8 +92,8 @@ def test_each_named_connection_gets_its_own_raw_file(tmp_path: Path) -> None:
         "sources": {
             "source.analytics_toolkit.veracore.offers": {
                 "source_name": "veracore",
-                "database": "raw_a",
-                "schema": "raw_a",
+                "database": "raw_veracore_a",
+                "schema": "raw_veracore_a",
                 "identifier": "offers",
                 "meta": {"connections": True},
                 "columns": {"id": {"data_type": "text"}},
@@ -104,13 +104,14 @@ def test_each_named_connection_gets_its_own_raw_file(tmp_path: Path) -> None:
         manifest,
         warehouse=tmp_path / "warehouse.duckdb",
         raw_root=tmp_path,
-        enabled=["bigquery.goodday", "veracore.a", "veracore.b"],
+        enabled=["bigquery.exports", "veracore.a", "veracore.b"],
     )
     for name in ("a", "b"):
         assert _columns(
-            tmp_path / name / "local" / f"{name}.duckdb", f"raw_{name}.offers"
+            tmp_path / f"veracore_{name}" / "local" / f"veracore_{name}.duckdb",
+            f"raw_veracore_{name}.offers",
         ) == [("id", "VARCHAR")]
-    assert not (tmp_path / "goodday").exists()
+    assert not (tmp_path / "exports").exists()
 
 
 def _client(tmp_path: Path) -> tuple[Path, dict[str, str]]:

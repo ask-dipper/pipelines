@@ -14,8 +14,14 @@ from analytics_client_config import (
     SheetTab,
     SnowflakeConnection,
     SqlTable,
-    WindowedConnection,
+    Windowed,
     parse,
+)
+from analytics_client_config.sources import (
+    bigquery,
+    google_sheets,
+    snowflake,
+    veracore,
 )
 from tests.test_config import FULL, MINIMAL
 
@@ -47,7 +53,7 @@ def test_each_connection_parses_its_tables() -> None:
 
     assert config.enabled("bigquery.goodday")
     assert config.enabled("snowflake.heap")
-    assert config.sources.bigquery == {
+    assert config.sources.connections_of(bigquery.SOURCE) == {
         "goodday": BigQueryConnection(
             project="vendor-project",
             dataset="exports",
@@ -61,7 +67,7 @@ def test_each_connection_parses_its_tables() -> None:
             },
         )
     }
-    assert config.sources.snowflake == {
+    assert config.sources.connections_of(snowflake.SOURCE) == {
         "heap": SnowflakeConnection(
             database="HEAP_SHARE",
             schema="main",
@@ -87,7 +93,7 @@ def test_a_windowed_table_may_skip_its_keys_read() -> None:
         + " prune_deletes: true}\n"
     )
 
-    assert config.sources.snowflake["other"].tables == {
+    assert config.sources.connections_of(snowflake.SOURCE)["other"].tables == {
         "sessions": SqlTable("time", ("user_id", "session_id"), prune_deletes=False),
         "events": SqlTable("time", ("event_id",)),
     }
@@ -96,10 +102,6 @@ def test_a_windowed_table_may_skip_its_keys_read() -> None:
 @pytest.mark.parametrize(
     ("extra", "message"),
     [
-        (
-            "sources:\n  bigquery:\n    shopify_orders: {}\n",
-            r"bigquery\.shopify_orders must not reuse a source name",
-        ),
         (
             "sources:\n  bigquery:\n    Vendor: {}\n",
             r"bigquery\.Vendor must match",
@@ -164,14 +166,6 @@ def test_a_windowed_table_may_skip_its_keys_read() -> None:
             r"bigquery\.vendor\.project must match",
         ),
         (
-            SNOWFLAKE + "      tables: {t: {}}\n",
-            r"snowflake\.vendor must not reuse the name of bigquery\.vendor",
-        ),
-        (
-            "sources:\n  snowflake:\n    klaviyo: {}\n",
-            r"snowflake\.klaviyo must not reuse a source name",
-        ),
-        (
             SNOWFLAKE.replace("database: HEAP", "database: heap-share")
             + "      tables: {t: {}}\n",
             r"snowflake\.vendor\.database must match",
@@ -207,9 +201,9 @@ def test_veracore_lists_each_system_by_name() -> None:
         + "    b: {history_start: 2025-02-01, schedule: {refresh: daily}}\n"
     )
 
-    assert config.sources.veracore == {
-        "a": WindowedConnection(date(2025, 1, 1), None),
-        "b": WindowedConnection(date(2025, 2, 1), Refresh("daily")),
+    assert config.sources.connections_of(veracore.SOURCE) == {
+        "a": Windowed(date(2025, 1, 1), None),
+        "b": Windowed(date(2025, 2, 1), Refresh("daily")),
     }
     assert config.enabled("veracore.a")
     assert config.enabled("veracore.b")
@@ -219,7 +213,7 @@ def test_veracore_lists_each_system_by_name() -> None:
 def test_google_sheets_lists_each_group_of_tabs_by_name() -> None:
     config = parse(MINIMAL + "sources:\n" + SHEETS.format(name="c"))
 
-    assert config.sources.google_sheets == {
+    assert config.sources.connections_of(google_sheets.SOURCE) == {
         "c": SheetsConnection(None, {"t": SheetTab("t", "s", 0)})
     }
     assert config.sources.enabled == ("google_sheets.c",)
@@ -231,13 +225,13 @@ def test_google_sheets_lists_each_group_of_tabs_by_name() -> None:
         (
             "sources:\n  veracore: {history_start: 2025-01-01}\n",
             (
-                "^client.yaml: sources.veracore: list each VeraCore system under a "
+                "^client.yaml: sources.veracore: list each connection under a "
                 "connection name, such as sources.veracore.<name>.history_start$"
             ),
         ),
         (
             "sources:\n  veracore:\n    schedule: {refresh: daily}\n",
-            "^client.yaml: sources.veracore: list each VeraCore system",
+            "^client.yaml: sources.veracore: list each connection",
         ),
         (
             (
@@ -245,7 +239,7 @@ def test_google_sheets_lists_each_group_of_tabs_by_name() -> None:
                 "    tables: {t: {spreadsheet_id: s, tab_id: 0}}\n"
             ),
             (
-                "^client.yaml: sources.google_sheets: list each group of tabs under a "
+                "^client.yaml: sources.google_sheets: list each connection under a "
                 "connection name, such as sources.google_sheets.<name>.tables$"
             ),
         ),
@@ -258,35 +252,29 @@ def test_a_connection_source_set_directly_says_to_name_it(
         _ = parse(MINIMAL + extra, "client.yaml")
 
 
+def test_connection_names_are_scoped_to_their_connector() -> None:
+    """Two connectors may use the same connection name, and a connection may
+    match a toolkit source or connector name (ADR 0069)."""
+    config = parse(
+        MINIMAL
+        + CONNECTION
+        + "      tables: {t: {}}\n"
+        + VERACORE.format(name="vendor")
+        + "    klaviyo: {history_start: 2025-01-01}\n"
+        + "    shopify: {history_start: 2025-01-01}\n"
+        + "pipes:\n  vendor:\n"
+    )
+
+    assert config.enabled("bigquery.vendor")
+    assert config.enabled("veracore.vendor")
+    assert config.enabled("veracore.klaviyo")
+    assert config.enabled("veracore.shopify")
+    assert "vendor" in config.pipes
+
+
 @pytest.mark.parametrize(
     ("extra", "message"),
     [
-        (
-            CONNECTION + "      tables: {t: {}}\n" + VERACORE.format(name="vendor"),
-            r"veracore\.vendor must not reuse the name of bigquery\.vendor",
-        ),
-        (
-            SNOWFLAKE.replace("  bigquery:\n    vendor:", "  bigquery:\n    other:")
-            + "      tables: {t: {}}\n"
-            + VERACORE.format(name="vendor"),
-            r"veracore\.vendor must not reuse the name of snowflake\.vendor",
-        ),
-        (
-            "sources:\n" + VERACORE.format(name="x") + SHEETS.format(name="x"),
-            r"google_sheets\.x must not reuse the name of veracore\.x",
-        ),
-        (
-            "sources:\n" + VERACORE.format(name="klaviyo"),
-            r"veracore\.klaviyo must not reuse a source name",
-        ),
-        (
-            "sources:\n" + VERACORE.format(name="shopify"),
-            r"veracore\.shopify must not reuse a source name",
-        ),
-        (
-            "sources:\n" + SHEETS.format(name="shopify_orders"),
-            r"google_sheets\.shopify_orders must not reuse a source name",
-        ),
         (
             "sources:\n" + VERACORE.format(name="East"),
             r"veracore\.East must match",
@@ -296,16 +284,16 @@ def test_a_connection_source_set_directly_says_to_name_it(
             r"veracore\.a\.extra is not a setting",
         ),
         (
-            "sources:\n" + VERACORE.format(name="a") + "pipes:\n  a:\n",
-            r"pipes\.a must not reuse the name of a source or a connection",
+            "sources:\n" + VERACORE.format(name="east") + "pipes:\n  veracore_east:\n",
+            r"pipes\.veracore_east must not reuse the name of a source or a connection",
         ),
         (
-            "sources:\n" + SHEETS.format(name="c") + "pipes:\n  c:\n",
-            r"pipes\.c must not reuse the name of a source or a connection",
+            "sources:\n" + SHEETS.format(name="c") + "pipes:\n  google_sheets_c:\n",
+            r"pipes\.google_sheets_c must not reuse the name of a source",
         ),
     ],
 )
-def test_connection_names_are_unique_across_the_client(
+def test_connection_names_validate_and_guard_pipe_collisions(
     extra: str, message: str
 ) -> None:
     with pytest.raises(ConfigError, match=message):

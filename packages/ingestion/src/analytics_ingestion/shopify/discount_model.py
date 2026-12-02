@@ -1,6 +1,6 @@
 """Raw discount contract: table and column declarations.
 
-Physical tables in the discount dataset (``SHOPIFY_DISCOUNTS_DATASET``):
+Physical tables in the discount dataset (``raw_shopify_<source>``):
 
 ==================================  ==========================================
 Table                               Content

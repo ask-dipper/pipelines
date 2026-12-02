@@ -84,7 +84,7 @@ In `client.yaml`, under `sources.shopify_products`:
   ([cadences](../client-configuration.md#schedules-and-lanes)).
 
 `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds the shop domain and
-Admin API token, as for every Shopify source. `SHOPIFY_PRODUCTS_DATASET`
-names the raw schema (default `SHOPIFY_PRODUCTS_RAW`). Local runs load
+Admin API token, as for every Shopify source. The raw schema is
+`raw_shopify_products`. Local runs load
 `<state root>/shopify_products/local/shopify_products.duckdb`; the pipeline is
 `shopify_products_dlt_<environment>_<shop>`.

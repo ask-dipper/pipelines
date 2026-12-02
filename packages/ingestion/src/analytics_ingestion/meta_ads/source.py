@@ -57,7 +57,7 @@ from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 
 from analytics_ingestion.kit import windowed
 from analytics_ingestion.kit.parse import json_object
-from analytics_ingestion.kit.runtime import target
+from analytics_ingestion.kit.runtime import dataset_name, target
 from analytics_ingestion.kit.schema import columns, with_table
 from analytics_ingestion.kit.settings_file import text_value
 from analytics_ingestion.meta_ads.actions import (
@@ -94,10 +94,9 @@ from analytics_ingestion.meta_ads.insights import (
     insight_params,
     insight_row,
 )
-from analytics_ingestion.settings_forms import META_ADS as SETTINGS
+from analytics_ingestion.meta_ads.source_declaration import SETTINGS
 
 SOURCE = "meta_ads"
-DATASET = "raw_meta_ads"
 API = "https://graph.facebook.com/v27.0/"
 # Meta answers big pages, of insights especially, with HTTP 500.
 PAGE_SIZE = 100
@@ -384,7 +383,7 @@ def pipeline(env: Mapping[str, str]) -> Pipeline:
     staging finds one empty rather than missing; dlt creates a nested table
     only when a row first needs it."""
     account_id = text_value(SETTINGS.read(env), "ad_account_id")
-    opened = target(env, SOURCE).source_pipeline(DATASET, scope=account_id)
+    opened = target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=account_id)
     with opened.sql_client() as client:
         if not client.has_dataset():
             client.create_dataset()

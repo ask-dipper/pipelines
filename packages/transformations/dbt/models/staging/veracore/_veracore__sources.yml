@@ -1,14 +1,9 @@
 sources:
 - name: veracore
   description: 'Raw VeraCore warehouse orders, packages and fully canceled orders merged on their keys, and the current offers and per-warehouse stock. Only declared columns load: names, street addresses and contact details are dropped by the loader.'
-  # ADR 0067: each VeraCore system is a connection, veracore.<name>, that
-  # loads raw_<name>; the models read every enabled one through
-  # union_connections(). dbt's own lookups resolve to the first connection's
-  # dataset, raw_none while none is listed and the source is off. Local only
-  # (ADR 0029): attach_raw_files() attaches each connection's raw file
-  # read-only as its own database.
-  database: '{% if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') %}{% for listed in env_var(''ANALYTICS_ENABLED_SOURCES'', '''').split('','') | sort if listed.startswith(''veracore.'') %}{% if loop.first %}raw_{{ listed[9:] }}{% endif %}{% else %}raw_none{% endfor %}{% else %}{{ target.database }}{% endif %}'
-  schema: '{% for listed in env_var(''ANALYTICS_ENABLED_SOURCES'', '''').split('','') | sort if listed.startswith(''veracore.'') %}{% if loop.first %}raw_{{ listed[9:] }}{% endif %}{% else %}raw_none{% endfor %}'
+  # ADR 0067 / ADR 0069: each VeraCore system is a connection, veracore.<name>,
+  # that loads raw_veracore_<name>; staging models read every enabled one
+  # through union_connections().
   config:
     meta: {connections: true}
   tables:

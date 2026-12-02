@@ -79,7 +79,9 @@ def _check_transition(repo: Repo, head: Commit, reviewed: str, trim: Trim) -> No
     expected = replace(
         old, retain_from=trim.cutoff, history_start=max(old.history_start, trim.cutoff)
     )
-    sources = replace(previous.sources, **{trim.source: expected})
+    sources = replace(
+        previous.sources, options={**previous.sources.options, trim.source: expected}
+    )
     if current != replace(previous, sources=sources):
         raise ValueError(
             "Only the reviewed source's retention cutoff and first day may change"

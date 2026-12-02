@@ -7,6 +7,43 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: Named connections now belong to their connector rather than the
+  whole client (ADR 0069 / #212). `CONNECTION_CONNECTORS` replaces per-source
+  connection ownership, connection settings files are named
+  `<connector>_<connection>.json`, two connectors may reuse the same connection
+  name, and a connection may share a toolkit source or connector name. Pipes
+  collide with `<source>_<connection>` / `<connector>_<connection>` rather than
+  bare `<connection>`. Upgrade step: none required for existing connectors
+  (`bigquery`, `snowflake`, `veracore`, `google_sheets`) because their
+  connector and source names match; remove any workarounds for cross-connector
+  connection name collisions if desired.
+- Breaking: Every raw dataset and local state folder follows one naming rule
+  (ADR 0069 / #211): single sources load `raw_<source>` (state `<source>`) and
+  named connections load `raw_<source>_<connection>` (state
+  `<source>_<connection>`). The `<SOURCE>_DATASET` and `LOOP_RETURNS_DATASET`
+  override variables are removed. Upgrade steps (coordinate with Dipper before
+  upgrading):
+  - Rename existing Shopify and Loop Returns raw schemas to `raw_<source>`
+    (for example `SHOPIFY_ORDERS_RAW` -> `raw_shopify_orders`,
+    `LOOP_RETURN_HEADERS_RAW` -> `raw_loop_returns`) and connection schemas to
+    `raw_<source>_<connection>` (for example `raw_oms` -> `raw_veracore_oms`),
+    or drop and reload them.
+  - On local DuckDB targets, finish any pending loads first (because dlt's
+    pipeline subdirectory name includes the database path and dataset, so
+    unloaded packages from before the move would not be picked up), then move
+    each connection's state folder and DuckDB file from
+    `<state_root>/<connection>/local/<connection>.duckdb` to
+    `<state_root>/<source>_<connection>/local/<source>_<connection>.duckdb`
+    — or run a full reload as the recovery path (coverage and progress reset).
+  - Remove any `<SOURCE>_DATASET` and `LOOP_RETURNS_DATASET` environment
+    variables and update client dbt sources that read named connections to
+    `raw_<source>_<connection>`.
+- Breaking: GoodDay staging (`stg_goodday__inventory_daily`) and per-connection
+  staging are removed from the toolkit (#214). Named connections without shared
+  staging (BigQuery, Snowflake, Google Sheets) no longer have toolkit staging
+  views; `source_drop` no longer drops per-connection staging views for them.
+  Upgrade step: clients that read `stg_goodday__inventory_daily` move the
+  GoodDay source and staging model into their own dbt repository.
 - Breaking: a Google Sheets connection lists its tabs under `tables`, by
   the name of the table each loads into, as BigQuery and Snowflake
   connections list theirs (ADR 0071). `sheets` is no longer a setting, and

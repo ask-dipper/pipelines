@@ -1,7 +1,7 @@
-{#- ADR 0067: a source that takes named connections lists each one in
-    ANALYTICS_ENABLED_SOURCES as <source>.<name>, and each loads raw_<name>.
-    A toolkit source marked meta.connections reads every enabled connection
-    at once through union_connections(). -#}
+{#- ADR 0067 / ADR 0069: a source that takes named connections lists each one in
+    ANALYTICS_ENABLED_SOURCES as <source>.<name>, and each loads
+    raw_<source>_<name>. A toolkit source marked meta.connections reads every
+    enabled connection at once through union_connections(). -#}
 
 {#- The names of the enabled connections of source_name, sorted. -#}
 {% macro enabled_connections(source_name) %}
@@ -14,11 +14,12 @@
 {% endmacro %}
 
 {#- The declared source relation base, read from connection name's dataset:
-    schema raw_<name>, and on the local target, which attaches each raw file
-    as its own database, database raw_<name> too. -#}
-{% macro connection_relation(base, name) %}
-    {%- set dataset = 'raw_' ~ name -%}
-    {%- if base.database != target.database -%}
+    schema raw_<source_name>_<name>, and on the local target with DBT_RAW_ROOT,
+    which attaches each raw file as its own database, database
+    raw_<source_name>_<name> too. -#}
+{% macro connection_relation(source_name, base, name) %}
+    {%- set dataset = 'raw_' ~ source_name ~ '_' ~ name -%}
+    {%- if target.name == 'local' and env_var('DBT_RAW_ROOT', '') -%}
         {{- return(base.incorporate(path={'database': dataset, 'schema': dataset})) -}}
     {%- endif -%}
     {{- return(base.incorporate(path={'schema': dataset})) -}}
@@ -41,14 +42,14 @@
     {%- set names = enabled_connections(source_name) -%}
     {%- set parts = [] -%}
     {%- for name in names -%}
-        {%- set relation = connection_relation(base, name) -%}
+        {%- set relation = connection_relation(source_name, base, name) -%}
         {%- if adapter.get_relation(database=relation.database, schema=relation.schema, identifier=relation.identifier) is not none -%}
             {%- do parts.append(_connection_select(name, columns, relation)) -%}
         {%- endif -%}
     {%- endfor -%}
     {%- if not parts -%}
         {%- set first = names[0] if names else '' -%}
-        {%- set relation = connection_relation(base, first) if names else base -%}
+        {%- set relation = connection_relation(source_name, base, first) if names else base -%}
         {%- do parts.append(_connection_select(first, columns, relation)) -%}
     {%- endif -%}
     {{- return(parts | join('\nunion all\n')) -}}

@@ -61,7 +61,7 @@ sources:
     history_start: "2026-01-01"
     schedule: {refresh: daily}
   bigquery:
-    goodday:
+    vendor_export:
       project: vendor-project
       dataset: merchant_export
       billing_project: my-billing
@@ -135,10 +135,11 @@ pipes:
   `sources` lists it. A customer, BigQuery or Snowflake load
   whose source is no longer listed fails before it reads anything.
 - **Connections.** BigQuery, Snowflake, VeraCore and Google Sheets list each
-  connection under a name of the client's choosing (ADR 0067). Each connection
-  loads on its own: settings file `<source>_<name>.json`, dataset
-  `raw_<name>`, job `<source>_<name>_load`. A name is unique across the
-  client and is never a source's name.
+  connection under a name of the client's choosing (ADR 0067, ADR 0069). Each
+  connection loads on its own: settings file `<connector>_<name>.json`, dataset
+  `raw_<source>_<name>`, job `<source>_<name>_load`. Connection names are scoped
+  to their connector, so two connectors may reuse the same connection name, and
+  a connection may share a toolkit source or connector name.
 - **Schedules.** A configured refresh schedule starts stopped and runs in the
   client's `reporting_time_zone`. See [schedules and lanes](#schedules-and-lanes).
 - **Options.** The [source guides](../README.md#source-guides) describe the
@@ -291,7 +292,6 @@ differ by environment or hold secrets:
 | `ANALYTICS_INGESTION_STATE_ROOT` | Durable state root shared by every source (default `/var/lib/analytics/ingestion`) |
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | Folder of settings files such as `shopify.json` or `bigquery_<connection>.json` (default `/run/secrets/sources`) |
 | `SLACK_WEBHOOK_PATH` | File holding the Slack incoming-webhook URL. Required when `alerts.slack` is set; not read otherwise |
-| `SHOPIFY_ORDERS_DATASET`, `SHOPIFY_CUSTOMERS_DATASET`, `SHOPIFY_PRODUCTS_DATASET`, `SHOPIFY_INVENTORY_DATASET`, `SHOPIFY_DISCOUNTS_DATASET`, `SHOPIFY_COSTS_DATASET`, `SHOPIFY_SESSIONS_DATASET`, `SHOPIFY_LANDING_PAGES_DATASET`, `LOOP_RETURNS_DATASET` | Raw schema names |
 | `DUCKLAKE_CATALOG_HOST`, `DUCKLAKE_CATALOG_PORT`, `DUCKLAKE_CATALOG_DATABASE`, `DUCKLAKE_CATALOG_USER`, `DUCKLAKE_CATALOG_PASSWORD_PATH`, `DUCKLAKE_DATA_PATH` | The DuckLake's Postgres catalog, the file holding the catalog password, and the absolute folder for its Parquet files, when `warehouse: ducklake` |
 | `SNOWFLAKE_*` | Account, user, role, database, warehouse and key path, when `warehouse: snowflake` |
 

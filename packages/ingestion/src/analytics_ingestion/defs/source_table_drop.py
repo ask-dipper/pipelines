@@ -18,21 +18,20 @@ it is off.
 import os
 import re
 from collections.abc import Mapping
+from typing import cast
 
 import dagster as dg
 from analytics_client_config import ClientConfig, load
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 from pydantic import Field
 
-from analytics_ingestion.bigquery import source as bigquery
-from analytics_ingestion.google_sheets import source as google_sheets
 from analytics_ingestion.kit.dagster import active_runs
 from analytics_ingestion.kit.drop import DropFailed, drop_table, table_hints
-from analytics_ingestion.kit.runtime import target
-from analytics_ingestion.kit.sql import KEYS_OF, KEYS_SUFFIX, dataset_name
+from analytics_ingestion.kit.runtime import dataset_name, target, target_name
+from analytics_ingestion.kit.sql import KEYS_OF, KEYS_SUFFIX
 from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.registry import default_registry
 from analytics_ingestion.shopify.errors import ConfigurationError
-from analytics_ingestion.snowflake import source as snowflake
 from analytics_ingestion.source_data import resource_tag
 
 JOB_NAME = "source_table_drop"
@@ -56,26 +55,18 @@ class SourceTableDropConfig(dg.Config):
     )
 
 
-def connections(config: ClientConfig) -> dict[str, dict[str, WindowedSource]]:
+def connections(
+    config: ClientConfig, env: Mapping[str, str]
+) -> dict[str, dict[str, WindowedSource]]:
     """Every connection client.yaml lists whose block lists its ``tables``,
-    by source and then by name. A source with such connections is added
-    here, and nowhere else in this job."""
-    sources = config.sources
-    zone = config.reporting_time_zone
-    return {
-        bigquery.SOURCE: {
-            name: bigquery.source(name, found)
-            for name, found in sources.bigquery.items()
-        },
-        snowflake.SOURCE: {
-            name: snowflake.source(name, found)
-            for name, found in sources.snowflake.items()
-        },
-        google_sheets.SOURCE: {
-            name: google_sheets.snapshot(name, tuple(found.tables.values()), zone)
-            for name, found in sources.google_sheets.items()
-        },
-    }
+    by source and then by name, discovered from source declarations."""
+    found: dict[str, dict[str, WindowedSource]] = {}
+    for decl in default_registry().declarations.values():
+        if not decl.lists_tables:
+            continue
+        listed = cast(Mapping[str, object], config.sources.raw(decl.name) or {})
+        found[decl.name] = {name: decl.loader(config, env, name) for name in listed}
+    return found
 
 
 def left(
@@ -101,7 +92,7 @@ def refusal(
     if found is None:
         return f"{name!r} is not a table's name; write <source>.<connection>.<table>."
     kind, connection, table = found.groups()
-    listed = connections(load(env)).get(kind)
+    listed = connections(load(env), env).get(kind)
     if listed is None:
         return f"{kind} lists no tables in client.yaml, so it has none to drop."
     source = listed.get(connection)
@@ -126,8 +117,7 @@ def drop(
 ) -> tuple[tuple[str, ...], list[str]]:
     """Delete ``table`` and the listing of its keys: what it left, and the
     tables of those there were."""
-    connection = source.name.partition(".")[2]
-    where = target(env, connection)
+    where = target(env, target_name(source.name))
     # On the local target a connection never loaded has no DuckDB file;
     # opening one would create it.
     if where.warehouse is None and not where.duckdb_path.is_file():
@@ -168,7 +158,7 @@ def drop_source_table(
     except (DropFailed, ConfigurationError, OSError, ValueError) as error:
         raise dg.Failure(str(error)) from None
     assets = _wipe(context.instance, source, names)
-    dataset = dataset_name(source.name.partition(".")[2])
+    dataset = dataset_name(source.name)
     context.log.info(
         "Dropped %s of %s.%s, %d assets", dropped, dataset, table, len(assets)
     )

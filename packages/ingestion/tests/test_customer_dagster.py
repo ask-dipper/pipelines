@@ -8,9 +8,9 @@ from pathlib import Path
 import dagster as dg
 import pytest
 
-from analytics_ingestion.defs import shopify_customers
-from analytics_ingestion.defs.shopify_customers import JOB_NAME, build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.windowed import WindowedSource
+from analytics_ingestion.shopify import customer_source as shopify_customers
 from analytics_ingestion.shopify.customer_model import ApprovedMetafields
 from analytics_ingestion.shopify.customer_source import windowed
 from tests.client_files import client, listing
@@ -18,6 +18,9 @@ from tests.customer_fakes import FakeCustomerShop, customer, metafield
 from tests.duckdb_reads import raw_rows
 from tests.no_sleep import no_sleep
 from tests.source_environment import write_settings
+
+JOB_NAME = "shopify_customers_load"
+build_definitions = for_source("shopify_customers")
 
 LISTED = (
     "sources:\n  shopify_customers:\n    history_start: 2026-09-01\n"
@@ -54,7 +57,7 @@ def test_each_table_is_an_asset_of_one_job_and_the_snapshots_unpartitioned(
     assert not any(graph.get(key(name)).is_partitioned for name in SNAPSHOTS)
     job = loaded.resolve_job_def(JOB_NAME)
     assert job.tags["analytics/exclusive-resource"] == "shopify-customers"
-    assert job.tags["analytics/dataset"] == "shopify_customers_raw"
+    assert job.tags["analytics/dataset"] == "raw_shopify_customers"
     assert job.tags.get("analytics/startable") == "true"
     assert not loaded.schedules
 
@@ -93,7 +96,7 @@ def test_a_run_of_one_day_loads_that_days_customers_with_approved_metafields(
     assert counts["customer_ids"] == 2
     database = tmp_path / "state/shopify_customers/local/shopify_customers.duckdb"
     assert raw_rows(
-        database, "select key from shopify_customers_raw.customers__metafields"
+        database, "select key from raw_shopify_customers.customers__metafields"
     ) == [("birthday",)]
 
 

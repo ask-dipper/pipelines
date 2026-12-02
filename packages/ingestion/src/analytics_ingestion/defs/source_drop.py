@@ -28,7 +28,6 @@ from analytics_ingestion.client_pipes.repository import PipeFileError
 from analytics_ingestion.defs import source_check
 from analytics_ingestion.kit.dagster import active_runs
 from analytics_ingestion.kit.drop import DropFailed
-from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.source_data import Owned, owned, pipe_owned
 
 JOB_NAME = "source_drop"
@@ -117,7 +116,6 @@ def drop_source(
     except (
         DropFailed,
         PipeFileError,
-        ConfigurationError,
         OSError,
         ValueError,
     ) as error:

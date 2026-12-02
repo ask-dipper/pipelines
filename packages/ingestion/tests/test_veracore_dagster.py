@@ -7,13 +7,15 @@ import dagster as dg
 import pytest
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE
 
-from analytics_ingestion.defs.veracore import build_definitions
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit import partitioned
 from analytics_ingestion.veracore.source import source
 from tests.client_files import client, listing
 from tests.conftest import ThrottledAdapter
 from tests.source_environment import SETTINGS, VERACORE_CONNECTION, write_settings
 from tests.veracore_fakes import FakeVeraCore, rows
+
+build_definitions = for_source("veracore")
 
 LISTED = """\
 sources:
@@ -102,7 +104,9 @@ def test_each_connection_signs_in_as_its_own_user_and_loads_its_own_dataset(
     ]
     for connection in ("a", "b"):
         assert rows(
-            tmp_path, f"select pick_slip_id from raw_{connection}.packages", connection
+            tmp_path,
+            f"select pick_slip_id from raw_veracore_{connection}.packages",
+            connection,
         ) == [("902",)]
     env = environment(tmp_path)
     names = {source(name).pipeline(env).pipeline_name for name in ("a", "b")}

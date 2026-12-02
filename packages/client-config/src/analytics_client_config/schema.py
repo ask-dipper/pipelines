@@ -1,0 +1,151 @@
+"""JSON Schema helpers for source and pipe blocks in client.yaml (ADR 0049)."""
+
+from analytics_client_config.lanes import PIPE_LANE, Cadence, Lane, in_lane
+from analytics_client_config.schedules import AT, TIMED
+
+type Schema = dict[str, object]
+
+NAME_PATTERN = r"^[a-z][a-z0-9_]*$"
+COLUMN_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]*$"
+DAY_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
+SNOWFLAKE_NAME_PATTERN = r"^[A-Za-z_][A-Za-z0-9_$]*$"
+
+
+def text_schema(pattern: str, description: str) -> Schema:
+    return {"type": "string", "pattern": pattern, "description": description}
+
+
+def day_schema(description: str) -> Schema:
+    return text_schema(DAY_PATTERN, f"{description} A date, YYYY-MM-DD.")
+
+
+def object_schema(
+    properties: dict[str, Schema], required: tuple[str, ...] = (), *, empty: bool
+) -> Schema:
+    """A mapping of exactly these settings. ``empty`` also allows no value at
+    all, as ``roster:`` lists a source with nothing set."""
+    schema: Schema = {
+        "type": ["object", "null"] if empty else "object",
+        "additionalProperties": False,
+        "properties": properties,
+    }
+    if required:
+        schema["required"] = list(required)
+    return schema
+
+
+def timed_schema(cadences: tuple[Cadence, ...], description: str) -> Schema:
+    """A ``schedule`` block: ``refresh`` among ``cadences`` and, when it is
+    daily or weekly, an optional time of day ``at`` (ADR 0063)."""
+    refresh_prop: Schema = {"enum": list(cadences), "description": description}
+    at = text_schema(
+        f"^{AT.pattern}$",
+        "The time of day a daily or weekly run starts, in the reporting time "
+        'zone, on the 24-hour clock, such as "00:00". Unset, the toolkit picks it.',
+    )
+    schema = object_schema(
+        {"refresh": refresh_prop, "at": at}, ("refresh",), empty=False
+    )
+    untimed = [cadence for cadence in cadences if cadence not in TIMED]
+    if untimed:
+        schema["if"] = {"properties": {"refresh": {"enum": untimed}}}
+        schema["then"] = {"not": {"required": ["at"]}}
+    return schema
+
+
+def schedule_schema(lane: Lane) -> Schema:
+    return timed_schema(
+        in_lane(lane),
+        "How often the load runs, no faster than the source's lane.",
+    )
+
+
+def refreshed_schema(lane: Lane) -> Schema:
+    """A source of snapshot tables: an optional schedule without a start."""
+    return object_schema({"schedule": schedule_schema(lane)}, empty=True)
+
+
+def windowed_schema(
+    lane: Lane,
+    first_day: str,
+    *,
+    history_trim: bool = False,
+    **more: Schema,
+) -> Schema:
+    """A source set by its first day and a schedule without a start."""
+    extra = dict(more)
+    if history_trim:
+        extra["retain_from"] = day_schema(
+            "The earliest date retained by a confirmed history trim, in the "
+            "reporting time zone. The history start cannot be earlier than this date."
+        )
+    return object_schema(
+        {
+            "history_start": day_schema(first_day),
+            "schedule": schedule_schema(lane),
+            **extra,
+        },
+        ("history_start",),
+        empty=False,
+    )
+
+
+def report_schema(lane: Lane, *, history_trim: bool = False) -> Schema:
+    return windowed_schema(
+        lane,
+        "The first day of report history, in the reporting time zone.",
+        history_trim=history_trim,
+    )
+
+
+TABLE_SCHEMA: Schema = {
+    "type": ["object", "null"],
+    "additionalProperties": False,
+    "properties": {
+        "window_column": text_schema(
+            COLUMN_PATTERN,
+            "The date or timestamp column a load's window filters. "
+            "Leave the table empty to read it in full and replace it.",
+        ),
+        "primary_key": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "pattern": COLUMN_PATTERN},
+            "description": "The columns that name a row; windowed rows merge on them.",
+        },
+        "prune_deletes": {
+            "type": "boolean",
+            "description": "Read every key of a windowed table to remove rows "
+            "deleted at the source (default true). Turn it off for a table too "
+            "large to list in full; deleted rows then stay in raw.",
+        },
+        "keep_history": {
+            "type": "boolean",
+            "description": "Keep every read of a snapshot, each stamped with "
+            "_snapshot_at, instead of replacing the last.",
+        },
+    },
+    "dependentRequired": {
+        "window_column": ["primary_key"],
+        "primary_key": ["window_column"],
+        "prune_deletes": ["window_column"],
+    },
+    "not": {"type": "object", "required": ["window_column", "keep_history"]},
+}
+
+TABLES_SCHEMA: Schema = {
+    "type": "object",
+    "minProperties": 1,
+    "propertyNames": {"pattern": NAME_PATTERN},
+    "additionalProperties": TABLE_SCHEMA,
+    "description": "Each table or view to load, by its source name.",
+}
+
+PIPE_SCHEMA: Schema = object_schema(
+    {
+        "schedule": timed_schema(
+            in_lane(PIPE_LANE), "How often the pipe loads, hourly at the fastest."
+        )
+    },
+    empty=True,
+)

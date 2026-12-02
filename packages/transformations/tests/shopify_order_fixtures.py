@@ -188,10 +188,10 @@ def write_raw(
 ) -> None:
     path.unlink(missing_ok=True)
     with duckdb.connect(str(path)) as db:
-        _ = db.execute("create schema raw")
+        _ = db.execute("create schema raw_shopify_orders")
         for table, columns in RAW_TABLES.items():
             _ = db.execute(
-                f"create table raw.{table} ("
+                f"create table raw_shopify_orders.{table} ("
                 + ", ".join(f'"{name}" {kind}' for name, kind in columns.items())
                 + ")"
             )
@@ -211,10 +211,12 @@ def fill_raw(
         RAW_TABLES.items(), (orders, lines, tags, codes), strict=True
     ):
         # Keep the commercial orders that add_financial_raw adds.
-        _ = db.execute(f"delete from raw.{table} where order_id not like 'money-%'")
+        _ = db.execute(
+            f"delete from raw_shopify_orders.{table} where order_id not like 'money-%'"
+        )
         for row in rows:
             _ = db.execute(
-                f"insert into raw.{table} values ("
+                f"insert into raw_shopify_orders.{table} values ("
                 + ", ".join("?" for _ in columns)
                 + ")",
                 [row.get(name) for name in columns],
@@ -344,7 +346,7 @@ _FINANCIAL_ORDER_AMOUNTS = {
 
 def _insert(db: duckdb.DuckDBPyConnection, table: str, row: dict[str, object]) -> None:
     _ = db.execute(
-        f"insert into raw.{table} ({', '.join(row)}) values "
+        f"insert into raw_shopify_orders.{table} ({', '.join(row)}) values "
         f"({', '.join('?' for _ in row)})",
         list(row.values()),
     )

@@ -6,6 +6,7 @@ from datetime import date
 import pytest
 
 from analytics_client_config import ConfigError, Sources, Windowed, parse
+from analytics_client_config.sources import shopify
 
 BASE = """version: 1
 client: example
@@ -15,29 +16,37 @@ warehouse: ducklake
 # Each report, how to read its options, its fastest refresh and one too fast.
 REPORTS: dict[str, tuple[Callable[[Sources], Windowed | None], str, str]] = {
     "shopify_sessions": (
-        lambda s: s.shopify_sessions,
+        lambda s: s.get(shopify.SESSIONS),
         "every_15_minutes",
         "every_5_minutes",
     ),
-    "shopify_landing_pages": (lambda s: s.shopify_landing_pages, "daily", "hourly"),
-    "shopify_costs": (lambda s: s.shopify_costs, "hourly", "every_15_minutes"),
+    "shopify_landing_pages": (
+        lambda s: s.get(shopify.LANDING_PAGES),
+        "daily",
+        "hourly",
+    ),
+    "shopify_costs": (lambda s: s.get(shopify.COSTS), "hourly", "every_15_minutes"),
     "shopify_inventory_history": (
-        lambda s: s.shopify_inventory_history,
+        lambda s: s.get(shopify.INVENTORY_HISTORY),
         "hourly",
         "every_15_minutes",
     ),
-    "shopify_gift_cards": (lambda s: s.shopify_gift_cards, "daily", "hourly"),
+    "shopify_gift_cards": (lambda s: s.get(shopify.GIFT_CARDS), "daily", "hourly"),
     "shopify_store_credit_summaries": (
-        lambda s: s.shopify_store_credit_summaries,
+        lambda s: s.get(shopify.STORE_CREDIT_SUMMARIES),
         "daily",
         "hourly",
     ),
     "shopify_store_credit_transactions": (
-        lambda s: s.shopify_store_credit_transactions,
+        lambda s: s.get(shopify.STORE_CREDIT_TRANSACTIONS),
         "hourly",
         "every_15_minutes",
     ),
-    "shopify_subscriptions": (lambda s: s.shopify_subscriptions, "daily", "hourly"),
+    "shopify_subscriptions": (
+        lambda s: s.get(shopify.SUBSCRIPTIONS),
+        "daily",
+        "hourly",
+    ),
 }
 
 

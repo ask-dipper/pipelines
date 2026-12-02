@@ -3,9 +3,7 @@
 Every Shopify source reads the store's credential from
 ``shopify.json`` in the source settings folder (``ANALYTICS_SOURCE_SECRETS_ROOT``).
 Each source is its own kit target, with its own state folder, local raw file
-and dataset: ``<SOURCE>_DATASET``, by default ``<SOURCE>_RAW``, such as
-``SHOPIFY_ORDERS_DATASET`` and ``SHOPIFY_ORDERS_RAW``. dbt sources read the
-same variables with the same defaults.
+and dataset ``raw_<source>``.
 """
 
 from __future__ import annotations
@@ -14,11 +12,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from analytics_ingestion.kit.runtime import IDENTIFIER, Target, settings_path, target
+from analytics_ingestion.kit.runtime import (
+    Target,
+    dataset_name,
+    settings_path,
+    target,
+)
 from analytics_ingestion.kit.settings_file import text_value
-from analytics_ingestion.settings_forms import SHOPIFY
 from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.shopify.jsonvalue import load_object
+from analytics_ingestion.shopify.source_declaration import SETTINGS as SHOPIFY
 
 # The settings file's name; the file serves every Shopify source.
 SETTINGS_NAME = "shopify"
@@ -66,8 +69,7 @@ def read_credentials(path: Path) -> ShopifyCredentials:
 def settings_from_env(env: Mapping[str, str], source: str) -> Settings:
     """Fail on missing or inconsistent configuration; never fall back to production.
 
-    ``source`` names the kit target, such as ``shopify_orders``, and the
-    dataset variable; no other source's variable is read.
+    ``source`` names the kit target, such as ``shopify_orders``.
     """
     try:
         selected = target(env, source)
@@ -75,14 +77,4 @@ def settings_from_env(env: Mapping[str, str], source: str) -> Settings:
     except ValueError as error:
         raise ConfigurationError(str(error)) from None
     credentials = read_credentials(path)
-    return Settings(credentials, dataset_name(env, source), selected)
-
-
-def dataset_name(env: Mapping[str, str], source: str) -> str:
-    """The dataset ``source`` loads: ``<SOURCE>_RAW``, or what its
-    ``<SOURCE>_DATASET`` variable names."""
-    variable = f"{source.upper()}_DATASET"
-    dataset = env.get(variable, f"{source.upper()}_RAW")
-    if not IDENTIFIER.fullmatch(dataset):
-        raise ConfigurationError(f"{variable} must be an identifier")
-    return dataset
+    return Settings(credentials, dataset_name(source), selected)
