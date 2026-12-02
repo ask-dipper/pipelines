@@ -40,7 +40,7 @@ type fails the load. A field Klaviyo adds is ignored until it is declared.
 | `klaviyo/events.py` | Events, attributions and conversion profiles for a window |
 | `klaviyo/reports.py` | Conversion metric, campaign values and flow series reports |
 | `klaviyo/source.py` | The manifest (`KLAVIYO`) and `read`, one dlt resource per table |
-| `defs/klaviyo.py` | The reference Dagster consumer |
+| `klaviyo/source_declaration.py`, `defs/sources.py` | The source's declaration, and the reference Dagster consumer built from it |
 
 ## How it reads
 

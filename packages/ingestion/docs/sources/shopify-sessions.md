@@ -141,7 +141,7 @@ callers reread recent days.
 ## How it runs
 
 In this repository, the reference Dagster consumer (`kit.partitioned`,
-`defs/shopify_reports.py`) runs each listed report:
+`defs/sources.py`) runs each listed report:
 
 - `raw/shopify_<report>/<report>`, such as `raw/shopify_sessions/sessions`, is
   partitioned by day in the reporting time zone from `history_start`. Today is
@@ -165,16 +165,16 @@ In `client.yaml`, under `sources.shopify_<report>`:
 - `schedule.refresh`: optional; no faster than the fastest refresh below
   ([cadences](../client-configuration.md#schedules-and-lanes)).
 
-| Source | Fastest refresh | Default raw schema |
+| Source | Fastest refresh | Raw schema |
 | --- | --- | --- |
-| `shopify_sessions` | `every_15_minutes` | `SHOPIFY_SESSIONS_RAW` |
-| `shopify_landing_pages` | `daily` | `SHOPIFY_LANDING_PAGES_RAW` |
-| `shopify_costs` | `hourly` | `SHOPIFY_COSTS_RAW` |
-| `shopify_gift_cards` | `daily` | `SHOPIFY_GIFT_CARDS_RAW` |
-| `shopify_store_credit_summaries` | `daily` | `SHOPIFY_STORE_CREDIT_SUMMARIES_RAW` |
-| `shopify_store_credit_transactions` | `hourly` | `SHOPIFY_STORE_CREDIT_TRANSACTIONS_RAW` |
-| `shopify_subscriptions` | `daily` | `SHOPIFY_SUBSCRIPTIONS_RAW` |
-| `shopify_inventory_history` | `hourly` | `SHOPIFY_INVENTORY_HISTORY_RAW` |
+| `shopify_sessions` | `every_15_minutes` | `raw_shopify_sessions` |
+| `shopify_landing_pages` | `daily` | `raw_shopify_landing_pages` |
+| `shopify_costs` | `hourly` | `raw_shopify_costs` |
+| `shopify_gift_cards` | `daily` | `raw_shopify_gift_cards` |
+| `shopify_store_credit_summaries` | `daily` | `raw_shopify_store_credit_summaries` |
+| `shopify_store_credit_transactions` | `hourly` | `raw_shopify_store_credit_transactions` |
+| `shopify_subscriptions` | `daily` | `raw_shopify_subscriptions` |
+| `shopify_inventory_history` | `hourly` | `raw_shopify_inventory_history` |
 
 `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds the shop domain and
 Admin API token, as for every Shopify source. Each report loads
