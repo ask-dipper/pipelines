@@ -384,7 +384,7 @@ def test_check_fails_fast_on_unmigrated_legacy_schema(tmp_path: Path) -> None:
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as con:
         _ = con.execute("create schema shopify_orders_raw")
 
-    with pytest.raises(dg.Failure, match="raw_migrations_run") as failure:
+    with pytest.raises(dg.Failure, match="raw_upgrade") as failure:
         _ = module.check(mounted_env(tmp_path, repo), "HEAD", "legacy")
 
     assert failure.value.metadata["step"] == dg.MetadataValue.text("build")

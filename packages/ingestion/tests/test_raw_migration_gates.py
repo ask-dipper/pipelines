@@ -177,7 +177,7 @@ def test_shopify_migration_and_gates_refuse_pending_legacy_packages(
 
     with pytest.raises(MigrationConflictError, match="pending"):
         _ = migrate_target(env, "shopify_orders", SHOPIFY_RENAME)
-    with pytest.raises(PendingMigrationError, match="raw_migrations_run"):
+    with pytest.raises(PendingMigrationError, match="raw_upgrade"):
         require_migrated(
             where.source_pipeline("raw_shopify_orders"),
             "shopify_orders",
