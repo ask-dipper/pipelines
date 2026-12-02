@@ -63,6 +63,15 @@ class Table:
 
 
 @dataclass(frozen=True)
+class WindowRead:
+    """A ``DltSource`` together with the furthest UTC instant the read holds
+    in full (ADR 0041), or ``None`` when no whole day in the window has ended."""
+
+    source: DltSource
+    coverage_end: datetime | None
+
+
+@dataclass(frozen=True)
 class WindowedSource:
     """A source's manifest and the two functions behind ``load``: ``pipeline``
     opens the dlt pipeline it writes, ``read`` returns its resources for one
@@ -73,7 +82,7 @@ class WindowedSource:
     name: str
     tables: tuple[Table, ...]
     pipeline: Callable[[Mapping[str, str]], Pipeline]
-    read: Callable[[Mapping[str, str], datetime, datetime], DltSource]
+    read: Callable[[Mapping[str, str], datetime, datetime], DltSource | WindowRead]
 
     def table(self, name: str) -> Table:
         for table in self.tables:
@@ -110,6 +119,35 @@ def local_days(start: datetime, end: datetime, time_zone: str) -> tuple[date, da
     return start.astimezone(zone).date(), last.astimezone(zone).date()
 
 
+def _coverage_metadata(opened: DltSource | WindowRead, end: datetime) -> Metadata:
+    if not isinstance(opened, WindowRead):
+        return {}
+    if opened.coverage_end is None:
+        return {"coverage_end": ""}
+    return {"coverage_end": min(opened.coverage_end, end).isoformat()}
+
+
+def coverage_end(metadata: Metadata, default: datetime) -> datetime | None:
+    """The load's coverage ceiling from ``metadata``, ``None`` when no whole
+    day completed, or ``default`` when the source sets no separate ceiling."""
+    if "coverage_end" not in metadata:
+        return default
+    raw = str(metadata["coverage_end"])
+    return None if not raw else min(default, datetime.fromisoformat(raw))
+
+
+def read_facts(metadata: Metadata) -> Metadata:
+    """Common per-run metadata fields copied onto Dagster materializations."""
+    facts: Metadata = {
+        "window_start": metadata["window_start"],
+        "window_end": metadata["window_end"],
+        "load_ids": metadata["load_ids"],
+    }
+    if "coverage_end" in metadata:
+        facts["coverage_end"] = metadata["coverage_end"]
+    return facts
+
+
 def load(
     source: WindowedSource,
     env: Mapping[str, str],
@@ -125,7 +163,9 @@ def load(
     chosen = [source.table(name).name for name in names]
     writes = open_writes(source.pipeline(env))
     began = datetime.now(UTC)
-    read = source.read(env, start, end).with_resources(*chosen)
+    opened = source.read(env, start, end)
+    dlt_source = opened.source if isinstance(opened, WindowRead) else opened
+    read = dlt_source.with_resources(*chosen)
     for name in chosen:
         _ = read.resources[name].apply_hints(
             additional_table_hints={"description": source.table(name).description}
@@ -150,6 +190,7 @@ def load(
     return {
         "window_start": start.isoformat(),
         "window_end": end.isoformat(),
+        **_coverage_metadata(opened, end),
         **{f"{table}_rows": counts.get(table, 0) for table in sorted(chosen)},
         "load_ids": list(info.loads_ids),
     }

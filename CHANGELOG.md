@@ -18,21 +18,21 @@ lists breaking changes and the steps a client upgrade needs.
   `stg_meta_ads_breakdowns__*`, and `stg_meta_ads_hourly__ad_insights_by_hour`.
   Upgrade steps:
   - Stop active `meta_ads_load` runs and finish any pending loads before
-    removing `raw_meta_ads`. Meta's API does not replay `DELETED` campaigns,
-    ad sets, or ads (which `raw_meta_ads` kept for historical insight joins),
-    cannot recover superseded `ad_creatives`, `ad_images`, or `ad_videos` once
-    an ad changes its `creative_id` (even after recent creative edits), rejects
-    or clips hourly data older than 390 days (`HOURLY_RETENTION`), and retains
-    roughly 37 months of daily insights and breakdowns. Before dropping
-    `raw_meta_ads`, copy **all** `raw_meta_ads_objects` tables (`campaigns`,
-    `ad_sets`, `ads`, `ad_creatives`, `ad_images`, `ad_videos`, etc.) — or
-    verify every previously retained object, creative, and media key was
-    recovered — as well as any daily insights or breakdowns older than ~37
-    months in `raw_meta_ads_insights` / `raw_meta_ads_breakdowns` and
-    `ad_insights_hourly` rows older than 390 days in `raw_meta_ads_hourly`,
-    including `_dlt_*` columns so nested action tables keep their parent links,
-    and verify row counts in each target dataset (on local DuckDB, copy from
-    `<state_root>/meta_ads/local/meta_ads.duckdb` into each
+    removing `raw_meta_ads`. Meta's API excludes `DELETED` campaigns, ad sets,
+    and ads from both object reads and insight, breakdown, and hourly replay
+    (`ad.effective_status IN AD_STATUSES`), cannot recover superseded
+    `ad_creatives`, `ad_images`, or `ad_videos` once an ad changes its
+    `creative_id` (even after recent creative edits), rejects or clips hourly
+    data older than 390 days (`HOURLY_RETENTION`), and retains roughly 37 months
+    of daily insights and breakdowns. Before dropping `raw_meta_ads`, copy
+    **all** existing tables across **all four** replacement datasets — not only
+    old insight partitions, since even recent insights, breakdowns, and hourly
+    rows for deleted ads will not be replayed — including every table's nested
+    action tables and `_dlt_*` columns so nested action links remain intact,
+    or verify every previously retained key (objects, creatives, media, and
+    insight/action rows for deleted ads and older dates) exists in the
+    replacement datasets before dropping `raw_meta_ads` (on local DuckDB, copy
+    from `<state_root>/meta_ads/local/meta_ads.duckdb` into each
     `<state_root>/<source>/local/<source>.duckdb`):
     - `raw_meta_ads_objects`: `ad_accounts`, `campaigns`, `ad_sets`, `ads`,
       `campaign_ids`, `ad_set_ids`, `ad_ids`, `ad_creatives`, `ad_images`,
@@ -43,9 +43,9 @@ lists breaking changes and the steps a client upgrade needs.
       `ad_insights_placement`, `ad_insights_device`, and their `__actions` and
       `__action_values` tables
     - `raw_meta_ads_hourly`: `ad_insights_hourly`
-    Only brand-new setups — or clients explicitly willing to discard
-    superseded creatives and media, deleted objects, and out-of-retention
-    insight rows — may skip copying.
+    Only brand-new setups — or clients explicitly willing to discard deleted
+    ads' recent and historical insight/action rows, deleted objects, superseded
+    creatives and media, and out-of-retention insight rows — may skip copying.
   - Replace `sources.meta_ads` in `client.yaml` with the desired
     `meta_ads_objects`, `meta_ads_insights`, `meta_ads_breakdowns`, and
     `meta_ads_hourly` blocks carrying `history_start` and `schedule`. Because
@@ -71,9 +71,13 @@ lists breaking changes and the steps a client upgrade needs.
     `campaign_ids`, `ad_set_ids`, `ad_ids`) have materialized (`held_back()`).
     Run a history load in Dipper from each source's configured `history_start`
     through today so every partition is materialized (windowed Meta Ads tables
-    merge on their keys without deleting copied `DELETED` objects, superseded
-    creatives/media, >37-month daily rows, or >390-day hourly rows). For
-    `meta_ads_objects`, load its four snapshot assets and run a
+    merge on their keys without deleting copied `DELETED` objects, deleted ads'
+    insight/action rows, superseded creatives/media, >37-month daily rows, or
+    >390-day hourly rows). `meta_ads_insights`, `meta_ads_breakdowns`, and
+    `meta_ads_hourly` publish source coverage through the end of the last
+    completed ad-account day (ADR 0041), whereas `meta_ads_objects` publishes
+    through the end of its `updated_time` window (held back by its snapshots).
+    For `meta_ads_objects`, load its four snapshot assets and run a
     `meta_ads_objects` refresh (or run `meta_ads_objects_load` selecting all
     assets) after the backfill, because a snapshot-only run does not publish
     coverage for a mixed source. Verify the new raw datasets,
