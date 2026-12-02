@@ -46,8 +46,8 @@ local, CI, and deployment operations; `scripts/platform help` lists commands.
   `test_agents_md.py` covers it.
 - `uncollected_tests.py` fails a tracked test-named file that no test run
   collects; `platform ci check` runs it. `validate-scripts.sh` discovers every
-  `scripts/test_*.py` with unittest, so name script tests that way and keep them
-  directly in `scripts/`.
+  `scripts/test_*.py` with unittest and runs every `scripts/test-*.sh`, so name
+  script tests that way and keep them directly in `scripts/`.
 - `staged_files.py` blocks staged data files and files over 500 KB; the
   `.githooks/pre-commit` hook runs it after gitleaks.
 - `run_context.py` renders Dagster run-container context from resolved Compose

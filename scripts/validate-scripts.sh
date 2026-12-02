@@ -14,13 +14,9 @@ if [ -n "$broken_links" ]; then
 fi
 sh scripts/check-scripts.sh
 sh scripts/check-versions.sh
-sh scripts/test-check-versions.sh
 # Every scripts/test_*.py; scripts/uncollected_tests.py relies on this.
 python3 -m unittest discover -s scripts -p 'test_*.py'
-sh scripts/test-platform-defaults.sh
-sh scripts/test-queue.sh
-sh scripts/test-check.sh
-sh scripts/test-verify.sh
-sh scripts/test-release.sh
-sh scripts/test-worktree-setup.sh
-sh scripts/test-container-entrypoint.sh
+# Every scripts/test-*.sh, so a new one runs without being listed here.
+for script_test in scripts/test-*.sh; do
+    sh "$script_test"
+done
