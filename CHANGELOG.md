@@ -19,17 +19,23 @@ lists breaking changes and the steps a client upgrade needs.
   row-count verification on DuckDB/DuckLake, local DuckDB file migration for
   named connections, and `ALTER SCHEMA ... RENAME TO ...` on Snowflake), and
   loads, `raw_columns_add`, `dbt_build`, and `dbt_check` all fail fast until
-  pending migrations finish. Connections whose name matches a toolkit source or
-  another enabled connection are skipped automatically and still require manual
-  migration. Upgrade step: none beyond ensuring no pending dlt load packages
-  remain on local DuckDB connection targets before restarting the stack; if a
-  legacy schema and target schema already coexist independently, reconcile them
-  before running `raw_migrations_run`.
+  pending migrations finish (and `raw_columns_after_upgrade` rechecks declared
+  columns after migration succeeds). Legacy state with pending dlt load
+  packages is refused before migrating, local legacy DuckDB files are
+  checkpointed before copying, interrupted cutovers finalize their ledger
+  receipts on retry, and connections whose name matches a toolkit source,
+  another enabled connection, or another enabled connection's canonical target
+  name are skipped automatically and still require manual migration. Upgrade
+  step: none beyond ensuring no pending dlt load packages remain in legacy
+  state folders before restarting the stack; if a legacy schema and target
+  schema already coexist independently, reconcile them before running
+  `raw_migrations_run`.
 - `dbt_check` now fails fast on unmigrated legacy raw schemas and skips
   toolkit staging whose raw tables have not loaded yet—matching `dbt_build`—
   logging one warning and reporting `skipped_raw_tables` and `skipped_models`
   in its step metadata, while still failing on client draft models that depend
-  on skipped staging or missing client sources.
+  on skipped staging, missing client sources, or when exclusions leave zero
+  models or tests to run.
 - Documented setting `CLIENT_REPO_HOST_DIR` in
   `deploy/compose/.env.development.example` so `dbt_rules`, `dbt_check`,
   ref-pinned `dbt_build`, and client pipes can read commits from the client

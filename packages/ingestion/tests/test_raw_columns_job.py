@@ -297,9 +297,15 @@ def test_a_first_tick_asks_with_the_source_s_resource_tag(
     }
     assert set(requests) == {"shopify_orders", "klaviyo"}
     orders = requests["shopify_orders"]
+    klaviyo = requests["klaviyo"]
     assert orders.tags[EXCLUSIVE_RESOURCE] == orders_load.tags[EXCLUSIVE_RESOURCE]
-    assert orders.tags[module.FINGERPRINT_TAG] == (
-        f"shopify_orders:{module.fingerprint(DECLARED['shopify_orders'])}"
+    assert klaviyo.tags[module.FINGERPRINT_TAG] == (
+        f"klaviyo:{module.fingerprint(DECLARED['klaviyo'])}"
+    )
+    assert orders.tags[module.FINGERPRINT_TAG].startswith("shopify_orders:")
+    assert (
+        orders.tags[module.FINGERPRINT_TAG]
+        != f"shopify_orders:{module.fingerprint(DECLARED['shopify_orders'])}"
     )
     # Nothing ran yet, so a restart asks again under the same keys.
     assert {r.run_key for r in again.run_requests or []} == {
@@ -345,3 +351,51 @@ def test_sensor_holds_off_while_raw_migrations_run_is_active(
         r.tags[module.FINGERPRINT_TAG].split(":")[0] for r in result.run_requests or []
     }
     assert requested == {"klaviyo"}
+
+
+def test_sensor_rechecks_declared_columns_after_migration_completes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _ = _environment(tmp_path, monkeypatch, ORDERS)
+    sensor = module.defs().resolve_sensor_def(module.SENSOR_NAME)
+    migration_job = raw_migrations.defs().resolve_job_def(raw_migrations.JOB_NAME)
+    pre_upgrade_cursor = (
+        f'{{"shopify_orders": "{module.fingerprint(DECLARED["shopify_orders"])}"}}'
+    )
+
+    with dg.instance_for_test() as instance:
+        upgrade_tick = sensor.evaluate_tick(
+            dg.build_sensor_context(instance=instance, cursor=pre_upgrade_cursor)
+        )
+        [first_req] = upgrade_tick.run_requests or []
+        first_fp = first_req.tags[module.FINGERPRINT_TAG].split(":")[1]
+        assert first_fp != module.fingerprint(DECLARED["shopify_orders"])
+
+        _ = instance.add_run(
+            dg.DagsterRun(
+                job_name=module.JOB_NAME,
+                run_id="cols-before-migration",
+                status=SUCCESS,
+                tags={module.FINGERPRINT_TAG: f"shopify_orders:{first_fp}"},
+            )
+        )
+        recorded = sensor.evaluate_tick(
+            dg.build_sensor_context(instance=instance, cursor=pre_upgrade_cursor)
+        )
+        assert list(recorded.run_requests or []) == []
+
+        _ = instance.add_run(
+            dg.DagsterRun(
+                job_name=migration_job.name,
+                run_id="migrated-orders",
+                status=SUCCESS,
+                tags={raw_migrations.FINGERPRINT_TAG: "shopify_orders:deadbeef"},
+            )
+        )
+        after = sensor.evaluate_tick(
+            dg.build_sensor_context(instance=instance, cursor=recorded.cursor)
+        )
+
+    [recheck] = after.run_requests or []
+    assert recheck.tags[module.FINGERPRINT_TAG].startswith("shopify_orders:")
+    assert recheck.tags[module.FINGERPRINT_TAG] != f"shopify_orders:{first_fp}"

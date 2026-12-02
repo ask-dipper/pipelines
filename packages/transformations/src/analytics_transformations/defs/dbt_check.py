@@ -13,7 +13,8 @@ Like ``dbt_build``, it fails fast when an enabled source still has an
 unmigrated legacy raw schema, and skips toolkit staging whose raw tables have
 not loaded yet (logging one warning and reporting ``skipped_raw_tables`` and
 ``skipped_models``). Client models built on skipped staging or missing client
-sources still fail the check.
+sources still fail the check, and a check whose exclusions leave zero models or
+tests to run fails at ``step="build"`` so required tests are never bypassed.
 
 It reports each model's and test's outcome as run metadata, which Dagster's
 API returns: a status, the rows the warehouse says a statement wrote where it
@@ -167,6 +168,12 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
                 step = "build"
                 skipped = unloaded(dbt_env, where)
                 dbt_build(dbt_env, where, skipped)
+                if skipped.models and not results(where.target):
+                    tables = ", ".join(skipped.tables) or "none"
+                    raise RuntimeError(
+                        "dbt check ran no models or tests because every enabled "
+                        f"toolkit model's raw tables have not loaded yet ({tables})"
+                    )
         except (RuntimeError, ValueError) as error:
             nodes = results(where.target)
             problems = error.problems if isinstance(error, ManifestProblems) else ()

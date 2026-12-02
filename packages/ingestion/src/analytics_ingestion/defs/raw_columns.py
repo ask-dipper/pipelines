@@ -13,8 +13,9 @@ a source is turned on. A failed run is asked for again, up to ``ATTEMPTS``
 runs per fingerprint. Each run carries its source's exclusive-resource tag,
 so it never runs beside that source's load; a run started without that tag
 is refused. While a ``raw_migrations_run`` for a source is active, the sensor
-waits before requesting ``raw_columns_add``. Both register while client.yaml
-turns on a source that declares its columns.
+waits before requesting ``raw_columns_add``, and once a migration succeeds it
+requests a fresh check so migrated tables receive declared columns. Both
+register while client.yaml turns on a source that declares its columns.
 """
 
 import hashlib
@@ -23,6 +24,7 @@ import os
 from collections.abc import Collection, Mapping, Sequence
 
 import dagster as dg
+from analytics_client_config import migration_fingerprint, renames_for_source
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, WORK_LANE
 from dlt.common.schema.typing import TTableSchemaColumns
 from pydantic import Field
@@ -30,6 +32,7 @@ from pydantic import Field
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.declared_columns import declared
 from analytics_ingestion.defs import raw_migrations
+from analytics_ingestion.kit.dagster import run_setting
 from analytics_ingestion.kit.migrations import PendingMigrationError
 from analytics_ingestion.kit.upgrade_sensor import (
     ATTEMPTS,
@@ -134,13 +137,48 @@ def decide(
     return upgrade_decide(SPEC, Evaluation(fingerprints, recorded, runs, blocked))
 
 
+def _completed_migration_runs(
+    instance: dg.DagsterInstance, source: str
+) -> tuple[str, ...]:
+    records = instance.get_run_records(
+        filters=dg.RunsFilter(
+            job_name=raw_migrations.JOB_NAME,
+            statuses=[dg.DagsterRunStatus.SUCCESS],
+        )
+    )
+    found: list[str] = []
+    for record in records:
+        run = record.dagster_run
+        tag = run.tags.get(raw_migrations.FINGERPRINT_TAG, "")
+        if tag.startswith(f"{source}:") or (
+            run_setting(run, raw_migrations.SPEC.op_name, "source") == source
+        ):
+            found.append(run.run_id)
+    return tuple(sorted(found))
+
+
+def _source_fingerprint(
+    tables: Mapping[str, TTableSchemaColumns],
+    migration_fp: str,
+    completed_migrations: Sequence[str],
+) -> str:
+    base = fingerprint(tables)
+    if not migration_fp and not completed_migrations:
+        return base
+    payload = [base, migration_fp, list(completed_migrations)]
+    return hashlib.sha256(json.dumps(payload).encode()).hexdigest()[:16]
+
+
 def _tick(context: dg.SensorEvaluationContext) -> dg.SensorResult:
     config = client_config()
-    fingerprints = {
-        source: fingerprint(columns)
-        for source in config.sources.enabled
-        if (columns := declared(source)) is not None
-    }
+    fingerprints: dict[str, str] = {}
+    for source in config.sources.enabled:
+        if (columns := declared(source)) is None:
+            continue
+        renames = renames_for_source(source, config)
+        migration_fp = migration_fingerprint(renames) if renames else ""
+        completed = _completed_migration_runs(context.instance, source)
+        fingerprints[source] = _source_fingerprint(columns, migration_fp, completed)
     blocked = active_sources(context.instance, raw_migrations.SPEC)
     return evaluate(context, SPEC, fingerprints, blocked=blocked)
 
