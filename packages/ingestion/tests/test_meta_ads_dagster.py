@@ -1,7 +1,7 @@
 """Meta Ads in the reference Dagster consumer: one asset per table across four
 sources sharing the meta-ads API budget."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import dagster as dg
@@ -23,6 +23,7 @@ from analytics_ingestion.meta_ads.source import (
     META_ADS_OBJECTS,
 )
 from tests.client_files import client, listing
+from tests.duckdb_reads import coverage
 from tests.meta_fakes import Meta
 from tests.test_meta_ads import campaign, environment, fixture, insight, rows
 from tests.test_partitioned import ticked
@@ -283,6 +284,7 @@ def test_hourly_daily_refresh_recovers_after_two_missed_ticks(
             return clock[0]
 
     monkeypatch.setattr(partitioned, "datetime", Frozen)
+    monkeypatch.setattr("analytics_ingestion.meta_ads.source.datetime", Frozen)
     meta = Meta(
         {"insights": [insight("101", "2026-10-11"), insight("101", "2026-10-12")]}
     )
@@ -315,6 +317,44 @@ def test_hourly_daily_refresh_recovers_after_two_missed_ticks(
             "2026-10-12",
             "2026-10-15",
         )
+
+
+def test_hourly_dagster_run_rejects_out_of_retention_window_without_publishing_coverage(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(partitioned, "RETRY", dg.RetryPolicy(max_retries=0))
+    old_day = (datetime.now(UTC).date() - timedelta(days=400)).isoformat()
+    meta = fixture()
+
+    class Answered:
+        def __init__(self, **_: object) -> None:
+            self.session = meta
+
+    monkeypatch.setattr("analytics_ingestion.meta_ads.source.Client", Answered)
+    env = environment(tmp_path)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    cfg = client(
+        monkeypatch,
+        tmp_path,
+        f"sources:\n  {HOURLY_SOURCE}:\n    history_start: {old_day}\n",
+    )
+    job = for_source(HOURLY_SOURCE)(cfg, env).resolve_job_def(f"{HOURLY_SOURCE}_load")
+    hourly_asset = key(HOURLY_SOURCE, "ad_insights_hourly")
+
+    with dg.instance_for_test() as instance:
+        result = job.execute_in_process(
+            instance=instance,
+            partition_key=old_day,
+            asset_selection=[hourly_asset],
+            raise_on_error=False,
+        )
+        assert not result.success
+        assert not instance.get_materialized_partitions(hourly_asset)
+
+    assert not meta.query("insights")
+    db = tmp_path / f"state/{HOURLY_SOURCE}/local/{HOURLY_SOURCE}.duckdb"
+    assert not db.exists() or coverage(db) == {}
 
 
 @pytest.mark.parametrize("source_name", tuple(ALL_SOURCES))

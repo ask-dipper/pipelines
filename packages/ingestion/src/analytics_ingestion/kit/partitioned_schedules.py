@@ -18,7 +18,7 @@ from analytics_ingestion.kit.dagster import (
     refresh_cron,
     tick,
 )
-from analytics_ingestion.kit.incremental import READ_FROM, last_read, read_on_from
+from analytics_ingestion.kit.incremental import READ_FROM, complete_days, read_on_from
 from analytics_ingestion.kit.plan import Plan, snapshot_keys, table_keys, windowed_keys
 from analytics_ingestion.kit.windowed import WindowedSource
 
@@ -39,64 +39,46 @@ def _refresh_rerun_days(cadence: Refresh, rerun_days: int) -> int:
     return rerun_days
 
 
-def _asset_resume_index(
+def _asset_resume_day(
     instance: dg.DagsterInstance,
     daily: dg.DailyPartitionsDefinition,
-    keys: Sequence[str],
+    recent: Sequence[str],
     key: dg.AssetKey,
-) -> int | None:
-    """Index in ``keys`` of the earliest partition ``key`` still needs before
-    ``keys[-1]``, or None when ``key`` has no prior materialization."""
-    today = keys[-1]
+) -> str | None:
+    """Earliest day in ``recent`` that ``key`` still needs after its first
+    materialized day in ``recent``, or None when ``recent`` has none."""
+    if not recent:
+        return None
     prior = [
         part
         for part in instance.get_materialized_partitions(key)
-        if keys[0] <= part < today
+        if recent[0] <= part <= recent[-1]
     ]
     if not prior:
         return None
-    last = max(prior)
-    pos = keys.index(last)
-    end = daily.time_window_for_partition_key(last).end.astimezone(UTC)
-    read = last_read(
-        instance, dg.AssetRecordsFilter(asset_key=key, asset_partitions=[last])
-    )
-    if read is None or read < end:
-        return pos
-    return pos + 1
+    start = min(prior)
+    candidates = [day for day in recent if day >= start]
+    complete = complete_days(instance, daily, key, candidates)
+    for day in candidates:
+        if day not in complete:
+            return day
+    return None
 
 
 def _refresh_start(
     instance: dg.DagsterInstance,
     daily: dg.DailyPartitionsDefinition,
-    keys: Sequence[str],
+    recent: Sequence[str],
     windowed: Iterable[dg.AssetKey],
-) -> int | None:
-    """Earliest index in ``keys`` that any materialized windowed asset still
-    needs before ``keys[-1]``, or None when none has loaded yet."""
+) -> str | None:
+    """Earliest day in ``recent`` that any materialized windowed asset still
+    needs before today, or None when none has loaded in ``recent``."""
     found = [
-        pos
+        day
         for key in windowed
-        if (pos := _asset_resume_index(instance, daily, keys, key)) is not None
+        if (day := _asset_resume_day(instance, daily, recent, key)) is not None
     ]
     return min(found) if found else None
-
-
-def _refresh_first(
-    default_first: int,
-    recovery: int | None,
-    last_index: int,
-    max_span: int,
-) -> int:
-    """First partition index for a refresh: pull back to ``recovery`` when it
-    is older than ``default_first`` and within ``max_span`` days of today."""
-    if (
-        recovery is not None
-        and recovery < default_first
-        and last_index - recovery <= max_span
-    ):
-        return recovery
-    return default_first
 
 
 def refresh_schedule(
@@ -160,20 +142,17 @@ def refresh_schedule(
                 },
             )
             return
-        default_first = max(0, len(keys) - 1 - rerun_days)
-        recovery = _refresh_start(
-            context.instance, daily, keys, windowed_keys(source).values()
-        )
+        default_first = keys[max(0, len(keys) - 1 - rerun_days)]
         max_span = max(plan.days_per_run, rerun_days + 1, WEEKLY_RERUN_DAYS)
-        first_idx = _refresh_first(default_first, recovery, len(keys) - 1, max_span)
+        recent = keys[max(0, len(keys) - 1 - max_span) : -1]
+        recovery = _refresh_start(
+            context.instance, daily, recent, windowed_keys(source).values()
+        )
+        first = default_first if recovery is None else min(default_first, recovery)
         yield dg.RunRequest(
             run_key=run_key,
             asset_selection=chosen,
-            tags={
-                RANGE_START: keys[first_idx],
-                RANGE_END: keys[-1],
-                **REFRESH_PRIORITY,
-            },
+            tags={RANGE_START: first, RANGE_END: keys[-1], **REFRESH_PRIORITY},
         )
 
     name = f"{job.removesuffix('_load')}_refresh_schedule"

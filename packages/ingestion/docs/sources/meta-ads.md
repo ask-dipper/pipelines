@@ -96,8 +96,9 @@ writes `ad_accounts`.
   account's time zone: a UTC day touches two Los Angeles days. Each
   breakdown is its own request, because Meta allows these breakdowns only on
   their own. Reach is left out of the breakdowns, since it does not add up
-  across rows. Meta keeps 13 months of hourly data, so the hourly read starts
-  no earlier than 390 days ago, and reports no conversions or video by hour.
+  across rows. Meta keeps 13 months of hourly data, so `meta_ads_hourly`
+  refuses windows starting earlier than 390 days ago (`HOURLY_RETENTION`),
+  and reports no conversions or video by hour.
 - **Requests.** Pages hold 100 rows, or 50 for ads, and each insights
   request asks for one day. Meta answers bigger requests, hourly insights
   over a week especially, with HTTP 500 "An unknown error occurred" (code 1)
@@ -160,16 +161,23 @@ In `client.yaml`, list any combination of `sources.meta_ads_objects`,
 `sources.meta_ads_insights`, `sources.meta_ads_breakdowns`, and
 `sources.meta_ads_hourly`:
 
-- `history_start`: the first day to load, `YYYY-MM-DD`, in the ad account's
-  time zone. Because `meta_ads_objects` filters `campaigns`, `ad_sets`, and
-  `ads` on `updated_time` rather than delivery date, set
-  `meta_ads_objects.history_start` early enough to cover when the campaigns,
-  ad sets, and ads referenced by insights were last updated (or retain older
-  objects copied from an existing dataset). Keep `meta_ads_hourly.history_start`
-  within the last 390 days (`HOURLY_RETENTION`) and `meta_ads_insights` /
-  `meta_ads_breakdowns` within Meta's ~37-month replay window unless earlier
-  history was migrated and verified in the dataset, so Dagster does not publish
-  coverage over unqueried dates.
+- `history_start`: the first day to load, `YYYY-MM-DD`, partitioned at midnight
+  in the client's `reporting_time_zone`. For insight sources, each window reads
+  every ad-account day it touches; for `meta_ads_objects`, `updated_time` is
+  filtered at those reporting-zone midnight bounds directly. When the ad
+  account's time zone is ahead of `reporting_time_zone` (for example a Tokyo
+  ad account with an `America/Los_Angeles` reporting zone, where Jan 1
+  midnight LA is 17:00 Jan 1 Tokyo), pick an earlier `history_start` date so
+  the full first account day is covered. Because `meta_ads_objects` filters
+  `campaigns`, `ad_sets`, and `ads` on `updated_time` rather than delivery
+  date, set `meta_ads_objects.history_start` early enough to cover when the
+  campaigns, ad sets, and ads referenced by insights were last updated (or
+  retain older objects copied from an existing dataset). Keep
+  `meta_ads_hourly.history_start` within the last 390 days
+  (`HOURLY_RETENTION`) — `meta_ads_hourly` refuses older windows — and
+  `meta_ads_insights` / `meta_ads_breakdowns` within Meta's ~37-month replay
+  window unless earlier history was migrated and verified in the dataset, so
+  Dagster does not publish coverage over unqueried dates.
 - `schedule.refresh`: optional; `daily` or `weekly`.
 
 `meta_ads.json` is shared by all four sources and holds `access_token` and

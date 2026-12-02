@@ -21,8 +21,8 @@ writes ``ad_accounts``):
   platform/placement, and device platform, with nested ``actions`` and
   ``action_values``.
 * **``meta_ads_hourly``**: hourly ad delivery in the account's time zone. Meta
-  keeps 13 months of hourly insights and returns nothing for an older start, so
-  the hourly read starts no earlier than ``HOURLY_RETENTION`` ago.
+  keeps 13 months of hourly insights and returns nothing for older days, so
+  hourly reads refuse windows starting earlier than ``HOURLY_RETENTION`` ago.
 
 Every table merges on its key (except snapshots, which replace), so reading a
 window twice is harmless. Money is in the ad account's currency. Nothing is
@@ -257,15 +257,11 @@ def _breakdown(table: str, pages: Pages, since: date, until: date) -> DltResourc
     lists = BREAKDOWN_ACTIONS if rich else set[str]()
 
     def insights() -> Iterator[list[Row]]:
-        first = since
-        if not rich:
-            first = max(since, datetime.now(UTC).date() - HOURLY_RETENTION)
-
         def params(day: date) -> Row:
             asked = insight_params(fields, lists, day, day)
             return asked | {"breakdowns": ",".join(names)}
 
-        for page in insight_pages(pages, params, first, until):
+        for page in insight_pages(pages, params, since, until):
             yield [insight_row(row, fields, lists) for row in page]
 
     return dlt.resource(
@@ -330,6 +326,19 @@ def _object_resources(
     ]
 
 
+def _check_hourly_retention(since: date) -> None:
+    """Refuse hourly windows earlier than Meta's 390-day retention window so
+    callers never mark unqueried partitions as loaded or covered."""
+    cutoff = datetime.now(UTC).date() - HOURLY_RETENTION
+    if since < cutoff:
+        raise ValueError(
+            f"{HOURLY_SOURCE} cannot read {since.isoformat()}: Meta keeps "
+            f"hourly insights from {cutoff.isoformat()} onward "
+            f"({HOURLY_RETENTION.days} days); set history_start to "
+            f"{cutoff.isoformat()} or later."
+        )
+
+
 def meta_ads(
     source_name: str,
     client: RESTClient,
@@ -338,6 +347,8 @@ def meta_ads(
 ) -> DltSource:
     account_path = str(account["id"])
     since, until = account_days(account, window[0], window[1])
+    if source_name == HOURLY_SOURCE:
+        _check_hourly_retention(since)
 
     def pages(path: str, params: Row) -> Iterator[list[object]]:
         for page in client.paginate(

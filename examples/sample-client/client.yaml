@@ -14,8 +14,9 @@ sources:
   shopify_orders:
     history_start: 2026-01-01
   # Meta Ads needs meta_ads.json in the settings folder before any of its
-  # sources are listed. Set meta_ads_objects.history_start early enough to cover
-  # when referenced ads, ad sets, and campaigns were last updated.
+  # sources are listed. Choose meta_ads_objects.history_start early enough to
+  # cover when referenced ads, ad sets, and campaigns were last updated (and
+  # account for reporting_time_zone vs. the ad account's time zone).
   # meta_ads_objects:
   #   history_start: 2025-01-01
   #   schedule: {refresh: daily}
@@ -25,6 +26,7 @@ sources:
   # meta_ads_breakdowns:
   #   history_start: 2025-01-01
   #   schedule: {refresh: daily}
+  # Within Meta's 390-day hourly retention window.
   # meta_ads_hourly:
-  #   history_start: 2025-01-01
+  #   history_start: 2026-01-01
   #   schedule: {refresh: daily}
