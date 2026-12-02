@@ -214,6 +214,23 @@ def test_a_migration_conflict_fails_without_retry_and_adds_nothing(
     assert "retail_location_id" not in _orders_columns(database)
 
 
+def test_a_run_queued_for_other_work_changes_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = _environment(tmp_path, monkeypatch)
+    database = _older_orders(env)
+    tags = _resource(env, "shopify_orders")
+    stale = {**tags, module.FINGERPRINT_TAG: "shopify_orders:stale"}
+    current = module.fingerprint(client_config(), "shopify_orders")
+
+    message = _failure(_execute("shopify_orders", stale))
+
+    assert "changed since this run was asked for" in message
+    assert "retail_location_id" not in _orders_columns(database)
+    asked = {**tags, module.FINGERPRINT_TAG: f"shopify_orders:{current}"}
+    assert _execute("shopify_orders", asked).success
+
+
 def test_job_never_retries_runs_in_work_lane_and_is_not_startable() -> None:
     assert WORK_LANE.items() <= module.job.tags.items()
     assert module.job.tags["dagster/max_retries"] == "0"

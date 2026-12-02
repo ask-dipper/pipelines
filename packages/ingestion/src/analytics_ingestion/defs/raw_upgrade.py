@@ -15,8 +15,11 @@ run for that fingerprint succeeded, so it asks again only when a release
 changes them or a source is turned on. A failed run is asked for again, up
 to ``ATTEMPTS`` runs per fingerprint. Each run carries its source's
 exclusive-resource tag, so it never runs beside that source's load; a run
-started without that tag is refused. Each tick also publishes which sources
-have pending legacy load packages (``kit.migration_gates``). Both register
+started without that tag is refused. So is a run whose fingerprint tag no
+longer matches what the source declares, such as one queued before
+client.yaml changed: its success would be recorded for work it didn't do.
+Each tick also publishes which sources have pending legacy load packages
+(``kit.migration_gates``). Both register
 while client.yaml turns on a source that declares a rename or its columns.
 """
 
@@ -87,6 +90,33 @@ def fingerprint(config: ClientConfig, source: str) -> str | None:
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
 
 
+def refusal(config: ClientConfig, source: str, tags: Mapping[str, str]) -> str | None:
+    """Why a run with ``tags`` may not upgrade ``source``, or None when it may."""
+    if not config.enabled(source):
+        return f"client.yaml doesn't turn {source} on"
+    current = fingerprint(config, source)
+    if current is None:
+        return (
+            f"{source} declares no raw schema migration and no columns; "
+            "it has nothing to upgrade"
+        )
+    wanted = resource_tag(source)
+    if tags.get(EXCLUSIVE_RESOURCE) != wanted:
+        return (
+            f"Start the run with the tag {EXCLUSIVE_RESOURCE}={wanted}, so it "
+            f"never runs beside a load of {source}"
+        )
+    # A success is recorded under the fingerprint the sensor asked with, so
+    # the run must do what that fingerprint stands for.
+    asked = tags.get(FINGERPRINT_TAG)
+    if asked is not None and asked != f"{source}:{current}":
+        return (
+            f"What {source} declares changed since this run was asked for; "
+            f"{SENSOR_NAME} asks again for what it declares now"
+        )
+    return None
+
+
 @dg.op(
     name=OP_NAME,
     description=(
@@ -100,19 +130,8 @@ def upgrade_raw(
 ) -> dg.Output[None]:
     source = config.source
     loaded = client_config()
-    if not loaded.enabled(source):
-        raise dg.Failure(f"client.yaml doesn't turn {source} on")
-    if fingerprint(loaded, source) is None:
-        raise dg.Failure(
-            f"{source} declares no raw schema migration and no columns; "
-            "it has nothing to upgrade"
-        )
-    wanted = resource_tag(source)
-    if context.run.tags.get(EXCLUSIVE_RESOURCE) != wanted:
-        raise dg.Failure(
-            f"Start the run with the tag {EXCLUSIVE_RESOURCE}={wanted}, so it "
-            f"never runs beside a load of {source}"
-        )
+    if (why := refusal(loaded, source, context.run.tags)) is not None:
+        raise dg.Failure(why, allow_retries=False)
     # The order matters: columns go on the tables the migration moved.
     migrated: list[MigrationResult] = []
     if renames_for_source(source, loaded):
