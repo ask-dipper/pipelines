@@ -47,24 +47,20 @@ def _refresh_rerun_days(cadence: Refresh, rerun_days: int) -> int:
 
 def _resume_window_start(
     instance: dg.DagsterInstance,
-    daily: dg.DailyPartitionsDefinition,
     window: tuple[str | None, Sequence[str]],
     key: dg.AssetKey,
 ) -> str | None:
     """Earliest day in ``window[1][:-1]`` where recovery for ``key`` starts:
-    ``window[1][0]`` when the immediately preceding day is complete or when
-    ``key`` has started loading (materialized in ``window[1]``, including
-    today) and either ``window[0] is None`` (``history_start``) or a partition
-    before ``window[1][0]`` materialized; else its earliest materialized day in
-    ``window[1][:-1]``."""
+    ``window[1][0]`` when ``window[0]`` materialized, or when ``key`` has
+    started loading (materialized in ``window[1]``, including today) and either
+    ``window[0] is None`` (``history_start``) or an earlier partition
+    materialized; else its earliest materialized day in ``window[1][:-1]``. Any
+    materialized predecessor counts as started while ``gap_free()`` still
+    withholds coverage past an incomplete predecessor."""
     preceding, span = window
     recent = span[:-1]
     materialized = instance.get_materialized_partitions(key)
-    if (
-        preceding is not None
-        and preceding in materialized
-        and preceding in complete_days(instance, daily, key, (preceding,))
-    ):
+    if preceding is not None and preceding in materialized:
         return recent[0]
     started = [part for part in materialized if span[0] <= part <= span[-1]]
     if not started:
@@ -87,7 +83,7 @@ def _asset_resume_day(
     recent = span[:-1]
     if not recent:
         return None
-    start = _resume_window_start(instance, daily, window, key)
+    start = _resume_window_start(instance, window, key)
     if start is None:
         return None
     candidates = [day for day in recent if day >= start]
