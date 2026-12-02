@@ -293,3 +293,45 @@ def test_dbt_project_gates_match_declared_sources() -> None:
                 f"dbt_project.yml {section}.{folder}: non-connection source sets "
                 "meta.connections: true"
             )
+
+
+def test_dbt_staging_source_yaml_follows_unified_naming_and_connection_rules() -> None:
+    """Every staging ``*__sources.yml`` follows unified raw naming (ADR 0069)
+    and keeps connection sources free of copied database/schema Jinja (#213)."""
+    for path in sorted((ROOT / "dbt/models/staging").glob("*/*__sources.yml")):
+        folder = path.parent.name
+        raw_text = path.read_text()
+        assert not re.search(r"[A-Z0-9_]+_DATASET", raw_text), (
+            f"{path.name}: must not reference *_DATASET environment variables"
+        )
+        data = cast(dict[str, object], yaml.safe_load(raw_text))
+        sources = cast(list[dict[str, object]], data.get("sources", []))
+        assert sources, f"{path.name}: expected at least one source entry"
+        for entry in sources:
+            config = cast(dict[str, object], entry.get("config", {}))
+            meta = cast(dict[str, object], config.get("meta", entry.get("meta", {})))
+            if meta.get("connections") is True:
+                assert "database" not in entry, (
+                    f"{path.name}: connection source must not define database Jinja"
+                )
+                assert "schema" not in entry, (
+                    f"{path.name}: connection source must not define schema Jinja"
+                )
+                assert "raw_file" not in meta, (
+                    f"{path.name}: connection source must not define meta.raw_file"
+                )
+            else:
+                expected_schema = f"raw_{folder}"
+                expected_file = f"{folder}/local/{folder}.duckdb"
+                assert entry.get("schema") == expected_schema, (
+                    f"{path.name}: expected schema {expected_schema!r}, "
+                    f"got {entry.get('schema')!r}"
+                )
+                assert meta.get("raw_file") == expected_file, (
+                    f"{path.name}: expected meta.raw_file {expected_file!r}, "
+                    f"got {meta.get('raw_file')!r}"
+                )
+                database = cast(str, entry.get("database", ""))
+                assert expected_schema in database, (
+                    f"{path.name}: database expression must attach {expected_schema!r}"
+                )
