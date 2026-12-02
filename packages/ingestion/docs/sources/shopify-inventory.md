@@ -9,7 +9,7 @@ whose tables are all snapshots. The code location registers it when
 
 ## What it loads
 
-Dataset `SHOPIFY_INVENTORY_RAW`, five tables, each with the tables dlt nests
+Dataset `raw_shopify_inventory`, five tables, each with the tables dlt nests
 under it:
 
 | Table | Nested tables | Kind |
@@ -48,7 +48,7 @@ evidence.
 | `inventory_queries` | Pinned 2026-10 selections and page sizes |
 | `inventory_parse` | Source location, item, level, transfer and shipment to rows |
 | `inventory_source` | The manifest, the reads and the dlt resources |
-| `defs/shopify_inventory.py` | The reference Dagster consumer |
+| `source_declaration`, `defs/sources.py` | The source's declaration, and the reference Dagster consumer built from it |
 
 ## How it runs
 

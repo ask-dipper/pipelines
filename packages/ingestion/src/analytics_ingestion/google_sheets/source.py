@@ -2,7 +2,7 @@
 
 ``snapshot(name, tabs, time_zone)`` is the source's public interface for one
 client.yaml connection, ``google_sheets.<name>`` (ADR 0067): one snapshot
-table per tab it is given, loaded into ``raw_<name>``, and
+table per tab it is given, loaded into ``raw_google_sheets_<name>``, and
 ``kit.windowed.load``. A sheet has no time to filter by, so every load reads
 each tab in full. Which tabs to load is the caller's argument; the source
 imports no orchestrator.

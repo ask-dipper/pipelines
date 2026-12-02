@@ -6,7 +6,7 @@
     then "analytics-skipped-model <unique_id>" for each toolkit model built on
     one, which the build leaves out. Prints nothing when every table is there.
     A source marked meta.connections (ADR 0067) is checked in each enabled
-    connection's raw_<name>, and its table is missing only when no
+    connection's raw_<source>_<name>, and its table is missing only when no
     connection has it: union_connections() leaves the others out. -#}
 
 {% macro analytics_missing_raw_tables() %}

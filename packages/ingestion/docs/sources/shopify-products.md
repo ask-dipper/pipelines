@@ -7,7 +7,7 @@ whose tables are all snapshots. The code location registers it when
 
 ## What it loads
 
-Dataset `SHOPIFY_PRODUCTS_RAW`, three tables, each with the tables dlt nests
+Dataset `raw_shopify_products`, three tables, each with the tables dlt nests
 under it:
 
 | Table | Nested tables | Kind |
@@ -43,7 +43,7 @@ media and metafields are nested connections that each need their own pages.
 | `product_queries` | Pinned selections and page sizes |
 | `product_parse` | Source product, collection and publication to rows |
 | `product_source` | The manifest, the reads and the dlt resources |
-| `defs/shopify_products.py` | The reference Dagster consumer |
+| `source_declaration`, `defs/sources.py` | The source's declaration, and the reference Dagster consumer built from it |
 
 ## How it runs
 

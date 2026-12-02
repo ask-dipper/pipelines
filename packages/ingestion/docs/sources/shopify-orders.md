@@ -109,7 +109,7 @@ reach the selection's limit fails the load, since its rows would be wrong.
 | `queries` | Pinned 2026-10 selections and page sizes |
 | `order_extras`, `order_extras_fields`, `fulfillment_fields`, `field_specs` | Each page's fulfillment, metafield and attribution reads, and their columns |
 | `order_source` | The manifest, the reads and the dlt resources |
-| `defs/shopify_orders.py` | The reference Dagster consumer |
+| `source_declaration`, `defs/sources.py` | The source's declaration, and the reference Dagster consumer built from it |
 
 ## How it runs
 
