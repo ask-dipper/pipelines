@@ -7,6 +7,8 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+## 2.1.1
+
 - `raw_upgrade` refuses a run that `raw_upgrade_after_release` asked for
   before what the source declares changed, such as a run queued before a
   `client.yaml` edit turned a rename off. Before, that run could succeed
