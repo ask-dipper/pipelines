@@ -54,12 +54,17 @@ lists breaking changes and the steps a client upgrade needs.
     time zone is ahead of `reporting_time_zone` (e.g. a Tokyo ad account with
     Los Angeles reporting zone), and early enough to cover when referenced
     campaigns, ad sets, and ads were last updated (or retain older objects
-    copied from `raw_meta_ads`). Set `meta_ads_hourly.history_start` within
-    the last 390 days (`HOURLY_RETENTION`) — `meta_ads_hourly` refuses older
-    windows — and `meta_ads_insights` / `meta_ads_breakdowns` within Meta's
-    ~37-month replay window (if migrating >390-day hourly or >37-month daily
-    history, copy those tables first and set `history_start` within the
-    replay window; copied older rows stay intact in raw while Dagster covers
+    copied from `raw_meta_ads`). Set `meta_ads_hourly.history_start` to a
+    `reporting_time_zone` date whose midnight falls at or after the
+    ad-account-zone cutoff midnight (390 account-calendar days back,
+    `HOURLY_RETENTION`) — `meta_ads_hourly` checks the first account day each
+    window touches and refuses earlier dates (e.g. with `America/New_York`
+    reporting and an `America/Los_Angeles` account, start one day after the LA
+    cutoff date because NY midnight falls at 21:00 on the prior LA day) — and
+    keep `meta_ads_insights` / `meta_ads_breakdowns` within Meta's ~37-month
+    replay window (if migrating >390-day hourly or >37-month daily history,
+    copy those tables first and set `history_start` inside the allowed replay
+    window; copied older rows stay intact in raw while Dagster covers
     `history_start` forward per ADR 0041). `meta_ads.json` is unchanged and
     shared by all four sources. Update any client dbt models referencing
     `stg_meta_ads__*` to the new `stg_meta_ads_<source>__*` model names.

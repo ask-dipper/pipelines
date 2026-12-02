@@ -410,3 +410,27 @@ def test_refresh_recovers_missing_day_when_preceding_partition_is_partial(
 
     # Coverage remains withheld until July 1 is backfilled completely.
     assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 1, 10, tzinfo=UTC)}
+
+
+@pytest.mark.usefixtures("env")
+def test_refresh_recovers_earlier_gap_when_only_today_is_materialized(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clock, defs, schedule = _utc_plan(
+        monkeypatch, tmp_path, datetime(2026, 7, 8, 10, tzinfo=UTC)
+    )
+
+    with dg.instance_for_test() as instance:
+        assert run(defs, instance, ("2026-07-08", "2026-07-08")).success
+        assert coverage(database(tmp_path)) == {}
+
+        refresh = _tick_at(schedule, instance, clock[0])
+        assert (refresh.tags[RANGE_START], refresh.tags[RANGE_END]) == (
+            "2026-07-01",
+            "2026-07-08",
+        )
+        assert run(
+            defs, instance, (refresh.tags[RANGE_START], refresh.tags[RANGE_END])
+        ).success
+
+    assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 8, 10, tzinfo=UTC)}

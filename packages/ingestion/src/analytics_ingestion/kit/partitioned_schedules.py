@@ -51,12 +51,14 @@ def _resume_window_start(
     window: tuple[str | None, Sequence[str]],
     key: dg.AssetKey,
 ) -> str | None:
-    """Earliest day in ``window[1]`` where recovery for ``key`` starts:
+    """Earliest day in ``window[1][:-1]`` where recovery for ``key`` starts:
     ``window[1][0]`` when the immediately preceding day is complete or when
-    ``key`` has materializations in ``window[1]`` and either ``window[0] is
-    None`` (``history_start``) or a partition before ``window[1][0]`` already
-    materialized; else its earliest materialized day in ``window[1]``."""
-    preceding, recent = window
+    ``key`` has started loading (materialized in ``window[1]``, including
+    today) and either ``window[0] is None`` (``history_start``) or a partition
+    before ``window[1][0]`` materialized; else its earliest materialized day in
+    ``window[1][:-1]``."""
+    preceding, span = window
+    recent = span[:-1]
     materialized = instance.get_materialized_partitions(key)
     if (
         preceding is not None
@@ -64,12 +66,13 @@ def _resume_window_start(
         and preceding in complete_days(instance, daily, key, (preceding,))
     ):
         return recent[0]
-    prior = [part for part in materialized if recent[0] <= part <= recent[-1]]
-    if not prior:
+    started = [part for part in materialized if span[0] <= part <= span[-1]]
+    if not started:
         return None
-    if preceding is None or any(part < recent[0] for part in materialized):
+    if preceding is None or any(part < span[0] for part in materialized):
         return recent[0]
-    return min(prior)
+    prior = [part for part in started if part <= recent[-1]]
+    return min(prior) if prior else None
 
 
 def _asset_resume_day(
@@ -78,9 +81,10 @@ def _asset_resume_day(
     window: tuple[str | None, Sequence[str]],
     key: dg.AssetKey,
 ) -> str | None:
-    """Earliest day in ``recent`` that ``key`` still needs after its latest
-    started run, or None when ``recent`` has nothing to recover."""
-    _, recent = window
+    """Earliest day in ``window[1][:-1]`` that ``key`` still needs once it has
+    started in ``window[1]``, or None when nothing before today needs recovery."""
+    _, span = window
+    recent = span[:-1]
     if not recent:
         return None
     start = _resume_window_start(instance, daily, window, key)
@@ -100,8 +104,8 @@ def _refresh_start(
     window: tuple[str | None, Sequence[str]],
     windowed: Iterable[dg.AssetKey],
 ) -> str | None:
-    """Earliest day in ``recent`` that any materialized windowed asset still
-    needs before today, or None when none has loaded in or just before it."""
+    """Earliest day in ``window[1][:-1]`` that any started windowed asset
+    still needs before today, or None when none needs recovery."""
     found = [
         day
         for key in windowed
@@ -157,7 +161,7 @@ def refresh_schedule(
         recovery = _refresh_start(
             context.instance,
             daily,
-            (preceding, keys[window_start:-1]),
+            (preceding, keys[window_start:]),
             windowed_keys(source).values(),
         )
         since = None
