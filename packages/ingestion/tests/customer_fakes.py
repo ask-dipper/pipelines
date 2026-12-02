@@ -5,17 +5,12 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.jsonvalue import JsonObject, as_object
 from analytics_ingestion.shopify.queries import API_VERSION
-from analytics_ingestion.shopify.settings import (
-    Settings,
-)
 from tests.shopify_fakes import (
     graphql_post,
-    local_settings,
     matches_window,
     objs,
     scopes_reply,
@@ -332,8 +327,3 @@ def _number(data: JsonObject) -> int:
 def _after(variables: JsonObject) -> str | None:
     value = variables.get("after")
     return None if value is None else str(value)
-
-
-def customer_settings(root: Path) -> Settings:
-    """Local settings that load ``root / "shopify_customers.duckdb"``."""
-    return local_settings("shopify_customers", root)
