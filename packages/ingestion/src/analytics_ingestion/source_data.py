@@ -11,7 +11,9 @@ import re
 import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
+import dlt
 from analytics_client_config import CONNECTION_SOURCES, SOURCE_NAMES, load
 
 from analytics_ingestion.client_pipes.check import dataset_name as check_dataset
@@ -21,7 +23,7 @@ from analytics_ingestion.client_pipes.repository import ever_published
 from analytics_ingestion.declared_columns import declared
 from analytics_ingestion.kit.add_columns import add_columns
 from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging
-from analytics_ingestion.kit.runtime import dataset_name, target, target_name
+from analytics_ingestion.kit.runtime import Target, dataset_name, target, target_name
 from analytics_ingestion.registry import default_registry
 
 CONNECTION = re.compile(r"([a-z][a-z_]*)\.([a-z][a-z0-9_]*)")
@@ -119,23 +121,35 @@ def pipe_owned(pipe: str) -> Owned:
     return Owned(pipe, pipe, datasets, None, resource, ("raw", pipe), pipe=True)
 
 
+def local_warehouse(env: Mapping[str, str]) -> Path:
+    return Path(env.get("DUCKDB_PATH", "/var/lib/analytics/working/warehouse.duckdb"))
+
+
+def _drop_staging(env: Mapping[str, str], where: Target, key: str | None) -> list[str]:
+    if key is None:
+        return []
+    schema = f"{where.environment}_staging"
+    if where.warehouse is not None:
+        return drop_staging(where.destination(), schema, key)
+    # Local dbt builds in a separate file. It can outlive the raw file.
+    database = local_warehouse(env)
+    if not database.is_file():
+        return []
+    return drop_staging(dlt.destinations.duckdb(str(database)), schema, key)
+
+
 def drop_source(env: Mapping[str, str], what: Owned) -> Dropped:
     """Delete what ``what`` owns in the warehouse and its state folder.
     Raises ``DropFailed`` when the warehouse refuses."""
     where = target(env, what.target)
     datasets: list[str] = []
-    staging: list[str] = []
+    staging = _drop_staging(env, where, what.staging)
     coverage = 0
-    # On the local target everything is in the source's DuckDB file; opening
-    # a missing one would create it.
+    # Opening a missing raw DuckDB file would create it.
     if where.warehouse is not None or where.duckdb_path.is_file():
         destination = where.destination()
         datasets = [d for d in what.datasets if drop_dataset(destination, d)]
         coverage = drop_coverage(destination, what.source)
-        # On the local target dbt's views are in a file of its own.
-        if where.warehouse is not None and what.staging is not None:
-            schema = f"{where.environment}_staging"
-            staging = drop_staging(destination, schema, what.staging)
     state = where.root.is_dir()
     if state:
         shutil.rmtree(where.root)

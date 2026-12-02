@@ -4,11 +4,10 @@ from pathlib import Path
 import dagster as dg
 import duckdb
 import pytest
-from analytics_client_config.run_tags import STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import DBT_PROJECT, STARTABLE, WORK_LANE
 from dulwich import porcelain
 
 from analytics_transformations.defs import dbt_model_drop as module
-from analytics_transformations.defs.dbt_docs import DBT_PROJECT
 from tests.client_repository import AUTHOR, DBT, mounted_env
 from tests.run_reports import report
 

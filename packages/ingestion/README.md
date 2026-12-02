@@ -153,15 +153,28 @@ jobs, and deletes its raw dataset, the toolkit's staging views of it
 rows in `pipelines.coverage_records` and its assets' materializations; for a
 pipe also its check scratch `check_<name>`. The coverage view then has no row
 for the source, and a new load publishes a first claim, as a new source does.
-On the local target it deletes the source's DuckDB file; dbt's views there are
-in dbt's own file and stay.
+On the local target it deletes the source's DuckDB file and removes its staging
+from dbt's separate warehouse file, even if the raw file is already gone.
+Only the staging names listed for the source in the release's `contract.json`
+are removed. Client models with the same prefix stay. Local cleanup targets
+`local_staging`, not the separate namespaces of manual dbt builds.
+Staging shared by named connections stays until the last connection is off.
 
 It refuses a name it doesn't know, a source `client.yaml` turns on, a source
 another one turned on writes beside, and a source with a run of its jobs, or
-for a pipe a `source_check` of it, queued or running. Its run metadata says
+for a pipe a `source_check` of it, queued or running. The run's failure
+description tells the caller why it refused. On success its run metadata says
 what it deleted, by kind; run again, it finds nothing and says so. It queues
-in the work lane under its own exclusive resource, `source-drop`, never
-retries, and `contract.json` lists it under `drop_jobs`.
+in the work lane with the `dbt_project` exclusive resource and never retries.
+Where the source has staging to remove, the job starts a fresh read-only
+`dbt_staging_owners` check. If a client model claims a published staging name
+(including by alias), it names the model and deletes nothing. If Dagster
+cannot verify the current project, or the project changes during the check,
+retry once it is available and stable. The job also checks the existing objects
+before deleting any: each must be a view marked by the matching toolkit model.
+An unmarked view (including one from an older release) or a table stops the
+whole drop. Inspect that object before moving or removing it; retrying alone
+does not establish ownership. The caller starts only `source_drop`.
 
 ## Raw columns after an upgrade
 

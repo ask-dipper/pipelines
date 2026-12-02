@@ -651,6 +651,16 @@ model that built. It holds no row of data. A failed check fails the run with
 metadata as far as dbt got. The job never retries and carries the startable tag,
 and `contract.json` lists it with its settings.
 
+`dbt_staging_owners` parses the currently deployed project in the environment's
+normal namespace with build flags, without running hooks or executing models.
+A toolkit staging build marks each view with its dbt model ID in the warehouse
+comment. Replacing the view does not give its replacement that ID. Leave
+`persist_docs.relation` off for toolkit staging views: a build refuses that
+setting because it asks dbt to write documentation to the same comment.
+A source drop asks for the project check as well:
+the resulting physical staging names include client aliases. The check runs
+beside the drop in the rules lane and needs no separate action from the caller.
+
 `dbt_rules` takes the same settings and stops after the model checks: it
 runs `dbt parse` and the model checks, builds nothing and opens no warehouse.
 It reports as `dbt_check` does, with `step` (`parse` or `rules`) and every
