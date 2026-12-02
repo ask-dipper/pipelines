@@ -284,6 +284,7 @@ def write_settings(
         "ANALYTICS_ENVIRONMENT": "local",
         "ANALYTICS_SOURCE_SECRETS_ROOT": str(folder),
         "ANALYTICS_INGESTION_STATE_ROOT": str(root / "state"),
+        "DUCKDB_PATH": str(root / "warehouse.duckdb"),
     }
 
 

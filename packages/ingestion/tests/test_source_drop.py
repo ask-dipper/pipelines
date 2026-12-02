@@ -105,6 +105,7 @@ def test_a_second_drop_finds_nothing_and_succeeds(
     assert said["coverage"] == 0
     assert said["state"] is False
     assert not target(env, "klaviyo").duckdb_path.exists()
+    assert not Path(env["DUCKDB_PATH"]).exists()
 
 
 def _published_then_removed(root: Path) -> Path:
@@ -160,9 +161,15 @@ def test_a_drop_refuses_a_source_client_yaml_turns_on(
     env = _environment(tmp_path, monkeypatch, KLAVIYO)
     root = _loaded(env, "klaviyo", "raw_klaviyo")
 
-    with pytest.raises(dg.Failure, match="client.yaml turns klaviyo on"):
-        _ = job.execute_in_process(run_config=_settings("klaviyo"))
+    result = job.execute_in_process(
+        run_config=_settings("klaviyo"), raise_on_error=False
+    )
 
+    failure = result.failure_data_for_node("drop_source")
+    assert failure is not None and failure.user_failure_data is not None
+    assert failure.user_failure_data.description == (
+        "client.yaml turns klaviyo on; turn it off, then drop it."
+    )
     assert root.is_dir()
 
 

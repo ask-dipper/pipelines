@@ -7,6 +7,10 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- On local DuckDB, dropping a source now removes its staging views from dbt's
+  database too. To clean up views left by an earlier drop, run `source_drop`
+  again for the disabled source. No other upgrade step is required.
+
 ## 2.0.0
 
 - Breaking: The monolithic `meta_ads` source is split into four independent
