@@ -117,6 +117,23 @@ def test_hourly_rejects_windows_older_than_meta_keeps(tmp_path: Path) -> None:
         == recent_start.astimezone(ZoneInfo("America/Los_Angeles")).date().isoformat()
     )
 
+    cutoff = today.date() - timedelta(days=390)
+    ny_midnight = datetime(
+        cutoff.year, cutoff.month, cutoff.day, tzinfo=ZoneInfo("America/New_York")
+    )
+    shifted = fixture()
+    with pytest.raises(ValueError) as exc_info:
+        _ = load(
+            tmp_path,
+            shifted,
+            (ny_midnight, ny_midnight + timedelta(days=1)),
+            source_name=HOURLY_SOURCE,
+        )
+    assert "America/Los_Angeles" in str(exc_info.value)
+    assert "reporting_time_zone" in str(exc_info.value)
+    assert "390 days" in str(exc_info.value)
+    assert not shifted.query("insights")
+
 
 def test_creatives_join_to_the_image_and_video_library(tmp_path: Path) -> None:
     meta = fixture()
