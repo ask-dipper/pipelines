@@ -11,6 +11,8 @@ python3 scripts/staging_agreement.py || exit $?
 python3 scripts/contract.py || exit $?
 # The table of records in docs/adrs/README.md equals the records.
 python3 scripts/adr_index.py || exit $?
+# Each Dagster instance file equals the template with its run limits.
+python3 scripts/dagster_instances.py || exit $?
 # Every lint or type suppression names its rule and gives a reason.
 python3 scripts/check_suppressions.py || exit $?
 # Each agent guide stays within 80 lines, with a CLAUDE.md link beside it.

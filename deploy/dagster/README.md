@@ -10,7 +10,10 @@ daemon receive the Docker socket. Code-location container contexts declare the
 volumes and additional environment values their runs receive.
 
 There is one instance per kind of warehouse, and they differ only in their run
-limits ([ADR 0060](../../docs/adrs/0060-check-a-drafts-rules-beside-any-run.md)).
+limits. `instance.yaml` holds the settings once and
+`scripts/dagster_instances.py` holds each instance's limit;
+`python3 scripts/dagster_instances.py --write` builds the instance files, and
+the repository check fails when they differ ([ADR 0060](../../docs/adrs/0060-check-a-drafts-rules-beside-any-run.md)).
 `instances/duckdb/` admits one run that opens the warehouse at a time, because
 a DuckDB target's runs share a working file. `instances/concurrent-writers/`,
 for DuckLake and Snowflake, admits four, so loads of different sources, a
