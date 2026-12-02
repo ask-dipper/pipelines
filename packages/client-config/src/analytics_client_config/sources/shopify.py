@@ -9,6 +9,7 @@ from analytics_client_config.schedules import refresh
 from analytics_client_config.schema import Schema, text_schema, windowed_schema
 from analytics_client_config.sources import (
     MIGRATION_UNIFY_RAW_SCHEMAS,
+    SAMPLE_WINDOW,
     SourceDeclaration,
     refreshed_source,
     report_source,
@@ -66,6 +67,7 @@ ORDERS = SourceDeclaration(
     ),
     history_trim=True,
     kind="windowed",
+    sample=SAMPLE_WINDOW,
 )
 CUSTOMERS = SourceDeclaration(
     name="shopify_customers",
@@ -82,6 +84,7 @@ CUSTOMERS = SourceDeclaration(
             "description": "Exact metafields to load.",
         },
     ),
+    sample=SAMPLE_WINDOW,
 )
 PRODUCTS = refreshed_source("shopify_products", "hourly", connector=CONNECTOR)
 INVENTORY = refreshed_source("shopify_inventory", "hourly", connector=CONNECTOR)

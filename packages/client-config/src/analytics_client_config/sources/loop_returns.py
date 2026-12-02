@@ -13,6 +13,7 @@ from analytics_client_config.schema import (
 )
 from analytics_client_config.sources import (
     MIGRATION_UNIFY_RAW_SCHEMAS,
+    SAMPLE_WINDOW,
     SourceDeclaration,
 )
 
@@ -49,4 +50,5 @@ SOURCE = SourceDeclaration(
         empty=False,
     ),
     legacy_raw_schemas=((MIGRATION_UNIFY_RAW_SCHEMAS, "loop_return_headers_raw"),),
+    sample={"shop_id": "gid://shopify/Shop/1", **SAMPLE_WINDOW},
 )

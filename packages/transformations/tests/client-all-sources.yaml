@@ -1,74 +1,103 @@
-# Every source the dbt project gates enabled, so the manifest checks and test
-# selection see every model (scripts/check-python.sh, tests/dbt_selection.py).
+# Every source enabled, so the manifest checks and test selection see every
+# model (scripts/check-python.sh, tests/dbt_selection.py). Built from the
+# sample block of each source declaration in client-config; rewrite it with
+# UPDATE_ALL_SOURCES=1 uv run pytest tests/test_client_files.py
 version: 1
 client: check-all-sources
 reporting_time_zone: America/New_York
 warehouse: ducklake
 sources:
+  bigquery:
+    goodday:
+      project: source-project
+      dataset: merchant_fixture
+      billing_project: billing-project
+      location: US
+      history_start: '2026-01-01'
+      tables:
+        inventory_by_item: null
+        items:
+          window_column: updated_at
+          primary_key:
+          - id
   fairing:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   ga4:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   google_ads:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   google_search_console:
-    history_start: 2025-08-01
+    history_start: '2026-01-01'
   google_sheets:
     catalog:
       tables:
-        products: {spreadsheet_id: fixture, tab_id: 0}
+        products:
+          spreadsheet_id: fixture-spreadsheet
+          tab_id: 0
+  gorgias:
+    history_start: '2026-01-01'
   impact_radius:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   klaviyo:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   loop_returns:
     shop_id: gid://shopify/Shop/1
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   meta_ads_breakdowns:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   meta_ads_hourly:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   meta_ads_insights:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   meta_ads_objects:
-    history_start: 2024-01-01
-  okendo:
-  postscript:
-    history_start: 2024-01-01
-  rivo:
-    history_start: 2024-01-01
-  roster:
-    history_start: 2024-01-01
-  gorgias:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   northbeam:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
+  okendo: {}
+  postscript:
+    history_start: '2026-01-01'
+  rivo:
+    history_start: '2026-01-01'
+  roster:
+    history_start: '2026-01-01'
   shopify_costs:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   shopify_customers:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   shopify_discounts:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   shopify_gift_cards:
-    history_start: 2024-01-01
-  shopify_inventory:
+    history_start: '2026-01-01'
+  shopify_inventory: {}
   shopify_inventory_history:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   shopify_landing_pages:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   shopify_orders:
-    history_start: 2024-01-01
-  shopify_products:
+    history_start: '2026-01-01'
+  shopify_products: {}
   shopify_sessions:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   shopify_store_credit_summaries:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   shopify_store_credit_transactions:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   shopify_subscriptions:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
+  snowflake:
+    heap:
+      database: HEAP_SHARE
+      schema: main
+      warehouse: LOADING
+      history_start: '2026-01-01'
+      tables:
+        users: null
+        all_events:
+          window_column: time
+          primary_key:
+          - event_id
   tiktok_ads:
-    history_start: 2024-01-01
+    history_start: '2026-01-01'
   veracore:
     oms:
-      history_start: 2024-01-01
+      history_start: '2026-01-01'

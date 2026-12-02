@@ -2,7 +2,7 @@
 
 from analytics_client_config.options import parse_windowed
 from analytics_client_config.schema import windowed_schema
-from analytics_client_config.sources import SourceDeclaration
+from analytics_client_config.sources import SAMPLE_WINDOW, SourceDeclaration
 
 LANE = "daily"
 
@@ -19,4 +19,5 @@ SOURCE = SourceDeclaration(
     takes_connections=True,
     flat_settings=("history_start", "schedule"),
     kind="windowed",
+    sample={"oms": SAMPLE_WINDOW},
 )

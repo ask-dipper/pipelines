@@ -9,7 +9,7 @@ from analytics_client_config.schema import (
     schedule_schema,
     text_schema,
 )
-from analytics_client_config.sources import SourceDeclaration
+from analytics_client_config.sources import SAMPLE_WINDOW, SourceDeclaration
 
 LANE = "daily"
 
@@ -49,4 +49,17 @@ SOURCE = SourceDeclaration(
         empty=False,
     ),
     takes_connections=True,
+    sample={
+        "goodday": {
+            "project": "source-project",
+            "dataset": "merchant_fixture",
+            "billing_project": "billing-project",
+            "location": "US",
+            **SAMPLE_WINDOW,
+            "tables": {
+                "inventory_by_item": None,
+                "items": {"window_column": "updated_at", "primary_key": ["id"]},
+            },
+        }
+    },
 )
