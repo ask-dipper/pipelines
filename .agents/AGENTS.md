@@ -54,7 +54,7 @@ Dipper. Its `pnpm e2e` verifies compatibility and does not gate Pipelines merges
 - For nontrivial behavior changes, start with a meaningful failing test. Run
   relevant checks in the owning component's container and update its documentation.
   `scripts/check-python.sh` contains the Python validation gates.
-- Run checks locally while GitHub use is paused; local merges do not trigger CI.
+- Locally run `scripts/platform local check`: only what the change needs. The full check runs only in CI.
 - For documentation-only changes, verify paths, links, and instruction symlinks.
   Report checks actually run and distinguish local validation from deployment.
 - Keep secrets out of source and output. Live integration and deployment commands

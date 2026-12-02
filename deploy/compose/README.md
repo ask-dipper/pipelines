@@ -98,7 +98,11 @@ Checks run two at a time, each in its own container with a 4 GiB memory limit
 or less; ingestion and transformations run their tests on four workers: ingestion and transformations first, then client-config and the sample
 client. Every package's status is
 collected, so one failure cannot hide another. Output is grouped by package.
-Focused checks still run only the selected package. Transformation tests use
+Focused checks still run only the selected package. On a developer machine
+`check` and `verify` wait in a queue (`scripts/queue.sh`), so one runs at a time
+across every checkout and Dipper's checks, and a queued command stops after 30
+minutes. The two test packages share Docker's CPUs: on four or fewer, each runs
+two workers. Transformation tests use
 one process so shared dbt builds and parsed manifests are reused across the suite.
 
 GitHub runs these checks on a GitHub or Blacksmith runner ([CI checks](#ci-checks)).
@@ -133,9 +137,12 @@ The router chooses the dbt tests for that check:
 For changed dbt tests, the check extracts the base commit's
 `packages/transformations` into a temporary folder and compares with it.
 Without `--base`, `ci check` and `ci verify` run every package and every dbt
-test and check every Markdown link. Pushes to `main` and manual GitHub runs
-use this full check. Run it before merging a dbt-affecting change too
-(ADR 0026).
+test and check every Markdown link. This full check runs only in CI, where `CI`
+is set: pushes to `main` and manual GitHub runs use it. On a developer machine
+`ci check` and `ci verify` refuse to run without `--base`, and
+`local check` compares with the commit the checkout shares with `main`. There,
+a change that selects every dbt test runs the changed dbt tests instead, and
+an unchanged checkout runs no package.
 
 Mixed changes take the union of required lanes; renames consider both paths.
 
@@ -187,14 +194,14 @@ volumes.
 
 Running the same checks locally is optional, for faster feedback while
 iterating. For package changes, start with
-`./scripts/platform ci check --base origin/main`, which runs the checks the
-change needs, or name a package: `./scripts/platform ci check ingestion`
+`./scripts/platform local check`, which runs the checks the
+change needs, or name a package: `./scripts/platform local check ingestion`
 (or `transformations` / `client-config` / `sample-client`).
-For container, dependency, deployment, or orchestration changes, run the full
-flow from the repository root:
+For container, dependency, deployment, or orchestration changes, add the
+integration checks from the repository root:
 
 ```sh
-./scripts/platform ci verify
+./scripts/platform ci verify --base main
 ```
 
 ShellCheck must be installed on the host.

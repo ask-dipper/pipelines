@@ -25,6 +25,8 @@ SH
 chmod +x "$verify_fixture/scripts/platform"
 export VERIFY_TRACE="$verify_fixture/trace"
 export DOCKER_SOCKET_GID=0 ANALYTICS_PROJECT=verify-test
+# Cases run as CI does, where the full check is allowed, unless they clear CI.
+export CI=1
 run_verify() (
     cd "$verify_fixture"
     # Called by the sourced verification command.
@@ -60,6 +62,12 @@ for arguments in --base '--base origin/main extra' --unknown; do
     test "$verify_rc" = 2
     test ! -s "$VERIFY_TRACE"
 done
+# Outside CI the full check never runs: verify needs a base.
+: > "$VERIFY_TRACE"
+CI='' run_verify 2>/dev/null && verify_rc=0 || verify_rc=$?
+export CI=1
+test "$verify_rc" = 2
+test ! -s "$VERIFY_TRACE"
 : > "$VERIFY_TRACE"
 export VERIFY_SCRIPTS_STATUS=43
 run_verify && verify_rc=0 || verify_rc=$?

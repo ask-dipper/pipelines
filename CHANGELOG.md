@@ -7,6 +7,12 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Checks are lighter on a developer machine. `scripts/platform local check`
+  now checks only what the checkout changes compared with `main`, and
+  `ci check` and `ci verify` need `--base` outside CI: every package with every
+  dbt test runs only in CI. `check` and `verify` wait in a machine-wide queue
+  shared with Dipper (`scripts/queue.sh`), and the test workers follow Docker's
+  CPU count.
 - Breaking raw schema migrations now run automatically after an upgrade
   ([ADR 0073](docs/adrs/0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md)):
   `analytics_client_config.migrations` declares legacy raw schema renames

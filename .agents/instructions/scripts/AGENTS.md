@@ -52,6 +52,9 @@ local, CI, and deployment operations; `scripts/platform help` lists commands.
   `.githooks/pre-commit` hook runs it after gitleaks.
 - `run_context.py` renders Dagster run-container context from resolved Compose
   configuration. `test_run_context.py` covers it.
+- `queue.sh` runs one heavy command at a time on a developer machine, sharing
+  its lock file with Dipper's copy; the dispatcher puts `check` and `verify`
+  in it outside CI. `test-queue.sh` covers it.
 - `container-entrypoint.sh` is the container entrypoint. `worktree-setup.sh`
   prepares a new worktree. Each has a `test-*.sh` beside it, as do the platform
   defaults, `check`, `release` and `verify` commands.

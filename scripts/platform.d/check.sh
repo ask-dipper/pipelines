@@ -1,5 +1,5 @@
 # shellcheck shell=sh
-# summary: Run offline checks: check [ingestion|transformations|client-config|sample-client] [--base REV] [--no-build]
+# summary: Run the offline checks a change needs: check [ingestion|transformations|client-config|sample-client] [--base REV] [--no-build]
 # targets: local ci
 
 sh scripts/check-versions.sh || exit $?
@@ -38,16 +38,59 @@ if [ "${1:-}" = --base ]; then
     shift 2
 fi
 
+# Every package with every dbt test is the full check, and it runs only in CI,
+# which sets CI: on a developer machine it leaves the machine too slow to use.
+# There, a local check compares with where the checkout left main, and a ci
+# check needs a base.
+check_changes=1
+if [ -z "${CI:-}" ]; then
+    if [ -z "$check_base" ]; then
+        if [ "${ANALYTICS_ENVIRONMENT:-}" != local ]; then
+            echo 'The full check runs only in CI. Here, name a base: check --base main' >&2
+            exit 2
+        fi
+        check_base=$(git merge-base HEAD main) || {
+            echo 'Found no commit shared with main; name a base: check --base REV' >&2
+            exit 2
+        }
+    fi
+    git rev-parse --verify --quiet "$check_base^{commit}" >/dev/null || {
+        echo "Unknown base: $check_base" >&2
+        exit 2
+    }
+    # The router reads an empty change as an unknown one and selects everything.
+    if [ -z "$(git diff --no-renames --name-only "$check_base" &&
+        git ls-files --others --exclude-standard)" ]; then
+        check_changes=0
+    fi
+fi
+
 # One decision for the whole check (ADR 0026). The router compares the base
 # commit with the working tree; it checks changed documentation links and
-# chooses the packages and the dbt tests to run. Without a base, everything runs.
+# chooses the packages and the dbt tests to run. Without a base, which only CI
+# allows, everything runs.
 # shellcheck disable=SC2086 # The base is one word or absent.
 check_route=$(python3 scripts/ci_docs.py ${check_base:+"$check_base"}) || exit $?
 check_dbt=${ANALYTICS_DBT_CHECKS:-$(printf '%s\n' "$check_route" | sed -n 's/^dbt_checks=//p')}
 if [ -n "$check_package" ]; then
     check_packages=$check_package
+elif [ "$check_changes" -eq 0 ]; then
+    check_packages=
 else
     check_packages=$(printf '%s\n' "$check_route" | sed -n 's/^packages=//p' | tr -d '[]",')
+fi
+if [ -z "${CI:-}" ]; then
+    if [ "$check_changes" -eq 0 ]; then
+        echo "Nothing differs from $check_base."
+        check_dbt=none
+    elif [ "$check_dbt" = all ]; then
+        case " $check_packages " in
+            *" transformations "*)
+                echo 'Every dbt test runs only in CI; this run checks the changed dbt tests.'
+                ;;
+        esac
+        check_dbt=changed
+    fi
 fi
 printf 'Checking packages: %s; dbt tests: %s\n' "${check_packages:-none}" "$check_dbt"
 if [ -n "$check_base" ] && printf '%s\n' "$check_route" | grep -qx 'integration=true'; then
@@ -138,13 +181,16 @@ case " $check_services " in
 esac
 
 # Avoid 2x CPU oversubscription when ingestion and transformations run side by
-# side on a 4-vCPU runner: split 4 workers evenly (2 + 2) instead of 4 + 4.
+# side on 4 CPUs: split 4 workers evenly (2 + 2) instead of 4 + 4. The checks
+# run in Docker, whose CPU count is lower than the host's when Docker Desktop
+# is capped.
 check_pytest_workers=
 case " $check_services " in
     *" ingestion-check "*)
         case " $check_services " in
             *" transformations-check "*)
-                check_cpus=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+                check_cpus=$(docker info --format '{{.NCPU}}' 2>/dev/null ||
+                    nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
                 if [ "$check_cpus" -le 4 ]; then
                     check_pytest_workers=2
                 fi

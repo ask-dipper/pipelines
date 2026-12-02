@@ -38,12 +38,18 @@ git_fixture() {
     git -C "$repo" -c user.email=ci@example.invalid -c user.name='CI test' \
         -c commit.gpgsign=false "$@" >/dev/null
 }
-git_fixture init
+git_fixture init -b main
 git_fixture add .
 git_fixture commit -m base
 base=$(git -C "$repo" rev-parse HEAD)
 cat > "$fixture/bin/docker" <<'SH'
 #!/bin/sh
+# Docker's own CPU count, when a case sets one; otherwise the host's is used.
+if [ "$1" = info ]; then
+    [ -n "${DOCKER_CPUS:-}" ] || exit 1
+    echo "$DOCKER_CPUS"
+    exit 0
+fi
 test "$1 $2" = 'image inspect'
 test "${MISSING_IMAGE:-}" != "$3"
 SH
@@ -114,6 +120,9 @@ run_check() (
 reset_fixture() {
     # macOS sh can retain assignments made before shell-function calls.
     unset EXPECT_PARALLEL FAIL_SERVICES MISSING_IMAGE BUILD_FAILURE CHECK_CPUS ANALYTICS_DBT_CHECKS
+    unset DOCKER_CPUS ANALYTICS_ENVIRONMENT
+    # Cases run as CI does, where the full check is allowed, unless they clear CI.
+    export CI=1
     rm -rf "$CHECK_STATE"
     mkdir "$CHECK_STATE"
     : > "$CHECK_TRACE"
@@ -182,6 +191,10 @@ reset_fixture
 CHECK_CPUS=4 run_check --no-build
 grep -q -- '-T -e PYTEST_WORKERS=2 -e DBT_CHECKS=all transformations-check' "$CHECK_TRACE"
 grep -q -- '-T -e PYTEST_WORKERS=2 ingestion-check' "$CHECK_TRACE"
+# Docker's CPU count decides, since a capped Docker has fewer than the host.
+reset_fixture
+CHECK_CPUS=8 DOCKER_CPUS=4 run_check --no-build
+grep -q -- '-T -e PYTEST_WORKERS=2 ingestion-check' "$CHECK_TRACE"
 # An explicit dbt selection overrides the router's.
 reset_fixture
 ANALYTICS_DBT_CHECKS=none run_check --no-build
@@ -238,4 +251,45 @@ for arguments in --base 'unknown --base'; do
     test ! -s "$CHECK_TRACE"
 done
 
-echo 'Package checks preserve failures, run at most two at once, require prebuilt images, and follow the change router'
+# Outside CI the full check never runs. A ci check needs a base.
+reset_fixture
+if CI='' ANALYTICS_ENVIRONMENT=ci run_check --no-build 2>/dev/null; then
+    echo 'A full check outside CI unexpectedly ran' >&2
+    exit 1
+fi
+test ! -s "$CHECK_TRACE"
+reset_fixture
+if CI='' ANALYTICS_ENVIRONMENT=local run_check --base no-such-commit --no-build 2>/dev/null; then
+    echo 'An unknown base unexpectedly passed' >&2
+    exit 1
+fi
+test ! -s "$CHECK_TRACE"
+# A local check compares with main: an unchanged checkout runs no package.
+reset_fixture
+CI='' ANALYTICS_ENVIRONMENT=local run_check --no-build
+test ! -s "$CHECK_TRACE"
+# A named package still runs, without the dbt tests.
+reset_fixture
+CI='' ANALYTICS_ENVIRONMENT=local run_check transformations --no-build
+grep -q -- '-T -e DBT_CHECKS=none transformations-check' "$CHECK_TRACE"
+test "$(find "$CHECK_STATE" -name '*.started' | wc -l)" -eq 1
+# Only the changed package runs.
+mkdir -p "$repo/packages/ingestion/src"
+printf 'pass\n' > "$repo/packages/ingestion/src/source.py"
+reset_fixture
+CI='' ANALYTICS_ENVIRONMENT=local run_check --no-build
+test -f "$CHECK_STATE/ingestion-check.finished"
+test "$(find "$CHECK_STATE" -name '*.started' | wc -l)" -eq 1
+rm -r "$repo/packages/ingestion"
+# A change that selects every dbt test in CI runs the changed dbt tests here.
+mkdir -p "$repo/packages/transformations/src"
+printf 'pass\n' > "$repo/packages/transformations/src/build.py"
+reset_fixture
+CI='' ANALYTICS_ENVIRONMENT=local run_check --no-build
+grep -q -- '-e DBT_CHECKS=changed -e DBT_BASE_PROJECT=/base -v .*:/base:ro transformations-check' "$CHECK_TRACE"
+reset_fixture
+CI='' ANALYTICS_ENVIRONMENT=local ANALYTICS_DBT_CHECKS=all run_check --no-build
+grep -q -- '-e DBT_CHECKS=changed ' "$CHECK_TRACE"
+rm -r "$repo/packages/transformations/src"
+
+echo 'Package checks preserve failures, run at most two at once, require prebuilt images, follow the change router, and never run in full outside CI'
