@@ -5,6 +5,9 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
+from zoneinfo import ZoneInfo
+
+import pytest
 
 from analytics_ingestion.meta_ads.fields import (
     BREAKDOWNS_SOURCE,
@@ -75,28 +78,44 @@ def test_video_metrics_keep_the_video_view_figure(tmp_path: Path) -> None:
     ) == [(40, 12, Decimal("4.5"), None)]
 
 
-def test_hourly_skips_days_older_than_meta_keeps(tmp_path: Path) -> None:
+def test_hourly_rejects_windows_older_than_meta_keeps(tmp_path: Path) -> None:
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     old = fixture()
+    with pytest.raises(ValueError, match="390 days"):
+        _ = load(
+            tmp_path,
+            old,
+            (today - timedelta(days=500), today - timedelta(days=400)),
+            source_name=HOURLY_SOURCE,
+        )
+    assert not old.query("insights")
+
+    spanning = fixture()
+    with pytest.raises(ValueError, match="390 days"):
+        _ = load(
+            tmp_path,
+            spanning,
+            (today - timedelta(days=400), today),
+            source_name=HOURLY_SOURCE,
+        )
+    assert not spanning.query("insights")
+
+    recent = fixture()
+    recent_start = today - timedelta(days=388)
     _ = load(
         tmp_path,
-        old,
-        (today - timedelta(days=500), today - timedelta(days=400)),
-        source_name=HOURLY_SOURCE,
-    )
-    assert not [q for q in old.query("insights") if "hourly" in str(q)]
-    meta = fixture()
-    _ = load(
-        tmp_path,
-        meta,
-        (today - timedelta(days=400), today),
+        recent,
+        (recent_start, today - timedelta(days=387)),
         source_name=HOURLY_SOURCE,
     )
     [hourly, *_] = [
-        q for q in meta.query("insights") if "hourly" in q.get("breakdowns", [""])[0]
+        q for q in recent.query("insights") if "hourly" in q.get("breakdowns", [""])[0]
     ]
     since = cast(dict[str, str], decoded(hourly["time_range"][0]))["since"]
-    assert since == (today.date() - timedelta(days=390)).isoformat()
+    assert (
+        since
+        == recent_start.astimezone(ZoneInfo("America/Los_Angeles")).date().isoformat()
+    )
 
 
 def test_creatives_join_to_the_image_and_video_library(tmp_path: Path) -> None:

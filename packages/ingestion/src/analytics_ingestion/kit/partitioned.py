@@ -79,7 +79,7 @@ from analytics_ingestion.kit.dagster import (
     load_job,
     require_files,
 )
-from analytics_ingestion.kit.incremental import READ_FROM
+from analytics_ingestion.kit.incremental import READ_FROM, complete_days
 from analytics_ingestion.kit.partitioned_schedules import (
     RANGE_END,
     RANGE_START,
@@ -356,17 +356,16 @@ def gap_free(
     span: tuple[str, str],
     loading: Mapping[dg.AssetKey, bool],
 ) -> bool:
-    """Whether every windowed table will have every partition through
-    ``span``'s last day once this run lands: the tables it is ``loading``
-    need every day before its first, the others every day through its last."""
+    """Whether every windowed table has all prior days completely read."""
     first, last = span
     days = daily.get_partition_keys()
-    before = {day for day in days if day < first}
-    through = {day for day in days if day <= last}
-    return all(
-        (before if loads else through) <= instance.get_materialized_partitions(key)
-        for key, loads in loading.items()
-    )
+    for key, loads in loading.items():
+        need = {d for d in days if d < (first if loads else last)}
+        if not need <= complete_days(instance, daily, key, need):
+            return False
+        if not loads and last not in instance.get_materialized_partitions(key):
+            return False
+    return True
 
 
 class NeedsHistory(Exception):

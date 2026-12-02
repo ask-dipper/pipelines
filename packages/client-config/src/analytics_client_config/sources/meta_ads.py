@@ -7,26 +7,35 @@ CONNECTOR = "meta_ads"
 OBJECTS = windowed_source(
     "meta_ads_objects",
     "daily",
-    "The first day of object changes to load, in the ad account's time zone. "
-    "Campaigns, ad sets, and ads not changed since then are not loaded.",
+    "The first day of object changes to load, starting at midnight in the "
+    "client's reporting time zone. Campaigns, ad sets, and ads not changed "
+    "since then are not loaded; choose an earlier date if the ad account's "
+    "time zone is ahead of the reporting time zone so the full first account "
+    "day is covered.",
     connector=CONNECTOR,
 )
 INSIGHTS = windowed_source(
     "meta_ads_insights",
     "daily",
-    "The first day of daily ad insights, in the ad account's time zone.",
+    "The first day of daily ad insights, partitioned at midnight in the "
+    "client's reporting time zone (each window reads every ad-account day it "
+    "touches).",
     connector=CONNECTOR,
 )
 BREAKDOWNS = windowed_source(
     "meta_ads_breakdowns",
     "daily",
-    "The first day of breakdown ad insights, in the ad account's time zone.",
+    "The first day of breakdown ad insights, partitioned at midnight in the "
+    "client's reporting time zone (each window reads every ad-account day it "
+    "touches).",
     connector=CONNECTOR,
 )
 HOURLY = windowed_source(
     "meta_ads_hourly",
     "daily",
-    "The first day of hourly ad insights, in the ad account's time zone.",
+    "The first day of hourly ad insights, partitioned at midnight in the "
+    "client's reporting time zone (each window reads every ad-account day it "
+    "touches, within Meta's 390-day hourly retention window).",
     connector=CONNECTOR,
 )
 

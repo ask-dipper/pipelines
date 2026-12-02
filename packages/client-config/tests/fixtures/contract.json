@@ -1043,7 +1043,7 @@
         "history_start": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "The first day of breakdown ad insights, in the ad account's time zone. A date, YYYY-MM-DD."
+          "description": "The first day of breakdown ad insights, partitioned at midnight in the client's reporting time zone (each window reads every ad-account day it touches). A date, YYYY-MM-DD."
         },
         "schedule": {
           "type": "object",
@@ -1078,7 +1078,7 @@
         "history_start": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "The first day of hourly ad insights, in the ad account's time zone. A date, YYYY-MM-DD."
+          "description": "The first day of hourly ad insights, partitioned at midnight in the client's reporting time zone (each window reads every ad-account day it touches, within Meta's 390-day hourly retention window). A date, YYYY-MM-DD."
         },
         "schedule": {
           "type": "object",
@@ -1113,7 +1113,7 @@
         "history_start": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "The first day of daily ad insights, in the ad account's time zone. A date, YYYY-MM-DD."
+          "description": "The first day of daily ad insights, partitioned at midnight in the client's reporting time zone (each window reads every ad-account day it touches). A date, YYYY-MM-DD."
         },
         "schedule": {
           "type": "object",
@@ -1148,7 +1148,7 @@
         "history_start": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "description": "The first day of object changes to load, in the ad account's time zone. Campaigns, ad sets, and ads not changed since then are not loaded. A date, YYYY-MM-DD."
+          "description": "The first day of object changes to load, starting at midnight in the client's reporting time zone. Campaigns, ad sets, and ads not changed since then are not loaded; choose an earlier date if the ad account's time zone is ahead of the reporting time zone so the full first account day is covered. A date, YYYY-MM-DD."
         },
         "schedule": {
           "type": "object",

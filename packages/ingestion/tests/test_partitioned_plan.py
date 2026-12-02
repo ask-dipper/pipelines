@@ -216,3 +216,67 @@ def test_refresh_bounds_recovery_and_withholds_coverage_across_large_gap(
         "2026-07-03",
         "2026-07-10",
     )
+
+
+@pytest.mark.usefixtures("env")
+def test_newer_backfill_does_not_hide_earlier_partial_day_from_recovery_or_coverage(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clock = [datetime(2026, 7, 5, 10, tzinfo=UTC)]
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:
+            assert tz is UTC
+            return clock[0]
+
+    monkeypatch.setattr("analytics_ingestion.kit.partitioned.datetime", Frozen)
+    config = client(
+        monkeypatch,
+        tmp_path,
+        "sources:\n  roster: {history_start: 2026-07-01}\n",
+        zone="UTC",
+    )
+    recorder = Recorder()
+    source = WindowedSource(NAME, TABLES, recorder.pipeline, recorder.read)
+    defs = partitioned_capture(
+        config,
+        dict(os.environ),
+        source,
+        Plan(
+            FIRST,
+            Load(JOB, "raw_fake"),
+            Refresh("daily"),
+            rerun_days=2,
+            days_per_run=7,
+        ),
+    )
+    schedule = defs.resolve_schedule_def("fake_refresh_schedule")
+    assert isinstance(schedule, dg.ScheduleDefinition)
+
+    with dg.instance_for_test() as instance:
+        # July 1-4 complete, July 5 partial (read through 10:00 UTC).
+        assert run(defs, instance, ("2026-07-01", "2026-07-05")).success
+        assert coverage(database(tmp_path)) == {
+            NAME: datetime(2026, 7, 5, 10, tzinfo=UTC)
+        }
+
+        # Backfill July 6-8 completely; gap_free must withhold advancing coverage
+        # past partial July 5, and July 10 refresh must recover from July 5.
+        clock[0] = datetime(2026, 7, 9, 10, tzinfo=UTC)
+        assert run(defs, instance, ("2026-07-06", "2026-07-08")).success
+        assert coverage(database(tmp_path)) == {
+            NAME: datetime(2026, 7, 5, 10, tzinfo=UTC)
+        }
+
+        clock[0] = datetime(2026, 7, 10, 10, tzinfo=UTC)
+        refresh = _tick_at(schedule, instance, clock[0])
+        assert (refresh.tags[RANGE_START], refresh.tags[RANGE_END]) == (
+            "2026-07-05",
+            "2026-07-10",
+        )
+        assert run(
+            defs, instance, (refresh.tags[RANGE_START], refresh.tags[RANGE_END])
+        ).success
+
+    assert coverage(database(tmp_path)) == {NAME: datetime(2026, 7, 10, 10, tzinfo=UTC)}
