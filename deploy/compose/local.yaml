@@ -6,6 +6,9 @@ services:
       # dlt loads DuckDB insert statements in parallel by default; one at a
       # time keeps a large live window inside the run's memory limit.
       LOAD__WORKERS: "1"
+    volumes:
+      # source_drop removes this source's staging from the local dbt file.
+      - working:/var/lib/analytics/working
 
   transformations:
     environment:

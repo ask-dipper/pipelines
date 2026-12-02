@@ -153,12 +153,14 @@ jobs, and deletes its raw dataset, the toolkit's staging views of it
 rows in `pipelines.coverage_records` and its assets' materializations; for a
 pipe also its check scratch `check_<name>`. The coverage view then has no row
 for the source, and a new load publishes a first claim, as a new source does.
-On the local target it deletes the source's DuckDB file; dbt's views there are
-in dbt's own file and stay.
+On the local target it deletes the source's DuckDB file and removes its staging
+from dbt's separate warehouse file, even if the raw file is already gone.
+Staging shared by named connections stays until the last connection is off.
 
 It refuses a name it doesn't know, a source `client.yaml` turns on, a source
 another one turned on writes beside, and a source with a run of its jobs, or
-for a pipe a `source_check` of it, queued or running. Its run metadata says
+for a pipe a `source_check` of it, queued or running. The run's failure
+description tells the caller why it refused. On success its run metadata says
 what it deleted, by kind; run again, it finds nothing and says so. It queues
 in the work lane under its own exclusive resource, `source-drop`, never
 retries, and `contract.json` lists it under `drop_jobs`.
