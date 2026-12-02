@@ -4,28 +4,15 @@ Each source reads one JSON settings file. This page says where those files
 go; the page for each system says how to get what goes in it. The exact
 fields of each file are in `contract.json` under `secrets_folder.forms`.
 
-| System | Settings file | Guide |
-| --- | --- | --- |
-| Shopify (every Shopify source) | `shopify.json` | [Shopify](shopify.md) |
-| Meta Ads | `meta_ads.json` | [Meta Ads](meta-ads.md) |
-| TikTok Ads | `tiktok_ads.json` | [TikTok Ads](tiktok-ads.md) |
-| Klaviyo | `klaviyo.json` | [Klaviyo](klaviyo.md) |
-| Loop Returns | `loop_returns.json` | [Loop Returns](loop-returns.md) |
-| GA4 | `ga4.json` | [GA4](ga4.md) |
-| Google Ads | `google_ads.json` | [Google Ads](google-ads.md) |
-| Google Search Console | `google_search_console.json` | [Google Search Console](google-search-console.md) |
-| Google Sheets, one file per connection | `google_sheets_<connection>.json` | [Google Sheets](google-sheets.md) |
-| Gorgias | `gorgias.json` | [Gorgias](gorgias.md) |
-| BigQuery, one file per connection | `bigquery_<connection>.json` | [BigQuery](bigquery.md) |
-| Snowflake tables and shares, one file per connection | `snowflake_<connection>.json` | [Snowflake](snowflake.md) |
-| Impact | `impact_radius.json` | [Impact](impact.md) |
-| Roster | `roster.json` | [Roster](roster.md) |
-| Fairing | `fairing.json` | [Fairing](fairing.md) |
-| Northbeam | `northbeam.json` | [Northbeam](northbeam.md) |
-| Okendo | `okendo.json` | [Okendo](okendo.md) |
-| Postscript | `postscript.json` | [Postscript](postscript.md) |
-| Rivo | `rivo.json` | [Rivo](rivo.md) |
-| VeraCore, one file per connection | `veracore_<connection>.json` | [VeraCore](veracore.md) |
+Each system has a guide in this folder, named for the system, such as
+[Klaviyo](klaviyo.md). A guide starts with the name of its settings file:
+
+- A source reads `<connector>.json`, such as `klaviyo.json`. Sources of one
+  system share its file: every Shopify source reads `shopify.json`.
+- A connector with named connections reads one file per connection,
+  `<connector>_<connection>.json`, such as `veracore_<connection>.json`.
+
+`contract.json` lists every source's file under `secrets_folder.files`.
 
 The five Google systems share one way of making a credential:
 [Google service accounts](google-service-account.md).
