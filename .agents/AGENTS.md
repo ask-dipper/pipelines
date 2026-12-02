@@ -45,8 +45,8 @@ Dipper. Its `pnpm e2e` verifies compatibility and does not gate Pipelines merges
 ## Working and validating changes
 
 - Preserve unrelated work in the checkout and keep changes scoped to the request.
-- Work locally in worktrees without GitHub commands or pushes. Merge to `main` locally,
-  including release branches in place of release PRs. Cloud agents may push directly to `main`.
+- Work locally in worktrees and merge to `main` locally, including release branches in place of
+  release PRs. Pull from and push to `main` on GitHub directly; never open a pull request.
 - Keep package dependencies, lockfiles and environments independent, and use
   another package's public API, not its internals.
 - Follow `engineering-standards.md` and the owning package's guide for data
