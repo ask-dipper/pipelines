@@ -137,7 +137,9 @@ rate limit:
 - Because Meta revises conversions for up to seven days (`7d_click`),
   `meta_ads_insights` and `meta_ads_breakdowns` reread the last seven days and
   today on each scheduled refresh, while `meta_ads_objects` and
-  `meta_ads_hourly` reread only yesterday and today.
+  `meta_ads_hourly` reread yesterday and today on daily refreshes (and the last
+  seven days and today on weekly refreshes so consecutive weekly runs overlap
+  without gaps).
 - A first load is a Dagster backfill of the days you want. Meta keeps about
   37 months of daily insights and 13 months of hourly insights.
 

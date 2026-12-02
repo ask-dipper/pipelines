@@ -2,16 +2,31 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, date, datetime
 from pathlib import Path
 
 import dagster as dg
 import pytest
+from analytics_client_config import Refresh
 from analytics_client_config.run_tags import API_BUDGET
 
 from analytics_ingestion.kit.dagster import Load
-from analytics_ingestion.kit.partitioned import Plan
-from tests.test_partitioned import JOB, Recorder, definitions, env, run
+from analytics_ingestion.kit.partitioned import Plan, partitioned_capture
+from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
+from analytics_ingestion.kit.windowed import WindowedSource
+from tests.client_files import client
+from tests.test_partitioned import (
+    FIRST,
+    JOB,
+    NAME,
+    TABLES,
+    Recorder,
+    definitions,
+    env,
+    run,
+    ticked,
+)
 
 __all__ = ["env"]
 
@@ -55,3 +70,53 @@ def test_a_plain_run_respects_custom_days_per_run(
         with pytest.raises(dg.Failure, match="reads at most 3 days"):
             run(defs, instance, None)
         assert recorder.windows == []
+
+
+@pytest.mark.usefixtures("env")
+def test_weekly_refresh_overlaps_consecutive_ticks_without_gaps(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    defs = definitions(monkeypatch, tmp_path, Recorder(), Refresh("weekly"))
+    schedule = defs.resolve_schedule_def("fake_refresh_schedule")
+    assert isinstance(schedule, dg.ScheduleDefinition)
+
+    first = ticked(schedule, datetime(2026, 7, 12, 15, tzinfo=UTC))
+    second = ticked(schedule, datetime(2026, 7, 19, 15, tzinfo=UTC))
+
+    assert (first.tags[RANGE_START], first.tags[RANGE_END]) == (
+        "2026-07-05",
+        "2026-07-12",
+    )
+    assert (second.tags[RANGE_START], second.tags[RANGE_END]) == (
+        "2026-07-12",
+        "2026-07-19",
+    )
+
+
+@pytest.mark.usefixtures("env")
+def test_weekly_refresh_keeps_larger_rerun_days(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config = client(
+        monkeypatch,
+        tmp_path,
+        "sources:\n  roster: {history_start: 2026-07-01}\n",
+        zone="America/New_York",
+    )
+    recorder = Recorder()
+    source = WindowedSource(NAME, TABLES, recorder.pipeline, recorder.read)
+    plan = Plan(
+        FIRST,
+        Load(JOB, "raw_fake"),
+        Refresh("weekly"),
+        rerun_days=10,
+    )
+    defs = partitioned_capture(config, dict(os.environ), source, plan)
+    schedule = defs.resolve_schedule_def("fake_refresh_schedule")
+    assert isinstance(schedule, dg.ScheduleDefinition)
+
+    request = ticked(schedule, datetime(2026, 7, 19, 15, tzinfo=UTC))
+    assert (request.tags[RANGE_START], request.tags[RANGE_END]) == (
+        "2026-07-09",
+        "2026-07-19",
+    )

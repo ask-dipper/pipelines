@@ -17,16 +17,48 @@ lists breaking changes and the steps a client upgrade needs.
   by `stg_meta_ads_objects__*`, `stg_meta_ads_insights__*`,
   `stg_meta_ads_breakdowns__*`, and `stg_meta_ads_hourly__ad_insights_by_hour`.
   Upgrade steps:
+  - Stop active `meta_ads_load` runs and finish any pending loads before
+    removing `raw_meta_ads`. Meta's API does not replay `DELETED` campaigns,
+    ad sets, or ads (which `raw_meta_ads` kept for historical insight joins),
+    and `meta_ads_hourly` clips backfills to the last 390 days
+    (`HOURLY_RETENTION`). To preserve retained history, copy each table
+    (including `_dlt_*` columns so nested action tables keep their parent links)
+    from `raw_meta_ads` into its new target dataset and verify row counts before
+    deleting `raw_meta_ads` (on local DuckDB, copy from
+    `<state_root>/meta_ads/local/meta_ads.duckdb` into each
+    `<state_root>/<source>/local/<source>.duckdb`):
+    - `raw_meta_ads_objects`: `ad_accounts`, `campaigns`, `ad_sets`, `ads`,
+      `campaign_ids`, `ad_set_ids`, `ad_ids`, `ad_creatives`, `ad_images`,
+      `ad_videos`
+    - `raw_meta_ads_insights`: `ad_insights`, `ad_insights__actions`,
+      `ad_insights__action_values`, `ad_insights__cost_per_action_type`
+    - `raw_meta_ads_breakdowns`: `ad_insights_age_gender`,
+      `ad_insights_placement`, `ad_insights_device`, and their `__actions` and
+      `__action_values` tables
+    - `raw_meta_ads_hourly`: `ad_insights_hourly`
+    Clients that do not need deleted objects or hourly rows older than 390
+    days can skip copying and backfill the API-retained windows directly.
   - Replace `sources.meta_ads` in `client.yaml` with the desired
     `meta_ads_objects`, `meta_ads_insights`, `meta_ads_breakdowns`, and
     `meta_ads_hourly` blocks carrying `history_start` and `schedule` (keeping
     `meta_ads_objects.history_start` no later than the earliest insights
     source). `meta_ads.json` is unchanged and shared by all four sources.
-  - Update any client dbt models referencing `stg_meta_ads__*` to the new
+    Update any client dbt models referencing `stg_meta_ads__*` to the new
     `stg_meta_ads_<source>__*` model names.
-  - Run a history load for each enabled Meta Ads source in Dipper.
-  - Drop the old `raw_meta_ads` dataset through the `source_drop` job
-    (ADR 0061).
+  - On the new toolkit release, run a history load for each enabled Meta Ads
+    source in Dipper (or from the last copied day forward when migrating
+    existing tables; windowed tables merge on their keys without deleting
+    copied rows) and verify the new raw datasets and `stg_meta_ads_*` staging
+    views.
+  - Clean up the retired `meta_ads` source: because `source_drop` resolves
+    only active `SOURCE_NAMES`, it rejects `meta_ads` after upgrading to this
+    release. Either run `source_drop` with `source: meta_ads` **before**
+    bumping the toolkit pin (after copying or backing up any retained history
+    and removing `sources.meta_ads` from `client.yaml`), or keep `raw_meta_ads`
+    until the new datasets are verified and then drop `raw_meta_ads`, the
+    retired `stg_meta_ads__*` views, the `meta_ads` rows in
+    `pipelines.coverage_records`, and `<state_root>/meta_ads/` directly in the
+    warehouse and local state directory.
 - Breaking: Named connections now belong to their connector rather than the
   whole client (ADR 0069 / #212). `CONNECTION_CONNECTORS` replaces per-source
   connection ownership, connection settings files are named
