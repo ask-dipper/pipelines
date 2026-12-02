@@ -155,6 +155,9 @@ pipe also its check scratch `check_<name>`. The coverage view then has no row
 for the source, and a new load publishes a first claim, as a new source does.
 On the local target it deletes the source's DuckDB file and removes its staging
 from dbt's separate warehouse file, even if the raw file is already gone.
+Only the staging names listed for the source in the release's `contract.json`
+are removed. Client models with the same prefix stay. Local cleanup targets
+`local_staging`, not the separate namespaces of manual dbt builds.
 Staging shared by named connections stays until the last connection is off.
 
 It refuses a name it doesn't know, a source `client.yaml` turns on, a source

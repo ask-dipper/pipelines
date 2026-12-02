@@ -3,6 +3,7 @@
 import gc
 import os
 from collections.abc import Callable
+from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
 
@@ -22,6 +23,15 @@ def pytest_collection_finish() -> None:
     _ = gc.collect()
     gc.freeze()
     gc.set_threshold(50_000, 20, 20)
+
+
+@pytest.fixture
+def release_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use the checkout's copy of the contract the runtime image ships."""
+    monkeypatch.setattr(
+        "analytics_ingestion.kit.drop.CONTRACT",
+        Path(__file__).resolve().parents[3] / "contract.json",
+    )
 
 
 type Body = str | bytes | Callable[[requests.PreparedRequest], str | bytes]

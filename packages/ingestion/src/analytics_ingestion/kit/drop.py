@@ -5,8 +5,8 @@ own definitions, so no relation or SQL comes from outside. Deleting what is
 already gone does nothing and says so, so a drop is safe to repeat.
 """
 
-import re
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 import dlt
 from dlt.common.destination import TDestinationReferenceArg
@@ -15,6 +15,7 @@ from dlt.destinations.exceptions import DatabaseException
 from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.helpers import pipeline_drop
 from dlt.pipeline.pipeline import Pipeline
+from pydantic import AliasPath, BaseModel, Field
 
 from analytics_ingestion.kit.coverage import RECORDS, SCHEMA
 
@@ -89,11 +90,15 @@ def drop_coverage(destination: TDestinationReferenceArg, source: str) -> int:
     return int(str(count))
 
 
-def staging_view(key: str) -> re.Pattern[str]:
-    """The names of the toolkit's staging models of source folder ``key``:
-    ``stg_<key>__<entity>``, the entity without a double underscore, so one
-    key never matches another's models."""
-    return re.compile(rf"stg_{re.escape(key)}__(?!.*__)[a-z0-9_]+", re.IGNORECASE)
+# Shipped in every runtime image. A matching name prefix alone does not
+# distinguish a toolkit model from a client's own staging model.
+CONTRACT = Path("/opt/analytics/contract.json")
+
+
+class StagingInventory(BaseModel):
+    by_source: dict[str, dict[str, object]] = Field(
+        validation_alias=AliasPath("staging", "by_source")
+    )
 
 
 def drop_staging(
@@ -101,7 +106,11 @@ def drop_staging(
 ) -> list[str]:
     """Drop the staging models of source folder ``key`` from ``schema``;
     the names dropped, sorted."""
-    names = staging_view(key)
+    names = StagingInventory.model_validate_json(CONTRACT.read_bytes()).by_source.get(
+        key
+    )
+    if not names:
+        return []
     client = dlt.dataset(destination, schema).sql_client
     dropped: list[str] = []
     try:
@@ -112,7 +121,7 @@ def drop_staging(
                 client.capabilities.casefold_identifier(schema),
             )
             for name, kind in sorted((str(n), str(k)) for n, k in rows or []):
-                if not names.fullmatch(name):
+                if name.lower() not in names:
                     continue
                 relation = client.make_qualified_table_name(name)
                 what = "view" if "VIEW" in kind.upper() else "table"

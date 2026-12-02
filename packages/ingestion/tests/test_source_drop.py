@@ -28,6 +28,8 @@ from tests.test_kit_coverage import NOON, coverage, ducklake, loaded
 from tests.test_kit_coverage import duckdb as duckdb_pipeline
 from tests.test_source_contract import load
 
+pytestmark = pytest.mark.usefixtures("release_contract")
+
 KLAVIYO = "sources:\n  klaviyo:\n    history_start: 2026-01-01\n"
 
 
