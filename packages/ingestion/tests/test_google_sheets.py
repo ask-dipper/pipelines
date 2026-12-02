@@ -33,7 +33,9 @@ WINDOW = (datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 2, tzinfo=UTC))
 PRODUCTS = SheetTab("products", "sheet-1", 0)
 PRICES = SheetTab("prices", "sheet-2", 1789)
 DAILY = SheetTab("stock", "sheet-1", 42, daily_snapshots=True)
-JOB = "google_sheets_c_load"
+JOB = "google_sheets_c_products_load"
+PRICES_JOB = "google_sheets_c_prices_load"
+OTHER_JOB = "google_sheets_d_products_load"
 LISTED = """\
 sources:
   google_sheets:
@@ -379,17 +381,22 @@ def test_each_connection_runs_one_unpartitioned_asset_per_tab(
     assert not defs.schedules
     tags = {
         job: defs.resolve_job_def(job).tags[EXCLUSIVE_RESOURCE]
-        for job in (JOB, "google_sheets_d_load")
+        for job in (JOB, PRICES_JOB, OTHER_JOB)
     }
-    assert tags == {JOB: "google-sheets-c", "google_sheets_d_load": "google-sheets-d"}
+    assert tags == {
+        JOB: "google-sheets-c",
+        PRICES_JOB: "google-sheets-c",
+        OTHER_JOB: "google-sheets-d",
+    }
 
     with dg.instance_for_test() as instance:
         products = key("c", "products")
         job = defs.resolve_job_def(JOB)
-        result = job.execute_in_process(instance=instance, asset_selection=[products])
+        result = job.execute_in_process(instance=instance)
         assert result.success
         event = instance.get_latest_materialization_event(products)
-        stock = defs.resolve_job_def("google_sheets_d_load")
+        assert instance.get_latest_materialization_event(key("c", "prices")) is None
+        stock = defs.resolve_job_def(OTHER_JOB)
         assert stock.execute_in_process(instance=instance).success
 
     assert [title for _, title, _ in fake.asked] == ["'Product catalog'", "'Stock'"]
@@ -419,7 +426,7 @@ def test_a_tab_that_is_gone_fails_only_its_own_connection(
         gone = defs.resolve_job_def(JOB).execute_in_process(
             instance=instance, raise_on_error=False
         )
-        other = defs.resolve_job_def("google_sheets_d_load").execute_in_process(
+        other = defs.resolve_job_def(OTHER_JOB).execute_in_process(
             instance=instance
         )
 
@@ -430,16 +437,33 @@ def test_a_tab_that_is_gone_fails_only_its_own_connection(
     ]
 
 
-def test_a_schedule_block_adds_a_stopped_refresh_for_its_connection(
+def test_a_schedule_block_adds_a_stopped_refresh_for_each_tab(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    body = LISTED.replace("    d:\n", "      schedule: {refresh: hourly}\n    d:\n")
+    prices_with_schedule = (
+        "        prices: {spreadsheet_id: sheet-2, tab_id: 1789, "
+        "schedule: {refresh: daily}}\n"
+    )
+    body = LISTED.replace(
+        "        prices: {spreadsheet_id: sheet-2, tab_id: 1789}\n",
+        prices_with_schedule,
+    ).replace("    d:\n", "      schedule: {refresh: hourly}\n    d:\n")
     defs = definitions(monkeypatch, tmp_path, body)
 
-    [schedule] = list(defs.schedules or [])
-    assert isinstance(schedule, dg.ScheduleDefinition)
-    assert schedule.job_name == JOB
-    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
+    by_job = {
+        s.job_name: s
+        for s in (defs.schedules or [])
+        if isinstance(s, dg.ScheduleDefinition)
+    }
+    assert set(by_job) == {JOB, PRICES_JOB}
+    assert by_job[JOB].default_status == dg.DefaultScheduleStatus.STOPPED
+    assert by_job[JOB].tags["analytics/cadence-setting"] == (
+        "sources.google_sheets.c.tables.products.schedule.refresh"
+    )
+    assert by_job[PRICES_JOB].tags["analytics/cadence-setting"] == (
+        "sources.google_sheets.c.tables.prices.schedule.refresh"
+    )
+    assert by_job[JOB].cron_schedule != by_job[PRICES_JOB].cron_schedule
 
 
 def test_a_connection_needs_its_settings_file(
