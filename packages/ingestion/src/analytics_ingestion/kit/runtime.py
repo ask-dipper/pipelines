@@ -21,7 +21,12 @@ from pathlib import Path
 from typing import TypedDict, cast
 
 import dlt
-from analytics_client_config import load, raw_dataset_name, raw_target_name
+from analytics_client_config import (
+    RUNTIME_ENVIRONMENTS,
+    load,
+    raw_dataset_name,
+    raw_target_name,
+)
 from dlt.common.configuration.specs.connection_string_credentials import (
     ConnectionStringCredentials,
 )
@@ -387,7 +392,7 @@ def target(env: Mapping[str, str], source: str, *, local_only: bool = False) -> 
     The local target loads a DuckDB file. Development and production load the
     warehouse client.yaml names, with that environment's credentials."""
     environment = env.get("ANALYTICS_ENVIRONMENT", "")
-    if environment not in ("local", "development", "production"):
+    if environment not in RUNTIME_ENVIRONMENTS:
         raise ValueError(
             "ANALYTICS_ENVIRONMENT must be local, development or production; "
             "ci uses fixtures"

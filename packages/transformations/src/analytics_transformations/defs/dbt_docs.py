@@ -19,9 +19,10 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import dagster as dg
+from analytics_client_config import ENVIRONMENTS
 from analytics_client_config.run_tags import DBT_PROJECT, WORK_LANE
 
-from analytics_transformations.client_dbt import ENVIRONMENTS, executable
+from analytics_transformations.client_dbt import executable
 from analytics_transformations.manifest_values import mapping, read_json, text
 
 JOB_NAME = "dbt_docs"
