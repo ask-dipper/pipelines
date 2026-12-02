@@ -46,7 +46,9 @@ names none of them, and neither job is startable.
   from 0073.
 - **The run keeps both jobs' guards.** It carries the source's
   exclusive-resource tag and is refused without it, never retries, runs in the
-  work lane, is not startable, and asks for no dbt build. A migration conflict
+  work lane, is not startable, and asks for no dbt build. A run the sensor
+  asked for is refused when the source's fingerprint has changed since, so a
+  success is never recorded for steps the run did not do. A migration conflict
   fails the run before any column is added. Job and sensor register while
   `client.yaml` turns on a source that declares a rename or its columns.
 - **A new after-upgrade step joins this job.** It becomes another call in the

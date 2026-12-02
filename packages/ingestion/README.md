@@ -181,7 +181,8 @@ build. Its run metadata lists the schemas migrated and the columns added by
 table. It refuses a source `client.yaml` doesn't turn on, a source with
 neither a declared rename nor declared columns, and a run without the source's
 `analytics/exclusive-resource` tag, which keeps it apart from the source's
-loads. It is not a startable job; to run it by hand, give it the source and
+loads. It also refuses a run the sensor asked for before what the source
+declares changed, such as before a `client.yaml` edit; the sensor asks again. It is not a startable job; to run it by hand, give it the source and
 that tag.
 
 ### Declared columns
