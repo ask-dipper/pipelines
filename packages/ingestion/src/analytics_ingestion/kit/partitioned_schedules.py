@@ -26,6 +26,17 @@ RANGE_START = "dagster/asset_partition_range_start"
 RANGE_END = "dagster/asset_partition_range_end"
 # Run monitoring stops a weekly run after a day.
 WEEKLY_MAX_RUNTIME = timedelta(days=1)
+# A weekly refresh runs every seven days, so it reads at least the last seven
+# days before the current partition to overlap the previous tick.
+WEEKLY_RERUN_DAYS = 7
+
+
+def _refresh_rerun_days(cadence: Refresh, rerun_days: int) -> int:
+    """Days before the current partition a refresh reads again: at least a
+    full week when scheduled weekly so consecutive ticks overlap."""
+    if cadence.refresh == "weekly":
+        return max(rerun_days, WEEKLY_RERUN_DAYS)
+    return rerun_days
 
 
 def refresh_schedule(
@@ -36,9 +47,11 @@ def refresh_schedule(
 ) -> dg.ScheduleDefinition:
     """``<job without _load>_refresh_schedule``: one run of every table but
     the weekly ones, for the current partition and the ``rerun_days`` before
-    it when the source has windowed tables, stopped at first."""
+    it (at least seven days when scheduled weekly so consecutive runs overlap)
+    when the source has windowed tables, stopped at first."""
     job = plan.job.name
     cadence = plan.schedule or Refresh("daily")
+    rerun_days = _refresh_rerun_days(cadence, plan.rerun_days)
     weekly = table_keys(source, (t for t in source.tables if t.name in plan.weekly))
     chosen = None
     if weekly:
@@ -85,7 +98,7 @@ def refresh_schedule(
                 },
             )
             return
-        first = keys[max(0, len(keys) - 1 - plan.rerun_days)]
+        first = keys[max(0, len(keys) - 1 - rerun_days)]
         yield dg.RunRequest(
             run_key=run_key,
             asset_selection=chosen,

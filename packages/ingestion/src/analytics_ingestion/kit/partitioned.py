@@ -26,8 +26,8 @@ a source knows this module exists.
 * **Snapshots.** A snapshot table is unpartitioned: every run that includes
   it reads it in full, so a refresh of days also refreshes the snapshots. It
   runs on its own without days.
-* **Late data.** Each scheduled run reads the current partition and the
-  ``rerun_days`` before it; merge makes the rereads harmless.
+* **Late data.** A refresh reads today and ``rerun_days`` before it (at least
+  7 days when weekly, so runs overlap); merge makes rereads harmless.
 * **Incremental refresh.** With ``incremental``, for a source whose windowed
   tables are filtered on a change time, the first scheduled run of a day
   reads as above, with every daily snapshot table. Every later one reads

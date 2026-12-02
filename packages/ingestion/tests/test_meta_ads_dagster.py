@@ -1,12 +1,14 @@
 """Meta Ads in the reference Dagster consumer: one asset per table across four
 sources sharing the meta-ads API budget."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import dagster as dg
 import pytest
 
 from analytics_ingestion.defs.sources import for_source
+from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.meta_ads.fields import (
     BREAKDOWNS_SOURCE,
     HOURLY_SOURCE,
@@ -21,6 +23,7 @@ from analytics_ingestion.meta_ads.source import (
 )
 from tests.client_files import client, listing
 from tests.test_meta_ads import environment, fixture, rows
+from tests.test_partitioned import ticked
 
 ALL_SOURCES = {
     OBJECTS_SOURCE: (META_ADS_OBJECTS, 14),
@@ -30,10 +33,10 @@ ALL_SOURCES = {
 }
 
 
-def listed(source_name: str, *, scheduled: bool = False) -> str:
+def listed(source_name: str, *, refresh: str | None = None) -> str:
     body = f"sources:\n  {source_name}:\n    history_start: 2026-10-01\n"
-    if scheduled:
-        body += "    schedule: {refresh: daily}\n"
+    if refresh is not None:
+        body += f"    schedule: {{refresh: {refresh}}}\n"
     return body
 
 
@@ -42,7 +45,7 @@ def definitions(
     tmp_path: Path,
     source_name: str,
     *,
-    scheduled: bool = False,
+    refresh: str | None = None,
 ) -> dg.Definitions:
     """One Meta Ads source's definitions, with the process environment a run reads."""
     env = environment(tmp_path)
@@ -50,7 +53,7 @@ def definitions(
         monkeypatch.setenv(name, value)
     build = for_source(source_name)
     return build(
-        client(monkeypatch, tmp_path, listed(source_name, scheduled=scheduled)), env
+        client(monkeypatch, tmp_path, listed(source_name, refresh=refresh)), env
     )
 
 
@@ -124,12 +127,51 @@ def test_a_schedule_block_adds_a_refresh(
     schedules = [
         schedule.name
         for schedule in definitions(
-            monkeypatch, tmp_path, source_name, scheduled=True
+            monkeypatch, tmp_path, source_name, refresh="daily"
         ).schedules
         or []
         if isinstance(schedule, dg.ScheduleDefinition)
     ]
     assert schedules == [f"{source_name}_refresh_schedule"]
+
+
+@pytest.mark.parametrize("source_name", (OBJECTS_SOURCE, HOURLY_SOURCE))
+def test_weekly_refresh_covers_full_week_for_objects_and_hourly(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source_name: str
+) -> None:
+    loaded = definitions(monkeypatch, tmp_path, source_name, refresh="weekly")
+    schedule = loaded.resolve_schedule_def(f"{source_name}_refresh_schedule")
+    assert isinstance(schedule, dg.ScheduleDefinition)
+
+    first = ticked(schedule, datetime(2026, 10, 18, 15, tzinfo=UTC))
+    second = ticked(schedule, datetime(2026, 10, 25, 15, tzinfo=UTC))
+
+    assert (first.tags[RANGE_START], first.tags[RANGE_END]) == (
+        "2026-10-11",
+        "2026-10-18",
+    )
+    assert (second.tags[RANGE_START], second.tags[RANGE_END]) == (
+        "2026-10-18",
+        "2026-10-25",
+    )
+
+
+@pytest.mark.parametrize("source_name", tuple(ALL_SOURCES))
+def test_daily_refresh_uses_each_sources_rerun_days(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source_name: str
+) -> None:
+    loaded = definitions(monkeypatch, tmp_path, source_name, refresh="daily")
+    schedule = loaded.resolve_schedule_def(f"{source_name}_refresh_schedule")
+    assert isinstance(schedule, dg.ScheduleDefinition)
+
+    request = ticked(schedule, datetime(2026, 10, 18, 15, tzinfo=UTC))
+    expected_start = (
+        "2026-10-17" if source_name in (OBJECTS_SOURCE, HOURLY_SOURCE) else "2026-10-11"
+    )
+    assert (request.tags[RANGE_START], request.tags[RANGE_END]) == (
+        expected_start,
+        "2026-10-18",
+    )
 
 
 @pytest.mark.parametrize("source_name", tuple(ALL_SOURCES))
