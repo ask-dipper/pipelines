@@ -7,6 +7,7 @@ from datetime import UTC, timedelta
 
 import dagster as dg
 from analytics_client_config import Refresh
+from analytics_client_config.lanes import allowed
 
 from analytics_ingestion.kit.dagster import (
     ACTIVE,
@@ -16,6 +17,7 @@ from analytics_ingestion.kit.dagster import (
     cadence_tags,
     cron,
     refresh_cron,
+    schedule_tags,
     tick,
 )
 from analytics_ingestion.kit.incremental import READ_FROM, read_on_from
@@ -148,5 +150,39 @@ def weekly_schedule(
         cron_schedule=cron("weekly", name, NIGHTLY_HOUR),
         execution_timezone=time_zone,
         execution_fn=evaluate,
+        default_status=dg.DefaultScheduleStatus.STOPPED,
+    )
+
+
+def table_refresh_schedule(
+    source: WindowedSource,
+    job: str,
+    table: str,
+    cadence: Refresh,
+    time_zone: str,
+) -> dg.ScheduleDefinition:
+    """``<job without _load>_refresh_schedule`` for a single table's job,
+    stopped at first, tagged with ``sources.<source>.tables.<table>.schedule``."""
+
+    def evaluate(
+        context: dg.ScheduleEvaluationContext,
+    ) -> Iterator[dg.RunRequest | dg.SkipReason]:
+        now = tick(context)
+        if context.instance.get_run_records(
+            filters=dg.RunsFilter(job_name=job, statuses=ACTIVE), limit=1
+        ):
+            yield dg.SkipReason(f"A {job} run is queued, running or canceling")
+            return
+        yield dg.RunRequest(run_key=f"{job}:{now.isoformat()}", tags=REFRESH_PRIORITY)
+
+    name = f"{job.removesuffix('_load')}_refresh_schedule"
+    block = f"sources.{source.name}.tables.{table}"
+    return dg.ScheduleDefinition(
+        name=name,
+        job_name=job,
+        cron_schedule=refresh_cron(cadence, name),
+        execution_timezone=time_zone,
+        execution_fn=evaluate,
+        tags=schedule_tags(block, allowed(source.name.split(".")[0])),
         default_status=dg.DefaultScheduleStatus.STOPPED,
     )

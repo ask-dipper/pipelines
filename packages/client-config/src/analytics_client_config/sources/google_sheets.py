@@ -32,6 +32,7 @@ _SHEET: Schema = {
             "with _snapshot_date, instead of replacing the last read. Set it "
             "before the tab's first load, and leave it as it is after.",
         },
+        "schedule": schedule_schema(LANE),
     },
 }
 

@@ -71,6 +71,7 @@ class SourceDeclaration:
     first_day_override: date | None = None
     api_budget: str | None = None
     lists_tables: bool = False
+    job_per_table: bool = False
 
 
 @dataclass(frozen=True)

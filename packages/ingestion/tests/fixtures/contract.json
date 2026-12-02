@@ -39,7 +39,7 @@
         "google_search_console_load": {}
       },
       "google_sheets": {
-        "google_sheets_<connection>_load": {}
+        "google_sheets_<connection>_<table>_load": {}
       },
       "gorgias": {
         "gorgias_load": {}
