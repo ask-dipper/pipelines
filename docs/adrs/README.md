@@ -44,7 +44,7 @@ rules for implementing those choices.
 | 0033 | [Check data quality with Elementary](0033-check-data-quality-with-elementary.md) | Accepted; freshness thresholds narrowed by 0039 |
 | 0034 | [Serve dashboards with Metabase through Cube](0034-serve-dashboards-with-metabase-through-cube.md) | Deprecated by 0039 |
 | 0035 | [Send data to operational tools with dlt](0035-send-data-to-operational-tools-with-dlt.md) | Accepted |
-| 0036 | [Upgrade clients one at a time on pinned toolkit versions](0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md) | Accepted; extended by 0066 |
+| 0036 | [Upgrade clients one at a time on pinned toolkit versions](0036-upgrade-clients-one-at-a-time-on-pinned-toolkit-versions.md) | Accepted; extended by 0066 and 0072 |
 | 0037 | [Build marts in place in the serving warehouse](0037-build-marts-in-place-in-the-serving-warehouse.md) | Accepted; scheduling amended by 0044 and 0064 |
 | 0038 | [Serve each client from DuckLake or Snowflake](0038-serve-each-client-from-ducklake-or-snowflake.md) | Accepted |
 | 0039 | [Focus the toolkit on source pipelines](0039-focus-the-toolkit-on-source-pipelines.md) | Accepted; narrowed by 0049 |
@@ -80,6 +80,7 @@ rules for implementing those choices.
 | 0069 | [Give named connections to connectors](0069-give-named-connections-to-connectors.md) | Accepted |
 | 0070 | [Declare each source once in each package](0070-declare-each-source-once-in-each-package.md) | Accepted |
 | 0071 | [List and drop a connection's tables one way](0071-list-and-drop-a-connections-tables-one-way.md) | Accepted |
+| 0072 | [Migrate breaking raw schema changes after an upgrade](0072-migrate-breaking-raw-schema-changes-after-an-upgrade.md) | Accepted |
 
 ## Convention
 
