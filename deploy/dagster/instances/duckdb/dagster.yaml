@@ -1,6 +1,9 @@
-# The Dagster instance for a DuckDB target. instances/concurrent-writers/
-# differs only in its run limits; check-concurrency.py holds the two equal
-# elsewhere. Compose picks the file through DAGSTER_HOME (ADR 0060).
+# The Dagster instance for
+# a DuckDB target.
+# scripts/dagster_instances.py builds it from deploy/dagster/instance.yaml,
+# where every instance's settings are written once: edit that file, then run
+# the script with --write. Compose picks an instance through DAGSTER_HOME
+# (ADR 0060).
 storage:
   postgres:
     postgres_db:
@@ -27,9 +30,8 @@ run_coordinator:
   module: dagster._core.run_coordinator
   class: QueuedRunCoordinator
   config:
-    # A DuckDB target (ADR 0060): its runs share working DuckDB files, so one
-    # run that opens the warehouse at a time, and one rules check of a draft
-    # beside it, which opens none.
+    # The runs that open the warehouse at once, and one rules check of a
+    # draft beside them, which opens none (ADR 0057, ADR 0059, ADR 0060).
     max_concurrent_runs: 2
     tag_concurrency_limits:
       # Every run but a rules check and the diagnostic opens the warehouse.

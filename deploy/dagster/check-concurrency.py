@@ -9,14 +9,14 @@ import os
 import unittest
 from pathlib import Path
 
-import yaml
 from dagster import DagsterRun
 from dagster._core.instance.ref import InstanceRef
 from dagster._core.run_coordinator.queued_run_coordinator import QueuedRunCoordinator
 from dagster._utils.tags import TagConcurrencyLimitsCounter
 
 HOME = Path(os.environ["DAGSTER_HOME"])
-# Runs that open the warehouse at once, by instance.
+# Runs that open the warehouse at once, by instance. scripts/dagster_instances.py
+# writes the same numbers into the instance files; these say what to expect.
 WAREHOUSE_RUNS = {"duckdb": 1, "concurrent-writers": 4}
 WAREHOUSE = {"analytics/uses-warehouse": "true"}
 LOAD = DagsterRun(job_name="load", tags={"analytics/run-lane": "work", **WAREHOUSE})
@@ -99,21 +99,6 @@ class ConcurrencyChecks(unittest.TestCase):
         self.assertFalse(admitted.is_blocked(DagsterRun(job_name="untagged")))
         admitted.update_counters_with_launched_item(other_budget)
         self.assertTrue(admitted.is_blocked(other_budget))
-
-    def test_the_instances_differ_only_in_their_run_limits(self) -> None:
-        def settings(name: str) -> dict[str, object]:
-            path = HOME.parent / name / "dagster.yaml"
-            loaded = yaml.safe_load(path.read_text())
-            assert isinstance(loaded, dict)
-            queue = loaded["run_coordinator"]["config"]
-            queue["max_concurrent_runs"] = None
-            for limit in queue["tag_concurrency_limits"]:
-                if limit["key"] == "analytics/uses-warehouse":
-                    limit["limit"] = None
-            return loaded
-
-        self.assertEqual(set(WAREHOUSE_RUNS), {p.name for p in HOME.parent.iterdir()})
-        self.assertEqual(settings("duckdb"), settings("concurrent-writers"))
 
 
 if __name__ == "__main__":

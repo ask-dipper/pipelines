@@ -1,0 +1,101 @@
+# The Dagster instance for
+# $target.
+# scripts/dagster_instances.py builds it from deploy/dagster/instance.yaml,
+# where every instance's settings are written once: edit that file, then run
+# the script with --write. Compose picks an instance through DAGSTER_HOME
+# (ADR 0060).
+storage:
+  postgres:
+    postgres_db:
+      hostname: postgres
+      username: dagster
+      password:
+        env: DAGSTER_POSTGRES_PASSWORD
+      db_name: dagster
+      port: 5432
+
+local_artifact_storage:
+  module: dagster._core.storage.root
+  class: LocalArtifactStorage
+  config:
+    base_dir: /var/lib/analytics/artifacts
+
+compute_logs:
+  module: dagster._core.storage.local_compute_log_manager
+  class: LocalComputeLogManager
+  config:
+    base_dir: /var/lib/analytics/artifacts/compute-logs
+
+run_coordinator:
+  module: dagster._core.run_coordinator
+  class: QueuedRunCoordinator
+  config:
+    # The runs that open the warehouse at once, and one rules check of a
+    # draft beside them, which opens none (ADR 0057, ADR 0059, ADR 0060).
+    max_concurrent_runs: $runs
+    tag_concurrency_limits:
+      # Every run but a rules check and the diagnostic opens the warehouse.
+      - key: analytics/uses-warehouse
+        value: "true"
+        limit: $warehouse_runs
+      # Loads, history and builds share the "work" lane and take at most
+      # three places, so one is always left for a check of a draft. Checks
+      # share "check" and take turns, as do rules checks in "rules"
+      # (ADR 0057).
+      - key: analytics/run-lane
+        value: work
+        limit: 3
+      - key: analytics/run-lane
+        value: check
+        limit: 1
+      - key: analytics/run-lane
+        value: rules
+        limit: 1
+      # Runs that write the same thing never overlap: one dataset's loads,
+      # or the dbt project's build and docs.
+      - key: analytics/exclusive-resource
+        value:
+          applyLimitPerUniqueValue: true
+        limit: 1
+      # Runs that share an upstream API budget (such as ShopifyQL reports)
+      # take turns rather than competing for the same quota.
+      - key: analytics/api-budget
+        value:
+          applyLimitPerUniqueValue: true
+        limit: 1
+
+run_launcher:
+  module: dagster_docker
+  class: DockerRunLauncher
+  config:
+    network:
+      env: ANALYTICS_NETWORK
+    env_vars:
+      - DAGSTER_POSTGRES_PASSWORD
+      - ANALYTICS_ENVIRONMENT
+      - ANALYTICS_MIGRATION_STATUS_FILE
+      # A run opens this instance too, so it reads the same file.
+      - DAGSTER_HOME
+    container_kwargs:
+      user: "10001:10001"
+      mem_limit: "2g"
+      nano_cpus: 2000000000
+
+# Sources import no orchestrator and log through the standard library; this
+# joins their progress lines to each run's log.
+python_logs:
+  managed_python_loggers:
+    - analytics_ingestion
+  python_log_level: INFO
+
+run_monitoring:
+  enabled: true
+  start_timeout_seconds: 120
+  cancel_timeout_seconds: 60
+
+run_retries:
+  enabled: true
+  max_retries: 1
+
+telemetry:
+  enabled: false

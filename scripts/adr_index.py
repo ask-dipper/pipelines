@@ -17,6 +17,8 @@ import re
 import sys
 from pathlib import Path
 
+from generated import main
+
 INDEX = "docs/adrs/README.md"
 HEADING = re.compile(r"# (\d{4}): (.+)")
 STATUS = re.compile(r"^## Status\n+(.+?)(?=\n\n|\n## |\Z)", re.MULTILINE | re.DOTALL)
@@ -59,29 +61,5 @@ def build(root: Path) -> str:
     return TABLE.sub(lambda _: table, index, count=1)
 
 
-def main(arguments: list[str]) -> int:
-    write = "--write" in arguments
-    roots = [argument for argument in arguments if argument != "--write"]
-    if len(roots) > 1:
-        _ = sys.stderr.write("Usage: adr_index.py [--write] [repository root]\n")
-        return 2
-    root = Path(roots[0]) if roots else Path(__file__).parent.parent
-    try:
-        expected = build(root)
-    except ValueError as error:
-        _ = sys.stderr.write(f"{error}\n")
-        return 1
-    if write:
-        _ = (root / INDEX).write_text(expected)
-        return 0
-    if (root / INDEX).read_text() != expected:
-        _ = sys.stderr.write(
-            f"{INDEX}: the table differs from the records. Run: "
-            "python3 scripts/adr_index.py --write\n"
-        )
-        return 1
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main("adr_index.py", lambda root: {INDEX: build(root)}, sys.argv[1:]))
