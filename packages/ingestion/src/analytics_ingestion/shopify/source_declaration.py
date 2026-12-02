@@ -175,7 +175,6 @@ def _report(
         loader=load_report,
         declared_columns=lambda: _report_declared(kind, finance=finance),
         history_trim=history_trim,
-        raw_schema_snapshot="shopify_finance" if finance else "shopify_reports",
         days_per_run=DAYS_PER_RUN[kind],
         api_budget=SHOPIFYQL_BUDGET,
     )

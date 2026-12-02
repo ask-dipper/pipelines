@@ -122,13 +122,6 @@ def text(settings: Mapping[str, object], source: str, key: str) -> str:
     return value
 
 
-def mapping(settings: Mapping[str, object], source: str, key: str) -> dict[str, object]:
-    value = settings.get(key)
-    if not isinstance(value, dict):
-        raise ValueError(f"{source}.json must set {key} to a JSON object")
-    return cast(dict[str, object], value)
-
-
 class _DestinationOptions(TypedDict, total=False):
     replace_strategy: TLoaderReplaceStrategy
 
