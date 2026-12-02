@@ -39,7 +39,15 @@ def block(source: str, settings: str) -> Windowed | None:
 
 
 def test_the_sources_set_by_a_first_day_are_found() -> None:
-    assert {"shopify_orders", "meta_ads", "roster", "rivo"} <= set(WINDOWED)
+    assert {
+        "shopify_orders",
+        "meta_ads_objects",
+        "meta_ads_insights",
+        "meta_ads_breakdowns",
+        "meta_ads_hourly",
+        "roster",
+        "rivo",
+    } <= set(WINDOWED)
 
 
 @pytest.mark.parametrize("source", WINDOWED)
@@ -70,7 +78,9 @@ def test_history_cannot_start_before_the_retention_floor(source: str) -> None:
         _ = block(source, f"{{history_start: {DAY}, retain_from: '2024-06-02'}}")
 
 
-@pytest.mark.parametrize("source", ["shopify_products", "shopify_costs", "meta_ads"])
+@pytest.mark.parametrize(
+    "source", ["shopify_products", "shopify_costs", "meta_ads_insights"]
+)
 def test_other_sources_do_not_accept_a_retention_floor(source: str) -> None:
     with pytest.raises(ConfigError, match=r"retain_from is not a setting"):
         _ = block(source, "{retain_from: '2024-01-01'}")

@@ -1,0 +1,340 @@
+models:
+- name: stg_meta_ads_insights__ad_insights
+  description: 'Daily ad-level delivery and spend. Recent days change as Meta revises conversions.'
+  config:
+    meta:
+      grain: One row per Meta ad and ad account day
+      key:
+      - ad_id
+      - report_date
+  data_tests:
+  - unique_combination:
+      name: meta_ads_insights_ad_insights_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the row measures; matches ad_id in stg_meta_ads_objects__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads_objects__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: ad_set_id
+    data_type: varchar
+    description: 'Ad set that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: account_currency
+    data_type: varchar
+    description: 'ISO currency code of the money values.'
+    config:
+      meta: {pii: false}
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was on screen.'
+    config:
+      meta: {pii: false}
+  - name: reach
+    data_type: bigint
+    description: 'People who saw the ad at least once that day; not additive across days.'
+    config:
+      meta: {pii: false}
+  - name: frequency
+    data_type: decimal(38, 9)
+    description: 'Average impressions per person reached, as Meta reports it.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'All clicks on the ad.'
+    config:
+      meta: {pii: false}
+  - name: unique_clicks
+    data_type: bigint
+    description: 'People who clicked the ad.'
+    config:
+      meta: {pii: false}
+  - name: inline_link_clicks
+    data_type: bigint
+    description: 'Clicks on links that lead to destinations.'
+    config:
+      meta: {pii: false}
+  - name: ctr
+    data_type: decimal(38, 9)
+    description: 'Clicks divided by impressions, as a percentage, as Meta reports it.'
+    config:
+      meta: {pii: false}
+  - name: cpc_amount
+    data_type: decimal(38, 9)
+    description: 'Spend per click, as Meta reports it, in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: cpm_amount
+    data_type: decimal(38, 9)
+    description: 'Spend per 1,000 impressions, as Meta reports it, in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: cpp_amount
+    data_type: decimal(38, 9)
+    description: 'Spend per 1,000 people reached, as Meta reports it, in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: video_plays
+    data_type: bigint
+    description: 'Times the video started playing, replays included.'
+    config:
+      meta: {pii: false}
+  - name: video_thruplays
+    data_type: bigint
+    description: 'ThruPlays: plays to the end, or of at least 15 seconds.'
+    config:
+      meta: {pii: false}
+  - name: video_p25_watched
+    data_type: bigint
+    description: 'Plays that reached 25% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p50_watched
+    data_type: bigint
+    description: 'Plays that reached 50% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p75_watched
+    data_type: bigint
+    description: 'Plays that reached 75% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p95_watched
+    data_type: bigint
+    description: 'Plays that reached 95% of the video.'
+    config:
+      meta: {pii: false}
+  - name: video_p100_watched
+    data_type: bigint
+    description: 'Plays that reached the video''s end.'
+    config:
+      meta: {pii: false}
+  - name: video_30s_watched
+    data_type: bigint
+    description: 'Plays of at least 30 seconds, or to the end of a shorter video.'
+    config:
+      meta: {pii: false}
+  - name: video_avg_watch_seconds
+    data_type: decimal(38, 9)
+    description: 'Average seconds watched per play, as Meta reports it; not additive.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads_insights__ad_insight_actions
+  description: 'Conversions and other actions credited to an ad on a day, one row per action type, with each attribution window as a column.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day and action type
+      key:
+      - ad_id
+      - report_date
+      - action_type
+  data_tests:
+  - unique_combination:
+      name: meta_ads_insights_ad_insight_actions_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - action_type
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the figures belong to; with report_date matches stg_meta_ads_insights__ad_insights.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: action_type
+    data_type: varchar
+    description: 'Action type, such as purchase or link_click.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: action_value
+    data_type: decimal(38, 9)
+    description: 'Meta''s headline count for the action type, under the ad set''s attribution setting.'
+    config:
+      meta: {pii: false}
+  - name: click_1d_value
+    data_type: decimal(38, 9)
+    description: 'The count for actions within 1 day of a click.'
+    config:
+      meta: {pii: false}
+  - name: click_7d_value
+    data_type: decimal(38, 9)
+    description: 'The count for actions within 7 days of a click.'
+    config:
+      meta: {pii: false}
+  - name: view_1d_value
+    data_type: decimal(38, 9)
+    description: 'The count for actions within 1 day of a view.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads_insights__ad_insight_action_values
+  description: 'Value of the actions credited to an ad on a day, in the account currency, one row per action type, with each attribution window as a column.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day and action type
+      key:
+      - ad_id
+      - report_date
+      - action_type
+  data_tests:
+  - unique_combination:
+      name: meta_ads_insights_ad_insight_action_values_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - action_type
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the figures belong to; with report_date matches stg_meta_ads_insights__ad_insights.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: action_type
+    data_type: varchar
+    description: 'Action type, such as purchase or link_click.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: action_value
+    data_type: decimal(38, 9)
+    description: 'Meta''s headline value for the action type, under the ad set''s attribution setting.'
+    config:
+      meta: {pii: false}
+  - name: click_1d_value
+    data_type: decimal(38, 9)
+    description: 'The value for actions within 1 day of a click.'
+    config:
+      meta: {pii: false}
+  - name: click_7d_value
+    data_type: decimal(38, 9)
+    description: 'The value for actions within 7 days of a click.'
+    config:
+      meta: {pii: false}
+  - name: view_1d_value
+    data_type: decimal(38, 9)
+    description: 'The value for actions within 1 day of a view.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads_insights__ad_insight_costs_per_action
+  description: 'Spend per action for an ad on a day, in the account currency, as Meta reports it, one row per action type.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day and action type
+      key:
+      - ad_id
+      - report_date
+      - action_type
+  data_tests:
+  - unique_combination:
+      name: meta_ads_insights_ad_insight_costs_per_action_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - action_type
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the figures belong to; with report_date matches stg_meta_ads_insights__ad_insights.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: action_type
+    data_type: varchar
+    description: 'Action type, such as purchase or link_click.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: action_value
+    data_type: decimal(38, 9)
+    description: 'Meta''s headline cost per action for the action type, under the ad set''s attribution setting.'
+    config:
+      meta: {pii: false}
+  - name: click_1d_value
+    data_type: decimal(38, 9)
+    description: 'The cost per action for actions within 1 day of a click.'
+    config:
+      meta: {pii: false}
+  - name: click_7d_value
+    data_type: decimal(38, 9)
+    description: 'The cost per action for actions within 7 days of a click.'
+    config:
+      meta: {pii: false}
+  - name: view_1d_value
+    data_type: decimal(38, 9)
+    description: 'The cost per action for actions within 1 day of a view.'
+    config:
+      meta: {pii: false}

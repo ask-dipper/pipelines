@@ -1,0 +1,550 @@
+sources:
+- name: meta_ads_objects
+  description: 'Raw Meta Ads account, campaigns, ad sets, ads, listed IDs, creatives, and image and video library for one ad account.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_meta_ads_objects'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_meta_ads_objects
+  config:
+    meta: {raw_file: meta_ads_objects/local/meta_ads_objects.duckdb}
+  tables:
+  - name: ad_accounts
+    description: 'The ad account, replaced on every read.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Ad account identity with the act_ prefix; merge key.'
+      data_type: text
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Ad account name at extraction.'
+      data_type: text
+    - name: currency
+      config:
+        meta: {pii: false}
+      description: 'ISO currency code of every money value in this account.'
+      data_type: text
+    - name: timezone_name
+      config:
+        meta: {pii: false}
+      description: 'Time zone that insights dates are reported in.'
+      data_type: text
+    - name: timezone_offset_hours_utc
+      config:
+        meta: {pii: false}
+      description: 'Offset of that time zone from UTC, in hours.'
+      data_type: decimal(38, 9)
+    - name: account_status
+      config:
+        meta: {pii: false}
+      description: 'Meta''s account status code; 1 is active.'
+      data_type: bigint
+    - name: disable_reason
+      config:
+        meta: {pii: false}
+      description: 'Meta''s reason code when the account is disabled.'
+      data_type: bigint
+    - name: created_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad account was created.'
+      data_type: timestamp with time zone
+  - name: campaigns
+    description: 'Campaigns changed in a window, merged on id.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Campaign identity; merge key.'
+      data_type: text
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Campaign name at extraction.'
+      data_type: text
+    - name: objective
+      config:
+        meta: {pii: false}
+      description: 'Campaign objective, such as OUTCOME_SALES.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.'
+      data_type: text
+    - name: effective_status
+      config:
+        meta: {pii: false}
+      description: 'Delivery status after parent and review states.'
+      data_type: text
+    - name: buying_type
+      config:
+        meta: {pii: false}
+      description: 'Buying type, such as AUCTION.'
+      data_type: text
+    - name: bid_strategy
+      config:
+        meta: {pii: false}
+      description: 'Bid strategy for campaign budgets.'
+      data_type: text
+    - name: daily_budget
+      config:
+        meta: {pii: false}
+      description: 'Daily budget in the currency''s minor units, such as cents.'
+      data_type: bigint
+    - name: lifetime_budget
+      config:
+        meta: {pii: false}
+      description: 'Lifetime budget in the currency''s minor units.'
+      data_type: bigint
+    - name: budget_remaining
+      config:
+        meta: {pii: false}
+      description: 'Budget left in the currency''s minor units.'
+      data_type: bigint
+    - name: spend_cap
+      config:
+        meta: {pii: false}
+      description: 'Spend limit in the currency''s minor units.'
+      data_type: bigint
+    - name: special_ad_categories
+      config:
+        meta: {pii: false}
+      description: 'Special ad categories the campaign declares.'
+      data_type: json
+    - name: start_time
+      config:
+        meta: {pii: false}
+      description: 'When the campaign starts delivering.'
+      data_type: timestamp with time zone
+    - name: stop_time
+      config:
+        meta: {pii: false}
+      description: 'When the campaign stops delivering.'
+      data_type: timestamp with time zone
+    - name: created_time
+      config:
+        meta: {pii: false}
+      description: 'When the campaign was created.'
+      data_type: timestamp with time zone
+    - name: updated_time
+      config:
+        meta: {pii: false}
+      description: 'When the campaign last changed.'
+      data_type: timestamp with time zone
+  - name: ad_sets
+    description: 'Ad sets changed in a window, merged on id.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Ad set identity; merge key.'
+      data_type: text
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that holds the ad set.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Ad set name at extraction.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.'
+      data_type: text
+    - name: effective_status
+      config:
+        meta: {pii: false}
+      description: 'Delivery status after parent and review states.'
+      data_type: text
+    - name: optimization_goal
+      config:
+        meta: {pii: false}
+      description: 'What delivery optimizes for, such as OFFSITE_CONVERSIONS.'
+      data_type: text
+    - name: billing_event
+      config:
+        meta: {pii: false}
+      description: 'What the advertiser pays for, such as IMPRESSIONS.'
+      data_type: text
+    - name: bid_strategy
+      config:
+        meta: {pii: false}
+      description: 'Bid strategy for the ad set.'
+      data_type: text
+    - name: bid_amount
+      config:
+        meta: {pii: false}
+      description: 'Bid cap in the currency''s minor units.'
+      data_type: bigint
+    - name: daily_budget
+      config:
+        meta: {pii: false}
+      description: 'Daily budget in the currency''s minor units, such as cents.'
+      data_type: bigint
+    - name: lifetime_budget
+      config:
+        meta: {pii: false}
+      description: 'Lifetime budget in the currency''s minor units.'
+      data_type: bigint
+    - name: budget_remaining
+      config:
+        meta: {pii: false}
+      description: 'Budget left in the currency''s minor units.'
+      data_type: bigint
+    - name: destination_type
+      config:
+        meta: {pii: false}
+      description: 'Where the ad sends people, such as WEBSITE.'
+      data_type: text
+    - name: promoted_object
+      config:
+        meta: {pii: false}
+      description: 'The pixel, event or object the ad set promotes.'
+      data_type: json
+    - name: attribution_spec
+      config:
+        meta: {pii: false}
+      description: 'Attribution windows the ad set optimizes for.'
+      data_type: json
+    - name: targeting
+      config:
+        meta: {pii: false}
+      description: 'Audience targeting specification.'
+      data_type: json
+    - name: start_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad set starts delivering.'
+      data_type: timestamp with time zone
+    - name: end_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad set stops delivering.'
+      data_type: timestamp with time zone
+    - name: created_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad set was created.'
+      data_type: timestamp with time zone
+    - name: updated_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad set last changed.'
+      data_type: timestamp with time zone
+  - name: ads
+    description: 'Ads changed in a window, merged on id.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Ad identity; merge key.'
+      data_type: text
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that holds the ad.'
+      data_type: text
+    - name: adset_id
+      config:
+        meta: {pii: false}
+      description: 'Ad set that holds the ad.'
+      data_type: text
+    - name: creative_id
+      config:
+        meta: {pii: false}
+      description: 'Ad creative the ad shows.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Ad name at extraction.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED.'
+      data_type: text
+    - name: effective_status
+      config:
+        meta: {pii: false}
+      description: 'Delivery status after parent and review states.'
+      data_type: text
+    - name: tracking_specs
+      config:
+        meta: {pii: false}
+      description: 'Pixels and events that track the ad''s conversions.'
+      data_type: json
+    - name: created_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad was created.'
+      data_type: timestamp with time zone
+    - name: updated_time
+      config:
+        meta: {pii: false}
+      description: 'When the ad last changed.'
+      data_type: timestamp with time zone
+  - name: campaign_ids
+    description: 'Every campaign id Meta lists now, archived ones included; replaced on every read.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Identity of a campaign Meta lists now.'
+      data_type: text
+    - name: listed_at
+      config:
+        meta: {pii: false}
+      description: 'When this listing began; a campaign last read before it and no longer listed was deleted.'
+      data_type: timestamp with time zone
+  - name: ad_set_ids
+    description: 'Every ad set id Meta lists now, archived ones included; replaced on every read.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Identity of a ad set Meta lists now.'
+      data_type: text
+    - name: listed_at
+      config:
+        meta: {pii: false}
+      description: 'When this listing began; a ad set last read before it and no longer listed was deleted.'
+      data_type: timestamp with time zone
+  - name: ad_ids
+    description: 'Every ad id Meta lists now, archived ones included; replaced on every read.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Identity of a ad Meta lists now.'
+      data_type: text
+    - name: listed_at
+      config:
+        meta: {pii: false}
+      description: 'When this listing began; a ad last read before it and no longer listed was deleted.'
+      data_type: timestamp with time zone
+  - name: ad_creatives
+    description: 'Creatives of the ads changed in a window, merged on id.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Ad creative identity; merge key.'
+      data_type: text
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Ad creative name at extraction.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Creative status, such as ACTIVE or DELETED.'
+      data_type: text
+    - name: object_type
+      config:
+        meta: {pii: false}
+      description: 'Kind of creative, such as SHARE or VIDEO.'
+      data_type: text
+    - name: title
+      config:
+        meta: {pii: false}
+      description: 'Headline text.'
+      data_type: text
+    - name: body
+      config:
+        meta: {pii: false}
+      description: 'Primary text.'
+      data_type: text
+    - name: call_to_action_type
+      config:
+        meta: {pii: false}
+      description: 'Call-to-action button, such as SHOP_NOW.'
+      data_type: text
+    - name: link_url
+      config:
+        meta: {pii: false}
+      description: 'Destination link.'
+      data_type: text
+    - name: url_tags
+      config:
+        meta: {pii: false}
+      description: 'Query string Meta appends to the destination link.'
+      data_type: text
+    - name: effective_object_story_id
+      config:
+        meta: {pii: false}
+      description: 'Page post that the creative publishes.'
+      data_type: text
+    - name: object_story_spec
+      config:
+        meta: {pii: false}
+      description: 'Page post specification: link, media and text.'
+      data_type: json
+    - name: asset_feed_spec
+      config:
+        meta: {pii: false}
+      description: 'Dynamic creative assets: texts, images and links.'
+      data_type: json
+    - name: image_hash
+      config:
+        meta: {pii: false}
+      description: 'Library image the creative shows; matches ad_images.hash.'
+      data_type: text
+    - name: image_url
+      config:
+        meta: {pii: false}
+      description: 'Link to the creative''s image; Meta may expire it.'
+      data_type: text
+    - name: video_id
+      config:
+        meta: {pii: false}
+      description: 'Library video the creative shows; matches ad_videos.id.'
+      data_type: text
+    - name: thumbnail_url
+      config:
+        meta: {pii: false}
+      description: 'Link to a thumbnail of the creative; Meta may expire it.'
+      data_type: text
+  - name: ad_images
+    description: 'Library images those creatives show, merged on id.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Image identity, the account number and hash; merge key.'
+      data_type: text
+    - name: hash
+      config:
+        meta: {pii: false}
+      description: 'Image hash that creatives use to name the image.'
+      data_type: text
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: name
+      config:
+        meta: {pii: false}
+      description: 'Image file name at upload.'
+      data_type: text
+    - name: status
+      config:
+        meta: {pii: false}
+      description: 'Image status, such as ACTIVE or DELETED.'
+      data_type: text
+    - name: width
+      config:
+        meta: {pii: false}
+      description: 'Width in pixels as Meta serves it.'
+      data_type: bigint
+    - name: height
+      config:
+        meta: {pii: false}
+      description: 'Height in pixels as Meta serves it.'
+      data_type: bigint
+    - name: original_width
+      config:
+        meta: {pii: false}
+      description: 'Width in pixels as uploaded.'
+      data_type: bigint
+    - name: original_height
+      config:
+        meta: {pii: false}
+      description: 'Height in pixels as uploaded.'
+      data_type: bigint
+    - name: permalink_url
+      config:
+        meta: {pii: false}
+      description: 'Lasting link to the image.'
+      data_type: text
+    - name: url
+      config:
+        meta: {pii: false}
+      description: 'Link to the image file; Meta may expire it.'
+      data_type: text
+    - name: created_time
+      config:
+        meta: {pii: false}
+      description: 'When the image was uploaded.'
+      data_type: timestamp with time zone
+    - name: updated_time
+      config:
+        meta: {pii: false}
+      description: 'When the image last changed.'
+      data_type: timestamp with time zone
+  - name: ad_videos
+    description: 'Library videos those creatives show, merged on id.'
+    columns:
+    - name: id
+      config:
+        meta: {pii: false}
+      description: 'Video identity; merge key.'
+      data_type: text
+    - name: title
+      config:
+        meta: {pii: false}
+      description: 'Video title.'
+      data_type: text
+    - name: description
+      config:
+        meta: {pii: false}
+      description: 'Video description.'
+      data_type: text
+    - name: length
+      config:
+        meta: {pii: false}
+      description: 'Video length in seconds.'
+      data_type: decimal(38, 9)
+    - name: permalink_url
+      config:
+        meta: {pii: false}
+      description: 'Path of the video on Facebook, after facebook.com.'
+      data_type: text
+    - name: picture
+      config:
+        meta: {pii: false}
+      description: 'Link to a thumbnail of the video; Meta may expire it.'
+      data_type: text
+    - name: created_time
+      config:
+        meta: {pii: false}
+      description: 'When the video was uploaded.'
+      data_type: timestamp with time zone
+    - name: updated_time
+      config:
+        meta: {pii: false}
+      description: 'When the video last changed.'
+      data_type: timestamp with time zone

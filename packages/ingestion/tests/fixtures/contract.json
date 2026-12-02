@@ -53,8 +53,17 @@
       "loop_returns": {
         "loop_returns_load": {}
       },
-      "meta_ads": {
-        "meta_ads_load": {}
+      "meta_ads_breakdowns": {
+        "meta_ads_breakdowns_load": {}
+      },
+      "meta_ads_hourly": {
+        "meta_ads_hourly_load": {}
+      },
+      "meta_ads_insights": {
+        "meta_ads_insights_load": {}
+      },
+      "meta_ads_objects": {
+        "meta_ads_objects_load": {}
       },
       "northbeam": {
         "northbeam_load": {}
@@ -151,8 +160,17 @@
         "loop_returns_load": {
           "days_per_run": 7
         },
-        "meta_ads_load": {
+        "meta_ads_breakdowns_load": {
+          "days_per_run": 2
+        },
+        "meta_ads_hourly_load": {
+          "days_per_run": 2
+        },
+        "meta_ads_insights_load": {
           "days_per_run": 7
+        },
+        "meta_ads_objects_load": {
+          "days_per_run": 14
         },
         "northbeam_load": {
           "days_per_run": 7
@@ -489,7 +507,10 @@
       "impact_radius": "impact_radius.json",
       "klaviyo": "klaviyo.json",
       "loop_returns": "loop_returns.json",
-      "meta_ads": "meta_ads.json",
+      "meta_ads_breakdowns": "meta_ads.json",
+      "meta_ads_hourly": "meta_ads.json",
+      "meta_ads_insights": "meta_ads.json",
+      "meta_ads_objects": "meta_ads.json",
       "northbeam": "northbeam.json",
       "okendo": "okendo.json",
       "postscript": "postscript.json",

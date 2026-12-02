@@ -1,0 +1,647 @@
+sources:
+- name: meta_ads_breakdowns
+  description: 'Raw Meta Ads daily ad-level breakdown insights (age/gender, placement, device) and their nested action tables for one ad account.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_meta_ads_breakdowns'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_meta_ads_breakdowns
+  config:
+    meta: {raw_file: meta_ads_breakdowns/local/meta_ads_breakdowns.duckdb}
+  tables:
+  - name: ad_insights_age_gender
+    description: 'Daily ad delivery by age and gender, merged on the keys and both.'
+    columns:
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Ad the row measures; merge key with date_start.'
+      data_type: text
+    - name: date_start
+      config:
+        meta: {pii: false}
+      description: 'Day measured, in the ad account''s time zone; merge key.'
+      data_type: date
+    - name: date_stop
+      config:
+        meta: {pii: false}
+      description: 'Last day measured; equals date_start for daily rows.'
+      data_type: date
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that holds the ad.'
+      data_type: text
+    - name: adset_id
+      config:
+        meta: {pii: false}
+      description: 'Ad set that holds the ad.'
+      data_type: text
+    - name: account_currency
+      config:
+        meta: {pii: false}
+      description: 'ISO currency code of the money values.'
+      data_type: text
+    - name: age
+      config:
+        meta: {pii: false}
+      description: 'Age range of the people reached, such as 25-34; merge key.'
+      data_type: text
+    - name: gender
+      config:
+        meta: {pii: false}
+      description: 'Gender of the people reached: female, male or unknown; merge key.'
+      data_type: text
+    - name: spend
+      config:
+        meta: {pii: false}
+      description: 'Amount spent, in the account currency.'
+      data_type: decimal(38, 9)
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times the ad was on screen.'
+      data_type: bigint
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'All clicks on the ad.'
+      data_type: bigint
+    - name: inline_link_clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks on links that lead to destinations.'
+      data_type: bigint
+    - name: video_play_actions
+      config:
+        meta: {pii: false}
+      description: 'Times the video started playing, replays included.'
+      data_type: bigint
+    - name: video_thruplay_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'ThruPlays: plays to the end, or of at least 15 seconds.'
+      data_type: bigint
+    - name: video_p25_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached 25% of the video.'
+      data_type: bigint
+    - name: video_p50_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached 50% of the video.'
+      data_type: bigint
+    - name: video_p75_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached 75% of the video.'
+      data_type: bigint
+    - name: video_p95_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached 95% of the video.'
+      data_type: bigint
+    - name: video_p100_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached the video''s end.'
+      data_type: bigint
+    - name: video_30_sec_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 30 seconds, or to the end of a shorter video.'
+      data_type: bigint
+    - name: video_avg_time_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Average seconds watched per play.'
+      data_type: decimal(38, 9)
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the row, which its action rows point to.'
+      data_type: text
+  - name: ad_insights_age_gender__actions
+    description: 'Conversions and other actions credited to the ad that day.'
+    columns:
+    - name: action_type
+      config:
+        meta: {pii: false}
+      description: 'Action type, such as purchase or link_click.'
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Meta''s headline figure for the action type.'
+      data_type: decimal(38, 9)
+    - name: click_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a click.'
+      data_type: decimal(38, 9)
+    - name: click_7d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 7 days of a click.'
+      data_type: decimal(38, 9)
+    - name: view_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a view.'
+      data_type: decimal(38, 9)
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights_age_gender row the action belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the action in Meta''s list for that row.'
+      data_type: bigint
+    - name: _dlt_root_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights_age_gender row at the root of the nesting.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of this action row.'
+      data_type: text
+  - name: ad_insights_age_gender__action_values
+    description: 'Value of the actions credited to the ad, in account currency.'
+    columns:
+    - name: action_type
+      config:
+        meta: {pii: false}
+      description: 'Action type, such as purchase or link_click.'
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Meta''s headline figure for the action type.'
+      data_type: decimal(38, 9)
+    - name: click_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a click.'
+      data_type: decimal(38, 9)
+    - name: click_7d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 7 days of a click.'
+      data_type: decimal(38, 9)
+    - name: view_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a view.'
+      data_type: decimal(38, 9)
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights_age_gender row the action belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the action in Meta''s list for that row.'
+      data_type: bigint
+    - name: _dlt_root_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights_age_gender row at the root of the nesting.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of this action row.'
+      data_type: text
+  - name: ad_insights_placement
+    description: 'Daily ad delivery by platform and placement, merged on the keys and both.'
+    columns:
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Ad the row measures; merge key with date_start.'
+      data_type: text
+    - name: date_start
+      config:
+        meta: {pii: false}
+      description: 'Day measured, in the ad account''s time zone; merge key.'
+      data_type: date
+    - name: date_stop
+      config:
+        meta: {pii: false}
+      description: 'Last day measured; equals date_start for daily rows.'
+      data_type: date
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that holds the ad.'
+      data_type: text
+    - name: adset_id
+      config:
+        meta: {pii: false}
+      description: 'Ad set that holds the ad.'
+      data_type: text
+    - name: account_currency
+      config:
+        meta: {pii: false}
+      description: 'ISO currency code of the money values.'
+      data_type: text
+    - name: publisher_platform
+      config:
+        meta: {pii: false}
+      description: 'Where the ad ran, such as facebook or instagram; merge key.'
+      data_type: text
+    - name: platform_position
+      config:
+        meta: {pii: false}
+      description: 'Placement on that platform, such as feed or instagram_reels; merge key.'
+      data_type: text
+    - name: spend
+      config:
+        meta: {pii: false}
+      description: 'Amount spent, in the account currency.'
+      data_type: decimal(38, 9)
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times the ad was on screen.'
+      data_type: bigint
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'All clicks on the ad.'
+      data_type: bigint
+    - name: inline_link_clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks on links that lead to destinations.'
+      data_type: bigint
+    - name: video_play_actions
+      config:
+        meta: {pii: false}
+      description: 'Times the video started playing, replays included.'
+      data_type: bigint
+    - name: video_thruplay_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'ThruPlays: plays to the end, or of at least 15 seconds.'
+      data_type: bigint
+    - name: video_p25_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached 25% of the video.'
+      data_type: bigint
+    - name: video_p50_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached 50% of the video.'
+      data_type: bigint
+    - name: video_p75_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached 75% of the video.'
+      data_type: bigint
+    - name: video_p95_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached 95% of the video.'
+      data_type: bigint
+    - name: video_p100_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached the video''s end.'
+      data_type: bigint
+    - name: video_30_sec_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 30 seconds, or to the end of a shorter video.'
+      data_type: bigint
+    - name: video_avg_time_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Average seconds watched per play.'
+      data_type: decimal(38, 9)
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the row, which its action rows point to.'
+      data_type: text
+  - name: ad_insights_placement__actions
+    description: 'Conversions and other actions credited to the ad that day.'
+    columns:
+    - name: action_type
+      config:
+        meta: {pii: false}
+      description: 'Action type, such as purchase or link_click.'
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Meta''s headline figure for the action type.'
+      data_type: decimal(38, 9)
+    - name: click_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a click.'
+      data_type: decimal(38, 9)
+    - name: click_7d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 7 days of a click.'
+      data_type: decimal(38, 9)
+    - name: view_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a view.'
+      data_type: decimal(38, 9)
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights_placement row the action belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the action in Meta''s list for that row.'
+      data_type: bigint
+    - name: _dlt_root_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights_placement row at the root of the nesting.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of this action row.'
+      data_type: text
+  - name: ad_insights_placement__action_values
+    description: 'Value of the actions credited to the ad, in account currency.'
+    columns:
+    - name: action_type
+      config:
+        meta: {pii: false}
+      description: 'Action type, such as purchase or link_click.'
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Meta''s headline figure for the action type.'
+      data_type: decimal(38, 9)
+    - name: click_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a click.'
+      data_type: decimal(38, 9)
+    - name: click_7d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 7 days of a click.'
+      data_type: decimal(38, 9)
+    - name: view_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a view.'
+      data_type: decimal(38, 9)
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights_placement row the action belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the action in Meta''s list for that row.'
+      data_type: bigint
+    - name: _dlt_root_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights_placement row at the root of the nesting.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of this action row.'
+      data_type: text
+  - name: ad_insights_device
+    description: 'Daily ad delivery by device platform, merged on the keys and device.'
+    columns:
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Ad the row measures; merge key with date_start.'
+      data_type: text
+    - name: date_start
+      config:
+        meta: {pii: false}
+      description: 'Day measured, in the ad account''s time zone; merge key.'
+      data_type: date
+    - name: date_stop
+      config:
+        meta: {pii: false}
+      description: 'Last day measured; equals date_start for daily rows.'
+      data_type: date
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that holds the ad.'
+      data_type: text
+    - name: adset_id
+      config:
+        meta: {pii: false}
+      description: 'Ad set that holds the ad.'
+      data_type: text
+    - name: account_currency
+      config:
+        meta: {pii: false}
+      description: 'ISO currency code of the money values.'
+      data_type: text
+    - name: device_platform
+      config:
+        meta: {pii: false}
+      description: 'Device the ad was seen on: mobile_app, mobile_web or desktop; merge key.'
+      data_type: text
+    - name: spend
+      config:
+        meta: {pii: false}
+      description: 'Amount spent, in the account currency.'
+      data_type: decimal(38, 9)
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times the ad was on screen.'
+      data_type: bigint
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'All clicks on the ad.'
+      data_type: bigint
+    - name: inline_link_clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks on links that lead to destinations.'
+      data_type: bigint
+    - name: video_play_actions
+      config:
+        meta: {pii: false}
+      description: 'Times the video started playing, replays included.'
+      data_type: bigint
+    - name: video_thruplay_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'ThruPlays: plays to the end, or of at least 15 seconds.'
+      data_type: bigint
+    - name: video_p25_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached 25% of the video.'
+      data_type: bigint
+    - name: video_p50_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached 50% of the video.'
+      data_type: bigint
+    - name: video_p75_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached 75% of the video.'
+      data_type: bigint
+    - name: video_p95_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached 95% of the video.'
+      data_type: bigint
+    - name: video_p100_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays that reached the video''s end.'
+      data_type: bigint
+    - name: video_30_sec_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Plays of at least 30 seconds, or to the end of a shorter video.'
+      data_type: bigint
+    - name: video_avg_time_watched_actions
+      config:
+        meta: {pii: false}
+      description: 'Average seconds watched per play.'
+      data_type: decimal(38, 9)
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the row, which its action rows point to.'
+      data_type: text
+  - name: ad_insights_device__actions
+    description: 'Conversions and other actions credited to the ad that day.'
+    columns:
+    - name: action_type
+      config:
+        meta: {pii: false}
+      description: 'Action type, such as purchase or link_click.'
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Meta''s headline figure for the action type.'
+      data_type: decimal(38, 9)
+    - name: click_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a click.'
+      data_type: decimal(38, 9)
+    - name: click_7d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 7 days of a click.'
+      data_type: decimal(38, 9)
+    - name: view_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a view.'
+      data_type: decimal(38, 9)
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights_device row the action belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the action in Meta''s list for that row.'
+      data_type: bigint
+    - name: _dlt_root_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights_device row at the root of the nesting.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of this action row.'
+      data_type: text
+  - name: ad_insights_device__action_values
+    description: 'Value of the actions credited to the ad, in account currency.'
+    columns:
+    - name: action_type
+      config:
+        meta: {pii: false}
+      description: 'Action type, such as purchase or link_click.'
+      data_type: text
+    - name: value
+      config:
+        meta: {pii: false}
+      description: 'Meta''s headline figure for the action type.'
+      data_type: decimal(38, 9)
+    - name: click_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a click.'
+      data_type: decimal(38, 9)
+    - name: click_7d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 7 days of a click.'
+      data_type: decimal(38, 9)
+    - name: view_1d
+      config:
+        meta: {pii: false}
+      description: 'Figure for actions within 1 day of a view.'
+      data_type: decimal(38, 9)
+    - name: _dlt_parent_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights_device row the action belongs to.'
+      data_type: text
+    - name: _dlt_list_idx
+      config:
+        meta: {pii: false}
+      description: 'Position of the action in Meta''s list for that row.'
+      data_type: bigint
+    - name: _dlt_root_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of the ad_insights_device row at the root of the nesting.'
+      data_type: text
+    - name: _dlt_id
+      config:
+        meta: {pii: false}
+      description: 'dlt identity of this action row.'
+      data_type: text

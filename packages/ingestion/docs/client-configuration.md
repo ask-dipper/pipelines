@@ -118,8 +118,17 @@ sources:
   google_search_console:
     history_start: 2025-08-01
     schedule: {refresh: daily}
-  meta_ads:
-    history_start: 2026-01-01  # the first insights day, in the account's zone
+  meta_ads_objects:
+    history_start: 2026-01-01  # set no later than the earliest insights source
+    schedule: {refresh: daily}
+  meta_ads_insights:
+    history_start: 2026-01-01  # first day to backfill, in reporting_time_zone
+    schedule: {refresh: daily}
+  meta_ads_breakdowns:
+    history_start: 2026-01-01
+    schedule: {refresh: daily}
+  meta_ads_hourly:
+    history_start: 2026-01-01
     schedule: {refresh: daily}
 alerts:
   slack:
@@ -211,7 +220,8 @@ cadences the source accepts.
 | | | `rivo` | A refresh rereads the last three days of points events, widget events and metrics, which Rivo recomputes, and every customer, redemption, referral and setting, 250 a request; points events are reread weekly for revocations |
 | | | `veracore.<connection>` | A refresh rereads yesterday's and today's warehouse orders, packages and cancellations, and every offer and its stock; VeraCore asks that stock be read after the day's orders, not through the day |
 | | | `gorgias` | A refresh rereads yesterday's and today's changed tickets, messages, customers, events and surveys, and every user, team and tag |
-| | | `google_ads`, `meta_ads`, `tiktok_ads` | Platforms report per day and restate recent days |
+| | | `google_ads`, `meta_ads_insights`, `meta_ads_breakdowns`, `tiktok_ads` | Platforms report per day and restate recent days |
+| | | `meta_ads_objects`, `meta_ads_hourly` | A refresh rereads today and the two days before it; objects read changed campaigns, ad sets, ads and creatives, hourly reads hourly delivery |
 | | | `ga4` | Reports are per day; a refresh rereads today and the 13 days before it |
 | | | `google_search_console` | Google publishes days two to three days late; a refresh rereads today and the 4 days before it |
 | | | BigQuery connections | One billed query job per table; a refresh rereads yesterday and today and every snapshot |

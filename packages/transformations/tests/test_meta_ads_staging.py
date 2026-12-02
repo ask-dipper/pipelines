@@ -20,18 +20,18 @@ SPLITS = {
 }
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
-    "+stg_meta_ads__ad_accounts",
-    "+stg_meta_ads__campaigns",
-    "+stg_meta_ads__ad_sets",
-    "+stg_meta_ads__ads",
-    "+stg_meta_ads__ad_creatives",
-    "+stg_meta_ads__ad_insights",
-    *(f"+stg_meta_ads__ad_insight_{name}" for name in ACTIONS),
-    "+stg_meta_ads__ad_images",
-    "+stg_meta_ads__ad_videos",
-    "+stg_meta_ads__ad_insights_by_hour",
-    *(f"+stg_meta_ads__ad_insights_by_{split}" for split in SPLITS),
-    *(f"+stg_meta_ads__ad_insight_actions_by_{split}" for split in SPLITS),
+    "+stg_meta_ads_objects__ad_accounts",
+    "+stg_meta_ads_objects__campaigns",
+    "+stg_meta_ads_objects__ad_sets",
+    "+stg_meta_ads_objects__ads",
+    "+stg_meta_ads_objects__ad_creatives",
+    "+stg_meta_ads_objects__ad_images",
+    "+stg_meta_ads_objects__ad_videos",
+    "+stg_meta_ads_insights__ad_insights",
+    *(f"+stg_meta_ads_insights__ad_insight_{name}" for name in ACTIONS),
+    "+stg_meta_ads_hourly__ad_insights_by_hour",
+    *(f"+stg_meta_ads_breakdowns__ad_insights_by_{split}" for split in SPLITS),
+    *(f"+stg_meta_ads_breakdowns__ad_insight_actions_by_{split}" for split in SPLITS),
 )
 STATUS = "'ACTIVE' as status, 'ACTIVE' as effective_status"
 BUDGETS = """
@@ -76,15 +76,19 @@ select action_type, cast(value as decimal(38, 9)) as value,
 from (values {values}) as rows(action_type, value, click_1d, click_7d)
 """
 RAW = f"""
-create schema raw_meta_ads;
-create table raw_meta_ads.ad_accounts as
+create schema raw_meta_ads_objects;
+create schema raw_meta_ads_insights;
+create schema raw_meta_ads_breakdowns;
+create schema raw_meta_ads_hourly;
+
+create table raw_meta_ads_objects.ad_accounts as
 select 'act_1234' as id, '1234' as account_id, 'Fixture account' as name,
     'USD' as currency, 'America/Los_Angeles' as timezone_name,
     cast(-8 as decimal(38, 9)) as timezone_offset_hours_utc,
     cast(1 as bigint) as account_status, cast(null as bigint) as disable_reason,
     timestamptz '2020-01-01 00:00:00+00' as created_time;
 
-create table raw_meta_ads.campaigns as
+create table raw_meta_ads_objects.campaigns as
 select '1' as id, '1234' as account_id, 'Launch' as name,
     'OUTCOME_SALES' as objective, {STATUS}, 'AUCTION' as buying_type,
     cast(null as varchar) as bid_strategy, {BUDGETS},
@@ -92,7 +96,7 @@ select '1' as id, '1234' as account_id, 'Launch' as name,
     cast('[]' as json) as special_ad_categories,
     {NO_TIME} as start_time, {NO_TIME} as stop_time, {CREATED};
 
-create table raw_meta_ads.ad_sets as
+create table raw_meta_ads_objects.ad_sets as
 select '11' as id, '1234' as account_id, '1' as campaign_id,
     'Prospecting' as name, {STATUS}, 'OFFSITE_CONVERSIONS' as optimization_goal,
     'IMPRESSIONS' as billing_event, cast(null as varchar) as bid_strategy,
@@ -102,19 +106,19 @@ select '11' as id, '1234' as account_id, '1' as campaign_id,
     timestamptz '2026-10-03 00:00:00-07' as start_time, {NO_TIME} as end_time,
     {CREATED};
 
-create table raw_meta_ads.ads as
+create table raw_meta_ads_objects.ads as
 select '101' as id, '1234' as account_id, '1' as campaign_id, '11' as adset_id,
     'c1' as creative_id, 'Blanket video' as name, {STATUS},
     cast(null as json) as tracking_specs, {CREATED};
 
-create table raw_meta_ads.campaign_ids as
+create table raw_meta_ads_objects.campaign_ids as
 select '1' as id, {LISTED_AT};
-create table raw_meta_ads.ad_set_ids as
+create table raw_meta_ads_objects.ad_set_ids as
 select '11' as id, {LISTED_AT};
-create table raw_meta_ads.ad_ids as
+create table raw_meta_ads_objects.ad_ids as
 select '101' as id, {LISTED_AT};
 
-create table raw_meta_ads.ad_creatives as
+create table raw_meta_ads_objects.ad_creatives as
 select 'c1' as id, '1234' as account_id, 'Creative 1' as name,
     'ACTIVE' as status, 'VIDEO' as object_type, 'Stay warm' as title,
     'Wool blankets' as body, 'SHOP_NOW' as call_to_action_type,
@@ -125,7 +129,7 @@ select 'c1' as id, '1234' as account_id, 'Creative 1' as name,
     'https://example.com/i.jpg' as image_url, 'v1' as video_id,
     cast(null as varchar) as thumbnail_url;
 
-create table raw_meta_ads.ad_images as
+create table raw_meta_ads_objects.ad_images as
 select '1234:abc' as id, 'abc' as hash, '1234' as account_id,
     'blanket.jpg' as name, 'ACTIVE' as status, cast(1080 as bigint) as width,
     cast(1080 as bigint) as height, cast(2160 as bigint) as original_width,
@@ -133,12 +137,12 @@ select '1234:abc' as id, 'abc' as hash, '1234' as account_id,
     'https://example.com/p.jpg' as permalink_url,
     'https://example.com/i.jpg' as url, {CREATED};
 
-create table raw_meta_ads.ad_videos as
+create table raw_meta_ads_objects.ad_videos as
 select 'v1' as id, 'Blanket reel' as title, cast(null as varchar) as description,
     cast(15.2 as decimal(38, 9)) as length, '/lola/videos/v1' as permalink_url,
     'https://example.com/t.jpg' as picture, {CREATED};
 
-create table raw_meta_ads.ad_insights as
+create table raw_meta_ads_insights.ad_insights as
 select '101' as ad_id, date '2026-10-30' as date_start,
     date '2026-10-30' as date_stop, '1234' as account_id, '1' as campaign_id,
     '11' as adset_id, 'USD' as account_currency,
@@ -149,23 +153,23 @@ select '101' as ad_id, date '2026-10-30' as date_start,
     cast(0.4936 as decimal(38, 9)) as cpc, cast(12.34 as decimal(38, 9)) as cpm,
     cast(null as decimal(38, 9)) as cpp, {VIDEO}, 'row-1' as _dlt_id;
 
-create table raw_meta_ads.ad_insights_hourly as
+create table raw_meta_ads_hourly.ad_insights_hourly as
 select {KEYS}, '13:00:00 - 13:59:59'
     as hourly_stats_aggregated_by_advertiser_time_zone, {DELIVERY};
 
-create table raw_meta_ads.ad_insights__actions as
+create table raw_meta_ads_insights.ad_insights__actions as
 {ACTION.format(values="('link_click', 20, 20, null), ('purchase', 2, 1, 2)")};
-create table raw_meta_ads.ad_insights__action_values as
+create table raw_meta_ads_insights.ad_insights__action_values as
 {ACTION.format(values="('purchase', 150.5, null, 150.5)")};
-create table raw_meta_ads.ad_insights__cost_per_action_type as
+create table raw_meta_ads_insights.ad_insights__cost_per_action_type as
 {ACTION.format(values="('purchase', 6.17, null, null)")};
 """ + "".join(
     f"""
-create table raw_meta_ads.ad_insights_{split} as
+create table raw_meta_ads_breakdowns.ad_insights_{split} as
 select {KEYS}, {values}, {DELIVERY}, {VIDEO}, 'row-1' as _dlt_id;
-create table raw_meta_ads.ad_insights_{split}__actions as
+create table raw_meta_ads_breakdowns.ad_insights_{split}__actions as
 {ACTION.format(values="('link_click', 20, 20, null), ('purchase', 2, 1, 2)")};
-create table raw_meta_ads.ad_insights_{split}__action_values as
+create table raw_meta_ads_breakdowns.ad_insights_{split}__action_values as
 {ACTION.format(values="('purchase', 150.5, null, 150.5)")};
 """
     for split, values in SPLITS.items()
@@ -173,7 +177,15 @@ create table raw_meta_ads.ad_insights_{split}__action_values as
 
 
 def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _ = build_sources(monkeypatch, raw, "meta_ads", namespace="meta")
+    _ = build_sources(
+        monkeypatch,
+        raw,
+        "meta_ads_objects",
+        "meta_ads_insights",
+        "meta_ads_breakdowns",
+        "meta_ads_hourly",
+        namespace="meta",
+    )
 
 
 def write_raw(raw: Path, extra: str = "") -> None:
@@ -192,30 +204,31 @@ def test_objects_are_renamed_and_instants_are_utc(
     assert rows(
         raw,
         "select ad_account_id, account_id, currency_code, time_zone, "
-        "account_status_code from meta_staging.stg_meta_ads__ad_accounts",
+        "account_status_code from meta_staging.stg_meta_ads_objects__ad_accounts",
     ) == [("act_1234", "1234", "USD", "America/Los_Angeles", 1)]
     # Budgets stay in the currency's minor units: 5000 is 50 US dollars.
     assert rows(
         raw,
         "select campaign_id, campaign_name, daily_budget_minor_units, "
         "lifetime_budget_minor_units, cast(created_at as varchar), "
-        "typeof(created_at), start_at from meta_staging.stg_meta_ads__campaigns",
+        "typeof(created_at), start_at "
+        "from meta_staging.stg_meta_ads_objects__campaigns",
     ) == [("1", "Launch", 5000, None, "2026-10-01 13:00:00", "TIMESTAMP", None)]
     assert rows(
         raw,
         "select ad_set_id, campaign_id, bid_minor_units, "
         "targeting ->> '$.geo_locations.countries[0]', cast(start_at as varchar) "
-        "from meta_staging.stg_meta_ads__ad_sets",
+        "from meta_staging.stg_meta_ads_objects__ad_sets",
     ) == [("11", "1", 250, "US", "2026-10-03 07:00:00")]
     assert rows(
         raw,
         "select ad_id, ad_set_id, ad_creative_id, ad_name, effective_status "
-        "from meta_staging.stg_meta_ads__ads",
+        "from meta_staging.stg_meta_ads_objects__ads",
     ) == [("101", "11", "c1", "Blanket video", "ACTIVE")]
     assert rows(
         raw,
         "select ad_creative_id, title, link_url, object_story_spec ->> 'page_id' "
-        "from meta_staging.stg_meta_ads__ad_creatives",
+        "from meta_staging.stg_meta_ads_objects__ad_creatives",
     ) == [("c1", "Stay warm", "https://example.com/blankets", "9")]
 
 
@@ -228,11 +241,12 @@ def test_an_object_meta_no_longer_lists_is_marked_deleted_and_kept(
     write_raw(
         raw,
         """
-insert into raw_meta_ads.campaigns (id, name, status, effective_status, updated_time)
+insert into raw_meta_ads_objects.campaigns
+    (id, name, status, effective_status, updated_time)
 values
     ('2', 'Gone', 'PAUSED', 'PAUSED', timestamptz '2026-10-02 00:00:00+00'),
     ('3', 'New', 'ACTIVE', 'ACTIVE', timestamptz '2026-10-04 00:00:00+00');
-delete from raw_meta_ads.ad_ids;
+delete from raw_meta_ads_objects.ad_ids;
 """,
     )
 
@@ -241,16 +255,16 @@ delete from raw_meta_ads.ad_ids;
     assert rows(
         raw,
         "select campaign_id, status, effective_status "
-        "from meta_staging.stg_meta_ads__campaigns order by campaign_id",
+        "from meta_staging.stg_meta_ads_objects__campaigns order by campaign_id",
     ) == [
         ("1", "ACTIVE", "ACTIVE"),
         ("2", "DELETED", "DELETED"),
         ("3", "ACTIVE", "ACTIVE"),
     ]
     # With no listing read yet, nothing is marked deleted.
-    assert rows(raw, "select ad_id, status from meta_staging.stg_meta_ads__ads") == [
-        ("101", "ACTIVE")
-    ]
+    assert rows(
+        raw, "select ad_id, status from meta_staging.stg_meta_ads_objects__ads"
+    ) == [("101", "ACTIVE")]
 
 
 def test_insights_and_their_actions_are_keyed_by_ad_and_day(
@@ -266,7 +280,7 @@ def test_insights_and_their_actions_are_keyed_by_ad_and_day(
         raw,
         "select ad_id, report_date, ad_set_id, account_currency, spend_amount, "
         "impressions, reach, clicks, ctr, cpc_amount, cpp_amount "
-        "from meta_staging.stg_meta_ads__ad_insights",
+        "from meta_staging.stg_meta_ads_insights__ad_insights",
     ) == [
         ("101", day, "11", "USD", Decimal("12.34"), 1000, 800, 25)
         + (Decimal("2.5"), Decimal("0.4936"), None)
@@ -276,7 +290,8 @@ def test_insights_and_their_actions_are_keyed_by_ad_and_day(
         raw,
         "select ad_id, report_date, action_type, action_value, click_1d_value, "
         "click_7d_value, view_1d_value "
-        "from meta_staging.stg_meta_ads__ad_insight_actions order by action_type",
+        "from meta_staging.stg_meta_ads_insights__ad_insight_actions "
+        "order by action_type",
     ) == [
         ("101", day, "link_click", Decimal(20), Decimal(20), None, None),
         ("101", day, "purchase", Decimal(2), Decimal(1), Decimal(2), None),
@@ -284,12 +299,12 @@ def test_insights_and_their_actions_are_keyed_by_ad_and_day(
     assert rows(
         raw,
         "select ad_id, report_date, action_type, action_value, click_7d_value "
-        "from meta_staging.stg_meta_ads__ad_insight_action_values",
+        "from meta_staging.stg_meta_ads_insights__ad_insight_action_values",
     ) == [("101", day, "purchase", Decimal("150.5"), Decimal("150.5"))]
     assert rows(
         raw,
         "select ad_id, report_date, action_type, action_value "
-        "from meta_staging.stg_meta_ads__ad_insight_costs_per_action",
+        "from meta_staging.stg_meta_ads_insights__ad_insight_costs_per_action",
     ) == [("101", day, "purchase", Decimal("6.17"))]
 
 
@@ -299,12 +314,14 @@ def test_an_action_type_listed_twice_for_an_ad_and_day_fails_the_build(
     raw = tmp_path / "meta.duckdb"
     write_raw(
         raw,
-        "insert into raw_meta_ads.ad_insights__actions "
-        "select * from raw_meta_ads.ad_insights__actions "
+        "insert into raw_meta_ads_insights.ad_insights__actions "
+        "select * from raw_meta_ads_insights.ad_insights__actions "
         "where action_type = 'purchase';",
     )
 
-    with pytest.raises(RuntimeError, match="meta_ads_ad_insight_actions_unique_key"):
+    with pytest.raises(
+        RuntimeError, match="meta_ads_insights_ad_insight_actions_unique_key"
+    ):
         build(raw, monkeypatch)
 
 
@@ -321,19 +338,19 @@ def test_breakdowns_hours_and_video_metrics_are_keyed(
         raw,
         "select video_plays, video_thruplays, video_p100_watched, "
         "video_30s_watched, video_avg_watch_seconds "
-        "from meta_staging.stg_meta_ads__ad_insights",
+        "from meta_staging.stg_meta_ads_insights__ad_insights",
     ) == [(300, 90, 70, None, Decimal("6.5"))]
     assert rows(
         raw,
         "select ad_id, report_date, age, gender, spend_amount, video_p25_watched "
-        "from meta_staging.stg_meta_ads__ad_insights_by_age_gender",
+        "from meta_staging.stg_meta_ads_breakdowns__ad_insights_by_age_gender",
     ) == [("101", day, "25-34", "female", Decimal("12.34"), 200)]
     # Counts and values of one action type meet on one row.
     assert rows(
         raw,
         "select publisher_platform, platform_position, action_type, "
         "action_quantity, action_value_amount "
-        "from meta_staging.stg_meta_ads__ad_insight_actions_by_placement "
+        "from meta_staging.stg_meta_ads_breakdowns__ad_insight_actions_by_placement "
         "order by action_type",
     ) == [
         ("instagram", "instagram_reels", "link_click", Decimal(20), None),
@@ -342,12 +359,13 @@ def test_breakdowns_hours_and_video_metrics_are_keyed(
     assert rows(
         raw,
         "select device_platform, count(*) "
-        "from meta_staging.stg_meta_ads__ad_insight_actions_by_device group by 1",
+        "from meta_staging.stg_meta_ads_breakdowns__ad_insight_actions_by_device "
+        "group by 1",
     ) == [("mobile_app", 2)]
     assert rows(
         raw,
         "select ad_id, report_date, report_hour, impressions "
-        "from meta_staging.stg_meta_ads__ad_insights_by_hour",
+        "from meta_staging.stg_meta_ads_hourly__ad_insights_by_hour",
     ) == [("101", day, 13, 1000)]
 
 
@@ -363,9 +381,9 @@ def test_creatives_join_to_the_image_and_video_library(
         raw,
         "select c.ad_creative_id, i.image_name, i.width, v.video_title, "
         "v.length_seconds, cast(v.created_at as varchar) "
-        "from meta_staging.stg_meta_ads__ad_creatives c "
-        "join meta_staging.stg_meta_ads__ad_images i using (image_hash) "
-        "join meta_staging.stg_meta_ads__ad_videos v using (video_id)",
+        "from meta_staging.stg_meta_ads_objects__ad_creatives c "
+        "join meta_staging.stg_meta_ads_objects__ad_images i using (image_hash) "
+        "join meta_staging.stg_meta_ads_objects__ad_videos v using (video_id)",
     ) == [
         ("c1", "blanket.jpg", 1080, "Blanket reel", Decimal("15.2"))
         + ("2026-10-01 13:00:00",)

@@ -1,37 +1,32 @@
 """Meta Ads for one window, through the Marketing API (Graph API v27.0) and
 dlt's REST client (ADR 0058).
 
-``META_ADS`` is the source's public interface: its manifest, ``TABLES``, and
-``kit.windowed.load``. It imports no orchestrator and keeps no cursor.
+``META_ADS_OBJECTS``, ``META_ADS_INSIGHTS``, ``META_ADS_BREAKDOWNS``, and
+``META_ADS_HOURLY`` are the four sources' public interfaces behind
+``kit.windowed.load``. They import no orchestrator and keep no cursor.
 
-``read`` reads one ad account from ``meta_ads.json``:
+Each source reads one ad account from ``meta_ads.json`` (fetching the account
+object so insight sources know ``timezone_name``; only ``meta_ads_objects``
+writes ``ad_accounts``):
 
-* **The account** is a snapshot, one row replaced on every read. Its time
-  zone is the one insights days are counted in.
-* **Campaigns, ad sets and ads** changed in ``[start, end)``, filtered on
-  Meta's ``updated_time``, archived ones included. Meta rejects ``DELETED``
-  as a status filter, so deleted objects are not listed.
-* **Every id** Meta lists now for each of those three, in snapshots
-  (``LISTED``) replaced on every read, each row with the time the listing
-  began. Meta keeps a deleted object, as ``DELETED``, but lists it no more:
-  staging marks one that a later listing left out deleted, keeping its row
-  for the insights that name it.
-* **Creatives, library images and library videos** are read by id through
-  the ads of the window: the creative each ad shows, then the images and
-  videos those creatives name. Changing an ad's creative changes the ad, so
-  the window finds every creative in use. A video Meta will not show this
-  token is left out.
-* **Insights** for the ad account days the window touches: daily ad
-  insights, then the same days split by each ``BREAKDOWNS`` entry, one table
-  each. Each request asks for one day, in small pages: Meta answers bigger
-  ones with HTTP 500, code 1. Actions and action values land in nested
-  tables, one row per action type, with one column per attribution window;
-  video metrics keep the ``video_view`` figure of each of Meta's lists. Meta
-  keeps 13 months of hourly insights and returns nothing for an older start,
-  so the hourly read starts no earlier than ``HOURLY_RETENTION`` ago.
+* **``meta_ads_objects``**: the account snapshot, campaigns, ad sets, and ads
+  changed in ``[start, end)`` (filtered on ``updated_time``, archived ones
+  included), every listed id snapshot (``LISTED``) so staging detects deleted
+  objects, and creatives, library images, and library videos read by id through
+  the window's ads.
+* **``meta_ads_insights``**: daily ad-level delivery, spend, video metrics, and
+  nested action tables (``actions``, ``action_values``, ``cost_per_action_type``)
+  for the ad account days the window touches.
+* **``meta_ads_breakdowns``**: daily ad delivery split by age/gender,
+  platform/placement, and device platform, with nested ``actions`` and
+  ``action_values``.
+* **``meta_ads_hourly``**: hourly ad delivery in the account's time zone. Meta
+  keeps 13 months of hourly insights and returns nothing for older days, so
+  hourly reads refuse windows starting earlier than ``HOURLY_RETENTION`` ago.
 
-Every table merges on its key, so reading a window twice is harmless. Money
-is in the ad account's currency. Nothing is deleted from raw.
+Every table merges on its key (except snapshots, which replace), so reading a
+window twice is harmless. Money is in the ad account's currency. Nothing is
+deleted from raw.
 
 dlt retries HTTP 429 and 5xx answers, and Meta's passing faults (codes 1
 and 2), which Meta may send as HTTP 400. Meta reports throttling as HTTP 400,
@@ -42,6 +37,7 @@ consumer retries it.
 import json
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from typing import cast
 from zoneinfo import ZoneInfo
 
@@ -68,11 +64,19 @@ from analytics_ingestion.meta_ads.fields import (
     ACCOUNT,
     ASSETS,
     BREAKDOWN_ACTIONS,
+    BREAKDOWN_TABLES,
     BREAKDOWNS,
+    BREAKDOWNS_SOURCE,
     DESCRIPTIONS,
+    HOURLY_SOURCE,
+    HOURLY_TABLES,
     INSIGHT,
+    INSIGHTS_SOURCE,
     LISTED,
     OBJECTS,
+    OBJECTS_SOURCE,
+    SOURCE_NESTED_TABLES,
+    SOURCE_TABLES,
     Fields,
     breakdown_fields,
     listed_fields,
@@ -90,13 +94,13 @@ from analytics_ingestion.meta_ads.graph import (
 from analytics_ingestion.meta_ads.insights import (
     Pages,
     action_hints,
+    complete_account_day_end,
     insight_pages,
     insight_params,
     insight_row,
 )
 from analytics_ingestion.meta_ads.source_declaration import SETTINGS
 
-SOURCE = "meta_ads"
 API = "https://graph.facebook.com/v27.0/"
 # Meta answers big pages, of insights especially, with HTTP 500.
 PAGE_SIZE = 100
@@ -254,15 +258,11 @@ def _breakdown(table: str, pages: Pages, since: date, until: date) -> DltResourc
     lists = BREAKDOWN_ACTIONS if rich else set[str]()
 
     def insights() -> Iterator[list[Row]]:
-        first = since
-        if not rich:
-            first = max(since, datetime.now(UTC).date() - HOURLY_RETENTION)
-
         def params(day: date) -> Row:
             asked = insight_params(fields, lists, day, day)
             return asked | {"breakdowns": ",".join(names)}
 
-        for page in insight_pages(pages, params, first, until):
+        for page in insight_pages(pages, params, since, until):
             yield [insight_row(row, fields, lists) for row in page]
 
     return dlt.resource(
@@ -285,12 +285,73 @@ def account_days(account: Row, start: datetime, end: datetime) -> tuple[date, da
     return start.astimezone(local).date(), last.astimezone(local).date()
 
 
-@dlt.source(name=SOURCE, max_table_nesting=1)
-def meta_ads(
-    client: RESTClient, account: Row, start: datetime, end: datetime
+def _insights_resource(pages: Pages, since: date, until: date) -> DltResource:
+    def insights() -> Iterator[list[Row]]:
+        def params(day: date) -> Row:
+            return insight_params(INSIGHT, ACTION_LISTS, day, day)
+
+        for page in insight_pages(pages, params, since, until):
+            yield [insight_row(row, INSIGHT, ACTION_LISTS) for row in page]
+
+    return dlt.resource(
+        with_table(insights),
+        name="ad_insights",
+        primary_key=["ad_id", "date_start"],
+        write_disposition="merge",
+        columns=columns(INSIGHT, ("ad_id", "date_start")),
+        nested_hints=action_hints(ACTION_LISTS),
+    )
+
+
+def _object_resources(
+    account: Row, pages: Pages, lookup: Lookup, window: tuple[datetime, datetime]
 ) -> list[DltResource]:
+    start, end = window
+    ads = _objects("ads", pages, start, end)
+    creatives = ads | _assets("ad_creatives", lookup)
+    return [
+        dlt.resource(
+            [keep(account, ACCOUNT)],
+            name="ad_accounts",
+            primary_key="id",
+            write_disposition="replace",
+            columns=columns(ACCOUNT, ("id",)),
+        ),
+        _objects("campaigns", pages, start, end),
+        _objects("ad_sets", pages, start, end),
+        ads,
+        *(_ids(table, pages) for table in LISTED),
+        creatives,
+        creatives | _assets("ad_images", lookup),
+        creatives | _assets("ad_videos", lookup),
+    ]
+
+
+def _check_hourly_retention(since: date, account_zone: str) -> None:
+    """Refuse hourly windows earlier than Meta's 390-day retention window so
+    callers never mark unqueried partitions as loaded or covered."""
+    local_today = datetime.now(UTC).astimezone(ZoneInfo(account_zone)).date()
+    cutoff = local_today - HOURLY_RETENTION
+    if since < cutoff:
+        raise ValueError(
+            f"{HOURLY_SOURCE} cannot read {since.isoformat()} ({account_zone}): "
+            f"Meta keeps hourly insights from {cutoff.isoformat()} "
+            f"{account_zone} onward ({HOURLY_RETENTION.days} days); set "
+            f"history_start to a reporting_time_zone date whose midnight is at "
+            f"or after {cutoff.isoformat()} 00:00 {account_zone}."
+        )
+
+
+def meta_ads(
+    source_name: str,
+    client: RESTClient,
+    account: Row,
+    window: tuple[datetime, datetime],
+) -> DltSource:
     account_path = str(account["id"])
-    since, until = account_days(account, start, end)
+    since, until = account_days(account, window[0], window[1])
+    if source_name == HOURLY_SOURCE:
+        _check_hourly_retention(since, str(account["timezone_name"]))
 
     def pages(path: str, params: Row) -> Iterator[list[object]]:
         for page in client.paginate(
@@ -315,51 +376,33 @@ def meta_ads(
             return [keep(row, fields) for row in found]
         return [keep(row, fields) for row in by_id(client, table, ids, fields)]
 
-    ads = _objects("ads", pages, start, end)
-    creatives = ads | _assets("ad_creatives", lookup)
-    resources = [
-        dlt.resource(
-            [keep(account, ACCOUNT)],
-            name="ad_accounts",
-            primary_key="id",
-            write_disposition="replace",
-            columns=columns(ACCOUNT, ("id",)),
-        ),
-        _objects("campaigns", pages, start, end),
-        _objects("ad_sets", pages, start, end),
-        ads,
-        *(_ids(table, pages) for table in LISTED),
-        creatives,
-        creatives | _assets("ad_images", lookup),
-        creatives | _assets("ad_videos", lookup),
-    ]
+    builders: dict[str, Callable[[], list[DltResource]]] = {
+        OBJECTS_SOURCE: lambda: _object_resources(account, pages, lookup, window),
+        INSIGHTS_SOURCE: lambda: [_insights_resource(pages, since, until)],
+        BREAKDOWNS_SOURCE: lambda: [
+            _breakdown(table, pages, since, until) for table in BREAKDOWN_TABLES
+        ],
+        HOURLY_SOURCE: lambda: [
+            _breakdown(table, pages, since, until) for table in HOURLY_TABLES
+        ],
+    }
 
-    def insights() -> Iterator[list[Row]]:
-        def params(day: date) -> Row:
-            return insight_params(INSIGHT, ACTION_LISTS, day, day)
+    @dlt.source(name=source_name, max_table_nesting=1)
+    def _source() -> list[DltResource]:
+        return builders[source_name]()
 
-        for page in insight_pages(pages, params, since, until):
-            yield [insight_row(row, INSIGHT, ACTION_LISTS) for row in page]
-
-    resources.append(
-        dlt.resource(
-            with_table(insights),
-            name="ad_insights",
-            primary_key=["ad_id", "date_start"],
-            write_disposition="merge",
-            columns=columns(INSIGHT, ("ad_id", "date_start")),
-            nested_hints=action_hints(ACTION_LISTS),
-        )
-    )
-    resources += [_breakdown(table, pages, since, until) for table in BREAKDOWNS]
-    return resources
+    return _source()
 
 
-def windowed_source(session: Callable[[], requests.Session]) -> windowed.WindowedSource:
-    """Meta Ads behind the ``kit.windowed`` interface; ``session`` opens the
-    HTTP session each read uses, so tests can answer for Meta."""
+def windowed_source(
+    source_name: str, session: Callable[[], requests.Session]
+) -> windowed.WindowedSource:
+    """One Meta Ads source behind the ``kit.windowed`` interface; ``session``
+    opens the HTTP session each read uses, so tests can answer for Meta."""
 
-    def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
+    def read(
+        env: Mapping[str, str], start: datetime, end: datetime
+    ) -> DltSource | windowed.WindowRead:
         settings = SETTINGS.read(env)
         token = text_value(settings, "access_token")
         account_id = text_value(settings, "ad_account_id")
@@ -373,21 +416,34 @@ def windowed_source(session: Callable[[], requests.Session]) -> windowed.Windowe
         account = record(body(response), "an ad account")
         if account.get("id") != account_id:
             raise MetaApiError(f"Meta returned no ad account {account_id}")
-        return meta_ads(client, account, start, end)
+        loaded = meta_ads(source_name, client, account, (start, end))
+        if source_name == OBJECTS_SOURCE:
+            return loaded
+        since, until = account_days(account, start, end)
+        end_at = complete_account_day_end(
+            since, until, str(account["timezone_name"]), min(end, datetime.now(UTC))
+        )
+        return windowed.WindowRead(loaded, end_at)
 
-    return windowed.WindowedSource(SOURCE, TABLES, pipeline, read)
+    return windowed.WindowedSource(
+        source_name, tables_for(source_name), partial(pipeline, source_name), read
+    )
 
 
-def pipeline(env: Mapping[str, str]) -> Pipeline:
-    """The account's pipeline, with every nested action table in place, so
-    staging finds one empty rather than missing; dlt creates a nested table
-    only when a row first needs it."""
+def pipeline(source_name: str, env: Mapping[str, str]) -> Pipeline:
+    """The account's pipeline for ``source_name``, with any nested action
+    tables in place, so staging finds them empty rather than missing; dlt
+    creates a nested table only when a row first needs it."""
     account_id = text_value(SETTINGS.read(env), "ad_account_id")
-    opened = target(env, SOURCE).source_pipeline(dataset_name(SOURCE), scope=account_id)
+    opened = target(env, source_name).source_pipeline(
+        dataset_name(source_name), scope=account_id
+    )
     with opened.sql_client() as client:
         if not client.has_dataset():
             client.create_dataset()
-    ensure_action_tables(opened, [name for name in DESCRIPTIONS if "__" in name])
+    nested = SOURCE_NESTED_TABLES[source_name]
+    if nested:
+        ensure_action_tables(opened, nested)
     return opened
 
 
@@ -405,9 +461,16 @@ def _table(name: str) -> windowed.Table:
     return windowed.Table(name, keys, "date_start", about)
 
 
-# The manifest: what this source can load, for any orchestrator. Nested
-# action tables come with the table they belong to.
-TABLES = tuple(_table(name) for name in DESCRIPTIONS if "__" not in name)
-META_ADS = windowed_source(
-    lambda: Client(raise_for_status=False, retry_condition=transient).session
-)
+def tables_for(source_name: str) -> tuple[windowed.Table, ...]:
+    """Manifest of top-level tables for one Meta Ads source."""
+    return tuple(_table(name) for name in SOURCE_TABLES[source_name])
+
+
+def _default_session() -> requests.Session:
+    return Client(raise_for_status=False, retry_condition=transient).session
+
+
+META_ADS_OBJECTS = windowed_source(OBJECTS_SOURCE, _default_session)
+META_ADS_INSIGHTS = windowed_source(INSIGHTS_SOURCE, _default_session)
+META_ADS_BREAKDOWNS = windowed_source(BREAKDOWNS_SOURCE, _default_session)
+META_ADS_HOURLY = windowed_source(HOURLY_SOURCE, _default_session)

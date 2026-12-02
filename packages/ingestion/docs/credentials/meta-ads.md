@@ -1,6 +1,7 @@
 # Meta Ads credentials
 
-File: `meta_ads.json`.
+File: `meta_ads.json` (shared by `meta_ads_objects`, `meta_ads_insights`,
+`meta_ads_breakdowns`, and `meta_ads_hourly`).
 
 ```json
 {"access_token": "EAA...", "ad_account_id": "act_1234567890"}

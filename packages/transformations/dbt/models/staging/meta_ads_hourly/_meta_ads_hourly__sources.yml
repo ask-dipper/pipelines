@@ -1,0 +1,73 @@
+sources:
+- name: meta_ads_hourly
+  description: 'Raw Meta Ads hourly ad-level delivery insights for one ad account.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_meta_ads_hourly'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_meta_ads_hourly
+  config:
+    meta: {raw_file: meta_ads_hourly/local/meta_ads_hourly.duckdb}
+  tables:
+  - name: ad_insights_hourly
+    description: 'Hourly ad delivery, merged on ad_id, date_start and the hour.'
+    columns:
+    - name: ad_id
+      config:
+        meta: {pii: false}
+      description: 'Ad the row measures; merge key with date_start.'
+      data_type: text
+    - name: date_start
+      config:
+        meta: {pii: false}
+      description: 'Day measured, in the ad account''s time zone; merge key.'
+      data_type: date
+    - name: date_stop
+      config:
+        meta: {pii: false}
+      description: 'Last day measured; equals date_start for daily rows.'
+      data_type: date
+    - name: account_id
+      config:
+        meta: {pii: false}
+      description: 'Ad account number without the act_ prefix.'
+      data_type: text
+    - name: campaign_id
+      config:
+        meta: {pii: false}
+      description: 'Campaign that holds the ad.'
+      data_type: text
+    - name: adset_id
+      config:
+        meta: {pii: false}
+      description: 'Ad set that holds the ad.'
+      data_type: text
+    - name: account_currency
+      config:
+        meta: {pii: false}
+      description: 'ISO currency code of the money values.'
+      data_type: text
+    - name: hourly_stats_aggregated_by_advertiser_time_zone
+      config:
+        meta: {pii: false}
+      description: 'Hour measured in account time, as 13:00:00 - 13:59:59; merge key.'
+      data_type: text
+    - name: spend
+      config:
+        meta: {pii: false}
+      description: 'Amount spent, in the account currency.'
+      data_type: decimal(38, 9)
+    - name: impressions
+      config:
+        meta: {pii: false}
+      description: 'Times the ad was on screen.'
+      data_type: bigint
+    - name: clicks
+      config:
+        meta: {pii: false}
+      description: 'All clicks on the ad.'
+      data_type: bigint
+    - name: inline_link_clicks
+      config:
+        meta: {pii: false}
+      description: 'Clicks on links that lead to destinations.'
+      data_type: bigint

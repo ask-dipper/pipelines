@@ -166,7 +166,10 @@ def test_selection_enables_every_source() -> None:
         )
     }
     assert gated == {
-        "meta_ads",
+        "meta_ads_breakdowns",
+        "meta_ads_hourly",
+        "meta_ads_insights",
+        "meta_ads_objects",
         "google_ads",
         "google_search_console",
         "tiktok_ads",

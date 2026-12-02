@@ -36,8 +36,14 @@ models:
         +enabled: "{{ 'klaviyo' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       loop_returns:
         +enabled: "{{ 'loop_returns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
-      meta_ads:
-        +enabled: "{{ 'meta_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      meta_ads_breakdowns:
+        +enabled: "{{ 'meta_ads_breakdowns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      meta_ads_hourly:
+        +enabled: "{{ 'meta_ads_hourly' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      meta_ads_insights:
+        +enabled: "{{ 'meta_ads_insights' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      meta_ads_objects:
+        +enabled: "{{ 'meta_ads_objects' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       northbeam:
         +enabled: "{{ 'northbeam' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       okendo:
@@ -102,8 +108,14 @@ sources:
         +enabled: "{{ 'klaviyo' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       loop_returns:
         +enabled: "{{ 'loop_returns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
-      meta_ads:
-        +enabled: "{{ 'meta_ads' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      meta_ads_breakdowns:
+        +enabled: "{{ 'meta_ads_breakdowns' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      meta_ads_hourly:
+        +enabled: "{{ 'meta_ads_hourly' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      meta_ads_insights:
+        +enabled: "{{ 'meta_ads_insights' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
+      meta_ads_objects:
+        +enabled: "{{ 'meta_ads_objects' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       northbeam:
         +enabled: "{{ 'northbeam' in env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
       okendo:

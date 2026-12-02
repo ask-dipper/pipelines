@@ -1,0 +1,83 @@
+models:
+- name: stg_meta_ads_hourly__ad_insights_by_hour
+  description: 'Hourly ad-level delivery and spend, in the ad account''s time zone. Meta keeps 13 months of hourly data and reports no conversions or video metrics by hour.'
+  config:
+    meta:
+      grain: One row per Meta ad, ad account day and hour
+      key:
+      - ad_id
+      - report_date
+      - report_hour
+  data_tests:
+  - unique_combination:
+      name: meta_ads_hourly_ad_insights_by_hour_unique_key
+      arguments:
+        columns:
+        - ad_id
+        - report_date
+        - report_hour
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad the row measures; matches ad_id in stg_meta_ads_objects__ads.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Calendar date in the ad account''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: report_hour
+    data_type: bigint
+    description: 'Hour of the day in the ad account''s time zone, 0 to 23.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads_objects__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: ad_set_id
+    data_type: varchar
+    description: 'Ad set that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: account_currency
+    data_type: varchar
+    description: 'ISO currency code of the money values.'
+    config:
+      meta: {pii: false}
+  - name: spend_amount
+    data_type: decimal(38, 9)
+    description: 'Amount spent in the account currency (account_currency).'
+    config:
+      meta: {pii: false}
+  - name: impressions
+    data_type: bigint
+    description: 'Times the ad was on screen.'
+    config:
+      meta: {pii: false}
+  - name: clicks
+    data_type: bigint
+    description: 'All clicks on the ad.'
+    config:
+      meta: {pii: false}
+  - name: inline_link_clicks
+    data_type: bigint
+    description: 'Clicks on links that lead to destinations.'
+    config:
+      meta: {pii: false}

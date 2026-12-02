@@ -1,9 +1,9 @@
 with actions as (
-    select * from {{ source('meta_ads', 'ad_insights__cost_per_action_type') }}
+    select * from {{ source('meta_ads_insights', 'ad_insights__actions') }}
 ),
 
 insights as (
-    select * from {{ source('meta_ads', 'ad_insights') }}
+    select * from {{ source('meta_ads_insights', 'ad_insights') }}
 )
 
 select

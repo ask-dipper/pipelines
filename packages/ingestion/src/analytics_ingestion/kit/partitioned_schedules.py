@@ -2,7 +2,7 @@
 a source's refresh, and its weekly run of the tables too slow to read every
 day or whose late data outlasts the refresh's rereads."""
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import UTC, timedelta
 
 import dagster as dg
@@ -24,7 +24,7 @@ from analytics_ingestion.kit.dagster import (
     schedule_tags,
     tick,
 )
-from analytics_ingestion.kit.incremental import READ_FROM, read_on_from
+from analytics_ingestion.kit.incremental import READ_FROM, complete_days, read_on_from
 from analytics_ingestion.kit.plan import Plan, snapshot_keys, table_keys, windowed_keys
 from analytics_ingestion.kit.windowed import WindowedSource
 
@@ -32,6 +32,82 @@ RANGE_START = "dagster/asset_partition_range_start"
 RANGE_END = "dagster/asset_partition_range_end"
 # Run monitoring stops a weekly run after a day.
 WEEKLY_MAX_RUNTIME = timedelta(days=1)
+# A weekly refresh runs every seven days, so it reads at least the last seven
+# days before the current partition to overlap the previous tick.
+WEEKLY_RERUN_DAYS = 7
+
+
+def _refresh_rerun_days(cadence: Refresh, rerun_days: int) -> int:
+    """Days before the current partition a refresh reads again: at least a
+    full week when scheduled weekly so consecutive ticks overlap."""
+    if cadence.refresh == "weekly":
+        return max(rerun_days, WEEKLY_RERUN_DAYS)
+    return rerun_days
+
+
+def _resume_window_start(
+    instance: dg.DagsterInstance,
+    window: tuple[str | None, Sequence[str]],
+    key: dg.AssetKey,
+) -> str | None:
+    """Earliest day in ``window[1][:-1]`` where recovery for ``key`` starts:
+    ``window[1][0]`` when ``window[0]`` materialized, or when ``key`` has
+    started loading (materialized in ``window[1]``, including today) and either
+    ``window[0] is None`` (``history_start``) or an earlier partition
+    materialized; else its earliest materialized day in ``window[1][:-1]``. Any
+    materialized predecessor counts as started while ``gap_free()`` still
+    withholds coverage past an incomplete predecessor."""
+    preceding, span = window
+    recent = span[:-1]
+    materialized = instance.get_materialized_partitions(key)
+    if preceding is not None and preceding in materialized:
+        return recent[0]
+    started = [part for part in materialized if span[0] <= part <= span[-1]]
+    if not started:
+        return None
+    if preceding is None or any(part < span[0] for part in materialized):
+        return recent[0]
+    prior = [part for part in started if part <= recent[-1]]
+    return min(prior) if prior else None
+
+
+def _asset_resume_day(
+    instance: dg.DagsterInstance,
+    daily: dg.DailyPartitionsDefinition,
+    window: tuple[str | None, Sequence[str]],
+    key: dg.AssetKey,
+) -> str | None:
+    """Earliest day in ``window[1][:-1]`` that ``key`` still needs once it has
+    started in ``window[1]``, or None when nothing before today needs recovery."""
+    _, span = window
+    recent = span[:-1]
+    if not recent:
+        return None
+    start = _resume_window_start(instance, window, key)
+    if start is None:
+        return None
+    candidates = [day for day in recent if day >= start]
+    complete = complete_days(instance, daily, key, candidates)
+    for day in candidates:
+        if day not in complete:
+            return day
+    return None
+
+
+def _refresh_start(
+    instance: dg.DagsterInstance,
+    daily: dg.DailyPartitionsDefinition,
+    window: tuple[str | None, Sequence[str]],
+    windowed: Iterable[dg.AssetKey],
+) -> str | None:
+    """Earliest day in ``window[1][:-1]`` that any started windowed asset
+    still needs before today, or None when none needs recovery."""
+    found = [
+        day
+        for key in windowed
+        if (day := _asset_resume_day(instance, daily, window, key)) is not None
+    ]
+    return min(found) if found else None
 
 
 def refresh_schedule(
@@ -42,9 +118,13 @@ def refresh_schedule(
 ) -> dg.ScheduleDefinition:
     """``<job without _load>_refresh_schedule``: one run of every table but
     the weekly ones, for the current partition and the ``rerun_days`` before
-    it when the source has windowed tables, stopped at first."""
+    it (at least seven days when scheduled weekly, and extending back to any
+    incomplete or missed prior partition within its recovery cap; beyond that
+    cap it runs its normal window while ``gap_free()`` withholds coverage over
+    the gap) when the source has windowed tables, stopped at first."""
     job = plan.job.name
     cadence = plan.schedule or Refresh("daily")
+    rerun_days = _refresh_rerun_days(cadence, plan.rerun_days)
     weekly = table_keys(source, (t for t in source.tables if t.name in plan.weekly))
     chosen = None
     if weekly:
@@ -70,8 +150,18 @@ def refresh_schedule(
             yield dg.SkipReason("Before the source's first day")
             return
         today = keys[-1]
+        default_first = keys[max(0, len(keys) - 1 - rerun_days)]
+        max_span = max(plan.days_per_run, rerun_days + 1, WEEKLY_RERUN_DAYS)
+        window_start = max(0, len(keys) - 1 - max_span)
+        preceding = keys[window_start - 1] if window_start > 0 else None
+        recovery = _refresh_start(
+            context.instance,
+            daily,
+            (preceding, keys[window_start:]),
+            windowed_keys(source).values(),
+        )
         since = None
-        if plan.incremental:
+        if plan.incremental and recovery is None:
             began = daily.time_window_for_partition_key(today).start
             since = read_on_from(
                 context.instance,
@@ -91,7 +181,7 @@ def refresh_schedule(
                 },
             )
             return
-        first = keys[max(0, len(keys) - 1 - plan.rerun_days)]
+        first = default_first if recovery is None else min(default_first, recovery)
         yield dg.RunRequest(
             run_key=run_key,
             asset_selection=chosen,

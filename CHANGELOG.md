@@ -7,6 +7,108 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: The monolithic `meta_ads` source is split into four independent
+  sources under the shared `meta_ads` connector and `meta-ads` API budget:
+  `meta_ads_objects` (`rerun_days=2`, `days_per_run=14`), `meta_ads_insights`
+  (`rerun_days=7`, `days_per_run=7`), `meta_ads_breakdowns` (`rerun_days=7`,
+  `days_per_run=2`), and `meta_ads_hourly` (`rerun_days=2`, `days_per_run=2`).
+  The `meta_ads` source, `meta_ads_load` job, `sources.meta_ads` configuration
+  block, and all 18 `stg_meta_ads__*` staging models are removed and replaced
+  by `stg_meta_ads_objects__*`, `stg_meta_ads_insights__*`,
+  `stg_meta_ads_breakdowns__*`, and `stg_meta_ads_hourly__ad_insights_by_hour`.
+  Upgrade steps:
+  - Stop active `meta_ads_load` runs and finish any pending loads before
+    removing `raw_meta_ads`. Meta's API excludes `DELETED` campaigns, ad sets,
+    and ads from both object reads and insight, breakdown, and hourly replay
+    (`ad.effective_status IN AD_STATUSES`), cannot recover superseded
+    `ad_creatives`, `ad_images`, or `ad_videos` once an ad changes its
+    `creative_id` (even after recent creative edits), rejects or clips hourly
+    data older than 390 days (`HOURLY_RETENTION`), and retains roughly 37 months
+    of daily insights and breakdowns. Before dropping `raw_meta_ads`, copy
+    **all** existing tables across **all four** replacement datasets — not only
+    old insight partitions, since even recent insights, breakdowns, and hourly
+    rows for deleted ads will not be replayed — including every table's nested
+    action tables and `_dlt_*` columns so nested action links remain intact,
+    or verify every previously retained key (objects, creatives, media, and
+    insight/action rows for deleted ads and older dates) exists in the
+    replacement datasets before dropping `raw_meta_ads` (on local DuckDB, copy
+    from `<state_root>/meta_ads/local/meta_ads.duckdb` into each
+    `<state_root>/<source>/local/<source>.duckdb`):
+    - `raw_meta_ads_objects`: `ad_accounts`, `campaigns`, `ad_sets`, `ads`,
+      `campaign_ids`, `ad_set_ids`, `ad_ids`, `ad_creatives`, `ad_images`,
+      `ad_videos`
+    - `raw_meta_ads_insights`: `ad_insights`, `ad_insights__actions`,
+      `ad_insights__action_values`, `ad_insights__cost_per_action_type`
+    - `raw_meta_ads_breakdowns`: `ad_insights_age_gender`,
+      `ad_insights_placement`, `ad_insights_device`, and their `__actions` and
+      `__action_values` tables
+    - `raw_meta_ads_hourly`: `ad_insights_hourly`
+    Only brand-new setups — or clients explicitly willing to discard deleted
+    ads' recent and historical insight/action rows, deleted objects, superseded
+    creatives and media, and out-of-retention insight rows — may skip copying.
+  - Replace `sources.meta_ads` in `client.yaml` with the desired
+    `meta_ads_objects`, `meta_ads_insights`, `meta_ads_breakdowns`, and
+    `meta_ads_hourly` blocks carrying `history_start` and `schedule`. Because
+    Dagster aligns `history_start` at midnight in `reporting_time_zone`, pick
+    an earlier `history_start` for `meta_ads_objects` if the ad account's
+    time zone is ahead of `reporting_time_zone` (e.g. a Tokyo ad account with
+    Los Angeles reporting zone), and early enough to cover when referenced
+    campaigns, ad sets, and ads were last updated (or retain older objects
+    copied from `raw_meta_ads`). Set `meta_ads_hourly.history_start` to a
+    `reporting_time_zone` date whose midnight falls at or after the
+    ad-account-zone cutoff midnight (390 account-calendar days back,
+    `HOURLY_RETENTION`) — `meta_ads_hourly` checks the first account day each
+    window touches and refuses earlier dates (e.g. with `America/New_York`
+    reporting and an `America/Los_Angeles` account, start one day after the LA
+    cutoff date because NY midnight falls at 21:00 on the prior LA day) — and
+    keep `meta_ads_insights` / `meta_ads_breakdowns` within Meta's ~37-month
+    replay window (if migrating >390-day hourly or >37-month daily history,
+    copy those tables first and set `history_start` inside the allowed replay
+    window; copied older rows stay intact in raw while Dagster covers
+    `history_start` forward per ADR 0041). `meta_ads.json` is unchanged and
+    shared by all four sources. Update any client dbt models referencing
+    `stg_meta_ads__*` to the new `stg_meta_ads_<source>__*` model names.
+  - On the new toolkit release, populate Dagster partitions and coverage for
+    each enabled Meta Ads source (ADR 0041): `pipelines.coverage` publishes a
+    source's coverage claim once every **prior** partition from
+    `history_start` through the day before the final loaded day is completely
+    read in Dagster (`gap_free()`) and the final partition is materialized, and
+    for `meta_ads_objects` only once all four snapshot assets (`ad_accounts`,
+    `campaign_ids`, `ad_set_ids`, `ad_ids`) have materialized (`held_back()`).
+    During a midday upgrade run, valid coverage can therefore publish before
+    today completes once all earlier partitions are complete:
+    `meta_ads_insights`, `meta_ads_breakdowns`, and `meta_ads_hourly` cap
+    their claim at the end of the last completed ad-account day, whereas
+    `meta_ads_objects` caps its claim at `window_end` (held back by its
+    snapshots). Run a history load in Dipper from each source's configured
+    `history_start` through today so every partition is materialized (windowed
+    Meta Ads tables merge on their keys without deleting copied `DELETED`
+    objects, deleted ads' insight/action rows, superseded creatives/media,
+    >37-month daily rows, or >390-day hourly rows). For `meta_ads_objects`,
+    load its four snapshot assets and run a
+    `meta_ads_objects` refresh (or run `meta_ads_objects_load` selecting all
+    assets) after the backfill, because a snapshot-only run does not publish
+    coverage for a mixed source. Verify the new raw datasets,
+    `stg_meta_ads_*` staging views, and `pipelines.coverage` rows for every
+    enabled `meta_ads_*` source before retiring `raw_meta_ads`.
+  - Clean up the retired `meta_ads` source: because `source_drop` resolves
+    only active `SOURCE_NAMES`, it rejects `meta_ads` after upgrading to this
+    release. Either run `source_drop` with `source: meta_ads` **before**
+    bumping the toolkit pin (after copying or backing up any retained history
+    and removing `sources.meta_ads` from `client.yaml`; on the local DuckDB
+    target, `source_drop` only removes the raw DuckDB file, coverage, and
+    `<state_root>/meta_ads/` because `drop_staging()` runs only against a
+    shared warehouse, so also drop the retired `stg_meta_ads__*` views in
+    dbt's local DuckDB file), or keep `raw_meta_ads` until the new datasets are
+    verified and then drop `raw_meta_ads`, the retired `stg_meta_ads__*` views,
+    the `meta_ads` rows in `pipelines.coverage_records`, and
+    `<state_root>/meta_ads/` directly in the warehouse and local directories.
+- Windowed refresh schedules across all sources (`kit.partitioned_schedules`)
+  now reread at least seven days before today when `schedule.refresh` is
+  `weekly` (`WEEKLY_RERUN_DAYS`) so consecutive weekly runs overlap without
+  gaps, and automatically extend back within each source's recovery cap to heal
+  missed or incomplete prior partitions before today (while `gap_free()`
+  withholds `pipelines.coverage` past unhealed earlier gaps).
 - Breaking: Google Sheets connections now register one startable Dagster job
   (`google_sheets_<connection>_<table>_load`) and one refresh schedule
   (`google_sheets_<connection>_<table>_refresh_schedule`) per listed tab instead
@@ -15,7 +117,6 @@ lists breaking changes and the steps a client upgrade needs.
   `schedule`; existing `client.yaml` files with only connection-level `schedule`
   continue to work. Upgrade step: switch on the per-tab schedules you want in
   Dagster/Dipper after upgrading.
-
 - Breaking: Named connections now belong to their connector rather than the
   whole client (ADR 0069 / #212). `CONNECTION_CONNECTORS` replaces per-source
   connection ownership, connection settings files are named

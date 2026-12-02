@@ -1,0 +1,618 @@
+models:
+- name: stg_meta_ads_objects__ad_accounts
+  description: 'The Meta ad account: its currency and the time zone of every insights date.'
+  config:
+    meta:
+      grain: One row per Meta ad account
+      key:
+      - ad_account_id
+  columns:
+  - name: ad_account_id
+    data_type: varchar
+    description: 'Ad account identity with the act_ prefix.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix, as other tables carry it.'
+    config:
+      meta: {pii: false}
+  - name: ad_account_name
+    data_type: varchar
+    description: 'Ad account name when last read.'
+    config:
+      meta: {pii: false}
+  - name: currency_code
+    data_type: varchar
+    description: 'ISO currency code of every money value in this account.'
+    config:
+      meta: {pii: false}
+  - name: time_zone
+    data_type: varchar
+    description: 'Time zone that insights dates are reported in.'
+    config:
+      meta: {pii: false}
+  - name: time_zone_offset_hours_utc
+    data_type: decimal(38, 9)
+    description: 'Offset of that time zone from UTC when last read, in hours.'
+    config:
+      meta: {pii: false}
+  - name: account_status_code
+    data_type: bigint
+    description: 'Meta''s account status code; 1 is active.'
+    config:
+      meta: {pii: false}
+  - name: disable_reason_code
+    data_type: bigint
+    description: 'Meta''s reason code when the account is disabled.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the ad account was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_meta_ads_objects__campaigns
+  description: 'Meta campaigns, including archived and deleted ones, as last read. One Meta no longer lists is marked DELETED, and kept for the insights that name it.'
+  config:
+    meta:
+      grain: One row per Meta campaign
+      key:
+      - campaign_id
+  columns:
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads_objects__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_name
+    data_type: varchar
+    description: 'Campaign name when last read.'
+    config:
+      meta: {pii: false}
+  - name: objective
+    data_type: varchar
+    description: 'Campaign objective, such as OUTCOME_SALES.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED; DELETED once Meta no longer lists it.'
+    config:
+      meta: {pii: false}
+  - name: effective_status
+    data_type: varchar
+    description: 'Delivery status after parent and review states; DELETED once Meta no longer lists it.'
+    config:
+      meta: {pii: false}
+  - name: buying_type
+    data_type: varchar
+    description: 'Buying type, such as AUCTION.'
+    config:
+      meta: {pii: false}
+  - name: bid_strategy
+    data_type: varchar
+    description: 'Bid strategy for campaign budgets.'
+    config:
+      meta: {pii: false}
+  - name: daily_budget_minor_units
+    data_type: bigint
+    description: 'Daily budget in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: lifetime_budget_minor_units
+    data_type: bigint
+    description: 'Lifetime budget in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: budget_remaining_minor_units
+    data_type: bigint
+    description: 'Budget left in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: spend_cap_minor_units
+    data_type: bigint
+    description: 'Spend limit in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: special_ad_categories
+    data_type: json
+    description: 'Special ad categories the campaign declares, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: start_at
+    data_type: timestamp
+    description: 'UTC instant the campaign starts delivering.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: end_at
+    data_type: timestamp
+    description: 'UTC instant the campaign stops delivering.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the campaign was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the campaign last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_meta_ads_objects__ad_sets
+  description: 'Meta ad sets, including archived and deleted ones, as last read. One Meta no longer lists is marked DELETED, and kept for the insights that name it.'
+  config:
+    meta:
+      grain: One row per Meta ad set
+      key:
+      - ad_set_id
+  columns:
+  - name: ad_set_id
+    data_type: varchar
+    description: 'Ad set identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads_objects__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that holds the ad set; matches campaign_id in stg_meta_ads_objects__campaigns.'
+    config:
+      meta: {pii: false}
+  - name: ad_set_name
+    data_type: varchar
+    description: 'Ad set name when last read.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED; DELETED once Meta no longer lists it.'
+    config:
+      meta: {pii: false}
+  - name: effective_status
+    data_type: varchar
+    description: 'Delivery status after parent and review states; DELETED once Meta no longer lists it.'
+    config:
+      meta: {pii: false}
+  - name: optimization_goal
+    data_type: varchar
+    description: 'What delivery optimizes for, such as OFFSITE_CONVERSIONS.'
+    config:
+      meta: {pii: false}
+  - name: billing_event
+    data_type: varchar
+    description: 'What the advertiser pays for, such as IMPRESSIONS.'
+    config:
+      meta: {pii: false}
+  - name: bid_strategy
+    data_type: varchar
+    description: 'Bid strategy for the ad set.'
+    config:
+      meta: {pii: false}
+  - name: bid_minor_units
+    data_type: bigint
+    description: 'Bid cap in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: daily_budget_minor_units
+    data_type: bigint
+    description: 'Daily budget in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: lifetime_budget_minor_units
+    data_type: bigint
+    description: 'Lifetime budget in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: budget_remaining_minor_units
+    data_type: bigint
+    description: 'Budget left in the currency''s minor units, such as cents; the divisor depends on the account currency.'
+    config:
+      meta: {pii: false}
+  - name: destination_type
+    data_type: varchar
+    description: 'Where the ad sends people, such as WEBSITE.'
+    config:
+      meta: {pii: false}
+  - name: promoted_object
+    data_type: json
+    description: 'The pixel, event or object the ad set promotes, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: attribution_spec
+    data_type: json
+    description: 'Attribution windows the ad set optimizes for, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: targeting
+    data_type: json
+    description: 'Audience targeting specification, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: start_at
+    data_type: timestamp
+    description: 'UTC instant the ad set starts delivering.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: end_at
+    data_type: timestamp
+    description: 'UTC instant the ad set stops delivering.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the ad set was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the ad set last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_meta_ads_objects__ads
+  description: 'Meta ads, including archived and deleted ones, as last read. One Meta no longer lists is marked DELETED, and kept for the insights that name it.'
+  config:
+    meta:
+      grain: One row per Meta ad
+      key:
+      - ad_id
+  columns:
+  - name: ad_id
+    data_type: varchar
+    description: 'Ad identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads_objects__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: campaign_id
+    data_type: varchar
+    description: 'Campaign that holds the ad.'
+    config:
+      meta: {pii: false}
+  - name: ad_set_id
+    data_type: varchar
+    description: 'Ad set that holds the ad; matches ad_set_id in stg_meta_ads_objects__ad_sets.'
+    config:
+      meta: {pii: false}
+  - name: ad_creative_id
+    data_type: varchar
+    description: 'Ad creative the ad shows; matches ad_creative_id in stg_meta_ads_objects__ad_creatives.'
+    config:
+      meta: {pii: false}
+  - name: ad_name
+    data_type: varchar
+    description: 'Ad name when last read.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Status the advertiser set: ACTIVE, PAUSED, DELETED or ARCHIVED; DELETED once Meta no longer lists it.'
+    config:
+      meta: {pii: false}
+  - name: effective_status
+    data_type: varchar
+    description: 'Delivery status after parent and review states; DELETED once Meta no longer lists it.'
+    config:
+      meta: {pii: false}
+  - name: tracking_specs
+    data_type: json
+    description: 'Pixels and events that track the ad''s conversions, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the ad was created.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the ad last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_meta_ads_objects__ad_creatives
+  description: 'Meta ad creatives, as last read.'
+  config:
+    meta:
+      grain: One row per Meta ad creative
+      key:
+      - ad_creative_id
+  columns:
+  - name: ad_creative_id
+    data_type: varchar
+    description: 'Ad creative identity.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads_objects__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: ad_creative_name
+    data_type: varchar
+    description: 'Ad creative name when last read.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Creative status, such as ACTIVE or DELETED.'
+    config:
+      meta: {pii: false}
+  - name: object_type
+    data_type: varchar
+    description: 'Kind of creative, such as SHARE or VIDEO.'
+    config:
+      meta: {pii: false}
+  - name: title
+    data_type: varchar
+    description: 'Headline text.'
+    config:
+      meta: {pii: false}
+  - name: body
+    data_type: varchar
+    description: 'Primary text.'
+    config:
+      meta: {pii: false}
+  - name: call_to_action_type
+    data_type: varchar
+    description: 'Call-to-action button, such as SHOP_NOW.'
+    config:
+      meta: {pii: false}
+  - name: link_url
+    data_type: varchar
+    description: 'Destination link.'
+    config:
+      meta: {pii: false}
+  - name: url_tags
+    data_type: varchar
+    description: 'Query string Meta appends to the destination link.'
+    config:
+      meta: {pii: false}
+  - name: effective_object_story_id
+    data_type: varchar
+    description: 'Page post that the creative publishes.'
+    config:
+      meta: {pii: false}
+  - name: object_story_spec
+    data_type: json
+    description: 'Page post specification: link, media and text, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: asset_feed_spec
+    data_type: json
+    description: 'Dynamic creative assets: texts, images and links, as Meta''s JSON.'
+    config:
+      meta: {pii: false}
+  - name: image_hash
+    data_type: varchar
+    description: 'Library image the creative shows; matches image_hash in stg_meta_ads_objects__ad_images.'
+    config:
+      meta: {pii: false}
+  - name: image_url
+    data_type: varchar
+    description: 'Link to the creative''s image when last read; Meta may expire it.'
+    config:
+      meta: {pii: false}
+  - name: video_id
+    data_type: varchar
+    description: 'Library video the creative shows; matches video_id in stg_meta_ads_objects__ad_videos.'
+    config:
+      meta: {pii: false}
+  - name: thumbnail_url
+    data_type: varchar
+    description: 'Link to a thumbnail of the creative when last read; Meta may expire it.'
+    config:
+      meta: {pii: false}
+- name: stg_meta_ads_objects__ad_images
+  description: 'Images in the Meta ad account''s library, as last read. Creatives name an image by its hash.'
+  config:
+    meta:
+      grain: One row per Meta ad library image
+      key:
+      - ad_image_id
+  columns:
+  - name: ad_image_id
+    data_type: varchar
+    description: 'Image identity: the account number and the image hash.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: image_hash
+    data_type: varchar
+    description: 'Image hash; matches image_hash in stg_meta_ads_objects__ad_creatives.'
+    config:
+      meta: {pii: false}
+  - name: account_id
+    data_type: varchar
+    description: 'Ad account number without the act_ prefix; matches account_id in stg_meta_ads_objects__ad_accounts.'
+    config:
+      meta: {pii: false}
+  - name: image_name
+    data_type: varchar
+    description: 'Image file name at upload.'
+    config:
+      meta: {pii: false}
+  - name: status
+    data_type: varchar
+    description: 'Image status, such as ACTIVE or DELETED.'
+    config:
+      meta: {pii: false}
+  - name: width
+    data_type: bigint
+    description: 'Width in pixels as Meta serves it.'
+    config:
+      meta: {pii: false}
+  - name: height
+    data_type: bigint
+    description: 'Height in pixels as Meta serves it.'
+    config:
+      meta: {pii: false}
+  - name: original_width
+    data_type: bigint
+    description: 'Width in pixels as uploaded.'
+    config:
+      meta: {pii: false}
+  - name: original_height
+    data_type: bigint
+    description: 'Height in pixels as uploaded.'
+    config:
+      meta: {pii: false}
+  - name: permalink_url
+    data_type: varchar
+    description: 'Lasting link to the image.'
+    config:
+      meta: {pii: false}
+  - name: image_url
+    data_type: varchar
+    description: 'Link to the image file when last read; Meta may expire it.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the image was uploaded.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the image last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+- name: stg_meta_ads_objects__ad_videos
+  description: 'Videos in the Meta ad account''s library, as last read.'
+  config:
+    meta:
+      grain: One row per Meta ad library video
+      key:
+      - video_id
+  columns:
+  - name: video_id
+    data_type: varchar
+    description: 'Video identity; matches video_id in stg_meta_ads_objects__ad_creatives.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+    - unique
+  - name: video_title
+    data_type: varchar
+    description: 'Video title.'
+    config:
+      meta: {pii: false}
+  - name: video_description
+    data_type: varchar
+    description: 'Video description.'
+    config:
+      meta: {pii: false}
+  - name: length_seconds
+    data_type: decimal(38, 9)
+    description: 'Video length in seconds.'
+    config:
+      meta: {pii: false}
+  - name: permalink_url
+    data_type: varchar
+    description: 'Path of the video on Facebook, after facebook.com.'
+    config:
+      meta: {pii: false}
+  - name: thumbnail_url
+    data_type: varchar
+    description: 'Link to a thumbnail of the video when last read; Meta may expire it.'
+    config:
+      meta: {pii: false}
+  - name: created_at
+    data_type: timestamp
+    description: 'UTC instant the video was uploaded.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC
+  - name: updated_at
+    data_type: timestamp
+    description: 'UTC instant the video last changed.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC

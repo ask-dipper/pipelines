@@ -26,8 +26,8 @@ a source knows this module exists.
 * **Snapshots.** A snapshot table is unpartitioned: every run that includes
   it reads it in full, so a refresh of days also refreshes the snapshots. It
   runs on its own without days.
-* **Late data.** Each scheduled run reads the current partition and the
-  ``rerun_days`` before it; merge makes the rereads harmless.
+* **Late data.** A refresh reads today and ``rerun_days`` before it (at least
+  7 days when weekly, so runs overlap); merge makes rereads harmless.
 * **Incremental refresh.** With ``incremental``, for a source whose windowed
   tables are filtered on a change time, the first scheduled run of a day
   reads as above, with every daily snapshot table. Every later one reads
@@ -72,14 +72,13 @@ import dagster as dg
 from analytics_client_config.run_tags import API_BUDGET
 
 from analytics_ingestion.client import ClientConfig
-from analytics_ingestion.kit import coverage
+from analytics_ingestion.kit import coverage, incremental, windowed
 from analytics_ingestion.kit.dagster import (
     dataset_tag,
     job_tags,
     load_job,
     require_files,
 )
-from analytics_ingestion.kit.incremental import READ_FROM
 from analytics_ingestion.kit.partitioned_schedules import (
     RANGE_END,
     RANGE_START,
@@ -215,8 +214,11 @@ def windowed_assets(
             span = (context.partition_key_range.start, context.partition_key_range.end)
             window = run_window(context, started)
         metadata = stoppable_load(source, window, list(chosen))
-        claim = held_back(context.instance, snapshots, window[1])
         loading = {key: key in selected for key in keys.values()}
+        at = held_back(
+            context.instance, snapshots, windowed.coverage_end(metadata, window[1])
+        )
+        claim = incremental.held_back_windowed(context.instance, loading, span[1], at)
         if claim is not None and gap_free(context.instance, days.daily, span, loading):
             coverage.publish(source.pipeline(os.environ), source.name, claim)
         if plain:
@@ -234,7 +236,7 @@ def run_window(
     on when an incremental refresh names it."""
     partitions = context.partition_time_window
     start = partitions.start.astimezone(UTC)
-    if (resumed := context.run.tags.get(READ_FROM)) is not None:
+    if (resumed := context.run.tags.get(incremental.READ_FROM)) is not None:
         start = max(start, datetime.fromisoformat(resumed))
     return start, min(partitions.end.astimezone(UTC), started)
 
@@ -317,24 +319,24 @@ def results(
     keys: Mapping[str, dg.AssetKey], chosen: Iterable[str], metadata: Metadata
 ) -> Iterator[dg.MaterializeResult[None]]:
     """One materialization per table loaded, with its rows and the load."""
+    facts = windowed.read_facts(metadata)
     for name in chosen:
         yield dg.MaterializeResult(
             value=None,
             asset_key=keys[name],
-            metadata={
-                "window_start": metadata["window_start"],
-                "window_end": metadata["window_end"],
-                "dagster/row_count": metadata[f"{name}_rows"],
-                "load_ids": metadata["load_ids"],
-            },
+            metadata={**facts, "dagster/row_count": metadata[f"{name}_rows"]},
         )
 
 
 def held_back(
-    instance: dg.DagsterInstance, snapshots: Iterable[dg.AssetKey], claim: datetime
+    instance: dg.DagsterInstance,
+    snapshots: Iterable[dg.AssetKey],
+    claim: datetime | None,
 ) -> datetime | None:
     """``claim``, no later than the start of each snapshot table's last read;
     None while one has never been read."""
+    if claim is None:
+        return None
     for key in snapshots:
         event = instance.get_latest_materialization_event(key)
         found = None if event is None else event.asset_materialization
@@ -351,17 +353,16 @@ def gap_free(
     span: tuple[str, str],
     loading: Mapping[dg.AssetKey, bool],
 ) -> bool:
-    """Whether every windowed table will have every partition through
-    ``span``'s last day once this run lands: the tables it is ``loading``
-    need every day before its first, the others every day through its last."""
+    """Whether every windowed table has all prior days completely read."""
     first, last = span
     days = daily.get_partition_keys()
-    before = {day for day in days if day < first}
-    through = {day for day in days if day <= last}
-    return all(
-        (before if loads else through) <= instance.get_materialized_partitions(key)
-        for key, loads in loading.items()
-    )
+    for key, loads in loading.items():
+        need = {d for d in days if d < (first if loads else last)}
+        if not need <= incremental.complete_days(instance, daily, key, need):
+            return False
+        if not loads and last not in incremental.latest_reads(instance, key, (last,)):
+            return False
+    return True
 
 
 class NeedsHistory(Exception):
@@ -436,11 +437,7 @@ def log_days(
     every = daily.get_partition_keys_in_range(dg.PartitionKeyRange(first, last))
     for name, key in keys.items():
         for day in every:
-            facts: dict[str, str | int | list[str]] = {
-                "window_start": metadata["window_start"],
-                "window_end": metadata["window_end"],
-                "load_ids": metadata["load_ids"],
-            }
+            facts = windowed.read_facts(metadata)
             if day == last:
                 facts["dagster/row_count"] = metadata[f"{name}_rows"]
             context.log_event(

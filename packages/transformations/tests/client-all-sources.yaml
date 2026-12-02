@@ -24,7 +24,13 @@ sources:
   loop_returns:
     shop_id: gid://shopify/Shop/1
     history_start: 2024-01-01
-  meta_ads:
+  meta_ads_breakdowns:
+    history_start: 2024-01-01
+  meta_ads_hourly:
+    history_start: 2024-01-01
+  meta_ads_insights:
+    history_start: 2024-01-01
+  meta_ads_objects:
     history_start: 2024-01-01
   okendo:
   postscript:
