@@ -426,9 +426,7 @@ def test_a_tab_that_is_gone_fails_only_its_own_connection(
         gone = defs.resolve_job_def(JOB).execute_in_process(
             instance=instance, raise_on_error=False
         )
-        other = defs.resolve_job_def(OTHER_JOB).execute_in_process(
-            instance=instance
-        )
+        other = defs.resolve_job_def(OTHER_JOB).execute_in_process(instance=instance)
 
     assert not gone.success
     assert other.success

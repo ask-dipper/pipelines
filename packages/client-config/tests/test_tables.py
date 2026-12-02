@@ -103,9 +103,7 @@ def test_a_tab_may_override_the_connections_schedule() -> None:
     listed = parse(MINIMAL + sheets(t=tab)).sources.connections_of(
         google_sheets.SOURCE
     )["a"]
-    assert listed.tables == {
-        "t": SheetTab("t", "s", 7, schedule=Refresh("hourly"))
-    }
+    assert listed.tables == {"t": SheetTab("t", "s", 7, schedule=Refresh("hourly"))}
 
 
 def test_a_tabs_schedule_checks_its_cadence() -> None:
