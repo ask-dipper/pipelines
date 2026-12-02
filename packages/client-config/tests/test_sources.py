@@ -1,13 +1,32 @@
 """Source declarations in client-config/sources/ drive parsing without shared lists."""
 
+import ast
+import importlib
+import pkgutil
 from dataclasses import replace
 from datetime import date
+from pathlib import Path
+from typing import cast
 
 import pytest
 
-from analytics_client_config import SourceRegistry, Windowed, parse
+import analytics_client_config
+import analytics_client_config.sources as sources_pkg
+from analytics_client_config import (
+    CONNECTORS,
+    SOURCE_NAMES,
+    SourceDeclaration,
+    SourceRegistry,
+    Windowed,
+    parse,
+)
 from analytics_client_config.sources import windowed_source
 from tests.test_config import MINIMAL
+
+# ``snowflake`` is also a warehouse target in ``__init__.py`` (WAREHOUSES).
+_ALLOWED_SHARED_LITERALS: dict[str, set[str]] = {
+    "__init__.py": {"snowflake"},
+}
 
 
 def test_a_new_declaration_is_parsed_without_editing_shared_code() -> None:
@@ -39,3 +58,49 @@ def test_a_two_source_connector_is_in_connection_connectors() -> None:
     mixed = windowed_source("erp_items", "daily", "First day.", connector="erp")
     with pytest.raises(ValueError, match="takes named connections"):
         _ = SourceRegistry.from_declarations([a, mixed])
+
+
+def test_every_sources_module_exports_declarations_for_its_connector() -> None:
+    """No module under ``sources/`` is silently ignored by discovery (ADR 0070)."""
+    for info in sorted(
+        pkgutil.iter_modules(sources_pkg.__path__), key=lambda item: item.name
+    ):
+        if info.name.startswith("_"):
+            continue
+        module = importlib.import_module(f"analytics_client_config.sources.{info.name}")
+        if hasattr(module, "SOURCES"):
+            items = tuple(cast(tuple[object, ...], module.SOURCES))
+        elif hasattr(module, "SOURCE"):
+            items = (cast(object, module.SOURCE),)
+        else:
+            pytest.fail(f"sources/{info.name}.py must export SOURCE or SOURCES")
+        assert items, f"sources/{info.name}.py exported no declarations"
+        for item in items:
+            assert isinstance(item, SourceDeclaration)
+            assert item.connector == info.name, (
+                f"sources/{info.name}.py declared connector {item.connector!r}"
+            )
+
+
+def test_shared_modules_do_not_name_sources_or_connectors() -> None:
+    """Shared client-config modules stay source-agnostic (ADR 0070)."""
+    root = Path(analytics_client_config.__file__).parent
+    names = set(SOURCE_NAMES) | set(CONNECTORS.values())
+    found: dict[str, list[str]] = {}
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root)
+        if rel.parts[0] == "sources":
+            continue
+        tree = ast.parse(path.read_text(), filename=str(path))
+        hits = {
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and node.value in names
+        } - _ALLOWED_SHARED_LITERALS.get(str(rel), set())
+        if hits:
+            found[str(rel)] = sorted(hits)
+    assert found == {}, (
+        f"Source or connector literals found in shared client-config modules: {found}"
+    )
