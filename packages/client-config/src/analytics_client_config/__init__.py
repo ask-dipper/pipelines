@@ -25,6 +25,7 @@ from analytics_client_config.connections import (
     SnowflakeConnection,
     connections,
 )
+from analytics_client_config.environments import ENVIRONMENTS, RUNTIME_ENVIRONMENTS
 from analytics_client_config.lanes import CADENCES, FASTEST, Cadence, Lane
 from analytics_client_config.legacy_state import (
     MIGRATION_STATUS_VARIABLE,
@@ -261,11 +262,13 @@ __all__ = [
     "CONNECTORS",
     "DEFAULT_PATH",
     "DEFAULT_REGISTRY",
+    "ENVIRONMENTS",
     "FASTEST",
     "HISTORY_TRIM_SOURCES",
     "LANES",
     "MIGRATION_STATUS_VARIABLE",
     "MIGRATION_UNIFY_RAW_SCHEMAS",
+    "RUNTIME_ENVIRONMENTS",
     "SOURCE_NAMES",
     "WAREHOUSES",
     "Alerts",
