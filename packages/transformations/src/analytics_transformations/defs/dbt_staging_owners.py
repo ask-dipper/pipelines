@@ -11,7 +11,7 @@ from analytics_client_config import config_path, load
 from analytics_client_config.run_tags import RULES_LANE
 
 from analytics_transformations.client_project import ProjectError, client_project
-from analytics_transformations.dbt_runs import Where, run_dbt
+from analytics_transformations.dbt_runs import Where, parse_build
 from analytics_transformations.defs.dbt_docs import docs_namespace
 from analytics_transformations.layer_dependencies import TOOLKIT_PROJECT
 from analytics_transformations.manifest_values import mapping, read_json, sequence, text
@@ -49,7 +49,7 @@ def inspect_project(env: Mapping[str, str]) -> dict[str, object]:
     digest = hashlib.sha256(config.read_bytes()).hexdigest()
     with client_project(env) as project, tempfile.TemporaryDirectory() as tmp:
         where = Where(project.path, docs_namespace(env), Path(tmp))
-        run_dbt(project.environment(env), "parse", where)
+        parse_build(project.environment(env), where)
         schema = f"{where.namespace}_staging"
         models = claims(read_json(where.target / "manifest.json"), schema)
         if hashlib.sha256(config.read_bytes()).hexdigest() != digest:

@@ -170,7 +170,11 @@ Where the source has staging to remove, the job starts a fresh read-only
 `dbt_staging_owners` check. If a client model claims a published staging name
 (including by alias), it names the model and deletes nothing. If Dagster
 cannot verify the current project, or the project changes during the check,
-retry once it is available and stable. The caller starts only `source_drop`.
+retry once it is available and stable. The job also checks the existing objects
+before deleting any: each must be a view marked by the matching toolkit model.
+An unmarked view (including one from an older release) or a table stops the
+whole drop. Inspect that object before moving or removing it; retrying alone
+does not establish ownership. The caller starts only `source_drop`.
 
 ## Raw columns after an upgrade
 

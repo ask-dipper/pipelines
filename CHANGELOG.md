@@ -9,11 +9,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 - Dropping a source removes only the staging models listed for it in the
   toolkit contract. On local DuckDB, it now removes them from `local_staging`
-  in dbt's database too. To clean up views left by an earlier drop, run `source_drop`
-  again for the disabled source. Before deleting anything, the job checks dbt
-  for client models that claim those relations, including aliases. A conflict
-  or an unverifiable project leaves the source intact. Upgrade both code
-  locations together so the drop can run the read-only ownership check.
+  in dbt's database too. Before deleting anything, the job checks the current
+  project's aliases and each existing view's toolkit ID. A table or an unmarked
+  view, including one from a previous release, stops the whole drop. Review
+  those objects rather than marking them by name. Upgrade both code locations
+  together; new toolkit staging builds mark their own views.
 
 ## 2.0.0
 

@@ -18,7 +18,7 @@ from analytics_ingestion.defs.source_drop import JOB_NAME, METADATA, job
 from analytics_ingestion.defs.staging_ownership import Claim
 from analytics_ingestion.kit.coverage import publish
 from analytics_ingestion.kit.dagster import DATASET
-from analytics_ingestion.kit.drop import drop_coverage, drop_staging
+from analytics_ingestion.kit.drop import DropFailed, drop_coverage, drop_staging
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.source_data import owned
@@ -132,7 +132,27 @@ def test_an_exact_client_alias_refuses_before_any_data_is_deleted(
             "select source from pipelines.coverage_records"
         ).fetchall() == [("klaviyo",)]
 
+    # HEAD relinquishing the alias doesn't transfer the old build's table.
     staging_owners.clear()
+    result = job.execute_in_process(
+        run_config=_settings("klaviyo"), raise_on_error=False
+    )
+    failure = result.failure_data_for_node("drop_source")
+    assert failure and failure.user_failure_data
+    assert "Cannot verify toolkit ownership" in str(
+        failure.user_failure_data.description
+    )
+    assert root.is_dir()
+    with duckdb.connect(env["DUCKDB_PATH"]) as db:
+        assert db.execute(
+            "select id from local_staging.stg_klaviyo__events"
+        ).fetchall() == [(42,)]
+        _ = db.execute("drop table local_staging.stg_klaviyo__events")
+        _ = db.execute("create view local_staging.stg_klaviyo__events as select 1")
+        _ = db.execute(
+            "comment on view local_staging.stg_klaviyo__events is "
+            "'model.analytics_toolkit.stg_klaviyo__events'"
+        )
     assert report(job.execute_in_process(run_config=_settings("klaviyo")))[
         "staging"
     ] == ["stg_klaviyo__events"]
@@ -346,7 +366,20 @@ def test_only_the_source_s_own_staging_models_are_dropped(
                 f"create view development_staging.{name} as select 1 as id"
             )
         _ = client.execute_sql(
-            "create table development_staging.stg_klaviyo__profiles as select 1 as id"
+            "comment on view development_staging.stg_klaviyo__events is "
+            "'model.analytics_toolkit.stg_klaviyo__events'"
+        )
+        _ = client.execute_sql(
+            "create view development_staging.stg_klaviyo__profiles as select 1"
+        )
+
+    with pytest.raises(DropFailed, match="Cannot verify toolkit ownership.*profiles"):
+        drop_staging(pipeline.destination, "development_staging", "klaviyo")
+
+    with pipeline.sql_client() as client:
+        _ = client.execute_sql(
+            "comment on view development_staging.stg_klaviyo__profiles is "
+            "'model.analytics_toolkit.stg_klaviyo__profiles'"
         )
 
     dropped = drop_staging(pipeline.destination, "development_staging", "klaviyo")
