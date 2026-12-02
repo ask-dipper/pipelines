@@ -53,9 +53,8 @@ from analytics_ingestion.kit.dagster import (
     TIME_SETTING,
 )
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
-from analytics_ingestion.loop_returns.settings import SOURCE as LOOP_SETTINGS
+from analytics_ingestion.registry import default_registry
 from analytics_ingestion.settings_forms import FORMS
-from analytics_ingestion.shopify.settings import SETTINGS_NAME as SHOPIFY_SETTINGS
 from tests.source_environment import SHEETS_CONNECTION, SOURCES, VERACORE_CONNECTION
 from tests.test_source_contract import load
 
@@ -390,6 +389,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
     every = startable(loaded)
     jobs: dict[str, dict[str, object]] = {}
     files: dict[str, str] = {}
+    declarations = default_registry().declarations
     for source in sorted(SOURCES):
         without = startable(load(monkeypatch, root, (source,)))
         # Names, setting types and whether each is required are the
@@ -404,12 +404,8 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
             }
             for name in sorted(every - without)
         }
-        files[source] = f"{source}.json"
-        if source.startswith("shopify_"):
-            files[source] = f"{SHOPIFY_SETTINGS}.json"
-    files["loop_returns"] = f"{LOOP_SETTINGS}.json"
-    for source in CONNECTIONS:
-        files[source] = f"{source}_<connection>.json"
+        files[source] = f"{declarations[source].settings.name}.json"
+    assert set(files.values()) <= {f"{name}.json" for name in FORMS}
     return {
         "coverage": {
             "schema": coverage.SCHEMA,

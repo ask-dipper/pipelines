@@ -65,19 +65,22 @@ lists breaking changes and the steps a client upgrade needs.
     `stg_meta_ads__*` to the new `stg_meta_ads_<source>__*` model names.
   - On the new toolkit release, populate Dagster partitions and coverage for
     each enabled Meta Ads source (ADR 0041): `pipelines.coverage` publishes a
-    source's coverage claim only once every partition from `history_start`
-    through today is completely read in Dagster (`gap_free()`), and for
-    `meta_ads_objects` only once all four snapshot assets (`ad_accounts`,
+    source's coverage claim once every **prior** partition from
+    `history_start` through the day before the final loaded day is completely
+    read in Dagster (`gap_free()`) and the final partition is materialized, and
+    for `meta_ads_objects` only once all four snapshot assets (`ad_accounts`,
     `campaign_ids`, `ad_set_ids`, `ad_ids`) have materialized (`held_back()`).
-    Run a history load in Dipper from each source's configured `history_start`
-    through today so every partition is materialized (windowed Meta Ads tables
-    merge on their keys without deleting copied `DELETED` objects, deleted ads'
-    insight/action rows, superseded creatives/media, >37-month daily rows, or
-    >390-day hourly rows). `meta_ads_insights`, `meta_ads_breakdowns`, and
-    `meta_ads_hourly` publish source coverage through the end of the last
-    completed ad-account day (ADR 0041), whereas `meta_ads_objects` publishes
-    through the end of its `updated_time` window (held back by its snapshots).
-    For `meta_ads_objects`, load its four snapshot assets and run a
+    During a midday upgrade run, valid coverage can therefore publish before
+    today completes once all earlier partitions are complete:
+    `meta_ads_insights`, `meta_ads_breakdowns`, and `meta_ads_hourly` cap
+    their claim at the end of the last completed ad-account day, whereas
+    `meta_ads_objects` caps its claim at `window_end` (held back by its
+    snapshots). Run a history load in Dipper from each source's configured
+    `history_start` through today so every partition is materialized (windowed
+    Meta Ads tables merge on their keys without deleting copied `DELETED`
+    objects, deleted ads' insight/action rows, superseded creatives/media,
+    >37-month daily rows, or >390-day hourly rows). For `meta_ads_objects`,
+    load its four snapshot assets and run a
     `meta_ads_objects` refresh (or run `meta_ads_objects_load` selecting all
     assets) after the backfill, because a snapshot-only run does not publish
     coverage for a mixed source. Verify the new raw datasets,
@@ -92,6 +95,12 @@ lists breaking changes and the steps a client upgrade needs.
     retired `stg_meta_ads__*` views, the `meta_ads` rows in
     `pipelines.coverage_records`, and `<state_root>/meta_ads/` directly in the
     warehouse and local state directory.
+- Windowed refresh schedules across all sources (`kit.partitioned_schedules`)
+  now reread at least seven days before today when `schedule.refresh` is
+  `weekly` (`WEEKLY_RERUN_DAYS`) so consecutive weekly runs overlap without
+  gaps, and automatically extend back within each source's recovery cap to heal
+  missed or incomplete prior partitions before today (while `gap_free()`
+  withholds `pipelines.coverage` past unhealed earlier gaps).
 - Breaking: Google Sheets connections now register one startable Dagster job
   (`google_sheets_<connection>_<table>_load`) and one refresh schedule
   (`google_sheets_<connection>_<table>_refresh_schedule`) per listed tab instead

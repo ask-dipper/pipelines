@@ -179,10 +179,11 @@ In `client.yaml`, list any combination of `sources.meta_ads_objects`,
   campaigns, ad sets, and ads referenced by insights were last updated (or
   retain older objects copied from an existing dataset). Keep
   `meta_ads_hourly.history_start` within the last 390 days
-  (`HOURLY_RETENTION`) — `meta_ads_hourly` refuses older windows — and
-  `meta_ads_insights` / `meta_ads_breakdowns` within Meta's ~37-month replay
-  window unless earlier history was migrated and verified in the dataset, so
-  Dagster does not publish coverage over unqueried dates.
+  (`HOURLY_RETENTION`) — `meta_ads_hourly` refuses older windows — and keep
+  `meta_ads_insights` and `meta_ads_breakdowns` within Meta's ~37-month replay
+  window even when migrating older rows from `raw_meta_ads` (keep copied older
+  history in raw, since Meta rejects insight requests older than ~37 months
+  with error 3018 and backfills would otherwise fail).
 - `schedule.refresh`: optional; `daily` or `weekly`.
 
 `meta_ads.json` is shared by all four sources and holds `access_token` and
