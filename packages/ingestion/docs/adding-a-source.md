@@ -67,7 +67,9 @@ Every source also needs:
   follow from the discovered declarations.
 - Offline fixture tests. CI never reads a live source.
 - A page in [docs/sources](sources/) saying what the source loads, how it
-  recovers and what it does not do, linked from the ingestion README.
+  recovers, what it does not do, and why its lane is what it is.
+- A page in [docs/credentials](credentials/) that starts with the name of its
+  settings file and says how to get what goes in it.
 
 No deployment file changes. These conventions replace per-source settings:
 

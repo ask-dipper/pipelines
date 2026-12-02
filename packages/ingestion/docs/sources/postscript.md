@@ -71,7 +71,8 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   max runtime. A run of `subscriber_ids` by hand needs the weekly run's
   `dagster/max_runtime=86400` tag. A failed window is retried twice.
 - A `schedule` block adds `postscript_refresh_schedule`, stopped at first.
-  Each tick reads yesterday and today and every keyword. It also adds
+  Each tick reads yesterday and today and every keyword, about 1,600
+  requests on a large shop. It also adds
   `postscript_weekly_schedule`, which reads `subscriber_ids` alone early on
   Sunday, with up to a day to run.
 - A first load is a Dagster backfill of the days you want.
