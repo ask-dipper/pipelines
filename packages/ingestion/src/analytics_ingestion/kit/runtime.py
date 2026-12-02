@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import TypedDict, cast
 
 import dlt
-from analytics_client_config import load
+from analytics_client_config import load, raw_dataset_name, raw_target_name
 from dlt.common.configuration.specs.connection_string_credentials import (
     ConnectionStringCredentials,
 )
@@ -57,13 +57,18 @@ CPU_MAX = Path("/sys/fs/cgroup/cpu.max")
 
 def target_name(source: str) -> str:
     """State folder and local DuckDB file stem for ``source``."""
-    return source.replace(".", "_")
+    return raw_target_name(source)
 
 
 def dataset_name(source: str) -> str:
     """Raw warehouse schema for ``source``: ``raw_<source>`` or
     ``raw_<source>_<connection>``."""
-    return f"raw_{target_name(source)}"
+    return raw_dataset_name(source)
+
+
+def resource_tag(source: str) -> str:
+    """The exclusive-resource tag of ``source``'s loads and upgrades."""
+    return re.sub(r"[._]", "-", source)
 
 
 def cpus(cpu_max: Path = CPU_MAX) -> int:

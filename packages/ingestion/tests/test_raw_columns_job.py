@@ -13,6 +13,7 @@ from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, WORK_LANE
 
 from analytics_ingestion.declared_columns import DECLARED
 from analytics_ingestion.defs import raw_columns as module
+from analytics_ingestion.defs import raw_migrations
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.writes import open_writes
 from analytics_ingestion.source_data import owned
@@ -304,3 +305,43 @@ def test_a_first_tick_asks_with_the_source_s_resource_tag(
     assert {r.run_key for r in again.run_requests or []} == {
         r.run_key for r in result.run_requests or []
     }
+
+
+def test_an_unmigrated_schema_fails_add_raw_columns_fast(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = _environment(tmp_path, monkeypatch)
+    where = target(env, "shopify_orders")
+    legacy = where.source_pipeline("shopify_orders_raw")
+    _ = open_writes(legacy).run(
+        dlt.resource([{"shop_id": "s", "order_id": "o"}], name="orders")
+    )
+
+    message = _failure(_execute("shopify_orders", _resource(env, "shopify_orders")))
+
+    assert "shopify_orders_raw" in message
+    assert "raw_migrations_run" in message
+
+
+def test_sensor_holds_off_while_raw_migrations_run_is_active(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _ = _environment(tmp_path, monkeypatch, TWO)
+    sensor = module.defs().resolve_sensor_def(module.SENSOR_NAME)
+    migration_job = raw_migrations.defs().resolve_job_def(raw_migrations.JOB_NAME)
+
+    with dg.instance_for_test() as instance:
+        _ = instance.add_run(
+            dg.DagsterRun(
+                job_name=migration_job.name,
+                run_id="migrating-orders",
+                status=dg.DagsterRunStatus.STARTED,
+                tags={raw_migrations.FINGERPRINT_TAG: "shopify_orders:deadbeef"},
+            )
+        )
+        result = sensor.evaluate_tick(dg.build_sensor_context(instance=instance))
+
+    requested = {
+        r.tags[module.FINGERPRINT_TAG].split(":")[0] for r in result.run_requests or []
+    }
+    assert requested == {"klaviyo"}
