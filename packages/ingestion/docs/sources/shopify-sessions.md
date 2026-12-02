@@ -149,7 +149,8 @@ In this repository, the reference Dagster consumer (`kit.partitioned`,
 - `shopify_<report>_load` is startable by hand for any range of days. A failed
   window is retried twice.
 - A `schedule` block adds `shopify_<report>_refresh_schedule`, stopped at first.
-  Each tick reads yesterday and today.
+  Each tick reads yesterday and today with a few ShopifyQL queries, against a
+  budget all ShopifyQL sources share.
 - Coverage (`shopify_<report>` in `pipelines.coverage`) moves to a window's end
   once every day through it has loaded.
 

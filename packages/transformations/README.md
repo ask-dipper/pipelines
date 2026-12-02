@@ -51,37 +51,10 @@ Each source's sources, staging models and singular tests exist only when the
 client's `client.yaml` lists the source. Folders under `models/staging/` and
 `tests/` use the `client.yaml` source names.
 
-| Source (`client.yaml` name) | Models |
-| --- | --- |
-| Shopify orders (`shopify_orders`) | `stg_shopify_orders__*`: orders, lines, tags, discount codes, agreements and sales, taxes, discounts, shipping lines, transactions, refunds and their children, order attribution, custom attributes and metafields, fulfillment orders with their lines and holds, fulfillments with their lines and tracking |
-| Shopify customers (`shopify_customers`) | `stg_shopify_customers__*`: customers, addresses, tags, metafields, tax exemptions, company contacts, and field and profile access |
-| Shopify products (`shopify_products`) | `stg_shopify_products__*`: products with their tags, option values, media, metafields and publications; variants with their options and metafields; collections with their rules, metafields, products and publications; and the shop's publications and their sales channels, each as the latest load read them |
-| Shopify discounts (`shopify_discounts`) | `stg_shopify_discounts__*`: code and automatic discounts with their tags, classes, buyers, items, countries and metafields, and their redeem codes, as the latest load read them, leaving out discounts Shopify no longer has |
-| Shopify inventory (`shopify_inventory`) | `stg_shopify_inventory__*`: inventory items and their country customs codes, locations, inventory levels, transfers with their line items, tags and shipments, and shipments with their line items |
-| Shopify inventory history (`shopify_inventory_history`) | `stg_shopify_inventory_history__daily_levels`: each item's units at each location at the start and end of each shop-local day |
-| Shopify sessions (`shopify_sessions`) | `stg_shopify_sessions__sessions` |
-| Shopify landing pages (`shopify_landing_pages`) | `stg_shopify_landing_pages__landing_pages` |
-| Shopify sale costs (`shopify_costs`) | `stg_shopify_costs__sale_costs` |
-| Shopify gift cards (`shopify_gift_cards`) | `stg_shopify_gift_cards__daily_totals` |
-| Shopify store credit summaries (`shopify_store_credit_summaries`) | `stg_shopify_store_credit_summaries__daily_balances` |
-| Shopify store credit transactions (`shopify_store_credit_transactions`) | `stg_shopify_store_credit_transactions__transactions` |
-| Shopify subscriptions (`shopify_subscriptions`) | `stg_shopify_subscriptions__daily_counts` |
-| Klaviyo (`klaviyo`) | `stg_klaviyo__accounts`, `stg_klaviyo__metrics`, `stg_klaviyo__custom_metrics`, `stg_klaviyo__mapped_metrics`, `stg_klaviyo__campaigns`, `stg_klaviyo__campaign_messages`, `stg_klaviyo__flows`, `stg_klaviyo__lists`, `stg_klaviyo__segments`, `stg_klaviyo__list_members`, `stg_klaviyo__segment_members`, `stg_klaviyo__campaign_values`, `stg_klaviyo__flow_daily`, `stg_klaviyo__events`, `stg_klaviyo__event_attributions`, `stg_klaviyo__profiles`. `stg_klaviyo__event_attributions` ties an event, such as Placed Order, to the campaign or flow message Klaviyo credits |
-| TikTok Ads (`tiktok_ads`) | `stg_tiktok_ads__campaigns`, `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads`, `stg_tiktok_ads__ad_daily_report`: TikTok's text values given their real types |
-| Google Ads (`google_ads`) | `stg_google_ads__*`: customers, campaigns, ad groups, ads, and daily reports by campaign, ad, shopping product, keyword and country; Google's text values given their real types and micros turned into currency amounts |
-| Google Search Console (`google_search_console`) | `stg_google_search_console__*`: daily clicks, impressions, CTR and position by country and device, by page, by query and by search appearance, and the property's sitemaps |
-| Meta Ads objects (`meta_ads_objects`) | `stg_meta_ads_objects__*`: ad accounts, campaigns, ad sets, ads, ad creatives, ad images and ad videos; deleted objects are marked `DELETED` and kept |
-| Meta Ads insights (`meta_ads_insights`) | `stg_meta_ads_insights__*`: daily ad insights and the actions, action values and costs per action of each insights row, one row per action type |
-| Meta Ads breakdowns (`meta_ads_breakdowns`) | `stg_meta_ads_breakdowns__*`: daily ad insights and combined action counts/values split by age and gender, platform and placement, and device platform |
-| Meta Ads hourly (`meta_ads_hourly`) | `stg_meta_ads_hourly__ad_insights_by_hour`: hourly ad delivery in the ad account's time zone |
-| Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster's delete events name, which stay in raw |
-| Fairing (`fairing`) | `stg_fairing__responses`, `stg_fairing__questions`: Fairing's text values given their real types; a response Fairing deleted is gone from raw after the next load of `response_ids` |
-| Postscript (`postscript`) | `stg_postscript__subscribers`, `stg_postscript__keywords`: subscribers, opted out ones included, with their opt-in flags, UTC times and a Shopify customer ID only when linked; a subscriber Postscript no longer lists is gone from raw after the next weekly load of `subscriber_ids` |
-| Rivo (`rivo`) | `stg_rivo__points_events`, `stg_rivo__points_redemptions`, `stg_rivo__customers`, `stg_rivo__referrals`, `stg_rivo__vip_tier_memberships`, `stg_rivo__widget_events`, `stg_rivo__metrics`, `stg_rivo__rewards`, `stg_rivo__vip_tiers`, `stg_rivo__earning_rules`, `stg_rivo__referral_campaigns`: the points ledger with revocations flagged, leaving out the events of customers Rivo no longer lists; customers, redemptions, referrals and memberships as they are now, since each load replaces them |
-| Northbeam (`northbeam`) | `stg_northbeam__ad_attribution_daily`: cash and the 1, 7 and 30 day accrual windows, each row's revenue from the metric Northbeam fills for its mode, Northbeam's text values given their real types and accounting modes named `cash` and `accrual`; each reread day replaces all of its raw rows, so restated numbers and dropped rows never linger |
-| VeraCore (`veracore.<connection>`) | `stg_veracore__*`: warehouse orders and their lines, shipped packages and their lines, fully canceled orders and their lines, offers, and stock by offer and warehouse, from every enabled VeraCore connection with its name in `connection`, which every key includes; times and flags typed, warehouse orders of fully canceled orders marked `is_canceled`, voided packages left out (raw keeps them) |
-| Gorgias (`gorgias`) | `stg_gorgias__tickets`, `stg_gorgias__messages`, `stg_gorgias__customers`, `stg_gorgias__events`, `stg_gorgias__merges`, `stg_gorgias__satisfaction_surveys`, `stg_gorgias__users`, `stg_gorgias__teams`, `stg_gorgias__tags`: merged-away tickets and customers are left out, and their messages, surveys and tickets point at the record they merged into; surveys take their send and answer from events |
-| Loop Returns (`loop_returns`) | `stg_loop_returns__headers` |
+Each folder holds one source's models, and its model YAML
+(`_<source>__models.yml`) describes each model and column. `contract.json`
+lists every staging model with its columns, by source, under
+`staging.by_source`.
 
 `dbt_project.yml` gates each source folder's sources, models and singular tests
 with `'<source>' in env_var('ANALYTICS_ENABLED_SOURCES').split(',')`. A source

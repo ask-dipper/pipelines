@@ -66,8 +66,8 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   serialized on the `roster` exclusive-resource tag. A failed window is
   retried twice. Run monitoring stops a run after two hours.
 - A `schedule` block adds `roster_refresh_schedule`, stopped at first. Each
-  tick reads yesterday and today, and every contact. It skips while a run of
-  the job is active.
+  tick reads yesterday and today, and every contact, a quarter of an hour or
+  more. It skips while a run of the job is active.
 - A first load is a Dagster backfill of the days you want.
 - Coverage (`roster` in `pipelines.coverage`) moves to a window's end once
   every dated table has every earlier day and contacts were read since.
