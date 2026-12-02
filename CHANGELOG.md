@@ -9,9 +9,9 @@ lists breaking changes and the steps a client upgrade needs.
 
 - Breaking: The monolithic `meta_ads` source is split into four independent
   sources under the shared `meta_ads` connector and `meta-ads` API budget:
-  `meta_ads_objects` (`rerun_days=1`, `days_per_run=14`), `meta_ads_insights`
+  `meta_ads_objects` (`rerun_days=2`, `days_per_run=14`), `meta_ads_insights`
   (`rerun_days=7`, `days_per_run=7`), `meta_ads_breakdowns` (`rerun_days=7`,
-  `days_per_run=2`), and `meta_ads_hourly` (`rerun_days=1`, `days_per_run=2`).
+  `days_per_run=2`), and `meta_ads_hourly` (`rerun_days=2`, `days_per_run=2`).
   The `meta_ads` source, `meta_ads_load` job, `sources.meta_ads` configuration
   block, and all 18 `stg_meta_ads__*` staging models are removed and replaced
   by `stg_meta_ads_objects__*`, `stg_meta_ads_insights__*`,
@@ -40,16 +40,24 @@ lists breaking changes and the steps a client upgrade needs.
     days can skip copying and backfill the API-retained windows directly.
   - Replace `sources.meta_ads` in `client.yaml` with the desired
     `meta_ads_objects`, `meta_ads_insights`, `meta_ads_breakdowns`, and
-    `meta_ads_hourly` blocks carrying `history_start` and `schedule` (keeping
-    `meta_ads_objects.history_start` no later than the earliest insights
-    source). `meta_ads.json` is unchanged and shared by all four sources.
-    Update any client dbt models referencing `stg_meta_ads__*` to the new
-    `stg_meta_ads_<source>__*` model names.
-  - On the new toolkit release, run a history load for each enabled Meta Ads
-    source in Dipper (or from the last copied day forward when migrating
-    existing tables; windowed tables merge on their keys without deleting
-    copied rows) and verify the new raw datasets and `stg_meta_ads_*` staging
-    views.
+    `meta_ads_hourly` blocks carrying `history_start` and `schedule` (setting
+    `meta_ads_objects.history_start` early enough to cover when referenced
+    campaigns, ad sets, and ads were last updated, or retaining older objects
+    copied from `raw_meta_ads`). `meta_ads.json` is unchanged and shared by all
+    four sources. Update any client dbt models referencing `stg_meta_ads__*` to
+    the new `stg_meta_ads_<source>__*` model names.
+  - On the new toolkit release, populate Dagster partitions and coverage for
+    each enabled Meta Ads source (ADR 0041): `pipelines.coverage` publishes a
+    source's coverage claim only once every partition from `history_start`
+    through today is materialized in Dagster (`gap_free()`). Operators who copy
+    existing tables from `raw_meta_ads` must either set `history_start` to the
+    first day they backfill in Dagster (older copied rows remain intact in
+    raw) or run a history load in Dipper from their configured `history_start`
+    through today so every partition is materialized (windowed Meta Ads tables
+    merge on their keys without deleting copied `DELETED` objects or >390-day
+    hourly rows). Verify the new raw datasets, `stg_meta_ads_*` staging views,
+    and `pipelines.coverage` rows for every enabled `meta_ads_*` source before
+    retiring `raw_meta_ads`.
   - Clean up the retired `meta_ads` source: because `source_drop` resolves
     only active `SOURCE_NAMES`, it rejects `meta_ads` after upgrading to this
     release. Either run `source_drop` with `source: meta_ads` **before**

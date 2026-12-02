@@ -8,6 +8,7 @@ import dagster as dg
 import pytest
 
 from analytics_ingestion.defs.sources import for_source
+from analytics_ingestion.kit import partitioned
 from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.meta_ads.fields import (
     BREAKDOWNS_SOURCE,
@@ -22,7 +23,8 @@ from analytics_ingestion.meta_ads.source import (
     META_ADS_OBJECTS,
 )
 from tests.client_files import client, listing
-from tests.test_meta_ads import environment, fixture, rows
+from tests.meta_fakes import Meta
+from tests.test_meta_ads import campaign, environment, fixture, rows
 from tests.test_partitioned import ticked
 
 ALL_SOURCES = {
@@ -166,11 +168,119 @@ def test_daily_refresh_uses_each_sources_rerun_days(
 
     request = ticked(schedule, datetime(2026, 10, 18, 15, tzinfo=UTC))
     expected_start = (
-        "2026-10-17" if source_name in (OBJECTS_SOURCE, HOURLY_SOURCE) else "2026-10-11"
+        "2026-10-16" if source_name in (OBJECTS_SOURCE, HOURLY_SOURCE) else "2026-10-11"
     )
     assert (request.tags[RANGE_START], request.tags[RANGE_END]) == (
         expected_start,
         "2026-10-18",
+    )
+
+
+def _tick_at(
+    schedule: dg.ScheduleDefinition, instance: dg.DagsterInstance, at: datetime
+) -> dg.RunRequest:
+    with dg.build_schedule_context(
+        instance=instance, scheduled_execution_time=at
+    ) as context:
+        data = schedule.evaluate_tick(context)
+    [request] = data.run_requests or []
+    return request
+
+
+def test_daily_refresh_recovers_after_one_failed_tick(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(partitioned, "RETRY", dg.RetryPolicy(max_retries=0))
+    clock = [datetime(2026, 10, 12, 10, tzinfo=UTC)]
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:
+            assert tz is UTC
+            return clock[0]
+
+    monkeypatch.setattr(partitioned, "datetime", Frozen)
+    healthy = Meta(
+        {
+            "campaigns": [
+                campaign("1", at="2026-10-12T05:00:00-0400"),
+                campaign("2", at="2026-10-12T15:00:00-0400"),
+            ]
+        }
+    )
+    failing = Meta(
+        errors={"campaigns": (400, '{"error":{"message":"throttled","code":17}}')}
+    )
+    sessions = [healthy]
+
+    class Answered:
+        def __init__(self, **_: object) -> None:
+            self.session = sessions[0]
+
+    monkeypatch.setattr("analytics_ingestion.meta_ads.source.Client", Answered)
+    loaded = definitions(monkeypatch, tmp_path, OBJECTS_SOURCE, refresh="daily")
+    job = loaded.resolve_job_def(f"{OBJECTS_SOURCE}_load")
+    schedule = loaded.resolve_schedule_def(f"{OBJECTS_SOURCE}_refresh_schedule")
+    assert isinstance(schedule, dg.ScheduleDefinition)
+    campaigns = [key(OBJECTS_SOURCE, "campaigns")]
+
+    with dg.instance_for_test() as instance:
+        monday = _tick_at(schedule, instance, clock[0])
+        assert (monday.tags[RANGE_START], monday.tags[RANGE_END]) == (
+            "2026-10-10",
+            "2026-10-12",
+        )
+        assert job.execute_in_process(
+            instance=instance, tags=monday.tags, asset_selection=campaigns
+        ).success
+        assert rows(
+            tmp_path,
+            "select id from raw_meta_ads_objects.campaigns order by id",
+            source_name=OBJECTS_SOURCE,
+        ) == [("1",)]
+
+        clock[0] = datetime(2026, 10, 13, 10, tzinfo=UTC)
+        sessions[0] = failing
+        tuesday = _tick_at(schedule, instance, clock[0])
+        assert (tuesday.tags[RANGE_START], tuesday.tags[RANGE_END]) == (
+            "2026-10-11",
+            "2026-10-13",
+        )
+        assert not job.execute_in_process(
+            instance=instance,
+            tags=tuesday.tags,
+            asset_selection=campaigns,
+            raise_on_error=False,
+        ).success
+
+        clock[0] = datetime(2026, 10, 14, 10, tzinfo=UTC)
+        sessions[0] = healthy
+        wednesday = _tick_at(schedule, instance, clock[0])
+        assert (wednesday.tags[RANGE_START], wednesday.tags[RANGE_END]) == (
+            "2026-10-12",
+            "2026-10-14",
+        )
+        assert job.execute_in_process(
+            instance=instance, tags=wednesday.tags, asset_selection=campaigns
+        ).success
+        assert rows(
+            tmp_path,
+            "select id from raw_meta_ads_objects.campaigns order by id",
+            source_name=OBJECTS_SOURCE,
+        ) == [("1",), ("2",)]
+
+    hourly = definitions(monkeypatch, tmp_path, HOURLY_SOURCE, refresh="daily")
+    hourly_schedule = hourly.resolve_schedule_def(f"{HOURLY_SOURCE}_refresh_schedule")
+    assert isinstance(hourly_schedule, dg.ScheduleDefinition)
+    hourly_mon = ticked(hourly_schedule, datetime(2026, 10, 12, 10, tzinfo=UTC))
+    hourly_wed = ticked(hourly_schedule, datetime(2026, 10, 14, 10, tzinfo=UTC))
+    assert (hourly_mon.tags[RANGE_START], hourly_mon.tags[RANGE_END]) == (
+        "2026-10-10",
+        "2026-10-12",
+    )
+    assert (hourly_wed.tags[RANGE_START], hourly_wed.tags[RANGE_END]) == (
+        "2026-10-12",
+        "2026-10-14",
     )
 
 

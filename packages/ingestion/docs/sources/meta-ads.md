@@ -129,17 +129,18 @@ rate limit:
 
 | Source | `rerun_days` (daily refresh) | `days_per_run` (history load) |
 | --- | --- | --- |
-| `meta_ads_objects` | 1 | 14 |
+| `meta_ads_objects` | 2 | 14 |
 | `meta_ads_insights` | 7 | 7 |
 | `meta_ads_breakdowns` | 7 | 2 |
-| `meta_ads_hourly` | 1 | 2 |
+| `meta_ads_hourly` | 2 | 2 |
 
 - Because Meta revises conversions for up to seven days (`7d_click`),
   `meta_ads_insights` and `meta_ads_breakdowns` reread the last seven days and
   today on each scheduled refresh, while `meta_ads_objects` and
-  `meta_ads_hourly` reread yesterday and today on daily refreshes (and the last
-  seven days and today on weekly refreshes so consecutive weekly runs overlap
-  without gaps).
+  `meta_ads_hourly` reread the last two days and today on daily refreshes (so a
+  single missed daily run recovers on the next tick, and the last seven days
+  and today on weekly refreshes so consecutive weekly runs overlap without
+  gaps).
 - A first load is a Dagster backfill of the days you want. Meta keeps about
   37 months of daily insights and 13 months of hourly insights.
 
@@ -159,10 +160,11 @@ In `client.yaml`, list any combination of `sources.meta_ads_objects`,
 `sources.meta_ads_hourly`:
 
 - `history_start`: the first day to load, `YYYY-MM-DD`, in the ad account's
-  time zone. Set `meta_ads_objects.history_start` no later than the earliest
-  insights source (`meta_ads_insights`, `meta_ads_breakdowns`, or
-  `meta_ads_hourly`) so insight rows do not reference ads, ad sets, or
-  campaigns that were never loaded.
+  time zone. Because `meta_ads_objects` filters `campaigns`, `ad_sets`, and
+  `ads` on `updated_time` rather than delivery date, set
+  `meta_ads_objects.history_start` early enough to cover when the campaigns,
+  ad sets, and ads referenced by insights were last updated (or retain older
+  objects copied from an existing dataset).
 - `schedule.refresh`: optional; `daily` or `weekly`.
 
 `meta_ads.json` is shared by all four sources and holds `access_token` and
