@@ -1,7 +1,10 @@
-{#- The toolkit's raw tables that have not loaded yet, for dbt_build: a source
-    turned on before its first load, or a table its loader has not created.
-    Only sources of the toolkit's own staging are checked, so a client's own
-    sources still fail the build when missing. Prints
+{#- The toolkit's raw tables that have not loaded yet, for dbt_build and
+    dbt_check: a source turned on before its first load, or a table its loader
+    has not created. Only sources of the toolkit's own staging are checked, so
+    a client's own sources still fail the build when missing. When ``renames``
+    are given, checks first whether any enabled source still has an unmigrated
+    legacy schema (or legacy local DuckDB file) and prints
+    "analytics-pending-migration <source> <old_schema> <new_schema>". Prints
     "analytics-missing-raw source:<source>.<table>" for each missing table,
     then "analytics-skipped-model <unique_id>" for each toolkit model built on
     one, which the build leaves out. Prints nothing when every table is there.
@@ -9,11 +12,12 @@
     connection's raw_<source>_<name>, and its table is missing only when no
     connection has it: union_connections() leaves the others out. -#}
 
-{% macro analytics_missing_raw_tables() %}
+{% macro analytics_missing_raw_tables(renames=[]) %}
     {%- if not execute -%}{{ return('') }}{%- endif -%}
     {#- run-operation runs no on-run-start hook; attach the local raw files
         the way a build does first. -#}
     {%- do attach_raw_files() -%}
+    {%- do analytics_check_pending_migrations(renames) -%}
     {%- set missing = [] -%}
     {%- for source in graph.sources.values() if source.package_name == 'analytics_toolkit' -%}
         {%- set found = analytics_raw_table_found(source) -%}
@@ -38,6 +42,43 @@
             {{- print('analytics-skipped-model ' ~ unique_id) -}}
         {%- endif -%}
         {%- do queue.extend(children.get(unique_id, [])) -%}
+    {%- endfor -%}
+{% endmacro %}
+
+{#- Check each declared schema rename against the active warehouse (or local
+    raw files under DBT_RAW_ROOT) and print any legacy schema still present. -#}
+{% macro analytics_check_pending_migrations(renames) %}
+    {%- if not renames -%}{{ return('') }}{%- endif -%}
+    {%- set root = env_var('DBT_RAW_ROOT', '') -%}
+    {%- set local_files = (target.name == 'local' and root != '') -%}
+    {%- for rename in renames -%}
+        {%- set found = false -%}
+        {%- set old_escaped = rename.old_schema | replace("'", "''") -%}
+        {%- set new_escaped = rename.new_schema | replace("'", "''") -%}
+        {%- if local_files -%}
+            {%- if rename.old_target -%}
+                {%- set legacy_path = root ~ '/' ~ rename.old_target ~ '/local/' ~ rename.old_target ~ '.duckdb' -%}
+                {%- set path_escaped = legacy_path | replace("'", "''") -%}
+                {%- if run_query("select count(*) from glob('" ~ path_escaped ~ "')").columns[0].values()[0] > 0 -%}
+                    {%- set found = true -%}
+                {%- endif -%}
+            {%- endif -%}
+            {%- if not found -%}
+                {%- set query = "select count(*) from information_schema.schemata where lower(catalog_name) = lower('" ~ new_escaped ~ "') and lower(schema_name) = lower('" ~ old_escaped ~ "')" -%}
+                {%- if run_query(query).columns[0].values()[0] > 0 -%}
+                    {%- set found = true -%}
+                {%- endif -%}
+            {%- endif -%}
+        {%- else -%}
+            {%- set db_escaped = target.database | replace("'", "''") -%}
+            {%- set query = "select count(*) from information_schema.schemata where lower(catalog_name) = lower('" ~ db_escaped ~ "') and lower(schema_name) = lower('" ~ old_escaped ~ "')" -%}
+            {%- if run_query(query).columns[0].values()[0] > 0 -%}
+                {%- set found = true -%}
+            {%- endif -%}
+        {%- endif -%}
+        {%- if found -%}
+            {{- print('analytics-pending-migration ' ~ rename.source ~ ' ' ~ rename.old_schema ~ ' ' ~ rename.new_schema) -}}
+        {%- endif -%}
     {%- endfor -%}
 {% endmacro %}
 

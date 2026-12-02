@@ -16,9 +16,12 @@ import subprocess
 import sys
 import threading
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import IO
+
+import dagster as dg
+from analytics_client_config import load, renames_for_config
 
 from analytics_transformations.client_dbt import executable
 from analytics_transformations.manifest_values import mapping, read_json, sequence, text
@@ -97,7 +100,7 @@ def run_dbt(env: Mapping[str, str], verb: str, where: Where) -> None:
 
 
 def run_operation(
-    env: Mapping[str, str], macro: str, arguments: Mapping[str, str], where: Where
+    env: Mapping[str, str], macro: str, arguments: Mapping[str, object], where: Where
 ) -> str:
     """Run the macro ``macro`` with ``arguments`` through ``dbt
     run-operation`` and return what it printed; raise as ``run_dbt`` does."""
@@ -141,6 +144,11 @@ class Unloaded:
 TOOLKIT = "package:analytics_toolkit"
 MISSING_RAW = "analytics-missing-raw "
 SKIPPED_MODEL = "analytics-skipped-model "
+PENDING_MIGRATION = "analytics-pending-migration "
+
+
+class PendingMigrationError(RuntimeError):
+    """Raised when an enabled source still has an unmigrated legacy schema."""
 
 
 def _marked(output: str, mark: str) -> tuple[str, ...]:
@@ -152,12 +160,44 @@ def _marked(output: str, mark: str) -> tuple[str, ...]:
     return tuple(found)
 
 
+def _pending_details(lines: Sequence[str]) -> str:
+    parts_list: list[str] = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) >= 3:
+            parts_list.append(f"{parts[0]} ({parts[1]} -> {parts[2]})")
+        else:
+            parts_list.append(line)
+    return ", ".join(parts_list)
+
+
 def unloaded(env: Mapping[str, str], where: Where) -> Unloaded:
-    """Ask the project which of the toolkit's raw tables are missing. Its
-    artifacts go to their own folder, so they never mix with a build's."""
+    """Fail fast on unmigrated legacy schemas, else return missing toolkit
+    raw tables. Artifacts go to their own folder so they never mix with a build's."""
+    renames = [asdict(rename) for rename in renames_for_config(load(env))]
     folder = Where(where.project, where.namespace, where.target / "missing")
-    output = run_operation(env, "analytics_missing_raw_tables", {}, folder)
+    output = run_operation(
+        env, "analytics_missing_raw_tables", {"renames": renames}, folder
+    )
+    pending = _marked(output, PENDING_MIGRATION)
+    if pending:
+        raise PendingMigrationError(
+            f"Unmigrated legacy raw data blocks dbt ({_pending_details(pending)}). "
+            "Run raw_migrations_run or wait for raw_migrations_after_upgrade."
+        )
     return Unloaded(_marked(output, MISSING_RAW), _marked(output, SKIPPED_MODEL))
+
+
+def log_skipped(logger: dg.DagsterLogManager, skipped: Unloaded) -> None:
+    """Log one warning naming every skipped toolkit raw table and model."""
+    if not skipped.tables:
+        return
+    logger.warning(
+        "Left out toolkit staging whose raw tables have not loaded yet. "
+        "Tables: %s. Models: %s.",
+        ", ".join(skipped.tables),
+        ", ".join(skipped.models) or "none",
+    )
 
 
 def dbt_build(env: Mapping[str, str], where: Where, skip: Unloaded) -> None:
