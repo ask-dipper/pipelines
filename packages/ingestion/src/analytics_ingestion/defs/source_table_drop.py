@@ -65,9 +65,7 @@ def connections(
         if not decl.lists_tables:
             continue
         listed = cast(Mapping[str, object], config.sources.raw(decl.name) or {})
-        found[decl.name] = {
-            name: decl.loader(config, env, name) for name in listed
-        }
+        found[decl.name] = {name: decl.loader(config, env, name) for name in listed}
     return found
 
 

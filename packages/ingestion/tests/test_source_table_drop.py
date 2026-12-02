@@ -18,6 +18,7 @@ from tests.bigquery_fakes import FakeBigQuery
 from tests.client_files import write_client
 from tests.conftest import ThrottledAdapter
 from tests.dagster_runs import report
+from tests.duckdb_reads import raw_rows
 from tests.test_google_sheets import (
     WINDOW,
     ZONE,
@@ -59,7 +60,8 @@ sources:
 """
 TABLES = (
     "select table_name from information_schema.tables "
-    "where table_schema = 'raw_c' and table_name not like '_dlt%' order by 1"
+    "where table_schema = 'raw_google_sheets_c' "
+    "and table_name not like '_dlt%' order by 1"
 )
 
 
@@ -114,7 +116,7 @@ def test_a_drop_deletes_one_tabs_table_and_forgets_its_asset(
 
         assert report(result) == {
             "source": "google_sheets.c",
-            "dataset": "raw_c",
+            "dataset": "raw_google_sheets_c",
             "table": "prices",
             "dropped": ["prices"],
             "assets": ["raw/google_sheets/c/prices"],
@@ -124,11 +126,15 @@ def test_a_drop_deletes_one_tabs_table_and_forgets_its_asset(
         assert left == {kept, "raw/google_sheets/d/products"}
 
     assert rows(tmp_path, TABLES, "c") == [("products",)]
-    assert rows(tmp_path, "select sku from raw_c.products order by 1", "c") == [
+    assert rows(
+        tmp_path, "select sku from raw_google_sheets_c.products order by 1", "c"
+    ) == [
         ("A-1",),
         ("B-2",),
     ]
-    assert rows(tmp_path, "select sku from raw_d.products", "d") == [("Z-9",)]
+    assert rows(tmp_path, "select sku from raw_google_sheets_d.products", "d") == [
+        ("Z-9",)
+    ]
 
 
 def test_a_drop_run_again_finds_nothing(
@@ -155,7 +161,9 @@ def test_a_tab_of_a_connection_never_loaded_has_nothing_to_drop(
 
     assert found["dropped"] == []
     # Looking made no warehouse file.
-    assert not (tmp_path / "state/c/local/c.duckdb").exists()
+    assert not (
+        tmp_path / "state/google_sheets_c/local/google_sheets_c.duckdb"
+    ).exists()
 
 
 @pytest.mark.parametrize(
@@ -226,13 +234,17 @@ def test_a_tab_listed_again_under_a_dropped_name_starts_from_nothing(
     columns = rows(
         tmp_path,
         "select column_name from information_schema.columns "
-        "where table_schema = 'raw_c' and table_name = 'prices' "
+        "where table_schema = 'raw_google_sheets_c' and table_name = 'prices' "
         "and column_name not like '_dlt%' order by 1",
         "c",
     )
     assert columns == ([("_snapshot_date",), ("sku",)] if daily else [("sku",)])
-    assert rows(tmp_path, "select sku from raw_c.prices", "c") == [("Z-9",)]
-    assert rows(tmp_path, "select count(*) from raw_c.products", "c") == [(2,)]
+    assert rows(tmp_path, "select sku from raw_google_sheets_c.prices", "c") == [
+        ("Z-9",)
+    ]
+    assert rows(tmp_path, "select count(*) from raw_google_sheets_c.products", "c") == [
+        (2,)
+    ]
 
 
 def test_a_windowed_table_goes_with_the_listing_of_its_keys(
@@ -250,9 +262,11 @@ def test_a_windowed_table_goes_with_the_listing_of_its_keys(
     _ = write_client(monkeypatch, tmp_path, GOODDAY)
     raw = (
         "select table_name from information_schema.tables where "
-        "table_schema = 'raw_goodday' and table_name not like '_dlt%' order by 1"
+        "table_schema = 'raw_bigquery_goodday' "
+        "and table_name not like '_dlt%' order by 1"
     )
-    assert rows(tmp_path, raw, "goodday") == [
+    db = bigquery_fakes.raw_file(tmp_path)
+    assert raw_rows(db, raw) == [
         ("inventory_by_item",),
         ("orders",),
         ("orders_keys",),
@@ -272,14 +286,14 @@ def test_a_windowed_table_goes_with_the_listing_of_its_keys(
 
     assert found == {
         "source": "bigquery.goodday",
-        "dataset": "raw_goodday",
+        "dataset": "raw_bigquery_goodday",
         "table": "orders",
         "dropped": ["orders", "orders_keys"],
         "assets": ["raw/bigquery/goodday/orders", keys],
     }
-    assert rows(tmp_path, raw, "goodday") == [("inventory_by_item",)]
-    assert rows(
-        tmp_path, "select item_id from raw_goodday.inventory_by_item", "goodday"
+    assert raw_rows(db, raw) == [("inventory_by_item",)]
+    assert raw_rows(
+        db, "select item_id from raw_bigquery_goodday.inventory_by_item"
     ) == [(1,)]
 
 
@@ -308,8 +322,9 @@ def test_a_listed_table_named_like_a_dropped_tables_keys_stays(
     )
 
     assert found["dropped"] == ["orders"]
-    assert rows(
-        tmp_path, "select order_id from raw_goodday.orders_keys", "goodday"
+    assert raw_rows(
+        bigquery_fakes.raw_file(tmp_path),
+        "select order_id from raw_bigquery_goodday.orders_keys",
     ) == [(7,)]
 
 
@@ -339,7 +354,9 @@ def test_an_unlisted_table_named_like_a_dropped_tables_keys_stays(
         assert first["dropped"] == ["prices"]
         assert first["assets"] == []
         assert rows(tmp_path, TABLES, "c") == [("prices_keys",), ("products",)]
-        assert rows(tmp_path, "select key from raw_c.prices_keys", "c") == [("k-1",)]
+        assert rows(
+            tmp_path, "select key from raw_google_sheets_c.prices_keys", "c"
+        ) == [("k-1",)]
 
         second = report(
             job.execute_in_process(
