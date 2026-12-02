@@ -12,37 +12,44 @@ fingerprint succeeded, so it asks again only when a release changes them or
 a source is turned on. A failed run is asked for again, up to ``ATTEMPTS``
 runs per fingerprint. Each run carries its source's exclusive-resource tag,
 so it never runs beside that source's load; a run started without that tag
-is refused. Both register while client.yaml turns on a source that declares
-its columns.
+is refused. While a ``raw_migrations_run`` for a source is active, the sensor
+waits before requesting ``raw_columns_add``, and once a migration succeeds it
+requests a fresh check so migrated tables receive declared columns. Both
+register while client.yaml turns on a source that declares its columns.
 """
 
 import hashlib
 import json
 import os
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping, Sequence
 
 import dagster as dg
+from analytics_client_config import migration_fingerprint, renames_for_source
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, WORK_LANE
 from dlt.common.schema.typing import TTableSchemaColumns
 from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.declared_columns import declared
+from analytics_ingestion.defs import raw_migrations
+from analytics_ingestion.kit.dagster import run_setting
+from analytics_ingestion.kit.migrations import PendingMigrationError
+from analytics_ingestion.kit.upgrade_sensor import (
+    ATTEMPTS,
+    Decision,
+    Evaluation,
+    SensorSpec,
+    active_sources,
+    evaluate,
+)
+from analytics_ingestion.kit.upgrade_sensor import decide as upgrade_decide
 from analytics_ingestion.source_data import add_declared_columns, resource_tag
 
 JOB_NAME = "raw_columns_add"
 SENSOR_NAME = "raw_columns_after_upgrade"
 FINGERPRINT_TAG = "analytics/raw-columns-fingerprint"
-ATTEMPTS = 3
 MAX_SECONDS = 600
-_WAITING = (
-    dg.DagsterRunStatus.QUEUED,
-    dg.DagsterRunStatus.NOT_STARTED,
-    dg.DagsterRunStatus.STARTING,
-    dg.DagsterRunStatus.STARTED,
-    dg.DagsterRunStatus.CANCELING,
-)
+SPEC = SensorSpec(JOB_NAME, "add_raw_columns", FINGERPRINT_TAG)
 
 
 class RawColumnsConfig(dg.Config):
@@ -74,7 +81,10 @@ def add_raw_columns(
             f"Start the run with the tag {EXCLUSIVE_RESOURCE}={wanted}, so it "
             f"never runs beside a load of {source}"
         )
-    added = add_declared_columns(os.environ, source)
+    try:
+        added = add_declared_columns(os.environ, source)
+    except PendingMigrationError as error:
+        raise dg.Failure(str(error)) from None
     for table, names in added.items():
         context.log.info("Added to %s: %s", table, ", ".join(names))
     if not added:
@@ -115,69 +125,62 @@ def fingerprint(tables: Mapping[str, TTableSchemaColumns]) -> str:
     return hashlib.sha256(json.dumps(shape).encode()).hexdigest()[:16]
 
 
-@dataclass(frozen=True)
-class Decision:
-    requests: list[dg.RunRequest]
-    cursor: dict[str, str]
-
-
 def decide(
     fingerprints: Mapping[str, str],
     recorded: Mapping[str, str],
     runs: Mapping[str, Sequence[dg.DagsterRunStatus]],
+    blocked: Collection[str] = (),
 ) -> Decision:
     """The runs to ask for and the fingerprints to record, given each enabled
     source's fingerprint, those recorded and the statuses of the runs for
     each ``<source>:<fingerprint>``."""
-    cursor = {s: f for s, f in recorded.items() if s in fingerprints}
-    requests: list[dg.RunRequest] = []
-    for source, current in sorted(fingerprints.items()):
-        if recorded.get(source) == current:
-            continue
-        key = f"{source}:{current}"
-        statuses = runs.get(key, ())
-        if any(status in _WAITING for status in statuses):
-            continue
-        if dg.DagsterRunStatus.SUCCESS in statuses:
-            cursor[source] = current
-        elif len(statuses) < ATTEMPTS:
-            requests.append(
-                dg.RunRequest(
-                    run_key=f"{key}:{len(statuses) + 1}",
-                    run_config={
-                        "ops": {"add_raw_columns": {"config": {"source": source}}}
-                    },
-                    tags={
-                        EXCLUSIVE_RESOURCE: resource_tag(source),
-                        FINGERPRINT_TAG: key,
-                    },
-                )
-            )
-    return Decision(requests, cursor)
+    return upgrade_decide(SPEC, Evaluation(fingerprints, recorded, runs, blocked))
+
+
+def _completed_migration_runs(
+    instance: dg.DagsterInstance, source: str
+) -> tuple[str, ...]:
+    records = instance.get_run_records(
+        filters=dg.RunsFilter(
+            job_name=raw_migrations.JOB_NAME,
+            statuses=[dg.DagsterRunStatus.SUCCESS],
+        )
+    )
+    found: list[str] = []
+    for record in records:
+        run = record.dagster_run
+        tag = run.tags.get(raw_migrations.FINGERPRINT_TAG, "")
+        if tag.startswith(f"{source}:") or (
+            run_setting(run, raw_migrations.SPEC.op_name, "source") == source
+        ):
+            found.append(run.run_id)
+    return tuple(sorted(found))
+
+
+def _source_fingerprint(
+    tables: Mapping[str, TTableSchemaColumns],
+    migration_fp: str,
+    completed_migrations: Sequence[str],
+) -> str:
+    base = fingerprint(tables)
+    if not migration_fp and not completed_migrations:
+        return base
+    payload = [base, migration_fp, list(completed_migrations)]
+    return hashlib.sha256(json.dumps(payload).encode()).hexdigest()[:16]
 
 
 def _tick(context: dg.SensorEvaluationContext) -> dg.SensorResult:
     config = client_config()
-    fingerprints = {
-        source: fingerprint(columns)
-        for source in config.sources.enabled
-        if (columns := declared(source)) is not None
-    }
-    recorded: dict[str, str] = json.loads(context.cursor) if context.cursor else {}
-    runs: dict[str, list[dg.DagsterRunStatus]] = {}
-    for source, current in fingerprints.items():
-        if recorded.get(source) == current:
+    fingerprints: dict[str, str] = {}
+    for source in config.sources.enabled:
+        if (columns := declared(source)) is None:
             continue
-        key = f"{source}:{current}"
-        found = context.instance.get_runs(
-            filters=dg.RunsFilter(job_name=JOB_NAME, tags={FINGERPRINT_TAG: key})
-        )
-        runs[key] = [run.status for run in found]
-    decision = decide(fingerprints, recorded, runs)
-    return dg.SensorResult(
-        run_requests=decision.requests,
-        cursor=json.dumps(decision.cursor, sort_keys=True),
-    )
+        renames = renames_for_source(source, config)
+        migration_fp = migration_fingerprint(renames) if renames else ""
+        completed = _completed_migration_runs(context.instance, source)
+        fingerprints[source] = _source_fingerprint(columns, migration_fp, completed)
+    blocked = active_sources(context.instance, raw_migrations.SPEC)
+    return evaluate(context, SPEC, fingerprints, blocked=blocked)
 
 
 after_upgrade = dg.SensorDefinition(
@@ -204,3 +207,22 @@ def build_definitions(config: ClientConfig) -> dg.Definitions:
 @dg.definitions
 def defs() -> dg.Definitions:
     return build_definitions(client_config())
+
+
+__all__ = [
+    "ATTEMPTS",
+    "FINGERPRINT_TAG",
+    "JOB_NAME",
+    "MAX_SECONDS",
+    "SENSOR_NAME",
+    "SPEC",
+    "Decision",
+    "RawColumnsConfig",
+    "add_raw_columns",
+    "after_upgrade",
+    "build_definitions",
+    "decide",
+    "defs",
+    "fingerprint",
+    "job",
+]

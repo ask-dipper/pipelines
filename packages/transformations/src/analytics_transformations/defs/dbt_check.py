@@ -7,16 +7,25 @@ that ``ref`` and a ``name``. The run reads the project from that commit
 builds it, tests included, into ``<environment>_check_<name>``, the name's
 runs of underscores each brought to one: schemas such as
 ``development_check_orders_staging`` and ``development_check_orders_marts``,
-apart from the ones people read. It reports each model's and test's outcome
-as run metadata, which Dagster's API returns: a status, the rows the warehouse
-says a statement wrote where it says, how many rows broke each failed test,
-and dbt's own message for each node that did not succeed. A failed check
-also names the step that stopped it (parse, rules or build) and, when the
-model checks did, every problem they found, each with its rule and the node it
-is about, so the draft is fixed in one pass. A message is dbt's
-and the warehouse's text, which can quote a value, so a consumer shows it only
-to the people who may read the models. The run fails when a check or the
-build does, and its reason ends with each failed node's message.
+apart from the ones people read.
+
+Like ``dbt_build``, it fails fast when an enabled source still has an
+unmigrated legacy raw schema, and skips toolkit staging whose raw tables have
+not loaded yet (logging one warning and reporting ``skipped_raw_tables`` and
+``skipped_models``). Client models built on skipped staging or missing client
+sources still fail the check, and a check whose exclusions leave zero models or
+tests to run fails at ``step="build"`` so required tests are never bypassed.
+
+It reports each model's and test's outcome as run metadata, which Dagster's
+API returns: a status, the rows the warehouse says a statement wrote where it
+says, how many rows broke each failed test, and dbt's own message for each
+node that did not succeed. A failed check also names the step that stopped it
+(parse, rules or build) and, when the model checks did, every problem they
+found, each with its rule and the node it is about, so the draft is fixed in
+one pass. A message is dbt's and the warehouse's text, which can quote a
+value, so a consumer shows it only to the people who may read the models. The
+run fails when a check or the build does, and its reason ends with each failed
+node's message.
 
 Running again with the same name replaces that scratch build. A scratch
 namespace holds a copy of the client's models, so its schemas need the same
@@ -38,11 +47,16 @@ from analytics_transformations.client_project import client_project
 from analytics_transformations.dbt_runs import (
     BuiltRelation,
     NodeResult,
+    Unloaded,
     Where,
     built_relations,
+    dbt_build,
     failure_reason,
+    log_skipped,
+    reject_skipped_dependents,
     results,
     run_dbt,
+    unloaded,
 )
 from analytics_transformations.defs.dbt_docs import docs_namespace
 from analytics_transformations.drops import active_runs, run_setting
@@ -88,6 +102,7 @@ class Report:
     step: str = ""
     # Each broken model check, when the rules step stopped it.
     problems: Sequence[Problem] = ()
+    skipped: Unloaded = Unloaded()
 
     def metadata(
         self,
@@ -106,6 +121,8 @@ class Report:
             ),
             "step": dg.MetadataValue.text(self.step),
             "problems": dg.MetadataValue.json([asdict(each) for each in self.problems]),
+            "skipped_raw_tables": dg.MetadataValue.json(list(self.skipped.tables)),
+            "skipped_models": dg.MetadataValue.json(list(self.skipped.models)),
         }
 
 
@@ -141,15 +158,23 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
         where = Where(project.path, namespace, Path(folder))
         dbt_env = project.environment(env)
         step = "parse"
+        skipped = Unloaded()
         try:
             run_dbt(dbt_env, "parse", where)
             step = "rules"
-            check_manifest(
-                read_json(where.target / "manifest.json"), namespace=namespace
-            )
+            manifest = read_json(where.target / "manifest.json")
+            check_manifest(manifest, namespace=namespace)
             if build:
                 step = "build"
-                run_dbt(dbt_env, "build", where)
+                skipped = unloaded(dbt_env, where)
+                reject_skipped_dependents(manifest, skipped)
+                dbt_build(dbt_env, where, skipped)
+                if skipped.models and not results(where.target):
+                    tables = ", ".join(skipped.tables) or "none"
+                    raise RuntimeError(
+                        "dbt check ran no models or tests because every enabled "
+                        f"toolkit model's raw tables have not loaded yet ({tables})"
+                    )
         except (RuntimeError, ValueError) as error:
             nodes = results(where.target)
             problems = error.problems if isinstance(error, ManifestProblems) else ()
@@ -160,12 +185,20 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
                 config_from_ref,
                 step=step,
                 problems=problems,
+                skipped=skipped,
             )
             reason = failure_reason(str(error), nodes)
             raise dg.Failure(reason, metadata=report.metadata()) from None
         nodes = results(where.target)
         relations = built_relations(where.target, nodes) if config_from_ref else ()
-        return Report(project.commit, namespace, nodes, config_from_ref, relations)
+        return Report(
+            project.commit,
+            namespace,
+            nodes,
+            config_from_ref,
+            relations,
+            skipped=skipped,
+        )
 
 
 @dg.op(
@@ -178,6 +211,7 @@ def check_dbt_draft(
     report = check(
         os.environ, config.ref, config.name, config_from_ref=config.config_from_ref
     )
+    log_skipped(context.log, report.skipped)
     context.log.info("dbt check passed in %s", report.namespace)
     return dg.Output(None, metadata=report.metadata())
 

@@ -61,7 +61,6 @@ a source knows this module exists.
 """
 
 import os
-import re
 from bisect import bisect_right
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
@@ -79,6 +78,7 @@ from analytics_ingestion.kit.dagster import (
     load_job,
     require_files,
 )
+from analytics_ingestion.kit.migrations import PendingMigrationError
 from analytics_ingestion.kit.partitioned_schedules import (
     RANGE_END,
     RANGE_START,
@@ -91,7 +91,7 @@ from analytics_ingestion.kit.plan import (
     snapshot_keys,
     windowed_keys,
 )
-from analytics_ingestion.kit.runtime import target_name
+from analytics_ingestion.kit.runtime import resource_tag, target_name
 from analytics_ingestion.kit.windowed import Metadata, Table, WindowedSource, load
 
 # A failed window or snapshot reads the same again, so retrying it is safe.
@@ -116,9 +116,8 @@ def require_source_files(
     of several connections (ADR 0069)."""
     listed, _, connection = source.name.partition(".")
     if connection:
-        connector = settings or listed
         require_files(
-            env, target_name(source.name), settings=f"{connector}_{connection}"
+            env, target_name(source.name), settings=f"{settings or listed}_{connection}"
         )
     else:
         require_files(env, source.name, settings=settings)
@@ -163,7 +162,7 @@ def partitioned_capture(
 
 
 def _source_tags(source: WindowedSource, plan: Plan) -> dict[str, str]:
-    base = job_tags(re.sub(r"[._]", "-", source.name), plan.max_runtime)
+    base = job_tags(resource_tag(source.name), plan.max_runtime)
     # Windows and snapshots are idempotent, so Dagster may retry them.
     base.pop("dagster/retry_on_asset_or_op_failure", None)
     budget = {API_BUDGET: plan.api_budget} if plan.api_budget is not None else {}
@@ -294,10 +293,11 @@ def stoppable_load(
     source: WindowedSource, window: tuple[datetime, datetime], tables: list[str]
 ) -> Metadata:
     """``load``, failing for good when its run is cancelled or reaches its
-    max runtime: under a retry policy Dagster would retry the interrupted
-    step, restarting the read the run was stopped to end."""
+    max runtime, or when a breaking schema migration is still pending."""
     try:
         return load(source, os.environ, window, tables)
+    except PendingMigrationError as error:
+        raise dg.Failure(str(error), allow_retries=False) from None
     except dg.DagsterExecutionInterruptedError as error:
         raise dg.Failure("The run was stopped.", allow_retries=False) from error
 
