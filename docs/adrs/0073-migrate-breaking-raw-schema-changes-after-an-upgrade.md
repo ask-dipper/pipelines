@@ -1,4 +1,4 @@
-# 0072: Migrate breaking raw schema changes after an upgrade
+# 0073: Migrate breaking raw schema changes after an upgrade
 
 Date: 2026-12-01
 

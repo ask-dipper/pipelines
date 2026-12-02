@@ -144,6 +144,20 @@ def test_build_builds_the_project_in_the_environment_namespace(
     assert found[0] == len(GOOD_ORDERS)
 
 
+def test_toolkit_staging_refuses_to_replace_its_ownership_comment(
+    tmp_path: Path,
+) -> None:
+    write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
+    project = tmp_path / "project"
+    _ = shutil.copytree(DBT, project, ignore=shutil.ignore_patterns("target", "logs"))
+    model = project / "models/staging/shopify_orders/stg_shopify_orders__orders.sql"
+    _ = model.write_text(
+        "{{ config(persist_docs={'relation': true}) }}\n" + model.read_text()
+    )
+    with pytest.raises(dg.Failure, match="persist_docs.relation"):
+        module.build({**dbt_env(tmp_path), "DBT_PROJECT_DIR": str(project)})
+
+
 def test_a_failed_build_raises(tmp_path: Path) -> None:
     env = {**dbt_env(tmp_path), "DBT_PROJECT_DIR": str(tmp_path / "missing")}
 

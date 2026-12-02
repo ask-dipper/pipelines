@@ -1,4 +1,4 @@
-"""Migration ledger receipts and verified local DuckDB file copies (ADR 0072)."""
+"""Migration ledger receipts and verified local DuckDB file copies (ADR 0073)."""
 
 from __future__ import annotations
 

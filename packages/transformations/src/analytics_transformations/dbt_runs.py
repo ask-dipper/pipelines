@@ -32,7 +32,7 @@ from analytics_client_config import (
     renames_for_config,
 )
 
-from analytics_transformations.client_dbt import executable
+from analytics_transformations.client_dbt import dbt_env, executable
 from analytics_transformations.manifest_values import mapping, read_json, sequence, text
 
 TIMEOUT_SECONDS = 3 * 60 * 60
@@ -106,6 +106,13 @@ def run_dbt(env: Mapping[str, str], verb: str, where: Where) -> None:
     """Run ``dbt <verb>``; raise RuntimeError when it fails or runs too long.
     The artifacts, such as ``run_results.json``, stay even when it fails."""
     _ = _run(command(env, verb, where), env, verb, where)
+
+
+def parse_build(env: Mapping[str, str], where: Where) -> None:
+    """Parse with build flags, without running hooks or opening the warehouse."""
+    _, verb, *options = command(env, "build", where)
+    args = [sys.executable, "-m", "analytics_transformations.build_manifest", *options]
+    _ = _run(args, dbt_env(env), verb, where)
 
 
 def run_operation(

@@ -1,4 +1,4 @@
-"""Breaking raw schema migrations across DuckDB, DuckLake, and Snowflake (ADR 0072).
+"""Breaking raw schema migrations across DuckDB, DuckLake, and Snowflake (ADR 0073).
 
 DuckDB and DuckLake lack ``ALTER SCHEMA ... RENAME`` and ``ALTER TABLE ...
 SET SCHEMA``, so migrations on those warehouses verify every schema object is a

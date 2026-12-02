@@ -1,4 +1,4 @@
-"""Shared sensor evaluation for per-source post-upgrade jobs (ADR 0066, ADR 0072)."""
+"""Shared sensor evaluation for per-source post-upgrade jobs (ADR 0066, ADR 0073)."""
 
 from __future__ import annotations
 

@@ -528,7 +528,7 @@ A source turned on before its first load has no raw tables yet. Before it
 builds, the job runs the `analytics_missing_raw_tables` macro, which first
 fails fast with `PendingMigrationError` if any enabled source still has an
 unmigrated legacy raw schema or local connection DuckDB file
-([ADR 0072](../../docs/adrs/0072-migrate-breaking-raw-schema-changes-after-an-upgrade.md)),
+([ADR 0073](../../docs/adrs/0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md)),
 then checks each raw table the toolkit's staging reads. It leaves out the toolkit models
 built on a missing table (`--exclude 'source:<source>.<table>+,package:analytics_toolkit'`)
 and logs one warning that names them. The step's `skipped_raw_tables` and
@@ -544,7 +544,7 @@ Every minute it looks for runs that succeeded since its last look in the
 `ingestion` code location, the only one that writes raw data, leaving out its
 `scaffold_check`, `raw_columns_add`, and `raw_migrations_run`, which load no rows
 ([ADR 0066](../../docs/adrs/0066-add-declared-raw-columns-after-an-upgrade.md),
-[ADR 0072](../../docs/adrs/0072-migrate-breaking-raw-schema-changes-after-an-upgrade.md)). If it finds any, it asks for one build, which waits in the
+[ADR 0073](../../docs/adrs/0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md)). If it finds any, it asks for one build, which waits in the
 run queue behind the loads. While a build it asked for is still waiting to
 start, newer loads ask for no other: that build reads them. On its first tick
 the sensor only notes the time, so loads from before it started ask for no
@@ -665,6 +665,16 @@ lists the dbt node ID, catalog, schema and actual table or view name for each
 model that built. It holds no row of data. A failed check fails the run with
 metadata as far as dbt got. The job never retries and carries the startable tag,
 and `contract.json` lists it with its settings.
+
+`dbt_staging_owners` parses the currently deployed project in the environment's
+normal namespace with build flags, without running hooks or executing models.
+A toolkit staging build marks each view with its dbt model ID in the warehouse
+comment. Replacing the view does not give its replacement that ID. Leave
+`persist_docs.relation` off for toolkit staging views: a build refuses that
+setting because it asks dbt to write documentation to the same comment.
+A source drop asks for the project check as well:
+the resulting physical staging names include client aliases. The check runs
+beside the drop in the rules lane and needs no separate action from the caller.
 
 `dbt_rules` takes the same settings and stops after the model checks: it
 runs `dbt parse` and the model checks, builds nothing and opens no warehouse.
