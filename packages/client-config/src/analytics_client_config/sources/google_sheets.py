@@ -57,4 +57,11 @@ SOURCE = SourceDeclaration(
     ),
     takes_connections=True,
     flat_settings=("tables", "schedule"),
+    sample={
+        "catalog": {
+            "tables": {
+                "products": {"spreadsheet_id": "fixture-spreadsheet", "tab_id": 0}
+            }
+        }
+    },
 )

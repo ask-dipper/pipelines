@@ -10,7 +10,7 @@ from typing import cast
 
 import pytest
 import yaml
-from analytics_client_config import CONNECTION_SOURCES, SOURCE_NAMES
+from analytics_client_config import CONNECTION_SOURCES, SAMPLE_SOURCES, SOURCE_NAMES
 
 from tests import dbt_selection
 
@@ -172,14 +172,11 @@ def test_selection_enables_every_source() -> None:
         for path in (ROOT / "dbt/models/staging").iterdir()
     }
     enabled = dbt_selection.ENV["ANALYTICS_ENABLED_SOURCES"].split(",")
-    # BigQuery, Snowflake and Google Sheets connections hold the client's own
-    # tables, which no toolkit model reads.
+    # Each sample connection is on by its own name, such as veracore.oms.
     assert enabled == sorted(
-        [
-            "google_sheets.catalog",
-            "veracore.oms",
-            *(name for name in SOURCE_NAMES if name not in CONNECTION_SOURCES),
-        ]
+        f"{name}.{connection}" if name in CONNECTION_SOURCES else name
+        for name, sample in SAMPLE_SOURCES.items()
+        for connection in (sample if name in CONNECTION_SOURCES else [name])
     )
 
 

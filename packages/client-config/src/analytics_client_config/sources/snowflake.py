@@ -9,7 +9,7 @@ from analytics_client_config.schema import (
     schedule_schema,
     text_schema,
 )
-from analytics_client_config.sources import SourceDeclaration
+from analytics_client_config.sources import SAMPLE_WINDOW, SourceDeclaration
 
 LANE = "daily"
 
@@ -40,4 +40,16 @@ SOURCE = SourceDeclaration(
         empty=False,
     ),
     takes_connections=True,
+    sample={
+        "heap": {
+            "database": "HEAP_SHARE",
+            "schema": "main",
+            "warehouse": "LOADING",
+            **SAMPLE_WINDOW,
+            "tables": {
+                "users": None,
+                "all_events": {"window_column": "time", "primary_key": ["event_id"]},
+            },
+        }
+    },
 )

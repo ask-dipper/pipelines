@@ -206,7 +206,8 @@ root project and the `analytics_toolkit` package, so a client project gets the
 same rules as the toolkit. The package check runs them on the manifest of the
 check client, `tests/client.yaml`, and on one parsed with
 `tests/client-all-sources.yaml`, which enables every source, so every toolkit
-model stays checked.
+model stays checked. `tests/test_client_files.py` builds that file from the
+sample block of each source declaration in client-config.
 
 ```sh
 DBT_NAMESPACE=check python -m analytics_transformations.manifest_checks dbt/target/manifest.json
