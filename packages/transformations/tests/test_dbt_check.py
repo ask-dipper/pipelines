@@ -362,6 +362,22 @@ def test_check_fails_when_client_model_reads_missing_client_source(
     assert failure.value.metadata["step"] == dg.MetadataValue.text("build")
 
 
+def test_check_fails_when_skips_leave_zero_nodes_to_build(tmp_path: Path) -> None:
+    repo = toolkit_repository(tmp_path)
+    with duckdb.connect(str(tmp_path / "warehouse.duckdb")):
+        pass
+
+    with pytest.raises(dg.Failure, match="ran no models or tests") as failure:
+        _ = module.check(mounted_env(tmp_path, repo), "HEAD", "empty")
+
+    assert failure.value.metadata["step"] == dg.MetadataValue.text("build")
+    assert failure.value.metadata["nodes"] == dg.MetadataValue.json([])
+    tables = failure.value.metadata["skipped_raw_tables"]
+    models = failure.value.metadata["skipped_models"]
+    assert isinstance(tables, dg.JsonMetadataValue) and tables.data
+    assert isinstance(models, dg.JsonMetadataValue) and models.data
+
+
 def test_check_fails_fast_on_unmigrated_legacy_schema(tmp_path: Path) -> None:
     repo = toolkit_repository(tmp_path)
     _write_loaded(tmp_path / "warehouse.duckdb")

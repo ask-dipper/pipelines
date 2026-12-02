@@ -649,7 +649,8 @@ source has an unmigrated legacy raw schema, and skips toolkit staging whose
 raw tables have not loaded yet (logging one warning and reporting
 `skipped_raw_tables` and `skipped_models` in both output and failure metadata);
 client models built on skipped staging or missing client sources still fail
-the check. A run of underscores in the name becomes one there, so a staging model's name, such as
+the check, and if skipping leaves zero models or tests to run, `dbt_check`
+fails at `step: "build"` rather than reporting a vacuous pass. A run of underscores in the name becomes one there, so a staging model's name, such as
 `stg_helpdesk__tickets`, makes a namespace dbt accepts. The
 step's output metadata, which Dagster's API returns, names the commit, the
 namespace, how many nodes failed, and each model's and test's outcome: its

@@ -204,26 +204,32 @@ fingerprint. Job and sensor register while `client.yaml` enables any source
 with declared migrations.
 
 `raw_migrations_run` carries the source's `analytics/exclusive-resource` tag so
-it never runs beside that source's loads or `raw_columns_add`, and
+it never runs beside that source's loads or `raw_columns_add`,
 `raw_columns_after_upgrade` waits while a `raw_migrations_run` for a source is
-active. On Snowflake, it executes `ALTER SCHEMA ... RENAME TO ...`. On DuckDB
-and DuckLake, it verifies every object in the legacy schema is a base table,
-copies all base tables (including `_dlt_*`) into the target schema, verifies
-exact per-table row counts, drops the legacy schema with `CASCADE`, and records
-append-only `'started'` and `'completed'` rows in `pipelines.raw_migrations`.
-On local DuckDB targets for named connections, it refuses pending dlt load
-packages, copies `<old_target>.duckdb` to `<new_target>.duckdb`, completes the
-in-database swap, and deletes the legacy file. Interrupted DuckDB/DuckLake runs
-resume when the latest ledger status is `'started'`; unexpected dual-schema
-states raise `MigrationConflictError` without overwriting data.
+active, and completed migrations trigger a fresh `raw_columns_add` check so
+newly migrated tables receive declared columns. Before running any schema
+migration, `raw_migrations_run` refuses legacy state folders that still hold
+pending dlt load packages. On Snowflake, it executes
+`ALTER SCHEMA ... RENAME TO ...`. On DuckDB and DuckLake, it verifies every
+object in the legacy schema is a base table, copies all base tables (including
+`_dlt_*`) into the target schema, verifies exact per-table row counts, drops
+the legacy schema with `CASCADE`, and records append-only `'started'` and
+`'completed'` rows in `pipelines.raw_migrations`. On local DuckDB targets for
+named connections, it checkpoints any WAL on `<old_target>.duckdb`, copies it
+to `<new_target>.duckdb`, completes the in-database swap, and deletes the
+legacy file. Interrupted DuckDB/DuckLake runs resume when the latest ledger
+status is `'started'` (including finalizing `'completed'` receipts if cutover
+finished before recording completion); unexpected dual-schema states raise
+`MigrationConflictError` without overwriting data.
 
 Until migration completes, source loads (`kit.windowed.load` and
 `kit.partitioned`), `raw_columns_add`, `dbt_build`, and `dbt_check` all fail
 fast with `PendingMigrationError` whenever an enabled source still has an
-unmigrated legacy schema or local file (`raw_migrations_run` asks for no dbt
-build). Named connections whose name collides with a toolkit source name or
-another enabled connection source are skipped by automatic migration rather
-than guessed.
+unmigrated legacy schema, local file, or pending legacy load package
+(`raw_migrations_run` asks for no dbt build). Named connections whose name
+collides with a toolkit source name, another enabled connection, or another
+enabled connection's canonical target name are skipped by automatic migration
+rather than guessed.
 
 ## Contract record
 

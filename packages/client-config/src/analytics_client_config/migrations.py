@@ -53,6 +53,16 @@ def raw_dataset_name(source: str) -> str:
     return f"raw_{raw_target_name(source)}"
 
 
+def _collides_with_enabled(source: str, conn: str, config: ClientConfig) -> bool:
+    if sum(1 for _, name in config.sources.connections if name == conn) > 1:
+        return True
+    return any(
+        raw_target_name(other) == conn
+        for other in config.sources.enabled
+        if other != source
+    )
+
+
 def _connection_rename(
     source: str, config: ClientConfig | None
 ) -> tuple[SchemaRename, ...]:
@@ -61,10 +71,7 @@ def _connection_rename(
         return ()
     if conn in DEFAULT_REGISTRY.source_names:
         return ()
-    if (
-        config is not None
-        and sum(1 for _, name in config.sources.connections if name == conn) > 1
-    ):
+    if config is not None and _collides_with_enabled(source, conn, config):
         return ()
     return (
         SchemaRename(

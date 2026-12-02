@@ -1,4 +1,4 @@
-"""Breaking raw schema migrations and fail-fast warehouse gates (ADR 0072).
+"""Breaking raw schema migrations across DuckDB, DuckLake, and Snowflake (ADR 0072).
 
 DuckDB and DuckLake lack ``ALTER SCHEMA ... RENAME`` and ``ALTER TABLE ...
 SET SCHEMA``, so migrations on those warehouses copy every base table into the
@@ -17,18 +17,39 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-import dlt
+import duckdb
 from analytics_client_config import SchemaRename
 from dlt.common.destination import TDestinationReferenceArg
 from dlt.common.destination.exceptions import DestinationUndefinedEntity
-from dlt.common.schema import Schema
-from dlt.destinations.impl.duckdb.sql_client import DuckDbSqlClient
-from dlt.destinations.impl.ducklake.sql_client import DuckLakeSqlClient
 from dlt.destinations.impl.snowflake.sql_client import SnowflakeSqlClient
 from dlt.destinations.sql_client import SqlClientBase
-from dlt.pipeline.pipeline import Pipeline
 
-from analytics_ingestion.kit.runtime import Target, dataset_name, target, target_name
+from analytics_ingestion.kit.migration_gates import (
+    MigrationConflictError,
+    PendingMigrationError,
+    check_target_migrated,
+    legacy_pending_roots,
+    pending_packages_message,
+    require_migrated,
+    schemata,
+    sql_client,
+)
+from analytics_ingestion.kit.runtime import Target, target, target_name
+
+__all__ = [
+    "COLUMNS",
+    "LEDGER_SCHEMA",
+    "LEDGER_TABLE",
+    "MigrationConflictError",
+    "MigrationResult",
+    "PendingMigrationError",
+    "check_target_migrated",
+    "copy_table",
+    "migrate_destination",
+    "migrate_target",
+    "require_migrated",
+    "snowflake_rename_sql",
+]
 
 LEDGER_SCHEMA = "pipelines"
 LEDGER_TABLE = "raw_migrations"
@@ -42,14 +63,6 @@ COLUMNS: Mapping[str, str] = {
 }
 
 
-class PendingMigrationError(RuntimeError):
-    """Raised when an enabled source still has an unmigrated legacy schema."""
-
-
-class MigrationConflictError(RuntimeError):
-    """Raised when migrating would overwrite existing data or lose pending state."""
-
-
 @dataclass(frozen=True)
 class MigrationResult:
     """Summary of one schema migration executed against a warehouse."""
@@ -59,12 +72,6 @@ class MigrationResult:
     old_schema: str
     new_schema: str
     tables_copied: tuple[str, ...]
-
-
-def _sql_client(
-    destination: TDestinationReferenceArg, dataset: str
-) -> SqlClientBase[object]:
-    return dlt.dataset(destination, dataset, Schema("migrations")).sql_client
 
 
 def _quote_exact(client: SqlClientBase[object], identifier: str) -> str:
@@ -78,14 +85,6 @@ def _quote_folded(client: SqlClientBase[object], identifier: str) -> str:
 
 def _qualify_exact(client: SqlClientBase[object], schema: str, table: str) -> str:
     return f"{_quote_exact(client, schema)}.{_quote_exact(client, table)}"
-
-
-def _schemata(client: SqlClientBase[object]) -> dict[str, str]:
-    rows: Sequence[Sequence[object]] | None = client.execute_sql(
-        "select schema_name from information_schema.schemata "
-        "where catalog_name = current_database()"
-    )
-    return {str(name).lower(): str(name) for (name,) in rows or []}
 
 
 def _schema_tables(client: SqlClientBase[object], schema: str) -> list[str]:
@@ -165,7 +164,7 @@ def snowflake_rename_sql(
     destination: TDestinationReferenceArg, rename: SchemaRename
 ) -> str:
     """Build Snowflake's ``ALTER SCHEMA ... RENAME TO ...`` DDL offline."""
-    client = _sql_client(destination, rename.old_schema)
+    client = sql_client(destination, rename.old_schema)
     old_fq = client.fully_qualified_dataset_name()
     with client.with_alternative_dataset_name(rename.new_schema):
         new_fq = client.fully_qualified_dataset_name()
@@ -242,21 +241,37 @@ def _migrate_snowflake(
     )
 
 
+def _finalize_interrupted(
+    client: SqlClientBase[object], rename: SchemaRename, actual_new: str | None
+) -> MigrationResult | None:
+    if actual_new is not None and _latest_status(client, rename) == "started":
+        _append_ledger(client, rename, "completed")
+        return MigrationResult(
+            rename.id, rename.source, rename.old_schema, actual_new, ()
+        )
+    return None
+
+
 def migrate_destination(
     destination: TDestinationReferenceArg, renames: Sequence[SchemaRename]
 ) -> list[MigrationResult]:
-    """Execute ``renames`` on ``destination`` when the legacy schema exists."""
+    """Execute ``renames`` on ``destination`` when the legacy schema exists, or
+    finalize interrupted cutovers whose ledger still ends in ``started``."""
     if not renames:
         return []
     migrated: list[MigrationResult] = []
-    with _sql_client(destination, renames[0].new_schema) as client:
+    with sql_client(destination, renames[0].new_schema) as client:
         is_snowflake = isinstance(client, SnowflakeSqlClient)
         for rename in renames:
-            schemata = _schemata(client)
-            actual_old = schemata.get(rename.old_schema.lower())
+            found = schemata(client)
+            actual_old = found.get(rename.old_schema.lower())
+            actual_new = found.get(rename.new_schema.lower())
             if actual_old is None:
+                if (
+                    done := _finalize_interrupted(client, rename, actual_new)
+                ) is not None:
+                    migrated.append(done)
                 continue
-            actual_new = schemata.get(rename.new_schema.lower())
             result = (
                 _migrate_snowflake(destination, client, rename, actual_new)
                 if is_snowflake
@@ -266,69 +281,60 @@ def migrate_destination(
     return migrated
 
 
-def _has_pending_packages(root: Path) -> bool:
-    if not root.is_dir():
-        return False
-    for entry in root.iterdir():
-        if not entry.is_dir():
-            continue
-        for stage in (
-            entry / "normalize" / "extracted",
-            entry / "load" / "new",
-            entry / "load" / "normalized",
-        ):
-            if stage.is_dir() and any(
-                item for item in stage.iterdir() if not item.name.startswith(".")
-            ):
-                return True
-    return False
-
-
 def _copy_duckdb_file(old_db: Path, new_db: Path) -> None:
+    # Replay and flush any uncheckpointed WAL before copying the database file.
+    with duckdb.connect(str(old_db)) as con:
+        _ = con.execute("CHECKPOINT")
     new_db.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = new_db.with_suffix(".duckdb.migrating")
     _ = shutil.copy2(old_db, tmp)
     os.replace(tmp, new_db)
 
 
+def _remove_legacy_db(old_db: Path) -> None:
+    old_db.unlink()
+    old_db.with_suffix(".duckdb.wal").unlink(missing_ok=True)
+
+
+def _prepare_local_target(where: Target, rename: SchemaRename, old_db: Path) -> bool:
+    """Ensure ``where.duckdb_path`` holds the legacy file ready to migrate.
+    Returns ``True`` when migration finished already and only cleanup ran."""
+    new_db = where.duckdb_path
+    if not new_db.is_file():
+        _copy_duckdb_file(old_db, new_db)
+        return False
+    with sql_client(where.destination(), rename.new_schema) as client:
+        found = schemata(client)
+        status = _latest_status(client, rename)
+    if status == "completed" and rename.old_schema.lower() not in found:
+        _remove_legacy_db(old_db)
+        return True
+    resumable = status == "started" or (
+        rename.old_schema.lower() in found and rename.new_schema.lower() not in found
+    )
+    if not resumable:
+        raise MigrationConflictError(
+            f"{rename.source}: both {old_db} and {new_db} exist without an "
+            "in-progress migration record"
+        )
+    return False
+
+
 def _migrate_local_old_target(
     env: Mapping[str, str], where: Target, rename: SchemaRename
 ) -> list[MigrationResult]:
     assert rename.old_target is not None
-    old_where = target(env, rename.old_target)
-    old_db = old_where.duckdb_path
-    new_db = where.duckdb_path
+    old_db = target(env, rename.old_target).duckdb_path
     if not old_db.is_file():
         return (
             migrate_destination(where.destination(), (rename,))
-            if new_db.is_file()
+            if where.duckdb_path.is_file()
             else []
         )
-    if _has_pending_packages(old_where.root):
-        raise MigrationConflictError(
-            f"{rename.source}: legacy state at {old_where.root} has pending load "
-            "packages; complete or discard them before migrating"
-        )
-    if new_db.is_file():
-        with _sql_client(where.destination(), rename.new_schema) as client:
-            schemata = _schemata(client)
-            status = _latest_status(client, rename)
-        if status == "completed" and rename.old_schema.lower() not in schemata:
-            old_db.unlink()
-            return []
-        resumable = status == "started" or (
-            rename.old_schema.lower() in schemata
-            and rename.new_schema.lower() not in schemata
-        )
-        if not resumable:
-            raise MigrationConflictError(
-                f"{rename.source}: both {old_db} and {new_db} exist without an "
-                "in-progress migration record"
-            )
-    else:
-        _copy_duckdb_file(old_db, new_db)
+    if _prepare_local_target(where, rename, old_db):
+        return []
     migrated = migrate_destination(where.destination(), (rename,))
-    old_db.unlink()
+    _remove_legacy_db(old_db)
     return migrated
 
 
@@ -338,6 +344,9 @@ def migrate_target(
     """Migrate ``source`` on the target selected by ``env``."""
     if not renames:
         return []
+    pending = legacy_pending_roots(env, source, renames)
+    if pending:
+        raise MigrationConflictError(pending_packages_message(source, pending))
     where = target(env, target_name(source))
     if where.warehouse is not None:
         return migrate_destination(where.destination(), renames)
@@ -348,86 +357,3 @@ def migrate_target(
         elif where.duckdb_path.is_file():
             migrated.extend(migrate_destination(where.destination(), (rename,)))
     return migrated
-
-
-def _pending_message(source: str, pending: Sequence[tuple[str, str]]) -> str:
-    details = ", ".join(f"{old} -> {new}" for old, new in pending)
-    return (
-        f"{source} has unmigrated legacy raw data ({details}). Run "
-        "raw_migrations_run or wait for raw_migrations_after_upgrade before "
-        "loading or transforming."
-    )
-
-
-def _legacy_local_files(
-    env: Mapping[str, str], renames: Sequence[SchemaRename]
-) -> list[tuple[str, str]]:
-    found: list[tuple[str, str]] = []
-    for rename in renames:
-        if rename.old_target is None:
-            continue
-        old_db = target(env, rename.old_target).duckdb_path
-        if old_db.is_file():
-            new_db = target(env, target_name(rename.source)).duckdb_path
-            found.append((str(old_db), str(new_db)))
-    return found
-
-
-def _uncreated_local_duckdb(client: SqlClientBase[object]) -> bool:
-    if isinstance(client, DuckDbSqlClient) and not isinstance(
-        client, DuckLakeSqlClient
-    ):
-        db = str(client.credentials.database)
-        return db != ":memory:" and not Path(db).is_file()
-    return False
-
-
-def require_migrated(
-    pipeline: Pipeline,
-    source: str,
-    renames: Sequence[SchemaRename],
-    env: Mapping[str, str] | None = None,
-) -> None:
-    """Fail fast when ``source`` still has an unmigrated legacy schema or file."""
-    if not renames:
-        return
-    if env is not None and env.get("ANALYTICS_ENVIRONMENT") == "local":
-        files = _legacy_local_files(env, renames)
-        if files:
-            raise PendingMigrationError(_pending_message(source, files))
-    sql_client = pipeline.sql_client()
-    if _uncreated_local_duckdb(sql_client):
-        return
-    with sql_client as client:
-        schemata = _schemata(client)
-    pending = [
-        (schemata[rename.old_schema.lower()], rename.new_schema)
-        for rename in renames
-        if rename.old_schema.lower() in schemata
-    ]
-    if pending:
-        raise PendingMigrationError(_pending_message(source, pending))
-
-
-def check_target_migrated(
-    env: Mapping[str, str], source: str, renames: Sequence[SchemaRename]
-) -> None:
-    """Fail fast on the target selected by ``env`` without creating empty files."""
-    if not renames:
-        return
-    where = target(env, target_name(source))
-    if where.warehouse is None:
-        files = _legacy_local_files(env, renames)
-        if files:
-            raise PendingMigrationError(_pending_message(source, files))
-        if not where.duckdb_path.is_file():
-            return
-    with _sql_client(where.destination(), dataset_name(source)) as client:
-        schemata = _schemata(client)
-    pending = [
-        (schemata[rename.old_schema.lower()], rename.new_schema)
-        for rename in renames
-        if rename.old_schema.lower() in schemata
-    ]
-    if pending:
-        raise PendingMigrationError(_pending_message(source, pending))

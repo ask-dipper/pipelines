@@ -126,6 +126,31 @@ def test_shared_connection_name_across_sources_never_migrates() -> None:
     )
 
 
+def test_connection_matching_another_connections_canonical_target_never_migrates() -> (
+    None
+):
+    config = parse(
+        MINIMAL
+        + "sources:\n"
+        + "  veracore:\n"
+        + "    oms: {history_start: 2025-01-01}\n"
+        + "  google_sheets:\n"
+        + "    veracore_oms:\n"
+        + "      tables: {t: {spreadsheet_id: s, tab_id: 0}}\n"
+    )
+
+    assert renames_for_source("google_sheets.veracore_oms", config) == ()
+    assert renames_for_config(config) == (
+        SchemaRename(
+            id=MIGRATION_UNIFY_RAW_SCHEMAS,
+            source="veracore.oms",
+            old_schema="raw_oms",
+            new_schema="raw_veracore_oms",
+            old_target="oms",
+        ),
+    )
+
+
 @pytest.mark.parametrize(
     "source", ["klaviyo", "meta_ads_objects", "unknown_source", "veracore"]
 )
