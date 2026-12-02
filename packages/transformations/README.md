@@ -59,7 +59,10 @@ lists every staging model with its columns, by source, under
 `dbt_project.yml` gates each source folder's sources, models and singular tests
 with `'<source>' in env_var('ANALYTICS_ENABLED_SOURCES').split(',')`. A source
 whose staging reads every named connection (ADR 0067) is on while any
-`<source>.<connection>` is: `',veracore.' in ',' ~ env_var(...)`. The
+`<source>.<connection>` is: `',veracore.' in ',' ~ env_var(...)`.
+`tests/test_dbt_selection.py` builds the model and source gates from the
+staging folders. After adding a folder, rewrite them with
+`UPDATE_DBT_GATES=1 uv run pytest tests/test_dbt_selection.py`. The
 explicitly named Shopify customer column tests repeat it, because dbt keeps them
 enabled otherwise. A client model that reads an optional source uses the same
 expression in its `enabled` config.

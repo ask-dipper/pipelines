@@ -19,6 +19,9 @@ on-run-start: ["{{ attach_raw_files() }}"]
 # staging/ and tests/ are client.yaml source names. A source whose staging
 # reads every named connection (ADR 0067), such as veracore, is on while any
 # <source>.<name> is.
+# tests/test_dbt_selection.py builds the folder gates below, for models and
+# for sources: after adding a staging folder, rewrite them with
+# UPDATE_DBT_GATES=1 uv run pytest tests/test_dbt_selection.py
 models:
   analytics_toolkit:
     +meta:
