@@ -177,13 +177,17 @@ In `client.yaml`, list any combination of `sources.meta_ads_objects`,
   `campaigns`, `ad_sets`, and `ads` on `updated_time` rather than delivery
   date, set `meta_ads_objects.history_start` early enough to cover when the
   campaigns, ad sets, and ads referenced by insights were last updated (or
-  retain older objects copied from an existing dataset). Keep
-  `meta_ads_hourly.history_start` within the last 390 days
-  (`HOURLY_RETENTION`) — `meta_ads_hourly` refuses older windows — and keep
-  `meta_ads_insights` and `meta_ads_breakdowns` within Meta's ~37-month replay
-  window even when migrating older rows from `raw_meta_ads` (keep copied older
-  history in raw, since Meta rejects insight requests older than ~37 months
-  with error 3018 and backfills would otherwise fail).
+  retain older objects copied from an existing dataset). Set
+  `meta_ads_hourly.history_start` to a `reporting_time_zone` date whose midnight
+  falls at or after the ad-account-zone cutoff midnight (390 account-calendar
+  days back, `HOURLY_RETENTION`) — `meta_ads_hourly` checks the first account
+  day each window touches and refuses earlier dates (e.g. with
+  `America/New_York` reporting and an `America/Los_Angeles` account, start one
+  day after the LA cutoff date because NY midnight falls at 21:00 on the prior
+  LA day) — and keep `meta_ads_insights` and `meta_ads_breakdowns` within Meta's
+  ~37-month replay window even when migrating older rows from `raw_meta_ads`
+  (keep copied older history in raw, since Meta rejects insight requests older
+  than ~37 months with error 3018 and backfills would otherwise fail).
 - `schedule.refresh`: optional; `daily` or `weekly`.
 
 `meta_ads.json` is shared by all four sources and holds `access_token` and
