@@ -4,7 +4,8 @@
   database alias in `database`. A missing file is never created; the run fails
   only when a selected node reads that source.
   ADR 0067: a source marked meta.connections reads each enabled connection's
-  file, <name>/local/<name>.duckdb, as database raw_<name>. A connection whose
+  file, <source>_<name>/local/<source>_<name>.duckdb, as database
+  raw_<source>_<name>. A connection whose
   file is missing is left out of union_connections() instead.
 -#}
 {% macro attach_raw_files() %}

@@ -3,7 +3,7 @@
 ``source(name)`` is the source's public interface for one client.yaml
 connection, ``veracore.<name>`` (ADR 0067): one VeraCore system, read with
 the web service user in ``veracore_<name>.json`` and loaded into
-``raw_<name>``. Its manifest is ``TABLES``; callers use ``kit.windowed.load``.
+``raw_veracore_<name>``. Its manifest is ``TABLES``; callers use ``kit.windowed.load``.
 It imports no orchestrator and keeps no cursor.
 
 ``read`` signs in once with the web service user (``POST api/Login``) and is

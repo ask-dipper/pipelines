@@ -2,7 +2,7 @@
 
 ``source(name, connection)`` is the source of one client.yaml connection: the
 tables of one BigQuery dataset, read with the service account in the
-settings file ``bigquery_<name>.json`` and loaded into ``raw_<name>``. Its
+settings file ``bigquery_<name>.json`` and loaded into ``raw_bigquery_<name>``. Its
 name is ``bigquery.<name>``, as client.yaml lists it. It imports no
 orchestrator and keeps no cursor; callers use ``kit.windowed.load``.
 

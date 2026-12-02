@@ -139,7 +139,9 @@ sources:
   of the same name.
 - `daily_snapshots`: optional, on a tab; `true` keeps one copy per day (see
   [Daily snapshots](#daily-snapshots)).
-- `schedule.refresh`: optional; `every_5_minutes` or slower.
+- `schedule.refresh`: optional; `every_5_minutes` or slower. A tab may set
+  its own `schedule` under `tables.<table>`, which replaces the connection's
+  for that tab.
 
 `google_sheets_<connection>.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds only
 `service_account`, the key of a service account the spreadsheets are shared

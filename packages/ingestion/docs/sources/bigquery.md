@@ -85,8 +85,8 @@ per-query cost cap. A keys read bills only the key columns.
 
 ## Reference Dagster consumer
 
-`defs/bigquery.py` wires each connection with `kit.partitioned`, as every
-migrated source is wired. Windowed tables are daily partitions in the
+`defs/sources.py` wires each connection from `bigquery/source_declaration.py`
+with `kit.partitioned`, as every source is wired. Windowed tables are daily partitions in the
 reporting time zone from `history_start`; a run of a range of days reads
 them as one window, and the refresh schedule rereads yesterday and today.
 Snapshot tables are unpartitioned assets, read in full by every run that
@@ -108,6 +108,6 @@ the claim. Imports and definition checks make no network calls.
   each column means.
 
 A table taken out of `tables` stops loading and keeps its table in
-`raw_<connection>`. `source_table_drop` deletes it, with the listing of its
+`raw_bigquery_<connection>`. `source_table_drop` deletes it, with the listing of its
 keys, named `bigquery.<connection>.<table>`: see
 [client configuration](../client-configuration.md).

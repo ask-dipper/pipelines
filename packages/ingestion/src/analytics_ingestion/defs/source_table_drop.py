@@ -5,7 +5,7 @@ connection's ``tables`` in client.yaml stops loading and keeps its table, so
 a mistake costs nothing. A person, or a tool such as Dipper, starts
 ``source_table_drop`` with the ``table``'s name,
 ``<source>.<connection>.<table>``, to delete it. The job works out the
-dataset, ``raw_<connection>``, and deletes that one table, the listing of
+dataset, ``raw_<source>_<connection>``, and deletes that one table, the listing of
 its keys when it was windowed, what dlt remembers of them and their assets'
 materializations. It takes no dataset and no SQL (ADR 0061). It refuses a
 name that isn't one, a source whose connections list no tables, a
@@ -31,7 +31,6 @@ from analytics_ingestion.kit.runtime import dataset_name, target, target_name
 from analytics_ingestion.kit.sql import KEYS_OF, KEYS_SUFFIX
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import default_registry
-from analytics_ingestion.shopify.errors import ConfigurationError
 from analytics_ingestion.source_data import resource_tag
 
 JOB_NAME = "source_table_drop"
@@ -155,7 +154,7 @@ def drop_source_table(
             raise dg.Failure(found)
         source, table = found
         names, dropped = drop(os.environ, source, table)
-    except (DropFailed, ConfigurationError, OSError, ValueError) as error:
+    except (DropFailed, OSError, ValueError) as error:
         raise dg.Failure(str(error)) from None
     assets = _wipe(context.instance, source, names)
     dataset = dataset_name(source.name)

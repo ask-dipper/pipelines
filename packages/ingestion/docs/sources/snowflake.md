@@ -117,8 +117,8 @@ the reading account only compute; the vendor pays for its storage.
 
 ## Reference Dagster consumer
 
-`defs/snowflake.py` wires each connection with `kit.partitioned`, as every
-migrated source is wired. Windowed tables are daily partitions in the
+`defs/sources.py` wires each connection from `snowflake/source_declaration.py`
+with `kit.partitioned`, as every source is wired. Windowed tables are daily partitions in the
 reporting time zone from `history_start`; a run of a range of days reads
 them as one window, and the refresh schedule rereads yesterday and today.
 Snapshot tables are unpartitioned assets, read in full by every run that

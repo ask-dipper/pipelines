@@ -7,7 +7,7 @@ credential needs the `read_discounts` scope.
 
 ## What it loads
 
-Dataset `SHOPIFY_DISCOUNTS_RAW`, three tables:
+Dataset `raw_shopify_discounts`, three tables:
 
 | Table | Nested tables | Kind |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ that each need their own pages.
 | `discount_queries` | Pinned selections and page sizes |
 | `discount_parse` | Source discount and redeem code to rows |
 | `discount_source` | The manifest, the reads and the dlt resources |
-| `defs/shopify_discounts.py` | The reference Dagster consumer |
+| `source_declaration`, `defs/sources.py` | The source's declaration, and the reference Dagster consumer built from it |
 
 ## How it runs
 

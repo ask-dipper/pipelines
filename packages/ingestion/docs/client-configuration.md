@@ -79,7 +79,7 @@ sources:
         users:
         sessions: {window_column: time, primary_key: [session_id]}
   google_sheets:
-    catalog:                 # a named connection: raw_catalog, google_sheets_catalog.json
+    catalog:                 # a named connection: raw_google_sheets_catalog, google_sheets_catalog.json
       tables:
         product_catalog: {spreadsheet_id: <ID>, tab_id: 0}
         stock: {spreadsheet_id: <ID>, tab_id: 1789, daily_snapshots: true}
@@ -106,7 +106,7 @@ sources:
     history_start: 2024-01-01
     schedule: {refresh: daily}
   veracore:
-    oms:                     # one VeraCore system: raw_oms, veracore_oms.json
+    oms:                     # one VeraCore system: raw_veracore_oms, veracore_oms.json
       history_start: 2024-01-01
       schedule: {refresh: daily}
   gorgias:
@@ -190,7 +190,7 @@ cadences the source accepts.
 | Lane | Fastest cadence | Sources | Why |
 | --- | --- | --- | --- |
 | `sub_hourly` | `every_5_minutes` | `shopify_orders` | Each tick reads the orders changed since the last read; a day's first rereads yesterday and today and lists every order ID |
-| | | `google_sheets.<connection>` | A load is one read of each of the connection's tabs |
+| | | `google_sheets.<connection>` | Each tab has its own load, one read of that tab |
 | `quarter_hourly` | `every_15_minutes` | `shopify_sessions` | Hourly rows that Shopify fills in through the hour; a refresh rereads yesterday and today with a few ShopifyQL queries, against a budget all ShopifyQL sources share |
 | `hourly` | `hourly` | `shopify_products` | Every run reads the whole catalog |
 | | | `shopify_inventory` | Every run reads every location's inventory levels |
@@ -237,7 +237,7 @@ cadences its lane allows, fastest first, separated by spaces, and
 `sources.shopify_orders.schedule.at`, set or not. Fixed weekly maintenance schedules have no client cadence setting.
 
 Each startable load job carries `analytics/dataset`, the name of
-the dataset its rows land in, such as `raw_klaviyo` or `SHOPIFY_ORDERS_RAW`,
+the dataset its rows land in, such as `raw_klaviyo` or `raw_shopify_orders`,
 so a tool such as Dipper can say where a source's data goes
 ([ADR 0053](../../../docs/adrs/0053-name-each-loads-dataset-on-its-job.md)). The
 tag holds a name only, never where the warehouse is or how to sign in to it.
@@ -262,7 +262,7 @@ A BigQuery, Snowflake or Google Sheets connection lists what it loads the
 same way, under `tables`, by the name of the raw table each loads into
 ([ADR 0071](../../../docs/adrs/0071-list-and-drop-a-connections-tables-one-way.md)).
 A table taken out of `tables` stops loading and keeps its table in
-`raw_<connection>`. The startable job `source_table_drop` takes that
+`raw_<source>_<connection>`. The startable job `source_table_drop` takes that
 `table`'s name, `<source>.<connection>.<table>`, such as
 `google_sheets.catalog.stock`, and no dataset or SQL. It deletes the table,
 the listing of its keys (`<table>_keys`) when it was windowed, what dlt
