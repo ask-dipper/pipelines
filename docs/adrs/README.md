@@ -69,7 +69,7 @@ rules for implementing those choices.
 | 0058 | [Sources are orchestrator-agnostic: a manifest and a window load](0058-sources-are-orchestrator-agnostic.md) | Accepted |
 | 0059 | [Run DuckLake loads together](0059-run-ducklake-loads-together.md) | Accepted; amended by 0060 and 0064 |
 | 0060 | [Check a draft's rules beside any run](0060-check-a-drafts-rules-beside-any-run.md) | Accepted |
-| 0061 | [Delete data through named jobs](0061-delete-data-through-named-jobs.md) | Accepted; amended by 0062 and extended by 0065, 0068 and 0071 |
+| 0061 | [Delete data through named jobs](0061-delete-data-through-named-jobs.md) | Accepted; amended by 0062 and extended by 0065, 0068, 0071 and 0072 |
 | 0062 | [Read seeds and snapshots from every layer](0062-read-seeds-and-snapshots-from-every-layer.md) | Accepted |
 | 0063 | [Let a client name the time of day a daily load runs](0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md) | Accepted |
 | 0064 | [Retry DuckLake commits and build once per history load](0064-retry-ducklake-commits-and-build-once-per-history-load.md) | Accepted |
@@ -80,6 +80,7 @@ rules for implementing those choices.
 | 0069 | [Give named connections to connectors](0069-give-named-connections-to-connectors.md) | Accepted |
 | 0070 | [Declare each source once in each package](0070-declare-each-source-once-in-each-package.md) | Accepted |
 | 0071 | [List and drop a connection's tables one way](0071-list-and-drop-a-connections-tables-one-way.md) | Accepted |
+| 0072 | [Protect client models when dropping source staging](0072-protect-client-models-when-dropping-source-staging.md) | Accepted |
 
 ## Convention
 

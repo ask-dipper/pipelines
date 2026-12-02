@@ -165,8 +165,12 @@ another one turned on writes beside, and a source with a run of its jobs, or
 for a pipe a `source_check` of it, queued or running. The run's failure
 description tells the caller why it refused. On success its run metadata says
 what it deleted, by kind; run again, it finds nothing and says so. It queues
-in the work lane under its own exclusive resource, `source-drop`, never
-retries, and `contract.json` lists it under `drop_jobs`.
+in the work lane with the `dbt_project` exclusive resource and never retries.
+Where the source has staging to remove, the job starts a fresh read-only
+`dbt_staging_owners` check. If a client model claims a published staging name
+(including by alias), it names the model and deletes nothing. If Dagster
+cannot verify the current project, or the project changes during the check,
+retry once it is available and stable. The caller starts only `source_drop`.
 
 ## Raw columns after an upgrade
 

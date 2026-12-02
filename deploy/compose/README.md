@@ -347,6 +347,7 @@ defaults; a shared Snowflake deployment sets them in its own Compose override.
 | Setting | Read by | Default | Meaning |
 | --- | --- | --- | --- |
 | `ANALYTICS_CLIENT_CONFIG` | `ingestion`, `transformations` | `/etc/analytics/client.yaml` | Path of `client.yaml` |
+| `ANALYTICS_DAGSTER_URL` | `ingestion` | `http://webserver:3000` | Internal Dagster address for a source drop's read-only dbt ownership check |
 | `ANALYTICS_SOURCE_SECRETS_ROOT` | `ingestion` | `/run/secrets/sources` | Folder of source settings files |
 | `ANALYTICS_INGESTION_STATE_ROOT` | `ingestion` | `/var/lib/analytics/ingestion` | Durable state of every source |
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_PRIVATE_KEY_PATH` | `ingestion`, `transformations` | Set by `snowflake.yaml` | Snowflake identity; the key is a mounted file |

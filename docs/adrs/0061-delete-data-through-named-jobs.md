@@ -6,6 +6,8 @@ Date: 2026-11-27
 
 Amended by [0062](0062-read-seeds-and-snapshots-from-every-layer.md):
 `dbt_model_drop` also drops a removed seed or snapshot.
+[0072](0072-protect-client-models-when-dropping-source-staging.md) requires a
+current project ownership check before dropping source staging.
 
 Accepted on 2026-11-27 by the owner, so a source turned off can start over
 when it is turned on again. Amends

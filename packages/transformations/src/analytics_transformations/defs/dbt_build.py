@@ -35,7 +35,7 @@ from pathlib import Path
 
 import dagster as dg
 from analytics_client_config import load
-from analytics_client_config.run_tags import STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import DBT_PROJECT, STARTABLE, WORK_LANE
 
 # Backfills are internal to Dagster; a history load is one.
 from dagster._core.execution.backfill import BulkActionsFilter, BulkActionStatus
@@ -50,7 +50,7 @@ from analytics_transformations.dbt_runs import (
     results,
     unloaded,
 )
-from analytics_transformations.defs.dbt_docs import DBT_PROJECT, docs_namespace
+from analytics_transformations.defs.dbt_docs import docs_namespace
 
 JOB_NAME = "dbt_build"
 SENSOR_NAME = "dbt_build_after_loads"

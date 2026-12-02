@@ -121,6 +121,10 @@ def pipe_owned(pipe: str) -> Owned:
     return Owned(pipe, pipe, datasets, None, resource, ("raw", pipe), pipe=True)
 
 
+def local_warehouse(env: Mapping[str, str]) -> Path:
+    return Path(env.get("DUCKDB_PATH", "/var/lib/analytics/working/warehouse.duckdb"))
+
+
 def _drop_staging(env: Mapping[str, str], where: Target, key: str | None) -> list[str]:
     if key is None:
         return []
@@ -128,9 +132,7 @@ def _drop_staging(env: Mapping[str, str], where: Target, key: str | None) -> lis
     if where.warehouse is not None:
         return drop_staging(where.destination(), schema, key)
     # Local dbt builds in a separate file. It can outlive the raw file.
-    database = Path(
-        env.get("DUCKDB_PATH", "/var/lib/analytics/working/warehouse.duckdb")
-    )
+    database = local_warehouse(env)
     if not database.is_file():
         return []
     return drop_staging(dlt.destinations.duckdb(str(database)), schema, key)
