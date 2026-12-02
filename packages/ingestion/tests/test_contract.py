@@ -67,47 +67,14 @@ CONNECTIONS = {
     "google_sheets": SHEETS_CONNECTION,
     "veracore": VERACORE_CONNECTION,
 }
-STARTABLE_JOBS = {
-    "bigquery_goodday_load",
-    "fairing_load",
-    "ga4_load",
-    "google_ads_load",
-    "google_search_console_load",
-    f"google_sheets_{SHEETS_CONNECTION}_products_load",
-    "source_table_drop",
+# Startable jobs that no source's entry in client.yaml brings; the record
+# lists each source's own under ``startable_jobs.by_source``.
+SHARED_STARTABLE_JOBS = {
     "google_sheets_tabs",
-    "gorgias_load",
-    "impact_radius_load",
-    "klaviyo_load",
-    "loop_returns_load",
-    "meta_ads_breakdowns_load",
-    "meta_ads_hourly_load",
-    "meta_ads_insights_load",
-    "meta_ads_objects_load",
-    "northbeam_load",
-    "okendo_load",
-    "postscript_load",
     "raw_look",
-    "rivo_load",
-    "roster_load",
-    "shopify_costs_load",
-    "shopify_customers_load",
-    "shopify_inventory_history_load",
-    "shopify_discounts_load",
-    "shopify_gift_cards_load",
-    "shopify_inventory_load",
-    "shopify_landing_pages_load",
-    "shopify_orders_load",
-    "shopify_products_load",
-    "shopify_sessions_load",
-    "shopify_store_credit_summaries_load",
-    "shopify_store_credit_transactions_load",
-    "shopify_subscriptions_load",
-    "snowflake_heap_load",
     "source_drop",
     "source_history_trim",
-    "tiktok_ads_load",
-    f"veracore_{VERACORE_CONNECTION}_load",
+    "source_table_drop",
 }
 
 
@@ -184,7 +151,15 @@ def test_only_loads_the_lookups_and_source_drop_are_marked_startable(
     partition and the recovery trial is a development tool; none is marked.
     ``raw_look`` and ``google_sheets_tabs`` only read, and ``source_drop``
     refuses a source still on."""
-    assert startable(load(monkeypatch, tmp_path)) == STARTABLE_JOBS
+    record = cast(
+        dict[str, dict[str, dict[str, dict[str, object]]]],
+        json.loads(SNAPSHOT.read_text()),
+    )
+    by_source = record["startable_jobs"]["by_source"]
+    owned = {job for jobs in by_source.values() for job in jobs}
+    found = {general(name) for name in startable(load(monkeypatch, tmp_path))}
+    assert all(job.endswith("_load") for job in owned)
+    assert found - owned == SHARED_STARTABLE_JOBS
 
 
 def test_a_startable_job_says_what_it_does_and_what_each_setting_means(

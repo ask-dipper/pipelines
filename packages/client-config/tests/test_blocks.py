@@ -2,17 +2,25 @@
 the same settings, and the parser and the schema accept and refuse the same
 blocks."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import cast
 
 import pytest
 import yaml
 from jsonschema import Draft202012Validator, ValidationError, validate
 
-from analytics_client_config import CONNECTION_SOURCES, ConfigError, parse
+from analytics_client_config import (
+    CADENCES,
+    CONNECTION_SOURCES,
+    FASTEST,
+    LANES,
+    ConfigError,
+    parse,
+)
 from analytics_client_config.blocks import BLOCKS
 from tests.test_config import MINIMAL
 from tests.test_contract import EXAMPLE, settings
+from tests.test_windowed_sources import WINDOWED
 
 type Json = str | int | float | bool | Mapping[str, Json] | Sequence[Json] | None
 type Block = Mapping[str, Json] | None
@@ -102,29 +110,13 @@ def test_the_example_blocks_are_valid() -> None:
 
 
 GOOD: list[tuple[str, Block]] = [
-    ("sources.klaviyo", {"history_start": "2024-01-01"}),
     (
         "sources.klaviyo",
         {"history_start": "2024-01-01", "schedule": {"refresh": "weekly"}},
     ),
-    ("sources.impact_radius", {"history_start": "2024-01-01"}),
-    (
-        "sources.impact_radius",
-        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
-    ),
-    ("sources.gorgias", {"history_start": "2024-01-01"}),
     (
         "sources.google_search_console",
         {"history_start": "2025-08-01", "schedule": {"refresh": "daily"}},
-    ),
-    ("sources.northbeam", {"history_start": "2024-01-01"}),
-    ("sources.roster", {"history_start": "2024-01-01"}),
-    ("sources.fairing", {"history_start": "2024-01-01"}),
-    ("sources.postscript", {"history_start": "2024-01-01"}),
-    ("sources.rivo", {"history_start": "2024-01-01"}),
-    (
-        "sources.roster",
-        {"history_start": "2024-01-01", "schedule": {"refresh": "daily"}},
     ),
     ("sources.okendo", None),
     ("sources.okendo", {"schedule": {"refresh": "daily"}}),
@@ -185,62 +177,21 @@ GOOD: list[tuple[str, Block]] = [
             },
         },
     ),
-    ("sources.shopify_sessions", {"history_start": "2024-01-01"}),
     ("pipes.<pipe>", None),
     ("pipes.<pipe>", {"schedule": {"refresh": "hourly"}}),
     ("pipes.<pipe>", {"schedule": {"refresh": "weekly"}}),
 ]
 
 BAD: list[tuple[str, Block]] = [
-    ("sources.klaviyo", None),
-    (
-        "sources.klaviyo",
-        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
-    ),
-    ("sources.klaviyo", {"schedule": {"refresh": "daily"}}),
     (
         "sources.klaviyo",
         {"history_start": "2024-01-01", "schedule": {"start": INSTANT}},
     ),
     ("sources.klaviyo", {"history_start": "2024-01-01", "api_key": "x"}),
-    ("sources.impact_radius", None),
     ("sources.impact_radius", {"schedule": {"refresh": "daily"}}),
-    ("sources.impact_radius", {"history_start": INSTANT}),
     (
         "sources.impact_radius",
         {"history_start": "2024-01-01", "schedule": {"refresh": "every_5_minutes"}},
-    ),
-    ("sources.gorgias", None),
-    ("sources.northbeam", {"schedule": {"refresh": "daily"}}),
-    (
-        "sources.northbeam",
-        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
-    ),
-    ("sources.gorgias", {"schedule": {"refresh": "daily"}}),
-    ("sources.roster", None),
-    ("sources.fairing", {"schedule": {"refresh": "daily"}}),
-    ("sources.postscript", {"schedule": {"refresh": "daily"}}),
-    ("sources.rivo", {"schedule": {"refresh": "daily"}}),
-    (
-        "sources.rivo",
-        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
-    ),
-    (
-        "sources.postscript",
-        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
-    ),
-    (
-        "sources.fairing",
-        {"history_start": "2024-01-01", "schedule": {"refresh": "hourly"}},
-    ),
-    ("sources.roster", {"schedule": {"refresh": "daily"}}),
-    ("sources.roster", {"history_start": INSTANT}),
-    (
-        "sources.roster",
-        {
-            "history_start": "2024-01-01",
-            "schedule": {"start": INSTANT, "refresh": "daily"},
-        },
     ),
     ("sources.okendo", {"history_start": "2024-01-01"}),
     ("sources.okendo", {"schedule": {"refresh": "hourly"}}),
@@ -261,7 +212,6 @@ BAD: list[tuple[str, Block]] = [
             "schedule": {"refresh": "every_5_minutes"},
         },
     ),
-    ("sources.ga4", {"schedule": {"refresh": "daily"}}),
     ("sources.google_search_console", {"site_url": "sc-domain:example.com"}),
     (
         "sources.google_search_console",
@@ -356,8 +306,6 @@ BAD: list[tuple[str, Block]] = [
         "sources.bigquery.<connection>",
         CONNECTION | {"schedule": {"start": INSTANT, "refresh": "daily"}},
     ),
-    ("sources.shopify_sessions", {"history_start": INSTANT}),
-    ("sources.shopify_orders", {"history_start": INSTANT}),
     ("pipes.<pipe>", {"schedule": {"refresh": "every_15_minutes"}}),
     ("pipes.<pipe>", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
     ("pipes.<pipe>", {"schedule": None}),
@@ -370,14 +318,42 @@ BAD: list[tuple[str, Block]] = [
     ("sources.shopify_products", {"at": "00:00"}),
 ]
 
+# Every source set by a first day and a refresh cadence takes the same block,
+# so a new one is covered without cases of its own.
+FIRST_DAY: Mapping[str, Json] = {"history_start": "2024-01-01"}
 
-@pytest.mark.parametrize(("path", "block"), GOOD)
+
+def _windowed_good(source: str) -> list[Block]:
+    return [FIRST_DAY, {**FIRST_DAY, "schedule": {"refresh": FASTEST[LANES[source]]}}]
+
+
+def _windowed_bad(source: str) -> list[Block]:
+    fastest = FASTEST[LANES[source]]
+    blocks: list[Block] = [
+        None,
+        {"schedule": {"refresh": fastest}},
+        {"history_start": INSTANT},
+        {**FIRST_DAY, "schedule": {"start": INSTANT, "refresh": fastest}},
+    ]
+    if fastest != CADENCES[0]:
+        faster = CADENCES[CADENCES.index(fastest) - 1]
+        blocks.append({**FIRST_DAY, "schedule": {"refresh": faster}})
+    return blocks
+
+
+def _each(blocks: Callable[[str], list[Block]]) -> list[tuple[str, Block]]:
+    return [
+        (f"sources.{source}", block) for source in WINDOWED for block in blocks(source)
+    ]
+
+
+@pytest.mark.parametrize(("path", "block"), GOOD + _each(_windowed_good))
 def test_the_parser_and_the_schema_accept_a_good_block(path: str, block: Block) -> None:
     assert _parses(path, block)
     assert _valid(path, block)
 
 
-@pytest.mark.parametrize(("path", "block"), BAD)
+@pytest.mark.parametrize(("path", "block"), BAD + _each(_windowed_bad))
 def test_the_parser_and_the_schema_refuse_a_bad_block(path: str, block: Block) -> None:
     assert not _parses(path, block)
     assert not _valid(path, block)

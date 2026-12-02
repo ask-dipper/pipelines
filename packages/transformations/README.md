@@ -194,35 +194,11 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 
 | Source | Database | File under `DBT_RAW_ROOT` |
 | --- | --- | --- |
-| `shopify_orders` | `raw_shopify_orders` | `shopify_orders/local/shopify_orders.duckdb` |
-| `shopify_customers` | `raw_shopify_customers` | `shopify_customers/local/shopify_customers.duckdb` |
-| `shopify_products` | `raw_shopify_products` | `shopify_products/local/shopify_products.duckdb` |
-| `shopify_discounts` | `raw_shopify_discounts` | `shopify_discounts/local/shopify_discounts.duckdb` |
-| `shopify_inventory` | `raw_shopify_inventory` | `shopify_inventory/local/shopify_inventory.duckdb` |
-| `shopify_sessions` | `raw_shopify_sessions` | `shopify_sessions/local/shopify_sessions.duckdb` |
-| `shopify_landing_pages` | `raw_shopify_landing_pages` | `shopify_landing_pages/local/shopify_landing_pages.duckdb` |
-| `shopify_costs` | `raw_shopify_costs` | `shopify_costs/local/shopify_costs.duckdb` |
-| `shopify_gift_cards` | `raw_shopify_gift_cards` | `shopify_gift_cards/local/shopify_gift_cards.duckdb` |
-| `shopify_store_credit_summaries` | `raw_shopify_store_credit_summaries` | `shopify_store_credit_summaries/local/shopify_store_credit_summaries.duckdb` |
-| `shopify_store_credit_transactions` | `raw_shopify_store_credit_transactions` | `shopify_store_credit_transactions/local/shopify_store_credit_transactions.duckdb` |
-| `shopify_subscriptions` | `raw_shopify_subscriptions` | `shopify_subscriptions/local/shopify_subscriptions.duckdb` |
-| `shopify_inventory_history` | `raw_shopify_inventory_history` | `shopify_inventory_history/local/shopify_inventory_history.duckdb` |
-| `google_ads` | `raw_google_ads` | `google_ads/local/google_ads.duckdb` |
-| `google_search_console` | `raw_google_search_console` | `google_search_console/local/google_search_console.duckdb` |
-| `klaviyo` | `raw_klaviyo` | `klaviyo/local/klaviyo.duckdb` |
-| `tiktok_ads` | `raw_tiktok_ads` | `tiktok_ads/local/tiktok_ads.duckdb` |
-| `roster` | `raw_roster` | `roster/local/roster.duckdb` |
-| `fairing` | `raw_fairing` | `fairing/local/fairing.duckdb` |
-| `postscript` | `raw_postscript` | `postscript/local/postscript.duckdb` |
-| `rivo` | `raw_rivo` | `rivo/local/rivo.duckdb` |
-| `northbeam` | `raw_northbeam` | `northbeam/local/northbeam.duckdb` |
+| `<source>`, such as `shopify_orders` | `raw_<source>` | `<source>/local/<source>.duckdb` |
 | `veracore.<name>` | `raw_veracore_<name>` | `veracore_<name>/local/veracore_<name>.duckdb`, for each enabled connection; a missing file leaves that connection out |
-| `gorgias` | `raw_gorgias` | `gorgias/local/gorgias.duckdb` |
-| `loop_returns` | `raw_loop_returns` | `loop_returns/local/loop_returns.duckdb` |
-| `meta_ads_objects` | `raw_meta_ads_objects` | `meta_ads_objects/local/meta_ads_objects.duckdb` |
-| `meta_ads_insights` | `raw_meta_ads_insights` | `meta_ads_insights/local/meta_ads_insights.duckdb` |
-| `meta_ads_breakdowns` | `raw_meta_ads_breakdowns` | `meta_ads_breakdowns/local/meta_ads_breakdowns.duckdb` |
-| `meta_ads_hourly` | `raw_meta_ads_hourly` | `meta_ads_hourly/local/meta_ads_hourly.duckdb` |
+
+Every source follows the first row; `tests/test_local_raw_files.py` checks each
+staging folder against it.
 
 File names differ from the raw schema names on purpose: a DuckDB file's
 catalog takes the file's name, and a catalog named like its schema makes the
