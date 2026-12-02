@@ -7,6 +7,34 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking raw schema migrations now run automatically after an upgrade
+  ([ADR 0072](docs/adrs/0072-migrate-breaking-raw-schema-changes-after-an-upgrade.md)):
+  `analytics_client_config.migrations` declares legacy raw schema renames
+  (`0001_unify_raw_schema_names`, unifying `<source>_raw`,
+  `loop_return_headers_raw`, and unambiguous `raw_<connection>` into
+  `raw_<source>` / `raw_<source>_<connection>`), ingestion's
+  `raw_migrations_after_upgrade` sensor (30s, running by default) runs
+  `raw_migrations_run` with each source's `analytics/exclusive-resource` tag
+  and an append-only `pipelines.raw_migrations` ledger (SQL copy-and-swap with
+  row-count verification on DuckDB/DuckLake, local DuckDB file migration for
+  named connections, and `ALTER SCHEMA ... RENAME TO ...` on Snowflake), and
+  loads, `raw_columns_add`, `dbt_build`, and `dbt_check` all fail fast until
+  pending migrations finish. Connections whose name matches a toolkit source or
+  another enabled connection are skipped automatically and still require manual
+  migration. Upgrade step: none beyond ensuring no pending dlt load packages
+  remain on local DuckDB connection targets before restarting the stack; if a
+  legacy schema and target schema already coexist independently, reconcile them
+  before running `raw_migrations_run`.
+- `dbt_check` now fails fast on unmigrated legacy raw schemas and skips
+  toolkit staging whose raw tables have not loaded yet—matching `dbt_build`—
+  logging one warning and reporting `skipped_raw_tables` and `skipped_models`
+  in its step metadata, while still failing on client draft models that depend
+  on skipped staging or missing client sources.
+- Documented setting `CLIENT_REPO_HOST_DIR` in
+  `deploy/compose/.env.development.example` so `dbt_rules`, `dbt_check`,
+  ref-pinned `dbt_build`, and client pipes can read commits from the client
+  repository.
+
 ## 2.0.0
 
 - Breaking: The monolithic `meta_ads` source is split into four independent

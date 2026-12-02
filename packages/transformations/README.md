@@ -524,8 +524,11 @@ it. Its failure reason starts with dbt's error, then names every model and test
 that errored or failed, then gives each one's own message.
 
 A source turned on before its first load has no raw tables yet. Before it
-builds, the job runs the `analytics_missing_raw_tables` macro, which checks
-each raw table the toolkit's staging reads. It leaves out the toolkit models
+builds, the job runs the `analytics_missing_raw_tables` macro, which first
+fails fast with `PendingMigrationError` if any enabled source still has an
+unmigrated legacy raw schema or local connection DuckDB file
+([ADR 0072](../../docs/adrs/0072-migrate-breaking-raw-schema-changes-after-an-upgrade.md)),
+then checks each raw table the toolkit's staging reads. It leaves out the toolkit models
 built on a missing table (`--exclude 'source:<source>.<table>+,package:analytics_toolkit'`)
 and logs one warning that names them. The step's `skipped_raw_tables` and
 `skipped_models` output metadata list them, empty when nothing is missing. A
@@ -538,8 +541,9 @@ The `dbt_build_after_loads` sensor starts that job when loads change raw data
 ([ADR 0044](../../docs/adrs/0044-build-a-clients-dbt-project-after-its-loads.md)).
 Every minute it looks for runs that succeeded since its last look in the
 `ingestion` code location, the only one that writes raw data, leaving out its
-`scaffold_check` and `raw_columns_add`, which load no rows
-([ADR 0066](../../docs/adrs/0066-add-declared-raw-columns-after-an-upgrade.md)). If it finds any, it asks for one build, which waits in the
+`scaffold_check`, `raw_columns_add`, and `raw_migrations_run`, which load no rows
+([ADR 0066](../../docs/adrs/0066-add-declared-raw-columns-after-an-upgrade.md),
+[ADR 0072](../../docs/adrs/0072-migrate-breaking-raw-schema-changes-after-an-upgrade.md)). If it finds any, it asks for one build, which waits in the
 run queue behind the loads. While a build it asked for is still waiting to
 start, newer loads ask for no other: that build reads them. On its first tick
 the sensor only notes the time, so loads from before it started ask for no
@@ -636,10 +640,16 @@ same commit for dependency installation, parsing and building. If that commit
 does not contain `client.yaml` as a regular file, the check fails.
 
 The run reads the project from that commit, runs `dbt parse` and the
-[model checks](#model-checks), then `dbt build` with every test into the
+[model checks](#model-checks), then `analytics_missing_raw_tables` and `dbt build`
+with every test into the
 namespace `<environment>_check_<name>`, so its schemas, such as
-`development_check_orders_marts`, sit apart from the ones people read. A run of
-underscores in the name becomes one there, so a staging model's name, such as
+`development_check_orders_marts`, sit apart from the ones people read. Just as
+in `dbt_build`, `dbt_check` fails fast at `step: "build"` when an enabled
+source has an unmigrated legacy raw schema, and skips toolkit staging whose
+raw tables have not loaded yet (logging one warning and reporting
+`skipped_raw_tables` and `skipped_models` in both output and failure metadata);
+client models built on skipped staging or missing client sources still fail
+the check. A run of underscores in the name becomes one there, so a staging model's name, such as
 `stg_helpdesk__tickets`, makes a namespace dbt accepts. The
 step's output metadata, which Dagster's API returns, names the commit, the
 namespace, how many nodes failed, and each model's and test's outcome: its

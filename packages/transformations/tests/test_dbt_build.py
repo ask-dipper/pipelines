@@ -59,12 +59,13 @@ def test_runs_that_write_no_raw_data_ask_for_none() -> None:
         _run("dbt_docs", 4, location="transformations"),
         _run("scaffold_check", 6),
         _run("raw_columns_add", 7),
+        _run("raw_migrations_run", 8),
     ]
     decision = module.decide(runs, START.isoformat(), build_waiting=False)
 
     assert isinstance(decision.request, dg.SkipReason)
     # Each run is looked at once, even when it asks for nothing.
-    assert decision.cursor == (START + timedelta(minutes=7)).isoformat()
+    assert decision.cursor == (START + timedelta(minutes=8)).isoformat()
 
 
 def test_history_trim_leaves_the_linked_build_to_the_caller() -> None:
@@ -420,3 +421,29 @@ def test_build_leaves_out_toolkit_staging_whose_raw_file_is_missing(
     found = _views(tmp_path / "warehouse.duckdb")
     assert "stg_shopify_orders__orders" in found
     assert not [view for view in found if "klaviyo" in view]
+
+
+def test_build_fails_fast_when_legacy_schema_is_unmigrated(tmp_path: Path) -> None:
+    _write_loaded(tmp_path / "warehouse.duckdb")
+    with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as con:
+        _ = con.execute("create schema shopify_orders_raw")
+
+    with pytest.raises(dg.Failure, match="raw_migrations_run"):
+        _ = module.build(dbt_env(tmp_path))
+
+
+def test_build_fails_fast_when_local_connection_file_is_unmigrated(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "ingestion"
+    legacy = root / "oms" / "local" / "oms.duckdb"
+    legacy.parent.mkdir(parents=True)
+    duckdb.connect(str(legacy)).close()
+    env = {
+        **dbt_env(tmp_path),
+        **write_client(tmp_path / "config", "veracore"),
+        "DBT_RAW_ROOT": str(root),
+    }
+
+    with pytest.raises(dg.Failure, match="raw_migrations_run"):
+        _ = module.build(env)
