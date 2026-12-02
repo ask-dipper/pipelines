@@ -261,7 +261,9 @@ declares, with each column's dlt type and nullability. Every Shopify source
 (from each model module's `TABLES`) and Loop Returns have one;
 `tests/test_raw_schema.py` builds each from
 `analytics_ingestion.declared_columns`, keeps it equal to the declarations and
-fails when a Shopify model module has no snapshot. Review the diff and regenerate after a
+fails when a Shopify model module has no snapshot. It also writes
+`tests/fixtures/raw_schema_sources.json`, which names each source's snapshot
+for the repository check. Review the diff and regenerate after a
 deliberate change with:
 
 ```sh
