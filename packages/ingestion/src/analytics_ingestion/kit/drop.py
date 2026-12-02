@@ -101,14 +101,17 @@ class StagingInventory(BaseModel):
     )
 
 
+def staging_names(key: str) -> set[str]:
+    inventory = StagingInventory.model_validate_json(CONTRACT.read_bytes())
+    return set(inventory.by_source.get(key, {}))
+
+
 def drop_staging(
     destination: TDestinationReferenceArg, schema: str, key: str
 ) -> list[str]:
     """Drop the staging models of source folder ``key`` from ``schema``;
     the names dropped, sorted."""
-    names = StagingInventory.model_validate_json(CONTRACT.read_bytes()).by_source.get(
-        key
-    )
+    names = staging_names(key)
     if not names:
         return []
     client = dlt.dataset(destination, schema).sql_client

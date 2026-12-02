@@ -20,12 +20,18 @@ from collections.abc import Mapping
 
 import dagster as dg
 from analytics_client_config import ClientConfig, load
-from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import (
+    DBT_PROJECT,
+    EXCLUSIVE_RESOURCE,
+    STARTABLE,
+    WORK_LANE,
+)
 from pydantic import Field
 
 from analytics_ingestion import source_data
 from analytics_ingestion.client_pipes.repository import PipeFileError
 from analytics_ingestion.defs import source_check
+from analytics_ingestion.defs.staging_ownership import check_project, project_state
 from analytics_ingestion.kit.dagster import active_runs
 from analytics_ingestion.kit.drop import DropFailed
 from analytics_ingestion.source_data import Owned, owned, pipe_owned
@@ -112,6 +118,21 @@ def drop_source(
         what = refusal(context.instance, os.environ, config.source)
         if isinstance(what, str):
             raise dg.Failure(what)
+        if not DBT_PROJECT.items() <= context.run.tags.items():
+            raise dg.Failure("A source drop must hold the dbt_project resource.")
+        checked = check_project(context.instance, os.environ, what)
+        # The check may have queued. Re-evaluate the source before the first write.
+        latest = refusal(context.instance, os.environ, config.source)
+        if latest != what:
+            raise dg.Failure(
+                latest
+                if isinstance(latest, str)
+                else "Source ownership changed; retry."
+            )
+        if checked is not None and project_state(os.environ) != checked:
+            raise dg.Failure(
+                "The client project or settings changed during the check; retry."
+            )
         dropped = source_data.drop_source(os.environ, what)
     except (
         DropFailed,
@@ -157,8 +178,8 @@ job = dg.JobDefinition(
     tags={
         **STARTABLE,
         **WORK_LANE,
-        # One drop at a time; a source's own loads are refused, not queued.
-        EXCLUSIVE_RESOURCE: JOB_NAME.replace("_", "-"),
+        # Serialize with builds and other drops until all deletion is complete.
+        **DBT_PROJECT,
         "dagster/max_retries": "0",
         "dagster/max_runtime": str(MAX_SECONDS),
     },

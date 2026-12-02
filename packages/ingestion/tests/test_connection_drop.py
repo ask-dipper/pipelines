@@ -19,7 +19,7 @@ from tests.dagster_runs import report
 from tests.source_environment import write_environment
 from tests.test_kit_coverage import NOON
 
-pytestmark = pytest.mark.usefixtures("release_contract")
+pytestmark = pytest.mark.usefixtures("release_contract", "staging_owners")
 
 VERACORE_B = "sources:\n  veracore:\n    b:\n      history_start: 2026-01-01\n"
 
