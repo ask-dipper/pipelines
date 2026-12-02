@@ -13,6 +13,7 @@ import pytest
 import sqlalchemy as sa
 from analytics_client_config import SqlTable
 from cryptography.hazmat.primitives import serialization
+from dlt.extract.source import DltSource
 from dlt.sources.sql_database.schema_types import TypeEngineAny
 
 from analytics_ingestion.kit.settings_file import Value
@@ -239,7 +240,9 @@ def test_a_table_too_large_to_list_skips_its_keys(
     assert rows(tmp_path, "select count(*) from raw_snowflake_heap.all_events") == [
         (2,)
     ]
-    assert "all_events_keys" not in found.read(env, START, END).resources
+    opened = found.read(env, START, END)
+    assert isinstance(opened, DltSource)
+    assert "all_events_keys" not in opened.resources
 
 
 def test_a_snapshot_is_read_in_full_and_replaced(

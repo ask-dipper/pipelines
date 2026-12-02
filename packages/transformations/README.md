@@ -70,7 +70,10 @@ client's `client.yaml` lists the source. Folders under `models/staging/` and
 | TikTok Ads (`tiktok_ads`) | `stg_tiktok_ads__campaigns`, `stg_tiktok_ads__ad_groups`, `stg_tiktok_ads__ads`, `stg_tiktok_ads__ad_daily_report`: TikTok's text values given their real types |
 | Google Ads (`google_ads`) | `stg_google_ads__*`: customers, campaigns, ad groups, ads, and daily reports by campaign, ad, shopping product, keyword and country; Google's text values given their real types and micros turned into currency amounts |
 | Google Search Console (`google_search_console`) | `stg_google_search_console__*`: daily clicks, impressions, CTR and position by country and device, by page, by query and by search appearance, and the property's sitemaps |
-| Meta Ads (`meta_ads`) | `stg_meta_ads__*`: ad accounts, campaigns, ad sets, ads, ad creatives, daily ad insights, and the actions, action values and costs per action of each insights row, one row per action type |
+| Meta Ads objects (`meta_ads_objects`) | `stg_meta_ads_objects__*`: ad accounts, campaigns, ad sets, ads, ad creatives, ad images and ad videos; deleted objects are marked `DELETED` and kept |
+| Meta Ads insights (`meta_ads_insights`) | `stg_meta_ads_insights__*`: daily ad insights and the actions, action values and costs per action of each insights row, one row per action type |
+| Meta Ads breakdowns (`meta_ads_breakdowns`) | `stg_meta_ads_breakdowns__*`: daily ad insights and combined action counts/values split by age and gender, platform and placement, and device platform |
+| Meta Ads hourly (`meta_ads_hourly`) | `stg_meta_ads_hourly__ad_insights_by_hour`: hourly ad delivery in the ad account's time zone |
 | Roster (`roster`) | `stg_roster__attributions`, `stg_roster__referral_rewards`, `stg_roster__clicks`, `stg_roster__contacts`: Roster's text values given their real types; attributions and rewards leave out the rows Roster's delete events name, which stay in raw |
 | Fairing (`fairing`) | `stg_fairing__responses`, `stg_fairing__questions`: Fairing's text values given their real types; a response Fairing deleted is gone from raw after the next load of `response_ids` |
 | Postscript (`postscript`) | `stg_postscript__subscribers`, `stg_postscript__keywords`: subscribers, opted out ones included, with their opt-in flags, UTC times and a Shopify customer ID only when linked; a subscriber Postscript no longer lists is gone from raw after the next weekly load of `subscriber_ids` |
@@ -215,7 +218,10 @@ With `DBT_RAW_ROOT` set on the `local` target, a source that names a
 | `veracore.<name>` | `raw_veracore_<name>` | `veracore_<name>/local/veracore_<name>.duckdb`, for each enabled connection; a missing file leaves that connection out |
 | `gorgias` | `raw_gorgias` | `gorgias/local/gorgias.duckdb` |
 | `loop_returns` | `raw_loop_returns` | `loop_returns/local/loop_returns.duckdb` |
-| `meta_ads` | `raw_meta_ads` | `meta_ads/local/meta_ads.duckdb` |
+| `meta_ads_objects` | `raw_meta_ads_objects` | `meta_ads_objects/local/meta_ads_objects.duckdb` |
+| `meta_ads_insights` | `raw_meta_ads_insights` | `meta_ads_insights/local/meta_ads_insights.duckdb` |
+| `meta_ads_breakdowns` | `raw_meta_ads_breakdowns` | `meta_ads_breakdowns/local/meta_ads_breakdowns.duckdb` |
+| `meta_ads_hourly` | `raw_meta_ads_hourly` | `meta_ads_hourly/local/meta_ads_hourly.duckdb` |
 
 File names differ from the raw schema names on purpose: a DuckDB file's
 catalog takes the file's name, and a catalog named like its schema makes the

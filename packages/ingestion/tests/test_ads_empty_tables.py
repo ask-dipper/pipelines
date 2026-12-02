@@ -3,9 +3,16 @@ staging can read an account that has no rows for one of them."""
 
 from pathlib import Path
 
-from analytics_ingestion.meta_ads.source import DESCRIPTIONS
+import pytest
+
+from analytics_ingestion.meta_ads.fields import (
+    OBJECTS_SOURCE,
+    SOURCE_NESTED_TABLES,
+    SOURCE_TABLES,
+)
 from tests import test_meta_ads as meta
 from tests.duckdb_reads import raw_count, raw_rows
+from tests.meta_fakes import freeze_meta_clock
 
 
 def tables(database: Path, schema: str) -> dict[str, int]:
@@ -19,11 +26,19 @@ def tables(database: Path, schema: str) -> dict[str, int]:
     return {str(name): raw_count(database, f"{schema}.{name}") for (name,) in names}
 
 
-def test_an_empty_meta_ad_account_has_every_table(tmp_path: Path) -> None:
+def test_an_empty_meta_ad_account_has_every_table(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     """The action tables are nested, so dlt would create each only when an
     insights row first carries that kind of action."""
-    _ = meta.load(tmp_path, meta.Meta())
-
-    found = tables(tmp_path / "state/meta_ads/local/meta_ads.duckdb", "raw_meta_ads")
-
-    assert found == dict.fromkeys(DESCRIPTIONS, 0) | {"ad_accounts": 1}
+    freeze_meta_clock(monkeypatch, meta.END)
+    for source_name, top_level in SOURCE_TABLES.items():
+        _ = meta.load(tmp_path, meta.Meta(), source_name=source_name)
+        found = tables(
+            tmp_path / f"state/{source_name}/local/{source_name}.duckdb",
+            f"raw_{source_name}",
+        )
+        expected = dict.fromkeys((*top_level, *SOURCE_NESTED_TABLES[source_name]), 0)
+        if source_name == OBJECTS_SOURCE:
+            expected["ad_accounts"] = 1
+        assert found == expected

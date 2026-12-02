@@ -23,7 +23,10 @@ _OPTIONS = {
         "    shop_id: gid://shopify/Shop/1\n    history_start: 2024-01-01\n"
     ),
     "klaviyo": "    history_start: 2024-01-01\n",
-    "meta_ads": "    history_start: 2024-01-01\n",
+    "meta_ads_breakdowns": "    history_start: 2024-01-01\n",
+    "meta_ads_hourly": "    history_start: 2024-01-01\n",
+    "meta_ads_insights": "    history_start: 2024-01-01\n",
+    "meta_ads_objects": "    history_start: 2024-01-01\n",
     "postscript": "    history_start: 2024-01-01\n",
     "rivo": "    history_start: 2024-01-01\n",
     "roster": "    history_start: 2024-01-01\n",

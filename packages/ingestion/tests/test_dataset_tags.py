@@ -66,7 +66,10 @@ def test_a_load_names_the_dataset_its_source_writes(
 
     expected = {
         "klaviyo_load": "raw_klaviyo",
-        "meta_ads_load": "raw_meta_ads",
+        "meta_ads_objects_load": "raw_meta_ads_objects",
+        "meta_ads_insights_load": "raw_meta_ads_insights",
+        "meta_ads_breakdowns_load": "raw_meta_ads_breakdowns",
+        "meta_ads_hourly_load": "raw_meta_ads_hourly",
         **{
             (
                 sheets_job if source == "google_sheets" else f"{source}_{name}_load"
