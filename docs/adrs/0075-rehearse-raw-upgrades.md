@@ -11,8 +11,9 @@ Amended on 2026-12-03: CI no longer rehearses on every `ci verify` run, to
 save runner minutes; the decision below says when it does. Also amended
 that day: a drop does not clear a source under two names when client models
 read its staging, which the first client to need it showed. The decision
-and consequences below say what does. A load now also refuses a source whose
-loaded schema is missing, so that state cannot form again.
+and consequences below say what does. A load now also refuses to write
+beside a schema its source loaded into before, so that state cannot form
+again.
 
 ## Context
 
@@ -52,14 +53,17 @@ Two gaps let that happen:
   first equal to the code, keeps the earlier names when the file is
   regenerated, and fails unless each earlier name is a legacy schema the
   source declares. A rename without its migration fails the package check.
-- **A load refuses a source whose loaded schema is missing.** Coverage
-  (`pipelines.coverage_records`) names a source, not its schema, so it
-  outlives a rename. A source with a record there and no raw schema under
-  the name the release loads into fails its load and writes nothing. A
-  missed rename then stops at a client's first load, while going back a
-  release still loses nothing, and the two-name state below cannot form.
-  The guard does not see a source on its own local DuckDB file whose file a
-  release renames, since the records stay in the old file.
+- **A load refuses to write beside the schema a source loaded into
+  before.** Each load records its source and raw schema in
+  `pipelines.raw_schema_records`, in the warehouse, before it writes. A
+  load fails and writes nothing while a schema recorded for its source
+  exists under another name. A missed rename then stops at a client's first
+  load, while going back a release still loses nothing, and the two-name
+  state below cannot form. A recorded schema that is gone was migrated or
+  dropped, so migrations and drops need not touch the record. The guard
+  does not see a source on its own local DuckDB file whose file a release
+  renames, since the records stay in the old file, nor loads made before
+  the release that added it.
 - **A source that still ends up under two names stops, and no job settles
   it.** `raw_upgrade` refuses it and changes nothing (0073), and its loads
   wait. `source_drop` (0061) clears it only when no client model reads the
@@ -68,7 +72,9 @@ Two gaps let that happen:
   the drop refuses (0072). Otherwise a person with warehouse access drops
   the current raw schema and its `_staging` schema, starts `raw_upgrade`
   for the source by hand, and loads again the days the current schema held.
-  That keeps the legacy copy and its history.
+  That keeps the legacy copy and its history. Rows only the current
+  schema holds, which the upstream no longer keeps, are lost unless saved
+  first, and coverage claims the dropped days until the reload finishes.
 
 ## Consequences
 
@@ -93,9 +99,11 @@ Two gaps let that happen:
   attempts for what the source declares, so the same person starts
   `raw_upgrade` for the source by hand, with its exclusive-resource tag.
   The one client in this state was settled this way on 2026-12-03.
-- Where `source_drop` does apply, it removes both copies on a local DuckDB
-  file per source, and only the current schema on a shared warehouse. A
-  reload brings back only what the upstream still keeps (0061).
+- Where `source_drop` does apply, it removes both copies only when they
+  share one local DuckDB file. On a shared warehouse, or where the legacy
+  copy is another local file, the legacy copy stays: turn the source on and
+  start `raw_upgrade` for it before loading. A reload brings back only what
+  the upstream still keeps (0061).
 
 ## Alternatives considered
 

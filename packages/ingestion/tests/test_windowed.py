@@ -14,9 +14,8 @@ from dlt.extract.source import DltSource
 from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
 
-from analytics_ingestion.kit import coverage
-from analytics_ingestion.kit.drop import drop_coverage
-from analytics_ingestion.kit.migration_gates import MissingRawSchemaError, schemata
+from analytics_ingestion.kit.loaded_schemas import SplitRawSchemaError
+from analytics_ingestion.kit.migration_gates import schemata
 from analytics_ingestion.kit.schema import DECLARED_ONLY, column
 from analytics_ingestion.kit.windowed import Table, WindowedSource, load
 
@@ -131,46 +130,68 @@ def _renamed(source: WindowedSource, tmp_path: Path) -> WindowedSource:
     return replace(source, pipeline=pipeline)
 
 
+def _sql(source: WindowedSource, statement: str) -> None:
+    with source.pipeline({}).sql_client() as client:
+        _ = client.execute_sql(statement)
+
+
 def _schemas(source: WindowedSource) -> set[str]:
     with source.pipeline({}).sql_client() as client:
         return set(schemata(client))
 
 
-def test_a_load_refuses_a_source_whose_loaded_schema_is_gone(tmp_path: Path) -> None:
+def test_a_load_refuses_a_schema_beside_the_one_it_loaded_before(
+    tmp_path: Path,
+) -> None:
     """A release that renames a raw schema and ships no migration must not
     start an empty copy beside the client's history."""
     source = fake_source(tmp_path)
     _ = load(source, {}, (START, END))
-    coverage.publish(source.pipeline({}), source.name, END)
     renamed = _renamed(source, tmp_path)
 
-    with pytest.raises(MissingRawSchemaError, match="raw_renamed"):
+    with pytest.raises(SplitRawSchemaError, match="raw_fake"):
         _ = load(renamed, {}, (START, END))
 
     assert "raw_renamed" not in _schemas(renamed)
 
 
-def test_a_dropped_source_loads_into_a_new_schema(tmp_path: Path) -> None:
+def test_a_load_refuses_an_empty_schema_beside_the_loaded_one(tmp_path: Path) -> None:
     source = fake_source(tmp_path)
     _ = load(source, {}, (START, END))
-    coverage.publish(source.pipeline({}), source.name, END)
-    renamed = _renamed(source, tmp_path)
-    assert drop_coverage(renamed.pipeline({}).destination, source.name) == 1
+    _sql(source, "create schema raw_renamed")
 
+    with pytest.raises(SplitRawSchemaError, match="raw_fake"):
+        _ = load(_renamed(source, tmp_path), {}, (START, END))
+
+
+def test_a_source_loads_into_a_new_schema_once_the_old_one_is_gone(
+    tmp_path: Path,
+) -> None:
+    """As after a migration moved the schema, or a drop removed it."""
+    source = fake_source(tmp_path)
+    _ = load(source, {}, (START, END))
+    _sql(source, "drop schema raw_fake cascade")
+    renamed = _renamed(source, tmp_path)
+
+    _ = load(renamed, {}, (START, END))
     _ = load(renamed, {}, (START, END))
 
     assert "raw_renamed" in _schemas(renamed)
 
 
-def test_a_source_that_loaded_no_rows_loads_again(tmp_path: Path) -> None:
+def test_a_source_that_read_no_rows_loads_again(tmp_path: Path) -> None:
+    rows: list[dict[str, object]] = []
+
     def read(_env: Mapping[str, str], _start: datetime, _end: datetime) -> DltSource:
         return DltSource.from_data(
-            dlt.Schema("fake"), "fake", [dlt.resource([], name="events")]
+            dlt.Schema("fake"), "fake", [dlt.resource(list(rows), name="events")]
         )
 
     table = Table("events", ("id",), "at", "Every fake event.")
     source = replace(fake_source(tmp_path), tables=(table,), read=read)
     _ = load(source, {}, (START, END))
-    coverage.publish(source.pipeline({}), source.name, END)
+    rows.append({"id": 1, "at": START})
 
-    _ = load(source, {}, (START, END))
+    metadata = load(source, {}, (START, END))
+
+    assert metadata["events_rows"] == 1

@@ -129,7 +129,7 @@ def test_a_failed_receipt_write_rolls_back_the_deletion(tmp_path: Path) -> None:
     pipeline = windowed().pipeline(write_settings(tmp_path))
     counts = preview_trim(pipeline, FLOOR)
     with pipeline.sql_client() as sql:
-        _ = sql.execute_sql("create schema pipelines")
+        _ = sql.execute_sql("create schema if not exists pipelines")
         _ = sql.execute_sql(
             "create table pipelines.source_history_trims (source varchar, "
             "retain_from date, reporting_time_zone varchar, run_id varchar, "
