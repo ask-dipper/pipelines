@@ -58,8 +58,13 @@ Say so in the report when a change touches an area that no standard covers.
 - **It does what it says.** The code matches the pull request's description,
   and nothing outside that scope changed.
 - **Tests.** A behavior change has a test that fails without it. Flag tests
-  that only restate the implementation or test private helpers. Tests are
-  offline and deterministic.
+  that only restate the implementation, test private helpers, or re-verify
+  shared infrastructure, frameworks, or static snapshots (such as
+  `kit.partitioned`, `SettingsFile`, dbt generic tests, trivial casts, or raw
+  schemas and descriptions already checked centrally; see
+  [Tests](engineering-standards.md#tests)). When a change centralizes behavior or
+  adds a generic check, require the superseded per-instance tests to be deleted
+  in the same change. Tests are offline and deterministic.
 - **Documentation.** A change to behavior, contracts or procedures updates the
   owning documentation in the same change: the package README, the source's
   page, the scoped `AGENTS.md`, or an ADR for a new architectural decision.

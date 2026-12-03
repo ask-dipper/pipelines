@@ -97,9 +97,9 @@ def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def write_raw(raw: Path, extra: str = "") -> None:
+def write_raw(raw: Path) -> None:
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW + extra)
+        _ = db.execute(RAW)
 
 
 def test_finance_reports_are_renamed_typed_and_keyed(
@@ -146,21 +146,3 @@ def test_finance_reports_are_renamed_typed_and_keyed(
         "select active_subscriptions, subscriptions_added, subscriptions_canceled "
         "from finance_staging.stg_shopify_subscriptions__daily_counts",
     ) == [(40, 3, 1)]
-
-
-def test_a_store_credit_transaction_twice_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "finance.duckdb"
-    write_raw(
-        raw,
-        "insert into raw_shopify_store_credit_transactions.store_credit_transactions "
-        "select * replace (date '2026-11-02' as day) "
-        "from raw_shopify_store_credit_transactions.store_credit_transactions "
-        "where store_credit_id = '7';",
-    )
-
-    with pytest.raises(
-        RuntimeError, match="shopify_store_credit_transactions_transactions_unique_key"
-    ):
-        build(raw, monkeypatch)

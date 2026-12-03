@@ -4,28 +4,22 @@ against an offline fake of the Data API behind dlt's own HTTP session."""
 import json
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 from urllib.parse import urlsplit
 
-import dagster as dg
 import pytest
 from google.oauth2.credentials import Credentials
 from requests import PreparedRequest
 
-from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.ga4 import source
 from analytics_ingestion.ga4.model import DATE, REPORTS, Report
-from analytics_ingestion.ga4.source import LATE_DAYS, TABLES, windowed
-from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
+from analytics_ingestion.ga4.source import windowed
 from analytics_ingestion.kit.windowed import Metadata, load
-from tests.client_files import attach_only, client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import PROPERTY, write_settings
-
-build_definitions = for_source("ga4")
 
 HOST = "analyticsdata.googleapis.com"
 START = datetime(2026, 11, 1, tzinfo=UTC)
@@ -197,22 +191,6 @@ def test_a_window_reads_every_report_day_its_evidence_and_the_catalog(
     ]
 
 
-def test_the_manifest_has_windowed_reports_and_evidence_and_a_snapshot_catalog() -> (
-    None
-):
-    windows = {table.name: table.window_field for table in TABLES}
-    assert windows == {
-        **{report.table: "date" for report in REPORTS},
-        "report_evidence": "date",
-        "dimensions": None,
-        "metrics": None,
-    }
-    assert next(t for t in TABLES if t.name == "events").primary_key == (
-        "date",
-        "event_name",
-    )
-
-
 def test_a_window_reads_the_days_it_touches_in_the_time_zone(
     env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
@@ -367,94 +345,3 @@ def test_rate_limits_are_retried_and_other_errors_fail_with_googles_message(
     _ = Ga4(statuses=[403]).install(throttled_adapter)
     with pytest.raises(Exception, match="HTTP 403: Quota exhausted"):
         _ = read(env, tables=["events"])
-
-
-@pytest.mark.parametrize(
-    ("settings", "message"),
-    [
-        ({"service_account": {}}, "property_id"),
-        ({"property_id": "G-7F1AE12JLR", "service_account": {}}, "numeric property"),
-        ({"property_id": PROPERTY}, "service_account"),
-    ],
-)
-def test_settings_are_checked_before_any_request(
-    tmp_path: Path,
-    throttled_adapter: ThrottledAdapter,
-    settings: dict[str, object],
-    message: str,
-) -> None:
-    ga4 = Ga4().install(throttled_adapter)
-    with pytest.raises(ValueError, match=message):
-        _ = read(write_settings(tmp_path, {"ga4": settings}))
-    assert not ga4.requests
-
-
-def test_every_table_and_column_is_described(
-    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
-) -> None:
-    _ = Ga4().install(throttled_adapter)
-    _ = read(env)
-    schema = attach_only(tmp_path / "state/ga4/local").default_schema
-    tables = {str(table.get("name")): table for table in schema.data_tables()}
-    assert set(tables) == {table.name for table in TABLES}
-    for name, table in tables.items():
-        assert str(table.get("description", "")).strip(), name
-        for column, hints in table.get("columns", {}).items():
-            if not column.startswith("_dlt"):
-                assert str(hints.get("description", "")).strip(), f"{name}.{column}"
-
-
-SCHEDULED = """
-sources:
-  ga4:
-    history_start: "2026-01-01"
-    schedule: {refresh: daily}
-"""
-
-
-def test_the_reference_consumer_has_one_asset_per_table_and_rereads_late_days(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    env: dict[str, str],
-    throttled_adapter: ThrottledAdapter,
-) -> None:
-    for name, value in env.items():
-        monkeypatch.setenv(name, value)
-    ga4 = Ga4().install(throttled_adapter)
-    defs = build_definitions(client(monkeypatch, tmp_path, SCHEDULED), env)
-
-    with dg.instance_for_test() as instance:
-        result = defs.resolve_job_def("ga4_load").execute_in_process(
-            instance=instance,
-            tags={RANGE_START: "2026-11-01", RANGE_END: "2026-11-02"},
-        )
-        loaded = {
-            event.asset_key: event.materialization.metadata["dagster/row_count"].value
-            for event in result.get_asset_materialization_events()
-        }
-        [schedule] = list(defs.schedules or [])
-        assert isinstance(schedule, dg.ScheduleDefinition)
-        with dg.build_schedule_context(
-            instance=instance,
-            scheduled_execution_time=datetime(2026, 11, 20, 1, tzinfo=UTC),
-        ) as context:
-            data = schedule.evaluate_tick(context)
-
-    keys = {dg.AssetKey(["raw", "ga4", table.name]) for table in TABLES}
-    assert set(loaded) == keys
-    assert loaded[dg.AssetKey(["raw", "ga4", "events"])] == 2
-    assert ga4.days() == ["2026-11-01", "2026-11-02"]
-    assert schedule.name == "ga4_refresh_schedule"
-    [request] = data.run_requests or []
-    today = date(2026, 11, 20)
-    assert (request.tags[RANGE_START], request.tags[RANGE_END]) == (
-        (today - timedelta(days=LATE_DAYS)).isoformat(),
-        today.isoformat(),
-    )
-
-
-def test_an_unlisted_source_registers_nothing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str]
-) -> None:
-    config = client(monkeypatch, tmp_path, "sources:\n  shopify_products:\n")
-    assert build_definitions(config, env).assets is None

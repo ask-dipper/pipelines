@@ -462,13 +462,3 @@ def test_a_schedule_block_adds_a_stopped_refresh_for_each_tab(
         "sources.google_sheets.c.tables.prices.schedule.refresh"
     )
     assert by_job[JOB].cron_schedule != by_job[PRICES_JOB].cron_schedule
-
-
-def test_a_connection_needs_its_settings_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    env = environment(tmp_path)
-    (tmp_path / "secrets/google_sheets_d.json").unlink()
-
-    with pytest.raises(ValueError, match="google_sheets_d.json must be readable"):
-        _ = build_definitions(client(monkeypatch, tmp_path, LISTED), env)

@@ -138,7 +138,7 @@ select 445989430 as id, 'participation_rate' as metric_type, '0.21' as score,
 """
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch, extra: str = "") -> None:
+def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with duckdb.connect(str(raw)) as db:
         _ = db.execute("create schema raw_rivo")
         for table, columns in TABLES.items():
@@ -146,7 +146,7 @@ def build(raw: Path, monkeypatch: pytest.MonkeyPatch, extra: str = "") -> None:
                 f"create table raw_rivo.{table} ({columns}, "
                 "_dlt_load_id varchar, _dlt_id varchar)"
             )
-        _ = db.execute(ROWS + extra)
+        _ = db.execute(ROWS)
     _ = build_sources(monkeypatch, raw, "rivo", namespace="rivo")
 
 
@@ -178,16 +178,3 @@ def test_events_keep_revocations_and_drop_customers_rivo_no_longer_lists(
         "select metric_type, period, metric_value, "
         "cast(period_started_at as varchar) from rivo_staging.stg_rivo__metrics",
     ) == [("participation_rate", "day", Decimal("0.21"), "2026-11-18 07:00:00")]
-
-
-def test_a_repeated_customer_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "rivo.duckdb"
-
-    with pytest.raises(RuntimeError, match="unique_stg_rivo__customers_customer_id"):
-        build(
-            raw,
-            monkeypatch,
-            "insert into raw_rivo.customers select * from raw_rivo.customers;",
-        )

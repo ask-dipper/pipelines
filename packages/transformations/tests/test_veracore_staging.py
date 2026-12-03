@@ -33,10 +33,10 @@ pytestmark = pytest.mark.dbt(
 )
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch, extra: str = "") -> None:
+def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Build connection ``oms``, the one the fixture client.yaml lists."""
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute(raw_tables("raw_veracore_oms") + extra)
+        _ = db.execute(raw_tables("raw_veracore_oms"))
     _ = build_sources(monkeypatch, raw, "veracore", namespace="veracore")
 
 
@@ -101,19 +101,6 @@ def test_a_voided_package_is_left_out(
     ) == [("p701", 0, 1)]
     # Raw keeps the voided package.
     assert rows(raw, "select count(*) from raw_veracore_oms.packages") == [(2,)]
-
-
-def test_a_repeated_key_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "veracore.duckdb"
-    with pytest.raises(RuntimeError, match="veracore__offers_unique_key"):
-        build(
-            raw,
-            monkeypatch,
-            "insert into raw_veracore_oms.offers "
-            "select * from raw_veracore_oms.offers;",
-        )
 
 
 def _connections(folder: Path, monkeypatch: pytest.MonkeyPatch, *names: str) -> None:

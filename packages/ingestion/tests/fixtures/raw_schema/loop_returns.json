@@ -2,64 +2,77 @@
   "returns": {
     "created_at": {
       "data_type": "timestamp",
+      "description": "When the return was created in Loop, UTC.",
       "nullable": false
     },
     "currency": {
       "data_type": "text",
+      "description": "ISO 4217 currency code of the return amounts.",
       "nullable": false
     },
     "exchange_total": {
       "data_type": "decimal",
+      "description": "Total value of exchange items.",
       "nullable": true,
       "precision": 38,
       "scale": 9
     },
     "gift_card": {
       "data_type": "decimal",
+      "description": "Gift card amount issued for the return.",
       "nullable": true,
       "precision": 38,
       "scale": 9
     },
     "handling_fee": {
       "data_type": "decimal",
+      "description": "Handling fee charged on the return.",
       "nullable": true,
       "precision": 38,
       "scale": 9
     },
     "refund": {
       "data_type": "decimal",
+      "description": "Refund amount issued for the return.",
       "nullable": true,
       "precision": 38,
       "scale": 9
     },
     "return_id": {
       "data_type": "text",
+      "description": "Loop return identifier.",
       "nullable": false
     },
     "return_state": {
       "data_type": "text",
+      "description": "Current Loop return state, such as open, closed, cancelled, expired or review.",
       "nullable": false
     },
     "return_total": {
       "data_type": "decimal",
+      "description": "Total value of returned items.",
       "nullable": true,
       "precision": 38,
       "scale": 9
     },
     "shop_id": {
       "data_type": "text",
+      "description": "Shopify store identifier the return belongs to.",
       "nullable": false
     },
     "shopify_order_id": {
       "data_type": "text",
+      "description": "Numeric Shopify order identifier for the returned order.",
       "nullable": false
     },
     "updated_at": {
       "data_type": "timestamp",
+      "description": "When the return was last updated in Loop, UTC.",
       "nullable": false
     },
     "upsell": {
       "data_type": "decimal",
+      "description": "Additional upsell amount paid on an exchange.",
       "nullable": true,
       "precision": 38,
       "scale": 9

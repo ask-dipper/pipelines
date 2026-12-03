@@ -71,7 +71,16 @@ Every source also needs:
   `tests/client-all-sources.yaml`, which
   `UPDATE_ALL_SOURCES=1 uv run pytest tests/test_client_files.py` rewrites.
 - Offline fixture tests. CI never reads a live source. Add the settings file
-  the tests load with to `SETTINGS` in `tests/source_environment.py`.
+  the tests load with to `SETTINGS` in `tests/source_environment.py`. Cover the
+  source's own behavior: API requests and authentication, pagination, window
+  filtering, nested resources, row parsing and normalization, repeat-run merge
+  or idempotency, empty-account table creation (when staging reads possibly empty
+  tables), and error/retry handling. Do not add per-source `test_*_dagster.py`
+  files (checked by `tests/test_source_architecture.py`), generic `SettingsFile`
+  field validation, per-source raw description checks
+  (`tests/test_raw_documentation.py` covers every declared source), or
+  column-list assertions already locked by
+  `tests/fixtures/raw_schema/<source>.json`.
 - A page in [docs/sources](sources/) saying what the source loads, how it
   recovers, what it does not do, and why its lane is what it is.
 - A page in [docs/credentials](credentials/) that starts with the name of its
