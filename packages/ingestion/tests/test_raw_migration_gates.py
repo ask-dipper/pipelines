@@ -121,6 +121,15 @@ def test_keeping_the_legacy_file_replaces_the_current_one_only_once_copied(
     assert raw_rows(new_where.duckdb_path, current) == [(9,)]
     monkeypatch.undo()
 
+    # A legacy schema a migration can't copy is refused before the swap.
+    with duckdb.connect(str(old_db)) as con:
+        _ = con.execute("create view raw_oms.recent as select * from raw_oms.orders")
+    with pytest.raises(MigrationConflictError, match="recent"):
+        _ = migrate_target(env, "veracore.oms", VERACORE_RENAME, replace_current=True)
+    assert raw_rows(new_where.duckdb_path, current) == [(9,)]
+    with duckdb.connect(str(old_db)) as con:
+        _ = con.execute("drop view raw_oms.recent")
+
     [migrated] = migrate_target(
         env, "veracore.oms", VERACORE_RENAME, replace_current=True
     )

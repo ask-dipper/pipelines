@@ -57,8 +57,9 @@ Three gaps let that happen:
   `on_conflict: keep_legacy` a run drops the source's current schema and
   migrates the legacy schema into its place, in one transaction, so a run
   that fails leaves both copies as they were. For a named connection whose
-  legacy copy is its own DuckDB file, the verified copy takes the current
-  file's place in one step. The run logs how many rows it dropped, by table,
+  legacy copy is its own DuckDB file, the run first refuses a legacy schema
+  it can't migrate, then a verified copy of the legacy file takes the current
+  file's place in one step; a run that fails after that resumes. The run logs how many rows it dropped, by table,
   and the days loaded into the current schema must be loaded again. Snowflake
   refuses the setting: its schema changes commit one by one, and nothing here
   tests a safe order for them. The default, `refuse`, is 0073's behavior. No setting keeps
