@@ -54,6 +54,16 @@ class RoutingTests(unittest.TestCase):
             (["deploy/compose/ci.yaml"], (all_lanes, True)),
             (["unknown"], (all_lanes, True)),
             ([], (all_lanes, True)),
+            # No package reads these; check.sh checks them before any package.
+            (["CHANGELOG.md"], ([], False)),
+            (["ROADMAP.md", "GLOSSARY.md"], ([], False)),
+            (["size-limits.json", "suppressions.json"], ([], False)),
+            ([".agents/skills/release/SKILL.md"], ([], False)),
+            (
+                ["CHANGELOG.md", "packages/ingestion/src/x.py"],
+                (["ingestion"], True),
+            ),
+            (["CHANGELOG.md", "contract.json"], (all_lanes, True)),
         ]
         for paths, expected in cases:
             self.assertEqual(select_lanes(paths), expected, paths)
@@ -141,6 +151,10 @@ class RoutingTests(unittest.TestCase):
             "examples/sample-client/transform/README.md",
             ".agents/AGENTS.md",
             ".agents/instructions/scripts/AGENTS.md",
+            ".agents/skills/release/SKILL.md",
+            "CHANGELOG.md",
+            "ROADMAP.md",
+            "GLOSSARY.md",
         ]:
             self.assertTrue(is_doc(path), path)
 
