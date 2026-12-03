@@ -8,7 +8,6 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.klaviyo.source import KLAVIYO
-from tests.client_files import attach_only
 from tests.klaviyo_fakes import (
     ACTIVITY,
     DEFINITIONS,
@@ -181,26 +180,3 @@ def test_a_changed_value_type_fails_the_load(
     _ = FakeKlaviyo({"metrics": [[broken]]}).install(monkeypatch)
     with pytest.raises(PipelineStepFailed):
         _ = load(KLAVIYO, environment(tmp_path), WINDOW, ["metrics"])
-
-
-def test_every_table_and_column_is_described(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _ = FakeKlaviyo().install(monkeypatch)
-    _ = load(KLAVIYO, environment(tmp_path), WINDOW)
-    schema = attach_only(tmp_path / "state/klaviyo/local").default_schema
-    tables = [name for name in schema.tables if not name.startswith("_dlt")]
-    assert set(tables) == DEFINITIONS | ACTIVITY
-    missing = [
-        name
-        for name in tables
-        if not (schema.tables[name].get("description") or "").strip()
-    ] + [
-        f"{name}.{column}"
-        for name in tables
-        for column, hints in schema.get_table_columns(name).items()
-        if not column.startswith("_dlt")
-        and not (hints.get("description") or "").strip()
-    ]
-    assert missing == []
-    assert schema.get_table_columns("metrics")["integration"].get("data_type") == "json"

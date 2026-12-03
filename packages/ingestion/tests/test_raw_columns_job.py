@@ -145,14 +145,16 @@ def test_a_connection_gets_its_source_s_declared_columns(
     ("source", "message"),
     [
         ("klaviyo", "client.yaml doesn't turn klaviyo on"),
-        ("ga4", "ga4 declares no columns"),
+        ("impact_radius", "impact_radius declares no columns"),
     ],
 )
 def test_a_source_it_cannot_serve_is_refused(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source: str, message: str
 ) -> None:
     env = _environment(
-        tmp_path, monkeypatch, ORDERS + "  ga4:\n    history_start: 2026-01-01\n"
+        tmp_path,
+        monkeypatch,
+        ORDERS + "  impact_radius:\n    history_start: 2026-01-01\n",
     )
 
     assert message in _failure(_execute(source, _resource(env, source)))

@@ -15,9 +15,8 @@ from requests import PreparedRequest
 
 from analytics_ingestion.ga4 import source
 from analytics_ingestion.ga4.model import DATE, REPORTS, Report
-from analytics_ingestion.ga4.source import TABLES, windowed
+from analytics_ingestion.ga4.source import windowed
 from analytics_ingestion.kit.windowed import Metadata, load
-from tests.client_files import attach_only
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import PROPERTY, write_settings
@@ -346,18 +345,3 @@ def test_rate_limits_are_retried_and_other_errors_fail_with_googles_message(
     _ = Ga4(statuses=[403]).install(throttled_adapter)
     with pytest.raises(Exception, match="HTTP 403: Quota exhausted"):
         _ = read(env, tables=["events"])
-
-
-def test_every_table_and_column_is_described(
-    tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
-) -> None:
-    _ = Ga4().install(throttled_adapter)
-    _ = read(env)
-    schema = attach_only(tmp_path / "state/ga4/local").default_schema
-    tables = {str(table.get("name")): table for table in schema.data_tables()}
-    assert set(tables) == {table.name for table in TABLES}
-    for name, table in tables.items():
-        assert str(table.get("description", "")).strip(), name
-        for column, hints in table.get("columns", {}).items():
-            if not column.startswith("_dlt"):
-                assert str(hints.get("description", "")).strip(), f"{name}.{column}"

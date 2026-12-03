@@ -18,7 +18,6 @@ from analytics_ingestion.tiktok_ads.source import (
     chunks,
     windowed,
 )
-from tests.client_files import attach_only
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import ADVERTISER, write_settings
@@ -307,7 +306,7 @@ def test_rate_limits_are_retried_with_a_timeout(
     assert all(timeout is not None for timeout in timeouts)
 
 
-def test_every_table_and_column_is_described_even_when_empty(
+def test_every_table_is_created_even_when_empty(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     _ = TikTok().install(throttled_adapter)
@@ -321,9 +320,3 @@ def test_every_table_and_column_is_described_even_when_empty(
         "where table_schema = 'raw_tiktok_ads' and table_name not like '_dlt%' "
         "order by 1",
     ) == sorted((name,) for name in [*ENTITY_FIELDS, REPORT])
-    tables = attach_only(tmp_path / "state/tiktok_ads/local").default_schema
-    for table in tables.data_tables():
-        assert str(table.get("description", "")).strip(), table.get("name")
-        for name, column in table.get("columns", {}).items():
-            if not name.startswith("_dlt_"):
-                assert str(column.get("description", "")).strip(), name

@@ -1,0 +1,401 @@
+{
+  "devices_geo": {
+    "country": {
+      "data_type": "text",
+      "description": "Country of the user, from the IP.",
+      "nullable": false
+    },
+    "date": {
+      "data_type": "date",
+      "description": "Report day in the property's time zone. A reread replaces every row of this report for the day.",
+      "nullable": false
+    },
+    "device_category": {
+      "data_type": "text",
+      "description": "Device type: desktop, mobile or tablet.",
+      "nullable": false
+    },
+    "ecommerce_purchases": {
+      "data_type": "bigint",
+      "description": "Purchase events (transactions) attributed to this row.",
+      "nullable": false
+    },
+    "engaged_sessions": {
+      "data_type": "bigint",
+      "description": "Sessions that lasted over 10 seconds, had a key event or had two or more page or screen views.",
+      "nullable": false
+    },
+    "key_events": {
+      "data_type": "decimal",
+      "description": "Key events, including modeled ones, so it can be fractional. Attribution can change for up to 12 days.",
+      "nullable": false,
+      "precision": 38,
+      "scale": 9
+    },
+    "new_users": {
+      "data_type": "bigint",
+      "description": "Users whose first visit fell in this row. Users are not additive across rows or days.",
+      "nullable": false
+    },
+    "purchase_revenue": {
+      "data_type": "decimal",
+      "description": "Purchase revenue minus refunds, in the currency_code of this day's report_evidence row.",
+      "nullable": false,
+      "precision": 38,
+      "scale": 9
+    },
+    "sessions": {
+      "data_type": "bigint",
+      "description": "Sessions that started.",
+      "nullable": false
+    },
+    "total_users": {
+      "data_type": "bigint",
+      "description": "Distinct users in this row. Users are not additive across rows or days.",
+      "nullable": false
+    }
+  },
+  "dimensions": {
+    "api_name": {
+      "data_type": "text",
+      "description": "Name to request the dimension by.",
+      "nullable": false
+    },
+    "category": {
+      "data_type": "text",
+      "description": "GA4 category, such as Traffic source.",
+      "nullable": true
+    },
+    "custom_definition": {
+      "data_type": "bool",
+      "description": "Defined by the property, not by GA4.",
+      "nullable": false
+    },
+    "deprecated_api_names": {
+      "data_type": "json",
+      "description": "Former names that still work, as a JSON list.",
+      "nullable": true
+    },
+    "description": {
+      "data_type": "text",
+      "description": "GA4's description of the dimension.",
+      "nullable": true
+    },
+    "ui_name": {
+      "data_type": "text",
+      "description": "Name shown in the GA4 interface.",
+      "nullable": true
+    }
+  },
+  "ecommerce_items": {
+    "date": {
+      "data_type": "date",
+      "description": "Report day in the property's time zone. A reread replaces every row of this report for the day.",
+      "nullable": false
+    },
+    "item_brand": {
+      "data_type": "text",
+      "description": "Item brand sent with the event.",
+      "nullable": false
+    },
+    "item_category": {
+      "data_type": "text",
+      "description": "First-level item category sent with the event.",
+      "nullable": false
+    },
+    "item_id": {
+      "data_type": "text",
+      "description": "Item ID sent with the ecommerce event.",
+      "nullable": false
+    },
+    "item_name": {
+      "data_type": "text",
+      "description": "Item name sent with the event.",
+      "nullable": false
+    },
+    "item_revenue": {
+      "data_type": "decimal",
+      "description": "Item revenue minus refunds, excluding tax and shipping, in the currency_code of this day's report_evidence row.",
+      "nullable": false,
+      "precision": 38,
+      "scale": 9
+    },
+    "items_added_to_cart": {
+      "data_type": "bigint",
+      "description": "Units of the item added to carts.",
+      "nullable": false
+    },
+    "items_purchased": {
+      "data_type": "bigint",
+      "description": "Units of the item purchased.",
+      "nullable": false
+    },
+    "items_viewed": {
+      "data_type": "bigint",
+      "description": "Units of the item viewed.",
+      "nullable": false
+    }
+  },
+  "events": {
+    "date": {
+      "data_type": "date",
+      "description": "Report day in the property's time zone. A reread replaces every row of this report for the day.",
+      "nullable": false
+    },
+    "event_count": {
+      "data_type": "bigint",
+      "description": "Events recorded.",
+      "nullable": false
+    },
+    "event_name": {
+      "data_type": "text",
+      "description": "Name of the event.",
+      "nullable": false
+    },
+    "event_value": {
+      "data_type": "decimal",
+      "description": "Sum of the value parameter sent with the events.",
+      "nullable": false,
+      "precision": 38,
+      "scale": 9
+    },
+    "total_users": {
+      "data_type": "bigint",
+      "description": "Distinct users in this row. Users are not additive across rows or days.",
+      "nullable": false
+    }
+  },
+  "landing_pages": {
+    "date": {
+      "data_type": "date",
+      "description": "Report day in the property's time zone. A reread replaces every row of this report for the day.",
+      "nullable": false
+    },
+    "ecommerce_purchases": {
+      "data_type": "bigint",
+      "description": "Purchase events (transactions) attributed to this row.",
+      "nullable": false
+    },
+    "engaged_sessions": {
+      "data_type": "bigint",
+      "description": "Sessions that lasted over 10 seconds, had a key event or had two or more page or screen views.",
+      "nullable": false
+    },
+    "key_events": {
+      "data_type": "decimal",
+      "description": "Key events, including modeled ones, so it can be fractional. Attribution can change for up to 12 days.",
+      "nullable": false,
+      "precision": 38,
+      "scale": 9
+    },
+    "landing_page": {
+      "data_type": "text",
+      "description": "Path of the first page of the session, without the query string.",
+      "nullable": false
+    },
+    "new_users": {
+      "data_type": "bigint",
+      "description": "Users whose first visit fell in this row. Users are not additive across rows or days.",
+      "nullable": false
+    },
+    "purchase_revenue": {
+      "data_type": "decimal",
+      "description": "Purchase revenue minus refunds, in the currency_code of this day's report_evidence row.",
+      "nullable": false,
+      "precision": 38,
+      "scale": 9
+    },
+    "sessions": {
+      "data_type": "bigint",
+      "description": "Sessions that started.",
+      "nullable": false
+    },
+    "total_users": {
+      "data_type": "bigint",
+      "description": "Distinct users in this row. Users are not additive across rows or days.",
+      "nullable": false
+    }
+  },
+  "metrics": {
+    "api_name": {
+      "data_type": "text",
+      "description": "Name to request the metric by.",
+      "nullable": false
+    },
+    "blocked_reasons": {
+      "data_type": "json",
+      "description": "Why the credential cannot read the metric, such as missing cost access, as a JSON list.",
+      "nullable": true
+    },
+    "category": {
+      "data_type": "text",
+      "description": "GA4 category, such as Ecommerce.",
+      "nullable": true
+    },
+    "custom_definition": {
+      "data_type": "bool",
+      "description": "Defined by the property, not by GA4.",
+      "nullable": false
+    },
+    "deprecated_api_names": {
+      "data_type": "json",
+      "description": "Former names that still work, as a JSON list.",
+      "nullable": true
+    },
+    "description": {
+      "data_type": "text",
+      "description": "GA4's description of the metric.",
+      "nullable": true
+    },
+    "expression": {
+      "data_type": "text",
+      "description": "Formula of a calculated metric.",
+      "nullable": true
+    },
+    "type": {
+      "data_type": "text",
+      "description": "Value type, such as TYPE_INTEGER or TYPE_CURRENCY.",
+      "nullable": true
+    },
+    "ui_name": {
+      "data_type": "text",
+      "description": "Name shown in the GA4 interface.",
+      "nullable": true
+    }
+  },
+  "report_evidence": {
+    "currency_code": {
+      "data_type": "text",
+      "description": "Property currency of the report's money metrics, as an ISO 4217 code.",
+      "nullable": false
+    },
+    "data_loss_from_other_row": {
+      "data_type": "bool",
+      "description": "GA4 grouped some dimension combinations into an (other) row.",
+      "nullable": false
+    },
+    "date": {
+      "data_type": "date",
+      "description": "Report day in the property's time zone.",
+      "nullable": false
+    },
+    "observed_at": {
+      "data_type": "timestamp",
+      "description": "UTC time the load read the day.",
+      "nullable": false
+    },
+    "property_id": {
+      "data_type": "text",
+      "description": "Numeric GA4 property ID the load read.",
+      "nullable": false
+    },
+    "report": {
+      "data_type": "text",
+      "description": "Report table name, such as traffic_acquisition.",
+      "nullable": false
+    },
+    "row_count": {
+      "data_type": "bigint",
+      "description": "Rows GA4 returned for the day. Zero leaves older rows of the day in place.",
+      "nullable": false
+    },
+    "sampled": {
+      "data_type": "bool",
+      "description": "GA4 computed the day from a sample of events.",
+      "nullable": false
+    },
+    "subject_to_thresholding": {
+      "data_type": "bool",
+      "description": "GA4 may have withheld rows below its privacy thresholds.",
+      "nullable": false
+    },
+    "time_zone": {
+      "data_type": "text",
+      "description": "Property time zone that defines the day.",
+      "nullable": false
+    },
+    "truncation_reasons": {
+      "data_type": "text",
+      "description": "GA4's reasons for truncating the result, comma separated; null if none.",
+      "nullable": true
+    }
+  },
+  "traffic_acquisition": {
+    "date": {
+      "data_type": "date",
+      "description": "Report day in the property's time zone. A reread replaces every row of this report for the day.",
+      "nullable": false
+    },
+    "ecommerce_purchases": {
+      "data_type": "bigint",
+      "description": "Purchase events (transactions) attributed to this row.",
+      "nullable": false
+    },
+    "engaged_sessions": {
+      "data_type": "bigint",
+      "description": "Sessions that lasted over 10 seconds, had a key event or had two or more page or screen views.",
+      "nullable": false
+    },
+    "key_events": {
+      "data_type": "decimal",
+      "description": "Key events, including modeled ones, so it can be fractional. Attribution can change for up to 12 days.",
+      "nullable": false,
+      "precision": 38,
+      "scale": 9
+    },
+    "new_users": {
+      "data_type": "bigint",
+      "description": "Users whose first visit fell in this row. Users are not additive across rows or days.",
+      "nullable": false
+    },
+    "purchase_revenue": {
+      "data_type": "decimal",
+      "description": "Purchase revenue minus refunds, in the currency_code of this day's report_evidence row.",
+      "nullable": false,
+      "precision": 38,
+      "scale": 9
+    },
+    "screen_page_views": {
+      "data_type": "bigint",
+      "description": "Page and screen views.",
+      "nullable": false
+    },
+    "session_campaign_name": {
+      "data_type": "text",
+      "description": "Campaign name of the session, or (not set).",
+      "nullable": false
+    },
+    "session_default_channel_group": {
+      "data_type": "text",
+      "description": "GA4's default channel group of the session, such as Paid Search.",
+      "nullable": false
+    },
+    "session_medium": {
+      "data_type": "text",
+      "description": "Medium of the session, such as organic, cpc or (none).",
+      "nullable": false
+    },
+    "session_source": {
+      "data_type": "text",
+      "description": "Source of the session, such as google or (direct).",
+      "nullable": false
+    },
+    "sessions": {
+      "data_type": "bigint",
+      "description": "Sessions that started.",
+      "nullable": false
+    },
+    "total_users": {
+      "data_type": "bigint",
+      "description": "Distinct users in this row. Users are not additive across rows or days.",
+      "nullable": false
+    },
+    "user_engagement_seconds": {
+      "data_type": "decimal",
+      "description": "Seconds the site or app was in the foreground, summed over users.",
+      "nullable": false,
+      "precision": 38,
+      "scale": 9
+    }
+  }
+}
