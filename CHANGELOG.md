@@ -20,7 +20,8 @@ lists breaking changes and the steps a client upgrade needs.
   `source_drop` works only when no client model reads the source's staging,
   since a source must be off to be dropped and turning it off stops such a
   project compiling. Otherwise, by hand in the warehouse: drop the source's
-  current raw schema and its `_staging` schema, start `raw_upgrade` for the
+  current raw schema and dlt's `<raw schema>_staging` beside it (never a dbt
+  staging schema, which other sources share), start `raw_upgrade` for the
   source with its `analytics/exclusive-resource` tag, then load again the
   days loaded on 2.0.0. The legacy copy and its history are kept. First
   save any rows of the current schema the upstream no longer keeps, since a

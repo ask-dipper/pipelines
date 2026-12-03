@@ -70,8 +70,11 @@ Two gaps let that happen:
   source's staging: a source must be off to be dropped, and turning it off
   disables staging those models need, so the project stops compiling and
   the drop refuses (0072). Otherwise a person with warehouse access drops
-  the current raw schema and its `_staging` schema, starts `raw_upgrade`
+  the current raw schema and dlt's `<raw schema>_staging` beside it (never
+  a dbt staging schema, which other sources share), starts `raw_upgrade`
   for the source by hand, and loads again the days the current schema held.
+  This was done once, on a shared warehouse; it is untested where the two
+  copies are separate local DuckDB files.
   That keeps the legacy copy and its history. Rows only the current
   schema holds, which the upstream no longer keeps, are lost unless saved
   first, and coverage claims the dropped days until the reload finishes.
