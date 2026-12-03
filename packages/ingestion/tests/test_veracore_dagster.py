@@ -5,12 +5,11 @@ from pathlib import Path
 
 import dagster as dg
 import pytest
-from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE
 
 from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit import partitioned
 from analytics_ingestion.veracore.source import source
-from tests.client_files import client, listing
+from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.source_environment import SETTINGS, VERACORE_CONNECTION, write_settings
 from tests.veracore_fakes import FakeVeraCore, rows
@@ -25,9 +24,7 @@ sources:
     b:
       history_start: 2026-01-01
 """
-SCHEDULED = LISTED + "      schedule: {refresh: daily}\n"
 DATED = ("warehouse_orders", "packages", "canceled_orders")
-SNAPSHOTS = ("offers", "inventory")
 FIXTURE = SETTINGS[f"veracore_{VERACORE_CONNECTION}"]
 
 
@@ -65,28 +62,6 @@ def run(loaded: dg.Definitions, connection: str) -> dg.ExecuteInProcessResult:
             asset_selection=[key(connection, name) for name in DATED],
             raise_on_error=False,
         )
-
-
-def test_each_connection_has_its_own_assets_job_and_tag(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    loaded = definitions(monkeypatch, tmp_path)
-    graph = loaded.resolve_asset_graph()
-
-    assert set(graph.get_all_asset_keys()) == {
-        key(connection, name)
-        for connection in ("a", "b")
-        for name in (*DATED, *SNAPSHOTS)
-    }
-    for connection in ("a", "b"):
-        assert all(graph.get(key(connection, name)).is_partitioned for name in DATED)
-        assert not any(
-            graph.get(key(connection, name)).is_partitioned for name in SNAPSHOTS
-        )
-        job = loaded.resolve_job_def(f"veracore_{connection}_load")
-        assert job.tags[EXCLUSIVE_RESOURCE] == f"veracore-{connection}"
-        assert job.tags.get("analytics/startable") == "true"
-    assert not loaded.schedules
 
 
 def test_each_connection_signs_in_as_its_own_user_and_loads_its_own_dataset(
@@ -129,25 +104,3 @@ def test_a_refused_sign_in_fails_only_that_connection(
     )
     assert run(loaded, "a").success
     assert not (tmp_path / "state/b/local/b.duckdb").exists()
-
-
-def test_a_schedule_block_adds_a_refresh_for_its_connection(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    schedules = [
-        schedule.name
-        for schedule in definitions(monkeypatch, tmp_path, SCHEDULED).schedules or []
-        if isinstance(schedule, dg.ScheduleDefinition)
-    ]
-
-    assert schedules == ["veracore_b_refresh_schedule"]
-
-
-def test_a_connection_needs_its_listing_and_its_settings_file(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    env = environment(tmp_path)
-    assert not build_definitions(listing(monkeypatch, tmp_path), env).jobs
-    (tmp_path / "secrets/veracore_b.json").unlink()
-    with pytest.raises(ValueError, match="veracore_b.json must be readable"):
-        _ = build_definitions(client(monkeypatch, tmp_path, LISTED), env)

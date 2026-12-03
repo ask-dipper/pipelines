@@ -28,7 +28,8 @@ from tests.test_source_contract import load
 
 ORDERS = "sources:\n  shopify_orders:\n    history_start: 2026-01-01\n"
 TWO = ORDERS + "  klaviyo:\n    history_start: 2026-01-01\n"
-GA4 = "sources:\n  ga4:\n    history_start: 2026-01-01\n"
+_IMPACT = "  impact_radius:\n    history_start: 2026-01-01\n"
+IMPACT_RADIUS = "sources:\n" + _IMPACT
 VERACORE_A = "sources:\n  veracore:\n    a:\n      history_start: 2026-01-01\n"
 SUCCESS = dg.DagsterRunStatus.SUCCESS
 FAILURE = dg.DagsterRunStatus.FAILURE
@@ -182,16 +183,14 @@ def test_a_connection_gets_its_source_s_declared_columns(
 def test_run_refuses_unlisted_stepless_and_untagged_runs(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = environment(
-        tmp_path, monkeypatch, ORDERS + "  ga4:\n    history_start: 2026-01-01\n"
-    )
+    env = environment(tmp_path, monkeypatch, ORDERS + _IMPACT)
     database = older_orders(env, "shopify_orders_raw")
 
     assert "client.yaml doesn't turn klaviyo on" in _failure(
         _execute("klaviyo", {EXCLUSIVE_RESOURCE: "klaviyo"})
     )
-    assert "ga4 declares no raw schema migration and no columns" in _failure(
-        _execute("ga4", _resource(env, "ga4"))
+    assert "impact_radius declares no raw schema migration and no columns" in _failure(
+        _execute("impact_radius", _resource(env, "impact_radius"))
     )
     for tags in ({}, {EXCLUSIVE_RESOURCE: "klaviyo"}):
         assert f"{EXCLUSIVE_RESOURCE}=shopify-orders" in _failure(
@@ -486,7 +485,7 @@ def test_a_successful_run_stops_the_sensor_asking(
 def test_definitions_omit_job_and_sensor_without_a_step(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    _ = environment(tmp_path, monkeypatch, GA4)
+    _ = environment(tmp_path, monkeypatch, IMPACT_RADIUS)
     loaded = module.defs()
 
     assert list(loaded.jobs or []) == []

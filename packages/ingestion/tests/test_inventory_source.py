@@ -56,16 +56,6 @@ def shop() -> FakeInventoryShop:
     )
 
 
-def test_the_manifest_is_five_snapshot_tables() -> None:
-    assert [(t.name, t.primary_key, t.windowed) for t in TABLES] == [
-        ("locations", ("shop_id", "location_id"), False),
-        ("inventory_items", ("shop_id", "inventory_item_id"), False),
-        ("inventory_levels", ("shop_id", "inventory_level_id"), False),
-        ("inventory_transfers", ("shop_id", "inventory_transfer_id"), False),
-        ("inventory_shipments", ("shop_id", "inventory_shipment_id"), False),
-    ]
-
-
 def test_a_load_keeps_every_record_with_every_child(tmp_path: Path) -> None:
     report = run(tmp_path, shop())
 

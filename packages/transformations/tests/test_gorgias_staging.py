@@ -119,7 +119,7 @@ def raw_tables() -> dict[str, dict[str, str]]:
     }
 
 
-def write_raw(raw: Path, extra: str = "") -> None:
+def write_raw(raw: Path) -> None:
     statements = ["create schema raw_gorgias;"]
     for table, columns in raw_tables().items():
         declared = ", ".join(f"{name} {kind}" for name, kind in columns.items())
@@ -131,7 +131,7 @@ def write_raw(raw: Path, extra: str = "") -> None:
                 f"values ({', '.join(values.values())});"
             )
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute("\n".join(statements) + extra)
+        _ = db.execute("\n".join(statements))
 
 
 def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -211,13 +211,3 @@ def test_a_record_gorgias_deleted_is_left_out(
     assert rows(raw, "select tag_id from gorgias_staging.stg_gorgias__tags") == [(1,)]
     # Raw keeps the deleted rows.
     assert rows(raw, "select count(*) from raw_gorgias.tickets") == [(3,)]
-
-
-def test_a_repeated_key_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "gorgias.duckdb"
-    write_raw(raw, "insert into raw_gorgias.teams select * from raw_gorgias.teams;")
-
-    with pytest.raises(RuntimeError, match="unique_stg_gorgias__teams_team_id"):
-        build(raw, monkeypatch)

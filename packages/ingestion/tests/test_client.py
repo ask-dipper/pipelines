@@ -43,12 +43,12 @@ def test_only_listed_sources_register(
 def test_a_source_with_nothing_to_upgrade_registers_no_upgrade_job(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    ga4 = """\
+    impact = """\
         sources:
-          ga4:
+          impact_radius:
             history_start: 2026-01-01
         """
-    _ = write_client(monkeypatch, tmp_path, ga4)
+    _ = write_client(monkeypatch, tmp_path, impact)
     for name, value in write_settings(tmp_path).items():
         monkeypatch.setenv(name, value)
     loaded = defs()

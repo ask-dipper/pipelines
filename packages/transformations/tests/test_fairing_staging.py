@@ -68,13 +68,12 @@ def table(name: str, values: dict[str, str]) -> str:
     return f"create table raw_fairing.{name} as select {selected};\n"
 
 
-def write_raw(raw: Path, extra: str = "") -> None:
+def write_raw(raw: Path) -> None:
     with duckdb.connect(str(raw)) as db:
         _ = db.execute(
             "create schema raw_fairing;\n"
             + table("responses", RESPONSE)
             + table("questions", QUESTION)
-            + extra
         )
 
 
@@ -107,15 +106,3 @@ def test_text_becomes_typed_and_keyed(
         "cast(inserted_at as varchar), published_at "
         "from fairing_staging.stg_fairing__questions",
     ) == [(12, True, '[{"id": 7, "value": "Podcast"}]', "2025-01-01 00:00:00", None)]
-
-
-def test_a_repeated_response_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "fairing.duckdb"
-    write_raw(
-        raw, "insert into raw_fairing.responses select * from raw_fairing.responses;"
-    )
-
-    with pytest.raises(RuntimeError, match="unique_stg_fairing__responses_response_id"):
-        build(raw, monkeypatch)

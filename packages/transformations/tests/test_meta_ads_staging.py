@@ -308,23 +308,6 @@ def test_insights_and_their_actions_are_keyed_by_ad_and_day(
     ) == [("101", day, "purchase", Decimal("6.17"))]
 
 
-def test_an_action_type_listed_twice_for_an_ad_and_day_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "meta.duckdb"
-    write_raw(
-        raw,
-        "insert into raw_meta_ads_insights.ad_insights__actions "
-        "select * from raw_meta_ads_insights.ad_insights__actions "
-        "where action_type = 'purchase';",
-    )
-
-    with pytest.raises(
-        RuntimeError, match="meta_ads_insights_ad_insight_actions_unique_key"
-    ):
-        build(raw, monkeypatch)
-
-
 def test_breakdowns_hours_and_video_metrics_are_keyed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

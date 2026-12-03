@@ -34,16 +34,13 @@ local, CI, and deployment operations; `scripts/platform help` lists commands.
   duplicate-code check over each package's source.
 - `check_suppressions.py` fails a suppression comment that names no rule or gives
   no reason, and holds each file's suppression count within `suppressions.json`
-  (`--tighten` lowers allowances); `platform ci check` runs it and
-  `test_check_suppressions.py` covers it.
+  (`--tighten` lowers allowances); `platform ci check` runs it.
 - `check-size.sh` runs the pinned Ruff and `check_size.py` to hold each file's
   excess over the size limits within `size-limits.json` (`--tighten` lowers
-  allowances); `platform ci check` runs it and `test_check_size.py` covers it.
-  `pinned-tools.sh` holds the pinned-tool helpers it shares with
-  `check-scripts.sh`.
+  allowances); `platform ci check` runs it. `pinned-tools.sh` holds the
+  pinned-tool helpers it shares with `check-scripts.sh`.
 - `agents_md.py` holds every `AGENTS.md` to 80 lines and checks the
-  `CLAUDE.md` link beside each folder's guide; `platform ci check` runs it and
-  `test_agents_md.py` covers it.
+  `CLAUDE.md` link beside each folder's guide; `platform ci check` runs it.
 - `uncollected_tests.py` fails a tracked test-named file that no test run
   collects; `platform ci check` runs it. `validate-scripts.sh` discovers every
   `scripts/test_*.py` with unittest and runs every `scripts/test-*.sh`, so name
@@ -54,7 +51,7 @@ local, CI, and deployment operations; `scripts/platform help` lists commands.
   configuration. `test_run_context.py` covers it.
 - `queue.sh` runs one heavy command at a time on a developer machine, sharing
   its lock file with Dipper's copy; the dispatcher puts `check` and `verify`
-  in it outside CI. `test-queue.sh` covers it.
-- `container-entrypoint.sh` is the container entrypoint. `worktree-setup.sh`
-  prepares a new worktree. Each has a `test-*.sh` beside it, as do the platform
-  defaults, `check`, `release` and `verify` commands.
+  in it outside CI.
+- `container-entrypoint.sh` is the container entrypoint
+  (`test-container-entrypoint.sh` covers it), `worktree-setup.sh` prepares a
+  new worktree, and `test-release.sh` covers `platform.d/release.sh`.

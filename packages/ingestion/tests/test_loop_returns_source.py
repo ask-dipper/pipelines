@@ -10,7 +10,6 @@ from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.loop_returns.source import (
     REQUEST_TIMEOUT_SECONDS,
     STATES,
-    TABLES,
     windowed,
 )
 from tests.conftest import ThrottledAdapter
@@ -147,12 +146,3 @@ def test_each_request_waits_for_a_slow_page(
 
     # Loop's list endpoint can take over a minute for a full page.
     assert set(api.timeouts) == {REQUEST_TIMEOUT_SECONDS} == {180}
-
-
-def test_the_manifest_declares_one_windowed_table_by_update_time() -> None:
-    [table] = TABLES
-    assert (table.name, table.primary_key, table.window_field) == (
-        "returns",
-        ("shop_id", "return_id"),
-        "updated_at",
-    )

@@ -99,9 +99,9 @@ def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _ = build_sources(monkeypatch, raw, "roster", namespace="roster")
 
 
-def write_raw(raw: Path, extra: str = "") -> None:
+def write_raw(raw: Path) -> None:
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW + extra)
+        _ = db.execute(RAW)
 
 
 def test_text_becomes_typed_and_keyed(
@@ -172,27 +172,3 @@ def test_a_row_roster_deleted_is_left_out(
     ) == [(21,)]
     # Raw keeps the deleted row.
     assert rows(raw, "select count(*) from raw_roster.attributions") == [(3,)]
-
-
-def test_a_repeated_key_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "roster.duckdb"
-    write_raw(raw, "insert into raw_roster.clicks select * from raw_roster.clicks;")
-
-    with pytest.raises(RuntimeError, match="unique_stg_roster__clicks_click_id"):
-        build(raw, monkeypatch)
-
-
-def test_an_amount_that_is_not_a_number_is_refused_not_emptied(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Staging is views, so the cast runs when the column is read."""
-    raw = tmp_path / "roster.duckdb"
-    write_raw(raw, "update raw_roster.referral_rewards set reward_value = 'n/a';")
-    build(raw, monkeypatch)
-
-    with pytest.raises(duckdb.ConversionException, match="n/a"):
-        _ = rows(
-            raw, "select reward_value from roster_staging.stg_roster__referral_rewards"
-        )

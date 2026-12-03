@@ -133,6 +133,34 @@ are enforced in review.
 - *(checked: `scripts/uncollected_tests.py`)* Every tracked `test_*.py` or
   `*_test.py` is collected: package tests sit under their `testpaths`, and
   `scripts/test_*.py` sit directly in `scripts/`.
+- Do not write per-source or per-model tests for behavior already guaranteed by
+  shared infrastructure or static checks:
+  - **Client configuration (`packages/client-config/`):** source blocks,
+    lanes, unknown keys, and `contract.json` snapshots are covered by generic
+    registry, block, and contract tests; add per-source tests only for custom
+    parsing or cross-field validation.
+  - **Ingestion (`packages/ingestion/`):** `kit.partitioned` and
+    `defs/sources.py` Dagster wiring (assets, jobs, schedules, coverage,
+    partitions), `SettingsFile` generic field validation, `kit.windowed.load`
+    manifest table descriptions, static raw table and column descriptions
+    (`tests/test_raw_documentation.py`), and declared column shapes
+    (`tests/test_raw_schema.py`) are tested once centrally. Test each source
+    for its API protocol, pagination, windowing, nesting, row normalization,
+    merge and idempotency, empty-account tables where applicable, and error and
+    retry behavior. Do not add a per-source `test_*_dagster.py` file unless the
+    source has custom Dagster orchestration outside `defs/sources.py`
+    *(checked: `packages/ingestion/tests/test_source_architecture.py`)*.
+  - **Transformations (`packages/transformations/`):** dbt generic tests
+    (`not_null`, `unique`, `accepted_values`, `relationships`),
+    model/column/PII declarations, and trivial `CAST`/rename pass-throughs are
+    covered by dbt and static model checks. Write staging tests for real SQL
+    transformations: deduplication, joins, filtering, date/time-zone conversion,
+    sign/money math, null/empty-string coercion, and deletion handling.
+  - **Scripts (`scripts/`):** test scripts with nontrivial logic (parsers,
+    git/container workflows, release tooling); do not add unit tests that
+    merely restate simple repository checks already executed in CI.
+- When a change centralizes behavior or adds a generic check, delete the
+  superseded per-instance tests in the same change.
 
 ## Governance enforcement
 
