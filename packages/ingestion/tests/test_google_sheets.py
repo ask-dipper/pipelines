@@ -18,6 +18,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.google_sheets import source
+from analytics_ingestion.kit import partitioned
 from analytics_ingestion.kit.settings_file import SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource, load
 from tests.client_files import client
@@ -418,6 +419,8 @@ def test_a_tab_that_is_gone_fails_only_its_own_connection(
     tmp_path: Path, throttled_adapter: ThrottledAdapter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     tabs = both() | {("sheet-3", 5): FakeTab("Stock", [["SKU"], ["Z-9"]])}
+    # A gone tab fails every time; do not wait out the retries.
+    monkeypatch.setattr(partitioned, "RETRY", dg.RetryPolicy(max_retries=0))
     tabs[("sheet-1", 7)] = tabs.pop(("sheet-1", 0))
     _ = FakeSheets(tabs).install(throttled_adapter, monkeypatch)
     defs = definitions(monkeypatch, tmp_path)
