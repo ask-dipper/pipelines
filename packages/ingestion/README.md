@@ -190,12 +190,14 @@ its current one, and no job settles that yet
 ([ADR 0075](../../docs/adrs/0075-rehearse-raw-upgrades.md)). `source_drop`
 clears it only when no client model reads the source's staging: a source
 must be off to be dropped, and turning it off stops such a project
-compiling. Otherwise, by hand in the warehouse: drop the source's current
-raw schema and dlt's `<raw schema>_staging` beside it (never a dbt staging
-schema, which other sources share), start this job for the source, and
+compiling. Otherwise, on a shared warehouse, by hand: drop the source's
+current raw schema and dlt's `<raw schema>_staging` beside it, after
+confirming that no client pipe and no dbt staging owns a schema of either
+name, start this job for the source, and
 load again the days the current schema held. The legacy copy is kept. First
 save any rows of the current schema the upstream no longer keeps. Coverage
-still claims those days until the reload finishes.
+still claims those days until the reload finishes. Two copies in separate
+local DuckDB files have no tested way out.
 
 ### Declared columns
 
@@ -235,17 +237,6 @@ Interrupted DuckDB/DuckLake runs resume when the latest ledger status is
 before recording completion) and any local copy matches its receipt; unexpected
 dual-schema states or unverified dual files raise `MigrationConflictError`
 without overwriting or deleting data.
-
-Every load also records the raw schema its source writes to, in
-`pipelines.raw_schema_records` (`kit.loaded_schemas`), and refuses with
-`SplitRawSchemaError` while a schema the source loaded into before exists
-under another name. That is the state a rename shipped without a migration
-leaves, and loading into it would start an empty copy beside the client's
-history. The load writes nothing, so the client can go back a release.
-`raw_upgrade` records the schema it moved a source to, and `source_drop`
-deletes the source's records. A source on its own local DuckDB file whose
-file a release renames is not caught, since its records are in the old file,
-nor is a Snowflake schema the loading role cannot see.
 
 Until migration completes, source loads (`kit.windowed.load` and
 `kit.partitioned`), `dbt_build`, and `dbt_check` all fail

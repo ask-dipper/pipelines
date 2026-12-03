@@ -11,9 +11,7 @@ Amended on 2026-12-03: CI no longer rehearses on every `ci verify` run, to
 save runner minutes; the decision below says when it does. Also amended
 that day: a drop does not clear a source under two names when client models
 read its staging, which the first client to need it showed. The decision
-and consequences below say what does. A load now also refuses to write
-beside a schema its source loaded into before, so that state cannot form
-again.
+and consequences below say what does.
 
 ## Context
 
@@ -53,30 +51,18 @@ Two gaps let that happen:
   first equal to the code, keeps the earlier names when the file is
   regenerated, and fails unless each earlier name is a legacy schema the
   source declares. A rename without its migration fails the package check.
-- **A load refuses to write beside the schema a source loaded into
-  before.** Each load records its source and raw schema in
-  `pipelines.raw_schema_records`, in the warehouse, before it writes. A
-  load fails and writes nothing while a schema recorded for its source
-  exists under another name. A missed rename then stops at a client's first
-  load, while going back a release still loses nothing, and the two-name
-  state below cannot form. `raw_upgrade` records the schema it moved a
-  source to, so the guard holds before the next load, and `source_drop`
-  deletes the source's records, so a dropped source is not held to a name
-  something else may take. The guard does not see: a source on its own
-  local DuckDB file whose file a release renames, since the records stay in
-  the old file; loads made before the release that added it; or, on
-  Snowflake, a schema the loading role cannot see.
 - **A source that still ends up under two names stops, and no job settles
   it.** `raw_upgrade` refuses it and changes nothing (0073), and its loads
   wait. `source_drop` (0061) clears it only when no client model reads the
   source's staging: a source must be off to be dropped, and turning it off
   disables staging those models need, so the project stops compiling and
   the drop refuses (0072). Otherwise a person with warehouse access drops
-  the current raw schema and dlt's `<raw schema>_staging` beside it (never
-  a dbt staging schema, which other sources share), starts `raw_upgrade`
-  for the source by hand, and loads again the days the current schema held.
-  This was done once, on a shared warehouse; it is untested where the two
-  copies are separate local DuckDB files.
+  the current raw schema and dlt's `<raw schema>_staging` beside it, after
+  confirming that no client pipe and no dbt staging owns a schema of either
+  name, starts `raw_upgrade` for the source by hand, and loads again the
+  days the current schema held. This was done once, on a shared warehouse.
+  Two copies in separate local DuckDB files have no tested way out: the
+  migration refuses two files without its own receipt (0073).
   That keeps the legacy copy and its history. Rows only the current
   schema holds, which the upstream no longer keeps, are lost unless saved
   first, and coverage claims the dropped days until the reload finishes.
@@ -119,6 +105,15 @@ Two gaps let that happen:
   fix added state to get wrong. A drop and a reload looked to do the same
   with code that already exists; the amendment above says where they don't.
   The preview's main use was to show what a settlement would delete.
+- **Refuse a load that would start a second copy.** Built and removed on
+  2026-12-03. A load recorded the schema its source wrote to and refused
+  while a recorded schema existed under another name. A schema's name is
+  weak evidence of whose rows it holds: three reviews each found a state
+  where the record was wrong, such as a drop that deleted the record and
+  left the schema, a client pipe that took a migrated schema's old name,
+  and a failure between a move and its record. An earlier version read
+  coverage instead, which some loaded sources lack. The rehearsal and the
+  record of names stop the missed migration before a release ships.
 - **Rehearse inside the package tests, with hand-built legacy schemas.** The
   migration tests already do. They test the migration that exists, and cannot
   fail for a release that forgot to write one.
