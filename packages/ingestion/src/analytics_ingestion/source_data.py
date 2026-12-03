@@ -1,6 +1,5 @@
-"""What a source owns in the warehouse and on disk, its deletion (ADR 0061),
-the declared columns its raw tables lack (ADR 0066) and what an upgrade of
-its raw data would do (ADR 0075).
+"""What a source owns in the warehouse and on disk, its deletion (ADR 0061)
+and the declared columns its raw tables lack (ADR 0066).
 
 ``source_drop`` deletes what a source turned off left behind. It finds what
 the source owns from the toolkit's registry of sources and the client
@@ -27,16 +26,9 @@ from analytics_ingestion.client_pipes.load import dataset_name as pipe_dataset
 from analytics_ingestion.client_pipes.pipe import NAME as PIPE_NAME
 from analytics_ingestion.client_pipes.repository import ever_published
 from analytics_ingestion.declared_columns import declared
-from analytics_ingestion.kit.add_columns import add_columns, missing_columns
+from analytics_ingestion.kit.add_columns import add_columns
 from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging
 from analytics_ingestion.kit.migration_gates import sync_pending_status
-from analytics_ingestion.kit.migration_plan import (
-    CONFLICT,
-    REFUSE,
-    RenamePlan,
-    legacy_home,
-    plan_target,
-)
 from analytics_ingestion.kit.migrations import MigrationResult, migrate_target
 from analytics_ingestion.kit.runtime import (
     Target,
@@ -171,30 +163,13 @@ def drop_source(env: Mapping[str, str], what: Owned) -> Dropped:
     return Dropped(datasets, staging, coverage, state)
 
 
-def conflicted(env: Mapping[str, str], source: str) -> bool:
-    """Whether ``source`` has data under both a legacy and its current name."""
-    plans = plan_target(env, source, renames_for_source(source, load(env)))
-    return any(plan.action == CONFLICT for plan in plans)
-
-
-def migrate_source(
-    env: Mapping[str, str], source: str, *, replace_current: bool = False
-) -> list[MigrationResult]:
-    """Execute declared raw schema migrations for ``source``.
-    ``replace_current`` keeps the legacy copy where the source has data under
-    both its legacy and its current name, and deletes the source's coverage
-    records, which may claim days only the dropped copy held (ADR 0041)."""
+def migrate_source(env: Mapping[str, str], source: str) -> list[MigrationResult]:
+    """Execute declared raw schema migrations for ``source``."""
     config = load(env)
     renames = renames_for_source(source, config)
     _ = sync_pending_status(env, config)
-    what = owned(env, source)
-    if replace_current and what is not None and conflicted(env, source):
-        # First, so a run that stops halfway claims too little, not too much.
-        destination = target(env, what.target).existing()
-        if destination is not None:
-            _ = drop_coverage(destination, what.source)
     try:
-        return migrate_target(env, source, renames, replace_current=replace_current)
+        return migrate_target(env, source, renames)
     finally:
         _ = sync_pending_status(env, config)
 
@@ -211,41 +186,3 @@ def add_declared_columns(env: Mapping[str, str], source: str) -> dict[str, list[
     if destination is None:
         return {}
     return add_columns(destination, what.datasets[0], columns)
-
-
-@dataclass(frozen=True)
-class UpgradePlan:
-    """What ``raw_upgrade`` would do for a source, and whether it would stop."""
-
-    migrations: list[RenamePlan]
-    # The declared columns it would add, by table. Empty while a migration
-    # would stop the run, which adds nothing then.
-    add: dict[str, list[str]]
-
-    @property
-    def blocked(self) -> bool:
-        return any(plan.action in (CONFLICT, REFUSE) for plan in self.migrations)
-
-
-def plan_upgrade(env: Mapping[str, str], source: str) -> UpgradePlan:
-    """What migrating ``source``'s legacy raw schemas and adding its declared
-    columns would do. Changes nothing."""
-    what = owned(env, source)
-    if what is None:
-        raise ValueError(f"{source} is not a source the toolkit knows")
-    renames = renames_for_source(source, load(env))
-    plans = plan_target(env, source, renames)
-    columns = declared(source)
-    plan = UpgradePlan(plans, {})
-    if columns is None or plan.blocked:
-        return plan
-    # The columns go on the tables a migration moves or has yet to move, so
-    # read them where they are now.
-    where, dataset = target(env, what.target), what.datasets[0]
-    for rename, found in zip(renames, plans, strict=True):
-        if found.legacy_rows:
-            where, dataset = legacy_home(env, source, rename), found.old_schema
-    destination = where.existing()
-    if destination is None:
-        return plan
-    return UpgradePlan(plans, missing_columns(destination, dataset, columns))

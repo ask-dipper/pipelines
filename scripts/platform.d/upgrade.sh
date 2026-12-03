@@ -180,8 +180,19 @@ upgrade_tree=$upgrade_root upgrade_version=$upgrade_new
 upgrade_before=$(upgrade_stack run --rm -T --entrypoint python ingestion - snapshot \
     < packages/ingestion/tests/upgrade_rows.py)
 upgrade_stack up --no-build --detach --wait --wait-timeout 240
-upgrade_step upgraded
-upgrade_stack exec -T ingestion python - compare "$upgrade_before" < packages/ingestion/tests/upgrade_rows.py
+# raw_upgrade starts by itself (ADR 0074). Until it has moved every table,
+# the comparison fails, also while a table is on its way.
+upgrade_waited=0
+until upgrade_stack exec -T ingestion python - compare "$upgrade_before" \
+    < packages/ingestion/tests/upgrade_rows.py 2> "$upgrade_work/compare.log"; do
+    if [ "$upgrade_waited" -ge 300 ]; then
+        cat "$upgrade_work/compare.log" >&2
+        exit 1
+    fi
+    sleep 10
+    upgrade_waited=$((upgrade_waited + 10))
+done
+upgrade_step settle
 upgrade_step run shopify_orders_load 2026-01-02
 upgrade_step run dbt_build
 upgrade_step settle

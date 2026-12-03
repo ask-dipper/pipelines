@@ -13,7 +13,6 @@ import pytest
 from analytics_client_config import SchemaRename, renames_for_source
 from dlt.destinations.sql_client import SqlClientBase
 
-from analytics_ingestion.kit import migration_files as files
 from analytics_ingestion.kit import migrations as module
 from analytics_ingestion.kit.migrations import (
     MigrationConflictError,
@@ -97,67 +96,6 @@ def test_local_duckdb_conflict_and_unloaded_check_behavior(
     with pytest.raises(MigrationConflictError):
         _ = migrate_target(env, "veracore.oms", VERACORE_RENAME)
     assert old_db.is_file()
-
-
-def test_keeping_the_legacy_file_replaces_the_current_one_only_once_copied(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    env = _local_env(tmp_path, monkeypatch)
-    old_db = _seed_local_legacy(env)
-    new_where = target(env, "veracore_oms")
-    _ = new_where.source_pipeline("raw_veracore_oms").run(
-        dlt.resource([{"id": 9}], name="orders")
-    )
-    current = "select id from raw_veracore_oms.orders"
-
-    def fail(*_: object) -> None:
-        raise RuntimeError("copy crash")
-
-    monkeypatch.setattr(files, "_record_file_digest", fail)
-    with pytest.raises(RuntimeError, match="copy crash"):
-        _ = migrate_target(env, "veracore.oms", VERACORE_RENAME, replace_current=True)
-
-    assert old_db.is_file()
-    assert raw_rows(new_where.duckdb_path, current) == [(9,)]
-    monkeypatch.undo()
-
-    # The copy is migrated before the swap, so a table that passes every
-    # check and still can't be copied leaves the current file alone.
-    with duckdb.connect(str(old_db)) as con:
-        _ = con.execute("create table raw_oms.sums (id int, twice as (id * 2))")
-    with pytest.raises(Exception, match="DEFAULT"):
-        _ = migrate_target(env, "veracore.oms", VERACORE_RENAME, replace_current=True)
-    assert raw_rows(new_where.duckdb_path, current) == [(9,)]
-    with duckdb.connect(str(old_db)) as con:
-        _ = con.execute("drop table raw_oms.sums")
-
-    [migrated] = migrate_target(
-        env, "veracore.oms", VERACORE_RENAME, replace_current=True
-    )
-
-    assert migrated.new_schema == "raw_veracore_oms"
-    assert not old_db.exists()
-    assert raw_rows(new_where.duckdb_path, current) == [(1,)]
-
-
-def test_a_legacy_file_without_its_schema_replaces_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    env = _local_env(tmp_path, monkeypatch)
-    new_where = target(env, "veracore_oms")
-    _ = new_where.source_pipeline("raw_veracore_oms").run(
-        dlt.resource([{"id": 9}], name="orders")
-    )
-    old_db = target(env, "oms").duckdb_path
-    old_db.parent.mkdir(parents=True)
-    duckdb.connect(str(old_db)).close()
-
-    with pytest.raises(MigrationConflictError, match="raw_oms"):
-        _ = migrate_target(env, "veracore.oms", VERACORE_RENAME, replace_current=True)
-
-    assert raw_rows(
-        new_where.duckdb_path, "select id from raw_veracore_oms.orders"
-    ) == [(9,)]
 
 
 def test_local_duckdb_migration_resumes_after_mid_copy_crash(

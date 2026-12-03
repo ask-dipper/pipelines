@@ -208,7 +208,7 @@ ShellCheck must be installed on the host.
 
 After the package checks, `ci verify` runs the upgrade rehearsal, which also
 runs by itself
-([ADR 0075](../../docs/adrs/0075-rehearse-preview-and-settle-raw-upgrades.md)):
+([ADR 0075](../../docs/adrs/0075-rehearse-raw-upgrades.md)):
 
 ```sh
 ./scripts/platform local upgrade              # from the last release
@@ -219,9 +219,9 @@ It starts a stack on the previous release's images, building them from that
 release's commit if they don't exist, and loads made-up Shopify orders from a
 fixture on the stack's network into a local DuckLake. Then it restarts the
 same volumes on images built from the checkout as it is. It passes when
-`raw_upgrade` finishes without help, every row loaded before the upgrade is
-under the source's current raw schema, a load and a dbt build succeed, and no
-run failed. Each run uses its own Compose project, `<project>-upgrade-<pid>`, and removes
+`raw_upgrade` finishes without help, every raw table loaded before the
+upgrade is under the source's current raw schema with the same columns and
+values, a load and a dbt build succeed, and no run failed. Each run uses its own Compose project, `<project>-upgrade-<pid>`, and removes
 the project's containers, volumes and candidate images on exit. It takes about
 five minutes once the images exist.
 Shared script lint and regression checks live in `scripts/validate-scripts.sh`,

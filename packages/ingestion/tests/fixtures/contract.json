@@ -363,50 +363,6 @@
       "tables"
     ]
   },
-  "raw_upgrade": {
-    "name": "raw_upgrade",
-    "tag": {
-      "analytics/startable": "true"
-    },
-    "resource_tag": "analytics/exclusive-resource",
-    "settings": {
-      "upgrade_raw": {
-        "source": {
-          "type": "String",
-          "required": true
-        },
-        "mode": {
-          "type": "Literal['apply', 'preview']",
-          "required": false
-        },
-        "on_conflict": {
-          "type": "Literal['refuse', 'keep_legacy']",
-          "required": false
-        }
-      }
-    },
-    "max_seconds": 3600,
-    "metadata": {
-      "apply": [
-        "source",
-        "mode",
-        "migrated",
-        "added"
-      ],
-      "preview": [
-        "source",
-        "mode",
-        "plan"
-      ]
-    },
-    "actions": [
-      "none",
-      "migrate",
-      "resume",
-      "conflict",
-      "refuse"
-    ]
-  },
   "google_sheets_tabs": {
     "name": "google_sheets_tabs",
     "tag": {

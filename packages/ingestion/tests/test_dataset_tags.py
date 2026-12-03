@@ -11,7 +11,6 @@ from analytics_client_config.run_tags import STARTABLE
 
 from analytics_ingestion.defs.google_sheets_tabs import JOB_NAME as SHEET_TABS
 from analytics_ingestion.defs.raw_look import JOB_NAME as RAW_LOOK
-from analytics_ingestion.defs.raw_upgrade import JOB_NAME as RAW_UPGRADE
 from analytics_ingestion.defs.source_drop import JOB_NAME as SOURCE_DROP
 from analytics_ingestion.defs.source_history_trim import JOB_NAME as SOURCE_HISTORY_TRIM
 from analytics_ingestion.defs.source_table_drop import JOB_NAME as SOURCE_TABLE_DROP
@@ -20,22 +19,15 @@ from analytics_ingestion.kit.runtime import dataset_name
 from tests.test_contract import CONNECTIONS
 from tests.test_source_contract import load
 
-NOT_LOADS = (
-    RAW_LOOK,
-    RAW_UPGRADE,
-    SOURCE_TABLE_DROP,
-    SHEET_TABS,
-    SOURCE_DROP,
-    SOURCE_HISTORY_TRIM,
-)
+NOT_LOADS = (RAW_LOOK, SOURCE_TABLE_DROP, SHEET_TABS, SOURCE_DROP, SOURCE_HISTORY_TRIM)
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 def datasets(loaded: dg.Definitions) -> dict[str, str | None]:
     """The dataset tag of each startable load, by job name. ``raw_look`` is
     startable and reads a dataset it is given, ``google_sheets_tabs`` reads a
-    spreadsheet it is given, ``source_drop`` deletes the source it is given
-    and ``raw_upgrade`` upgrades the one it is given, so none names one."""
+    spreadsheet it is given, and ``source_drop`` deletes the source it is
+    given, so none names one."""
     found: dict[str, str | None] = {}
     for job in loaded.jobs or []:
         tags = dict(job.tags or {})

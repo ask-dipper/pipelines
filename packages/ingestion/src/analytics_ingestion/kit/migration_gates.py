@@ -54,25 +54,6 @@ def schemata(client: SqlClientBase[object]) -> dict[str, str]:
     return {str(name).lower(): str(name) for (name,) in rows or []}
 
 
-def table_rows(client: SqlClientBase[object], schema: str) -> dict[str, int]:
-    """The row count of each base table in ``schema``."""
-    names: Sequence[Sequence[object]] | None = client.execute_sql(
-        "select table_name from information_schema.tables "
-        "where table_catalog = current_database() and table_schema = %s "
-        "and table_type = 'BASE TABLE' order by table_name",
-        schema,
-    )
-    quote = client.capabilities.escape_identifier
-    found: dict[str, int] = {}
-    for (name,) in names or []:
-        rows: Sequence[Sequence[object]] | None = client.execute_sql(
-            f"select count(*) from {quote(schema)}.{quote(str(name))}"
-        )
-        [(count,)] = rows or [(0,)]
-        found[str(name)] = int(str(count))
-    return found
-
-
 def legacy_pending_roots(
     env: Mapping[str, str], source: str, renames: Sequence[SchemaRename]
 ) -> list[Path]:

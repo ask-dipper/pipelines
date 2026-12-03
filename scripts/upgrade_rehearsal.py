@@ -4,8 +4,6 @@ previous release's image runs them too.
 
     python - run JOB [DAY]    start a job, for a day if it loads by day, and wait
     python - settle           wait until no run is in progress; none failed
-    python - upgraded         wait until raw_upgrade has nothing left to do, in
-                              the candidate's image only
     python - names FILE       on the host: the previous release's
                               raw_schema_names.json on standard input, the
                               candidate's in FILE
@@ -13,7 +11,6 @@ previous release's image runs them too.
 
 import http.client
 import json
-import subprocess
 import sys
 import time
 from typing import cast
@@ -22,9 +19,6 @@ RUN_TIMEOUT = 300
 SETTLE_TIMEOUT = 600
 # Longer than a sensor's interval, so a run a sensor is about to start counts.
 QUIET_SECONDS = 45
-UPGRADE_TIMEOUT = 300
-# analytics_ingestion.upgrade_preview's exit status when an upgrade would stop.
-BLOCKED = 2
 IN_PROGRESS = ("QUEUED", "NOT_STARTED", "STARTING", "STARTED", "CANCELING", "MANAGED")
 JOBS = """{ repositoriesOrError { ... on RepositoryConnection {
     nodes { name location { name } pipelines { name } } } } }"""
@@ -136,38 +130,6 @@ def settle() -> None:
     print(f"{len(runs)} runs succeeded: {', '.join(jobs)}")
 
 
-def upgraded() -> None:
-    """Loads and builds refuse until raw_upgrade has run, so wait until the
-    candidate's preview of it (ADR 0075) finds nothing left to do."""
-    deadline = time.monotonic() + UPGRADE_TIMEOUT
-    while True:
-        preview = subprocess.run(
-            [sys.executable, "-m", "analytics_ingestion.upgrade_preview"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if preview.returncode == BLOCKED:
-            raise RehearsalError(f"raw_upgrade would stop: {preview.stdout}")
-        # A preview can fail while a migration moves the tables it reads.
-        left: Json = f"exit {preview.returncode}: {preview.stderr}"
-        if preview.returncode == 0:
-            plans = cast(Json, json.loads(preview.stdout))
-            if not isinstance(plans, dict):
-                raise RehearsalError(f"Not a preview: {preview.stdout}")
-            left = {
-                source: plan
-                for source, plan in plans.items()
-                if at(plan, "add")
-                or any(at(m, "action") != "none" for m in items(at(plan, "migrations")))
-            }
-        if not left:
-            return
-        if time.monotonic() >= deadline:
-            raise RehearsalError(f"raw_upgrade left work undone: {json.dumps(left)}")
-        time.sleep(5)
-
-
 def names(candidate: str) -> None:
     """Every raw schema the previous release recorded for a source must still
     be recorded for it, so the package test (test_raw_schema.py) holds the
@@ -205,8 +167,6 @@ def main(arguments: list[str]) -> int:
                 run(job, day)
             case ["settle"]:
                 settle()
-            case ["upgraded"]:
-                upgraded()
             case ["names", candidate]:
                 names(candidate)
             case _:
