@@ -11,7 +11,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import Metadata, load
 from analytics_ingestion.shopify.customer_model import FIELD_GROUPS, NESTED_TABLES
-from analytics_ingestion.shopify.customer_source import TABLES, windowed
+from analytics_ingestion.shopify.customer_source import windowed
 from analytics_ingestion.shopify.errors import SourceError
 from tests.customer_fakes import (
     FakeCustomerShop,
@@ -55,14 +55,6 @@ def ids(root: Path) -> list[tuple[object, ...]]:
 
 def count(root: Path, table: str) -> int:
     return raw_count(root / DATABASE, f"raw_shopify_customers.{table}")
-
-
-def test_the_manifest_is_customers_and_two_snapshots() -> None:
-    assert [(t.name, t.primary_key, t.window_field, t.prunes) for t in TABLES] == [
-        ("customers", ("shop_id", "customer_id"), "updated_at", None),
-        ("customer_ids", ("shop_id", "customer_id"), None, "customers"),
-        ("customer_field_access", ("shop_id", "field_group"), None, None),
-    ]
 
 
 def test_a_load_keeps_each_profile_with_every_child(tmp_path: Path) -> None:

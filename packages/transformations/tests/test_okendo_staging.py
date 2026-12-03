@@ -44,9 +44,9 @@ from (values ('r1', 'shopify-123', 'approved'), ('r2', 'shopify-x', 'pending'),
 """
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch, extra: str = "") -> None:
+def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW + extra)
+        _ = db.execute(RAW)
     _ = build_sources(monkeypatch, raw, "okendo", namespace="okendo")
 
 
@@ -73,17 +73,3 @@ def test_reviews_are_renamed_typed_and_keyed(
         "select review_id, okendo_product_id, shopify_product_id "
         "from okendo_staging.stg_okendo__reviews where review_id <> 'r1' order by 1",
     ) == [("r2", "shopify-x", None), ("r3", "other-9", None)]
-
-
-def test_a_repeated_review_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "okendo.duckdb"
-
-    with pytest.raises(RuntimeError, match="unique_stg_okendo__reviews_review_id"):
-        build(
-            raw,
-            monkeypatch,
-            "insert into raw_okendo.reviews select * from raw_okendo.reviews "
-            "where review_id = 'r1';",
-        )

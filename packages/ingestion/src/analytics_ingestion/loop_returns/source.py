@@ -81,7 +81,12 @@ def windowed(shop_id: str) -> WindowedSource:
 
 def column_hints() -> TTableSchemaColumns:
     return {
-        item.name: column(item.name, item.data_type, nullable=item.nullable)
+        item.name: column(
+            item.name,
+            item.data_type,
+            nullable=item.nullable,
+            description=item.description,
+        )
         for item in RETURN_COLUMNS
     }
 

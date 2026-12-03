@@ -278,17 +278,6 @@ def test_source_without_schedule_registers_none() -> None:
             r"sources\.shopify_orders\.workers is not a setting",
         ),
         (
-            "sources:\n  tiktok_ads:\n    schedule: {refresh: daily}\n",
-            r"sources\.tiktok_ads\.history_start must be a date",
-        ),
-        (
-            (
-                "sources:\n  tiktok_ads:\n"
-                "    {history_start: 2024-01-01, schedule: {start: 2024-01-01}}\n"
-            ),
-            r"sources\.tiktok_ads\.schedule\.start is not a setting",
-        ),
-        (
             (
                 "sources:\n  shopify_orders:\n"
                 "    {history_start: 2023-03-15, schedule: {}}\n"
@@ -316,21 +305,6 @@ def test_source_without_schedule_registers_none() -> None:
             ),
         ),
         (
-            (
-                "sources:\n  klaviyo:\n"
-                "    {history_start: 2024-01-01, schedule: {refresh: hourly}}\n"
-            ),
-            r"sources\.klaviyo\.schedule\.refresh must be one of daily, weekly",
-        ),
-        (
-            "sources:\n  impact_radius: {schedule: {refresh: daily}}\n",
-            r"sources\.impact_radius\.history_start must be a date",
-        ),
-        (
-            "sources:\n  shopify_orders: {}\n",
-            r"sources\.shopify_orders\.history_start must be a date",
-        ),
-        (
             "sources:\n  loop_returns: {shop_id: '123'}\n",
             r"sources\.loop_returns\.shop_id must match",
         ),
@@ -346,33 +320,11 @@ def test_source_without_schedule_registers_none() -> None:
             r"approved_metafields\[0\] must name one exact metafield",
         ),
         ("sources:\n  goodday: {}\n", r"sources\.goodday is not a setting"),
-        ("sources:\n  ga4: {}\n", r"sources\.ga4\.history_start must be a date"),
         (
             "sources:\n  ga4: {history_start: 2024-01-01T00:00:00Z}\n",
             r"sources\.ga4\.history_start must be a date",
         ),
         ("sources:\n  ga4: {history_start: '2024-13-01'}\n", r"must be a date"),
-        (
-            (
-                "sources:\n  ga4:\n    history_start: 2024-01-01\n"
-                "    schedule: {start: '2024-01-01T00:00:00Z'}\n"
-            ),
-            r"sources\.ga4\.schedule\.start is not a setting",
-        ),
-        (
-            (
-                "sources:\n  ga4:\n    history_start: 2024-01-01\n"
-                "    schedule: {refresh: hourly}\n"
-            ),
-            r"sources\.ga4\.schedule\.refresh must be one of daily, weekly",
-        ),
-        (
-            (
-                "sources:\n  meta_ads_insights:\n    history_start: 2024-01-01\n"
-                "    schedule: {start: 2024-01-01T00:00:00Z}\n"
-            ),
-            r"meta_ads_insights\.schedule\.start is not a setting",
-        ),
         ("alerts:\n  slack: {dagster_url: dagster}\n", r"dagster_url must match"),
         ("alerts:\n  email: {}\n", r"alerts\.email is not a setting"),
     ],

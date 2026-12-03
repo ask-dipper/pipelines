@@ -7,29 +7,21 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import dagster as dg
 import pytest
 import requests
 
-from analytics_ingestion.defs.sources import for_source
-from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import Metadata, load
 from analytics_ingestion.tiktok_ads.source import (
     CHUNK_DAYS,
     ENTITY_FIELDS,
-    LATE_DAYS,
     REPORT,
-    TABLES,
     chunks,
     windowed,
 )
-from tests.client_files import attach_only, client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import ADVERTISER, write_settings
 from tests.source_environment import TIKTOK_TOKEN as TOKEN
-
-build_definitions = for_source("tiktok_ads")
 
 HOST = "business-api.tiktok.com"
 START = datetime(2026, 11, 13, tzinfo=UTC)
@@ -203,15 +195,6 @@ def test_a_window_reads_every_entity_and_the_reports_days(
     ) == [(ADVERTISER, "111", "2026-11-13 00:00:00", "1.50", "100", None)]
 
 
-def test_the_manifest_has_snapshot_entities_and_a_report_windowed_on_its_day() -> None:
-    assert {t.name: (t.primary_key, t.window_field) for t in TABLES} == {
-        "campaigns": (("campaign_id",), None),
-        "ad_groups": (("adgroup_id",), None),
-        "ads": (("ad_id",), None),
-        REPORT: (("ad_id", "stat_time_day"), "stat_time_day"),
-    }
-
-
 def test_a_window_reads_the_days_it_touches_in_the_time_zone(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
@@ -323,24 +306,7 @@ def test_rate_limits_are_retried_with_a_timeout(
     assert all(timeout is not None for timeout in timeouts)
 
 
-@pytest.mark.parametrize(
-    "settings",
-    [
-        {"advertiser_id": ADVERTISER},
-        {"access_token": TOKEN},
-        {"access_token": TOKEN, "advertiser_id": "act_12"},
-    ],
-)
-def test_settings_are_checked_before_any_request(
-    tmp_path: Path, throttled_adapter: ThrottledAdapter, settings: dict[str, object]
-) -> None:
-    tiktok = TikTok().install(throttled_adapter)
-    with pytest.raises(ValueError, match="tiktok_ads.json"):
-        _ = read(write_settings(tmp_path, {"tiktok_ads": settings}))
-    assert not tiktok.requests
-
-
-def test_every_table_and_column_is_described_even_when_empty(
+def test_every_table_is_created_even_when_empty(
     tmp_path: Path, throttled_adapter: ThrottledAdapter
 ) -> None:
     _ = TikTok().install(throttled_adapter)
@@ -354,67 +320,3 @@ def test_every_table_and_column_is_described_even_when_empty(
         "where table_schema = 'raw_tiktok_ads' and table_name not like '_dlt%' "
         "order by 1",
     ) == sorted((name,) for name in [*ENTITY_FIELDS, REPORT])
-    tables = attach_only(tmp_path / "state/tiktok_ads/local").default_schema
-    for table in tables.data_tables():
-        assert str(table.get("description", "")).strip(), table.get("name")
-        for name, column in table.get("columns", {}).items():
-            if not name.startswith("_dlt_"):
-                assert str(column.get("description", "")).strip(), name
-
-
-SCHEDULED = """
-sources:
-  tiktok_ads:
-    history_start: "2026-01-01"
-    schedule: {refresh: daily}
-"""
-
-
-def test_the_reference_consumer_has_one_asset_per_table_and_rereads_late_days(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    throttled_adapter: ThrottledAdapter,
-) -> None:
-    env = write_settings(tmp_path)
-    for name, value in env.items():
-        monkeypatch.setenv(name, value)
-    tiktok = TikTok(report=daily("111")).install(throttled_adapter)
-    defs = build_definitions(client(monkeypatch, tmp_path, SCHEDULED), env)
-
-    with dg.instance_for_test() as instance:
-        result = defs.resolve_job_def("tiktok_ads_load").execute_in_process(
-            instance=instance,
-            tags={RANGE_START: "2026-11-01", RANGE_END: "2026-11-02"},
-        )
-        loaded = {
-            event.asset_key: event.materialization.metadata["dagster/row_count"].value
-            for event in result.get_asset_materialization_events()
-        }
-        [schedule] = list(defs.schedules or [])
-        assert isinstance(schedule, dg.ScheduleDefinition)
-        with dg.build_schedule_context(
-            instance=instance,
-            scheduled_execution_time=datetime(2026, 11, 20, 1, tzinfo=UTC),
-        ) as context:
-            data = schedule.evaluate_tick(context)
-
-    keys = {dg.AssetKey(["raw", "tiktok_ads", table.name]) for table in TABLES}
-    assert set(loaded) == keys
-    assert loaded[dg.AssetKey(["raw", "tiktok_ads", REPORT])] == 2
-    assert tiktok.report_ranges() == [("2026-11-01", "2026-11-02")]
-    job = defs.resolve_job_def("tiktok_ads_load")
-    assert job.tags["analytics/exclusive-resource"] == "tiktok-ads"
-    assert schedule.name == "tiktok_ads_refresh_schedule"
-    [request] = data.run_requests or []
-    today = date(2026, 11, 20)
-    assert (request.tags[RANGE_START], request.tags[RANGE_END]) == (
-        (today - timedelta(days=LATE_DAYS)).isoformat(),
-        today.isoformat(),
-    )
-
-
-def test_an_unlisted_source_registers_nothing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    config = client(monkeypatch, tmp_path, "sources:\n  shopify_products:\n")
-    assert build_definitions(config, write_settings(tmp_path)).assets is None

@@ -28,11 +28,16 @@ no orchestrator (`tests/test_source_boundary.py`) and keeps no cursors,
 lookbacks, reconciliation, checkpoints, backfills, jobs, schedules or
 client-specific code; client settings arrive as arguments.
 
-`kit.partitioned` and `defs/` are the reference Dagster consumer, built only
-on the manifest and `load`: one asset per table, daily partitions for
-windowed tables, unpartitioned assets for snapshot tables, retries and
-schedules. Loop Returns (`loop_returns/source.py`,
-`defs/loop_returns.py`) is the reference.
+`kit.partitioned` and `defs/sources.py` are the reference Dagster consumer,
+discovering each connector's `<connector>/source_declaration.py` (ADR 0070)
+and building one asset per table, daily partitions for windowed tables,
+unpartitioned assets for snapshot tables, retries and schedules. Loop Returns
+(`loop_returns/source.py`, `loop_returns/source_declaration.py`) is the
+reference.
 
 Keep pipeline identities and state directories explicit. Add sources through the shared windowed loader and reference consumer.
+Per-source tests cover API, windowing, normalization, merge, and error/retry paths,
+not per-source `test_*_dagster.py` files or description/schema checks covered
+centrally (`tests/test_source_architecture.py`, `tests/test_raw_documentation.py`,
+`tests/test_raw_schema.py`).
 `scaffold_check` is an infrastructure diagnostic, not a data asset.

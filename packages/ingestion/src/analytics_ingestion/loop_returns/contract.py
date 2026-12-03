@@ -28,23 +28,55 @@ _MONEY = re.compile(r"-?[0-9]{1,29}(\.[0-9]{1,9})?")
 class Column:
     name: str
     data_type: ColumnType
+    description: str
     nullable: bool = True
 
 
 RETURN_COLUMNS: tuple[Column, ...] = (
-    Column("shop_id", "text", nullable=False),
-    Column("return_id", "text", nullable=False),
-    Column("shopify_order_id", "text", nullable=False),
-    Column("return_state", "text", nullable=False),
-    Column("created_at", "timestamp", nullable=False),
-    Column("updated_at", "timestamp", nullable=False),
-    Column("currency", "text", nullable=False),
-    Column("return_total", "decimal"),
-    Column("refund", "decimal"),
-    Column("handling_fee", "decimal"),
-    Column("gift_card", "decimal"),
-    Column("exchange_total", "decimal"),
-    Column("upsell", "decimal"),
+    Column(
+        "shop_id",
+        "text",
+        "Shopify store identifier the return belongs to.",
+        nullable=False,
+    ),
+    Column("return_id", "text", "Loop return identifier.", nullable=False),
+    Column(
+        "shopify_order_id",
+        "text",
+        "Numeric Shopify order identifier for the returned order.",
+        nullable=False,
+    ),
+    Column(
+        "return_state",
+        "text",
+        "Current Loop return state, such as open, closed, cancelled, expired or "
+        "review.",
+        nullable=False,
+    ),
+    Column(
+        "created_at",
+        "timestamp",
+        "When the return was created in Loop, UTC.",
+        nullable=False,
+    ),
+    Column(
+        "updated_at",
+        "timestamp",
+        "When the return was last updated in Loop, UTC.",
+        nullable=False,
+    ),
+    Column(
+        "currency",
+        "text",
+        "ISO 4217 currency code of the return amounts.",
+        nullable=False,
+    ),
+    Column("return_total", "decimal", "Total value of returned items."),
+    Column("refund", "decimal", "Refund amount issued for the return."),
+    Column("handling_fee", "decimal", "Handling fee charged on the return."),
+    Column("gift_card", "decimal", "Gift card amount issued for the return."),
+    Column("exchange_total", "decimal", "Total value of exchange items."),
+    Column("upsell", "decimal", "Additional upsell amount paid on an exchange."),
 )
 
 
