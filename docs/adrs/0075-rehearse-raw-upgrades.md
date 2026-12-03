@@ -46,8 +46,9 @@ Two gaps let that happen:
 - **A source that still ends up under two names stops, and a drop clears
   it.** `raw_upgrade` refuses it and changes nothing (0073), and its loads
   wait. The way out is the one that exists: turn the source off, run
-  `source_drop` (0061), turn it on and load its history again. Raw data can
-  be loaded again from the source, so nothing here keeps one copy over the
+  `source_drop` (0061), turn it on and load its history again. A reload
+  brings back only what the upstream still keeps (0061), so first save
+  elsewhere any rows it no longer does. Nothing here keeps one copy over the
   other.
 
 ## Consequences
@@ -67,8 +68,11 @@ Two gaps let that happen:
   rehearsal counts staged rows only after that build.
 - A client with a source under two names loads that source's history again.
   On a local DuckDB file per source the drop removes both copies. On a
-  shared warehouse it removes the current schema, and `raw_upgrade` then
-  migrates the legacy one.
+  shared warehouse it removes the current schema and leaves the legacy
+  one. The sensor has by then used its attempts for what the source
+  declares, so a person starts `raw_upgrade` for the source by hand, with
+  its exclusive-resource tag, before the history load. That step has no
+  startable job, which is a gap.
 
 ## Alternatives considered
 

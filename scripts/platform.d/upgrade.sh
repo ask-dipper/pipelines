@@ -193,6 +193,9 @@ until upgrade_stack exec -T ingestion python - compare "$upgrade_before" \
     upgrade_waited=$((upgrade_waited + 10))
 done
 upgrade_step settle
+# Again, now that every run the upgrade started has finished.
+upgrade_stack exec -T ingestion python - compare "$upgrade_before" \
+    < packages/ingestion/tests/upgrade_rows.py
 upgrade_step run shopify_orders_load 2026-01-02
 upgrade_step run dbt_build
 upgrade_step settle
