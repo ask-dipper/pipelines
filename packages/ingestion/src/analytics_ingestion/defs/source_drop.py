@@ -104,7 +104,13 @@ def refusal(
 
 def wipe(instance: dg.DagsterInstance, what: Owned) -> list[str]:
     """Forget the materializations of ``what``'s assets."""
-    keys = instance.get_asset_keys(prefix=list(what.assets))
+    prefix = list(what.assets)
+    # The lookup is a SQL LIKE, where "_" in a name matches any character.
+    keys = [
+        key
+        for key in instance.get_asset_keys(prefix=prefix)
+        if list(key.path[: len(prefix)]) == prefix
+    ]
     if keys:
         instance.wipe_assets(keys)
     return sorted("/".join(key.path) for key in keys)

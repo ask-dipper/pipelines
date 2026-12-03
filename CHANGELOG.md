@@ -25,8 +25,8 @@ lists breaking changes and the steps a client upgrade needs.
   source's loads refuse until then.
 - `scripts/platform <local|ci> upgrade` rehearses an upgrade from the last
   release: it loads data on that release's images, restarts the same volumes
-  on the checkout's, and fails unless every row survives and loads and builds
-  work. `ci verify` runs it. A raw schema renamed without a declared
+  on the checkout's, and fails unless every row and value survives and loads
+  and builds work. `ci verify` runs it. A raw schema renamed without a declared
   migration now also fails the ingestion check
   (`tests/fixtures/raw_schema_names.json`). Upgrade step: none.
 
