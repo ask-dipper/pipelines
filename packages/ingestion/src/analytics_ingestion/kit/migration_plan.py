@@ -31,11 +31,11 @@ from analytics_ingestion.kit.migration_gates import (
     pending_packages_message,
     schemata,
     sql_client,
+    table_rows,
 )
 from analytics_ingestion.kit.migrations import (
     check_constraints,
     schema_tables,
-    table_rows,
 )
 from analytics_ingestion.kit.runtime import Target, target, target_name
 

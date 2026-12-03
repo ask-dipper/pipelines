@@ -42,6 +42,7 @@ from analytics_ingestion.kit.migration_gates import (
     require_migrated,
     schemata,
     sql_client,
+    table_rows,
 )
 from analytics_ingestion.kit.runtime import Target, target, target_name
 
@@ -60,7 +61,6 @@ __all__ = [
     "require_migrated",
     "schema_tables",
     "snowflake_rename_sql",
-    "table_rows",
 ]
 
 SUPPORTED_CONSTRAINTS = frozenset({"NOT NULL", "PRIMARY KEY", "UNIQUE", "CHECK"})
@@ -135,12 +135,12 @@ def _unsupported_objects(client: SqlClientBase[object], schema: str) -> list[str
 
 
 def schema_tables(client: SqlClientBase[object], schema: str) -> list[str]:
+    """The base tables of ``schema``; refuses any other object in it."""
     rows: Sequence[Sequence[object]] | None = client.execute_sql(
         "select table_name, table_type from information_schema.tables "
         "where table_catalog = current_database() and table_schema = %s",
         schema,
     )
-    """The base tables of ``schema``; refuses any other object in it."""
     found: list[str] = []
     unsupported = _unsupported_objects(client, schema)
     for name, kind in rows or []:
@@ -263,20 +263,6 @@ def check_constraints(
             f"constraints: {', '.join(unsupported)}"
         )
     return constraints
-
-
-def table_rows(client: SqlClientBase[object], schema: str) -> dict[str, int]:
-    """The row count of each base table in ``schema``."""
-    rows: Sequence[Sequence[object]] | None = client.execute_sql(
-        "select table_name from information_schema.tables "
-        "where table_catalog = current_database() and table_schema = %s "
-        "and table_type = 'BASE TABLE' order by table_name",
-        schema,
-    )
-    return {
-        str(name): _count(client, _qualify_exact(client, schema, str(name)))
-        for (name,) in rows or []
-    }
 
 
 def _replace_current(
@@ -418,6 +404,12 @@ def _migrate_local_old_target(
     old_db = target(env, rename.old_target).duckdb_path
     if not old_db.is_file():
         return _migrate_existing(where, rename, replace_current)
+    if replace_current:
+        # Refuse what a migration can't copy before the current file goes.
+        legacy = target(env, rename.old_target).destination()
+        with sql_client(legacy, rename.new_schema) as client:
+            for table in schema_tables(client, rename.old_schema):
+                _ = check_constraints(client, rename.old_schema, table)
     done, expected_digest = prepare_local_target(
         where, rename, old_db, replace_current=replace_current
     )

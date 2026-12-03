@@ -22,15 +22,15 @@ from tests.test_kit_coverage import duckdb as duckdb_pipeline
 from tests.test_kit_coverage import ducklake
 from tests.test_raw_migrations import (
     SHOPIFY_RENAME,
-    _pipeline_for,  # pyright: ignore[reportPrivateUsage]
-    _rows,  # pyright: ignore[reportPrivateUsage]
-    _schemata,  # pyright: ignore[reportPrivateUsage]
-    _seed_legacy,  # pyright: ignore[reportPrivateUsage]
+    fetch,
+    pipeline_for,
+    schemata,
+    seed_legacy,
 )
 from tests.test_raw_upgrade_job import (
     OLDER,
-    _environment,  # pyright: ignore[reportPrivateUsage]
-    _older_orders,  # pyright: ignore[reportPrivateUsage]
+    environment,
+    older_orders,
 )
 
 
@@ -50,8 +50,8 @@ def _newer_order(pipeline: Pipeline) -> None:
 def test_keeping_the_legacy_copy_replaces_the_current_schema_and_loads_resume(
     tmp_path: Path, warehouse: Callable[[Path], Pipeline]
 ) -> None:
-    legacy = _seed_legacy(warehouse, tmp_path, "shopify_orders_raw")
-    current = _pipeline_for(warehouse, tmp_path, "raw_shopify_orders")
+    legacy = seed_legacy(warehouse, tmp_path, "shopify_orders_raw")
+    current = pipeline_for(warehouse, tmp_path, "raw_shopify_orders")
     _newer_order(current)
 
     [migrated] = migrate_destination(
@@ -59,15 +59,15 @@ def test_keeping_the_legacy_copy_replaces_the_current_schema_and_loads_resume(
     )
 
     assert migrated.replaced["orders"] == 1
-    assert "shopify_orders_raw" not in _schemata(legacy)
-    assert _rows(legacy, "select id from raw_shopify_orders.orders order by id") == [
+    assert "shopify_orders_raw" not in schemata(legacy)
+    assert fetch(legacy, "select id from raw_shopify_orders.orders order by id") == [
         (1,),
         (2,),
     ]
     # The source's next load, with the state its loads under the current name
     # left, lands on the migrated tables.
     _newer_order(current)
-    assert _rows(
+    assert fetch(
         legacy, "select id, note from raw_shopify_orders.orders order by id"
     ) == [(1, None), (2, None), (3, "new")]
     assert (
@@ -82,8 +82,8 @@ def test_a_failed_replacement_keeps_the_current_schema(
     warehouse: Callable[[Path], Pipeline],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    legacy = _seed_legacy(warehouse, tmp_path, "shopify_orders_raw")
-    _newer_order(_pipeline_for(warehouse, tmp_path, "raw_shopify_orders"))
+    legacy = seed_legacy(warehouse, tmp_path, "shopify_orders_raw")
+    _newer_order(pipeline_for(warehouse, tmp_path, "raw_shopify_orders"))
     original = module.copy_table
     seen: list[str] = []
 
@@ -102,8 +102,8 @@ def test_a_failed_replacement_keeps_the_current_schema(
         )
 
     # Still the conflict it was: both copies whole, and nothing to resume.
-    assert _rows(legacy, "select id from raw_shopify_orders.orders") == [(3,)]
-    assert _rows(legacy, "select count(*) from shopify_orders_raw.orders") == [(2,)]
+    assert fetch(legacy, "select id from raw_shopify_orders.orders") == [(3,)]
+    assert fetch(legacy, "select count(*) from shopify_orders_raw.orders") == [(2,)]
     [plan] = plan_destination(legacy.destination, SHOPIFY_RENAME)
     assert plan.action == "conflict"
 
@@ -112,7 +112,7 @@ def test_a_failed_replacement_keeps_the_current_schema(
 def test_keeping_the_legacy_copy_leaves_an_interrupted_migration_to_resume(
     tmp_path: Path, warehouse: Callable[[Path], Pipeline]
 ) -> None:
-    pipeline = _seed_legacy(warehouse, tmp_path)
+    pipeline = seed_legacy(warehouse, tmp_path)
     with pipeline.sql_client() as client:
         module.append_ledger(client, SHOPIFY_RENAME[0], "started")
         _ = client.execute_sql("CREATE SCHEMA raw_shopify_orders")
@@ -123,14 +123,14 @@ def test_keeping_the_legacy_copy_leaves_an_interrupted_migration_to_resume(
     )
 
     assert migrated.replaced == {}
-    assert _rows(pipeline, "select count(*) from raw_shopify_orders.orders") == [(2,)]
+    assert fetch(pipeline, "select count(*) from raw_shopify_orders.orders") == [(2,)]
 
 
 @pytest.mark.parametrize("warehouse", [duckdb_pipeline, ducklake])
 def test_a_plan_says_what_a_migration_would_do_and_changes_nothing(
     tmp_path: Path, warehouse: Callable[[Path], Pipeline]
 ) -> None:
-    legacy = _seed_legacy(warehouse, tmp_path, "shopify_orders_raw")
+    legacy = seed_legacy(warehouse, tmp_path, "shopify_orders_raw")
 
     [plan] = plan_destination(legacy.destination, SHOPIFY_RENAME)
 
@@ -138,14 +138,14 @@ def test_a_plan_says_what_a_migration_would_do_and_changes_nothing(
     assert (plan.legacy_rows["orders"], plan.legacy_rows["refunds"]) == (2, 1)
     assert plan.current_rows == {}
 
-    _newer_order(_pipeline_for(warehouse, tmp_path, "raw_shopify_orders"))
+    _newer_order(pipeline_for(warehouse, tmp_path, "raw_shopify_orders"))
     [plan] = plan_destination(legacy.destination, SHOPIFY_RENAME)
 
     assert plan.action == "conflict"
     assert "shopify_orders_raw" in (plan.reason or "")
     assert (plan.legacy_rows["orders"], plan.current_rows["orders"]) == (2, 1)
-    assert {"shopify_orders_raw", "raw_shopify_orders"} <= _schemata(legacy)
-    assert "pipelines" not in _schemata(legacy)
+    assert {"shopify_orders_raw", "raw_shopify_orders"} <= schemata(legacy)
+    assert "pipelines" not in schemata(legacy)
 
     _ = migrate_destination(legacy.destination, SHOPIFY_RENAME, replace_current=True)
     [plan] = plan_destination(legacy.destination, SHOPIFY_RENAME)
@@ -154,7 +154,7 @@ def test_a_plan_says_what_a_migration_would_do_and_changes_nothing(
 
 
 def test_a_plan_says_why_a_migration_would_refuse(tmp_path: Path) -> None:
-    pipeline = _seed_legacy(duckdb_pipeline, tmp_path)
+    pipeline = seed_legacy(duckdb_pipeline, tmp_path)
     with pipeline.sql_client() as client:
         _ = client.execute_sql(
             "CREATE VIEW shopify_orders_raw.recent AS "
@@ -170,8 +170,8 @@ def test_a_plan_says_why_a_migration_would_refuse(tmp_path: Path) -> None:
 def test_a_plan_lists_the_columns_an_interrupted_migration_would_still_add(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = _environment(tmp_path, monkeypatch)
-    _ = _older_orders(env, "shopify_orders_raw")
+    env = environment(tmp_path, monkeypatch)
+    _ = older_orders(env, "shopify_orders_raw")
     # Interrupted before it copied a table.
     with target(env, "shopify_orders").source_pipeline("x").sql_client() as client:
         module.append_ledger(client, renames_for_source("shopify_orders")[0], "started")
