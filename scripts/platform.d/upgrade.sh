@@ -137,6 +137,11 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 echo "Rehearsing an upgrade from toolkit $upgrade_old ($upgrade_from)."
+# Before any image builds: the record of raw schema names may only grow.
+upgrade_names=packages/ingestion/tests/fixtures/raw_schema_names.json
+{ git show "$upgrade_from:$upgrade_names" 2>/dev/null || :; } |
+    python3 scripts/upgrade_rehearsal.py names "$upgrade_names"
+
 mkdir -p "$upgrade_work/base" "$upgrade_work/sources" "$upgrade_work/tls"
 git archive "$upgrade_from" deploy/compose scripts/run_context.py examples/sample-client |
     tar -x -C "$upgrade_work/base"
@@ -171,9 +176,12 @@ upgrade_stack down --remove-orphans
 
 echo "Upgrading the same volumes to this checkout."
 upgrade_tree=$upgrade_root upgrade_version=$upgrade_new
+# What the previous release loaded, read before anything upgrades it.
+upgrade_before=$(upgrade_stack run --rm -T --entrypoint python ingestion - snapshot \
+    < packages/ingestion/tests/upgrade_rows.py)
 upgrade_stack up --no-build --detach --wait --wait-timeout 240
 upgrade_step upgraded
-upgrade_orders 2
+upgrade_stack exec -T ingestion python - compare "$upgrade_before" < packages/ingestion/tests/upgrade_rows.py
 upgrade_step run shopify_orders_load 2026-01-02
 upgrade_step run dbt_build
 upgrade_step settle

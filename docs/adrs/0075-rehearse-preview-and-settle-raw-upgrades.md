@@ -34,9 +34,11 @@ Three gaps let that happen:
   starts a stack on the previous release's images, loads made-up Shopify
   orders through that release's own job into a local DuckLake, then restarts
   the same volumes on the candidate's images. It passes when `raw_upgrade`
-  finishes without help, the rows loaded before the upgrade are all under the
-  source's current raw schema, a load and a dbt build succeed, and no run
-  failed. The previous release is the last commit on main's own line before
+  finishes without help, every raw table loaded before the upgrade is under
+  the source's current raw schema with the same columns and values, a load
+  and a dbt build succeed, and no run failed. It first compares the record of
+  raw schema names with the previous release's, and fails when a name is
+  gone. The previous release is the last commit on main's own line before
   this one that changes `VERSION`; `--from REV` names another. `ci verify`
   runs it, and so does a release before it merges.
 - **A raw schema's name is a reviewed record.**
@@ -78,7 +80,11 @@ Three gaps let that happen:
 - A release that renames a raw schema without migrating it fails twice before
   it ships: in the package check, and in the rehearsal.
 - The rehearsal covers one source, one warehouse and one hop. It does not
-  cover Snowflake, a client's own pipes, or a client that skipped a release.
+  cover Snowflake, a local DuckDB file per source, a source with named
+  connections, a client's own pipes, or a client that skipped a release. For
+  the sources it does not load, the record of names is the only guard.
+- A migration that changes a column's values on purpose fails the rehearsal
+  until the comparison leaves that column out.
   The conflict that started this record needed two hops; the preview and the
   settlement are what cover it.
 - The rehearsal builds the previous release's three images where they don't

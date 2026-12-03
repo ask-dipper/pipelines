@@ -6,6 +6,9 @@ previous release's image runs them too.
     python - settle           wait until no run is in progress; none failed
     python - upgraded         wait until raw_upgrade has nothing left to do, in
                               the candidate's image only
+    python - names FILE       on the host: the previous release's
+                              raw_schema_names.json on standard input, the
+                              candidate's in FILE
 """
 
 import http.client
@@ -147,7 +150,7 @@ def upgraded() -> None:
         if preview.returncode == BLOCKED:
             raise RehearsalError(f"raw_upgrade would stop: {preview.stdout}")
         # A preview can fail while a migration moves the tables it reads.
-        left: Json = preview.stderr
+        left: Json = f"exit {preview.returncode}: {preview.stderr}"
         if preview.returncode == 0:
             plans = cast(Json, json.loads(preview.stdout))
             if not isinstance(plans, dict):
@@ -165,6 +168,34 @@ def upgraded() -> None:
         time.sleep(5)
 
 
+def names(candidate: str) -> None:
+    """Every raw schema the previous release recorded for a source must still
+    be recorded for it, so the package test (test_raw_schema.py) holds the
+    candidate to a migration for each. An edit of the record can't drop one."""
+    previous = sys.stdin.read()
+    if not previous.strip():
+        return  # The previous release predates the record.
+    was = cast(Json, json.loads(previous))
+    with open(candidate, encoding="utf-8") as file:
+        now = cast(Json, json.load(file))
+    if not isinstance(was, dict) or not isinstance(now, dict):
+        raise RehearsalError("raw_schema_names.json is not an object")
+    dropped = {
+        source: sorted(gone)
+        for source, recorded in was.items()
+        if (
+            gone := {str(n) for n in items(recorded)}
+            - {str(n) for n in items(now.get(source, []))}
+        )
+    }
+    if dropped:
+        raise RehearsalError(
+            f"{candidate} no longer lists raw schemas the previous release "
+            f"wrote: {json.dumps(dropped)}. Keep each after the source's current "
+            "name; the test then requires a migration for it"
+        )
+
+
 def main(arguments: list[str]) -> int:
     try:
         match arguments:
@@ -176,6 +207,8 @@ def main(arguments: list[str]) -> int:
                 settle()
             case ["upgraded"]:
                 upgraded()
+            case ["names", candidate]:
+                names(candidate)
             case _:
                 print(__doc__, file=sys.stderr)
                 return 2

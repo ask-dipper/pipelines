@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import os
 from collections.abc import Callable, Mapping, Sequence
@@ -14,7 +15,7 @@ from dlt.pipeline.pipeline import Pipeline
 from dulwich import porcelain
 
 from analytics_ingestion.defs import source_check, staging_ownership
-from analytics_ingestion.defs.source_drop import JOB_NAME, METADATA, job
+from analytics_ingestion.defs.source_drop import JOB_NAME, METADATA, job, wipe
 from analytics_ingestion.defs.staging_ownership import Claim
 from analytics_ingestion.kit.coverage import publish
 from analytics_ingestion.kit.dagster import DATASET
@@ -92,6 +93,21 @@ def test_a_drop_deletes_the_source_and_forgets_its_assets(
         ]
     assert not root.exists()
     assert (kept / "fairing.duckdb").is_file()
+
+
+def test_a_wipe_leaves_a_source_whose_name_differs_at_an_underscore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    what = owned(_environment(tmp_path, monkeypatch), "klaviyo")
+    assert what is not None
+    what = dataclasses.replace(what, assets=("raw", "meta_ads"))
+    with dg.instance_for_test() as instance:
+        _materialized(instance, "raw/meta_ads/insights", "raw/metaxads/insights")
+
+        assert wipe(instance, what) == ["raw/meta_ads/insights"]
+        assert instance.get_asset_keys() == [
+            dg.AssetKey(["raw", "metaxads", "insights"])
+        ]
 
 
 def test_an_exact_client_alias_refuses_before_any_data_is_deleted(
