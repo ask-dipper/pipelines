@@ -78,7 +78,7 @@ from analytics_ingestion.kit.dagster import (
     load_job,
     require_files,
 )
-from analytics_ingestion.kit.migration_gates import MissingRawSchemaError
+from analytics_ingestion.kit.loaded_schemas import SplitRawSchemaError
 from analytics_ingestion.kit.migrations import PendingMigrationError
 from analytics_ingestion.kit.partitioned_schedules import (
     RANGE_END,
@@ -295,10 +295,10 @@ def stoppable_load(
 ) -> Metadata:
     """``load``, failing for good when its run is cancelled or reaches its
     max runtime, when a breaking schema migration is still pending, or when
-    the source's loaded raw schema is missing."""
+    the source's rows are under another raw schema."""
     try:
         return load(source, os.environ, window, tables)
-    except (PendingMigrationError, MissingRawSchemaError) as error:
+    except (PendingMigrationError, SplitRawSchemaError) as error:
         raise dg.Failure(str(error), allow_retries=False) from None
     except dg.DagsterExecutionInterruptedError as error:
         raise dg.Failure("The run was stopped.", allow_retries=False) from error
