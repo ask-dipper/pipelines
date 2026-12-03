@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from typing import cast
 
-from raw_columns import INVENTORY, SNAPSHOTS, compare, problems
+from raw_columns import INVENTORY, SNAPSHOT_INDEX, SNAPSHOTS, compare, problems
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 
@@ -37,8 +37,9 @@ class CompareTests(unittest.TestCase):
             ),
             [
                 (
-                    "other: dbt source has no ingestion snapshot; map it in "
-                    "scripts/raw_columns.py or list it as not covered"
+                    "other: dbt source has no ingestion snapshot; declare its "
+                    "columns in ingestion, or list it as not covered in "
+                    "scripts/raw_columns.py"
                 ),
                 "shop.gone: dbt declares a table ingestion does not write",
                 "shop.orders.note: declared by dbt, not written by ingestion",
@@ -73,7 +74,7 @@ class RepositoryTests(unittest.TestCase):
     """The committed artifacts agree, and a one-sided column fails."""
 
     def copy(self, root: Path) -> None:
-        for relative in (INVENTORY, SNAPSHOTS):
+        for relative in (INVENTORY, SNAPSHOTS, SNAPSHOT_INDEX):
             source = REPOSITORY / relative
             target = root / relative
             target.parent.mkdir(parents=True, exist_ok=True)

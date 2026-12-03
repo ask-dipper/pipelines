@@ -8,9 +8,15 @@ client body. The contract test in ``test_source_contract.py`` loads all of it.
 import json
 from collections.abc import Mapping
 from pathlib import Path
+from typing import cast
 
 import pytest
-from analytics_client_config import FASTEST, LANES
+from analytics_client_config import (
+    CONNECTION_SOURCES,
+    FASTEST,
+    LANES,
+    SAMPLE_SOURCES,
+)
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -35,8 +41,8 @@ RIVO_KEY = "rivo-fixture-key-not-a-secret"
 VERACORE_HOST = "rhu000.veracore.com"
 # The fixture client's connection of each source that takes named
 # connections; a client names its own.
-VERACORE_CONNECTION = "oms"
-SHEETS_CONNECTION = "catalog"
+(VERACORE_CONNECTION,) = SAMPLE_SOURCES["veracore"]
+(SHEETS_CONNECTION,) = SAMPLE_SOURCES["google_sheets"]
 GORGIAS_DOMAIN = "fixture.gorgias.com"
 GORGIAS_EMAIL = "api@example.com"
 GORGIAS_KEY = "gorgias-fixture-key-not-a-secret"
@@ -108,166 +114,20 @@ SETTINGS: dict[str, dict[str, object]] = {
 }
 
 
-# client.yaml's sources: every source the ingestion code location knows, each
-# with the schedule its lane offers.
+def _scheduled(name: str, block: Mapping[str, object]) -> dict[str, object]:
+    return {**block, "schedule": {"refresh": FASTEST[LANES[name]]}}
+
+
+# client.yaml's sources: every source the ingestion code location knows, from
+# each declaration's sample, with the schedule its lane offers.
 SOURCES: dict[str, object] = {
-    "shopify_orders": {
-        "history_start": "2026-01-01",
-        "schedule": {"refresh": FASTEST[LANES["shopify_orders"]]},
-    },
-    "shopify_customers": {
-        "history_start": "2026-01-01",
-        "schedule": {"refresh": FASTEST[LANES["shopify_customers"]]},
-    },
-    "shopify_products": {"schedule": {"refresh": FASTEST[LANES["shopify_products"]]}},
-    "shopify_inventory": {"schedule": {"refresh": FASTEST[LANES["shopify_inventory"]]}},
-    "shopify_sessions": {
-        "history_start": "2025-01-01",
-        "schedule": {"refresh": FASTEST[LANES["shopify_sessions"]]},
-    },
-    "shopify_landing_pages": {
-        "history_start": "2025-01-01",
-        "schedule": {"refresh": FASTEST[LANES["shopify_landing_pages"]]},
-    },
-    "shopify_inventory_history": {
-        "history_start": "2025-01-01",
-        "schedule": {"refresh": FASTEST[LANES["shopify_inventory_history"]]},
-    },
-    "shopify_costs": {
-        "history_start": "2025-01-01",
-        "schedule": {"refresh": FASTEST[LANES["shopify_costs"]]},
-    },
-    "shopify_gift_cards": {
-        "history_start": "2025-01-01",
-        "schedule": {"refresh": FASTEST[LANES["shopify_gift_cards"]]},
-    },
-    "shopify_store_credit_summaries": {
-        "history_start": "2025-01-01",
-        "schedule": {"refresh": FASTEST[LANES["shopify_store_credit_summaries"]]},
-    },
-    "shopify_store_credit_transactions": {
-        "history_start": "2025-01-01",
-        "schedule": {"refresh": FASTEST[LANES["shopify_store_credit_transactions"]]},
-    },
-    "shopify_subscriptions": {
-        "history_start": "2025-01-01",
-        "schedule": {"refresh": FASTEST[LANES["shopify_subscriptions"]]},
-    },
-    "shopify_discounts": {
-        "history_start": "2026-01-01",
-        "schedule": {"refresh": FASTEST[LANES["shopify_discounts"]]},
-    },
-    "loop_returns": {
-        "shop_id": "gid://shopify/Shop/1",
-        "history_start": "2026-01-01",
-        "schedule": {"refresh": FASTEST[LANES["loop_returns"]]},
-    },
-    "bigquery": {
-        "goodday": {
-            "project": "source-project",
-            "dataset": "merchant_fixture",
-            "billing_project": "billing-project",
-            "location": "US",
-            "history_start": "2026-01-01",
-            "schedule": {"refresh": FASTEST[LANES["bigquery"]]},
-            "tables": {
-                "inventory_by_item": None,
-                "items": {"window_column": "updated_at", "primary_key": ["id"]},
-            },
-        }
-    },
-    "snowflake": {
-        "heap": {
-            "database": "HEAP_SHARE",
-            "schema": "main",
-            "warehouse": "LOADING",
-            "history_start": "2026-01-01",
-            "schedule": {"refresh": FASTEST[LANES["snowflake"]]},
-            "tables": {
-                "users": None,
-                "all_events": {"window_column": "time", "primary_key": ["event_id"]},
-            },
-        }
-    },
-    "fairing": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["fairing"]]},
-    },
-    "postscript": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["postscript"]]},
-    },
-    "rivo": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["rivo"]]},
-    },
-    "ga4": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["ga4"]]},
-    },
-    "google_ads": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["google_ads"]]},
-    },
-    "google_search_console": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["google_search_console"]]},
-    },
-    "google_sheets": {
-        SHEETS_CONNECTION: {
-            "schedule": {"refresh": FASTEST[LANES["google_sheets"]]},
-            "tables": {
-                "products": {"spreadsheet_id": "fixture-spreadsheet", "tab_id": 0}
-            },
-        }
-    },
-    "gorgias": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["gorgias"]]},
-    },
-    "northbeam": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["northbeam"]]},
-    },
-    "impact_radius": {
-        "history_start": "2026-01-01",
-        "schedule": {"refresh": FASTEST[LANES["impact_radius"]]},
-    },
-    "klaviyo": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["klaviyo"]]},
-    },
-    "meta_ads_objects": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["meta_ads_objects"]]},
-    },
-    "meta_ads_insights": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["meta_ads_insights"]]},
-    },
-    "meta_ads_breakdowns": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["meta_ads_breakdowns"]]},
-    },
-    "meta_ads_hourly": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["meta_ads_hourly"]]},
-    },
-    "roster": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["roster"]]},
-    },
-    "okendo": {"schedule": {"refresh": FASTEST[LANES["okendo"]]}},
-    "tiktok_ads": {
-        "history_start": "2026-11-01",
-        "schedule": {"refresh": FASTEST[LANES["tiktok_ads"]]},
-    },
-    "veracore": {
-        VERACORE_CONNECTION: {
-            "history_start": "2026-11-01",
-            "schedule": {"refresh": FASTEST[LANES["veracore"]]},
-        }
-    },
+    name: {
+        connection: _scheduled(name, cast(Mapping[str, object], block))
+        for connection, block in sample.items()
+    }
+    if name in CONNECTION_SOURCES
+    else _scheduled(name, sample)
+    for name, sample in SAMPLE_SOURCES.items()
 }
 
 

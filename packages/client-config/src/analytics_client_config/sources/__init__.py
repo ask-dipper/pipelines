@@ -3,7 +3,7 @@
 import importlib
 import pkgutil
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, cast
 
 from analytics_client_config.lanes import Lane
@@ -23,6 +23,8 @@ from analytics_client_config.schema import (
 )
 
 MIGRATION_UNIFY_RAW_SCHEMAS = "0001_unify_raw_schema_names"
+# What a sample block of a source with history gives as its first day.
+SAMPLE_WINDOW: Mapping[str, object] = {"history_start": "2026-01-01"}
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,11 @@ class SourceDeclaration[T]:
     flat_settings: tuple[str, ...] = ()
     kind: Literal["windowed", "refreshed", "custom"] = "custom"
     legacy_raw_schemas: tuple[tuple[str, str], ...] = ()
+    # A valid example of what client.yaml holds under ``sources.<name>``: the
+    # source's block, or one block by connection name. A client that lists
+    # every source, such as the fixtures of ingestion and transformations, is
+    # built from these, so a new source reaches them without being listed.
+    sample: Mapping[str, object] = field(default_factory=dict[str, object])
 
     @property
     def block_path(self) -> str:
@@ -61,6 +68,7 @@ def windowed_source(
         parse=lambda reader: parse_windowed(reader, lane),
         schema=windowed_schema(lane, first_day),
         kind="windowed",
+        sample=SAMPLE_WINDOW,
     )
 
 
@@ -79,6 +87,7 @@ def report_source(
         schema=report_schema(lane, history_trim=history_trim),
         history_trim=history_trim,
         kind="windowed",
+        sample=SAMPLE_WINDOW,
     )
 
 
@@ -110,6 +119,11 @@ class SourceRegistry:
     lanes: Mapping[str, Lane]
     history_trim_sources: frozenset[str]
     blocks: dict[str, Schema]
+
+    @property
+    def samples(self) -> dict[str, Mapping[str, object]]:
+        """``sources`` of a client.yaml that lists every source."""
+        return {name: item.sample for name, item in self.declarations.items()}
 
     @classmethod
     def from_declarations(

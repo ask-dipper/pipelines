@@ -9,11 +9,14 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+import yaml
 
 import analytics_client_config
 import analytics_client_config.sources as sources_pkg
 from analytics_client_config import (
+    CONNECTION_SOURCES,
     CONNECTORS,
+    SAMPLE_SOURCES,
     SOURCE_NAMES,
     SourceDeclaration,
     SourceRegistry,
@@ -40,6 +43,16 @@ def test_a_new_declaration_is_parsed_without_editing_shared_code() -> None:
     assert config.sources.get(example) == Windowed(date(2025, 5, 1), None)
     assert registry.connectors == {"example_api": "example_api"}
     assert "sources.example_api" in registry.blocks
+
+
+def test_every_declaration_holds_a_sample_the_parser_accepts() -> None:
+    """Other packages build a client that lists every source from the samples."""
+    config = parse(MINIMAL + yaml.safe_dump({"sources": SAMPLE_SOURCES}))
+
+    assert set(config.sources.enabled) >= {
+        name for name in SOURCE_NAMES if name not in CONNECTION_SOURCES
+    }
+    assert {name.split(".")[0] for name in config.sources.enabled} == set(SOURCE_NAMES)
 
 
 def test_a_two_source_connector_is_in_connection_connectors() -> None:

@@ -8,6 +8,7 @@ from pathlib import Path
 import dlt
 from analytics_client_config import (
     MIGRATION_STATUS_VARIABLE,
+    RUNTIME_ENVIRONMENTS,
     ClientConfig,
     SchemaRename,
     pending_legacy_roots,
@@ -27,8 +28,6 @@ from analytics_ingestion.kit.runtime import (
     target,
     target_name,
 )
-
-ENVIRONMENTS = ("local", "development", "production")
 
 
 class PendingMigrationError(RuntimeError):
@@ -60,7 +59,7 @@ def legacy_pending_roots(
 ) -> list[Path]:
     """Legacy state folders with uncompleted dlt packages for ``source``."""
     environment = env.get("ANALYTICS_ENVIRONMENT", "")
-    if environment not in ENVIRONMENTS:
+    if environment not in RUNTIME_ENVIRONMENTS:
         _ = target(env, target_name(source))
     return pending_legacy_roots(
         state_root(env), source, renames, environment=environment
@@ -72,7 +71,7 @@ def sync_pending_status(
 ) -> tuple[str, ...]:
     """Publish payload-free pending migration sources when configured."""
     environment = env.get("ANALYTICS_ENVIRONMENT", "")
-    selected = environment if environment in ENVIRONMENTS else None
+    selected = environment if environment in RUNTIME_ENVIRONMENTS else None
     pending = pending_migration_sources(state_root(env), config, environment=selected)
     status_path = env.get(MIGRATION_STATUS_VARIABLE, "").strip()
     if status_path:
@@ -159,7 +158,7 @@ def require_migrated(
     pending legacy load package."""
     if not renames:
         return
-    if env is not None and env.get("ANALYTICS_ENVIRONMENT") in ENVIRONMENTS:
+    if env is not None and env.get("ANALYTICS_ENVIRONMENT") in RUNTIME_ENVIRONMENTS:
         _check_env_migrated(env, source, renames)
     sql = pipeline.sql_client()
     if _uncreated_local_duckdb(sql):

@@ -30,14 +30,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import NoReturn
 
-from analytics_client_config import ConfigError, load
+from analytics_client_config import ENVIRONMENTS, ConfigError, load
 
 ENABLED_SOURCES = "ANALYTICS_ENABLED_SOURCES"
 REPORTING_TIME_ZONE = "ANALYTICS_REPORTING_TIME_ZONE"
 TARGET = "DBT_TARGET"
 CATALOG_PASSWORD = "PGPASSWORD"
 GENERATED = (ENABLED_SOURCES, REPORTING_TIME_ZONE, TARGET, CATALOG_PASSWORD)
-ENVIRONMENTS = ("local", "ci", "development", "production")
 
 
 def _catalog_password(env: Mapping[str, str]) -> str:

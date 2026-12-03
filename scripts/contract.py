@@ -36,6 +36,8 @@ import sys
 from pathlib import Path
 from typing import cast
 
+from generated import main
+
 CONTRACT = Path("contract.json")
 RECORDS = {
     "client_config": Path("packages/client-config/tests/fixtures/contract.json"),
@@ -92,32 +94,17 @@ def _drop_jobs(ingestion: object, root: Path) -> dict[str, object]:
     return {**record, "jobs": dict(sorted(merged.items()))}
 
 
-def main(arguments: list[str]) -> int:
-    write = "--write" in arguments
-    roots = [argument for argument in arguments if argument != "--write"]
-    if len(roots) > 1:
-        _ = sys.stderr.write("Usage: contract.py [--write] [repository root]\n")
-        return 2
-    root = Path(roots[0]) if roots else Path(__file__).parent.parent
-    try:
-        expected = build(root)
-    except (ValueError, KeyError) as error:
-        _ = sys.stderr.write(f"{error}\n")
-        return 1
-    path = root / CONTRACT
-    if write:
-        _ = path.write_text(expected)
-        return 0
-    if not path.is_file() or path.read_text() != expected:
-        _ = sys.stderr.write(
-            "contract.json differs from the packages' contract records. Review "
-            "the change, then run: python3 scripts/contract.py --write\n"
-            "Removing or changing an entry breaks users: bump the major "
-            "version and add a CHANGELOG entry.\n"
-        )
-        return 1
-    return 0
-
+ADVICE = (
+    "Removing or changing an entry breaks users: bump the major version and "
+    "add a CHANGELOG entry.\n"
+)
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(
+        main(
+            "contract.py",
+            lambda root: {str(CONTRACT): build(root)},
+            sys.argv[1:],
+            ADVICE,
+        )
+    )

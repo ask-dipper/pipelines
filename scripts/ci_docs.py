@@ -38,7 +38,19 @@ def is_doc(name: str) -> bool:
     )
 
 
-PACKAGES = ("ingestion", "transformations", "client-config")
+def packages(root: Path) -> tuple[str, ...]:
+    """Every folder of ``packages/`` with a ``pyproject.toml``, so a new package
+    is checked without being listed. Dagster code locations come first: they
+    are the long checks, and ``check.sh`` runs the first two side by side."""
+    found = sorted(path.parent.name for path in root.glob("packages/*/pyproject.toml"))
+
+    def is_code_location(name: str) -> bool:
+        return "[tool.dg]" in (root / "packages" / name / "pyproject.toml").read_text()
+
+    return tuple(sorted(found, key=lambda name: not is_code_location(name)))
+
+
+PACKAGES = packages(Path(__file__).resolve().parent.parent)
 # The sample client's checks, run on an image built from the toolkit's
 # transformations package.
 SAMPLE_CLIENT = "sample-client"
