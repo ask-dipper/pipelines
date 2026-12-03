@@ -7,6 +7,10 @@
 # its changes to the next run. A run started by hand runs everything, unless
 # its scope is `changed`.
 #
+# Each night it rehearses an upgrade from the last release to main
+# (ADR 0075), unless main has not changed for a day. A push rehearses only
+# when the change router says the change needs it.
+#
 # `pick-runner` runs first on a self-hosted Dipper runner on lyon-server and reads the org's
 # Actions minutes for this month from the billing API, with the
 # `ACTIONS_BILLING_TOKEN` org secret: a fine-grained token with read access to
@@ -27,6 +31,9 @@ name: Check
 on:
   push:
     branches: [main]
+  schedule:
+    # 09:17 UTC, in the night in the Americas.
+    - cron: "17 9 * * *"
   workflow_dispatch:
     inputs:
       runner:
@@ -46,7 +53,8 @@ on:
         default: auto
 
 concurrency:
-  group: check-${{ github.ref }}
+  # The nightly rehearsal and a push to main do not cancel each other.
+  group: check-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || 'push' }}
   cancel-in-progress: true
 
 permissions:
@@ -189,6 +197,14 @@ jobs:
           SCOPE: ${{ inputs.scope || 'all' }}
           DBT_TESTS: ${{ inputs.dbt_tests || 'auto' }}
         run: |
+          if [ "$EVENT" = schedule ]; then
+            if [ -z "$(git log -1 --since='25 hours ago' --format=%H)" ]; then
+              echo 'main has not changed since the last rehearsal.'
+              exit 0
+            fi
+            ./scripts/platform ci upgrade
+            exit 0
+          fi
           if [ "$DBT_TESTS" = none ] || [ "$DBT_TESTS" = all ]; then
             export ANALYTICS_DBT_CHECKS="$DBT_TESTS"
           fi
@@ -197,12 +213,13 @@ jobs:
             ./scripts/platform ci verify
             exit 0
           fi
-          # main compares with the last commit that passed here, so the changes
+          # main compares with the last pushed commit that passed here (a
+          # nightly run checks less), so the changes
           # of a cancelled or failed run are checked by the next one. Without
           # such a commit in this history, everything runs. Another branch,
           # started by hand, compares with origin/main.
           if [ "$REF" = refs/heads/main ]; then
-            BASE=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?branch=main&status=success&per_page=1" \
+            BASE=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?branch=main&event=push&status=success&per_page=1" \
               --jq '.workflow_runs[0].head_sha // empty') || BASE=
             if [ -z "$BASE" ] || ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
               ./scripts/platform ci verify
