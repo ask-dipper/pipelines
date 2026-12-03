@@ -279,16 +279,18 @@ def table_rows(client: SqlClientBase[object], schema: str) -> dict[str, int]:
     }
 
 
-def _drop_current(
-    client: SqlClientBase[object], rename: SchemaRename, actual_new: str | None
-) -> dict[str, int] | None:
-    """Drop a current schema that conflicts with the legacy one; the rows
-    dropped, by table. None without a conflict, such as a migration to resume."""
-    if actual_new is None or latest_status(client, rename) == "started":
-        return None
-    dropped = table_rows(client, actual_new)
-    _ = client.execute_sql(f"DROP SCHEMA {_quote_exact(client, actual_new)} CASCADE")
-    return dropped
+def _replace_current(
+    client: SqlClientBase[object], rename: SchemaRename, old: str, new: str
+) -> MigrationResult:
+    """Put legacy schema ``old`` in place of conflicting current schema
+    ``new``, in one transaction: a failure leaves both as they were. Catch no
+    database error in it: dlt's DuckDB client rolls back on one unnoticed."""
+    if isinstance(client, SnowflakeSqlClient):
+        raise MigrationConflictError("Snowflake can't keep the legacy copy")
+    with client.begin_transaction():
+        lost = table_rows(client, new)
+        _ = client.execute_sql(f"DROP SCHEMA {_quote_exact(client, new)} CASCADE")
+        return replace(_migrate_duck(client, rename, old, None), replaced=lost)
 
 
 def copy_table(
@@ -373,7 +375,7 @@ def migrate_destination(
 ) -> list[MigrationResult]:
     """Execute ``renames`` on ``destination`` when the legacy schema exists, or
     finalize interrupted cutovers whose ledger still ends in ``started``.
-    ``replace_current`` first drops a current schema that conflicts."""
+    ``replace_current`` replaces a current schema that conflicts."""
     if not renames:
         return []
     migrated: list[MigrationResult] = []
@@ -389,17 +391,14 @@ def migrate_destination(
                 ) is not None:
                     migrated.append(done)
                 continue
-            lost = (
-                _drop_current(client, rename, actual_new) if replace_current else None
-            )
-            if lost is not None:
-                actual_new = None
-            result = (
-                _migrate_snowflake(destination, client, rename, actual_new)
-                if is_snowflake
-                else _migrate_duck(client, rename, actual_old, actual_new)
-            )
-            migrated.append(replace(result, replaced=lost or {}))
+            started = latest_status(client, rename) == "started"
+            if replace_current and actual_new and not started:
+                result = _replace_current(client, rename, actual_old, actual_new)
+            elif is_snowflake:
+                result = _migrate_snowflake(destination, client, rename, actual_new)
+            else:
+                result = _migrate_duck(client, rename, actual_old, actual_new)
+            migrated.append(result)
     return migrated
 
 

@@ -9,10 +9,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 - `raw_upgrade` can preview and can settle a conflict
   ([ADR 0075](docs/adrs/0075-rehearse-preview-and-settle-raw-upgrades.md)).
-  With `mode: preview` a run changes nothing and reports what an upgrade of
+  With `mode: preview` a run changes no data and reports what an upgrade of
   the source would do. With `on_conflict: keep_legacy` a run settles a source
   that has tables under both a legacy raw schema and its current one: it
-  drops the current schema and migrates the legacy one into its place. The
+  drops the current schema and migrates the legacy one into its place, all
+  or nothing; Snowflake refuses the setting. The
   job is now startable, and `contract.json` lists it under `raw_upgrade`.
   `python -m analytics_ingestion.upgrade_preview`, run in this release's
   ingestion image, previews every enabled source before a client runs the

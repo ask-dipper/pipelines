@@ -189,7 +189,7 @@ A person, or a tool such as Dipper, starts the job too
 it is startable, and a run needs the source and that tag. Two settings change
 what a run does:
 
-- `mode: preview` changes nothing. The run's `plan` metadata says, for each
+- `mode: preview` changes no data. The run's `plan` metadata says, for each
   declared rename, whether a run would do nothing (`none`), `migrate`,
   `resume` an interrupted migration, stop on a `conflict` or `refuse`, with
   the reason and each copy's rows by table, and lists the columns it would
@@ -197,7 +197,7 @@ what a run does:
 - `on_conflict: keep_legacy` settles a source that has tables under both a
   legacy schema and its current one. The run drops the current schema, logs
   the rows it dropped by table, and migrates the legacy schema into its
-  place. Load again the days that were loaded into the current schema. The
+  place, all or nothing. Snowflake refuses it. Load again the days that were loaded into the current schema. The
   default, `refuse`, fails the run and changes nothing.
 
 To see what a release would do before a client runs it, run that release's

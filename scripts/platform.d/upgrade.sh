@@ -21,8 +21,10 @@ upgrade_from=$(git rev-parse --verify --quiet "$upgrade_from^{commit}") || {
     exit 2
 }
 upgrade_old=$(git show "$upgrade_from:VERSION")
-upgrade_new=rehearsal-${ANALYTICS_PROJECT#analytics-}
-upgrade_project=$ANALYTICS_PROJECT-upgrade
+# Its own project and image tag for each run, so that cleanup removes only
+# what this run made.
+upgrade_new=rehearsal-${ANALYTICS_PROJECT#analytics-}-$$
+upgrade_project=$ANALYTICS_PROJECT-upgrade-$$
 upgrade_work=$(mktemp -d)
 # scripts/platform runs every command from the repository root.
 upgrade_root=$PWD
