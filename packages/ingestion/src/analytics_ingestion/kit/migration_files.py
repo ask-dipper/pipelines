@@ -71,11 +71,10 @@ def append_ledger(
         table = client.make_qualified_table_name(LEDGER_TABLE)
         columns = ", ".join(COLUMNS)
         insert = f"insert into {table} ({columns}) values (%s, %s, %s, %s, %s, %s)"
-        try:
-            _ = client.execute_sql(insert, *row)
-        except DestinationUndefinedEntity:
-            _ensure_ledger_table(client, table, COLUMNS)
-            _ = client.execute_sql(insert, *row)
+        # Made first, never on a failed insert: dlt's DuckDB client rolls back
+        # on any error, which would end a caller's transaction unnoticed.
+        _ensure_ledger_table(client, table, COLUMNS)
+        _ = client.execute_sql(insert, *row)
 
 
 def latest_status(client: SqlClientBase[object], rename: SchemaRename) -> str | None:
@@ -163,7 +162,7 @@ def _checkpoint_legacy_db(old_db: Path, source: str) -> str:
         _ = con.execute("CHECKPOINT")
     if _wal_path(old_db).exists():
         raise MigrationConflictError(
-            f"{source}: legacy database {old_db} still has an active WAL file"
+            f"{source}: database {old_db} still has an active WAL file"
         )
     return _file_sha256(old_db)
 
@@ -235,8 +234,9 @@ def prepare_local_target(
         status = latest_status(client, rename)
     if recorded is None or recorded != old_digest:
         if replace_current:
-            new_db.unlink()
-            _wal_path(new_db).unlink(missing_ok=True)
+            # The copy takes the current file's place in one step, so leave
+            # no write-ahead log of the current file for it to inherit.
+            _ = _checkpoint_legacy_db(new_db, rename.source)
             return False, _copy_duckdb_file(old_db, new_db, rename)
         raise MigrationConflictError(
             f"{rename.source}: both {old_db} and {new_db} exist without a "

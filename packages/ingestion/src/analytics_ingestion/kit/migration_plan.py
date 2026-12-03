@@ -134,7 +134,10 @@ def _plan_local(where: Target, legacy: Target, rename: SchemaRename) -> RenamePl
         [plan] = plan_destination(legacy.destination(), (rename,))
         return plan
     if receipt_matches(where, rename, legacy.duckdb_path):
-        return RenamePlan(rename.id, rename.old_schema, rename.new_schema, RESUME)
+        rows = _rows(legacy, rename, rename.old_schema)
+        return RenamePlan(
+            rename.id, rename.old_schema, rename.new_schema, RESUME, None, rows
+        )
     return RenamePlan(
         rename.id,
         rename.old_schema,

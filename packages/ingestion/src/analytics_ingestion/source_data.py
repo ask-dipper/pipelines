@@ -32,7 +32,6 @@ from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_stagi
 from analytics_ingestion.kit.migration_gates import sync_pending_status
 from analytics_ingestion.kit.migration_plan import (
     CONFLICT,
-    MIGRATE,
     REFUSE,
     RenamePlan,
     legacy_home,
@@ -227,11 +226,11 @@ def plan_upgrade(env: Mapping[str, str], source: str) -> UpgradePlan:
     plan = UpgradePlan(plans, {})
     if columns is None or plan.blocked:
         return plan
-    # The columns go on the tables a migration moves, so read them where
-    # they are now.
+    # The columns go on the tables a migration moves or has yet to move, so
+    # read them where they are now.
     where, dataset = target(env, what.target), what.datasets[0]
     for rename, found in zip(renames, plans, strict=True):
-        if found.action == MIGRATE:
+        if found.legacy_rows:
             where, dataset = legacy_home(env, source, rename), found.old_schema
     destination = where.existing()
     if destination is None:

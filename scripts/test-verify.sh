@@ -19,7 +19,7 @@ elif [ "$2" = config ]; then
     echo "$*" >> "$VERIFY_TRACE"
 else
     echo "$2" >> "$VERIFY_TRACE"
-    [ "$2" != smoke ] || exit 42
+    [ "$2" != "${VERIFY_FAILS:-smoke}" ] || exit 42
 fi
 SH
 chmod +x "$verify_fixture/scripts/platform"
@@ -46,13 +46,19 @@ expect_cleanup() {
     printf 'logs --no-color\ndocker ps -aq --filter label=analytics/project=%s\n' "$ANALYTICS_PROJECT"
     printf 'docker rm -f run-1\n%s\n' "$1"
 }
-{ printf 'scripts\nci config --quiet\ndevelopment config --quiet\ndevelopment config --quiet\ncheck\nup\nsmoke\n'; expect_cleanup 'down --volumes'; } > "$verify_fixture/expected"
+{ printf 'scripts\nci config --quiet\ndevelopment config --quiet\ndevelopment config --quiet\ncheck\nupgrade\nup\nsmoke\n'; expect_cleanup 'down --volumes'; } > "$verify_fixture/expected"
 diff "$verify_fixture/expected" "$VERIFY_TRACE"
 # Integration still runs, but package checks retain the router's base selection.
 : > "$VERIFY_TRACE"
 run_verify --base origin/main && verify_rc=0 || verify_rc=$?
 test "$verify_rc" = 42
-{ printf 'scripts\nci config --quiet\ndevelopment config --quiet\ndevelopment config --quiet\ncheck --base origin/main\nup\nsmoke\n'; expect_cleanup 'down --volumes'; } > "$verify_fixture/expected"
+{ printf 'scripts\nci config --quiet\ndevelopment config --quiet\ndevelopment config --quiet\ncheck --base origin/main\nupgrade\nup\nsmoke\n'; expect_cleanup 'down --volumes'; } > "$verify_fixture/expected"
+diff "$verify_fixture/expected" "$VERIFY_TRACE"
+# A failed upgrade rehearsal starts no stack, and cleanup still runs.
+: > "$VERIFY_TRACE"
+VERIFY_FAILS=upgrade run_verify && verify_rc=0 || verify_rc=$?
+test "$verify_rc" = 42
+{ printf 'scripts\nci config --quiet\ndevelopment config --quiet\ndevelopment config --quiet\ncheck\nupgrade\n'; expect_cleanup 'down --volumes'; } > "$verify_fixture/expected"
 diff "$verify_fixture/expected" "$VERIFY_TRACE"
 # Refuse malformed options before any check or Docker operation.
 for arguments in --base '--base origin/main extra' --unknown; do

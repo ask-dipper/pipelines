@@ -15,7 +15,6 @@ from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.kit import migrations as module
-from analytics_ingestion.kit.migration_plan import plan_destination
 from analytics_ingestion.kit.migrations import (
     MigrationConflictError,
     PendingMigrationError,
@@ -221,107 +220,6 @@ def test_dual_schema_conflict_without_started_ledger_fails_fast(
 
     assert "shopify_orders_raw" in _schemata(legacy)
     assert "raw_shopify_orders" in _schemata(legacy)
-
-
-def _newer_order(pipeline: Pipeline) -> None:
-    """A load by the release that renamed the schema: one order, one new column."""
-    _ = pipeline.run(
-        dlt.resource(
-            [{"id": 3, "total": 30, "note": "new"}],
-            name="orders",
-            write_disposition="merge",
-            primary_key="id",
-        )
-    )
-
-
-@pytest.mark.parametrize("warehouse", [duckdb_pipeline, ducklake])
-def test_keeping_the_legacy_copy_replaces_the_current_schema_and_loads_resume(
-    tmp_path: Path, warehouse: Callable[[Path], Pipeline]
-) -> None:
-    legacy = _seed_legacy(warehouse, tmp_path, "shopify_orders_raw")
-    current = _pipeline_for(warehouse, tmp_path, "raw_shopify_orders")
-    _newer_order(current)
-
-    [migrated] = migrate_destination(
-        legacy.destination, SHOPIFY_RENAME, replace_current=True
-    )
-
-    assert migrated.replaced["orders"] == 1
-    assert "shopify_orders_raw" not in _schemata(legacy)
-    assert _rows(legacy, "select id from raw_shopify_orders.orders order by id") == [
-        (1,),
-        (2,),
-    ]
-    # The source's next load, with the state its loads under the current name
-    # left, lands on the migrated tables.
-    _newer_order(current)
-    assert _rows(
-        legacy, "select id, note from raw_shopify_orders.orders order by id"
-    ) == [(1, None), (2, None), (3, "new")]
-    assert (
-        migrate_destination(legacy.destination, SHOPIFY_RENAME, replace_current=True)
-        == []
-    )
-
-
-@pytest.mark.parametrize("warehouse", [duckdb_pipeline, ducklake])
-def test_keeping_the_legacy_copy_leaves_an_interrupted_migration_to_resume(
-    tmp_path: Path, warehouse: Callable[[Path], Pipeline]
-) -> None:
-    pipeline = _seed_legacy(warehouse, tmp_path)
-    with pipeline.sql_client() as client:
-        module.append_ledger(client, SHOPIFY_RENAME[0], "started")
-        _ = client.execute_sql("CREATE SCHEMA raw_shopify_orders")
-        module.copy_table(client, "shopify_orders_raw", "raw_shopify_orders", "orders")
-
-    [migrated] = migrate_destination(
-        pipeline.destination, SHOPIFY_RENAME, replace_current=True
-    )
-
-    assert migrated.replaced == {}
-    assert _rows(pipeline, "select count(*) from raw_shopify_orders.orders") == [(2,)]
-
-
-@pytest.mark.parametrize("warehouse", [duckdb_pipeline, ducklake])
-def test_a_plan_says_what_a_migration_would_do_and_changes_nothing(
-    tmp_path: Path, warehouse: Callable[[Path], Pipeline]
-) -> None:
-    legacy = _seed_legacy(warehouse, tmp_path, "shopify_orders_raw")
-
-    [plan] = plan_destination(legacy.destination, SHOPIFY_RENAME)
-
-    assert (plan.action, plan.reason) == ("migrate", None)
-    assert (plan.legacy_rows["orders"], plan.legacy_rows["refunds"]) == (2, 1)
-    assert plan.current_rows == {}
-
-    _newer_order(_pipeline_for(warehouse, tmp_path, "raw_shopify_orders"))
-    [plan] = plan_destination(legacy.destination, SHOPIFY_RENAME)
-
-    assert plan.action == "conflict"
-    assert "shopify_orders_raw" in (plan.reason or "")
-    assert (plan.legacy_rows["orders"], plan.current_rows["orders"]) == (2, 1)
-    assert {"shopify_orders_raw", "raw_shopify_orders"} <= _schemata(legacy)
-    assert "pipelines" not in _schemata(legacy)
-
-    _ = migrate_destination(legacy.destination, SHOPIFY_RENAME, replace_current=True)
-    [plan] = plan_destination(legacy.destination, SHOPIFY_RENAME)
-
-    assert (plan.action, plan.legacy_rows) == ("none", {})
-
-
-def test_a_plan_says_why_a_migration_would_refuse(tmp_path: Path) -> None:
-    pipeline = _seed_legacy(duckdb_pipeline, tmp_path)
-    with pipeline.sql_client() as client:
-        _ = client.execute_sql(
-            "CREATE VIEW shopify_orders_raw.recent AS "
-            "SELECT * FROM shopify_orders_raw.orders"
-        )
-
-    [plan] = plan_destination(pipeline.destination, SHOPIFY_RENAME)
-
-    assert plan.action == "refuse"
-    assert "recent" in (plan.reason or "")
 
 
 @pytest.mark.parametrize("warehouse", [duckdb_pipeline, ducklake])

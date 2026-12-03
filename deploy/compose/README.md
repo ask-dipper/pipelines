@@ -221,7 +221,7 @@ fixture on the stack's network into a local DuckLake. Then it restarts the
 same volumes on images built from the checkout as it is. It passes when
 `raw_upgrade` finishes without help, every row loaded before the upgrade is
 under the source's current raw schema, a load and a dbt build succeed, and no
-run failed. It uses its own Compose project, `<project>-upgrade`, and removes
+run failed. Each run uses its own Compose project, `<project>-upgrade-<pid>`, and removes
 the project's containers, volumes and candidate images on exit. It takes about
 five minutes once the images exist.
 Shared script lint and regression checks live in `scripts/validate-scripts.sh`,

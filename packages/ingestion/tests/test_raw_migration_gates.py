@@ -13,6 +13,7 @@ import pytest
 from analytics_client_config import SchemaRename, renames_for_source
 from dlt.destinations.sql_client import SqlClientBase
 
+from analytics_ingestion.kit import migration_files as files
 from analytics_ingestion.kit import migrations as module
 from analytics_ingestion.kit.migrations import (
     MigrationConflictError,
@@ -96,6 +97,37 @@ def test_local_duckdb_conflict_and_unloaded_check_behavior(
     with pytest.raises(MigrationConflictError):
         _ = migrate_target(env, "veracore.oms", VERACORE_RENAME)
     assert old_db.is_file()
+
+
+def test_keeping_the_legacy_file_replaces_the_current_one_only_once_copied(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = _local_env(tmp_path, monkeypatch)
+    old_db = _seed_local_legacy(env)
+    new_where = target(env, "veracore_oms")
+    _ = new_where.source_pipeline("raw_veracore_oms").run(
+        dlt.resource([{"id": 9}], name="orders")
+    )
+    current = "select id from raw_veracore_oms.orders"
+
+    def fail(*_: object) -> None:
+        raise RuntimeError("copy crash")
+
+    monkeypatch.setattr(files, "_record_file_digest", fail)
+    with pytest.raises(RuntimeError, match="copy crash"):
+        _ = migrate_target(env, "veracore.oms", VERACORE_RENAME, replace_current=True)
+
+    assert old_db.is_file()
+    assert raw_rows(new_where.duckdb_path, current) == [(9,)]
+    monkeypatch.undo()
+
+    [migrated] = migrate_target(
+        env, "veracore.oms", VERACORE_RENAME, replace_current=True
+    )
+
+    assert migrated.new_schema == "raw_veracore_oms"
+    assert not old_db.exists()
+    assert raw_rows(new_where.duckdb_path, current) == [(1,)]
 
 
 def test_local_duckdb_migration_resumes_after_mid_copy_crash(

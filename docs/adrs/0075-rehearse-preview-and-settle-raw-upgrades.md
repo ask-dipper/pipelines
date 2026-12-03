@@ -45,7 +45,7 @@ Three gaps let that happen:
   first equal to the code, keeps the earlier names when the file is
   regenerated, and fails unless each earlier name is a legacy schema the
   source declares. A rename without its migration fails the package check.
-- **`raw_upgrade` previews.** With `mode: preview` the job changes nothing and
+- **`raw_upgrade` previews.** With `mode: preview` the job changes no data and
   reports a plan in its run metadata: for each declared rename, whether a run
   would do nothing, migrate, resume, stop on a conflict or refuse, with the
   reason and each copy's rows by table, and the columns it would add.
@@ -55,9 +55,13 @@ Three gaps let that happen:
   exits 2 when any source's upgrade would stop.
 - **`raw_upgrade` settles a conflict when told to.** With
   `on_conflict: keep_legacy` a run drops the source's current schema and
-  migrates the legacy schema into its place. The run logs how many rows it
-  dropped, by table, and the days loaded into the current schema must be
-  loaded again. The default, `refuse`, is 0073's behavior. No setting keeps
+  migrates the legacy schema into its place, in one transaction, so a run
+  that fails leaves both copies as they were. For a named connection whose
+  legacy copy is its own DuckDB file, the verified copy takes the current
+  file's place in one step. The run logs how many rows it dropped, by table,
+  and the days loaded into the current schema must be loaded again. Snowflake
+  refuses the setting: its schema changes commit one by one, and nothing here
+  tests a safe order for them. The default, `refuse`, is 0073's behavior. No setting keeps
   the current copy or merges the two: a merge would need each table's keys
   and write disposition, and the legacy copy is the one that holds history.
 - **`raw_upgrade` is startable**, so a tool that starts jobs by the startable
@@ -80,6 +84,9 @@ Three gaps let that happen:
   rehearsal counts staged rows only after that build.
 - `keep_legacy` deletes loaded rows. It never runs unless a person asks for
   it by name, and the preview shows the rows at stake first.
+- A preview opens the warehouse as any read does. On a DuckLake that nothing
+  has loaded into, that creates the empty catalog.
+- A conflict on Snowflake still has no way out from the job.
 - A preview started outside Dagster can fail while a `raw_upgrade` run moves
   the tables it reads. The job's own preview holds the source's
   exclusive-resource tag and does not.
