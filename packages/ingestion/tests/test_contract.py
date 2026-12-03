@@ -21,7 +21,7 @@ import dagster as dg
 import pytest
 from analytics_client_config import HISTORY_TRIM_SOURCES
 from analytics_client_config.lanes import PIPE_LANE, in_lane
-from analytics_client_config.run_tags import RUN_LANE, STARTABLE
+from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, RUN_LANE, STARTABLE
 from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
 
@@ -38,6 +38,7 @@ from analytics_ingestion.client_pipes.repository import (
 from analytics_ingestion.defs import client_pipes as pipe_defs
 from analytics_ingestion.defs import google_sheets_tabs as sheet_tabs_defs
 from analytics_ingestion.defs import raw_look as raw_look_defs
+from analytics_ingestion.defs import raw_upgrade as raw_upgrade_defs
 from analytics_ingestion.defs import (
     source_check,
     source_check_drop,
@@ -45,7 +46,7 @@ from analytics_ingestion.defs import (
     source_history_trim,
     source_table_drop,
 )
-from analytics_ingestion.kit import coverage, raw_look
+from analytics_ingestion.kit import coverage, migration_plan, raw_look
 from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
     CADENCES_ALLOWED,
@@ -72,6 +73,7 @@ CONNECTIONS = {
 SHARED_STARTABLE_JOBS = {
     "google_sheets_tabs",
     "raw_look",
+    "raw_upgrade",
     "source_drop",
     "source_history_trim",
     "source_table_drop",
@@ -262,6 +264,29 @@ def raw_look_job() -> dict[str, object]:
     }
 
 
+def raw_upgrade_job() -> dict[str, object]:
+    """The job that brings a source's raw data up to a release, or previews it."""
+    loaded = dg.Definitions(jobs=[raw_upgrade_defs.job])
+    settings = describe(loaded, raw_upgrade_defs.JOB_NAME)["settings"]
+    return {
+        "name": raw_upgrade_defs.JOB_NAME,
+        "tag": STARTABLE,
+        "resource_tag": EXCLUSIVE_RESOURCE,
+        "settings": {
+            op: {
+                field: {"type": found["type"], "required": found["required"]}
+                for field, found in fields.items()
+            }
+            for op, fields in settings.items()
+        },
+        "max_seconds": raw_upgrade_defs.MAX_SECONDS,
+        "metadata": {
+            mode: list(keys) for mode, keys in raw_upgrade_defs.METADATA.items()
+        },
+        "actions": list(migration_plan.ACTIONS),
+    }
+
+
 def google_sheets_tabs_job() -> dict[str, object]:
     """The job that lists a spreadsheet's tabs, each by ID and title."""
     loaded = dg.Definitions(jobs=[sheet_tabs_defs.job])
@@ -403,6 +428,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
         },
         "client_pipes": client_pipes(),
         "raw_look": raw_look_job(),
+        "raw_upgrade": raw_upgrade_job(),
         "google_sheets_tabs": google_sheets_tabs_job(),
         "drop_jobs": drop_jobs(),
         "secrets_folder": {

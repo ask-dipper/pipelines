@@ -13,6 +13,7 @@ import pytest
 from analytics_client_config import MIGRATION_STATUS_VARIABLE
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 
+from analytics_ingestion import upgrade_preview
 from analytics_ingestion.client import client_config
 from analytics_ingestion.declared_columns import DECLARED
 from analytics_ingestion.defs import raw_upgrade as module
@@ -76,10 +77,13 @@ def _schemata(database: Path) -> set[str]:
     return {str(name) for (name,) in rows}
 
 
-def _execute(source: str, tags: Mapping[str, str]) -> dg.ExecuteInProcessResult:
+def _execute(
+    source: str, tags: Mapping[str, str], **settings: str
+) -> dg.ExecuteInProcessResult:
+    config = {"source": source, **settings}
     with dg.instance_for_test() as instance:
         return module.job.execute_in_process(
-            run_config={"ops": {module.OP_NAME: {"config": {"source": source}}}},
+            run_config={"ops": {module.OP_NAME: {"config": config}}},
             instance=instance,
             tags=dict(tags),
             raise_on_error=False,
@@ -214,6 +218,76 @@ def test_a_migration_conflict_fails_without_retry_and_adds_nothing(
     assert "retail_location_id" not in _orders_columns(database)
 
 
+def test_a_preview_reports_the_plan_and_changes_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = _environment(tmp_path, monkeypatch)
+    database = _older_orders(env, "shopify_orders_raw")
+    tags = _resource(env, "shopify_orders")
+
+    result = _execute("shopify_orders", tags, mode="preview")
+
+    assert result.success
+    assert set(report(result)) == set(module.METADATA["preview"])
+    plan = cast(dict[str, object], report(result)["plan"])
+    [migration] = cast(list[dict[str, object]], plan["migrations"])
+    assert migration["action"] == "migrate"
+    assert cast(dict[str, int], migration["legacy_rows"])["orders"] == 1
+    declared = set(DECLARED["shopify_orders"]["orders"])
+    assert set(cast(dict[str, list[str]], plan["add"])["orders"]) == declared - OLDER
+    assert _schemata(database) >= {"shopify_orders_raw"}
+    assert "raw_shopify_orders" not in _schemata(database)
+
+    # Loaded under both names: the plan counts each copy and adds nothing.
+    _ = _older_orders(env)
+    result = _execute("shopify_orders", tags, mode="preview")
+    plan = cast(dict[str, object], report(result)["plan"])
+    [migration] = cast(list[dict[str, object]], plan["migrations"])
+    assert migration["action"] == "conflict"
+    assert cast(dict[str, int], migration["current_rows"])["orders"] == 1
+    assert plan["add"] == {}
+
+
+def test_keeping_the_legacy_copy_settles_a_conflict_then_adds_columns(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = _environment(tmp_path, monkeypatch)
+    database = _older_orders(env)
+    _ = _older_orders(env, "shopify_orders_raw")
+    tags = _resource(env, "shopify_orders")
+
+    result = _execute("shopify_orders", tags, on_conflict="keep_legacy")
+
+    assert result.success
+    assert set(report(result)) == set(module.METADATA["apply"])
+    [migrated] = cast(list[dict[str, object]], report(result)["migrated"])
+    assert cast(dict[str, int], migrated["replaced"])["orders"] == 1
+    assert "shopify_orders_raw" not in _schemata(database)
+    assert "retail_location_id" in _orders_columns(database)
+    # Settled: the same run again finds nothing to do.
+    again = _execute("shopify_orders", tags, on_conflict="keep_legacy")
+    assert report(again)["migrated"] == []
+
+
+def test_the_release_preview_covers_every_source_and_flags_a_conflict(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    env = _environment(tmp_path, monkeypatch, TWO)
+    _ = _older_orders(env, "shopify_orders_raw")
+
+    assert upgrade_preview.main() == 0
+    printed = cast(dict[str, dict[str, object]], json.loads(capsys.readouterr().out))
+    assert sorted(printed) == ["klaviyo", "shopify_orders"]
+    [migration] = cast(list[dict[str, object]], printed["shopify_orders"]["migrations"])
+    assert migration["action"] == "migrate"
+    assert printed["klaviyo"] == {"add": {}, "migrations": []}
+
+    _ = _older_orders(env)
+    assert upgrade_preview.main() == upgrade_preview.BLOCKED
+
+
 def test_a_run_queued_for_other_work_changes_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -231,11 +305,11 @@ def test_a_run_queued_for_other_work_changes_nothing(
     assert _execute("shopify_orders", asked).success
 
 
-def test_job_never_retries_runs_in_work_lane_and_is_not_startable() -> None:
+def test_job_never_retries_runs_in_work_lane_and_is_startable() -> None:
     assert WORK_LANE.items() <= module.job.tags.items()
     assert module.job.tags["dagster/max_retries"] == "0"
     assert module.job.tags["dagster/max_runtime"] == str(module.MAX_SECONDS)
-    assert not (STARTABLE.keys() & module.job.tags.keys())
+    assert STARTABLE.items() <= module.job.tags.items()
     assert EXCLUSIVE_RESOURCE not in module.job.tags
 
 

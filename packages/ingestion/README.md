@@ -182,8 +182,34 @@ table. It refuses a source `client.yaml` doesn't turn on, a source with
 neither a declared rename nor declared columns, and a run without the source's
 `analytics/exclusive-resource` tag, which keeps it apart from the source's
 loads. It also refuses a run the sensor asked for before what the source
-declares changed, such as before a `client.yaml` edit; the sensor asks again. It is not a startable job; to run it by hand, give it the source and
-that tag.
+declares changed, such as before a `client.yaml` edit; the sensor asks again.
+
+A person, or a tool such as Dipper, starts the job too
+([ADR 0075](../../docs/adrs/0075-rehearse-preview-and-settle-raw-upgrades.md)):
+it is startable, and a run needs the source and that tag. Two settings change
+what a run does:
+
+- `mode: preview` changes nothing. The run's `plan` metadata says, for each
+  declared rename, whether a run would do nothing (`none`), `migrate`,
+  `resume` an interrupted migration, stop on a `conflict` or `refuse`, with
+  the reason and each copy's rows by table, and lists the columns it would
+  add.
+- `on_conflict: keep_legacy` settles a source that has tables under both a
+  legacy schema and its current one. The run drops the current schema, logs
+  the rows it dropped by table, and migrates the legacy schema into its
+  place. Load again the days that were loaded into the current schema. The
+  default, `refuse`, fails the run and changes nothing.
+
+To see what a release would do before a client runs it, run that release's
+ingestion image with the environment and mounts of the client's ingestion
+service:
+
+```sh
+python -m analytics_ingestion.upgrade_preview
+```
+
+It prints each enabled source's plan as JSON and exits 2 when any source's
+upgrade would stop. Run it while no `raw_upgrade` run is in progress.
 
 ### Declared columns
 
@@ -268,7 +294,11 @@ declares, with each column's dlt type and nullability. Every Shopify source
 `analytics_ingestion.declared_columns`, keeps it equal to the declarations and
 fails when a Shopify model module has no snapshot. It also writes
 `tests/fixtures/raw_schema_sources.json`, which names each source's snapshot
-for the repository check. Review the diff and regenerate after a
+for the repository check, and `tests/fixtures/raw_schema_names.json`, which
+lists for each source the raw schema it writes and every schema an earlier
+release wrote. Regenerating keeps the earlier names, and the test fails unless
+each is a legacy schema the source declares, so a rename ships with its
+migration. Review the diff and regenerate after a
 deliberate change with:
 
 ```sh

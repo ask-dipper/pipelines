@@ -12,6 +12,12 @@ source declarations; it finds each source's file in
 after a deliberate change with:
 
     UPDATE_RAW_SCHEMA_SNAPSHOT=1 uv run pytest tests/test_raw_schema.py
+
+``fixtures/raw_schema_names.json`` lists, for each source, the raw schema it
+writes, then every schema an earlier release wrote. Regenerating keeps the
+earlier names, and each must be a legacy schema the source declares
+(ADR 0073), so a release can't rename a raw schema and leave the data a
+client already loaded behind under the old name.
 """
 
 from __future__ import annotations
@@ -21,20 +27,26 @@ import os
 import pkgutil
 from collections.abc import Mapping
 from pathlib import Path
+from typing import cast
 
 import pytest
-from analytics_client_config import SOURCE_NAMES
+from analytics_client_config import CONNECTION_SOURCES, SOURCE_NAMES, renames_for_source
 from dlt.common.schema.typing import TTableSchemaColumns
 
 import analytics_ingestion.shopify
 from analytics_ingestion.declared_columns import DECLARED as BY_SOURCE
 from analytics_ingestion.declared_columns import INFERRED
+from analytics_ingestion.kit.runtime import dataset_name
 from analytics_ingestion.shopify import finance_model, report_model
 from tests.shopify_models import CONTRACTS
 
 SNAPSHOTS = Path(__file__).parent / "fixtures" / "raw_schema"
 # Each declared source's snapshot, for scripts/raw_columns.py.
 SNAPSHOT_INDEX = Path(__file__).parent / "fixtures" / "raw_schema_sources.json"
+# Each source's raw schema, then every schema an earlier release wrote.
+SCHEMA_NAMES = Path(__file__).parent / "fixtures" / "raw_schema_names.json"
+# A connection source names its schema after the connection; one stands for all.
+CONNECTION = "example"
 Schema = dict[str, dict[str, dict[str, object]]]
 
 # The snapshot each source's tables are in: one file per Shopify model, so
@@ -91,6 +103,38 @@ def test_the_index_names_each_sources_snapshot() -> None:
         )
     assert json.loads(SNAPSHOT_INDEX.read_text()) == current, (
         "A source's snapshot changed: rerun with UPDATE_RAW_SCHEMA_SNAPSHOT=1"
+    )
+
+
+def test_every_raw_schema_a_release_wrote_is_current_or_migrated() -> None:
+    sources = sorted(
+        f"{source}.{CONNECTION}" if source in CONNECTION_SOURCES else source
+        for source in SOURCE_NAMES
+    )
+    recorded = cast(dict[str, list[str]], json.loads(SCHEMA_NAMES.read_text()))
+    if os.environ.get("UPDATE_RAW_SCHEMA_SNAPSHOT") == "1":
+        recorded = {
+            source: [
+                dataset_name(source),
+                *(n for n in recorded.get(source, []) if n != dataset_name(source)),
+            ]
+            for source in sources
+        }
+        _ = SCHEMA_NAMES.write_text(json.dumps(recorded, indent=2) + "\n")
+    assert {source: names[0] for source, names in recorded.items()} == {
+        source: dataset_name(source) for source in sources
+    }, "A raw schema's name changed: rerun with UPDATE_RAW_SCHEMA_SNAPSHOT=1"
+    left_behind = {
+        source: sorted(set(names[1:]) - migrated)
+        for source, names in recorded.items()
+        if set(names[1:])
+        - (migrated := {rename.old_schema for rename in renames_for_source(source)})
+    }
+    assert not left_behind, (
+        "An earlier release wrote these raw schemas and nothing migrates them: "
+        f"{left_behind}. Declare each in the source's legacy_raw_schemas "
+        "(analytics_client_config), so raw_upgrade moves the data a client "
+        "already loaded"
     )
 
 

@@ -83,8 +83,9 @@ rules for implementing those choices.
 | 0070 | [Declare each source once in each package](0070-declare-each-source-once-in-each-package.md) | Accepted |
 | 0071 | [List and drop a connection's tables one way](0071-list-and-drop-a-connections-tables-one-way.md) | Accepted |
 | 0072 | [Protect client models when dropping source staging](0072-protect-client-models-when-dropping-source-staging.md) | Accepted |
-| 0073 | [Migrate breaking raw schema changes after an upgrade](0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md) | Accepted; job and sensor amended by 0074 |
-| 0074 | [Run every after-upgrade step in one job](0074-run-every-after-upgrade-step-in-one-job.md) | Accepted |
+| 0073 | [Migrate breaking raw schema changes after an upgrade](0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md) | Accepted; job and sensor amended by 0074, conflicts by 0075 |
+| 0074 | [Run every after-upgrade step in one job](0074-run-every-after-upgrade-step-in-one-job.md) | Accepted; amended by 0075 |
+| 0075 | [Rehearse, preview and settle raw upgrades](0075-rehearse-preview-and-settle-raw-upgrades.md) | Accepted |
 
 ## Convention
 

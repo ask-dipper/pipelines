@@ -66,5 +66,8 @@ rm -r "$verify_snowflake"
 # Integration does not make unrelated packages relevant. With no base, in CI,
 # this still runs every package and every dbt test.
 ./scripts/platform ci check "$@" || exit $?
+# The upgrade rehearsal has its own project and cleanup (ADR 0075). It goes
+# first, so two stacks never run at once.
+./scripts/platform ci upgrade || exit $?
 ./scripts/platform ci up || exit $?
 ./scripts/platform ci smoke || exit $?
