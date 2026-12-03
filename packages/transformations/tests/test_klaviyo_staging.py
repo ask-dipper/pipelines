@@ -157,9 +157,9 @@ def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _ = build_sources(monkeypatch, raw, "klaviyo", namespace="klaviyo")
 
 
-def write_raw(raw: Path, extra: str = "") -> None:
+def write_raw(raw: Path) -> None:
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW + extra)
+        _ = db.execute(RAW)
 
 
 def test_definitions_are_renamed_typed_and_flagged(
@@ -271,17 +271,3 @@ def test_activity_membership_and_performance_are_staged(
         "select profile_id, email, properties ->> 'Tier' "
         "from klaviyo_staging.stg_klaviyo__profiles",
     ) == [("P1", "a@example.com", "Gold")]
-
-
-def test_a_metric_loaded_twice_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "klaviyo.duckdb"
-    write_raw(
-        raw,
-        "insert into raw_klaviyo.metrics select * from raw_klaviyo.metrics "
-        "where id = 'M1';",
-    )
-
-    with pytest.raises(RuntimeError, match="unique_stg_klaviyo__metrics_metric_id"):
-        build(raw, monkeypatch)

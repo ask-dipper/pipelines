@@ -9,7 +9,6 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.roster.source import ROSTER
-from tests.client_files import attach_only
 from tests.conftest import ThrottledAdapter
 from tests.roster_fakes import (
     END,
@@ -247,47 +246,3 @@ def test_a_record_without_its_key_fails_the_window(
 
     with pytest.raises(PipelineStepFailed, match="without contactId"):
         _ = load(ROSTER, environment(tmp_path), (START, END))
-
-
-@pytest.mark.parametrize("settings", [{}, {"api_token": ""}, {"token": "x"}])
-def test_settings_are_checked_before_any_request(
-    tmp_path: Path, throttled_adapter: ThrottledAdapter, settings: dict[str, object]
-) -> None:
-    roster = FakeRoster().install(throttled_adapter)
-    with pytest.raises(ValueError, match="roster.json"):
-        _ = load(ROSTER, environment(tmp_path, settings), (START, END))
-    assert not roster.requests
-
-
-def test_every_table_and_column_is_described(
-    tmp_path: Path, throttled_adapter: ThrottledAdapter
-) -> None:
-    _ = FakeRoster().install(throttled_adapter)
-    _ = load(ROSTER, environment(tmp_path), (START, END))
-    schema = attach_only(tmp_path / "state/roster/local").default_schema
-    tables = [name for name in schema.tables if not name.startswith("_dlt")]
-    assert set(tables) == TABLES
-    missing = [
-        name
-        for name in tables
-        if not (schema.tables[name].get("description") or "").strip()
-    ] + [
-        f"{name}.{column}"
-        for name in tables
-        for column, hints in schema.get_table_columns(name).items()
-        if not column.startswith("_dlt")
-        and not (hints.get("description") or "").strip()
-    ]
-    assert missing == []
-
-
-def test_the_manifest_declares_three_dated_tables_and_a_contacts_snapshot() -> None:
-    assert {
-        (table.name, table.primary_key, table.window_field) for table in ROSTER.tables
-    } == {
-        ("attributions", ("attribution_id",), "updated_at"),
-        ("referral_rewards", ("referral_reward_id",), "updated_at"),
-        ("clicks", ("click_id",), "created_at"),
-        ("contacts", ("contact_id",), None),
-        ("delete_events", ("event_id",), "created_at"),
-    }

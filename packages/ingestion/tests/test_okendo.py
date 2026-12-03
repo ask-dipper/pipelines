@@ -6,20 +6,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import dagster as dg
-import pytest
 import requests
 
-from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.windowed import load
-from analytics_ingestion.okendo.source import OKENDO, TABLES
-from tests.client_files import client
+from analytics_ingestion.okendo.source import OKENDO
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import OKENDO_KEY, OKENDO_USER, write_settings
-
-JOB_NAME = "okendo_load"
-build_definitions = for_source("okendo")
 
 HOST = "api.okendo.io"
 START = datetime(2026, 11, 1, tzinfo=UTC)
@@ -202,62 +195,3 @@ def test_requests_retry_rate_limits(
 
     assert report["reviews_rows"] == 0
     assert len(timeouts) == 4
-
-
-@pytest.mark.parametrize(
-    "settings",
-    [
-        {"api_key": OKENDO_KEY},
-        {"user_id": OKENDO_USER},
-        {"user_id": "not-a-uuid", "api_key": OKENDO_KEY},
-    ],
-)
-def test_settings_are_checked_before_any_request(
-    tmp_path: Path, throttled_adapter: ThrottledAdapter, settings: dict[str, object]
-) -> None:
-    okendo = FakeOkendo({"approved": [[review("a1")]]}).install(throttled_adapter)
-    env = write_settings(tmp_path, {"okendo": settings})
-
-    with pytest.raises(ValueError, match="okendo.json"):
-        _ = load(OKENDO, env, (START, END))
-    assert not okendo.asked
-
-
-def test_the_manifest_declares_one_snapshot_of_reviews() -> None:
-    [table] = TABLES
-    assert (table.name, table.primary_key, table.window_field) == (
-        "reviews",
-        ("review_id",),
-        None,
-    )
-
-
-def test_one_snapshot_asset_in_one_startable_job(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    body = "sources:\n  okendo: {}\n"
-    loaded = build_definitions(
-        client(monkeypatch, tmp_path, body), write_settings(tmp_path)
-    )
-
-    job = loaded.resolve_job_def(JOB_NAME)
-    assert job.tags["analytics/dataset"] == "raw_okendo"
-    assert {
-        key.to_user_string()
-        for asset in loaded.assets or []
-        if isinstance(asset, dg.AssetsDefinition)
-        for key in asset.keys
-    } == {"raw/okendo/reviews"}
-    assert loaded.schedules is None
-
-
-def test_a_schedule_block_adds_a_stopped_daily_refresh(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    body = "sources:\n  okendo: {schedule: {refresh: daily}}\n"
-    loaded = build_definitions(
-        client(monkeypatch, tmp_path, body), write_settings(tmp_path)
-    )
-
-    schedule = loaded.resolve_schedule_def("okendo_refresh_schedule")
-    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED

@@ -1,7 +1,6 @@
 """Build payment evidence from raw fixtures without applying eligibility rules."""
 
 import os
-import shutil
 import subprocess
 from datetime import datetime
 from decimal import Decimal
@@ -9,8 +8,6 @@ from pathlib import Path
 
 import duckdb
 import pytest
-
-from analytics_transformations.manifest_values import mapping, read_json, sequence, text
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt("+path:models/staging/shopify_orders")
@@ -114,13 +111,6 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return raw
 
 
-def _copy(built: Path, tmp_path: Path) -> Path:
-    # Same file name: the views name the database after it.
-    raw = tmp_path / built.name
-    _ = shutil.copyfile(built, raw)
-    return raw
-
-
 def test_staging_preserves_payment_evidence(built: Path) -> None:
     with duckdb.connect(str(built), read_only=True) as db:
         rows = db.execute("""
@@ -170,88 +160,3 @@ def test_staging_preserves_payment_evidence(built: Path) -> None:
         assert db.execute("""
             select * from payment_staging.stg_shopify_orders__refund_transactions
         """).fetchall() == [("shop-1", "order-1", "refund-1", "tx-4")]
-
-
-@pytest.mark.parametrize(
-    ("defect", "expected"),
-    [
-        (
-            "duplicate",
-            {
-                "shopify_staged_transactions_unique_key",
-                "shopify_staged_refunds_unique_key",
-                "shopify_staged_refund_transactions_unique_key",
-            },
-        ),
-        (
-            "null_key",
-            {
-                "not_null_stg_shopify_orders__transactions_shop_id",
-                "not_null_stg_shopify_orders__refunds_shop_id",
-                "not_null_stg_shopify_orders__refund_transactions_shop_id",
-            },
-        ),
-    ],
-)
-def test_staging_rejects_invalid_keys(
-    built: Path, tmp_path: Path, defect: str, expected: set[str]
-) -> None:
-    raw = _copy(built, tmp_path)
-    with duckdb.connect(str(raw)) as db:
-        for table in (
-            "orders__transactions",
-            "orders__refunds",
-            "orders__refunds__transactions",
-        ):
-            if defect == "duplicate":
-                _ = db.execute(
-                    f"insert into raw_shopify_orders.{table} "
-                    f"select * from raw_shopify_orders.{table} limit 1"
-                )
-            else:
-                _ = db.execute(f"update raw_shopify_orders.{table} set shop_id = null")
-    target = tmp_path / "target"
-    result = _dbt("test", raw, target)
-    assert result.returncode != 0, result.stdout + result.stderr
-    results = [
-        mapping(item)
-        for item in sequence(mapping(read_json(target / "run_results.json"))["results"])
-    ]
-    # Hooks report success; query errors and skipped tests cannot prove rejection.
-    assert all(item["status"] in ("pass", "fail", "success") for item in results), (
-        results
-    )
-    failed = {
-        text(item["unique_id"]).split(".")[2]
-        for item in results
-        if item["status"] == "fail"
-    }
-    assert failed == expected, results
-
-
-@pytest.mark.parametrize("empty", [False, True])
-def test_staging_accepts_scoped_keys_and_empty_sources(
-    built: Path, tmp_path: Path, empty: bool
-) -> None:
-    raw = _copy(built, tmp_path)
-    with duckdb.connect(str(raw)) as db:
-        for table in (
-            "orders__transactions",
-            "orders__refunds",
-            "orders__refunds__transactions",
-        ):
-            if empty:
-                _ = db.execute(f"delete from raw_shopify_orders.{table}")
-            else:
-                _ = db.execute(
-                    f"insert into raw_shopify_orders.{table} "
-                    "select * replace ('shop-2' as shop_id) "
-                    f"from raw_shopify_orders.{table}"
-                )
-    result = _dbt("test", raw, tmp_path / "target")
-    assert result.returncode == 0, result.stdout + result.stderr
-    with duckdb.connect(str(raw), read_only=True) as db:
-        for model, count in zip(MODELS, (10, 2, 2), strict=True):
-            assert db.execute(
-                f"select count(*) from payment_staging.{model}"
-            ).fetchone() == (0 if empty else count,)

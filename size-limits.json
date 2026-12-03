@@ -21,7 +21,7 @@
   "lines": {
     "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 64,
     "packages/ingestion/src/analytics_ingestion/shopify/model.py": 827,
-    "packages/ingestion/tests/test_google_ads.py": 145,
-    "packages/transformations/tests/test_shopify_commercial_staging.py": 839
+    "packages/ingestion/tests/test_google_ads.py": 75,
+    "packages/transformations/tests/test_shopify_commercial_staging.py": 575
   }
 }

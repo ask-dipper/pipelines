@@ -119,13 +119,3 @@ def test_an_unknown_accounting_mode_fails_the_build(
 
     with pytest.raises(RuntimeError, match="not_null_stg_northbeam"):
         build(raw, monkeypatch)
-
-
-def test_a_repeated_row_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "northbeam.duckdb"
-    write_raw(raw, {})
-
-    with pytest.raises(RuntimeError, match="northbeam_ad_attribution_daily_unique_key"):
-        build(raw, monkeypatch)

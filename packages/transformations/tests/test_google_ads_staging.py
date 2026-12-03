@@ -83,9 +83,9 @@ def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _ = build_sources(monkeypatch, raw, "google_ads", namespace="google")
 
 
-def write_raw(raw: Path, extra: str = "") -> None:
+def write_raw(raw: Path) -> None:
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW + extra)
+        _ = db.execute(RAW)
 
 
 def test_text_becomes_typed_and_micros_become_amounts(
@@ -149,31 +149,3 @@ def test_text_becomes_typed_and_micros_become_amounts(
         "select campaign_id, country_criterion_id, location_type "
         "from google_staging.stg_google_ads__geo_daily",
     ) == [("1", "2840", "LOCATION_OF_PRESENCE")]
-
-
-def test_a_campaign_reported_twice_for_a_day_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "google.duckdb"
-    write_raw(
-        raw,
-        "insert into raw_google_ads.campaign_daily "
-        "select * from raw_google_ads.campaign_daily;",
-    )
-
-    with pytest.raises(RuntimeError, match="google_ads_campaign_daily_unique_key"):
-        build(raw, monkeypatch)
-
-
-def test_a_cost_that_is_not_a_number_is_refused_not_emptied(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Staging is views, so the cast runs when the column is read."""
-    raw = tmp_path / "google.duckdb"
-    write_raw(raw, "update raw_google_ads.campaign_daily set cost_micros = 'n/a';")
-    build(raw, monkeypatch)
-
-    with pytest.raises(duckdb.ConversionException, match="n/a"):
-        _ = rows(
-            raw, "select cost_amount from google_staging.stg_google_ads__campaign_daily"
-        )

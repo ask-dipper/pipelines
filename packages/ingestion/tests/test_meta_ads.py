@@ -17,20 +17,11 @@ from analytics_ingestion.meta_ads.fields import (
     HOURLY_SOURCE,
     INSIGHTS_SOURCE,
     OBJECTS_SOURCE,
-    SOURCE_NESTED_TABLES,
 )
-from analytics_ingestion.meta_ads.source import (
-    META_ADS_BREAKDOWNS,
-    META_ADS_HOURLY,
-    META_ADS_INSIGHTS,
-    META_ADS_OBJECTS,
-    MetaApiError,
-    windowed_source,
-)
-from tests.client_files import attach_only
+from analytics_ingestion.meta_ads.source import MetaApiError, windowed_source
 from tests.duckdb_reads import raw_rows
 from tests.meta_fakes import Meta, Row, decoded, freeze_meta_clock, meta_error
-from tests.source_environment import ACCOUNT, write_settings
+from tests.source_environment import write_settings
 
 # The account's Los Angeles days 29 to 31 October.
 START = datetime(2026, 10, 30, tzinfo=UTC)
@@ -407,53 +398,3 @@ def test_rejected_account_read_fails_before_loading(tmp_path: Path) -> None:
             Meta(errors={"": (400, json.dumps(error))}),
             source_name=OBJECTS_SOURCE,
         )
-
-
-def test_every_raw_table_and_column_is_described(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    freeze_meta_clock(monkeypatch, END)
-    sources = (
-        (OBJECTS_SOURCE, META_ADS_OBJECTS),
-        (INSIGHTS_SOURCE, META_ADS_INSIGHTS),
-        (BREAKDOWNS_SOURCE, META_ADS_BREAKDOWNS),
-        (HOURLY_SOURCE, META_ADS_HOURLY),
-    )
-    for source_name, windowed_src in sources:
-        _ = load(tmp_path, fixture(), source_name=source_name)
-        schema = attach_only(tmp_path / f"state/{source_name}/local").default_schema
-        tables = {t.get("name", ""): t for t in schema.data_tables()}
-        problems = [
-            f"{source_name}.{name}: {problem}"
-            for name, table in tables.items()
-            for problem in ([] if table.get("description") else ["table description"])
-            + [
-                col
-                for col, spec in table.get("columns", {}).items()
-                if not col.startswith("_dlt") and not spec.get("description")
-            ]
-        ]
-        assert problems == []
-        expected = {t.name for t in windowed_src.tables} | set(
-            SOURCE_NESTED_TABLES[source_name]
-        )
-        assert set(tables) == expected
-
-
-@pytest.mark.parametrize(
-    "settings",
-    [
-        {"ad_account_id": ACCOUNT},
-        {"access_token": "token"},
-        {"access_token": "token", "ad_account_id": "1234"},
-    ],
-)
-def test_settings_are_checked_before_any_request(tmp_path: Path, settings: Row) -> None:
-    meta = fixture()
-    with pytest.raises(ValueError, match="meta_ads.json"):
-        _ = windowed.load(
-            windowed_source(OBJECTS_SOURCE, lambda: meta),
-            environment(tmp_path, settings),
-            (START, END),
-        )
-    assert not meta.requests

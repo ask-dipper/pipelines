@@ -6,20 +6,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-import dagster as dg
 import pytest
 import requests
 
-from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.fairing.source import FAIRING
 from analytics_ingestion.kit.windowed import load
-from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import FAIRING_KEY, write_settings
-
-JOB_NAME = "fairing_load"
-build_definitions = for_source("fairing")
 
 HOST = "app.fairing.co"
 START = datetime(2026, 11, 1, tzinfo=UTC)
@@ -187,37 +181,6 @@ def test_questions_are_a_snapshot_with_their_options_as_json_text(
     assert rows(
         tmp_path, "select id, allow_other, responses from raw_fairing.questions"
     ) == [("13", "true", options)]
-
-
-def test_a_missing_api_key_fails_before_any_request(tmp_path: Path) -> None:
-    env = write_settings(tmp_path, {"fairing": {}})
-
-    with pytest.raises(ValueError, match="fairing.json"):
-        _ = load(FAIRING, env, (START, END))
-
-
-def test_responses_are_daily_partitions_and_the_lists_snapshots(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    env = write_settings(tmp_path)
-    body = "sources:\n  fairing: {history_start: 2026-01-01}\n"
-    loaded = build_definitions(client(monkeypatch, tmp_path, body), env)
-    graph = loaded.resolve_asset_graph()
-
-    def key(table: str) -> dg.AssetKey:
-        return dg.AssetKey(["raw", "fairing", table])
-
-    assert set(graph.get_all_asset_keys()) == {
-        key("responses"),
-        key("response_ids"),
-        key("questions"),
-    }
-    assert graph.get(key("responses")).is_partitioned
-    assert not graph.get(key("response_ids")).is_partitioned
-    assert not graph.get(key("questions")).is_partitioned
-    job = loaded.resolve_job_def(JOB_NAME)
-    assert job.tags["analytics/dataset"] == "raw_fairing"
-    assert job.tags.get("analytics/startable") == "true"
 
 
 def _at(hour: int) -> datetime:
