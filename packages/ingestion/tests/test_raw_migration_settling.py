@@ -4,20 +4,26 @@ one, and the plan that shows it first (ADR 0075)."""
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
+import dagster as dg
 import dlt
 import pytest
 from analytics_client_config import renames_for_source
+from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE
 from dlt.destinations.sql_client import SqlClientBase
 from dlt.pipeline.pipeline import Pipeline
 
 from analytics_ingestion.declared_columns import DECLARED
+from analytics_ingestion.defs import raw_upgrade
 from analytics_ingestion.kit import migrations as module
+from analytics_ingestion.kit.coverage import publish
 from analytics_ingestion.kit.migration_plan import plan_destination
 from analytics_ingestion.kit.migrations import migrate_destination
 from analytics_ingestion.kit.runtime import target
-from analytics_ingestion.source_data import plan_upgrade
+from analytics_ingestion.source_data import owned, plan_upgrade
+from tests.duckdb_reads import raw_rows
 from tests.test_kit_coverage import duckdb as duckdb_pipeline
 from tests.test_kit_coverage import ducklake
 from tests.test_raw_migrations import (
@@ -32,6 +38,8 @@ from tests.test_raw_upgrade_job import (
     environment,
     older_orders,
 )
+
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
 
 
 def _newer_order(pipeline: Pipeline) -> None:
@@ -165,6 +173,44 @@ def test_a_plan_says_why_a_migration_would_refuse(tmp_path: Path) -> None:
 
     assert plan.action == "refuse"
     assert "recent" in (plan.reason or "")
+
+
+def test_settling_forgets_what_the_source_loaded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The dropped copy's days are gone, so nothing may still claim them:
+    no coverage (ADR 0041) and no materialized day for a catch-up to trust."""
+    env = environment(tmp_path, monkeypatch)
+    database = older_orders(env)
+    _ = older_orders(env, "shopify_orders_raw")
+    where = target(env, "shopify_orders")
+    publish(where.source_pipeline("raw_shopify_orders"), "shopify_orders", NOW)
+    publish(where.source_pipeline("raw_shopify_orders"), "klaviyo", NOW)
+    what = owned(env, "shopify_orders")
+    assert what is not None
+    mine, other = dg.AssetKey(["raw", "shopify_orders", "orders"]), dg.AssetKey("x")
+    with dg.instance_for_test() as instance:
+        for key in (mine, other):
+            instance.report_runless_asset_event(dg.AssetMaterialization(key))
+        result = raw_upgrade.job.execute_in_process(
+            run_config={
+                "ops": {
+                    raw_upgrade.OP_NAME: {
+                        "config": {
+                            "source": "shopify_orders",
+                            "on_conflict": "keep_legacy",
+                        }
+                    }
+                }
+            },
+            instance=instance,
+            tags={EXCLUSIVE_RESOURCE: what.resource},
+        )
+        assert result.success
+        assert instance.get_asset_keys() == [other]
+    assert raw_rows(database, "select source from pipelines.coverage_records") == [
+        ("klaviyo",)
+    ]
 
 
 def test_a_plan_lists_the_columns_an_interrupted_migration_would_still_add(

@@ -21,7 +21,8 @@ lists breaking changes and the steps a client upgrade needs.
   has such a conflict, and 2.1.0 and 2.1.1 cannot finish upgrading it. After
   upgrading to this release, start `raw_upgrade` with `mode: preview` for each
   source the sensor's runs failed on, then with `on_conflict: keep_legacy`,
-  then load again the days that were loaded on 2.0.0.
+  then start a history load for the days that were loaded on 2.0.0. The
+  source's loads refuse until then.
 - `scripts/platform <local|ci> upgrade` rehearses an upgrade from the last
   release: it loads data on that release's images, restarts the same volumes
   on the checkout's, and fails unless every row survives and loads and builds

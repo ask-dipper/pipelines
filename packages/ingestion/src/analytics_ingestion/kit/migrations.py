@@ -397,25 +397,27 @@ def _migrate_existing(
     return migrate_destination(destination, (rename,), replace_current=replace_current)
 
 
-def _migrate_local_old_target(
+def _migrate_local(
     env: Mapping[str, str], where: Target, rename: SchemaRename, replace_current: bool
 ) -> list[MigrationResult]:
-    assert rename.old_target is not None
-    old_db = target(env, rename.old_target).duckdb_path
-    if not old_db.is_file():
+    legacy = rename.old_target
+    old_db = where.duckdb_path if legacy is None else target(env, legacy).duckdb_path
+    if legacy is None or not old_db.is_file():
         return _migrate_existing(where, rename, replace_current)
-    if replace_current:
-        # Refuse what a migration can't copy before the current file goes.
-        legacy = target(env, rename.old_target).destination()
-        with sql_client(legacy, rename.new_schema) as client:
-            for table in schema_tables(client, rename.old_schema):
-                _ = check_constraints(client, rename.old_schema, table)
+    settled: list[MigrationResult] = []
+
+    def settle(staged: SqlClientBase[object]) -> None:
+        old = schemata(staged).get(rename.old_schema.lower())
+        if old is None:
+            raise MigrationConflictError(f"{old_db} has no {rename.old_schema}")
+        settled.append(_migrate_duck(staged, rename, old, None))
+
     done, expected_digest = prepare_local_target(
-        where, rename, old_db, replace_current=replace_current
+        where, rename, old_db, settle if replace_current else None
     )
     if done:
         return []
-    migrated = migrate_destination(where.destination(), (rename,))
+    migrated = settled or migrate_destination(where.destination(), (rename,))
     verify_and_remove_legacy_db(old_db, expected_digest, rename.source)
     return migrated
 
@@ -440,10 +442,5 @@ def migrate_target(
         )
     migrated: list[MigrationResult] = []
     for rename in renames:
-        if rename.old_target is not None:
-            migrated.extend(
-                _migrate_local_old_target(env, where, rename, replace_current)
-            )
-        else:
-            migrated.extend(_migrate_existing(where, rename, replace_current))
+        migrated.extend(_migrate_local(env, where, rename, replace_current))
     return migrated
