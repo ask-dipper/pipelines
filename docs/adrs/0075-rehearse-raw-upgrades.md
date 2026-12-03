@@ -8,7 +8,10 @@ Accepted by the owner on 2026-12-02. Adds checks for
 [0073](0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md) and
 [0074](0074-run-every-after-upgrade-step-in-one-job.md); changes neither.
 Amended on 2026-12-03: CI no longer rehearses on every `ci verify` run, to
-save runner minutes; the decision below says when it does.
+save runner minutes; the decision below says when it does. Also amended
+that day: a drop does not clear a source under two names when client models
+read its staging, which the first client to need it showed. The decision
+and consequences below say what does.
 
 ## Context
 
@@ -48,13 +51,15 @@ Two gaps let that happen:
   first equal to the code, keeps the earlier names when the file is
   regenerated, and fails unless each earlier name is a legacy schema the
   source declares. A rename without its migration fails the package check.
-- **A source that still ends up under two names stops, and a drop clears
+- **A source that still ends up under two names stops, and no job settles
   it.** `raw_upgrade` refuses it and changes nothing (0073), and its loads
-  wait. The way out is the one that exists: turn the source off, run
-  `source_drop` (0061), turn it on and load its history again. A reload
-  brings back only what the upstream still keeps (0061), so first save
-  elsewhere any rows it no longer does. Nothing here keeps one copy over the
-  other.
+  wait. `source_drop` (0061) clears it only when no client model reads the
+  source's staging: a source must be off to be dropped, and turning it off
+  disables staging those models need, so the project stops compiling and
+  the drop refuses (0072). Otherwise a person with warehouse access drops
+  the current raw schema and its `_staging` schema, starts `raw_upgrade`
+  for the source by hand, and loads again the days the current schema held.
+  That keeps the legacy copy and its history.
 
 ## Consequences
 
@@ -73,13 +78,15 @@ Two gaps let that happen:
 - A staging view the previous release built can name a legacy schema after
   the migration, until the candidate's first dbt build replaces it. The
   rehearsal counts staged rows only after that build.
-- A client with a source under two names loads that source's history again.
-  On a local DuckDB file per source the drop removes both copies. On a
-  shared warehouse it removes the current schema and leaves the legacy
-  one. The sensor has by then used its attempts for what the source
-  declares, so a person starts `raw_upgrade` for the source by hand, with
-  its exclusive-resource tag, before the history load. That step has no
-  startable job, which is a gap.
+- A client with a source under two names, and models that read it, has no
+  job to settle it: someone runs SQL in its warehouse, which nothing checks
+  and no consumer can offer. That is a gap. The sensor has by then used its
+  attempts for what the source declares, so the same person starts
+  `raw_upgrade` for the source by hand, with its exclusive-resource tag.
+  The one client in this state was settled this way on 2026-12-03.
+- Where `source_drop` does apply, it removes both copies on a local DuckDB
+  file per source, and only the current schema on a shared warehouse. A
+  reload brings back only what the upstream still keeps (0061).
 
 ## Alternatives considered
 
@@ -87,9 +94,9 @@ Two gaps let that happen:
   Built and removed. Four reviews each found a way the settlement lost data:
   a copy dropped before its replacement was whole, coverage that still
   claimed the dropped rows, a scheduled load that skipped the reload. Each
-  fix added state to get wrong. A drop and a reload do the same with code
-  that already exists. The preview's main use was to show what a settlement
-  would delete.
+  fix added state to get wrong. A drop and a reload looked to do the same
+  with code that already exists; the amendment above says where they don't.
+  The preview's main use was to show what a settlement would delete.
 - **Rehearse inside the package tests, with hand-built legacy schemas.** The
   migration tests already do. They test the migration that exists, and cannot
   fail for a release that forgot to write one.

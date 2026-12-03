@@ -185,11 +185,14 @@ loads. It also refuses a run the sensor asked for before what the source
 declares changed, such as before a `client.yaml` edit; the sensor asks again.
 
 It is not a startable job; to run it by hand, give it the source and that
-tag. For a source with tables under both a legacy schema and its current
-one, which the job refuses: turn the source off, run `source_drop`, turn it
-on, start this job by hand if a legacy schema is left, and load the source's
-history again. A reload brings back only what the upstream still keeps
-([ADR 0075](../../docs/adrs/0075-rehearse-raw-upgrades.md)).
+tag. The job refuses a source with tables under both a legacy schema and
+its current one, and no job settles that yet
+([ADR 0075](../../docs/adrs/0075-rehearse-raw-upgrades.md)). `source_drop`
+clears it only when no client model reads the source's staging: a source
+must be off to be dropped, and turning it off stops such a project
+compiling. Otherwise, by hand in the warehouse: drop the source's current
+raw schema and its `_staging` schema, start this job for the source, and
+load again the days the current schema held. The legacy copy is kept.
 
 ### Declared columns
 
