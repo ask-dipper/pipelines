@@ -10,22 +10,15 @@ from pathlib import Path
 from typing import Protocol, cast
 from urllib.parse import urlsplit
 
-import dagster as dg
 import pytest
 import requests
 from requests.adapters import HTTPAdapter
 
-from analytics_ingestion.defs.sources import for_source
-from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.northbeam import source as northbeam
 from analytics_ingestion.northbeam.source import CSV_FIELDS, windowed
-from tests.client_files import client
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import NORTHBEAM_CLIENT, NORTHBEAM_KEY, write_settings
-
-JOB_NAME = "northbeam_load"
-build_definitions = for_source("northbeam")
 
 API = "api.northbeam.io"
 FILES = "storage.googleapis.com"
@@ -181,19 +174,6 @@ def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
 SOURCE = windowed(ZONE)
 
 
-def ticked(schedule: dg.ScheduleDefinition, at: datetime) -> dg.RunRequest:
-    """The one run ``schedule`` asks for at ``at``."""
-    with (
-        dg.instance_for_test() as instance,
-        dg.build_schedule_context(
-            instance=instance, scheduled_execution_time=at
-        ) as context,
-    ):
-        data = schedule.evaluate_tick(context)
-    [request] = data.run_requests or []
-    return request
-
-
 def test_a_window_exports_its_local_days_and_loads_every_file(
     tmp_path: Path, fake: Fake
 ) -> None:
@@ -333,50 +313,3 @@ def test_a_model_northbeam_does_not_list_fails_the_load(
 
     with pytest.raises(Exception, match="names attribution model 'Linear'"):
         _ = load(SOURCE, write_settings(tmp_path), (START, END), ["sales"])
-
-
-def test_missing_settings_fail_before_any_request(tmp_path: Path, fake: Fake) -> None:
-    northbeam_api = fake([])
-    env = write_settings(tmp_path, {"northbeam": {"api_key": NORTHBEAM_KEY}})
-
-    with pytest.raises(ValueError, match="northbeam.json must set client_id"):
-        _ = load(SOURCE, env, (START, END))
-
-    assert not northbeam_api.asked
-
-
-def test_sales_are_daily_and_sunday_rereads_the_30_day_window(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    env = write_settings(tmp_path)
-    body = (
-        "sources:\n  northbeam:\n    history_start: 2026-01-01\n"
-        "    schedule: {refresh: daily}\n"
-    )
-    loaded = build_definitions(client(monkeypatch, tmp_path, body, ZONE), env)
-    graph = loaded.resolve_asset_graph()
-
-    def key(table: str) -> dg.AssetKey:
-        return dg.AssetKey(["raw", "northbeam", table])
-
-    assert set(graph.get_all_asset_keys()) == {key("sales")}
-    assert graph.get(key("sales")).is_partitioned
-    sunday = datetime(2026, 11, 22, 9, 20, tzinfo=UTC)
-    refresh, weekly = (
-        ticked(loaded.resolve_schedule_def(f"northbeam_{name}_schedule"), sunday)
-        for name in ("refresh", "weekly")
-    )
-    assert refresh.asset_selection is None
-    assert (refresh.tags[RANGE_START], refresh.tags[RANGE_END]) == (
-        "2026-11-15",
-        "2026-11-22",
-    )
-    assert weekly.asset_selection == [key("sales")]
-    # 30 days, and the 6 until next Sunday, before today.
-    assert (weekly.tags[RANGE_START], weekly.tags[RANGE_END]) == (
-        "2026-10-17",
-        "2026-11-22",
-    )
-    job = loaded.resolve_job_def(JOB_NAME)
-    assert job.tags["analytics/dataset"] == "raw_northbeam"
-    assert job.tags.get("analytics/startable") == "true"

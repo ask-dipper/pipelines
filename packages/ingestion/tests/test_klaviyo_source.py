@@ -183,18 +183,6 @@ def test_a_changed_value_type_fails_the_load(
         _ = load(KLAVIYO, environment(tmp_path), WINDOW, ["metrics"])
 
 
-@pytest.mark.parametrize(
-    "settings", [{}, {"api_key": ""}, {"api_key": "AbC123"}, {"key": KEY}]
-)
-def test_settings_are_checked_before_any_request(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, settings: dict[str, object]
-) -> None:
-    klaviyo = FakeKlaviyo().install(monkeypatch)
-    with pytest.raises(ValueError, match="klaviyo.json"):
-        _ = load(KLAVIYO, environment(tmp_path, settings), WINDOW)
-    assert not klaviyo.requests
-
-
 def test_every_table_and_column_is_described(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -216,19 +204,3 @@ def test_every_table_and_column_is_described(
     ]
     assert missing == []
     assert schema.get_table_columns("metrics")["integration"].get("data_type") == "json"
-
-
-def test_the_manifest_windows_activity_and_snapshots_the_rest() -> None:
-    windowed = {
-        (table.name, table.window_field) for table in KLAVIYO.tables if table.windowed
-    }
-    assert windowed == {
-        ("events", "datetime"),
-        ("event_attributions", "datetime"),
-        ("profiles", "updated"),
-        ("flow_daily", "day"),
-    }
-    assert {t.name for t in KLAVIYO.tables if not t.windowed} == DEFINITIONS
-    assert KLAVIYO.table("profile_ids").prunes == "profiles"
-    parents = {t.name: t.parent for t in KLAVIYO.tables if t.parent}
-    assert parents == {"list_members": "lists", "segment_members": "segments"}

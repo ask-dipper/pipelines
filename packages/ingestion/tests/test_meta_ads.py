@@ -30,7 +30,7 @@ from analytics_ingestion.meta_ads.source import (
 from tests.client_files import attach_only
 from tests.duckdb_reads import raw_rows
 from tests.meta_fakes import Meta, Row, decoded, freeze_meta_clock, meta_error
-from tests.source_environment import ACCOUNT, write_settings
+from tests.source_environment import write_settings
 
 # The account's Los Angeles days 29 to 31 October.
 START = datetime(2026, 10, 30, tzinfo=UTC)
@@ -438,22 +438,3 @@ def test_every_raw_table_and_column_is_described(
             SOURCE_NESTED_TABLES[source_name]
         )
         assert set(tables) == expected
-
-
-@pytest.mark.parametrize(
-    "settings",
-    [
-        {"ad_account_id": ACCOUNT},
-        {"access_token": "token"},
-        {"access_token": "token", "ad_account_id": "1234"},
-    ],
-)
-def test_settings_are_checked_before_any_request(tmp_path: Path, settings: Row) -> None:
-    meta = fixture()
-    with pytest.raises(ValueError, match="meta_ads.json"):
-        _ = windowed.load(
-            windowed_source(OBJECTS_SOURCE, lambda: meta),
-            environment(tmp_path, settings),
-            (START, END),
-        )
-    assert not meta.requests

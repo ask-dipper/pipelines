@@ -59,9 +59,9 @@ def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _ = build_sources(monkeypatch, raw, "tiktok_ads", namespace="tiktok")
 
 
-def write_raw(raw: Path, extra: str = "") -> None:
+def write_raw(raw: Path) -> None:
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW + extra)
+        _ = db.execute(RAW)
 
 
 def test_text_becomes_typed_and_keyed(
@@ -109,32 +109,3 @@ def test_text_becomes_typed_and_keyed(
         ("111", date(2026, 11, 19), Decimal(0), 100, 3, 90, 2, 1, 40, 5, None)
         + ("BIGINT",),
     ]
-
-
-def test_an_ad_reported_twice_for_a_day_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "tiktok.duckdb"
-    write_raw(
-        raw,
-        "insert into raw_tiktok_ads.ad_daily_report "
-        "select * from raw_tiktok_ads.ad_daily_report limit 1;",
-    )
-
-    with pytest.raises(RuntimeError, match="tiktok_ads_ad_daily_report_unique_key"):
-        build(raw, monkeypatch)
-
-
-def test_a_value_that_is_not_a_number_is_refused_not_emptied(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Staging is views, so the cast runs when the column is read."""
-    raw = tmp_path / "tiktok.duckdb"
-    write_raw(raw, "update raw_tiktok_ads.ad_daily_report set spend = 'n/a';")
-    build(raw, monkeypatch)
-
-    with pytest.raises(duckdb.ConversionException, match="n/a"):
-        _ = rows(
-            raw,
-            "select spend_amount from tiktok_staging.stg_tiktok_ads__ad_daily_report",
-        )

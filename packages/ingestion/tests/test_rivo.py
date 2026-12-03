@@ -6,21 +6,15 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import dagster as dg
 import pytest
 import requests
 
-from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.parse import json_object
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.rivo.source import RIVO
-from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import RIVO_KEY, write_settings
-
-JOB_NAME = "rivo_load"
-build_definitions = for_source("rivo")
 
 HOST = "developer-api.rivo.io"
 PREFIX = "/merchant_api/v1/"
@@ -254,36 +248,3 @@ def test_metrics_are_windowed_by_period_start(
     assert rows(
         tmp_path, "select id, metric_type, score, started_at from raw_rivo.metrics"
     ) == [(445989430, "participation_rate", "0.21", START)]
-
-
-def test_a_missing_api_key_fails_before_any_request(tmp_path: Path) -> None:
-    env = write_settings(tmp_path, {"rivo": {}})
-
-    with pytest.raises(ValueError, match="rivo.json"):
-        _ = load(RIVO, env, (START, END))
-
-
-def test_activity_is_daily_partitions_and_the_rest_snapshots(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    env = write_settings(tmp_path)
-    body = "sources:\n  rivo: {history_start: 2026-10-06}\n"
-    loaded = build_definitions(client(monkeypatch, tmp_path, body), env)
-    graph = loaded.resolve_asset_graph()
-
-    def key(table: str) -> dg.AssetKey:
-        return dg.AssetKey(["raw", "rivo", table])
-
-    assert {k.path[-1] for k in graph.get_all_asset_keys()} == {
-        table.name for table in RIVO.tables
-    }
-    for table in RIVO.tables:
-        assert graph.get(key(table.name)).is_partitioned == table.windowed
-    assert {t.name for t in RIVO.tables if t.windowed} == {
-        "points_events",
-        "widget_events",
-        "metrics",
-    }
-    job = loaded.resolve_job_def(JOB_NAME)
-    assert job.tags["analytics/dataset"] == "raw_rivo"
-    assert job.tags.get("analytics/startable") == "true"

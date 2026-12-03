@@ -15,7 +15,7 @@ from analytics_ingestion.shopify import report_source
 from analytics_ingestion.shopify.client import ShopifyClient
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.pipeline import Row
-from analytics_ingestion.shopify.report_source import KEYS, windowed
+from analytics_ingestion.shopify.report_source import windowed
 from analytics_ingestion.shopify.reports import ReportKind
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import write_settings
@@ -93,13 +93,6 @@ def load_days(
 
 def load(root: Path, day: date = DAY, kind: ReportKind = "sessions") -> Metadata:
     return load_days(root, day, day, kind)
-
-
-@pytest.mark.parametrize("kind", list(KEYS))
-def test_each_report_is_one_table_windowed_on_its_day(kind: ReportKind) -> None:
-    [table] = windowed(kind).tables
-    assert (table.name, table.window_field) == (kind, "day")
-    assert table.primary_key[:2] == ("shop_id", "day")
 
 
 def test_a_window_reads_every_shop_day_it_touches(

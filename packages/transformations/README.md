@@ -445,11 +445,6 @@ dbt project nodes declares them with `pytest.mark.dbt`, and the check skips test
 a change cannot affect
 ([ADR 0026](../../docs/adrs/0026-scale-dbt-checks-with-the-change.md)).
 
-`tests/test_naming_adapters.py` also runs on Snowflake when
-`NAMING_LIVE_ACCEPTANCE=development`, `ANALYTICS_ENVIRONMENT=development` and the
-Snowflake connection settings are set. It creates and removes only its own
-disposable schemas. Ordinary checks never connect to Snowflake.
-
 ## Shopify customer access
 
 `stg_shopify_customers__customers` has no Shopify order count, spend or
