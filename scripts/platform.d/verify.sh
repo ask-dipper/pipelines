@@ -67,7 +67,16 @@ rm -r "$verify_snowflake"
 # this still runs every package and every dbt test.
 ./scripts/platform ci check "$@" || exit $?
 # The upgrade rehearsal has its own project and cleanup (ADR 0075). It goes
-# first, so two stacks never run at once.
-./scripts/platform ci upgrade || exit $?
+# first, so two stacks never run at once. With a base, it runs only for a
+# change to what it runs or to the upgrade code; CI rehearses main each night.
+verify_upgrade=true
+if [ "$#" -eq 2 ]; then
+    verify_upgrade=$(python3 scripts/ci_docs.py "$2" | sed -n 's/^upgrade=//p')
+fi
+if [ "$verify_upgrade" = false ]; then
+    echo 'This change leaves the upgrade rehearsal to the nightly run.'
+else
+    ./scripts/platform ci upgrade || exit $?
+fi
 ./scripts/platform ci up || exit $?
 ./scripts/platform ci smoke || exit $?

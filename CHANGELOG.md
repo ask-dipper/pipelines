@@ -10,7 +10,8 @@ lists breaking changes and the steps a client upgrade needs.
 - `scripts/platform <local|ci> upgrade` rehearses an upgrade from the last
   release: it loads data on that release's images, restarts the same volumes
   on the checkout's, and fails unless every row and value survives and loads
-  and builds work. `ci verify` runs it. A raw schema renamed without a declared
+  and builds work. CI runs it on `main` each night, and `ci verify` runs it
+  for a change to the upgrade code. A raw schema renamed without a declared
   migration now also fails the ingestion check
   (`tests/fixtures/raw_schema_names.json`)
   ([ADR 0075](docs/adrs/0075-rehearse-raw-upgrades.md)). Upgrade step: a

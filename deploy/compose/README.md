@@ -121,7 +121,8 @@ package, using the router's dbt selection:
 | Recognized documentation only, including `CHANGELOG.md`, `ROADMAP.md`, `GLOSSARY.md` and Markdown under `.agents/` | Documentation and script validation |
 | `size-limits.json` or `suppressions.json` only | The repository checks that run before any package |
 | `packages/NAME/tests/` only | Selected package checks |
-| Other files under `packages/NAME/` | Selected package checks plus full integration |
+| Other files under `packages/NAME/` | Selected package checks plus integration |
+| A release, the rehearsal's files, `deploy/compose/` or the upgrade code | The above plus the upgrade rehearsal |
 | Shared tooling, deployment, unknown paths, or missing history | All packages plus integration |
 
 Within the transformations check, tests that execute the real dbt project run
@@ -194,8 +195,9 @@ also checks the changes of a cancelled or failed run. It runs `ci verify --base`
 when the change router selects integration and `ci check --base` otherwise.
 Integration does not rerun unrelated package checks. A run started by hand, on
 any branch (`gh workflow run check.yml --ref BRANCH`), runs every check through
-`ci verify`, unless its `scope` input is `changed`. Each run uses its own
-Compose project, so cleanup removes its volumes.
+`ci verify`, unless its `scope` input is `changed`. Each night the workflow
+runs only the upgrade rehearsal on `main`, unless `main` has had no commit for
+a day. Each run uses its own Compose project, so cleanup removes its volumes.
 
 Running the same checks locally is optional, for faster feedback while
 iterating. For package changes, start with
@@ -211,9 +213,11 @@ integration checks from the repository root:
 
 ShellCheck must be installed on the host.
 
-After the package checks, `ci verify` runs the upgrade rehearsal, which also
-runs by itself
-([ADR 0075](../../docs/adrs/0075-rehearse-raw-upgrades.md)):
+After the package checks, `ci verify` runs the upgrade rehearsal
+([ADR 0075](../../docs/adrs/0075-rehearse-raw-upgrades.md)) when it has no
+base, or when the change touches what the rehearsal runs or the upgrade code
+(`UPGRADE_PATHS` in `scripts/ci_docs.py`). Other changes leave it to CI's
+nightly run on `main`. It also runs by itself:
 
 ```sh
 ./scripts/platform local upgrade              # from the last release

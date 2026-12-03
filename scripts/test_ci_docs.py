@@ -6,7 +6,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ci_docs import check_changelog, is_doc, select_dbt_checks, select_lanes
+from ci_docs import (
+    UPGRADE_PATHS,
+    check_changelog,
+    is_doc,
+    needs_upgrade,
+    select_dbt_checks,
+    select_lanes,
+)
 
 
 class RoutingTests(unittest.TestCase):
@@ -67,6 +74,37 @@ class RoutingTests(unittest.TestCase):
         ]
         for paths, expected in cases:
             self.assertEqual(select_lanes(paths), expected, paths)
+
+    def test_upgrade_rehearsal_selection(self) -> None:
+        cases: list[tuple[list[str], bool]] = [
+            # An unknown change rehearses.
+            ([], True),
+            (["VERSION"], True),
+            (["scripts/platform.d/upgrade.sh"], True),
+            (["deploy/compose/compose.yaml"], True),
+            (["packages/ingestion/src/analytics_ingestion/kit/migrations.py"], True),
+            (["packages/ingestion/tests/fixtures/raw_schema_names.json"], True),
+            (["README.md", "packages/ingestion/tests/upgrade_rows.py"], True),
+            # Every other change leaves the rehearsal to the nightly run.
+            (["packages/ingestion/src/analytics_ingestion/kit/windowed.py"], False),
+            (["packages/client-config/src/analytics_client_config/x.py"], False),
+            (["scripts/check-python.sh"], False),
+            (["deploy/compose/README.md"], False),
+            (["unknown"], False),
+        ]
+        for paths, expected in cases:
+            self.assertEqual(needs_upgrade(paths), expected, paths)
+
+    def test_a_rehearsal_file_selects_integration(self) -> None:
+        self.assertEqual(
+            select_lanes(["packages/ingestion/tests/upgrade_rows.py"]),
+            (["ingestion"], True),
+        )
+
+    def test_every_upgrade_path_exists(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        for path in UPGRADE_PATHS:
+            self.assertTrue((root / path).exists(), path)
 
     def test_dbt_check_selection(self) -> None:
         dbt = "packages/transformations/dbt"

@@ -7,6 +7,8 @@ Date: 2026-12-02
 Accepted by the owner on 2026-12-02. Adds checks for
 [0073](0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md) and
 [0074](0074-run-every-after-upgrade-step-in-one-job.md); changes neither.
+Amended on 2026-12-03: CI no longer rehearses on every `ci verify` run, to
+save runner minutes; the decision below says when it does.
 
 ## Context
 
@@ -35,8 +37,11 @@ Two gaps let that happen:
   and a dbt build succeed, and no run failed. It first compares the record of
   raw schema names with the previous release's, and fails when a name is
   gone. The previous release is the last commit on main's own line before
-  this one that changes `VERSION`; `--from REV` names another. `ci verify`
-  runs it, and so does a release before it merges.
+  this one that changes `VERSION`; `--from REV` names another. CI runs it on
+  main each night, and a release runs it before it merges. `ci verify` runs
+  it for a change to what the rehearsal runs or to the upgrade code, which
+  the change router lists (`UPGRADE_PATHS` in `scripts/ci_docs.py`), and for
+  a run without a base.
 - **A raw schema's name is a reviewed record.**
   `tests/fixtures/raw_schema_names.json` lists, for each source, the raw
   schema it writes and every schema an earlier release wrote. A test keeps the
@@ -62,7 +67,9 @@ Two gaps let that happen:
 - A migration that changes a column's values on purpose fails the rehearsal
   until the comparison leaves that column out.
 - The rehearsal builds the previous release's three images where they don't
-  exist, which adds their build time to each CI run of `ci verify`.
+  exist, which adds their build time to each run of it.
+- A change outside the router's list that breaks an upgrade is found by the
+  next night's run, up to a day after it merges, and before any release.
 - A staging view the previous release built can name a legacy schema after
   the migration, until the candidate's first dbt build replaces it. The
   rehearsal counts staged rows only after that build.

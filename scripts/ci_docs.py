@@ -62,9 +62,45 @@ LANES = (*PACKAGES, SAMPLE_CLIENT)
 ROOT_CHECKED = {"size-limits.json", "suppressions.json"}
 
 
+# What the upgrade rehearsal runs, and the code that upgrades a client's data
+# (ADR 0075): a file, or a folder that ends in a slash. A change to any of
+# them rehearses the upgrade; every other change leaves it to the nightly run.
+UPGRADE_PATHS = (
+    # A release.
+    "VERSION",
+    "scripts/platform",
+    "scripts/platform.d/upgrade.sh",
+    "scripts/platform.d/release.sh",
+    "scripts/upgrade_rehearsal.py",
+    "scripts/run_context.py",
+    "deploy/compose/",
+    "packages/ingestion/src/analytics_ingestion/defs/raw_upgrade.py",
+    "packages/ingestion/src/analytics_ingestion/kit/migration_files.py",
+    "packages/ingestion/src/analytics_ingestion/kit/migration_gates.py",
+    "packages/ingestion/src/analytics_ingestion/kit/migrations.py",
+    "packages/client-config/src/analytics_client_config/migrations.py",
+    "packages/client-config/src/analytics_client_config/legacy_state.py",
+    "packages/ingestion/tests/upgrade_rows.py",
+    "packages/ingestion/tests/history_trim_fixture.py",
+    "packages/ingestion/tests/fixtures/raw_schema_names.json",
+)
+
+
+def needs_upgrade(names: list[str]) -> bool:
+    """Whether a change needs the upgrade rehearsal; an unknown one does."""
+    if not names:
+        return True
+    folders = tuple(path for path in UPGRADE_PATHS if path.endswith("/"))
+    return any(
+        not is_doc(name) and (name in UPGRADE_PATHS or name.startswith(folders))
+        for name in names
+    )
+
+
 def select_lanes(names: list[str]) -> tuple[list[str], bool]:
     selected: set[str] = set()
-    integration = False
+    # The rehearsal is an integration check, also for a file under tests/.
+    integration = needs_upgrade(names)
     if not names:
         return list(LANES), True
     for name in names:
@@ -223,6 +259,7 @@ def main() -> None:
     print(f"packages={json.dumps(packages)}")
     print(f"integration={str(integration).lower()}")
     print(f"dbt_checks={select_dbt_checks(names)}")
+    print(f"upgrade={str(needs_upgrade(names)).lower()}")
 
 
 if __name__ == "__main__":
