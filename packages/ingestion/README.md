@@ -241,10 +241,11 @@ Every load also records the raw schema its source writes to, in
 `SplitRawSchemaError` while a schema the source loaded into before exists
 under another name. That is the state a rename shipped without a migration
 leaves, and loading into it would start an empty copy beside the client's
-history. The load writes nothing, so the client can go back a release. A
-schema that is gone was migrated or dropped and refuses nothing. A source on
-its own local DuckDB file whose file a release renames is not caught: its
-records are in the old file.
+history. The load writes nothing, so the client can go back a release.
+`raw_upgrade` records the schema it moved a source to, and `source_drop`
+deletes the source's records. A source on its own local DuckDB file whose
+file a release renames is not caught, since its records are in the old file,
+nor is a Snowflake schema the loading role cannot see.
 
 Until migration completes, source loads (`kit.windowed.load` and
 `kit.partitioned`), `dbt_build`, and `dbt_check` all fail
