@@ -191,7 +191,8 @@ its current one, and no job settles that yet
 clears it only when no client model reads the source's staging: a source
 must be off to be dropped, and turning it off stops such a project
 compiling. Otherwise, by hand in the warehouse: drop the source's current
-raw schema and its `_staging` schema, start this job for the source, and
+raw schema and dlt's `<raw schema>_staging` beside it (never a dbt staging
+schema, which other sources share), start this job for the source, and
 load again the days the current schema held. The legacy copy is kept. First
 save any rows of the current schema the upstream no longer keeps. Coverage
 still claims those days until the reload finishes.
