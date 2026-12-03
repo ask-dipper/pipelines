@@ -167,13 +167,15 @@ jobs:
         uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
       # GitHub's image leaves about 20 GB free, and a full run fills it: the
       # check images, then two more sets of toolkit images for the upgrade
-      # rehearsal. Nothing here uses these preinstalled toolchains.
+      # rehearsal. Nothing here uses these preinstalled toolchains. Removing
+      # them takes two minutes, so it goes on behind the next steps; without
+      # a tracking ID the runner leaves the process alone when this step ends.
       - name: Free disk space
         if: runner.environment == 'github-hosted'
         run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
-            /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
-          df -h /
+          RUNNER_TRACKING_ID='' nohup sudo rm -rf /usr/local/lib/android /usr/share/dotnet \
+            /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift \
+            >/dev/null 2>&1 &
       - name: Scan history for secrets
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo \
