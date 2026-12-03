@@ -202,6 +202,7 @@ def _warehouse_drop(
     monkeypatch.setattr(source_data, "target", remote)
     monkeypatch.setattr(source_data, "drop_dataset", nothing)
     monkeypatch.setattr(source_data, "drop_coverage", nothing)
+    monkeypatch.setattr(source_data, "forget", nothing)
     monkeypatch.setattr(source_data, "drop_staging", staging)
     _ = drop_source(env, what)
     return where.staging

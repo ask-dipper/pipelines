@@ -59,11 +59,13 @@ Two gaps let that happen:
   load fails and writes nothing while a schema recorded for its source
   exists under another name. A missed rename then stops at a client's first
   load, while going back a release still loses nothing, and the two-name
-  state below cannot form. A recorded schema that is gone was migrated or
-  dropped, so migrations and drops need not touch the record. The guard
-  does not see a source on its own local DuckDB file whose file a release
-  renames, since the records stay in the old file, nor loads made before
-  the release that added it.
+  state below cannot form. `raw_upgrade` records the schema it moved a
+  source to, so the guard holds before the next load, and `source_drop`
+  deletes the source's records, so a dropped source is not held to a name
+  something else may take. The guard does not see: a source on its own
+  local DuckDB file whose file a release renames, since the records stay in
+  the old file; loads made before the release that added it; or, on
+  Snowflake, a schema the loading role cannot see.
 - **A source that still ends up under two names stops, and no job settles
   it.** `raw_upgrade` refuses it and changes nothing (0073), and its loads
   wait. `source_drop` (0061) clears it only when no client model reads the
