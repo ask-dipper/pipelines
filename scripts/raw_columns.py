@@ -25,22 +25,13 @@ INVENTORY = Path(
     "packages/transformations/src/analytics_transformations/source_fields.json"
 )
 SNAPSHOTS = Path("packages/ingestion/tests/fixtures/raw_schema")
+# Ingestion source name -> the snapshot that holds its tables, written by
+# ingestion's tests/test_raw_schema.py, so no source is listed here.
+SNAPSHOT_INDEX = Path("packages/ingestion/tests/fixtures/raw_schema_sources.json")
 PREFIX = "source.analytics_toolkit."
 
-# dbt source name -> ingestion snapshot name when they differ from 1:1
-# (<source> -> <source>.json is derived from the snapshot filenames).
-COVERED = {
-    "loop_return_headers": "loop_returns",
-    # One snapshot holds the ShopifyQL reports' tables, one the finance ones.
-    "shopify_sessions": "shopify_reports",
-    "shopify_landing_pages": "shopify_reports",
-    "shopify_costs": "shopify_reports",
-    "shopify_gift_cards": "shopify_finance",
-    "shopify_store_credit_summaries": "shopify_finance",
-    "shopify_store_credit_transactions": "shopify_finance",
-    "shopify_subscriptions": "shopify_finance",
-    "shopify_inventory_history": "shopify_reports",
-}
+# dbt source name -> ingestion source name, where dbt names it differently.
+RENAMED = {"loop_return_headers": "loop_returns"}
 # dbt source name -> why ingestion has no static column declaration for it.
 NOT_COVERED: dict[str, str] = {}
 # dbt tables that read dlt's own tables, which ingestion does not declare.
@@ -75,8 +66,9 @@ def compare(
             continue
         if source not in covered:
             problems.append(
-                f"{source}: dbt source has no ingestion snapshot; map it in "
-                "scripts/raw_columns.py or list it as not covered"
+                f"{source}: dbt source has no ingestion snapshot; declare its "
+                "columns in ingestion, or list it as not covered in "
+                "scripts/raw_columns.py"
             )
             continue
         snapshot = snapshots.get(covered[source])
@@ -117,6 +109,12 @@ def _object(value: object, path: Path) -> dict[str, object]:
     return cast(dict[str, object], value)
 
 
+def _text(value: object, path: Path) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{path}: expected a snapshot name")
+    return value
+
+
 def _names(value: object, path: Path) -> list[str]:
     if not isinstance(value, list):
         raise ValueError(f"{path}: expected a list of column names")
@@ -136,7 +134,9 @@ def problems(root: Path) -> list[str]:
         snapshots[snapshot.stem] = {
             table: list(_object(columns, snapshot)) for table, columns in tables.items()
         }
-    covered = {**{name: name for name in snapshots}, **COVERED}
+    index = root / SNAPSHOT_INDEX
+    covered = {source: _text(name, index) for source, name in _read(index).items()}
+    covered |= {dbt: covered[source] for dbt, source in RENAMED.items()}
     return compare(inventory, snapshots, covered, NOT_COVERED)
 
 

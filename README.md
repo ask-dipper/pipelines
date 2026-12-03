@@ -112,7 +112,7 @@ docs site. It does not serve fixture data. Snowflake behavior requires explicit 
 acceptance; local smoke checks do not prove an end-to-end business pipeline.
 
 ```sh
-./scripts/platform local check ingestion  # Or transformations / client-config / sample-client
+./scripts/platform local check ingestion  # Or another folder of packages/, or sample-client
 ./scripts/platform local logs --tail 100
 ./scripts/platform local down             # Retains named volumes
 ./scripts/platform help

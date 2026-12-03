@@ -10,7 +10,7 @@ from typing import cast
 
 import pytest
 import yaml
-from analytics_client_config import CONNECTION_SOURCES, SOURCE_NAMES
+from analytics_client_config import CONNECTION_SOURCES, SAMPLE_SOURCES, SOURCE_NAMES
 
 from tests import dbt_selection
 
@@ -172,14 +172,11 @@ def test_selection_enables_every_source() -> None:
         for path in (ROOT / "dbt/models/staging").iterdir()
     }
     enabled = dbt_selection.ENV["ANALYTICS_ENABLED_SOURCES"].split(",")
-    # BigQuery, Snowflake and Google Sheets connections hold the client's own
-    # tables, which no toolkit model reads.
+    # Each sample connection is on by its own name, such as veracore.oms.
     assert enabled == sorted(
-        [
-            "google_sheets.catalog",
-            "veracore.oms",
-            *(name for name in SOURCE_NAMES if name not in CONNECTION_SOURCES),
-        ]
+        f"{name}.{connection}" if name in CONNECTION_SOURCES else name
+        for name, sample in SAMPLE_SOURCES.items()
+        for connection in (sample if name in CONNECTION_SOURCES else [name])
     )
 
 
@@ -209,84 +206,38 @@ def test_staging_connections_record_matches_dbt_source_yaml() -> None:
     assert snapshot.read_text() == expected
 
 
-def _project_gates(
-    project: dict[str, object],
-) -> list[tuple[str, str, str]]:
-    """Every (section, folder, +enabled expression) gate in dbt_project.yml."""
-    gates: list[tuple[str, str, str]] = []
-    for section, path in (
-        ("models", ("models", "analytics_toolkit", "staging")),
-        ("sources", ("sources", "analytics_toolkit", "staging")),
-        ("data_tests", ("data_tests", "analytics_toolkit")),
-    ):
-        node = project
-        for key in path:
-            node = cast(dict[str, object], node[key])
-        for name, value in node.items():
-            if name.startswith("+") or not isinstance(value, dict):
-                continue
-            enabled = cast(dict[str, object], value).get("+enabled")
-            if isinstance(enabled, str):
-                gates.append((section, name, enabled))
-    return gates
+# The run of folder gates under ``staging:``, once for models and once for
+# sources. The data_tests gate is indented less and is written by hand.
+GATES = re.compile(r"(?:^ {6}\w+:\n {8}\+enabled: .*\n)+", re.MULTILINE)
 
 
-def test_dbt_project_gates_match_declared_sources() -> None:
-    """Every +enabled gate in dbt_project.yml names a declared source and uses
-    the <source>. prefix form iff the source takes named connections."""
-    project = cast(
-        dict[str, object],
-        yaml.safe_load((ROOT / "dbt/dbt_project.yml").read_text()),
-    )
-    connection_dbt_sources = _dbt_connection_sources()
-    gates = _project_gates(project)
-    assert gates
-    staging_folders = {
-        path.name
-        for path in (ROOT / "dbt/models/staging").iterdir()
-        if path.is_dir() and not path.name.startswith("_")
-    }
-    model_gates = {folder for section, folder, _ in gates if section == "models"}
-    source_gates = {folder for section, folder, _ in gates if section == "sources"}
-    assert model_gates == staging_folders, (
-        f"Missing or extra staging model +enabled gates: "
-        f"missing={sorted(staging_folders - model_gates)}, "
-        f"extra={sorted(model_gates - staging_folders)}"
-    )
-    assert source_gates == staging_folders, (
-        f"Missing or extra staging source +enabled gates: "
-        f"missing={sorted(staging_folders - source_gates)}, "
-        f"extra={sorted(source_gates - staging_folders)}"
-    )
-    for section, folder, expr in gates:
-        assert folder in SOURCE_NAMES, (
-            f"dbt_project.yml {section}.{folder}: {folder!r} is not in SOURCE_NAMES"
+def test_dbt_project_gates_are_built_from_the_staging_folders() -> None:
+    """dbt_project.yml gates each staging folder on its client.yaml source,
+    for models and for sources. dbt cannot loop there, so this test builds the
+    lines. After adding or removing a staging folder, rewrite them with:
+
+        UPDATE_DBT_GATES=1 uv run pytest tests/test_dbt_selection.py
+    """
+    path = ROOT / "dbt/dbt_project.yml"
+    folders = sorted(p.name for p in (ROOT / "dbt/models/staging").iterdir())
+    assert set(folders) <= set(SOURCE_NAMES)
+    # Staging that reads every named connection is on while any is (ADR 0067).
+    assert _dbt_connection_sources() == set(folders) & set(CONNECTION_SOURCES)
+    gates = "".join(
+        f'      {folder}:\n        +enabled: "{{{{ '
+        + (
+            f"',{folder}.' in ',' ~ env_var('ANALYTICS_ENABLED_SOURCES')"
+            if folder in CONNECTION_SOURCES
+            else f"'{folder}' in env_var('ANALYTICS_ENABLED_SOURCES').split(',')"
         )
-        if folder in CONNECTION_SOURCES:
-            expected = (
-                f"{{{{ ',{folder}.' in ',' ~ env_var('ANALYTICS_ENABLED_SOURCES') }}}}"
-            )
-            assert expr == expected, (
-                f"dbt_project.yml {section}.{folder}: connection source must gate "
-                f"with {expected!r}, got {expr!r}"
-            )
-            assert folder in connection_dbt_sources, (
-                f"dbt_project.yml {section}.{folder}: connection source has no "
-                "meta.connections: true in its source YAML"
-            )
-        else:
-            expected = (
-                f"{{{{ '{folder}' in "
-                "env_var('ANALYTICS_ENABLED_SOURCES').split(',') }}"
-            )
-            assert expr == expected, (
-                f"dbt_project.yml {section}.{folder}: single source must gate "
-                f"with {expected!r}, got {expr!r}"
-            )
-            assert folder not in connection_dbt_sources, (
-                f"dbt_project.yml {section}.{folder}: non-connection source sets "
-                "meta.connections: true"
-            )
+        + ' }}"\n'
+        for folder in folders
+    )
+    expected, blocks = GATES.subn(lambda _: gates, path.read_text())
+    assert blocks == 2, "Expected one run of gates under models and one under sources"
+    if os.environ.get("UPDATE_DBT_GATES"):
+        _ = path.write_text(expected)
+    assert path.read_text() == expected
 
 
 def test_dbt_staging_source_yaml_follows_unified_naming_and_connection_rules() -> None:

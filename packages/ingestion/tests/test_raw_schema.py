@@ -7,7 +7,9 @@ report sources share their model's file: every table it writes, with each
 column's dlt type and nullability. A change to a raw table or column shows up
 as a snapshot diff for review. The repository check
 ``scripts/raw_columns.py`` compares the snapshots' column names with the dbt
-source declarations. Regenerate after a deliberate change with:
+source declarations; it finds each source's file in
+``fixtures/raw_schema_sources.json``, which this test also writes. Regenerate
+after a deliberate change with:
 
     UPDATE_RAW_SCHEMA_SNAPSHOT=1 uv run pytest tests/test_raw_schema.py
 """
@@ -31,6 +33,8 @@ from analytics_ingestion.shopify import finance_model, report_model
 from tests.shopify_models import CONTRACTS
 
 SNAPSHOTS = Path(__file__).parent / "fixtures" / "raw_schema"
+# Each declared source's snapshot, for scripts/raw_columns.py.
+SNAPSHOT_INDEX = Path(__file__).parent / "fixtures" / "raw_schema_sources.json"
 Schema = dict[str, dict[str, dict[str, object]]]
 
 # The snapshot each source's tables are in: one file per Shopify model, so
@@ -76,6 +80,17 @@ def test_raw_schema_matches_the_snapshot(source: str) -> None:
         _ = snapshot.write_text(json.dumps(current, indent=2, sort_keys=True) + "\n")
     assert json.loads(snapshot.read_text()) == current, (
         "Raw schema changed: review it and rerun with UPDATE_RAW_SCHEMA_SNAPSHOT=1"
+    )
+
+
+def test_the_index_names_each_sources_snapshot() -> None:
+    current = {source: SNAPSHOT_GROUP.get(source, source) for source in BY_SOURCE}
+    if os.environ.get("UPDATE_RAW_SCHEMA_SNAPSHOT") == "1":
+        _ = SNAPSHOT_INDEX.write_text(
+            json.dumps(current, indent=2, sort_keys=True) + "\n"
+        )
+    assert json.loads(SNAPSHOT_INDEX.read_text()) == current, (
+        "A source's snapshot changed: rerun with UPDATE_RAW_SCHEMA_SNAPSHOT=1"
     )
 
 

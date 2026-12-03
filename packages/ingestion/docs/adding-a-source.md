@@ -64,8 +64,14 @@ Every source also needs:
   with its lane, schema, and whether its connector takes named connections
   ([ADR 0069](../../../docs/adrs/0069-give-named-connections-to-connectors.md));
   `SOURCE_NAMES`, `CONNECTORS`, `CONNECTION_CONNECTORS`, and `Sources.enabled`
-  follow from the discovered declarations.
-- Offline fixture tests. CI never reads a live source.
+  follow from the discovered declarations. A declaration whose block needs
+  more than a first day also gives a `sample` block. The test clients that
+  list every source are built from the samples: `SOURCES` in
+  `tests/source_environment.py` here, and transformations'
+  `tests/client-all-sources.yaml`, which
+  `UPDATE_ALL_SOURCES=1 uv run pytest tests/test_client_files.py` rewrites.
+- Offline fixture tests. CI never reads a live source. Add the settings file
+  the tests load with to `SETTINGS` in `tests/source_environment.py`.
 - A page in [docs/sources](sources/) saying what the source loads, how it
   recovers, what it does not do, and why its lane is what it is.
 - A page in [docs/credentials](credentials/) that starts with the name of its

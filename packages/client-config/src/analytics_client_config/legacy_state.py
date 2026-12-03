@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from analytics_client_config.environments import RUNTIME_ENVIRONMENTS
 from analytics_client_config.migrations import (
     SchemaRename,
     raw_target_name,
@@ -18,11 +19,9 @@ from analytics_client_config.migrations import (
 if TYPE_CHECKING:
     from analytics_client_config import ClientConfig
 
-ENVIRONMENTS = ("local", "development", "production")
 MIGRATION_STATUS_VARIABLE = "ANALYTICS_MIGRATION_STATUS_FILE"
 
 __all__ = [
-    "ENVIRONMENTS",
     "MIGRATION_STATUS_VARIABLE",
     "pending_legacy_roots",
     "pending_migration_sources",
@@ -72,8 +71,8 @@ def _pending_in_root(root: Path, old_schemas: frozenset[str] | None) -> bool:
 
 def _selected_environments(environment: str | None) -> tuple[str, ...]:
     if environment is None:
-        return ENVIRONMENTS
-    if environment not in ENVIRONMENTS:
+        return RUNTIME_ENVIRONMENTS
+    if environment not in RUNTIME_ENVIRONMENTS:
         raise ValueError(f"Unknown environment: {environment}")
     return (environment,)
 

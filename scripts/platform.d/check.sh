@@ -1,5 +1,5 @@
 # shellcheck shell=sh
-# summary: Run the offline checks a change needs: check [ingestion|transformations|client-config|sample-client] [--base REV] [--no-build]
+# summary: Run the offline checks a change needs: check [<package>|sample-client] [--base REV] [--no-build]
 # targets: local ci
 
 sh scripts/check-versions.sh || exit $?
@@ -9,6 +9,10 @@ python3 scripts/raw_columns.py || exit $?
 python3 scripts/staging_agreement.py || exit $?
 # contract.json, what users may rely on, equals the packages' contract records.
 python3 scripts/contract.py || exit $?
+# The table of records in docs/adrs/README.md equals the records.
+python3 scripts/adr_index.py || exit $?
+# Each Dagster instance file equals the template with its run limits.
+python3 scripts/dagster_instances.py || exit $?
 # Every lint or type suppression names its rule and gives a reason.
 python3 scripts/check_suppressions.py || exit $?
 # Each agent guide stays within 80 lines, with a CLAUDE.md link beside it.
@@ -18,15 +22,25 @@ python3 scripts/uncollected_tests.py || exit $?
 # Each file's excess over the size limits stays within size-limits.json.
 sh scripts/check-size.sh || exit $?
 
+# A package is a folder of packages/ with a pyproject.toml, so none is listed.
 check_package=
 case "${1:-}" in
-    ingestion|transformations|client-config|sample-client) check_package=$1; shift ;;
     ''|-*) ;;
+    sample-client) check_package=$1; shift ;;
+    */*|.*) check_package=/ ;;
     *)
-        echo "Unknown check: $1 (expected ingestion, transformations, client-config, or sample-client)" >&2
-        exit 2
+        [ -f "packages/$1/pyproject.toml" ] || check_package=/
+        [ -n "$check_package" ] || { check_package=$1; shift; }
         ;;
 esac
+if [ "$check_package" = / ]; then
+    echo "Unknown check: $1 (expected sample-client or one of:$(
+        for check_known in packages/*/pyproject.toml; do
+            check_known=${check_known%/pyproject.toml}
+            printf ' %s' "${check_known#packages/}"
+        done))" >&2
+    exit 2
+fi
 
 check_base=
 if [ "${1:-}" = --base ]; then

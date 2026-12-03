@@ -7,6 +7,8 @@ rules for implementing those choices.
 
 ## Records
 
+<!-- `python3 scripts/adr_index.py --write` builds the rows: edit only a status. -->
+
 | Number | Decision | Status |
 | --- | --- | --- |
 | 0001 | [Run platform components in containers](0001-run-platform-components-in-containers.md) | Accepted |
@@ -95,6 +97,10 @@ rules for implementing those choices.
   followed by a link to the new record as the status.
 - Preserve an accepted record's original rationale. To change its decision,
   create a new record, link to the old one, and update the old record's status
-  and this index. Use a dated addendum for clarifications.
+  and its status in the table above. Use a dated addendum for clarifications.
+- `python3 scripts/adr_index.py --write` builds the table's rows from the
+  records, so do not add, order or title a row by hand. It keeps each status
+  cell: write there what the record's Status says now, with the records that
+  changed it.
 - Use the [repository ADR skill](../../.agents/skills/architecture-decision-record-skill/SKILL.md)
   when writing records.

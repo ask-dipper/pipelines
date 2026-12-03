@@ -10,7 +10,15 @@ setup_destination="$setup_fixture/new checkout"
 mkdir -p "$setup_primary/deploy/compose" "$setup_destination/deploy/compose" \
     "$setup_destination/packages/ingestion" "$setup_destination/packages/transformations" \
     "$setup_destination/deploy/dagster" "$setup_fixture/bin"
-: > "$setup_destination/packages/ingestion/pyproject.toml"
+# The projects setup finds: each folder with a pyproject.toml, in this order.
+setup_projects='packages/client-config packages/ingestion packages/transformations
+    packages/transformations/lineage deploy/dagster'
+for setup_project in $setup_projects; do
+    mkdir -p "$setup_destination/$setup_project"
+    : > "$setup_destination/$setup_project/pyproject.toml"
+done
+# A folder without one is no project.
+mkdir "$setup_destination/packages/notes"
 # Nothing reads these; only the local stack's env file is copied.
 for setup_unused in .env packages/ingestion/.env packages/transformations/.env; do
     mkdir -p "$(dirname "$setup_primary/$setup_unused")"
@@ -41,8 +49,7 @@ test ! -e "$setup_destination/deploy/compose/.env.production"
 for setup_unused in .env packages/ingestion/.env packages/transformations/.env; do
     test ! -e "$setup_destination/$setup_unused"
 done
-for setup_project in packages/client-config packages/ingestion packages/transformations \
-    packages/transformations/lineage deploy/dagster; do
+for setup_project in $setup_projects; do
     printf 'uv sync --project %s --locked %s/%s/.venv\n' \
         "$setup_project" "$setup_destination" "$setup_project"
 done > "$setup_fixture/expected"
