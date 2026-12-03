@@ -23,6 +23,11 @@ lists breaking changes and the steps a client upgrade needs.
   current raw schema and its `_staging` schema, start `raw_upgrade` for the
   source with its `analytics/exclusive-resource` tag, then load again the
   days loaded on 2.0.0. The legacy copy and its history are kept.
+- A load refuses a source that has published coverage and whose raw schema
+  is missing, and writes nothing. A release that renames a raw schema
+  without migrating it then stops at a client's first load, before a second
+  copy of the source exists, and going back a release loses nothing
+  ([ADR 0075](docs/adrs/0075-rehearse-raw-upgrades.md)). Upgrade step: none.
 - `source_drop` no longer forgets the loads of another source whose name
   differs only where this one has an underscore. Upgrade step: none.
 

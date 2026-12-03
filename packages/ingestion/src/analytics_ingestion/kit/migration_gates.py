@@ -22,6 +22,7 @@ from dlt.destinations.impl.ducklake.sql_client import DuckLakeSqlClient
 from dlt.destinations.sql_client import SqlClientBase
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.coverage import published
 from analytics_ingestion.kit.runtime import (
     dataset_name,
     state_root,
@@ -32,6 +33,10 @@ from analytics_ingestion.kit.runtime import (
 
 class PendingMigrationError(RuntimeError):
     """Raised when an enabled source still has an unmigrated legacy schema."""
+
+
+class MissingRawSchemaError(RuntimeError):
+    """Raised when a source that has loaded before has no raw schema."""
 
 
 class MigrationConflictError(RuntimeError):
@@ -165,6 +170,26 @@ def require_migrated(
         return
     with sql as client:
         _raise_if_legacy_schema(client, source, renames)
+
+
+def require_raw_schema(pipeline: Pipeline, source: str) -> None:
+    """Fail fast when ``source`` has published coverage and its raw schema is
+    missing, as after a release renamed the schema and shipped no migration.
+    Loading then would start an empty copy beside the rows already loaded."""
+    sql = pipeline.sql_client()
+    if _uncreated_local_duckdb(sql):
+        return
+    with sql as client:
+        if client.dataset_name.lower() in schemata(client):
+            return
+        if published(client, source):
+            raise MissingRawSchemaError(
+                f"{source} has loaded into this warehouse before, but its raw "
+                f"schema {client.dataset_name} does not exist. This release "
+                "may have renamed the schema without migrating it. Nothing was "
+                "loaded. Go back to the previous release. If the schema was "
+                f"removed on purpose, run source_drop for {source} first."
+            )
 
 
 def check_target_migrated(

@@ -14,6 +14,9 @@ from dlt.extract.source import DltSource
 from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit import coverage
+from analytics_ingestion.kit.drop import drop_coverage
+from analytics_ingestion.kit.migration_gates import MissingRawSchemaError, schemata
 from analytics_ingestion.kit.schema import DECLARED_ONLY, column
 from analytics_ingestion.kit.windowed import Table, WindowedSource, load
 
@@ -112,3 +115,62 @@ def test_an_undeclared_column_still_fails_the_load(tmp_path: Path) -> None:
             {},
             (START, END),
         )
+
+
+def _renamed(source: WindowedSource, tmp_path: Path) -> WindowedSource:
+    """``source`` as a release that renamed its raw schema would open it."""
+
+    def pipeline(_env: Mapping[str, str]) -> Pipeline:
+        return dlt.pipeline(
+            "fake",
+            pipelines_dir=str(tmp_path / "state"),
+            destination=dlt.destinations.duckdb(str(tmp_path / "raw.duckdb")),
+            dataset_name="raw_renamed",
+        )
+
+    return replace(source, pipeline=pipeline)
+
+
+def _schemas(source: WindowedSource) -> set[str]:
+    with source.pipeline({}).sql_client() as client:
+        return set(schemata(client))
+
+
+def test_a_load_refuses_a_source_whose_loaded_schema_is_gone(tmp_path: Path) -> None:
+    """A release that renames a raw schema and ships no migration must not
+    start an empty copy beside the client's history."""
+    source = fake_source(tmp_path)
+    _ = load(source, {}, (START, END))
+    coverage.publish(source.pipeline({}), source.name, END)
+    renamed = _renamed(source, tmp_path)
+
+    with pytest.raises(MissingRawSchemaError, match="raw_renamed"):
+        _ = load(renamed, {}, (START, END))
+
+    assert "raw_renamed" not in _schemas(renamed)
+
+
+def test_a_dropped_source_loads_into_a_new_schema(tmp_path: Path) -> None:
+    source = fake_source(tmp_path)
+    _ = load(source, {}, (START, END))
+    coverage.publish(source.pipeline({}), source.name, END)
+    renamed = _renamed(source, tmp_path)
+    assert drop_coverage(renamed.pipeline({}).destination, source.name) == 1
+
+    _ = load(renamed, {}, (START, END))
+
+    assert "raw_renamed" in _schemas(renamed)
+
+
+def test_a_source_that_loaded_no_rows_loads_again(tmp_path: Path) -> None:
+    def read(_env: Mapping[str, str], _start: datetime, _end: datetime) -> DltSource:
+        return DltSource.from_data(
+            dlt.Schema("fake"), "fake", [dlt.resource([], name="events")]
+        )
+
+    table = Table("events", ("id",), "at", "Every fake event.")
+    source = replace(fake_source(tmp_path), tables=(table,), read=read)
+    _ = load(source, {}, (START, END))
+    coverage.publish(source.pipeline({}), source.name, END)
+
+    _ = load(source, {}, (START, END))

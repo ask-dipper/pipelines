@@ -36,6 +36,7 @@ from dlt.common.schema.utils import normalize_table_identifiers
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
+from analytics_ingestion.kit.migration_gates import require_raw_schema
 from analytics_ingestion.kit.migrations import require_migrated
 from analytics_ingestion.kit.prune import prune
 from analytics_ingestion.kit.tables import ensure_nested_tables
@@ -173,6 +174,7 @@ def load(
     require_migrated(
         pipeline, source.name, renames_for_source(source.name, config), env
     )
+    require_raw_schema(pipeline, source.name)
     writes = open_writes(pipeline)
     began = datetime.now(UTC)
     opened = source.read(env, start, end)
