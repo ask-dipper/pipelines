@@ -52,6 +52,7 @@ class ContractTests(unittest.TestCase):
                 "format",
                 "google_sheets_tabs",
                 "raw_look",
+                "raw_upgrade",
                 "schedule_tags",
                 "secrets_folder",
                 "staging",

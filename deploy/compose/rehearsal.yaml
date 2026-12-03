@@ -1,0 +1,23 @@
+# The upgrade rehearsal (scripts/platform <target> upgrade) only: a made-up
+# Shopify shop on the stack's network, under a certificate generated for the
+# run. No other target sees the fixture's host or trusts its certificate.
+services:
+  ingestion:
+    environment:
+      REQUESTS_CA_BUNDLE: /run/e2e/server.crt
+      SSL_CERT_FILE: /run/e2e/server.crt
+    volumes:
+      - ${REHEARSAL_TLS_DIR:?Generate the rehearsal certificate}/server.crt:/run/e2e/server.crt:ro
+  # Always the candidate's image and fixture, also beside the previous
+  # release's stack: the shop is not part of either release.
+  shopify-fixture:
+    image: ${REHEARSAL_FIXTURE_IMAGE:?Build the candidate's ingestion image}
+    user: "0:0"
+    entrypoint: [python, -m, tests.history_trim_fixture]
+    working_dir: /fixture
+    volumes:
+      - ${REHEARSAL_TLS_DIR:?Generate the rehearsal certificate}:/run/e2e:ro
+      - ${REHEARSAL_FIXTURE_TESTS:?Select the fixture}:/fixture/tests:ro
+    networks:
+      platform:
+        aliases: [fixture.myshopify.com]

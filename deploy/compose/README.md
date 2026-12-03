@@ -205,6 +205,25 @@ integration checks from the repository root:
 ```
 
 ShellCheck must be installed on the host.
+
+After the package checks, `ci verify` runs the upgrade rehearsal, which also
+runs by itself
+([ADR 0075](../../docs/adrs/0075-rehearse-preview-and-settle-raw-upgrades.md)):
+
+```sh
+./scripts/platform local upgrade              # from the last release
+./scripts/platform local upgrade --from REV   # from another commit
+```
+
+It starts a stack on the previous release's images, building them from that
+release's commit if they don't exist, and loads made-up Shopify orders from a
+fixture on the stack's network into a local DuckLake. Then it restarts the
+same volumes on images built from the checkout as it is. It passes when
+`raw_upgrade` finishes without help, every row loaded before the upgrade is
+under the source's current raw schema, a load and a dbt build succeed, and no
+run failed. It uses its own Compose project, `<project>-upgrade`, and removes
+the project's containers, volumes and candidate images on exit. It takes about
+five minutes once the images exist.
 Shared script lint and regression checks live in `scripts/validate-scripts.sh`,
 called by this command. This includes CI routing tests. Every `ci check` and
 `local check` first runs `scripts/raw_columns.py`, which compares ingestion's raw

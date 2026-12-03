@@ -203,10 +203,21 @@ def verify_and_remove_legacy_db(
     _wal_path(old_db).unlink(missing_ok=True)
 
 
+def receipt_matches(where: Target, rename: SchemaRename, old_db: Path) -> bool:
+    """Whether ``where``'s DuckDB file records that it was copied from
+    ``old_db`` as it is now."""
+    if _wal_path(old_db).exists():
+        return False
+    with sql_client(where.destination(), rename.new_schema) as client:
+        recorded = _latest_file_digest(client, rename)
+    return recorded is not None and recorded == _file_sha256(old_db)
+
+
 def prepare_local_target(
-    where: Target, rename: SchemaRename, old_db: Path
+    where: Target, rename: SchemaRename, old_db: Path, *, replace_current: bool = False
 ) -> tuple[bool, str]:
     """Ensure ``where.duckdb_path`` holds a verified copy of ``old_db``.
+    ``replace_current`` replaces a file that isn't such a copy.
 
     Returns ``(already_finished_and_cleaned, expected_source_sha256)``.
     """
@@ -223,6 +234,10 @@ def prepare_local_target(
         found = schemata(client)
         status = latest_status(client, rename)
     if recorded is None or recorded != old_digest:
+        if replace_current:
+            new_db.unlink()
+            _wal_path(new_db).unlink(missing_ok=True)
+            return False, _copy_duckdb_file(old_db, new_db, rename)
         raise MigrationConflictError(
             f"{rename.source}: both {old_db} and {new_db} exist without a "
             "matching migration file receipt"

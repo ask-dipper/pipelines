@@ -90,6 +90,29 @@ def update_sql(
     return statements
 
 
+def _missing(
+    declared: Mapping[str, TTableSchemaColumns],
+    stored: Mapping[str, TTableSchemaColumns],
+) -> dict[str, list[str]]:
+    return {
+        table: sorted(set(hints) - set(stored[table]))
+        for table, hints in declared.items()
+        if stored.get(table) and set(hints) - set(stored[table])
+    }
+
+
+def missing_columns(
+    destination: TDestinationReferenceArg,
+    dataset: str,
+    declared: Mapping[str, TTableSchemaColumns],
+) -> dict[str, list[str]]:
+    """The ``declared`` columns each existing table of ``dataset`` lacks, by
+    table: what ``add_columns`` would add. Changes nothing."""
+    client = job_client(destination, dataset, declared)
+    with client:
+        return _missing(declared, dict(client.get_storage_tables(declared)))
+
+
 def add_columns(
     destination: TDestinationReferenceArg,
     dataset: str,
@@ -107,8 +130,4 @@ def add_columns(
         with sql:
             for statement in statements:
                 _ = sql.execute_sql(statement)
-    return {
-        table: sorted(set(hints) - set(stored[table]))
-        for table, hints in declared.items()
-        if stored.get(table) and set(hints) - set(stored[table])
-    }
+    return _missing(declared, stored)

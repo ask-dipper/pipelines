@@ -7,6 +7,27 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- `raw_upgrade` can preview and can settle a conflict
+  ([ADR 0075](docs/adrs/0075-rehearse-preview-and-settle-raw-upgrades.md)).
+  With `mode: preview` a run changes nothing and reports what an upgrade of
+  the source would do. With `on_conflict: keep_legacy` a run settles a source
+  that has tables under both a legacy raw schema and its current one: it
+  drops the current schema and migrates the legacy one into its place. The
+  job is now startable, and `contract.json` lists it under `raw_upgrade`.
+  `python -m analytics_ingestion.upgrade_preview`, run in this release's
+  ingestion image, previews every enabled source before a client runs the
+  release. Upgrade step: a client that loaded data on both 1.x and 2.0.0
+  has such a conflict, and 2.1.0 and 2.1.1 cannot finish upgrading it. After
+  upgrading to this release, start `raw_upgrade` with `mode: preview` for each
+  source the sensor's runs failed on, then with `on_conflict: keep_legacy`,
+  then load again the days that were loaded on 2.0.0.
+- `scripts/platform <local|ci> upgrade` rehearses an upgrade from the last
+  release: it loads data on that release's images, restarts the same volumes
+  on the checkout's, and fails unless every row survives and loads and builds
+  work. `ci verify` runs it. A raw schema renamed without a declared
+  migration now also fails the ingestion check
+  (`tests/fixtures/raw_schema_names.json`). Upgrade step: none.
+
 ## 2.1.1
 
 - `raw_upgrade` refuses a run that `raw_upgrade_after_release` asked for
