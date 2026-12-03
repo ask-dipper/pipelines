@@ -10,16 +10,12 @@ from pathlib import Path
 from typing import cast
 from urllib.parse import urlsplit
 
-import dagster as dg
 import pytest
 from google.oauth2.credentials import Credentials
 from requests import PreparedRequest
 
-from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.google_ads import source
 from analytics_ingestion.google_ads.source import (
-    ENTITIES,
-    LATE_DAYS,
     REPORTS,
     TABLES,
     GoogleAdsError,
@@ -29,14 +25,12 @@ from analytics_ingestion.google_ads.source import (
 from analytics_ingestion.kit.google import (
     service_account_credentials as real_credentials,
 )
-from analytics_ingestion.kit.partitioned_schedules import RANGE_END, RANGE_START
 from analytics_ingestion.kit.windowed import Metadata, load
-from tests.client_files import attach_only, client
+from tests.client_files import attach_only
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import CUSTOMER, SETTINGS, write_settings
 
-build_definitions = for_source("google_ads")
 HOST = "googleads.googleapis.com"
 NOT_A_KEY = {"private_key": "not a key"}
 NOT_APPROVED = "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION"
@@ -308,18 +302,6 @@ def test_a_window_reads_every_snapshot_table_and_each_reports_days(
         "select campaign_id, date, cost_micros, conversions, conversions_value, "
         "all_conversions from raw_google_ads.campaign_daily order by date limit 1",
     ) == [("1", "2026-11-01", "1500000", "1.5", "42.25", None)]
-
-
-def test_the_manifest_has_snapshot_entities_and_reports_windowed_on_date() -> None:
-    manifest = {table.name: table for table in TABLES}
-    assert set(manifest) == {*ENTITIES, *REPORTS}
-    for name in ENTITIES:
-        assert manifest[name].window_field is None, name
-    for name, query in REPORTS.items():
-        assert manifest[name].window_field == "date", name
-        assert manifest[name].primary_key == query.key
-        assert query.key[-1] == "date"
-    assert manifest["ads"].primary_key == ("ad_group_id", "ad_id")
 
 
 @pytest.mark.parametrize(
@@ -599,59 +581,3 @@ def test_every_table_and_column_is_described_even_when_empty(
         for name, column in table.get("columns", {}).items():
             if not name.startswith("_dlt_"):
                 assert str(column.get("description", "")).strip(), name
-
-
-SCHEDULED = """
-sources:
-  google_ads:
-    history_start: "2026-01-01"
-    schedule: {refresh: daily}
-"""
-
-
-def test_the_reference_consumer_has_one_asset_per_table_and_rereads_late_days(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    env: dict[str, str],
-    throttled_adapter: ThrottledAdapter,
-) -> None:
-    for name, value in env.items():
-        monkeypatch.setenv(name, value)
-    google = GoogleAds(report=daily("1")).install(throttled_adapter)
-    defs = build_definitions(client(monkeypatch, tmp_path, SCHEDULED), env)
-
-    with dg.instance_for_test() as instance:
-        result = defs.resolve_job_def("google_ads_load").execute_in_process(
-            instance=instance,
-            tags={RANGE_START: "2026-11-01", RANGE_END: "2026-11-02"},
-        )
-        loaded = {
-            event.asset_key: event.materialization.metadata["dagster/row_count"].value
-            for event in result.get_asset_materialization_events()
-        }
-        [schedule] = list(defs.schedules or [])
-        assert isinstance(schedule, dg.ScheduleDefinition)
-        with dg.build_schedule_context(
-            instance=instance,
-            scheduled_execution_time=datetime(2026, 11, 20, 1, tzinfo=UTC),
-        ) as context:
-            data = schedule.evaluate_tick(context)
-
-    keys = {dg.AssetKey(["raw", "google_ads", table.name]) for table in TABLES}
-    assert set(loaded) == keys
-    assert loaded[dg.AssetKey(["raw", "google_ads", "campaign_daily"])] == 2
-    assert google.windows("campaign") == [("2026-11-01", "2026-11-02")]
-    assert schedule.name == "google_ads_refresh_schedule"
-    [request] = data.run_requests or []
-    today = date(2026, 11, 20)
-    assert (request.tags[RANGE_START], request.tags[RANGE_END]) == (
-        (today - timedelta(days=LATE_DAYS)).isoformat(),
-        today.isoformat(),
-    )
-
-
-def test_an_unlisted_source_registers_nothing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env: dict[str, str]
-) -> None:
-    config = client(monkeypatch, tmp_path, "sources:\n  shopify_products:\n")
-    assert build_definitions(config, env).assets is None

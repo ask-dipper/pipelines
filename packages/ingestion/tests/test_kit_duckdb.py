@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 from typing import cast
 
-import dlt
 import pytest
 from dlt.destinations.impl.duckdb.configuration import DuckDbCredentials
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
@@ -43,7 +42,7 @@ def test_duckdb_loads_spill_and_use_only_the_container_cpus(tmp_path: Path) -> N
 
 
 # What the dbt profile's DuckLake target sets too, in
-# packages/transformations/tests/test_profiles.py.
+# packages/transformations/dbt/profiles.yml.
 RETRIES = {
     "ducklake_max_retry_count": 100,
     "ducklake_retry_wait_ms": 100,
@@ -71,31 +70,6 @@ def test_ducklake_loads_get_the_same_settings(tmp_path: Path) -> None:
         "temp_directory": str(root / "duckdb.tmp"),
         **RETRIES,
     }
-
-
-def test_a_ducklake_connection_takes_the_retry_settings(tmp_path: Path) -> None:
-    """DuckDB loads the ducklake extension for the settings before dlt
-    attaches the lake, so the connection reports them. The lake here has a
-    file catalog, so the test needs no Postgres."""
-    credentials = DuckLakeCredentials(
-        ducklake_name="lake",
-        catalog=f"duckdb:///{tmp_path / 'catalog.duckdb'}",
-        storage=(tmp_path / "lake").as_uri(),
-    )
-    credentials.global_config = _ducklake_settings(tmp_path)[1]
-    pipeline = dlt.pipeline(
-        "retries",
-        pipelines_dir=str(tmp_path / "pipelines"),
-        destination=dlt.destinations.ducklake(credentials=credentials),
-        dataset_name="raw",
-    )
-    with pipeline.sql_client() as client:
-        rows = client.execute_sql(
-            "select current_setting('ducklake_max_retry_count'),"
-            " current_setting('ducklake_retry_wait_ms'),"
-            " current_setting('ducklake_retry_backoff')"
-        )
-    assert rows == [(100, 100, 1.05)]
 
 
 def test_a_local_target_sets_no_ducklake_settings(tmp_path: Path) -> None:

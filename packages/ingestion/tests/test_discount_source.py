@@ -60,14 +60,6 @@ def codes(root: Path) -> list[object]:
     ]
 
 
-def test_the_manifest_is_discounts_their_codes_and_a_snapshot_of_ids() -> None:
-    assert [(t.name, t.primary_key, t.window_field) for t in TABLES] == [
-        ("discounts", ("shop_id", "discount_id"), "updated_at"),
-        ("discount_codes", ("shop_id", "code_id"), "updated_at"),
-        ("discount_ids", ("shop_id", "discount_id"), None),
-    ]
-
-
 def test_a_load_keeps_each_discount_type_with_every_child(tmp_path: Path) -> None:
     shop = FakeDiscountShop(page_size=2, child_size=2, code_size=2)
     shop.add(

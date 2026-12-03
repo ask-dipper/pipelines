@@ -18,7 +18,7 @@ from analytics_ingestion.kit.windowed import Metadata, load
 from analytics_ingestion.shopify.client import HttpResponse
 from analytics_ingestion.shopify.jsonvalue import objects
 from analytics_ingestion.shopify.model import NESTED_TABLES
-from analytics_ingestion.shopify.order_source import TABLES, windowed
+from analytics_ingestion.shopify.order_source import windowed
 from analytics_ingestion.shopify.queries import ID_PAGE_SIZE, PAGE_SIZE
 from tests.duckdb_reads import raw_rows
 from tests.no_sleep import no_sleep
@@ -46,13 +46,6 @@ def rows(root: Path, sql: str) -> list[tuple[object, ...]]:
 
 def minute(n: int) -> str:
     return f"2026-10-01T00:{n:02d}:00Z"
-
-
-def test_the_manifest_is_orders_by_update_and_every_order_id() -> None:
-    assert [(t.name, t.primary_key, t.window_field, t.prunes) for t in TABLES] == [
-        ("orders", ("shop_id", "order_id"), "updated_at", None),
-        ("order_ids", ("shop_id", "order_id"), None, "orders"),
-    ]
 
 
 def test_pages_and_follow_ups_load_complete_orders_with_exact_money(

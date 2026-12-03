@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import dagster as dg
 import pytest
 
+from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.shopify import order_source
 from analytics_ingestion.shopify.history_trim import (
@@ -16,11 +17,24 @@ from analytics_ingestion.shopify.history_trim import (
     preview_trim,
 )
 from analytics_ingestion.shopify.order_source import windowed
+from tests.client_files import client
 from tests.no_sleep import no_sleep
 from tests.shopify_fakes import FakeShop, order
 from tests.source_environment import write_settings
-from tests.test_order_dagster import JOB_NAME, LISTED, definitions
 from tests.test_order_source import rows, run
+
+JOB_NAME = "shopify_orders_load"
+LISTED = "sources:\n  shopify_orders:\n    history_start: 2026-09-01\n"
+
+
+def definitions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str = LISTED
+) -> dg.Definitions:
+    """The orders' definitions, with the process environment a run reads."""
+    env = write_settings(tmp_path)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    return for_source("shopify_orders")(client(monkeypatch, tmp_path, body), env)
 
 
 def test_a_queued_load_checks_the_committed_cutoff_and_receipt(

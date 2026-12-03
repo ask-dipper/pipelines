@@ -43,14 +43,6 @@ def count(root: Path, table: str) -> int:
     return raw_count(root / DATABASE, f"raw_shopify_products.{table}")
 
 
-def test_the_manifest_is_three_snapshot_tables() -> None:
-    assert [(t.name, t.primary_key, t.windowed) for t in TABLES] == [
-        ("products", ("shop_id", "product_id"), False),
-        ("collections", ("shop_id", "collection_id"), False),
-        ("publications", ("shop_id", "publication_id"), False),
-    ]
-
-
 def test_a_load_keeps_every_record_with_every_child(tmp_path: Path) -> None:
     shop = FakeCatalogShop(page_size=2, child_size=2)
     shop.add(

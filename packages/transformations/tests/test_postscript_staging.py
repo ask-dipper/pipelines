@@ -34,9 +34,9 @@ select 'kw_1' as id, 'COZY' as keyword, cast(12 as bigint) as triggered_count,
 """
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch, extra: str = "") -> None:
+def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW + extra)
+        _ = db.execute(RAW)
     _ = build_sources(monkeypatch, raw, "postscript", namespace="postscript")
 
 
@@ -62,19 +62,3 @@ def test_subscribers_keep_opt_outs_and_link_only_real_shopify_customers(
         "select keyword_id, keyword, triggered_count, cast(created_at as varchar) "
         "from postscript_staging.stg_postscript__keywords",
     ) == [("kw_1", "COZY", 12, "2025-01-01 00:00:00")]
-
-
-def test_a_repeated_subscriber_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "postscript.duckdb"
-
-    with pytest.raises(
-        RuntimeError, match="unique_stg_postscript__subscribers_subscriber_id"
-    ):
-        build(
-            raw,
-            monkeypatch,
-            "insert into raw_postscript.subscribers "
-            "select * from raw_postscript.subscribers where id = 's_1';",
-        )

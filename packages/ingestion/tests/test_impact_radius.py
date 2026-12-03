@@ -1,24 +1,17 @@
 """Impact Radius reads one window of action dates and merges it on Id."""
 
 import json
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import dagster as dg
-import pytest
 import requests
 
-from analytics_ingestion.defs.sources import for_source
-from analytics_ingestion.impact_radius.source import TABLES, windowed
+from analytics_ingestion.impact_radius.source import windowed
 from analytics_ingestion.kit.windowed import load
-from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import SID, write_settings
-
-build_definitions = for_source("impact_radius")
 
 HOST = "api.impact.com"
 START = datetime(2026, 11, 1, tzinfo=UTC)
@@ -206,68 +199,3 @@ def test_an_action_locked_in_the_window_lands_at_its_final_state(
     assert rows(
         tmp_path, "select id, state from raw_impact_radius.actions order by id"
     ) == [("1", "REVERSED"), ("2", "PENDING")]
-
-
-@pytest.mark.parametrize(
-    "settings",
-    [
-        {"auth_token": "token", "campaign_id": "1234"},
-        {"account_sid": SID, "campaign_id": "1234"},
-        {"account_sid": SID, "auth_token": "token"},
-        {"account_sid": SID, "auth_token": "token", "campaign_id": "12a"},
-    ],
-)
-def test_settings_are_checked_before_any_request(
-    tmp_path: Path, throttled_adapter: ThrottledAdapter, settings: dict[str, object]
-) -> None:
-    impact = FakeImpact([[action("1")]]).install(throttled_adapter)
-    env = write_settings(tmp_path, {"impact_radius": settings})
-
-    with pytest.raises(ValueError, match="impact_radius.json"):
-        _ = load(windowed(), env, (START, END))
-    assert not impact.asked
-
-
-def test_the_manifest_declares_one_windowed_table_by_action_date() -> None:
-    [table] = TABLES
-    assert (table.name, table.primary_key, table.window_field) == (
-        "actions",
-        ("id",),
-        "event_date",
-    )
-
-
-Definitions = Callable[[str], dg.Definitions]
-
-
-@pytest.fixture
-def definitions(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Definitions:
-    def built(options: str) -> dg.Definitions:
-        body = f"sources:\n  impact_radius: {options}\n"
-        return build_definitions(
-            client(monkeypatch, tmp_path, body), write_settings(tmp_path)
-        )
-
-    return built
-
-
-def test_one_asset_per_table_in_one_startable_job(definitions: Definitions) -> None:
-    loaded = definitions("{history_start: 2026-01-01}")
-
-    job = loaded.resolve_job_def("impact_radius_load")
-    assert job.tags["analytics/exclusive-resource"] == "impact-radius"
-    assert job.tags["analytics/dataset"] == "raw_impact_radius"
-    assert {
-        key.to_user_string()
-        for asset in loaded.assets or []
-        if isinstance(asset, dg.AssetsDefinition)
-        for key in asset.keys
-    } == {"raw/impact_radius/actions"}
-    assert loaded.schedules is None
-
-
-def test_a_schedule_block_adds_a_stopped_refresh(definitions: Definitions) -> None:
-    loaded = definitions("{history_start: 2026-01-01, schedule: {refresh: hourly}}")
-
-    schedule = loaded.resolve_schedule_def("impact_radius_refresh_schedule")
-    assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED

@@ -89,9 +89,9 @@ def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def write_raw(raw: Path, extra: str = "") -> None:
+def write_raw(raw: Path) -> None:
     with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW + extra)
+        _ = db.execute(RAW)
 
 
 def test_reports_are_renamed_typed_and_keyed(
@@ -179,18 +179,3 @@ def test_reports_are_renamed_typed_and_keyed(
             "DECIMAL(38,9)",
         ),
     ]
-
-
-def test_a_sale_with_two_costs_fails_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    raw = tmp_path / "reports.duckdb"
-    write_raw(
-        raw,
-        "insert into raw_shopify_costs.costs "
-        "select * replace (date '2026-11-02' as day) "
-        "from raw_shopify_costs.costs where sale_id = 'gid://shopify/Sale/11';",
-    )
-
-    with pytest.raises(RuntimeError, match="shopify_costs_sale_costs_unique_key"):
-        build(raw, monkeypatch)

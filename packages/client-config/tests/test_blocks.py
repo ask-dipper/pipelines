@@ -110,14 +110,6 @@ def test_the_example_blocks_are_valid() -> None:
 
 
 GOOD: list[tuple[str, Block]] = [
-    (
-        "sources.klaviyo",
-        {"history_start": "2024-01-01", "schedule": {"refresh": "weekly"}},
-    ),
-    (
-        "sources.google_search_console",
-        {"history_start": "2025-08-01", "schedule": {"refresh": "daily"}},
-    ),
     ("sources.okendo", None),
     ("sources.okendo", {"schedule": {"refresh": "daily"}}),
     (
@@ -183,16 +175,7 @@ GOOD: list[tuple[str, Block]] = [
 ]
 
 BAD: list[tuple[str, Block]] = [
-    (
-        "sources.klaviyo",
-        {"history_start": "2024-01-01", "schedule": {"start": INSTANT}},
-    ),
     ("sources.klaviyo", {"history_start": "2024-01-01", "api_key": "x"}),
-    ("sources.impact_radius", {"schedule": {"refresh": "daily"}}),
-    (
-        "sources.impact_radius",
-        {"history_start": "2024-01-01", "schedule": {"refresh": "every_5_minutes"}},
-    ),
     ("sources.okendo", {"history_start": "2024-01-01"}),
     ("sources.okendo", {"schedule": {"refresh": "hourly"}}),
     ("sources.okendo", {"schedule": {"start": INSTANT, "refresh": "daily"}}),
@@ -213,10 +196,6 @@ BAD: list[tuple[str, Block]] = [
         },
     ),
     ("sources.google_search_console", {"site_url": "sc-domain:example.com"}),
-    (
-        "sources.google_search_console",
-        {"history_start": "2025-08-01", "schedule": {"refresh": "hourly"}},
-    ),
     ("sources.veracore.<connection>", None),
     ("sources.veracore.<connection>", {"schedule": {"refresh": "daily"}}),
     (

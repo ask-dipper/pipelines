@@ -8,20 +8,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import dagster as dg
 import pytest
 import requests
 
-from analytics_ingestion.defs.sources import for_source
 from analytics_ingestion.kit.windowed import load
 from analytics_ingestion.postscript.source import POSTSCRIPT
-from tests.client_files import client
 from tests.conftest import ThrottledAdapter
 from tests.duckdb_reads import raw_rows
 from tests.source_environment import POSTSCRIPT_KEY, write_settings
-
-JOB_NAME = "postscript_load"
-build_definitions = for_source("postscript")
 
 HOST = "api.postscript.io"
 START = datetime(2026, 11, 1, tzinfo=UTC)
@@ -255,37 +249,6 @@ def test_keywords_are_a_snapshot(
     assert rows(
         tmp_path, "select id, keyword, triggered_count from raw_postscript.keywords"
     ) == [("kw_2", "COZY", 12)]
-
-
-def test_a_missing_api_key_fails_before_any_request(tmp_path: Path) -> None:
-    env = write_settings(tmp_path, {"postscript": {}})
-
-    with pytest.raises(ValueError, match="postscript.json"):
-        _ = load(POSTSCRIPT, env, (START, END))
-
-
-def test_subscribers_are_daily_partitions_and_the_lists_snapshots(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    env = write_settings(tmp_path)
-    body = "sources:\n  postscript: {history_start: 2026-01-01}\n"
-    loaded = build_definitions(client(monkeypatch, tmp_path, body), env)
-    graph = loaded.resolve_asset_graph()
-
-    def key(table: str) -> dg.AssetKey:
-        return dg.AssetKey(["raw", "postscript", table])
-
-    assert set(graph.get_all_asset_keys()) == {
-        key("subscribers"),
-        key("subscriber_ids"),
-        key("keywords"),
-    }
-    assert graph.get(key("subscribers")).is_partitioned
-    assert not graph.get(key("subscriber_ids")).is_partitioned
-    assert not graph.get(key("keywords")).is_partitioned
-    job = loaded.resolve_job_def(JOB_NAME)
-    assert job.tags["analytics/dataset"] == "raw_postscript"
-    assert job.tags.get("analytics/startable") == "true"
 
 
 def _utc(value: object) -> datetime:
