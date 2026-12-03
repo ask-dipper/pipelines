@@ -28,6 +28,7 @@ never conflict, and the view cannot move backwards.
 """
 
 import re
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -84,6 +85,20 @@ def publish(
         except DestinationUndefinedEntity:
             _create(client, records)
             _ = client.execute_sql(insert, *row)
+
+
+def published(client: SqlClientBase[object], source: str) -> bool:
+    """Whether ``source`` has a coverage record in the warehouse of ``client``,
+    which it has once a load of it has completed and until it is dropped."""
+    with client.with_alternative_dataset_name(SCHEMA):
+        records = client.make_qualified_table_name(RECORDS)
+        try:
+            rows: Sequence[Sequence[object]] | None = client.execute_sql(
+                f"select 1 from {records} where source = %s limit 1", source
+            )
+        except DestinationUndefinedEntity:
+            return False
+    return bool(rows)
 
 
 def _create(client: SqlClientBase[Any], records: str) -> None:  # pyright: ignore[reportExplicitAny]  # dlt types the native connection as Any.

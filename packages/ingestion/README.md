@@ -233,6 +233,15 @@ before recording completion) and any local copy matches its receipt; unexpected
 dual-schema states or unverified dual files raise `MigrationConflictError`
 without overwriting or deleting data.
 
+A load also refuses, with `MissingRawSchemaError`, a source that has a record
+in `pipelines.coverage_records` and no raw schema under the name the release
+loads into. That is the state a rename shipped without a migration leaves, and
+loading into it would start an empty copy beside the client's history. The
+load writes nothing, so the client can go back a release. `source_drop`
+deletes the source's records, so a dropped source loads from nothing. A
+source on its own local DuckDB file whose file a release renames is not
+caught: its records are in the old file.
+
 Until migration completes, source loads (`kit.windowed.load` and
 `kit.partitioned`), `dbt_build`, and `dbt_check` all fail
 fast with `PendingMigrationError` whenever an enabled source still has an

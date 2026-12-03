@@ -11,7 +11,8 @@ Amended on 2026-12-03: CI no longer rehearses on every `ci verify` run, to
 save runner minutes; the decision below says when it does. Also amended
 that day: a drop does not clear a source under two names when client models
 read its staging, which the first client to need it showed. The decision
-and consequences below say what does.
+and consequences below say what does. A load now also refuses a source whose
+loaded schema is missing, so that state cannot form again.
 
 ## Context
 
@@ -51,6 +52,14 @@ Two gaps let that happen:
   first equal to the code, keeps the earlier names when the file is
   regenerated, and fails unless each earlier name is a legacy schema the
   source declares. A rename without its migration fails the package check.
+- **A load refuses a source whose loaded schema is missing.** Coverage
+  (`pipelines.coverage_records`) names a source, not its schema, so it
+  outlives a rename. A source with a record there and no raw schema under
+  the name the release loads into fails its load and writes nothing. A
+  missed rename then stops at a client's first load, while going back a
+  release still loses nothing, and the two-name state below cannot form.
+  The guard does not see a source on its own local DuckDB file whose file a
+  release renames, since the records stay in the old file.
 - **A source that still ends up under two names stops, and no job settles
   it.** `raw_upgrade` refuses it and changes nothing (0073), and its loads
   wait. `source_drop` (0061) clears it only when no client model reads the
