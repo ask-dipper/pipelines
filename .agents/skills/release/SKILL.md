@@ -39,7 +39,7 @@ Scope: only cut and build the Pipelines toolkit release here. Client repository 
    git diff --check && sh scripts/check-versions.sh && python3 scripts/contract.py && python3 scripts/ci_docs.py origin/main && sh scripts/test-release.sh
    ```
    Confirm `git status --short` lists only `CHANGELOG.md`, `VERSION`, and `examples/sample-client/toolkit.env`.
-   Then rehearse the upgrade from the previous release ([ADR 0075](../../../docs/adrs/0075-rehearse-preview-and-settle-raw-upgrades.md)); stop if it fails:
+   Then rehearse the upgrade from the previous release ([ADR 0075](../../../docs/adrs/0075-rehearse-raw-upgrades.md)); stop if it fails:
    ```sh
    ./scripts/platform local upgrade
    ```

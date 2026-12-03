@@ -8,16 +8,12 @@ constraints, drop the legacy schema, and record ``'started'`` and
 ``'completed'`` rows in the append-only ``pipelines.raw_migrations`` ledger so
 interrupted runs resume safely. Snowflake renames the schema in place with
 ``ALTER SCHEMA ... RENAME TO ...``.
-
-A legacy schema beside a current one that no interrupted migration explains
-is a conflict. A migration refuses it unless told to keep the legacy copy
-(``replace_current``, ADR 0075), which drops the current schema first.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass
 
 from analytics_client_config import SchemaRename
 from dlt.common.destination import TDestinationReferenceArg
@@ -42,7 +38,6 @@ from analytics_ingestion.kit.migration_gates import (
     require_migrated,
     schemata,
     sql_client,
-    table_rows,
 )
 from analytics_ingestion.kit.runtime import Target, target, target_name
 
@@ -53,13 +48,11 @@ __all__ = [
     "MigrationConflictError",
     "MigrationResult",
     "PendingMigrationError",
-    "check_constraints",
     "check_target_migrated",
     "copy_table",
     "migrate_destination",
     "migrate_target",
     "require_migrated",
-    "schema_tables",
     "snowflake_rename_sql",
 ]
 
@@ -108,8 +101,6 @@ class MigrationResult:
     old_schema: str
     new_schema: str
     tables_copied: tuple[str, ...]
-    # Rows in each table of a current schema dropped to keep the legacy copy.
-    replaced: Mapping[str, int] = field(default_factory=dict[str, int])
 
 
 def _quote_exact(client: SqlClientBase[object], identifier: str) -> str:
@@ -134,8 +125,7 @@ def _unsupported_objects(client: SqlClientBase[object], schema: str) -> list[str
     return found
 
 
-def schema_tables(client: SqlClientBase[object], schema: str) -> list[str]:
-    """The base tables of ``schema``; refuses any other object in it."""
+def _schema_tables(client: SqlClientBase[object], schema: str) -> list[str]:
     rows: Sequence[Sequence[object]] | None = client.execute_sql(
         "select table_name, table_type from information_schema.tables "
         "where table_catalog = current_database() and table_schema = %s",
@@ -247,38 +237,6 @@ def _verify_copied_table(
         raise RuntimeError(f"Constraint mismatch copying {old_ref} to {new_ref}")
 
 
-def check_constraints(
-    client: SqlClientBase[object], schema: str, table: str
-) -> list[tuple[str, str]]:
-    """``schema.table``'s constraints; refuses one a copy can't carry."""
-    constraints = _table_constraints(client, schema, table)
-    unsupported = [
-        f"{kind}: {text}"
-        for kind, text in constraints
-        if kind not in SUPPORTED_CONSTRAINTS
-    ]
-    if unsupported:
-        raise MigrationConflictError(
-            f"Table {_qualify_exact(client, schema, table)} has unsupported "
-            f"constraints: {', '.join(unsupported)}"
-        )
-    return constraints
-
-
-def _replace_current(
-    client: SqlClientBase[object], rename: SchemaRename, old: str, new: str
-) -> MigrationResult:
-    """Put legacy schema ``old`` in place of conflicting current schema
-    ``new``, in one transaction: a failure leaves both as they were. Catch no
-    database error in it: dlt's DuckDB client rolls back on one unnoticed."""
-    if isinstance(client, SnowflakeSqlClient):
-        raise MigrationConflictError("Snowflake can't keep the legacy copy")
-    with client.begin_transaction():
-        lost = table_rows(client, new)
-        _ = client.execute_sql(f"DROP SCHEMA {_quote_exact(client, new)} CASCADE")
-        return replace(_migrate_duck(client, rename, old, None), replaced=lost)
-
-
 def copy_table(
     client: SqlClientBase[object], old_schema: str, new_schema: str, table: str
 ) -> None:
@@ -286,7 +244,17 @@ def copy_table(
     old_ref = _qualify_exact(client, old_schema, table)
     new_ref = f"{_quote_folded(client, new_schema)}.{_quote_exact(client, table)}"
     columns = _table_columns(client, old_schema, table)
-    constraints = check_constraints(client, old_schema, table)
+    constraints = _table_constraints(client, old_schema, table)
+    unsupported = [
+        f"{kind}: {text}"
+        for kind, text in constraints
+        if kind not in SUPPORTED_CONSTRAINTS
+    ]
+    if unsupported:
+        listed = ", ".join(unsupported)
+        raise MigrationConflictError(
+            f"Table {old_ref} has unsupported constraints: {listed}"
+        )
     if not columns:
         raise RuntimeError(f"Table {old_ref} reported no columns")
     defs = [_column_ddl(client, col) for col in columns] + [
@@ -306,10 +274,9 @@ def _migrate_duck(
     if actual_new is not None and latest_status(client, rename) != "started":
         raise MigrationConflictError(
             f"{rename.source}: both legacy schema {actual_old} and target schema "
-            f"{actual_new} exist without an in-progress migration record; "
-            "nothing says which copy to keep"
+            f"{actual_new} exist without an in-progress migration record"
         )
-    tables = schema_tables(client, actual_old)
+    tables = _schema_tables(client, actual_old)
     append_ledger(client, rename, "started")
     _ = client.execute_sql(
         f"CREATE SCHEMA IF NOT EXISTS {_quote_folded(client, rename.new_schema)}"
@@ -354,14 +321,10 @@ def _finalize_interrupted(
 
 
 def migrate_destination(
-    destination: TDestinationReferenceArg,
-    renames: Sequence[SchemaRename],
-    *,
-    replace_current: bool = False,
+    destination: TDestinationReferenceArg, renames: Sequence[SchemaRename]
 ) -> list[MigrationResult]:
     """Execute ``renames`` on ``destination`` when the legacy schema exists, or
-    finalize interrupted cutovers whose ledger still ends in ``started``.
-    ``replace_current`` replaces a current schema that conflicts."""
+    finalize interrupted cutovers whose ledger still ends in ``started``."""
     if not renames:
         return []
     migrated: list[MigrationResult] = []
@@ -377,59 +340,39 @@ def migrate_destination(
                 ) is not None:
                     migrated.append(done)
                 continue
-            started = latest_status(client, rename) == "started"
-            if replace_current and actual_new and not started:
-                result = _replace_current(client, rename, actual_old, actual_new)
-            elif is_snowflake:
-                result = _migrate_snowflake(destination, client, rename, actual_new)
-            else:
-                result = _migrate_duck(client, rename, actual_old, actual_new)
+            result = (
+                _migrate_snowflake(destination, client, rename, actual_new)
+                if is_snowflake
+                else _migrate_duck(client, rename, actual_old, actual_new)
+            )
             migrated.append(result)
     return migrated
 
 
-def _migrate_existing(
-    where: Target, rename: SchemaRename, replace_current: bool
-) -> list[MigrationResult]:
+def _migrate_existing(where: Target, rename: SchemaRename) -> list[MigrationResult]:
     destination = where.existing()
-    if destination is None:
-        return []
-    return migrate_destination(destination, (rename,), replace_current=replace_current)
+    return [] if destination is None else migrate_destination(destination, (rename,))
 
 
-def _migrate_local(
-    env: Mapping[str, str], where: Target, rename: SchemaRename, replace_current: bool
+def _migrate_local_old_target(
+    env: Mapping[str, str], where: Target, rename: SchemaRename
 ) -> list[MigrationResult]:
-    legacy = rename.old_target
-    old_db = where.duckdb_path if legacy is None else target(env, legacy).duckdb_path
-    if legacy is None or not old_db.is_file():
-        return _migrate_existing(where, rename, replace_current)
-    settled: list[MigrationResult] = []
-
-    def settle(staged: SqlClientBase[object]) -> None:
-        old = schemata(staged).get(rename.old_schema.lower())
-        if old is None:
-            raise MigrationConflictError(f"{old_db} has no {rename.old_schema}")
-        settled.append(_migrate_duck(staged, rename, old, None))
-
-    done, expected_digest = prepare_local_target(
-        where, rename, old_db, settle if replace_current else None
-    )
+    assert rename.old_target is not None
+    old_db = target(env, rename.old_target).duckdb_path
+    if not old_db.is_file():
+        return _migrate_existing(where, rename)
+    done, expected_digest = prepare_local_target(where, rename, old_db)
     if done:
         return []
-    migrated = settled or migrate_destination(where.destination(), (rename,))
+    migrated = migrate_destination(where.destination(), (rename,))
     verify_and_remove_legacy_db(old_db, expected_digest, rename.source)
     return migrated
 
 
 def migrate_target(
-    env: Mapping[str, str],
-    source: str,
-    renames: Sequence[SchemaRename],
-    *,
-    replace_current: bool = False,
+    env: Mapping[str, str], source: str, renames: Sequence[SchemaRename]
 ) -> list[MigrationResult]:
-    """Migrate ``source`` on the target ``env`` selects (``migrate_destination``)."""
+    """Migrate ``source`` on the target selected by ``env``."""
     if not renames:
         return []
     pending = legacy_pending_roots(env, source, renames)
@@ -437,10 +380,11 @@ def migrate_target(
         raise MigrationConflictError(pending_packages_message(source, pending))
     where = target(env, target_name(source))
     if where.warehouse is not None:
-        return migrate_destination(
-            where.destination(), renames, replace_current=replace_current
-        )
+        return migrate_destination(where.destination(), renames)
     migrated: list[MigrationResult] = []
     for rename in renames:
-        migrated.extend(_migrate_local(env, where, rename, replace_current))
+        if rename.old_target is not None:
+            migrated.extend(_migrate_local_old_target(env, where, rename))
+        else:
+            migrated.extend(_migrate_existing(where, rename))
     return migrated

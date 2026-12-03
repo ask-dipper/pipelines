@@ -13,7 +13,6 @@ import pytest
 from analytics_client_config import MIGRATION_STATUS_VARIABLE
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 
-from analytics_ingestion import upgrade_preview
 from analytics_ingestion.client import client_config
 from analytics_ingestion.declared_columns import DECLARED
 from analytics_ingestion.defs import raw_upgrade as module
@@ -36,7 +35,7 @@ QUEUED = dg.DagsterRunStatus.QUEUED
 OLDER = {"shop_id", "order_id"}
 
 
-def environment(
+def _environment(
     root: Path, monkeypatch: pytest.MonkeyPatch, body: str = ORDERS
 ) -> dict[str, str]:
     env = write_environment(monkeypatch, root, body)
@@ -45,7 +44,7 @@ def environment(
     return env
 
 
-def older_orders(env: Mapping[str, str], dataset: str = "raw_shopify_orders") -> Path:
+def _older_orders(env: Mapping[str, str], dataset: str = "raw_shopify_orders") -> Path:
     """Load ``orders`` into ``dataset`` with two of its declared columns, as
     an older release would have; the local DuckDB file."""
     where = target(env, "shopify_orders")
@@ -77,13 +76,10 @@ def _schemata(database: Path) -> set[str]:
     return {str(name) for (name,) in rows}
 
 
-def _execute(
-    source: str, tags: Mapping[str, str], **settings: str
-) -> dg.ExecuteInProcessResult:
-    config = {"source": source, **settings}
+def _execute(source: str, tags: Mapping[str, str]) -> dg.ExecuteInProcessResult:
     with dg.instance_for_test() as instance:
         return module.job.execute_in_process(
-            run_config={"ops": {module.OP_NAME: {"config": config}}},
+            run_config={"ops": {module.OP_NAME: {"config": {"source": source}}}},
             instance=instance,
             tags=dict(tags),
             raise_on_error=False,
@@ -109,8 +105,8 @@ def _added(result: dg.ExecuteInProcessResult) -> dict[str, list[str]]:
 def test_one_run_migrates_then_adds_declared_columns(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = environment(tmp_path, monkeypatch)
-    database = older_orders(env, "shopify_orders_raw")
+    env = _environment(tmp_path, monkeypatch)
+    database = _older_orders(env, "shopify_orders_raw")
 
     result = _execute("shopify_orders", _resource(env, "shopify_orders"))
 
@@ -130,8 +126,8 @@ def test_one_run_migrates_then_adds_declared_columns(
 def test_an_older_table_gets_the_declared_columns(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = environment(tmp_path, monkeypatch)
-    database = older_orders(env)
+    env = _environment(tmp_path, monkeypatch)
+    database = _older_orders(env)
 
     result = _execute("shopify_orders", _resource(env, "shopify_orders"))
 
@@ -145,7 +141,7 @@ def test_an_older_table_gets_the_declared_columns(
 def test_a_source_never_loaded_gets_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = environment(tmp_path, monkeypatch)
+    env = _environment(tmp_path, monkeypatch)
 
     result = _execute("shopify_orders", _resource(env, "shopify_orders"))
 
@@ -158,7 +154,7 @@ def test_a_source_never_loaded_gets_nothing(
 def test_a_connection_gets_its_source_s_declared_columns(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = environment(tmp_path, monkeypatch, VERACORE_A)
+    env = _environment(tmp_path, monkeypatch, VERACORE_A)
     where = target(env, "veracore_a")
     hints = DECLARED["veracore"]["offers"]
     first = next(iter(hints))
@@ -182,10 +178,10 @@ def test_a_connection_gets_its_source_s_declared_columns(
 def test_run_refuses_unlisted_stepless_and_untagged_runs(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = environment(
+    env = _environment(
         tmp_path, monkeypatch, ORDERS + "  ga4:\n    history_start: 2026-01-01\n"
     )
-    database = older_orders(env, "shopify_orders_raw")
+    database = _older_orders(env, "shopify_orders_raw")
 
     assert "client.yaml doesn't turn klaviyo on" in _failure(
         _execute("klaviyo", {EXCLUSIVE_RESOURCE: "klaviyo"})
@@ -207,10 +203,10 @@ def test_run_refuses_unlisted_stepless_and_untagged_runs(
 def test_a_migration_conflict_fails_without_retry_and_adds_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = environment(tmp_path, monkeypatch)
-    database = older_orders(env)
+    env = _environment(tmp_path, monkeypatch)
+    database = _older_orders(env)
     # Both the legacy and the current schema hold data: nothing says which wins.
-    _ = older_orders(env, "shopify_orders_raw")
+    _ = _older_orders(env, "shopify_orders_raw")
 
     message = _failure(_execute("shopify_orders", _resource(env, "shopify_orders")))
 
@@ -218,81 +214,11 @@ def test_a_migration_conflict_fails_without_retry_and_adds_nothing(
     assert "retail_location_id" not in _orders_columns(database)
 
 
-def test_a_preview_reports_the_plan_and_changes_nothing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    env = environment(tmp_path, monkeypatch)
-    database = older_orders(env, "shopify_orders_raw")
-    tags = _resource(env, "shopify_orders")
-
-    result = _execute("shopify_orders", tags, mode="preview")
-
-    assert result.success
-    assert set(report(result)) == set(module.METADATA["preview"])
-    plan = cast(dict[str, object], report(result)["plan"])
-    [migration] = cast(list[dict[str, object]], plan["migrations"])
-    assert migration["action"] == "migrate"
-    assert cast(dict[str, int], migration["legacy_rows"])["orders"] == 1
-    declared = set(DECLARED["shopify_orders"]["orders"])
-    assert set(cast(dict[str, list[str]], plan["add"])["orders"]) == declared - OLDER
-    assert _schemata(database) >= {"shopify_orders_raw"}
-    assert "raw_shopify_orders" not in _schemata(database)
-
-    # Loaded under both names: the plan counts each copy and adds nothing.
-    _ = older_orders(env)
-    result = _execute("shopify_orders", tags, mode="preview")
-    plan = cast(dict[str, object], report(result)["plan"])
-    [migration] = cast(list[dict[str, object]], plan["migrations"])
-    assert migration["action"] == "conflict"
-    assert cast(dict[str, int], migration["current_rows"])["orders"] == 1
-    assert plan["add"] == {}
-
-
-def test_keeping_the_legacy_copy_settles_a_conflict_then_adds_columns(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    env = environment(tmp_path, monkeypatch)
-    database = older_orders(env)
-    _ = older_orders(env, "shopify_orders_raw")
-    tags = _resource(env, "shopify_orders")
-
-    result = _execute("shopify_orders", tags, on_conflict="keep_legacy")
-
-    assert result.success
-    assert set(report(result)) == set(module.METADATA["apply"])
-    [migrated] = cast(list[dict[str, object]], report(result)["migrated"])
-    assert cast(dict[str, int], migrated["replaced"])["orders"] == 1
-    assert "shopify_orders_raw" not in _schemata(database)
-    assert "retail_location_id" in _orders_columns(database)
-    # Settled: the same run again finds nothing to do.
-    again = _execute("shopify_orders", tags, on_conflict="keep_legacy")
-    assert report(again)["migrated"] == []
-
-
-def test_the_release_preview_covers_every_source_and_flags_a_conflict(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    env = environment(tmp_path, monkeypatch, TWO)
-    _ = older_orders(env, "shopify_orders_raw")
-
-    assert upgrade_preview.main() == 0
-    printed = cast(dict[str, dict[str, object]], json.loads(capsys.readouterr().out))
-    assert sorted(printed) == ["klaviyo", "shopify_orders"]
-    [migration] = cast(list[dict[str, object]], printed["shopify_orders"]["migrations"])
-    assert migration["action"] == "migrate"
-    assert printed["klaviyo"] == {"add": {}, "migrations": []}
-
-    _ = older_orders(env)
-    assert upgrade_preview.main() == upgrade_preview.BLOCKED
-
-
 def test_a_run_queued_for_other_work_changes_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = environment(tmp_path, monkeypatch)
-    database = older_orders(env)
+    env = _environment(tmp_path, monkeypatch)
+    database = _older_orders(env)
     tags = _resource(env, "shopify_orders")
     stale = {**tags, module.FINGERPRINT_TAG: "shopify_orders:stale"}
     current = module.fingerprint(client_config(), "shopify_orders")
@@ -305,11 +231,11 @@ def test_a_run_queued_for_other_work_changes_nothing(
     assert _execute("shopify_orders", asked).success
 
 
-def test_job_never_retries_runs_in_work_lane_and_is_startable() -> None:
+def test_job_never_retries_runs_in_work_lane_and_is_not_startable() -> None:
     assert WORK_LANE.items() <= module.job.tags.items()
     assert module.job.tags["dagster/max_retries"] == "0"
     assert module.job.tags["dagster/max_runtime"] == str(module.MAX_SECONDS)
-    assert STARTABLE.items() <= module.job.tags.items()
+    assert not (STARTABLE.keys() & module.job.tags.keys())
     assert EXCLUSIVE_RESOURCE not in module.job.tags
 
 
@@ -396,7 +322,7 @@ def test_a_fingerprint_changes_with_a_declared_column() -> None:
 def test_a_fingerprint_changes_with_a_declared_rename(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    _ = environment(tmp_path, monkeypatch, TWO)
+    _ = _environment(tmp_path, monkeypatch, TWO)
     config = client_config()
     before = module.fingerprint(config, "shopify_orders")
 
@@ -417,7 +343,7 @@ def test_a_fingerprint_changes_with_a_declared_rename(
 def test_the_sensor_ships_running_every_thirty_seconds(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    _ = environment(tmp_path, monkeypatch, TWO)
+    _ = _environment(tmp_path, monkeypatch, TWO)
     sensor = module.defs().resolve_sensor_def(module.SENSOR_NAME)
 
     assert sensor.default_status == dg.DefaultSensorStatus.RUNNING
@@ -430,7 +356,7 @@ def test_a_first_tick_asks_with_the_source_s_resource_tag(
     all_sources = tmp_path / "all"
     all_sources.mkdir()
     orders_load = load(monkeypatch, all_sources).resolve_job_def("shopify_orders_load")
-    _ = environment(tmp_path, monkeypatch, TWO)
+    _ = _environment(tmp_path, monkeypatch, TWO)
     config = client_config()
     sensor = module.defs().resolve_sensor_def(module.SENSOR_NAME)
 
@@ -460,7 +386,7 @@ def test_a_first_tick_asks_with_the_source_s_resource_tag(
 def test_a_successful_run_stops_the_sensor_asking(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    _ = environment(tmp_path, monkeypatch)
+    _ = _environment(tmp_path, monkeypatch)
     sensor = module.defs().resolve_sensor_def(module.SENSOR_NAME)
 
     with dg.instance_for_test() as instance:
@@ -486,7 +412,7 @@ def test_a_successful_run_stops_the_sensor_asking(
 def test_definitions_omit_job_and_sensor_without_a_step(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    _ = environment(tmp_path, monkeypatch, GA4)
+    _ = _environment(tmp_path, monkeypatch, GA4)
     loaded = module.defs()
 
     assert list(loaded.jobs or []) == []
@@ -496,7 +422,7 @@ def test_definitions_omit_job_and_sensor_without_a_step(
 def test_sensor_tick_publishes_pending_status(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    env = environment(tmp_path, monkeypatch, TWO)
+    env = _environment(tmp_path, monkeypatch, TWO)
     status_file = tmp_path / "artifacts" / "raw-migrations-pending.json"
     monkeypatch.setenv(MIGRATION_STATUS_VARIABLE, str(status_file))
     full_env = {**env, MIGRATION_STATUS_VARIABLE: str(status_file)}

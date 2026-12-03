@@ -31,14 +31,14 @@ END = datetime(2026, 12, 1, tzinfo=UTC)
 SHOPIFY_RENAME = renames_for_source("shopify_orders")
 
 
-def fetch(pipeline: Pipeline, sql: str) -> list[tuple[object, ...]]:
+def _rows(pipeline: Pipeline, sql: str) -> list[tuple[object, ...]]:
     with pipeline.sql_client() as client:
         found: Sequence[Sequence[object]] | None = client.execute_sql(sql)
     return [tuple(row) for row in found or []]
 
 
-def schemata(pipeline: Pipeline) -> set[str]:
-    rows = fetch(
+def _schemata(pipeline: Pipeline) -> set[str]:
+    rows = _rows(
         pipeline,
         "select schema_name from information_schema.schemata "
         "where catalog_name = current_database()",
@@ -46,7 +46,7 @@ def schemata(pipeline: Pipeline) -> set[str]:
     return {str(row[0]).lower() for row in rows}
 
 
-def pipeline_for(
+def _pipeline_for(
     warehouse: Callable[[Path], Pipeline], root: Path, dataset: str
 ) -> Pipeline:
     base = warehouse(root)
@@ -58,12 +58,12 @@ def pipeline_for(
     )
 
 
-def seed_legacy(
+def _seed_legacy(
     warehouse: Callable[[Path], Pipeline],
     root: Path,
     dataset: str = "shopify_orders_raw",
 ) -> Pipeline:
-    pipeline = pipeline_for(warehouse, root, dataset)
+    pipeline = _pipeline_for(warehouse, root, dataset)
     _ = pipeline.run(
         dlt.resource(
             [{"id": 1, "total": 10}, {"id": 2, "total": 20}],
@@ -77,7 +77,7 @@ def seed_legacy(
 
 
 def _ledger(pipeline: Pipeline) -> list[tuple[str, str, str]]:
-    rows = fetch(
+    rows = _rows(
         pipeline,
         "select migration_id, source, status from pipelines.raw_migrations "
         "order by recorded_at, status",
@@ -89,7 +89,7 @@ def _ledger(pipeline: Pipeline) -> list[tuple[str, str, str]]:
 def test_migration_copies_all_tables_verifies_counts_and_is_idempotent(
     tmp_path: Path, warehouse: Callable[[Path], Pipeline]
 ) -> None:
-    pipeline = seed_legacy(warehouse, tmp_path)
+    pipeline = _seed_legacy(warehouse, tmp_path)
 
     migrated = migrate_destination(pipeline.destination, SHOPIFY_RENAME)
 
@@ -99,12 +99,12 @@ def test_migration_copies_all_tables_verifies_counts_and_is_idempotent(
     assert {"orders", "refunds", "_dlt_loads", "_dlt_version"} <= set(
         migrated[0].tables_copied
     )
-    assert "shopify_orders_raw" not in schemata(pipeline)
-    assert "raw_shopify_orders" in schemata(pipeline)
-    assert fetch(
+    assert "shopify_orders_raw" not in _schemata(pipeline)
+    assert "raw_shopify_orders" in _schemata(pipeline)
+    assert _rows(
         pipeline, "select id, total from raw_shopify_orders.orders order by id"
     ) == [(1, 10), (2, 20)]
-    not_null = fetch(
+    not_null = _rows(
         pipeline,
         "select column_name, is_nullable from duckdb_columns() "
         "where database_name = current_database() "
@@ -128,9 +128,9 @@ def test_migration_copies_all_tables_verifies_counts_and_is_idempotent(
 def test_subsequent_windowed_load_merges_on_migrated_tables(
     tmp_path: Path, warehouse: Callable[[Path], Pipeline]
 ) -> None:
-    legacy = seed_legacy(warehouse, tmp_path)
+    legacy = _seed_legacy(warehouse, tmp_path)
     _ = migrate_destination(legacy.destination, SHOPIFY_RENAME)
-    target_pipe = pipeline_for(warehouse, tmp_path, "raw_shopify_orders")
+    target_pipe = _pipeline_for(warehouse, tmp_path, "raw_shopify_orders")
 
     def read(_env: Mapping[str, str], _s: datetime, _e: datetime) -> DltSource:
         res = dlt.resource(
@@ -151,7 +151,7 @@ def test_subsequent_windowed_load_merges_on_migrated_tables(
     )
     _ = load(source, {}, (START, END))
 
-    assert fetch(
+    assert _rows(
         target_pipe, "select id, total from raw_shopify_orders.orders order by id"
     ) == [(1, 10), (2, 25), (3, 30)]
 
@@ -162,7 +162,7 @@ def test_interrupted_migration_resumes_safely_on_retry(
     warehouse: Callable[[Path], Pipeline],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    pipeline = seed_legacy(warehouse, tmp_path)
+    pipeline = _seed_legacy(warehouse, tmp_path)
     original = module.copy_table
     seen: list[str] = []
 
@@ -178,8 +178,8 @@ def test_interrupted_migration_resumes_safely_on_retry(
     with pytest.raises(RuntimeError, match="simulated crash"):
         _ = migrate_destination(pipeline.destination, SHOPIFY_RENAME)
 
-    assert "shopify_orders_raw" in schemata(pipeline)
-    assert "raw_shopify_orders" in schemata(pipeline)
+    assert "shopify_orders_raw" in _schemata(pipeline)
+    assert "raw_shopify_orders" in _schemata(pipeline)
     assert _ledger(pipeline) == [
         ("0001_unify_raw_schema_names", "shopify_orders", "started")
     ]
@@ -188,11 +188,11 @@ def test_interrupted_migration_resumes_safely_on_retry(
     resumed = migrate_destination(pipeline.destination, SHOPIFY_RENAME)
 
     assert len(resumed) == 1
-    assert "shopify_orders_raw" not in schemata(pipeline)
-    assert fetch(
+    assert "shopify_orders_raw" not in _schemata(pipeline)
+    assert _rows(
         pipeline, "select id, total from raw_shopify_orders.orders order by id"
     ) == [(1, 10), (2, 20)]
-    not_null = fetch(
+    not_null = _rows(
         pipeline,
         "select column_name, is_nullable from duckdb_columns() "
         "where database_name = current_database() "
@@ -212,21 +212,21 @@ def test_interrupted_migration_resumes_safely_on_retry(
 def test_dual_schema_conflict_without_started_ledger_fails_fast(
     tmp_path: Path, warehouse: Callable[[Path], Pipeline]
 ) -> None:
-    legacy = seed_legacy(warehouse, tmp_path, "shopify_orders_raw")
-    _ = seed_legacy(warehouse, tmp_path, "raw_shopify_orders")
+    legacy = _seed_legacy(warehouse, tmp_path, "shopify_orders_raw")
+    _ = _seed_legacy(warehouse, tmp_path, "raw_shopify_orders")
 
     with pytest.raises(MigrationConflictError, match="shopify_orders_raw"):
         _ = migrate_destination(legacy.destination, SHOPIFY_RENAME)
 
-    assert "shopify_orders_raw" in schemata(legacy)
-    assert "raw_shopify_orders" in schemata(legacy)
+    assert "shopify_orders_raw" in _schemata(legacy)
+    assert "raw_shopify_orders" in _schemata(legacy)
 
 
 @pytest.mark.parametrize("warehouse", [duckdb_pipeline, ducklake])
 def test_non_base_table_in_legacy_schema_is_refused(
     tmp_path: Path, warehouse: Callable[[Path], Pipeline]
 ) -> None:
-    pipeline = seed_legacy(warehouse, tmp_path)
+    pipeline = _seed_legacy(warehouse, tmp_path)
     with pipeline.sql_client() as client:
         _ = client.execute_sql(
             "create view shopify_orders_raw.v_orders as "
@@ -241,8 +241,8 @@ def test_non_base_table_in_legacy_schema_is_refused(
 def test_require_migrated_blocks_load_before_read_and_stoppable_disables_retries(
     tmp_path: Path, warehouse: Callable[[Path], Pipeline]
 ) -> None:
-    pipeline = seed_legacy(warehouse, tmp_path)
-    target_pipe = pipeline_for(warehouse, tmp_path, "raw_shopify_orders")
+    pipeline = _seed_legacy(warehouse, tmp_path)
+    target_pipe = _pipeline_for(warehouse, tmp_path, "raw_shopify_orders")
     read_called = False
 
     def read(_env: Mapping[str, str], _s: datetime, _e: datetime) -> DltSource:
@@ -273,7 +273,7 @@ def test_interrupted_cutover_finalizes_started_ledger_receipt_on_retry(
     warehouse: Callable[[Path], Pipeline],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    pipeline = seed_legacy(warehouse, tmp_path)
+    pipeline = _seed_legacy(warehouse, tmp_path)
     original = module.copy_table
     seen: list[str] = []
 
@@ -305,15 +305,15 @@ def test_interrupted_cutover_finalizes_started_ledger_receipt_on_retry(
 
 
 def test_migration_refuses_schema_with_sequence(tmp_path: Path) -> None:
-    pipeline = seed_legacy(duckdb_pipeline, tmp_path)
+    pipeline = _seed_legacy(duckdb_pipeline, tmp_path)
     with pipeline.sql_client() as client:
         _ = client.execute_sql("create sequence shopify_orders_raw.raw_ids start 42")
 
     with pytest.raises(MigrationConflictError, match="raw_ids"):
         _ = migrate_destination(pipeline.destination, SHOPIFY_RENAME)
 
-    assert "shopify_orders_raw" in schemata(pipeline)
-    assert fetch(
+    assert "shopify_orders_raw" in _schemata(pipeline)
+    assert _rows(
         pipeline,
         "select sequence_name from duckdb_sequences() "
         "where database_name = current_database() "
@@ -324,7 +324,7 @@ def test_migration_refuses_schema_with_sequence(tmp_path: Path) -> None:
 def test_migration_preserves_duckdb_constraints_and_refuses_foreign_keys(
     tmp_path: Path,
 ) -> None:
-    pipeline = pipeline_for(duckdb_pipeline, tmp_path, "shopify_orders_raw")
+    pipeline = _pipeline_for(duckdb_pipeline, tmp_path, "shopify_orders_raw")
     with pipeline.sql_client() as client:
         _ = client.execute_sql("create schema if not exists shopify_orders_raw")
         _ = client.execute_sql(
@@ -338,7 +338,7 @@ def test_migration_preserves_duckdb_constraints_and_refuses_foreign_keys(
             "insert into shopify_orders_raw.items values (1, 'a', 5)"
         )
         expected_constraints = sorted(
-            fetch(
+            _rows(
                 pipeline,
                 "select constraint_type, constraint_text from duckdb_constraints() "
                 "where database_name = current_database() "
@@ -349,7 +349,7 @@ def test_migration_preserves_duckdb_constraints_and_refuses_foreign_keys(
     _ = migrate_destination(pipeline.destination, SHOPIFY_RENAME)
 
     migrated_constraints = sorted(
-        fetch(
+        _rows(
             pipeline,
             "select constraint_type, constraint_text from duckdb_constraints() "
             "where database_name = current_database() "
@@ -357,11 +357,11 @@ def test_migration_preserves_duckdb_constraints_and_refuses_foreign_keys(
         )
     )
     assert migrated_constraints == expected_constraints
-    assert fetch(pipeline, "select id, code, sku from raw_shopify_orders.items") == [
+    assert _rows(pipeline, "select id, code, sku from raw_shopify_orders.items") == [
         (1, "a", 5)
     ]
 
-    fk_pipe = pipeline_for(duckdb_pipeline, tmp_path / "fk", "shopify_orders_raw")
+    fk_pipe = _pipeline_for(duckdb_pipeline, tmp_path / "fk", "shopify_orders_raw")
     with fk_pipe.sql_client() as client:
         _ = client.execute_sql("create schema if not exists shopify_orders_raw")
         _ = client.execute_sql(
@@ -375,4 +375,4 @@ def test_migration_preserves_duckdb_constraints_and_refuses_foreign_keys(
 
     with pytest.raises(MigrationConflictError, match="FOREIGN KEY"):
         _ = migrate_destination(fk_pipe.destination, SHOPIFY_RENAME)
-    assert "shopify_orders_raw" in schemata(fk_pipe)
+    assert "shopify_orders_raw" in _schemata(fk_pipe)

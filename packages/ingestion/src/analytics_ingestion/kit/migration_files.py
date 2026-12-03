@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -44,10 +44,6 @@ FILE_COLUMNS: Mapping[str, str] = {
 }
 
 
-# Migrates the legacy schema of a staged copy of a legacy DuckDB file.
-type Settle = Callable[[SqlClientBase[object]], None]
-
-
 def _ensure_ledger_table(
     client: SqlClientBase[object], table: str, columns: Mapping[str, str]
 ) -> None:
@@ -75,10 +71,11 @@ def append_ledger(
         table = client.make_qualified_table_name(LEDGER_TABLE)
         columns = ", ".join(COLUMNS)
         insert = f"insert into {table} ({columns}) values (%s, %s, %s, %s, %s, %s)"
-        # Made first, never on a failed insert: dlt's DuckDB client rolls back
-        # on any error, which would end a caller's transaction unnoticed.
-        _ensure_ledger_table(client, table, COLUMNS)
-        _ = client.execute_sql(insert, *row)
+        try:
+            _ = client.execute_sql(insert, *row)
+        except DestinationUndefinedEntity:
+            _ensure_ledger_table(client, table, COLUMNS)
+            _ = client.execute_sql(insert, *row)
 
 
 def latest_status(client: SqlClientBase[object], rename: SchemaRename) -> str | None:
@@ -166,14 +163,12 @@ def _checkpoint_legacy_db(old_db: Path, source: str) -> str:
         _ = con.execute("CHECKPOINT")
     if _wal_path(old_db).exists():
         raise MigrationConflictError(
-            f"{source}: database {old_db} still has an active WAL file"
+            f"{source}: legacy database {old_db} still has an active WAL file"
         )
     return _file_sha256(old_db)
 
 
-def _copy_duckdb_file(
-    old_db: Path, new_db: Path, rename: SchemaRename, settle: Settle | None = None
-) -> str:
+def _copy_duckdb_file(old_db: Path, new_db: Path, rename: SchemaRename) -> str:
     digest = _checkpoint_legacy_db(old_db, rename.source)
     new_db.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = new_db.with_name(f"{new_db.name}.migrating")
@@ -182,8 +177,6 @@ def _copy_duckdb_file(
         with sql_client(dlt.destinations.duckdb(str(tmp)), rename.new_schema) as client:
             _record_file_digest(client, rename, digest)
             append_ledger(client, rename, "started")
-            if settle is not None:
-                settle(client)
             _ = client.execute_sql("CHECKPOINT")
         if _wal_path(tmp).exists():
             raise MigrationConflictError(
@@ -210,22 +203,10 @@ def verify_and_remove_legacy_db(
     _wal_path(old_db).unlink(missing_ok=True)
 
 
-def receipt_matches(where: Target, rename: SchemaRename, old_db: Path) -> bool:
-    """Whether ``where``'s DuckDB file records that it was copied from
-    ``old_db`` as it is now."""
-    if _wal_path(old_db).exists():
-        return False
-    with sql_client(where.destination(), rename.new_schema) as client:
-        recorded = _latest_file_digest(client, rename)
-    return recorded is not None and recorded == _file_sha256(old_db)
-
-
 def prepare_local_target(
-    where: Target, rename: SchemaRename, old_db: Path, settle: Settle | None = None
+    where: Target, rename: SchemaRename, old_db: Path
 ) -> tuple[bool, str]:
     """Ensure ``where.duckdb_path`` holds a verified copy of ``old_db``.
-    Given ``settle``, a file that isn't such a copy is replaced by one that
-    ``settle`` has migrated: the current file goes only for a whole one.
 
     Returns ``(already_finished_and_cleaned, expected_source_sha256)``.
     """
@@ -242,11 +223,6 @@ def prepare_local_target(
         found = schemata(client)
         status = latest_status(client, rename)
     if recorded is None or recorded != old_digest:
-        if settle is not None:
-            # The copy takes the current file's place in one step, so leave
-            # no write-ahead log of the current file for it to inherit.
-            _ = _checkpoint_legacy_db(new_db, rename.source)
-            return False, _copy_duckdb_file(old_db, new_db, rename, settle)
         raise MigrationConflictError(
             f"{rename.source}: both {old_db} and {new_db} exist without a "
             "matching migration file receipt"

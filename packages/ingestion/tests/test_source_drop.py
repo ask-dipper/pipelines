@@ -20,9 +20,10 @@ from analytics_ingestion.defs.staging_ownership import Claim
 from analytics_ingestion.kit.coverage import publish
 from analytics_ingestion.kit.dagster import DATASET
 from analytics_ingestion.kit.drop import DropFailed, drop_coverage, drop_staging
+from analytics_ingestion.kit.migrations import MigrationConflictError
 from analytics_ingestion.kit.runtime import target
 from analytics_ingestion.kit.writes import open_writes
-from analytics_ingestion.source_data import owned
+from analytics_ingestion.source_data import migrate_source, owned
 from tests.dagster_runs import report
 from tests.pipe_fakes import PIPE, client_repo, commit
 from tests.source_environment import SOURCES, write_environment
@@ -93,6 +94,26 @@ def test_a_drop_deletes_the_source_and_forgets_its_assets(
         ]
     assert not root.exists()
     assert (kept / "fairing.duckdb").is_file()
+
+
+def test_a_drop_clears_a_source_loaded_under_both_raw_schema_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A client that loaded on a release that renamed the schema without a
+    # migration has both, and raw_upgrade refuses it. The drop is the way out.
+    env = _environment(tmp_path, monkeypatch)
+    root = _loaded(env, "shopify_orders", "shopify_orders_raw", "raw_shopify_orders")
+    with pytest.raises(MigrationConflictError):
+        _ = migrate_source(env, "shopify_orders")
+    with dg.instance_for_test() as instance:
+        result = job.execute_in_process(
+            run_config=_settings("shopify_orders"), instance=instance
+        )
+
+    assert report(result)["datasets"] == ["raw_shopify_orders"]
+    # The local target is one file, so both copies went with it.
+    assert not root.exists()
+    assert migrate_source(env, "shopify_orders") == []
 
 
 def test_a_wipe_leaves_a_source_whose_name_differs_at_an_underscore(

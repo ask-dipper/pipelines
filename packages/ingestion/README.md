@@ -184,34 +184,11 @@ neither a declared rename nor declared columns, and a run without the source's
 loads. It also refuses a run the sensor asked for before what the source
 declares changed, such as before a `client.yaml` edit; the sensor asks again.
 
-A person, or a tool such as Dipper, starts the job too
-([ADR 0075](../../docs/adrs/0075-rehearse-preview-and-settle-raw-upgrades.md)):
-it is startable, and a run needs the source and that tag. Two settings change
-what a run does:
-
-- `mode: preview` changes no data. The run's `plan` metadata says, for each
-  declared rename, whether a run would do nothing (`none`), `migrate`,
-  `resume` an interrupted migration, stop on a `conflict` or `refuse`, with
-  the reason and each copy's rows by table, and lists the columns it would
-  add.
-- `on_conflict: keep_legacy` settles a source that has tables under both a
-  legacy schema and its current one. The run drops the current schema, logs
-  the rows it dropped by table, and migrates the legacy schema into its
-  place, all or nothing. It first deletes the source's coverage records and
-  forgets which days it loaded, so its loads refuse until a history load.
-  Snowflake refuses it. Load again the days that were loaded into the current schema. The
-  default, `refuse`, fails the run and changes nothing.
-
-To see what a release would do before a client runs it, run that release's
-ingestion image with the environment and mounts of the client's ingestion
-service:
-
-```sh
-python -m analytics_ingestion.upgrade_preview
-```
-
-It prints each enabled source's plan as JSON and exits 2 when any source's
-upgrade would stop. Run it while no `raw_upgrade` run is in progress.
+It is not a startable job; to run it by hand, give it the source and that
+tag. For a source with tables under both a legacy schema and its current
+one, which the job refuses: turn the source off, run `source_drop`, turn it
+on and load its history again
+([ADR 0075](../../docs/adrs/0075-rehearse-raw-upgrades.md)).
 
 ### Declared columns
 
