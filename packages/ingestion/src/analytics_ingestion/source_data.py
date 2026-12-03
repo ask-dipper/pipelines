@@ -28,7 +28,6 @@ from analytics_ingestion.client_pipes.repository import ever_published
 from analytics_ingestion.declared_columns import declared
 from analytics_ingestion.kit.add_columns import add_columns
 from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging
-from analytics_ingestion.kit.loaded_schemas import forget, moved
 from analytics_ingestion.kit.migration_gates import sync_pending_status
 from analytics_ingestion.kit.migrations import MigrationResult, migrate_target
 from analytics_ingestion.kit.runtime import (
@@ -158,7 +157,6 @@ def drop_source(env: Mapping[str, str], what: Owned) -> Dropped:
     if destination is not None:
         datasets = [d for d in what.datasets if drop_dataset(destination, d)]
         coverage = drop_coverage(destination, what.source)
-        forget(destination, what.source)
     state = where.root.is_dir()
     if state:
         shutil.rmtree(where.root)
@@ -171,14 +169,9 @@ def migrate_source(env: Mapping[str, str], source: str) -> list[MigrationResult]
     renames = renames_for_source(source, config)
     _ = sync_pending_status(env, config)
     try:
-        migrated = migrate_target(env, source, renames)
+        return migrate_target(env, source, renames)
     finally:
         _ = sync_pending_status(env, config)
-    # A run that finished an interrupted migration reports nothing migrated.
-    destination = target(env, target_name(source)).existing()
-    if renames and destination is not None:
-        moved(destination, source, [rename.new_schema for rename in renames])
-    return migrated
 
 
 def add_declared_columns(env: Mapping[str, str], source: str) -> dict[str, list[str]]:
