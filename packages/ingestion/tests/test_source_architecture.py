@@ -46,6 +46,14 @@ _ALLOWED_SHARED_LITERALS: dict[str, set[str]] = {
     },
 }
 _DATASET_ENV_PATTERN = re.compile(r"[A-Z0-9_]+_DATASET")
+# Sources whose Dagster definitions have custom orchestration beyond defs/sources.py.
+_ALLOWED_DAGSTER_TESTS = frozenset(
+    {
+        "test_customer_dagster.py",
+        "test_meta_ads_dagster.py",
+        "test_veracore_dagster.py",
+    }
+)
 
 
 def test_shared_modules_do_not_name_sources_or_connectors() -> None:
@@ -234,3 +242,16 @@ def test_synthetic_single_source_builds_definitions_without_shared_edits(
     )
     built = build_definitions(config, env, registry=ingestion_registry)
     assert built.resolve_job_def("example_api_load").tags[DATASET] == "raw_example_api"
+
+
+def test_no_per_source_dagster_test_files() -> None:
+    """Generic Dagster wiring is tested centrally, not per source (ADR 0070)."""
+    tests_dir = Path(__file__).parent
+    found = {path.name for path in tests_dir.glob("test_*_dagster.py")}
+    unexpected = sorted(found - _ALLOWED_DAGSTER_TESTS)
+    stale = sorted(_ALLOWED_DAGSTER_TESTS - found)
+    assert unexpected == [], (
+        "Per-source Dagster tests belong in shared kit/defs tests unless the "
+        f"source has custom Dagster orchestration: {unexpected}"
+    )
+    assert stale == [], f"Remove deleted files from _ALLOWED_DAGSTER_TESTS: {stale}"

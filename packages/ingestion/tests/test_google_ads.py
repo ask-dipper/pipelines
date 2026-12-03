@@ -562,7 +562,7 @@ def test_settings_are_checked_before_any_request(
     assert not google.requests
 
 
-def test_every_table_and_column_is_described_even_when_empty(
+def test_every_table_is_created_even_when_empty(
     tmp_path: Path, env: dict[str, str], throttled_adapter: ThrottledAdapter
 ) -> None:
     _ = GoogleAds(entities={"campaign": [campaign("1")]}).install(throttled_adapter)
@@ -575,9 +575,3 @@ def test_every_table_and_column_is_described_even_when_empty(
         "select count(*) from information_schema.tables "
         "where table_schema = 'raw_google_ads' and table_name not like '_dlt%'",
     ) == [(len(TABLES),)]
-    tables = attach_only(tmp_path / "state/google_ads/local").default_schema
-    for table in tables.data_tables():
-        assert str(table.get("description", "")).strip(), table.get("name")
-        for name, column in table.get("columns", {}).items():
-            if not name.startswith("_dlt_"):
-                assert str(column.get("description", "")).strip(), name

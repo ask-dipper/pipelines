@@ -65,7 +65,16 @@ Every source also needs:
   ([ADR 0069](../../../docs/adrs/0069-give-named-connections-to-connectors.md));
   `SOURCE_NAMES`, `CONNECTORS`, `CONNECTION_CONNECTORS`, and `Sources.enabled`
   follow from the discovered declarations.
-- Offline fixture tests. CI never reads a live source.
+- Offline fixture tests. CI never reads a live source. Cover the source's own
+  behavior: API requests and authentication, pagination, window filtering,
+  nested resources, row parsing and normalization, repeat-run merge or
+  idempotency, empty-account table creation (when staging reads possibly empty
+  tables), and error/retry handling. Do not add per-source `test_*_dagster.py`
+  files (checked by `tests/test_source_architecture.py`), generic `SettingsFile`
+  field validation, per-source raw description checks
+  (`tests/test_raw_documentation.py` covers every declared source), or
+  column-list assertions already locked by
+  `tests/fixtures/raw_schema/<source>.json`.
 - A page in [docs/sources](sources/) saying what the source loads, how it
   recovers, what it does not do, and why its lane is what it is.
 - A page in [docs/credentials](credentials/) that starts with the name of its
