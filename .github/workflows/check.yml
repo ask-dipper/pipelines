@@ -1,7 +1,11 @@
-# Runs the platform checks. A pushed branch runs what the change router
-# selects; a push to main, or a run started by hand, runs everything.
+# Runs the platform checks on every push to main, and on any branch when
+# started by hand. Other branches are checked locally before they merge
+# (`scripts/platform local check`), so a pushed branch spends no minutes.
 #
-# It runs on every pushed branch. A pull request shows the run on its head.
+# A push to main runs what the change router selects for everything since the
+# last commit that passed on main. A cancelled or failed run therefore leaves
+# its changes to the next run. A run started by hand runs everything, unless
+# its scope is `changed`.
 #
 # `pick-runner` runs first on a self-hosted Dipper runner on lyon-server and reads the org's
 # Actions minutes for this month from the billing API, with the
@@ -22,7 +26,7 @@ name: Check
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   workflow_dispatch:
     inputs:
       runner:
@@ -47,6 +51,8 @@ concurrency:
 
 permissions:
   contents: read
+  # Reads the last run that passed on main.
+  actions: read
 
 jobs:
   pick-runner:
@@ -168,7 +174,7 @@ jobs:
           ANALYTICS_GHA_CACHE: ${{ runner.environment == 'github-hosted' && '1' || '0' }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
           SCOPE: ${{ inputs.scope || 'all' }}
           DBT_TESTS: ${{ inputs.dbt_tests || 'auto' }}
         run: |
@@ -180,12 +186,14 @@ jobs:
             ./scripts/platform ci verify
             exit 0
           fi
-          # Branch pushes compare with origin/main; pushes to main compare with
-          # the commit before the push so merges do not re-run every dbt test on unrelated edits.
-          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
-            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-              BASE="$BEFORE"
-            else
+          # main compares with the last commit that passed here, so the changes
+          # of a cancelled or failed run are checked by the next one. Without
+          # such a commit in this history, everything runs. Another branch,
+          # started by hand, compares with origin/main.
+          if [ "$REF" = refs/heads/main ]; then
+            BASE=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?branch=main&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty') || BASE=
+            if [ -z "$BASE" ] || ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
               ./scripts/platform ci verify
               exit 0
             fi

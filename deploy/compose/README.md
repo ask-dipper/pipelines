@@ -118,7 +118,8 @@ package, using the router's dbt selection:
 
 | Changed paths | Required lanes |
 | --- | --- |
-| Recognized documentation only | Documentation and script validation |
+| Recognized documentation only, including `CHANGELOG.md`, `ROADMAP.md`, `GLOSSARY.md` and Markdown under `.agents/` | Documentation and script validation |
+| `size-limits.json` or `suppressions.json` only | The repository checks that run before any package |
 | `packages/NAME/tests/` only | Selected package checks |
 | Other files under `packages/NAME/` | Selected package checks plus full integration |
 | Shared tooling, deployment, unknown paths, or missing history | All packages plus integration |
@@ -186,11 +187,15 @@ Docker; `check` installs Compose 5 for the machine's architecture. A manual run
 can choose the runner with its `runner` input.
 
 `check` first scans the full history for secrets with gitleaks, using
-`.gitleaks.toml`. Pull requests run `ci verify --base` when the change router selects
-integration and `ci check --base` otherwise. Integration does not rerun unrelated
-package checks. Pushes to `main` and manual runs still run every check through
-`ci verify`. Each run uses its own Compose project, so cleanup removes its
-volumes.
+`.gitleaks.toml`. Only a push to `main` starts it; a pushed branch does not,
+to save runner minutes, and is checked locally before it merges. A push to
+`main` compares with the last commit that passed on `main`, so the next run
+also checks the changes of a cancelled or failed run. It runs `ci verify --base`
+when the change router selects integration and `ci check --base` otherwise.
+Integration does not rerun unrelated package checks. A run started by hand, on
+any branch (`gh workflow run check.yml --ref BRANCH`), runs every check through
+`ci verify`, unless its `scope` input is `changed`. Each run uses its own
+Compose project, so cleanup removes its volumes.
 
 Running the same checks locally is optional, for faster feedback while
 iterating. For package changes, start with

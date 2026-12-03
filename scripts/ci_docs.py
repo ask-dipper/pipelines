@@ -16,11 +16,13 @@ def is_doc(name: str) -> bool:
         "REVIEW.md",
         "engineering-standards.md",
         "AGENTS.md",
+        "CHANGELOG.md",
+        "ROADMAP.md",
+        "GLOSSARY.md",
     } or (
         path.suffix == ".md"
         and (
-            name.startswith(("docs/", ".agents/instructions/"))
-            or name == ".agents/AGENTS.md"
+            name.startswith(("docs/", ".agents/"))
             or (
                 path.name in {"README.md", "AGENTS.md"}
                 and name.startswith(
@@ -55,6 +57,9 @@ PACKAGES = packages(Path(__file__).resolve().parent.parent)
 # transformations package.
 SAMPLE_CLIENT = "sample-client"
 LANES = (*PACKAGES, SAMPLE_CLIENT)
+# Allowances that check.sh checks on every run, before any package; no
+# package or image reads them.
+ROOT_CHECKED = {"size-limits.json", "suppressions.json"}
 
 
 def select_lanes(names: list[str]) -> tuple[list[str], bool]:
@@ -63,7 +68,7 @@ def select_lanes(names: list[str]) -> tuple[list[str], bool]:
     if not names:
         return list(LANES), True
     for name in names:
-        if is_doc(name):
+        if is_doc(name) or name in ROOT_CHECKED:
             continue
         # Every Python package and image depends on the client configuration.
         if name.startswith("packages/client-config/") and not name.startswith(
