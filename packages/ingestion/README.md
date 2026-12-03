@@ -187,7 +187,8 @@ declares changed, such as before a `client.yaml` edit; the sensor asks again.
 It is not a startable job; to run it by hand, give it the source and that
 tag. For a source with tables under both a legacy schema and its current
 one, which the job refuses: turn the source off, run `source_drop`, turn it
-on and load its history again
+on, start this job by hand if a legacy schema is left, and load the source's
+history again. A reload brings back only what the upstream still keeps
 ([ADR 0075](../../docs/adrs/0075-rehearse-raw-upgrades.md)).
 
 ### Declared columns

@@ -16,7 +16,10 @@ lists breaking changes and the steps a client upgrade needs.
   ([ADR 0075](docs/adrs/0075-rehearse-raw-upgrades.md)). Upgrade step: a
   client that loaded data on both 1.x and 2.0.0 has a source under two raw
   schema names, and `raw_upgrade` refuses it. Turn the source off, run
-  `source_drop` for it, turn it on and load its history again.
+  `source_drop` for it and turn it on. On a shared warehouse the legacy
+  schema is left: start `raw_upgrade` for the source by hand, with its
+  `analytics/exclusive-resource` tag. Then load the source's history again.
+  A reload brings back only what the upstream still keeps.
 - `source_drop` no longer forgets the loads of another source whose name
   differs only where this one has an underscore. Upgrade step: none.
 
