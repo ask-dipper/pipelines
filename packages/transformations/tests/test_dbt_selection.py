@@ -223,21 +223,39 @@ def test_dbt_project_gates_are_built_from_the_staging_folders() -> None:
     assert set(folders) <= set(SOURCE_NAMES)
     # Staging that reads every named connection is on while any is (ADR 0067).
     assert _dbt_connection_sources() == set(folders) & set(CONNECTION_SOURCES)
-    gates = "".join(
-        f'      {folder}:\n        +enabled: "{{{{ '
+    enabled = {
+        folder: "{{ "
         + (
             f"',{folder}.' in ',' ~ env_var('ANALYTICS_ENABLED_SOURCES')"
             if folder in CONNECTION_SOURCES
             else f"'{folder}' in env_var('ANALYTICS_ENABLED_SOURCES').split(',')"
         )
-        + ' }}"\n'
+        + " }}"
         for folder in folders
+    }
+    gates = "".join(
+        f'      {folder}:\n        +enabled: "{gate}"\n'
+        for folder, gate in enabled.items()
     )
     expected, blocks = GATES.subn(lambda _: gates, path.read_text())
     assert blocks == 2, "Expected one run of gates under models and one under sources"
     if os.environ.get("UPDATE_DBT_GATES"):
         _ = path.write_text(expected)
     assert path.read_text() == expected
+    # The lines sit where dbt reads them, and the hand-written gate on the
+    # Shopify Orders data tests reads as its folder's does.
+    project = cast(dict[str, dict[str, dict[str, object]]], yaml.safe_load(expected))
+    name = cast(str, cast(dict[str, object], project)["name"])
+    for section in ("models", "sources"):
+        staging = cast(dict[str, object], project[section][name]["staging"])
+        found = {
+            folder: cast(dict[str, object], value)["+enabled"]
+            for folder, value in staging.items()
+            if not folder.startswith("+")
+        }
+        assert found == enabled, section
+    tests = project["data_tests"][name]
+    assert tests["shopify_orders"] == {"+enabled": enabled["shopify_orders"]}
 
 
 def test_dbt_staging_source_yaml_follows_unified_naming_and_connection_rules() -> None:
