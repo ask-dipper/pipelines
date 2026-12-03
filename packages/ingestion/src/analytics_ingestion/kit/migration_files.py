@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -42,6 +42,10 @@ FILE_COLUMNS: Mapping[str, str] = {
     "source_sha256": "varchar",
     "recorded_at": "timestamp with time zone",
 }
+
+
+# Migrates the legacy schema of a staged copy of a legacy DuckDB file.
+type Settle = Callable[[SqlClientBase[object]], None]
 
 
 def _ensure_ledger_table(
@@ -167,7 +171,9 @@ def _checkpoint_legacy_db(old_db: Path, source: str) -> str:
     return _file_sha256(old_db)
 
 
-def _copy_duckdb_file(old_db: Path, new_db: Path, rename: SchemaRename) -> str:
+def _copy_duckdb_file(
+    old_db: Path, new_db: Path, rename: SchemaRename, settle: Settle | None = None
+) -> str:
     digest = _checkpoint_legacy_db(old_db, rename.source)
     new_db.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = new_db.with_name(f"{new_db.name}.migrating")
@@ -176,6 +182,8 @@ def _copy_duckdb_file(old_db: Path, new_db: Path, rename: SchemaRename) -> str:
         with sql_client(dlt.destinations.duckdb(str(tmp)), rename.new_schema) as client:
             _record_file_digest(client, rename, digest)
             append_ledger(client, rename, "started")
+            if settle is not None:
+                settle(client)
             _ = client.execute_sql("CHECKPOINT")
         if _wal_path(tmp).exists():
             raise MigrationConflictError(
@@ -213,10 +221,11 @@ def receipt_matches(where: Target, rename: SchemaRename, old_db: Path) -> bool:
 
 
 def prepare_local_target(
-    where: Target, rename: SchemaRename, old_db: Path, *, replace_current: bool = False
+    where: Target, rename: SchemaRename, old_db: Path, settle: Settle | None = None
 ) -> tuple[bool, str]:
     """Ensure ``where.duckdb_path`` holds a verified copy of ``old_db``.
-    ``replace_current`` replaces a file that isn't such a copy.
+    Given ``settle``, a file that isn't such a copy is replaced by one that
+    ``settle`` has migrated: the current file goes only for a whole one.
 
     Returns ``(already_finished_and_cleaned, expected_source_sha256)``.
     """
@@ -233,11 +242,11 @@ def prepare_local_target(
         found = schemata(client)
         status = latest_status(client, rename)
     if recorded is None or recorded != old_digest:
-        if replace_current:
+        if settle is not None:
             # The copy takes the current file's place in one step, so leave
             # no write-ahead log of the current file for it to inherit.
             _ = _checkpoint_legacy_db(new_db, rename.source)
-            return False, _copy_duckdb_file(old_db, new_db, rename)
+            return False, _copy_duckdb_file(old_db, new_db, rename, settle)
         raise MigrationConflictError(
             f"{rename.source}: both {old_db} and {new_db} exist without a "
             "matching migration file receipt"

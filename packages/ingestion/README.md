@@ -197,7 +197,9 @@ what a run does:
 - `on_conflict: keep_legacy` settles a source that has tables under both a
   legacy schema and its current one. The run drops the current schema, logs
   the rows it dropped by table, and migrates the legacy schema into its
-  place, all or nothing. Snowflake refuses it. Load again the days that were loaded into the current schema. The
+  place, all or nothing. It first deletes the source's coverage records and
+  forgets which days it loaded, so its loads refuse until a history load.
+  Snowflake refuses it. Load again the days that were loaded into the current schema. The
   default, `refuse`, fails the run and changes nothing.
 
 To see what a release would do before a client runs it, run that release's

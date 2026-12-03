@@ -121,14 +121,15 @@ def test_keeping_the_legacy_file_replaces_the_current_one_only_once_copied(
     assert raw_rows(new_where.duckdb_path, current) == [(9,)]
     monkeypatch.undo()
 
-    # A legacy schema a migration can't copy is refused before the swap.
+    # The copy is migrated before the swap, so a table that passes every
+    # check and still can't be copied leaves the current file alone.
     with duckdb.connect(str(old_db)) as con:
-        _ = con.execute("create view raw_oms.recent as select * from raw_oms.orders")
-    with pytest.raises(MigrationConflictError, match="recent"):
+        _ = con.execute("create table raw_oms.sums (id int, twice as (id * 2))")
+    with pytest.raises(Exception, match="DEFAULT"):
         _ = migrate_target(env, "veracore.oms", VERACORE_RENAME, replace_current=True)
     assert raw_rows(new_where.duckdb_path, current) == [(9,)]
     with duckdb.connect(str(old_db)) as con:
-        _ = con.execute("drop view raw_oms.recent")
+        _ = con.execute("drop table raw_oms.sums")
 
     [migrated] = migrate_target(
         env, "veracore.oms", VERACORE_RENAME, replace_current=True
@@ -137,6 +138,26 @@ def test_keeping_the_legacy_file_replaces_the_current_one_only_once_copied(
     assert migrated.new_schema == "raw_veracore_oms"
     assert not old_db.exists()
     assert raw_rows(new_where.duckdb_path, current) == [(1,)]
+
+
+def test_a_legacy_file_without_its_schema_replaces_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = _local_env(tmp_path, monkeypatch)
+    new_where = target(env, "veracore_oms")
+    _ = new_where.source_pipeline("raw_veracore_oms").run(
+        dlt.resource([{"id": 9}], name="orders")
+    )
+    old_db = target(env, "oms").duckdb_path
+    old_db.parent.mkdir(parents=True)
+    duckdb.connect(str(old_db)).close()
+
+    with pytest.raises(MigrationConflictError, match="raw_oms"):
+        _ = migrate_target(env, "veracore.oms", VERACORE_RENAME, replace_current=True)
+
+    assert raw_rows(
+        new_where.duckdb_path, "select id from raw_veracore_oms.orders"
+    ) == [(9,)]
 
 
 def test_local_duckdb_migration_resumes_after_mid_copy_crash(

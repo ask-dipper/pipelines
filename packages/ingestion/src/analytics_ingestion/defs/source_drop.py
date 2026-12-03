@@ -102,7 +102,7 @@ def refusal(
     return _config_refusal(env, what) or _run_refusal(instance, what) or what
 
 
-def _wipe(instance: dg.DagsterInstance, what: Owned) -> list[str]:
+def wipe(instance: dg.DagsterInstance, what: Owned) -> list[str]:
     """Forget the materializations of ``what``'s assets."""
     keys = instance.get_asset_keys(prefix=list(what.assets))
     if keys:
@@ -141,7 +141,7 @@ def drop_source(
         ValueError,
     ) as error:
         raise dg.Failure(str(error)) from None
-    assets = _wipe(context.instance, what)
+    assets = wipe(context.instance, what)
     context.log.info(
         "Dropped %s: datasets %s, staging %s, %d coverage records, state %s, %d assets",
         what.source,

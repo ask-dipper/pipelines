@@ -45,6 +45,7 @@ from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.declared_columns import declared
+from analytics_ingestion.defs.source_drop import wipe
 from analytics_ingestion.kit.dagster import ACTIVE
 from analytics_ingestion.kit.migration_gates import sync_pending_status
 from analytics_ingestion.kit.migrations import (
@@ -55,7 +56,9 @@ from analytics_ingestion.kit.runtime import resource_tag
 from analytics_ingestion.registry import Declared
 from analytics_ingestion.source_data import (
     add_declared_columns,
+    conflicted,
     migrate_source,
+    owned,
     plan_upgrade,
 )
 
@@ -98,7 +101,8 @@ class RawUpgradeConfig(dg.Config):
             "schema and its current one. refuse fails the run and changes "
             "nothing. keep_legacy drops the current schema, with every row "
             "loaded into it, and moves the legacy schema's tables to its "
-            "name; load again the days that were loaded into it."
+            "name. It also forgets the source's coverage and which days it "
+            "loaded: start a history load for the days loaded into it."
         ),
     )
 
@@ -224,10 +228,21 @@ def upgrade_raw(
     # The order matters: columns go on the tables the migration moved.
     migrated: list[MigrationResult] = []
     if renames_for_source(source, loaded):
-        try:
-            migrated = migrate_source(
-                os.environ, source, replace_current=config.on_conflict == "keep_legacy"
+        keep = config.on_conflict == "keep_legacy"
+        what = owned(os.environ, source)
+        if keep and what is not None and conflicted(os.environ, source):
+            # The dropped copy's days are no longer loaded, so a catch-up
+            # must not count them. Before the migration: a retry after it
+            # would find no conflict left to tell it to.
+            forgotten = wipe(context.instance, what)
+            context.log.warning(
+                "Forgot %s's coverage and the loads of %d assets. Start a "
+                "history load for the days loaded into its current schema.",
+                source,
+                len(forgotten),
             )
+        try:
+            migrated = migrate_source(os.environ, source, replace_current=keep)
         except MigrationConflictError as error:
             raise dg.Failure(str(error), allow_retries=False) from None
     added: dict[str, list[str]] = {}
