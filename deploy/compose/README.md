@@ -14,7 +14,7 @@ Use the repository-root `scripts/platform` dispatcher; `help` lists commands.
 `host.yaml` publishes the loopback ports and mounts your source settings folder
 and Slack webhook file; only targets that run on your machine use it.
 `local.yaml` adds local raw-file loading, `ci.yaml` only slows CI's startup
-probes, and `development.yaml` requires the settings folder.
+probes, and `development.yaml` requires the settings folder and the client repository.
 
 The `local` target reads the ignored `deploy/compose/.env.local` when it exists
 and otherwise the fixture-only `.env.local.example`; the `ci` target always uses
@@ -353,7 +353,8 @@ dbt's target follows from `ANALYTICS_ENVIRONMENT` and the `client.yaml`
 | `DOCS_PASSWORD_HASH` | With `docs` | `docs` | Base64 bcrypt hash of the docs password; see [below](#dbt-documentation-site) |
 | `SOURCE_SETTINGS_HOST_DIR` | To load sources; always on `development` | `ingestion` (local, development) | Host folder of source and named-connection settings files; see [live local loads](#live-local-loads-adr-0029) |
 | `SLACK_WEBHOOK_HOST_PATH` | With `alerts.slack` | `ingestion` (local, development) | Host file holding one Slack incoming-webhook URL |
-| `CLIENT_REPO_HOST_DIR`, `CLIENT_REPO_DBT_FOLDER`, `CLIENT_REPO_PIPES_FOLDER` | No | `transformations`, `ingestion` (local, development) | The client's git repository, its dbt project's folder in it (default `transform`) and its pipes' folder (default `pipes`); see [the client repository](#the-client-repository-for-dbt-runs) |
+| `CLIENT_REPO_HOST_DIR` | Always on `development`; optional on `local` | `transformations`, `ingestion` (local, development) | Absolute host path of the client's git repository; see [the client repository](#the-client-repository-for-dbt-runs) |
+| `CLIENT_REPO_DBT_FOLDER`, `CLIENT_REPO_PIPES_FOLDER` | No | `transformations`, `ingestion` (local, development) | The dbt project's folder (default `transform`) and the pipes' folder (default `pipes`) inside the client's git repository; see [the client repository](#the-client-repository-for-dbt-runs) |
 | `DUCKLAKE_CATALOG_PASSWORD_HOST_PATH` | DuckLake on `development` | `postgres`, `ingestion`, `transformations` | Host file holding the DuckLake catalog role's password, one line |
 | `DUCKLAKE_READER_PASSWORD_HOST_PATH` | DuckLake on `development` | `postgres` | Host file holding the password of `ducklake_reader`, the catalog's read-only login, one line |
 | `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_ROLE`, `SNOWFLAKE_DATABASE`, `SNOWFLAKE_WAREHOUSE` | Snowflake on `development` | `ingestion`, `transformations` | The Snowflake identity loads and dbt builds sign in with, and the database they write |
@@ -498,7 +499,8 @@ commit `HEAD` names when the run starts. With an explicit `ref`, it reads both
 the project and `client.yaml` from that commit. Uncommitted changes are never read
 ([transformations guide](../../packages/transformations/README.md#where-a-run-reads-the-project)).
 The repository must be readable by the run containers' user (UID 10001).
-Unset, the folder `no-client-repo` is mounted and nothing changes.
+Leaving `CLIENT_REPO_HOST_DIR` unset mounts `no-client-repo` on `local`, while
+`development` requires `CLIENT_REPO_HOST_DIR`.
 
 The ingestion service mounts the same repository for the client's own pipes
 ([ADR 0049](../../docs/adrs/0049-run-a-clients-own-pipes-from-its-repository.md)):
