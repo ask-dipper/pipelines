@@ -7,6 +7,8 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+## 2.2.0
+
 - Meta Ads insights, breakdowns and hourly loads read 500 rows a page, up
   from 100, and `meta_ads_breakdowns` reads its three tables side by side.
   Meta takes as long to answer a small page as a big one, so a day of
