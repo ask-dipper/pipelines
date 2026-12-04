@@ -106,7 +106,7 @@ A finding blocks the merge when the change:
 - lets personal or `restricted` data reach the docs site, logs, or any
   reader that the contract does not allow;
 - removes, renames or retypes a `contract.json` entry, a job name or a tag
-  Dipper reads, without a "Breaking:" `CHANGELOG.md` entry and its upgrade step;
+  Dipper reads, or makes an optional setting required, without a "Breaking:" `CHANGELOG.md` entry and its upgrade step;
 - makes a source import an orchestrator, keep its own progress state, or hold
   client-specific code
   ([ADR 0058](docs/adrs/0058-sources-are-orchestrator-agnostic.md));
