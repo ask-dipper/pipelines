@@ -3,10 +3,18 @@
 from dataclasses import replace
 from typing import cast
 
+from analytics_client_config.lanes import Lane
 from analytics_client_config.options import ShopifyCustomers, parse_windowed
 from analytics_client_config.reader import Reader
-from analytics_client_config.schedules import refresh
-from analytics_client_config.schema import Schema, text_schema, windowed_schema
+from analytics_client_config.schedules import allowed_audit_slots, refresh
+from analytics_client_config.schema import (
+    Schema,
+    day_schema,
+    object_schema,
+    schedule_schema,
+    text_schema,
+    windowed_schema,
+)
 from analytics_client_config.sources import (
     MIGRATION_UNIFY_RAW_SCHEMAS,
     SAMPLE_WINDOW,
@@ -17,6 +25,8 @@ from analytics_client_config.sources import (
 )
 
 CONNECTOR = "shopify"
+CUSTOMERS_LANE: Lane = "daily"
+_CUSTOMER_AUDITS = allowed_audit_slots(CUSTOMERS_LANE, windowed=True)
 
 _METAFIELD: Schema = {
     "type": "object",
@@ -49,7 +59,7 @@ def _parse_customers(source: Reader) -> ShopifyCustomers:
     source.only("history_start", "schedule", "collect_tax_id", "approved_metafields")
     return ShopifyCustomers(
         source.day("history_start"),
-        refresh(source, "daily"),
+        refresh(source, CUSTOMERS_LANE, audits=_CUSTOMER_AUDITS),
         source.boolean("collect_tax_id", False),
         _metafields(source),
     )
@@ -64,6 +74,7 @@ ORDERS = SourceDeclaration(
         "sub_hourly",
         "The first day of order updates, in the reporting time zone.",
         history_trim=True,
+        audits=allowed_audit_slots("sub_hourly", windowed=True),
     ),
     history_trim=True,
     kind="windowed",
@@ -72,17 +83,23 @@ ORDERS = SourceDeclaration(
 CUSTOMERS = SourceDeclaration(
     name="shopify_customers",
     connector=CONNECTOR,
-    lane="daily",
+    lane=CUSTOMERS_LANE,
     parse=_parse_customers,
-    schema=windowed_schema(
-        "daily",
-        "The first day of customer updates, in the reporting time zone.",
-        collect_tax_id={"type": "boolean", "description": "Load tax IDs."},
-        approved_metafields={
-            "type": "array",
-            "items": _METAFIELD,
-            "description": "Exact metafields to load.",
+    schema=object_schema(
+        {
+            "history_start": day_schema(
+                "The first day of customer updates, in the reporting time zone."
+            ),
+            "schedule": schedule_schema(CUSTOMERS_LANE, audits=_CUSTOMER_AUDITS),
+            "collect_tax_id": {"type": "boolean", "description": "Load tax IDs."},
+            "approved_metafields": {
+                "type": "array",
+                "items": _METAFIELD,
+                "description": "Exact metafields to load.",
+            },
         },
+        ("history_start",),
+        empty=False,
     ),
     sample=SAMPLE_WINDOW,
 )

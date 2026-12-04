@@ -40,9 +40,13 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 - `loop_returns_load` is startable by hand for any partition or range, and is
   serialized on the `loop-returns` exclusive-resource tag. A failed window is
   retried twice.
-- A `schedule` block adds `loop_returns_refresh_schedule`, stopped at first.
-  Each tick reads yesterday and today as one window. It skips while a run of
-  the job is active.
+- A `schedule` block adds `loop_returns_refresh_schedule`, stopped at first,
+  skipping while a run of the job is active. At `hourly`, it runs an
+  incremental refresh of today's returns (and any recoverable gap) from five
+  minutes before the end of that day's last read, and pairs with
+  `loop_returns_daily_audit_schedule`, which queues behind active loads once a
+  day to reread yesterday and today. At `daily` or `weekly`, the refresh reads
+  yesterday and today with no daily audit schedule.
 - A first load is a Dagster backfill of the days you want, run from the
   asset's page. It runs four days per run (`days_per_run`), each run reading
   its days as one window.
@@ -65,6 +69,8 @@ In `client.yaml`, under `sources.loop_returns`:
 - `history_start`: the first day of returns, `YYYY-MM-DD`, in the reporting
   time zone.
 - `schedule.refresh`: optional; `hourly` or slower.
+- `schedule.audits.daily.at`: optional quoted `"HH:MM"` time of day for
+  `loop_returns_daily_audit_schedule` when `schedule.refresh` is `hourly`.
 
 `loop_returns.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds `api_key`, a Loop
 API key with the Returns scope. `ANALYTICS_ENVIRONMENT` selects the target;

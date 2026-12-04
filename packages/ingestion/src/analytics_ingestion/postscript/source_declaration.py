@@ -8,7 +8,11 @@ from analytics_client_config import ClientConfig
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
-from analytics_ingestion.registry import Declared, SourceDeclaration
+from analytics_ingestion.registry import (
+    Declared,
+    ScheduleDescriptions,
+    SourceDeclaration,
+)
 
 SETTINGS = SettingsFile(
     "postscript",
@@ -51,4 +55,8 @@ SOURCE = SourceDeclaration(
     declared_columns=_declared,
     max_runtime=timedelta(hours=4),
     weekly=frozenset({"subscriber_ids"}),
+    schedule_descriptions=ScheduleDescriptions(
+        refresh="Read today and yesterday of Postscript subscribers and keywords.",
+        weekly_audit="Reload Postscript subscriber IDs every Sunday.",
+    ),
 )

@@ -7,7 +7,12 @@ from analytics_client_config import ClientConfig
 from analytics_ingestion.kit.schema import text_columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
-from analytics_ingestion.registry import DIGITS_PATTERN, Declared, SourceDeclaration
+from analytics_ingestion.registry import (
+    DIGITS_PATTERN,
+    Declared,
+    ScheduleDescriptions,
+    SourceDeclaration,
+)
 
 SETTINGS = SettingsFile(
     "tiktok_ads",
@@ -59,4 +64,11 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=_declared,
     rerun_days=7,
+    schedule_descriptions=ScheduleDescriptions(
+        narrow_refresh="Read today's TikTok Ads entities and daily report stats.",
+        refresh="Reload TikTok Ads entities and reread the last 7 days.",
+        daily_audit=(
+            "Reload TikTok Ads entities and reread the last 7 days once a day."
+        ),
+    ),
 )

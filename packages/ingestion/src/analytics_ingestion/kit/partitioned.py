@@ -26,28 +26,34 @@ a source knows this module exists.
 * **Snapshots.** A snapshot table is unpartitioned: every run that includes
   it reads it in full, so a refresh of days also refreshes the snapshots. It
   runs on its own without days.
-* **Late data.** A refresh reads today and ``rerun_days`` before it (at least
-  7 days when weekly, so runs overlap); merge makes rereads harmless.
+* **Late data.** A daily or weekly refresh reads today and ``rerun_days``
+  before it (at least 7 days when weekly, so runs overlap); merge makes
+  rereads harmless. A sub-daily refresh on windowed tables reads only those
+  windowed tables for today (plus any incomplete or missed prior day within
+  its recovery cap) and pairs with ``<job without _load>_daily_audit_schedule``
+  to reload daily snapshots and reread ``rerun_days`` once a day (ADR 0077).
 * **Incremental refresh.** With ``incremental``, for a source whose windowed
-  tables are filtered on a change time, the first scheduled run of a day
-  reads as above, with every daily snapshot table. Every later one reads
-  only the windowed tables, from ``OVERLAP`` before the end of today's last
-  read (``READ_FROM``), so a tick reads only what changed since the last.
+  tables are filtered on a change time, each sub-daily refresh reads from
+  ``OVERLAP`` before the end of that day's last read (``READ_FROM``) when a
+  partition has already materialized, starting at midnight for its first read
+  and closing the prior day across midnight in one incremental pass.
 * **Retries.** A failed window or snapshot is retried in place; a run
   cancelled or stopped at its max runtime is not, nor a plain run that
   refuses.
 * **One step at a time.** The windowed and snapshot steps write one dlt
   pipeline, so a run takes them in turn (``kit.dagster.load_job``).
-* **Schedule.** One, at the ``schedule.refresh`` cadence in client.yaml,
-  stopped at first, skipping while a run of the job is active. Snapshot
-  tables too slow to read every day, such as Klaviyo's segment membership,
-  are ``weekly``: the refresh leaves them out, and a second schedule,
-  ``<job without _load>_weekly_schedule``, reads only them early on Sunday,
-  with up to ``WEEKLY_MAX_RUNTIME``. It queues behind a running load rather
-  than skip, since it runs once a week. Windowed tables whose late data
-  outlasts ``rerun_days``, such as Northbeam's long attribution windows,
-  have ``weekly_rereads``: the refresh reads them as usual, and the weekly
-  run reads them again over the days given before the current one.
+* **Schedule.** One refresh schedule at the ``schedule.refresh`` cadence in
+  client.yaml, stopped at first, skipping while a run of the job is active.
+  When faster than daily on windowed tables, it pairs with
+  ``<job without _load>_daily_audit_schedule``. Snapshot tables too slow to
+  read every day, such as Klaviyo's segment membership, are ``weekly``: both
+  refresh and daily audit leave them out, and
+  ``<job without _load>_weekly_audit_schedule`` reads only them early on
+  Sunday, with up to ``WEEKLY_MAX_RUNTIME``. Both audit schedules queue behind
+  running loads rather than skip. Windowed tables whose late data outlasts
+  ``rerun_days``, such as Northbeam's long attribution windows, have
+  ``weekly_rereads``: the refresh and daily audit read them as usual, and the
+  weekly audit reads them again over the days given before the current one.
 * **Evidence.** Rows on each table's materialization, and source coverage
   (``kit.coverage``) only when every table is complete through the claim, so
   a gap, in time or in tables, is never claimed as complete. A windowed run

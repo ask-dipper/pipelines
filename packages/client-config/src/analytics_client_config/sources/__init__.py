@@ -14,6 +14,7 @@ from analytics_client_config.options import (
     parse_windowed,
 )
 from analytics_client_config.reader import Reader
+from analytics_client_config.schedules import allowed_audit_slots
 from analytics_client_config.schema import (
     PIPE_SCHEMA,
     Schema,
@@ -38,6 +39,7 @@ class SourceDeclaration[T]:
     schema: Schema
     takes_connections: bool = False
     history_trim: bool = False
+    weekly_audit: bool = False
     flat_settings: tuple[str, ...] = ()
     kind: Literal["windowed", "refreshed", "custom"] = "custom"
     legacy_raw_schemas: tuple[tuple[str, str], ...] = ()
@@ -61,12 +63,34 @@ def windowed_source(
     *,
     connector: str | None = None,
 ) -> SourceDeclaration[Windowed]:
+    audits = allowed_audit_slots(lane, windowed=True)
     return SourceDeclaration(
         name=name,
         connector=connector or name,
         lane=lane,
         parse=lambda reader: parse_windowed(reader, lane),
-        schema=windowed_schema(lane, first_day),
+        schema=windowed_schema(lane, first_day, audits=audits),
+        kind="windowed",
+        sample=SAMPLE_WINDOW,
+    )
+
+
+def weekly_windowed_source(
+    name: str,
+    lane: Lane,
+    first_day: str,
+    *,
+    connector: str | None = None,
+) -> SourceDeclaration[Windowed]:
+    """A windowed source paired with a toolkit-owned Sunday weekly audit."""
+    audits = allowed_audit_slots(lane, windowed=True, weekly_audit=True)
+    return SourceDeclaration(
+        name=name,
+        connector=connector or name,
+        lane=lane,
+        parse=lambda reader: parse_windowed(reader, lane, weekly_audit=True),
+        schema=windowed_schema(lane, first_day, audits=audits),
+        weekly_audit=True,
         kind="windowed",
         sample=SAMPLE_WINDOW,
     )
@@ -79,12 +103,13 @@ def report_source(
     connector: str,
     history_trim: bool = False,
 ) -> SourceDeclaration[Windowed]:
+    audits = allowed_audit_slots(lane, windowed=True)
     return SourceDeclaration(
         name=name,
         connector=connector,
         lane=lane,
         parse=lambda reader: parse_windowed(reader, lane, history_trim=history_trim),
-        schema=report_schema(lane, history_trim=history_trim),
+        schema=report_schema(lane, history_trim=history_trim, audits=audits),
         history_trim=history_trim,
         kind="windowed",
         sample=SAMPLE_WINDOW,
@@ -118,6 +143,7 @@ class SourceRegistry:
     connection_sources: tuple[str, ...]
     lanes: Mapping[str, Lane]
     history_trim_sources: frozenset[str]
+    weekly_audit_sources: frozenset[str]
     blocks: dict[str, Schema]
 
     @property
@@ -158,6 +184,9 @@ class SourceRegistry:
             lanes={item.name: item.lane for item in ordered},
             history_trim_sources=frozenset(
                 item.name for item in ordered if item.history_trim
+            ),
+            weekly_audit_sources=frozenset(
+                item.name for item in ordered if item.weekly_audit
             ),
             blocks=blocks,
         )

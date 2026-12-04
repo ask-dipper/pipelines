@@ -1,7 +1,7 @@
 """JSON Schema helpers for source and pipe blocks in client.yaml (ADR 0049)."""
 
 from analytics_client_config.lanes import PIPE_LANE, Cadence, Lane, in_lane
-from analytics_client_config.schedules import AT, TIMED
+from analytics_client_config.schedules import AT, TIMED, AuditSlot
 
 type Schema = dict[str, object]
 
@@ -34,29 +34,66 @@ def object_schema(
     return schema
 
 
-def timed_schema(cadences: tuple[Cadence, ...], description: str) -> Schema:
-    """A ``schedule`` block: ``refresh`` among ``cadences`` and, when it is
-    daily or weekly, an optional time of day ``at`` (ADR 0063)."""
+def _audit_slot_schema(slot: AuditSlot) -> Schema:
+    when = "daily audit" if slot == "daily" else "Sunday weekly audit"
+    at = text_schema(
+        f"^{AT.pattern}$",
+        f"The time of day the {when} starts, in the reporting time zone, "
+        'on the 24-hour clock, such as "04:00". Unset, the toolkit picks it.',
+    )
+    return object_schema({"at": at}, empty=False)
+
+
+def timed_schema(
+    cadences: tuple[Cadence, ...],
+    description: str,
+    *,
+    audits: tuple[AuditSlot, ...] = (),
+) -> Schema:
+    """A ``schedule`` block: ``refresh`` among ``cadences``, optional ``at``
+    when daily or weekly (ADR 0063), and optional ``audits`` time overrides
+    for applicable audit slots (ADR 0077)."""
     refresh_prop: Schema = {"enum": list(cadences), "description": description}
     at = text_schema(
         f"^{AT.pattern}$",
         "The time of day a daily or weekly run starts, in the reporting time "
         'zone, on the 24-hour clock, such as "00:00". Unset, the toolkit picks it.',
     )
-    schema = object_schema(
-        {"refresh": refresh_prop, "at": at}, ("refresh",), empty=False
-    )
+    properties: dict[str, Schema] = {"refresh": refresh_prop, "at": at}
+    if audits:
+        properties["audits"] = object_schema(
+            {slot: _audit_slot_schema(slot) for slot in audits}, empty=False
+        )
+    schema = object_schema(properties, ("refresh",), empty=False)
+    rules: list[Schema] = []
     untimed = [cadence for cadence in cadences if cadence not in TIMED]
     if untimed:
-        schema["if"] = {"properties": {"refresh": {"enum": untimed}}}
-        schema["then"] = {"not": {"required": ["at"]}}
+        rules.append(
+            {
+                "if": {"properties": {"refresh": {"enum": untimed}}},
+                "then": {"not": {"required": ["at"]}},
+            }
+        )
+    timed = [cadence for cadence in cadences if cadence in TIMED]
+    if "daily" in audits and timed:
+        rules.append(
+            {
+                "if": {"properties": {"refresh": {"enum": timed}}},
+                "then": {"properties": {"audits": {"not": {"required": ["daily"]}}}},
+            }
+        )
+    if len(rules) == 1:
+        schema.update(rules[0])
+    elif rules:
+        schema["allOf"] = rules
     return schema
 
 
-def schedule_schema(lane: Lane) -> Schema:
+def schedule_schema(lane: Lane, *, audits: tuple[AuditSlot, ...] = ()) -> Schema:
     return timed_schema(
         in_lane(lane),
         "How often the load runs, no faster than the source's lane.",
+        audits=audits,
     )
 
 
@@ -70,10 +107,10 @@ def windowed_schema(
     first_day: str,
     *,
     history_trim: bool = False,
-    **more: Schema,
+    audits: tuple[AuditSlot, ...] = (),
 ) -> Schema:
     """A source set by its first day and a schedule without a start."""
-    extra = dict(more)
+    extra: dict[str, Schema] = {}
     if history_trim:
         extra["retain_from"] = day_schema(
             "The earliest date retained by a confirmed history trim, in the "
@@ -82,7 +119,7 @@ def windowed_schema(
     return object_schema(
         {
             "history_start": day_schema(first_day),
-            "schedule": schedule_schema(lane),
+            "schedule": schedule_schema(lane, audits=audits),
             **extra,
         },
         ("history_start",),
@@ -90,11 +127,17 @@ def windowed_schema(
     )
 
 
-def report_schema(lane: Lane, *, history_trim: bool = False) -> Schema:
+def report_schema(
+    lane: Lane,
+    *,
+    history_trim: bool = False,
+    audits: tuple[AuditSlot, ...] = (),
+) -> Schema:
     return windowed_schema(
         lane,
         "The first day of report history, in the reporting time zone.",
         history_trim=history_trim,
+        audits=audits,
     )
 
 

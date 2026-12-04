@@ -6,7 +6,11 @@ from analytics_client_config import ClientConfig
 
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
-from analytics_ingestion.registry import Declared, SourceDeclaration
+from analytics_ingestion.registry import (
+    Declared,
+    ScheduleDescriptions,
+    SourceDeclaration,
+)
 
 SETTINGS = SettingsFile(
     "gorgias",
@@ -55,4 +59,13 @@ SOURCE = SourceDeclaration(
     settings=SETTINGS,
     loader=_loader,
     declared_columns=_declared,
+    schedule_descriptions=ScheduleDescriptions(
+        narrow_refresh=(
+            "Incrementally load today's Gorgias ticket updates since the last read."
+        ),
+        refresh="Reload Gorgias reference tables and reread today and yesterday.",
+        daily_audit=(
+            "Reload Gorgias reference tables and reread today and yesterday once a day."
+        ),
+    ),
 )

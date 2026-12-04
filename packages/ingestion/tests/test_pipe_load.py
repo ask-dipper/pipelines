@@ -170,7 +170,9 @@ def test_a_pipe_with_a_cadence_gets_a_stopped_schedule_tagged_with_its_setting(
     assert schedule.default_status == dg.DefaultScheduleStatus.STOPPED
     assert schedule.execution_timezone == "America/Denver"
     assert str(schedule.cron_schedule).endswith(" 6 * * *")
+    assert (schedule.description or "").strip()
     assert schedule.tags == {
+        "analytics/schedule-role": "refresh",
         CADENCE_SETTING: "pipes.helpdesk.schedule.refresh",
         CADENCES_ALLOWED: "hourly daily weekly",
         TIME_SETTING: "pipes.helpdesk.schedule.at",

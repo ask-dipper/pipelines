@@ -1,61 +1,118 @@
-"""Each schedule whose cadence client.yaml sets names that setting and the
-cadences its source's lane allows, so a tool such as Dipper can change the
-cadence without knowing the toolkit's sources."""
+"""Central contract invariants on every registered schedule (ADR 0046, 0063, 0077)."""
 
 from pathlib import Path
 
 import dagster as dg
 import pytest
-from analytics_client_config import LANES
+from analytics_client_config import FASTEST, LANES, TIMED, WEEKLY_AUDIT_SOURCES
 from analytics_client_config.lanes import allowed
 
 from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
     CADENCES_ALLOWED,
+    DAILY_AUDIT_ROLE,
+    REFRESH_ROLE,
+    SCHEDULE_ROLE,
     TIME_SETTING,
+    WEEKLY_AUDIT_ROLE,
 )
+from analytics_ingestion.registry import default_registry
 from tests.test_contract import CONNECTIONS
 from tests.test_source_contract import load
 
-
-def tagged(loaded: dg.Definitions) -> dict[str, dict[str, str]]:
-    """The cadence tags of each schedule that carries them, by schedule name."""
-    found: dict[str, dict[str, str]] = {}
-    for schedule in loaded.schedules or []:
-        assert isinstance(schedule, dg.ScheduleDefinition)
-        tags = {
-            key: value
-            for key, value in (schedule.tags or {}).items()
-            if key in (CADENCE_SETTING, CADENCES_ALLOWED, TIME_SETTING)
-        }
-        if tags:
-            found[schedule.name] = tags
-    return found
+VALID_ROLES = frozenset({REFRESH_ROLE, DAILY_AUDIT_ROLE, WEEKLY_AUDIT_ROLE})
 
 
-def test_each_source_with_a_lane_tags_its_schedules_with_its_setting_and_cadences(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    found = tagged(load(monkeypatch, tmp_path))
+def _listing(source: str) -> str:
+    if source == "google_sheets":
+        return f"{source}.{CONNECTIONS[source]}.tables.products"
+    if source in CONNECTIONS:
+        return f"{source}.{CONNECTIONS[source]}"
+    return source
 
-    listings = {
-        source: (
-            f"{source}.{CONNECTIONS[source]}.tables.products"
-            if source == "google_sheets"
-            else f"{source}.{CONNECTIONS[source]}"
-            if source in CONNECTIONS
-            else source
-        )
+
+def _check_refresh_schedules(refreshes: list[dg.ScheduleDefinition]) -> None:
+    expected = {
+        f"sources.{_listing(source)}.schedule.refresh": " ".join(allowed(source))
         for source in LANES
     }
-    expected = {
-        f"sources.{listing}.schedule.refresh": " ".join(allowed(source))
-        for source, listing in listings.items()
+    found: dict[str, str] = {}
+    for schedule in refreshes:
+        tags = schedule.tags or {}
+        assert CADENCE_SETTING in tags, schedule.name
+        assert CADENCES_ALLOWED in tags, schedule.name
+        assert TIME_SETTING in tags, schedule.name
+        assert tags[TIME_SETTING] == tags[CADENCE_SETTING].replace(".refresh", ".at")
+        found[tags[CADENCE_SETTING]] = tags[CADENCES_ALLOWED]
+    assert found == expected
+
+
+def _check_audit_schedules(
+    loaded: dg.Definitions,
+    refreshes: list[dg.ScheduleDefinition],
+    audits: list[dg.ScheduleDefinition],
+) -> None:
+    refresh_by_job = {s.job_name: s for s in refreshes}
+    daily_sources: set[str] = set()
+    weekly_sources: set[str] = set()
+    for schedule in audits:
+        tags = schedule.tags or {}
+        role = tags[SCHEDULE_ROLE]
+        assert CADENCE_SETTING not in tags, schedule.name
+        assert CADENCES_ALLOWED not in tags, schedule.name
+        assert TIME_SETTING in tags, schedule.name
+        paired = refresh_by_job[schedule.job_name]
+        listing = (
+            paired.tags[CADENCE_SETTING]
+            .removeprefix("sources.")
+            .removesuffix(".schedule.refresh")
+        )
+        source = listing.split(".")[0]
+        slot = "daily" if role == DAILY_AUDIT_ROLE else "weekly"
+        assert tags[TIME_SETTING] == f"sources.{listing}.schedule.audits.{slot}.at"
+        if role == DAILY_AUDIT_ROLE:
+            daily_sources.add(source)
+        else:
+            weekly_sources.add(source)
+
+    expected_daily = {
+        s.tags[CADENCE_SETTING].removeprefix("sources.").split(".")[0]
+        for s in refreshes
+        if (
+            (src := s.tags[CADENCE_SETTING].removeprefix("sources.").split(".")[0])
+            in LANES
+            and FASTEST[LANES[src]] not in TIMED
+            and loaded.resolve_job_def(s.job_name).partitions_def is not None
+        )
     }
-    assert {
-        tags[CADENCE_SETTING]: tags[CADENCES_ALLOWED] for tags in found.values()
-    } == expected
-    assert all(
-        tags[TIME_SETTING] == tags[CADENCE_SETTING].replace(".refresh", ".at")
-        for tags in found.values()
-    )
+    assert daily_sources == expected_daily
+    expected_weekly = {
+        d.name
+        for d in default_registry().declarations.values()
+        if d.weekly or d.weekly_rereads
+    }
+    assert expected_weekly == WEEKLY_AUDIT_SOURCES
+    assert weekly_sources == WEEKLY_AUDIT_SOURCES
+
+
+def test_every_schedule_carries_role_description_and_valid_setting_tags(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded = load(monkeypatch, tmp_path)
+    schedules = list(loaded.schedules or [])
+    assert schedules
+    refreshes: list[dg.ScheduleDefinition] = []
+    audits: list[dg.ScheduleDefinition] = []
+    for schedule in schedules:
+        assert isinstance(schedule, dg.ScheduleDefinition)
+        assert (schedule.description or "").strip(), schedule.name
+        tags = schedule.tags or {}
+        role = tags.get(SCHEDULE_ROLE)
+        assert role in VALID_ROLES, schedule.name
+        if role == REFRESH_ROLE:
+            refreshes.append(schedule)
+        else:
+            audits.append(schedule)
+
+    _check_refresh_schedules(refreshes)
+    _check_audit_schedules(loaded, refreshes, audits)

@@ -230,6 +230,7 @@
     }
   },
   "schedule_tags": {
+    "role": "analytics/schedule-role",
     "setting": "analytics/cadence-setting",
     "cadences": "analytics/cadences",
     "time_setting": "analytics/time-setting"

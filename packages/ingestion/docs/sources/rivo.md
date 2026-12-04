@@ -79,7 +79,7 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   runtime. A failed window is retried twice.
 - A `schedule` block adds `rivo_refresh_schedule`, stopped at first. Each
   tick reads the three days before today and today, and every snapshot.
-  It also adds `rivo_weekly_schedule`, which rereads the last 35 days of
+  It also adds `rivo_weekly_audit_schedule`, which rereads the last 35 days of
   points events early on Sunday.
 - A first load is a Dagster backfill of the days you want.
 
@@ -93,6 +93,8 @@ In `client.yaml`, under `sources.rivo`:
   metrics, `YYYY-MM-DD`, in the reporting time zone. Metrics reach back to
   the shop's first orders; the ledger starts when the shop joined Rivo.
 - `schedule.refresh`: optional; `daily` or `weekly`.
+- `schedule.audits.weekly.at`: optional quoted `"HH:MM"` time of day for
+  `rivo_weekly_audit_schedule` on Sunday.
 
 `rivo.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds `api_key`
 ([credentials](../credentials/rivo.md)). Local runs load

@@ -123,12 +123,14 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   of days, and is serialized on the `shopify-orders` exclusive-resource tag.
   A failed window is retried twice.
 - A `schedule` block adds `shopify_orders_refresh_schedule`, stopped at
-  first, with an incremental refresh. A day's first tick reads yesterday and
-  today and lists every order ID. Each later tick reads only `orders`, from
-  five minutes before the end of today's last read, so a five-minute tick
-  reads only the orders changed since the one before. The rereads catch
-  orders Shopify indexed late. A tick skips while a run of the job is
-  active.
+  first, with an incremental refresh. At `every_5_minutes`,
+  `every_15_minutes`, or `hourly`, it reads only `orders` for today (plus any
+  incomplete or missed prior day within its recovery cap) from five minutes
+  before the end of that day's last read, skipping while a run is active, and
+  pairs with `shopify_orders_daily_audit_schedule`, which queues behind active
+  loads once a day to list every `order_id` and reread yesterday and today. At
+  `daily` or `weekly`, `shopify_orders_refresh_schedule` reads both tables over
+  yesterday and today with no daily audit schedule.
 - Coverage (`shopify_orders` in `pipelines.coverage`) moves to a window's
   end once `orders` has every day through it. `order_ids` only removes
   deleted orders, so it does not hold coverage back.
@@ -147,6 +149,9 @@ In `client.yaml`, under `sources.shopify_orders`:
   `YYYY-MM-DD` in the reporting time zone.
 - `schedule.refresh`: optional; `every_5_minutes` or slower
   ([cadences](../client-configuration.md#schedules-and-lanes)).
+- `schedule.audits.daily.at`: optional quoted `"HH:MM"` time of day for
+  `shopify_orders_daily_audit_schedule` when `schedule.refresh` is faster
+  than `daily`.
 
 `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds the shop domain and
 Admin API token, as for every Shopify source; a missing or empty file fails

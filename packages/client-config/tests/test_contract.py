@@ -30,38 +30,72 @@ from analytics_client_config.blocks import BLOCKS
 from tests.test_config import FULL
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "contract.json"
+
+
 # FULL lists every source but the Shopify reports.
-EXAMPLE = (
-    FULL
-    + """  shopify_sessions:
-    schedule: {refresh: hourly}
+def _contract_example() -> str:
+    daily_audit = '{refresh: hourly, audits: {daily: {at: "04:00"}}}'
+    five_min_audit = '{refresh: every_5_minutes, audits: {daily: {at: "04:00"}}}'
+    weekly_audit = '{refresh: daily, audits: {weekly: {at: "02:00"}}}'
+    base = (
+        FULL.replace(
+            "schedule: {refresh: every_5_minutes}",
+            f"schedule: {five_min_audit}",
+        )
+        .replace(
+            "  loop_returns:\n"
+            "    shop_id: gid://shopify/Shop/123\n"
+            "    history_start: 2024-06-01\n"
+            "    schedule: {refresh: hourly}",
+            "  loop_returns:\n"
+            "    shop_id: gid://shopify/Shop/123\n"
+            "    history_start: 2024-06-01\n"
+            f"    schedule: {daily_audit}",
+        )
+        .replace(
+            "  impact_radius: {history_start: 2025-03-01, schedule: {refresh: hourly}}",
+            f"  impact_radius: {{history_start: 2025-03-01, schedule: {daily_audit}}}",
+        )
+    )
+    for source in ("klaviyo", "postscript", "rivo", "northbeam"):
+        base = base.replace(
+            f"  {source}: {{history_start: 2024-06-01, schedule: {{refresh: daily}}}}",
+            f"  {source}: {{history_start: 2024-06-01, schedule: {weekly_audit}}}",
+        )
+    return (
+        base
+        + f"""  shopify_sessions:
+    schedule: {daily_audit}
     history_start: "2024-01-01"
   shopify_landing_pages:
-    schedule: {refresh: daily}
+    schedule: {{refresh: daily}}
     history_start: "2024-01-01"
   shopify_costs:
-    schedule: {refresh: hourly}
+    schedule: {daily_audit}
     history_start: "2024-01-01"
   shopify_gift_cards:
-    schedule: {refresh: daily}
+    schedule: {{refresh: daily}}
     history_start: "2024-01-01"
   shopify_store_credit_summaries:
-    schedule: {refresh: daily}
+    schedule: {{refresh: daily}}
     history_start: "2024-01-01"
   shopify_store_credit_transactions:
-    schedule: {refresh: hourly}
+    schedule: {daily_audit}
     history_start: "2024-01-01"
   shopify_subscriptions:
-    schedule: {refresh: daily}
+    schedule: {{refresh: daily}}
     history_start: "2024-01-01"
   shopify_inventory_history:
-    schedule: {refresh: daily}
+    schedule: {daily_audit}
     history_start: "2024-01-01"
 pipes:
   helpdesk:
-    schedule: {refresh: daily}
+    schedule: {{refresh: daily}}
 """
-)
+    )
+
+
+EXAMPLE = _contract_example()
 # The example's own names stand for any a client chooses.
 NAMES = (
     (re.compile(r"^pipes\.[^.]+"), "pipes.<pipe>"),

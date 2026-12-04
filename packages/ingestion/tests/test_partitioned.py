@@ -269,7 +269,7 @@ def test_the_jobs_steps_take_turns_on_the_one_pipeline(
 def test_a_refresh_reads_today_and_the_days_before_it_again(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    defs = definitions(monkeypatch, tmp_path, Recorder(), Refresh("hourly"))
+    defs = definitions(monkeypatch, tmp_path, Recorder(), Refresh("daily"))
     [schedule] = list(defs.schedules or [])
     assert isinstance(schedule, dg.ScheduleDefinition)
     assert schedule.name == "fake_refresh_schedule"
@@ -433,14 +433,14 @@ def test_a_weekly_table_leaves_the_refresh_for_its_own_sunday_run(
     schedules = {
         s.name: s for s in defs.schedules or [] if isinstance(s, dg.ScheduleDefinition)
     }
-    assert set(schedules) == {"fake_refresh_schedule", "fake_weekly_schedule"}
+    assert set(schedules) == {"fake_refresh_schedule", "fake_weekly_audit_schedule"}
     at = datetime(2026, 7, 10, 15, tzinfo=UTC)
 
     refresh = ticked(schedules["fake_refresh_schedule"], at)
     assert set(refresh.asset_selection or []) == {EVENTS, OTHERS}
     assert RANGE_START in refresh.tags
 
-    weekly = schedules["fake_weekly_schedule"]
+    weekly = schedules["fake_weekly_audit_schedule"]
     assert str(weekly.cron_schedule).endswith(" * * 0")  # Sunday
     assert weekly.default_status == dg.DefaultScheduleStatus.STOPPED
     assert "analytics/cadence-setting" not in weekly.tags

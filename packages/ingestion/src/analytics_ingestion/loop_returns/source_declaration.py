@@ -7,7 +7,11 @@ from analytics_client_config.sources import loop_returns as loop_returns_config
 
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
-from analytics_ingestion.registry import Declared, SourceDeclaration
+from analytics_ingestion.registry import (
+    Declared,
+    ScheduleDescriptions,
+    SourceDeclaration,
+)
 
 SETTINGS = SettingsFile(
     "loop_returns",
@@ -47,4 +51,12 @@ SOURCE = SourceDeclaration(
     # A page of Loop's list can take over a minute, so a history run reads
     # fewer days than the default.
     days_per_run=4,
+    incremental=True,
+    schedule_descriptions=ScheduleDescriptions(
+        narrow_refresh="Incrementally load today's return updates since the last read.",
+        refresh="Reload return snapshots and reread today and yesterday.",
+        daily_audit=(
+            "Reload return snapshots and reread today and yesterday once a day."
+        ),
+    ),
 )

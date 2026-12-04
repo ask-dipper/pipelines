@@ -113,7 +113,15 @@ A daily or weekly refresh may name the time of day it starts in
 `schedule.at`, quoted, on the 24-hour clock, in the reporting time zone, such
 as `at: "00:00"`
 ([ADR 0063](../../../docs/adrs/0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md)).
-A faster cadence takes no `at`.
+A faster cadence takes no `at`, and instead pairs windowed sources with a
+companion daily audit (`<prefix>_daily_audit_schedule`) that reloads daily
+snapshots and rereads recent days once a day
+([ADR 0077](../../../docs/adrs/0077-pair-source-refreshes-with-described-audit-schedules.md)).
+A source may also set `schedule.audits.daily.at` (when running faster than
+daily on windowed tables) and `schedule.audits.weekly.at` (on sources with a
+Sunday weekly audit: `klaviyo`, `northbeam`, `postscript`, `rivo`) to override
+the audit schedule's start time; omitted, the toolkit runs daily audits at
+`06:xx` and Sunday weekly audits at `01:xx`.
 
 A lane is a floor. A client may name the lane's fastest cadence or any slower
 one; a faster one fails when `client.yaml` is parsed, and the error lists the
@@ -134,21 +142,28 @@ under `client_yaml.lanes`.
 The lanes are estimates from each load's cost and its source's limits, not measurements
 across brands; they live in `LANES` in `packages/client-config`.
 
-Unless `schedule.at` names it, the minute of every schedule is a stable
-offset derived from the schedule's name, so schedules at one cadence do not
-all start together. Dagster shows
+Unless `schedule.at` or `schedule.audits.<slot>.at` names it, the minute of
+every schedule is a stable offset derived from the schedule's name, so
+schedules at one cadence do not all start together. Dagster shows
 each schedule's cron expression.
 
-Each schedule whose cadence `client.yaml` sets carries three tags, so a tool
-such as Dipper can change the cadence and the time of day without knowing the
-sources
+Every schedule carries `analytics/schedule-role` (`refresh`, `daily_audit`, or
+`weekly_audit`) and a short description of what it loads
+([ADR 0077](../../../docs/adrs/0077-pair-source-refreshes-with-described-audit-schedules.md)).
+Each refresh schedule whose cadence `client.yaml` sets also carries three tags,
+so a tool such as Dipper can change the cadence and the time of day without
+knowing the sources
 ([ADR 0046](../../../docs/adrs/0046-tag-the-schedules-client-yaml-times.md),
 [ADR 0063](../../../docs/adrs/0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md)):
 `analytics/cadence-setting` names the setting, such as
 `sources.shopify_orders.schedule.refresh`, `analytics/cadences` lists the
 cadences its lane allows, fastest first, separated by spaces, and
 `analytics/time-setting` names where `at` goes, such as
-`sources.shopify_orders.schedule.at`, set or not. Fixed weekly maintenance schedules have no client cadence setting.
+`sources.shopify_orders.schedule.at`, set or not. Daily and weekly audit
+schedules carry `analytics/schedule-role` and `analytics/time-setting` (such as
+`sources.shopify_orders.schedule.audits.daily.at` or
+`sources.klaviyo.schedule.audits.weekly.at`), and queue behind active loads
+without client cadence tags.
 
 Each startable load job carries `analytics/dataset`, the name of
 the dataset its rows land in, such as `raw_klaviyo` or `raw_shopify_orders`,

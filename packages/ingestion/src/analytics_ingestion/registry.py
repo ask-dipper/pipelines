@@ -51,6 +51,16 @@ Loader = Callable[[ClientConfig, Mapping[str, str], str | None], WindowedSource]
 
 
 @dataclass(frozen=True)
+class ScheduleDescriptions:
+    """Plain-English descriptions shown alongside a source's schedules."""
+
+    refresh: str | None = None
+    narrow_refresh: str | None = None
+    daily_audit: str | None = None
+    weekly_audit: str | None = None
+
+
+@dataclass(frozen=True)
 class SourceDeclaration:
     """Orchestrator-agnostic metadata and loader factory for one ingestion source."""
 
@@ -71,6 +81,7 @@ class SourceDeclaration:
     api_budget: str | None = None
     lists_tables: bool = False
     job_per_table: bool = False
+    schedule_descriptions: ScheduleDescriptions = ScheduleDescriptions()
 
 
 @dataclass(frozen=True)

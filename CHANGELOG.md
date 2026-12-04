@@ -7,6 +7,21 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Sub-daily refreshes on windowed sources now run narrow today-only updates
+  (plus automatic missed-day recovery and `READ_FROM` incremental cursors for
+  `loop_returns` and `impact_radius`), paired with a queuing
+  `<prefix>_daily_audit_schedule` that reloads daily snapshots and rereads the
+  lookback window once a day
+  ([ADR 0077](docs/adrs/0077-pair-source-refreshes-with-described-audit-schedules.md)).
+  Every schedule now carries `analytics/schedule-role` and a nonblank operator
+  description, `<prefix>_weekly_schedule` is renamed to
+  `<prefix>_weekly_audit_schedule` (also carrying `analytics/time-setting`), and
+  `client.yaml` accepts optional `schedule.audits.daily.at` and
+  `schedule.audits.weekly.at` overrides. Upgrade step: after upgrading, enable
+  the new `<prefix>_daily_audit_schedule` schedules on sub-daily windowed
+  sources and the renamed `<prefix>_weekly_audit_schedule` schedules where
+  active (replacing `*_weekly_schedule`).
+
 ## 3.0.0
 
 - Breaking: The `development` target now requires `CLIENT_REPO_HOST_DIR`

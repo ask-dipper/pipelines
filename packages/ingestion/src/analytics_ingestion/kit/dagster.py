@@ -8,23 +8,26 @@ schedule, ``<job without _load>_refresh_schedule``, at the cadence
 ``schedule.refresh`` names, in the client's reporting time zone and stopped at
 first. A tick skips while a run of the job is queued, running or canceling.
 
-Each schedule whose cadence client.yaml sets carries ``cadence_tags`` (ADR
-0046): the setting's path, the cadences its lane allows, and the path of the
-setting that names its time of day (ADR 0063).
+Each schedule carries ``analytics/schedule-role`` (ADR 0077) so operators and
+tools such as Dipper can distinguish a live refresh from its companion daily or
+weekly audit. Refresh schedules whose cadence client.yaml sets also carry
+``cadence_tags`` (ADR 0046): the setting's path, the cadences its lane allows,
+and the path of the setting that names its time of day (ADR 0063); audit
+schedules carry ``analytics/time-setting`` naming ``audits.<slot>.at``.
 
 The toolkit names no source's times (ADR 0040). client.yaml names the refresh
-cadence, no faster than the source's lane, and for a daily or weekly refresh
-may name the time of day it starts; ``cron`` turns them into a cron
-expression. Every cadence follows the client's reporting time zone, the
-calendar dbt uses."""
+cadence, no faster than the source's lane, and for a daily or weekly run may
+name the time of day it starts; ``cron`` turns them into a cron expression.
+Every cadence follows the client's reporting time zone, the calendar dbt uses."""
 
 import zlib
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
+from typing import Literal
 
 import dagster as dg
-from analytics_client_config import Cadence, Refresh
+from analytics_client_config import AuditSlot, Cadence, Refresh
 from analytics_client_config.lanes import allowed
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 from dagster._core.definitions.unresolved_asset_job_definition import (
@@ -50,8 +53,15 @@ DATASET = "analytics/dataset"
 # fastest first and separated by spaces.
 CADENCE_SETTING = "analytics/cadence-setting"
 CADENCES_ALLOWED = "analytics/cadences"
+# Role a schedule plays for its job (ADR 0077): live refresh vs queued daily
+# or weekly audit.
+SCHEDULE_ROLE = "analytics/schedule-role"
+ScheduleRole = Literal["refresh", "daily_audit", "weekly_audit"]
+REFRESH_ROLE: ScheduleRole = "refresh"
+DAILY_AUDIT_ROLE: ScheduleRole = "daily_audit"
+WEEKLY_AUDIT_ROLE: ScheduleRole = "weekly_audit"
 # The path of the setting that names a daily or weekly run's time of day, on
-# the same schedules (ADR 0063).
+# both refresh and audit schedules (ADR 0063, ADR 0077).
 TIME_SETTING = "analytics/time-setting"
 # The hour, in the reporting time zone, of each kind of daily or weekly run:
 # background runs early, and refreshes once the sources have settled the day
@@ -89,12 +99,23 @@ def refresh_cron(schedule: Refresh, name: str) -> str:
 
 
 def schedule_tags(block: str, cadences: tuple[Cadence, ...]) -> dict[str, str]:
-    """The tags of the schedule whose ``<block>.schedule`` client.yaml sets,
-    where ``cadences`` are the ones it may take, fastest first."""
+    """The tags of the refresh schedule whose ``<block>.schedule`` client.yaml
+    sets, where ``cadences`` are the ones it may take, fastest first."""
     return {
+        SCHEDULE_ROLE: REFRESH_ROLE,
         CADENCE_SETTING: f"{block}.schedule.refresh",
         CADENCES_ALLOWED: " ".join(cadences),
         TIME_SETTING: f"{block}.schedule.at",
+    }
+
+
+def audit_schedule_tags(listing: str, slot: AuditSlot) -> dict[str, str]:
+    """The tags of a daily or weekly audit schedule whose time of day
+    ``sources.<listing>.schedule.audits.<slot>.at`` sets (ADR 0077)."""
+    role = DAILY_AUDIT_ROLE if slot == "daily" else WEEKLY_AUDIT_ROLE
+    return {
+        SCHEDULE_ROLE: role,
+        TIME_SETTING: f"sources.{listing}.schedule.audits.{slot}.at",
     }
 
 
@@ -154,17 +175,25 @@ def load_job(
     )
 
 
+@dataclass(frozen=True)
+class ScheduleSpec:
+    """Identity, discovery tags and operator description of a refresh schedule."""
+
+    job: str
+    tags: Mapping[str, str]
+    description: str
+
+
 def refresh_schedule(
-    job: str,
-    *,
-    tags: Mapping[str, str],
+    spec: ScheduleSpec,
     schedule: Refresh,
     time_zone: str,
 ) -> dg.ScheduleDefinition:
     """``<job without _load>_refresh_schedule`` at ``schedule.refresh``,
-    stopped at first and carrying ``tags``, which name its client.yaml setting.
-    A tick skips while a run of ``job`` is queued, running or canceling; the
-    next run resumes from saved progress anyway."""
+    stopped at first and carrying ``spec.tags``, which name its client.yaml
+    setting. A tick skips while a run of ``spec.job`` is queued, running or
+    canceling; the next run resumes from saved progress anyway."""
+    job = spec.job
 
     def evaluate(
         context: dg.ScheduleEvaluationContext,
@@ -181,10 +210,11 @@ def refresh_schedule(
     return dg.ScheduleDefinition(
         name=name,
         job_name=job,
+        description=spec.description,
         cron_schedule=refresh_cron(schedule, name),
         execution_timezone=time_zone,
         execution_fn=evaluate,
-        tags=dict(tags),
+        tags=dict(spec.tags),
         default_status=dg.DefaultScheduleStatus.STOPPED,
     )
 
