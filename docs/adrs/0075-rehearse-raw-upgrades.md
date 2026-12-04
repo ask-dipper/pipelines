@@ -53,19 +53,18 @@ Two gaps let that happen:
   source declares. A rename without its migration fails the package check.
 - **A source that still ends up under two names stops, and no job settles
   it.** `raw_upgrade` refuses it and changes nothing (0073), and its loads
-  wait. `source_drop` (0061) clears it only when no client model reads the
-  source's staging: a source must be off to be dropped, and turning it off
-  disables staging those models need, so the project stops compiling and
-  the drop refuses (0072). Otherwise a person with warehouse access drops
-  the current raw schema and dlt's `<raw schema>_staging` beside it, after
-  confirming that no client pipe and no dbt staging owns a schema of either
-  name, starts `raw_upgrade` for the source by hand, and loads again the
-  days the current schema held. This was done once, on a shared warehouse.
-  Two copies in separate local DuckDB files have no tested way out: the
-  migration refuses two files without its own receipt (0073).
-  That keeps the legacy copy and its history. Rows only the current
-  schema holds, which the upstream no longer keeps, are lost unless saved
-  first, and coverage claims the dropped days until the reload finishes.
+  wait. `source_drop` (0061) needs the source off, and refuses when that
+  disables staging a client model reads, since the project then stops
+  compiling (0072). Otherwise a person with warehouse access backs up both
+  copies, drops the current raw schema and dlt's `<raw schema>_staging`
+  beside it, after confirming each holds only this source's rows, starts
+  `raw_upgrade` for the source by hand, and loads again the days the
+  current schema held. That keeps the legacy copy and its history. Rows
+  only the current schema holds, which the upstream no longer keeps, are
+  lost unless saved first, and coverage claims the dropped days until the
+  reload finishes. This was done once, on a shared warehouse. Two copies in
+  separate local DuckDB files have no tested way out: the migration refuses
+  two files without its own receipt (0073).
 
 ## Consequences
 
@@ -91,10 +90,10 @@ Two gaps let that happen:
   `raw_upgrade` for the source by hand, with its exclusive-resource tag.
   The one client in this state was settled this way on 2026-12-03.
 - Where `source_drop` does apply, it removes both copies only when they
-  share one local DuckDB file. On a shared warehouse, or where the legacy
-  copy is another local file, the legacy copy stays: turn the source on and
-  start `raw_upgrade` for it before loading. A reload brings back only what
-  the upstream still keeps (0061).
+  share one local DuckDB file, so back up both first. On a shared
+  warehouse, or where the legacy copy is another local file, the legacy
+  copy stays: turn the source on and start `raw_upgrade` for it before
+  loading. A reload brings back only what the upstream still keeps (0061).
 
 ## Alternatives considered
 
