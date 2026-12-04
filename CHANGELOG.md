@@ -7,6 +7,8 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+## 3.0.0
+
 - Breaking: The `development` target now requires `CLIENT_REPO_HOST_DIR`
   (`deploy/compose/development.yaml`), instead of falling back to
   `no-client-repo` with an empty `ANALYTICS_CLIENT_REPO`. `local` still allows
