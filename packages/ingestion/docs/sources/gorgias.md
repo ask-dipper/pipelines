@@ -85,9 +85,14 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 - `gorgias_load` is startable by hand for any tables and days, and is
   serialized on the `gorgias` exclusive-resource tag. A failed window is
   retried twice.
-- A `schedule` block adds `gorgias_refresh_schedule`, stopped at first. Each
-  tick reads yesterday and today, and every snapshot. It skips while a run of
-  the job is active.
+- A `schedule` block adds `gorgias_refresh_schedule`, stopped at first, skipping
+  while a run of the job is active. At `hourly`, it runs an incremental
+  refresh of today's updated tickets, messages, customers, and events (plus
+  any recoverable gap) from five minutes before the end of that day's last
+  read, and pairs with `gorgias_daily_audit_schedule`, which queues behind
+  active loads once a day to reload `users`, `teams`, and `tags` and reread
+  yesterday and today (including `satisfaction_surveys`). At `daily` or
+  `weekly`, the refresh loads everything together with no daily audit schedule.
 - A first load is a Dagster backfill of the days you want, one run per day.
   In November 2026 a busy helpdesk's day (about 65,000 events, 7,000
   messages, 5,000 customers and 2,500 tickets updated) read in some five
@@ -116,7 +121,9 @@ In `client.yaml`, under `sources.gorgias`:
 
 - `history_start`: the first day of tickets, messages, customers and
   events, `YYYY-MM-DD`, in the reporting time zone.
-- `schedule.refresh`: optional; `daily` or `weekly`.
+- `schedule.refresh`: optional; `hourly`, `daily`, or `weekly`.
+- `schedule.audits.daily.at`: optional quoted `"HH:MM"` time of day for
+  `gorgias_daily_audit_schedule` when `schedule.refresh` is `hourly`.
 
 `gorgias.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds `domain`, `email`
 and `api_key` ([credentials](../credentials/gorgias.md)). Local runs load

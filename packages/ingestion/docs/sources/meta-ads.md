@@ -128,10 +128,13 @@ rate limit:
   `meta_ads_breakdowns_load`, `meta_ads_hourly_load`), serialized on the shared
   `meta-ads` API-budget tag (`analytics/api-budget: meta-ads`). Run monitoring
   stops a run after two hours.
-- A `schedule` block adds `<source>_refresh_schedule`, stopped at first. Each
-  source has its own reread overlap and history-load chunk size:
+- A `schedule` block adds `<source>_refresh_schedule`, stopped at first, and
+  for `meta_ads_objects`, `meta_ads_insights`, and `meta_ads_hourly` when set
+  to `hourly`, adds `<source>_daily_audit_schedule` (queuing behind active
+  loads once a day). Each source has its own reread overlap and history-load
+  chunk size:
 
-| Source | `rerun_days` (daily refresh) | `days_per_run` (history load) |
+| Source | `rerun_days` (audit / daily refresh) | `days_per_run` (history load) |
 | --- | --- | --- |
 | `meta_ads_objects` | 2 | 14 |
 | `meta_ads_insights` | 7 | 7 |
@@ -140,12 +143,17 @@ rate limit:
 
 - Because Meta revises conversions for up to seven days (`7d_click`),
   `meta_ads_insights` and `meta_ads_breakdowns` reread the last seven days and
-  today on each scheduled refresh, while `meta_ads_objects` and
-  `meta_ads_hourly` reread the last two days and today on daily refreshes (and
-  the last seven days and today on weekly refreshes so consecutive weekly runs
-  overlap without gaps). Every scheduled refresh also extends back to the
-  earliest incomplete or missed day (up to its recovery cap) so missed daily
-  ticks do not leave silent gaps.
+  today (`meta_ads_breakdowns` on every refresh; `meta_ads_insights` on its
+  daily audit when `hourly`, or on every refresh when `daily`/`weekly`). At
+  `hourly`, `meta_ads_objects` runs a narrow incremental refresh of today's
+  updated ad objects (plus recovery) using `READ_FROM` while leaving its four
+  snapshots to `meta_ads_objects_daily_audit_schedule`; `meta_ads_insights`
+  and `meta_ads_hourly` read today (day-grain) on hourly ticks and reread
+  their `rerun_days` on `<source>_daily_audit_schedule`. At `daily` or `weekly`,
+  `<source>_refresh_schedule` reads snapshots and `rerun_days` directly with no
+  daily audit schedule. Every scheduled run also extends back to the earliest
+  incomplete or missed day (up to its recovery cap) so missed ticks do not
+  leave silent gaps.
 - For coverage ([ADR 0041](../../../../docs/adrs/0041-publish-source-coverage-from-ingestion.md)),
   `meta_ads_insights`, `meta_ads_breakdowns`, and `meta_ads_hourly` publish the
   end of the last completed ad-account calendar day held in full (rather than
@@ -191,7 +199,15 @@ In `client.yaml`, list any combination of `sources.meta_ads_objects`,
   ~37-month replay window even when migrating older rows from `raw_meta_ads`
   (keep copied older history in raw, since Meta rejects insight requests older
   than ~37 months with error 3018 and backfills would otherwise fail).
-- `schedule.refresh`: optional; `daily` or `weekly`.
+- `schedule.refresh`: optional; `hourly`, `daily`, or `weekly` for
+  `meta_ads_objects`, `meta_ads_insights`, and `meta_ads_hourly`; `daily` or
+  `weekly` for `meta_ads_breakdowns`. On accounts where `meta_ads_hourly` is
+  active alongside `meta_ads_insights` and `meta_ads_breakdowns`, watch Meta's
+  shared `meta-ads` ad-account quota when running `meta_ads_hourly` hourly
+  (its full-day hourly insights queries consume more API score than daily
+  insights).
+- `schedule.audits.daily.at`: optional quoted `"HH:MM"` time of day for
+  `<source>_daily_audit_schedule` when `schedule.refresh` is `hourly`.
 
 `meta_ads.json` is shared by all four sources and holds `access_token` and
 `ad_account_id`, the `act_` ID of the ad account

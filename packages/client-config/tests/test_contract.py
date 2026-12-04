@@ -62,6 +62,62 @@ def _contract_example() -> str:
             f"  {source}: {{history_start: 2024-06-01, schedule: {{refresh: daily}}}}",
             f"  {source}: {{history_start: 2024-06-01, schedule: {weekly_audit}}}",
         )
+    base = (
+        base.replace(
+            "  shopify_customers:\n"
+            "    history_start: 2024-02-01\n"
+            "    schedule: {refresh: daily}",
+            "  shopify_customers:\n"
+            "    history_start: 2024-02-01\n"
+            f"    schedule: {daily_audit}",
+        )
+        .replace(
+            "  shopify_discounts:\n"
+            "    history_start: 2024-02-01\n"
+            "    schedule: {refresh: daily}",
+            "  shopify_discounts:\n"
+            "    history_start: 2024-02-01\n"
+            f"    schedule: {daily_audit}",
+        )
+        .replace(
+            "  tiktok_ads:\n"
+            "    history_start: 2024-03-01\n"
+            "    schedule: {refresh: daily}",
+            "  tiktok_ads:\n"
+            "    history_start: 2024-03-01\n"
+            f"    schedule: {daily_audit}",
+        )
+        .replace(
+            "  google_ads:\n"
+            "    history_start: 2024-03-01\n"
+            "    schedule: {refresh: daily}",
+            "  google_ads:\n"
+            "    history_start: 2024-03-01\n"
+            f"    schedule: {daily_audit}",
+        )
+        .replace(
+            "  meta_ads_objects: "
+            "{history_start: 2024-03-01, schedule: {refresh: daily}}",
+            "  meta_ads_objects: "
+            f"{{history_start: 2024-03-01, schedule: {daily_audit}}}",
+        )
+        .replace(
+            "  meta_ads_insights: "
+            "{history_start: 2024-03-01, schedule: {refresh: weekly}}",
+            "  meta_ads_insights: "
+            f"{{history_start: 2024-03-01, schedule: {daily_audit}}}",
+        )
+        .replace(
+            "  meta_ads_hourly: "
+            "{history_start: 2024-03-01, schedule: {refresh: daily}}",
+            "  meta_ads_hourly: "
+            f"{{history_start: 2024-03-01, schedule: {daily_audit}}}",
+        )
+        .replace(
+            "  gorgias: {history_start: 2024-06-01, schedule: {refresh: daily}}",
+            f"  gorgias: {{history_start: 2024-06-01, schedule: {daily_audit}}}",
+        )
+    )
     return (
         base
         + f"""  shopify_sessions:

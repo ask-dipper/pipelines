@@ -88,6 +88,15 @@ def test_valid_daily_and_weekly_audit_times() -> None:
     assert parsed_klaviyo is not None and parsed_klaviyo.schedule is not None
     assert parsed_klaviyo.schedule.audits == Audits(weekly=Audit(at=time(2, 15)))
 
+    customers_cfg = _both_accept(
+        "sources",
+        "shopify_customers",
+        _windowed_schedule({"refresh": "hourly", "audits": {"daily": {"at": "04:30"}}}),
+    )
+    customers = customers_cfg.sources.get(shopify.CUSTOMERS)
+    assert customers is not None and customers.schedule is not None
+    assert customers.schedule.audits == Audits(daily=Audit(at=time(4, 30)))
+
 
 @pytest.mark.parametrize(
     ("source", "schedule"),

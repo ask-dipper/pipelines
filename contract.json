@@ -9561,25 +9561,25 @@
       "bigquery": "daily",
       "fairing": "daily",
       "ga4": "daily",
-      "google_ads": "daily",
+      "google_ads": "hourly",
       "google_search_console": "daily",
       "google_sheets": "sub_hourly",
-      "gorgias": "daily",
+      "gorgias": "hourly",
       "impact_radius": "hourly",
       "klaviyo": "daily",
       "loop_returns": "hourly",
       "meta_ads_breakdowns": "daily",
-      "meta_ads_hourly": "daily",
-      "meta_ads_insights": "daily",
-      "meta_ads_objects": "daily",
+      "meta_ads_hourly": "hourly",
+      "meta_ads_insights": "hourly",
+      "meta_ads_objects": "hourly",
       "northbeam": "daily",
       "okendo": "daily",
       "postscript": "daily",
       "rivo": "daily",
       "roster": "daily",
       "shopify_costs": "hourly",
-      "shopify_customers": "daily",
-      "shopify_discounts": "daily",
+      "shopify_customers": "hourly",
+      "shopify_discounts": "hourly",
       "shopify_gift_cards": "daily",
       "shopify_inventory": "hourly",
       "shopify_inventory_history": "hourly",
@@ -9591,7 +9591,7 @@
       "shopify_store_credit_transactions": "hourly",
       "shopify_subscriptions": "daily",
       "snowflake": "daily",
-      "tiktok_ads": "daily",
+      "tiktok_ads": "hourly",
       "veracore": "daily"
     },
     "connectors": {
@@ -9736,6 +9736,13 @@
       ],
       "sources.google_ads.schedule": [
         "refresh",
+        "at",
+        "audits"
+      ],
+      "sources.google_ads.schedule.audits": [
+        "daily"
+      ],
+      "sources.google_ads.schedule.audits.daily": [
         "at"
       ],
       "sources.google_search_console": [
@@ -9766,6 +9773,13 @@
       ],
       "sources.gorgias.schedule": [
         "refresh",
+        "at",
+        "audits"
+      ],
+      "sources.gorgias.schedule.audits": [
+        "daily"
+      ],
+      "sources.gorgias.schedule.audits.daily": [
         "at"
       ],
       "sources.impact_radius": [
@@ -9828,6 +9842,13 @@
       ],
       "sources.meta_ads_hourly.schedule": [
         "refresh",
+        "at",
+        "audits"
+      ],
+      "sources.meta_ads_hourly.schedule.audits": [
+        "daily"
+      ],
+      "sources.meta_ads_hourly.schedule.audits.daily": [
         "at"
       ],
       "sources.meta_ads_insights": [
@@ -9836,6 +9857,13 @@
       ],
       "sources.meta_ads_insights.schedule": [
         "refresh",
+        "at",
+        "audits"
+      ],
+      "sources.meta_ads_insights.schedule.audits": [
+        "daily"
+      ],
+      "sources.meta_ads_insights.schedule.audits.daily": [
         "at"
       ],
       "sources.meta_ads_objects": [
@@ -9844,6 +9872,13 @@
       ],
       "sources.meta_ads_objects.schedule": [
         "refresh",
+        "at",
+        "audits"
+      ],
+      "sources.meta_ads_objects.schedule.audits": [
+        "daily"
+      ],
+      "sources.meta_ads_objects.schedule.audits.daily": [
         "at"
       ],
       "sources.northbeam": [
@@ -9933,6 +9968,13 @@
       ],
       "sources.shopify_customers.schedule": [
         "refresh",
+        "at",
+        "audits"
+      ],
+      "sources.shopify_customers.schedule.audits": [
+        "daily"
+      ],
+      "sources.shopify_customers.schedule.audits.daily": [
         "at"
       ],
       "sources.shopify_discounts": [
@@ -9941,6 +9983,13 @@
       ],
       "sources.shopify_discounts.schedule": [
         "refresh",
+        "at",
+        "audits"
+      ],
+      "sources.shopify_discounts.schedule.audits": [
+        "daily"
+      ],
+      "sources.shopify_discounts.schedule.audits.daily": [
         "at"
       ],
       "sources.shopify_gift_cards": [
@@ -10077,6 +10126,13 @@
       ],
       "sources.tiktok_ads.schedule": [
         "refresh",
+        "at",
+        "audits"
+      ],
+      "sources.tiktok_ads.schedule.audits": [
+        "daily"
+      ],
+      "sources.tiktok_ads.schedule.audits.daily": [
         "at"
       ],
       "sources.veracore.<connection>": [
@@ -10338,6 +10394,7 @@
             "properties": {
               "refresh": {
                 "enum": [
+                  "hourly",
                   "daily",
                   "weekly"
                 ],
@@ -10347,10 +10404,70 @@
                 "type": "string",
                 "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                 "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
+              },
+              "audits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "daily": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
+                      }
+                    }
+                  }
+                }
               }
             },
             "required": [
               "refresh"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "hourly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "required": [
+                      "at"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "daily",
+                        "weekly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "audits": {
+                      "not": {
+                        "required": [
+                          "daily"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
             ]
           }
         },
@@ -10533,6 +10650,7 @@
             "properties": {
               "refresh": {
                 "enum": [
+                  "hourly",
                   "daily",
                   "weekly"
                 ],
@@ -10542,10 +10660,70 @@
                 "type": "string",
                 "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                 "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
+              },
+              "audits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "daily": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
+                      }
+                    }
+                  }
+                }
               }
             },
             "required": [
               "refresh"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "hourly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "required": [
+                      "at"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "daily",
+                        "weekly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "audits": {
+                      "not": {
+                        "required": [
+                          "daily"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
             ]
           }
         },
@@ -10853,6 +11031,7 @@
             "properties": {
               "refresh": {
                 "enum": [
+                  "hourly",
                   "daily",
                   "weekly"
                 ],
@@ -10862,10 +11041,70 @@
                 "type": "string",
                 "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                 "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
+              },
+              "audits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "daily": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
+                      }
+                    }
+                  }
+                }
               }
             },
             "required": [
               "refresh"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "hourly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "required": [
+                      "at"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "daily",
+                        "weekly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "audits": {
+                      "not": {
+                        "required": [
+                          "daily"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
             ]
           }
         },
@@ -10888,6 +11127,7 @@
             "properties": {
               "refresh": {
                 "enum": [
+                  "hourly",
                   "daily",
                   "weekly"
                 ],
@@ -10897,10 +11137,70 @@
                 "type": "string",
                 "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                 "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
+              },
+              "audits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "daily": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
+                      }
+                    }
+                  }
+                }
               }
             },
             "required": [
               "refresh"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "hourly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "required": [
+                      "at"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "daily",
+                        "weekly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "audits": {
+                      "not": {
+                        "required": [
+                          "daily"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
             ]
           }
         },
@@ -10923,6 +11223,7 @@
             "properties": {
               "refresh": {
                 "enum": [
+                  "hourly",
                   "daily",
                   "weekly"
                 ],
@@ -10932,10 +11233,70 @@
                 "type": "string",
                 "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                 "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
+              },
+              "audits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "daily": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
+                      }
+                    }
+                  }
+                }
               }
             },
             "required": [
               "refresh"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "hourly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "required": [
+                      "at"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "daily",
+                        "weekly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "audits": {
+                      "not": {
+                        "required": [
+                          "daily"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
             ]
           }
         },
@@ -11275,6 +11636,7 @@
             "properties": {
               "refresh": {
                 "enum": [
+                  "hourly",
                   "daily",
                   "weekly"
                 ],
@@ -11284,10 +11646,70 @@
                 "type": "string",
                 "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                 "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
+              },
+              "audits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "daily": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
+                      }
+                    }
+                  }
+                }
               }
             },
             "required": [
               "refresh"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "hourly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "required": [
+                      "at"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "daily",
+                        "weekly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "audits": {
+                      "not": {
+                        "required": [
+                          "daily"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
             ]
           },
           "collect_tax_id": {
@@ -11338,6 +11760,7 @@
             "properties": {
               "refresh": {
                 "enum": [
+                  "hourly",
                   "daily",
                   "weekly"
                 ],
@@ -11347,10 +11770,70 @@
                 "type": "string",
                 "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                 "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
+              },
+              "audits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "daily": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
+                      }
+                    }
+                  }
+                }
               }
             },
             "required": [
               "refresh"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "hourly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "required": [
+                      "at"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "daily",
+                        "weekly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "audits": {
+                      "not": {
+                        "required": [
+                          "daily"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
             ]
           }
         },
@@ -12128,6 +12611,7 @@
             "properties": {
               "refresh": {
                 "enum": [
+                  "hourly",
                   "daily",
                   "weekly"
                 ],
@@ -12137,10 +12621,70 @@
                 "type": "string",
                 "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                 "description": "The time of day a daily or weekly run starts, in the reporting time zone, on the 24-hour clock, such as \"00:00\". Unset, the toolkit picks it."
+              },
+              "audits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "daily": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "description": "The time of day the daily audit starts, in the reporting time zone, on the 24-hour clock, such as \"04:00\". Unset, the toolkit picks it."
+                      }
+                    }
+                  }
+                }
               }
             },
             "required": [
               "refresh"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "hourly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "required": [
+                      "at"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "refresh": {
+                      "enum": [
+                        "daily",
+                        "weekly"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "audits": {
+                      "not": {
+                        "required": [
+                          "daily"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
             ]
           }
         },

@@ -59,6 +59,7 @@ SOURCE = SourceDeclaration(
     settings=SETTINGS,
     loader=_loader,
     declared_columns=_declared,
+    incremental=True,
     schedule_descriptions=ScheduleDescriptions(
         narrow_refresh=(
             "Incrementally load today's Gorgias ticket updates since the last read."
