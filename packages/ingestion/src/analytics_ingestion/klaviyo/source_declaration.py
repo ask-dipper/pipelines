@@ -7,7 +7,12 @@ from analytics_client_config import ClientConfig
 
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
-from analytics_ingestion.registry import Declared, SourceDeclaration, named_columns
+from analytics_ingestion.registry import (
+    Declared,
+    ScheduleDescriptions,
+    SourceDeclaration,
+    named_columns,
+)
 
 SETTINGS = SettingsFile(
     "klaviyo",
@@ -78,4 +83,8 @@ SOURCE = SourceDeclaration(
     declared_columns=_declared,
     max_runtime=timedelta(hours=4),
     weekly=frozenset({"segment_members", "profile_ids"}),
+    schedule_descriptions=ScheduleDescriptions(
+        refresh="Read today and yesterday of Klaviyo events and fast snapshots.",
+        weekly_audit="Reload Klaviyo segment members and profile IDs every Sunday.",
+    ),
 )

@@ -73,8 +73,8 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
 - A `schedule` block adds `postscript_refresh_schedule`, stopped at first.
   Each tick reads yesterday and today and every keyword, about 1,600
   requests on a large shop. It also adds
-  `postscript_weekly_schedule`, which reads `subscriber_ids` alone early on
-  Sunday, with up to a day to run.
+  `postscript_weekly_audit_schedule`, which reads `subscriber_ids` alone early
+  on Sunday, with up to a day to run.
 - A first load is a Dagster backfill of the days you want.
 
 Another orchestrator can call the same `load` with its own windows.
@@ -87,6 +87,8 @@ In `client.yaml`, under `sources.postscript`:
   the reporting time zone. Every subscriber's latest change falls on or
   after the day they joined, so the shop's first day reads everyone.
 - `schedule.refresh`: optional; `daily` or `weekly`.
+- `schedule.audits.weekly.at`: optional quoted `"HH:MM"` time of day for
+  `postscript_weekly_audit_schedule` on Sunday.
 
 `postscript.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds `api_key`
 ([credentials](../credentials/postscript.md)). Local runs load

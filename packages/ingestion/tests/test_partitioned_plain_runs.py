@@ -151,7 +151,7 @@ def test_an_incremental_refresh_reads_on_after_a_catch_up(
         # No READ_FROM in a plain run: it reads whole days.
         [(start, _)] = recorder.windows
         assert start == _start_of(loaded[0])
-        since = read_on_from(instance, [], [EVENTS, OTHERS], (today, _start_of(today)))
+        since = read_on_from(instance, [EVENTS, OTHERS], (today, _start_of(today)))
         assert since is not None
         recorder.windows.clear()
         assert run(defs, instance, (today, today)).success

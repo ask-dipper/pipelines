@@ -83,7 +83,7 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   retried twice.
 - A `schedule` block adds two schedules, stopped at first.
   `northbeam_refresh_schedule` reads today and the 7 days before it, while
-  the 1 and 7 day windows still change. `northbeam_weekly_schedule`, early
+  the 1 and 7 day windows still change. `northbeam_weekly_audit_schedule`, early
   each Sunday, reads today and the 36 days before it: 30 for the longest
   window and 6 more, so every day is read once after its 30-day window has
   closed, whichever weekday it falls on. That run is about 1.7 million rows
@@ -99,6 +99,8 @@ In `client.yaml`, under `sources.northbeam`:
 - `history_start`: the first day, `YYYY-MM-DD`, in the Northbeam account's
   time zone.
 - `schedule.refresh`: optional; `daily` or `weekly`.
+- `schedule.audits.weekly.at`: optional quoted `"HH:MM"` time of day for
+  `northbeam_weekly_audit_schedule` on Sunday.
 
 `northbeam.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds `api_key` and
 `client_id` ([credentials](../credentials/northbeam.md)). Local runs load

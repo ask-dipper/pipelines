@@ -1,8 +1,9 @@
 """Where an incremental refresh reads on from (``kit.partitioned``).
 
-A day's first scheduled run reads in full. Every later one reads only the
-windowed tables, from ``OVERLAP`` before the end of today's last read, which
-it names in the ``READ_FROM`` run tag.
+A partition's first read starts at the beginning of that day. Every later one
+reads the windowed tables from ``OVERLAP`` before the earliest end of that
+day's last read, named in the ``READ_FROM`` run tag. Daily snapshots run on the
+companion daily audit schedule (ADR 0077).
 """
 
 from collections.abc import Iterable, Mapping
@@ -21,20 +22,13 @@ _STORAGE_ID_CHUNK = 500
 
 def read_on_from(
     instance: dg.DagsterInstance,
-    snapshots: Iterable[dg.AssetKey],
     windowed: Iterable[dg.AssetKey],
     day: tuple[str, datetime],
 ) -> datetime | None:
     """Where an incremental refresh reads ``day`` (its partition key and
     start) from: ``OVERLAP`` before the earliest end of each ``windowed``
-    table's last read of it. None, for the day's first full read, while a
-    table has no read of it or one of the ``snapshots`` was last read before
-    it began."""
+    table's last read of it, or None when any table has no read of it."""
     today, began = day
-    for key in snapshots:
-        found = last_read(instance, dg.AssetRecordsFilter(asset_key=key))
-        if found is None or found < began:
-            return None
     ends: list[datetime] = []
     for key in windowed:
         scope = dg.AssetRecordsFilter(asset_key=key, asset_partitions=[today])
@@ -42,6 +36,8 @@ def read_on_from(
         if found is None:
             return None
         ends.append(found)
+    if not ends:
+        return None
     return max(began, min(ends) - OVERLAP)
 
 

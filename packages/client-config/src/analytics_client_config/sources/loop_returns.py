@@ -4,7 +4,7 @@ import re
 
 from analytics_client_config.options import LoopReturns
 from analytics_client_config.reader import Reader
-from analytics_client_config.schedules import refresh
+from analytics_client_config.schedules import allowed_audit_slots, refresh
 from analytics_client_config.schema import (
     day_schema,
     object_schema,
@@ -18,6 +18,7 @@ from analytics_client_config.sources import (
 )
 
 LANE = "hourly"
+_AUDITS = allowed_audit_slots(LANE, windowed=True)
 _SHOP_ID = re.compile(r"gid://shopify/Shop/[0-9]+")
 
 
@@ -26,7 +27,7 @@ def _parse(source: Reader) -> LoopReturns:
     return LoopReturns(
         source.text("shop_id", _SHOP_ID),
         source.day("history_start"),
-        refresh(source, LANE),
+        refresh(source, LANE, audits=_AUDITS),
     )
 
 
@@ -44,7 +45,7 @@ SOURCE = SourceDeclaration(
             "history_start": day_schema(
                 "The first day of return history, in the reporting time zone."
             ),
-            "schedule": schedule_schema(LANE),
+            "schedule": schedule_schema(LANE, audits=_AUDITS),
         },
         ("shop_id", "history_start"),
         empty=False,

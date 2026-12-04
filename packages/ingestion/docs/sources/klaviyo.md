@@ -105,10 +105,10 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   retried twice. Run monitoring stops a run after four hours.
 - A `schedule` block adds `klaviyo_refresh_schedule`, stopped at first. Each
   tick reads yesterday and today, and every snapshot but segment membership
-  and profile ids. It also adds `klaviyo_weekly_schedule`, stopped at first,
-  which reads those two alone early each Sunday, as both page through every
-  profile 100 at a time, queued behind a running load,
-  with up to a day to finish. Coverage does not wait for it.
+  and profile ids. It also adds `klaviyo_weekly_audit_schedule`, stopped at
+  first, which reads those two alone early each Sunday, as both page through
+  every profile 100 at a time, queued behind a running load, with up to a day
+  to finish. Coverage does not wait for it.
 - A first load is a Dagster backfill of the days you want.
 - Coverage (`klaviyo` in `pipelines.coverage`) moves to a window's end once
   every dated table has every earlier day and the snapshots were read since.
@@ -133,6 +133,8 @@ In `client.yaml`, under `sources.klaviyo`:
 - `history_start`: the first day of events and flow figures, `YYYY-MM-DD`,
   in the reporting time zone.
 - `schedule.refresh`: optional; `daily` or `weekly`.
+- `schedule.audits.weekly.at`: optional quoted `"HH:MM"` time of day for
+  `klaviyo_weekly_audit_schedule` on Sunday.
 
 `klaviyo.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds `api_key`, a
 Read-only private key (`pk_...`)

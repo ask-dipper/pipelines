@@ -27,6 +27,7 @@ from analytics_ingestion.client_pipes.pipe import PipeError
 from analytics_ingestion.client_pipes.repository import REPO_VARIABLE, PipeFileError
 from analytics_ingestion.kit.dagster import (
     DEFAULT_MAX_RUNTIME,
+    ScheduleSpec,
     dataset_tag,
     job_tags,
     load_job,
@@ -78,10 +79,9 @@ def _pipe_definitions(config: ClientConfig, pipe: str) -> dg.Definitions:
     if schedule is None:
         return dg.Definitions(assets=[materialize], jobs=[load])
     timer = refresh_schedule(
-        job,
-        tags=cadence_tags(pipe),
-        schedule=schedule,
-        time_zone=config.reporting_time_zone,
+        ScheduleSpec(job, cadence_tags(pipe), f"Refresh the published {pipe} pipe."),
+        schedule,
+        config.reporting_time_zone,
     )
     return dg.Definitions(assets=[materialize], jobs=[load], schedules=[timer])
 

@@ -5,7 +5,7 @@ from datetime import date
 
 from analytics_client_config.lanes import Lane
 from analytics_client_config.reader import Reader
-from analytics_client_config.schedules import Refresh, refresh
+from analytics_client_config.schedules import Refresh, allowed_audit_slots, refresh
 
 
 @dataclass(frozen=True)
@@ -44,7 +44,11 @@ class LoopReturns:
 
 
 def parse_windowed(
-    source: Reader, lane: Lane, *, history_trim: bool = False
+    source: Reader,
+    lane: Lane,
+    *,
+    history_trim: bool = False,
+    weekly_audit: bool = False,
 ) -> Windowed:
     retention = ("retain_from",) if history_trim else ()
     source.only("history_start", "schedule", *retention)
@@ -52,7 +56,8 @@ def parse_windowed(
     floor = source.day("retain_from") if source.has("retain_from") else None
     if floor is not None and first < floor:
         raise source.error("must be on or after retain_from", "history_start")
-    return Windowed(first, refresh(source, lane), floor)
+    audits = allowed_audit_slots(lane, windowed=True, weekly_audit=weekly_audit)
+    return Windowed(first, refresh(source, lane, audits=audits), floor)
 
 
 def parse_refreshed(source: Reader, lane: Lane) -> Refreshed:

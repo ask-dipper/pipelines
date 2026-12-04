@@ -13,6 +13,7 @@ from analytics_client_config import CADENCES, Cadence, Refresh
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 
 from analytics_ingestion.kit.dagster import (
+    ScheduleSpec,
     cadence_tags,
     cron,
     job_tags,
@@ -250,10 +251,9 @@ def timer(
     refresh: Cadence = "daily", time_zone: str = "UTC", at: time | None = None
 ) -> dg.ScheduleDefinition:
     return refresh_schedule(
-        JOB,
-        tags=cadence_tags(SOURCE),
-        schedule=Refresh(refresh, at),
-        time_zone=time_zone,
+        ScheduleSpec(JOB, cadence_tags(SOURCE), "Reload fixture snapshots."),
+        Refresh(refresh, at),
+        time_zone,
     )
 
 
@@ -296,10 +296,12 @@ def test_a_schedule_runs_the_job_at_the_client_cadence() -> None:
     assert daily.execution_timezone == "UTC"
     assert daily.default_status == dg.DefaultScheduleStatus.STOPPED
     assert daily.tags == {
+        "analytics/schedule-role": "refresh",
         "analytics/cadence-setting": "sources.okendo.schedule.refresh",
         "analytics/cadences": "daily weekly",
         "analytics/time-setting": "sources.okendo.schedule.at",
     }
+    assert daily.description == "Reload fixture snapshots."
     assert timer("weekly").cron_schedule == "20 6 * * 0"
     assert timer(time_zone="America/New_York").execution_timezone == (
         "America/New_York"

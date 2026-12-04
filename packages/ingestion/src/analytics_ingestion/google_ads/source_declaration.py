@@ -9,6 +9,7 @@ from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     GOOGLE_TOKEN_HOST,
     Declared,
+    ScheduleDescriptions,
     SourceDeclaration,
     google_service_account,
 )
@@ -67,4 +68,11 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=_declared,
     rerun_days=30,
+    schedule_descriptions=ScheduleDescriptions(
+        narrow_refresh="Read today's Google Ads entities and report stats.",
+        refresh="Reload Google Ads entities and reread the last 30 days.",
+        daily_audit=(
+            "Reload Google Ads entities and reread the last 30 days once a day."
+        ),
+    ),
 )

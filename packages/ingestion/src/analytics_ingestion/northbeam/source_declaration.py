@@ -7,7 +7,11 @@ from analytics_client_config import ClientConfig
 from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
-from analytics_ingestion.registry import Declared, SourceDeclaration
+from analytics_ingestion.registry import (
+    Declared,
+    ScheduleDescriptions,
+    SourceDeclaration,
+)
 
 SETTINGS = SettingsFile(
     "northbeam",
@@ -47,4 +51,8 @@ SOURCE = SourceDeclaration(
     declared_columns=_declared,
     rerun_days=7,
     weekly_rereads={"sales": 36},
+    schedule_descriptions=ScheduleDescriptions(
+        refresh="Read today and the last 7 days of Northbeam attributed sales.",
+        weekly_audit="Reread the last 36 days of Northbeam sales every Sunday.",
+    ),
 )

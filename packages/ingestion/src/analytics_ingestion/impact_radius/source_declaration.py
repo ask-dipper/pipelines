@@ -6,7 +6,11 @@ from analytics_client_config import ClientConfig
 
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
-from analytics_ingestion.registry import DIGITS_PATTERN, SourceDeclaration
+from analytics_ingestion.registry import (
+    DIGITS_PATTERN,
+    ScheduleDescriptions,
+    SourceDeclaration,
+)
 
 SETTINGS = SettingsFile(
     "impact_radius",
@@ -45,4 +49,10 @@ SOURCE = SourceDeclaration(
     settings=SETTINGS,
     loader=_loader,
     declared_columns=None,
+    incremental=True,
+    schedule_descriptions=ScheduleDescriptions(
+        narrow_refresh="Incrementally load today's action updates since the last read.",
+        refresh="Reread today and yesterday of Impact actions.",
+        daily_audit="Reread today and yesterday of Impact actions once a day.",
+    ),
 )

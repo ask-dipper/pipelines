@@ -50,6 +50,7 @@ from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,
     CADENCES_ALLOWED,
     DATASET,
+    SCHEDULE_ROLE,
     TIME_SETTING,
 )
 from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
@@ -397,6 +398,7 @@ def fragment(monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, object]:
             "history": history(loaded),
         },
         "schedule_tags": {
+            "role": SCHEDULE_ROLE,
             "setting": CADENCE_SETTING,
             "cadences": CADENCES_ALLOWED,
             "time_setting": TIME_SETTING,

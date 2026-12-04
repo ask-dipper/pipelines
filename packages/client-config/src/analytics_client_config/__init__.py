@@ -52,7 +52,15 @@ from analytics_client_config.options import (
 from analytics_client_config.pipes import Pipe, parse_pipes
 from analytics_client_config.platform import Alerts, Dbt, SlackAlerts, alerts, dbt
 from analytics_client_config.reader import ConfigError, Reader
-from analytics_client_config.schedules import Refresh
+from analytics_client_config.schedules import (
+    AUDIT_SLOTS,
+    TIMED,
+    Audit,
+    Audits,
+    AuditSlot,
+    Refresh,
+    allowed_audit_slots,
+)
 from analytics_client_config.sources import (
     DEFAULT_REGISTRY,
     SourceDeclaration,
@@ -75,6 +83,7 @@ CONNECTION_CONNECTORS = DEFAULT_REGISTRY.connection_connectors
 CONNECTION_SOURCES = DEFAULT_REGISTRY.connection_sources
 LANES = DEFAULT_REGISTRY.lanes
 HISTORY_TRIM_SOURCES = DEFAULT_REGISTRY.history_trim_sources
+WEEKLY_AUDIT_SOURCES = DEFAULT_REGISTRY.weekly_audit_sources
 SAMPLE_SOURCES = DEFAULT_REGISTRY.samples
 
 
@@ -256,6 +265,7 @@ def load(env: Mapping[str, str]) -> ClientConfig:
 
 
 __all__ = [
+    "AUDIT_SLOTS",
     "CADENCES",
     "CONFIG_VARIABLE",
     "CONNECTION_CONNECTORS",
@@ -272,8 +282,13 @@ __all__ = [
     "RUNTIME_ENVIRONMENTS",
     "SAMPLE_SOURCES",
     "SOURCE_NAMES",
+    "TIMED",
     "WAREHOUSES",
+    "WEEKLY_AUDIT_SOURCES",
     "Alerts",
+    "Audit",
+    "AuditSlot",
+    "Audits",
     "BigQueryConnection",
     "Cadence",
     "ClientConfig",
@@ -297,6 +312,7 @@ __all__ = [
     "Warehouse",
     "Windowed",
     "accepted_settings",
+    "allowed_audit_slots",
     "captures_table",
     "config_path",
     "load",

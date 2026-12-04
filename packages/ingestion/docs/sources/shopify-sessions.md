@@ -149,8 +149,14 @@ In this repository, the reference Dagster consumer (`kit.partitioned`,
 - `shopify_<report>_load` is startable by hand for any range of days. A failed
   window is retried twice.
 - A `schedule` block adds `shopify_<report>_refresh_schedule`, stopped at first.
-  Each tick reads yesterday and today with a few ShopifyQL queries, against a
-  budget all ShopifyQL sources share.
+  When `schedule.refresh` is faster than `daily` (`shopify_sessions`,
+  `shopify_costs`, `shopify_store_credit_transactions`,
+  `shopify_inventory_history`), ticks read today's partition (and any
+  recoverable gap) and pair with `shopify_<report>_daily_audit_schedule`,
+  which queues behind active loads once a day to reread yesterday and today.
+  At `daily` or `weekly`, `shopify_<report>_refresh_schedule` reads yesterday
+  and today with no daily audit schedule. Every tick draws from a shared
+  ShopifyQL budget.
 - Coverage (`shopify_<report>` in `pipelines.coverage`) moves to a window's end
   once every day through it has loaded.
 
@@ -165,6 +171,9 @@ In `client.yaml`, under `sources.shopify_<report>`:
   in the reporting time zone.
 - `schedule.refresh`: optional; no faster than the fastest refresh below
   ([cadences](../client-configuration.md#schedules-and-lanes)).
+- `schedule.audits.daily.at`: optional quoted `"HH:MM"` time of day for
+  `shopify_<report>_daily_audit_schedule` when `schedule.refresh` is faster
+  than `daily`.
 
 | Source | Fastest refresh | Raw schema |
 | --- | --- | --- |
