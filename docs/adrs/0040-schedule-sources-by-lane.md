@@ -6,7 +6,9 @@ Date: 2026-11-15
 
 Accepted by the owner on 2026-11-15. Extended by
 [0063](0063-let-a-client-name-the-time-of-day-a-daily-load-runs.md), which
-lets a client name a daily or weekly refresh's time of day.
+lets a client name a daily or weekly refresh's time of day, and by
+[0077](0077-pair-source-refreshes-with-described-audit-schedules.md), which splits
+fast windowed refreshes from described, time-configurable audit schedules.
 
 ## Context
 
