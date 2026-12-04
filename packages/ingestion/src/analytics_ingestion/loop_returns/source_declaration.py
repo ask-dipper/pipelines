@@ -44,4 +44,7 @@ SOURCE = SourceDeclaration(
     settings=SETTINGS,
     loader=_loader,
     declared_columns=_declared,
+    # A page of Loop's list can take over a minute, so a history run reads
+    # fewer days than the default.
+    days_per_run=4,
 )

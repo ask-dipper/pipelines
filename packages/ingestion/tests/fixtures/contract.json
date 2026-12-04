@@ -158,7 +158,7 @@
           "days_per_run": 7
         },
         "loop_returns_load": {
-          "days_per_run": 7
+          "days_per_run": 4
         },
         "meta_ads_breakdowns_load": {
           "days_per_run": 2
