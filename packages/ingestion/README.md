@@ -188,16 +188,14 @@ It is not a startable job; to run it by hand, give it the source and that
 tag. The job refuses a source with tables under both a legacy schema and
 its current one, and no job settles that yet
 ([ADR 0075](../../docs/adrs/0075-rehearse-raw-upgrades.md)). `source_drop`
-clears it only when no client model reads the source's staging: a source
-must be off to be dropped, and turning it off stops such a project
-compiling. Otherwise, on a shared warehouse, by hand: drop the source's
-current raw schema and dlt's `<raw schema>_staging` beside it, after
-confirming that no client pipe and no dbt staging owns a schema of either
-name, start this job for the source, and
-load again the days the current schema held. The legacy copy is kept. First
-save any rows of the current schema the upstream no longer keeps. Coverage
-still claims those days until the reload finishes. Two copies in separate
-local DuckDB files have no tested way out.
+refuses when turning the source off disables staging a client model reads.
+Otherwise, on a shared warehouse, by hand: back up both copies; drop the
+source's current raw schema and dlt's `<raw schema>_staging` beside it, after
+confirming each holds only this source's rows; start this job for the
+source; and load again the days the current schema held. The legacy copy is
+kept. A reload cannot bring back rows the upstream no longer keeps, and
+coverage claims those days until it finishes. Two copies in separate local
+DuckDB files have no tested way out.
 
 ### Declared columns
 

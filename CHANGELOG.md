@@ -15,19 +15,17 @@ lists breaking changes and the steps a client upgrade needs.
   migration now also fails the ingestion check
   (`tests/fixtures/raw_schema_names.json`)
   ([ADR 0075](docs/adrs/0075-rehearse-raw-upgrades.md)). Upgrade step: a
-  client that loaded data on both 1.x and 2.0.0 has a source under two raw
-  schema names, and `raw_upgrade` refuses it. No job settles that yet.
-  `source_drop` works only when no client model reads the source's staging,
-  since a source must be off to be dropped and turning it off stops such a
-  project compiling. Otherwise, on a shared warehouse, by hand: drop the
-  source's current raw schema and dlt's `<raw schema>_staging` beside it,
-  after confirming that no client pipe and no dbt staging owns a schema of
-  either name, start `raw_upgrade` for the source with its
-  `analytics/exclusive-resource` tag, then load again the
-  days loaded on 2.0.0. The legacy copy and its history are kept. First
-  save any rows of the current schema the upstream no longer keeps, since a
-  reload cannot bring them back. Coverage still claims those days until the
-  reload finishes.
+  source 2.0.0 renamed, loaded on both 1.x and 2.0.0, has tables under a
+  legacy raw schema and its current one, and `raw_upgrade` refuses it. No
+  job settles that yet. `source_drop` refuses when turning the source off
+  disables staging a client model reads. Otherwise, on a shared warehouse,
+  by hand: back up both copies; drop the source's current raw schema and
+  dlt's `<raw schema>_staging` beside it, after confirming each holds only
+  this source's rows; start `raw_upgrade` for the source with its
+  `analytics/exclusive-resource` tag; then load again the days loaded on
+  2.0.0. The legacy copy is kept. A reload cannot bring back rows the
+  upstream no longer keeps, and coverage claims those days until it
+  finishes.
 - `source_drop` no longer forgets the loads of another source whose name
   differs only where this one has an underscore. Upgrade step: none.
 
