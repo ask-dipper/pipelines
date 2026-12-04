@@ -27,8 +27,9 @@ JSON files needs no package installed.
 
 ``python3 scripts/contract.py [repository root]`` fails when ``contract.json``
 differs from the records. ``python3 scripts/contract.py --write`` rewrites it.
-A change that removes or changes an entry breaks users: it needs a major
-version and a CHANGELOG entry.
+A change needs a CHANGELOG entry. Removing, renaming or retyping an entry
+breaks users and needs a major version; a changed tuning value does not
+(ADR 0076).
 """
 
 import json
@@ -95,8 +96,8 @@ def _drop_jobs(ingestion: object, root: Path) -> dict[str, object]:
 
 
 ADVICE = (
-    "Removing or changing an entry breaks users: bump the major version and "
-    "add a CHANGELOG entry.\n"
+    "Add a CHANGELOG entry. Removing, renaming or retyping an entry breaks "
+    "users: bump the major version too.\n"
 )
 
 if __name__ == "__main__":
