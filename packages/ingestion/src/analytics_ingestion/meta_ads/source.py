@@ -102,7 +102,7 @@ from analytics_ingestion.meta_ads.insights import (
 from analytics_ingestion.meta_ads.source_declaration import SETTINGS
 
 API = "https://graph.facebook.com/v27.0/"
-# Meta answers big pages, of insights especially, with HTTP 500.
+# Objects come 100 to a page; insights ask for ``insights.INSIGHTS_PAGE``.
 PAGE_SIZE = 100
 # Meta answers bigger pages of ads, and lookups of more ids, with HTTP 500
 # "Please reduce the amount of data"; 50 is also Meta's limit for ids.
@@ -272,6 +272,9 @@ def _breakdown(table: str, pages: Pages, since: date, until: date) -> DltResourc
         write_disposition="merge",
         columns=columns(fields, ("ad_id", "date_start", *names)),
         nested_hints=action_hints(lists),
+        # Each breakdown waits on Meta for most of its read, so the tables
+        # are read side by side.
+        parallelized=True,
     )
 
 

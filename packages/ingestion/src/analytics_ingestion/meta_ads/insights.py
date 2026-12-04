@@ -25,6 +25,11 @@ from analytics_ingestion.meta_ads.fields import (
 from analytics_ingestion.meta_ads.graph import Row, keep, record
 
 NOT_REQUESTED = {"date_start", "date_stop", *BREAKDOWN_FIELDS}
+# Meta takes about as long to answer an insights page whatever it holds, so
+# small pages only multiply the wait. One busy day of a breakdown is
+# answered at 1,000 rows a page and refused, with HTTP 500 "Please reduce
+# the amount of data", at 2,500 (measured 2026-12-03).
+INSIGHTS_PAGE = 500
 Pages = Callable[[str, Row], Iterator[list[object]]]
 
 
@@ -67,6 +72,7 @@ def insight_params(
     """Daily ad-level insights for ``fields``, including archived ads."""
     params: Row = {
         "level": "ad",
+        "limit": INSIGHTS_PAGE,
         "time_increment": 1,
         "time_range": json.dumps(
             {"since": since.isoformat(), "until": until.isoformat()}
