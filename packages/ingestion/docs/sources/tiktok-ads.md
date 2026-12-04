@@ -59,9 +59,12 @@ with the client's `reporting_time_zone`:
   window or snapshot is retried twice.
 - A `schedule` block adds `tiktok_ads_refresh_schedule` at the
   `schedule.refresh` [cadence](../client-configuration.md#schedules-and-lanes),
-  `daily` or `weekly`, stopped at first. Each tick reads today and the 7 days
-  before it as one window, with the snapshot tables. It skips while a run of
-  the job is active.
+  `hourly`, `daily`, or `weekly`, stopped at first. At `hourly`, ticks refresh
+  today's partitioned report (plus any recoverable gap), skipping while a run
+  is active, and pair with `tiktok_ads_daily_audit_schedule` (which queues
+  behind active loads once a day to reload entity snapshots and reread today
+  and the 7 days before it). At `daily` or `weekly`, each tick reads today,
+  the 7 days before it, and snapshots with no daily audit schedule.
 - A first load is a Dagster backfill of the days you want, run from the
   assets' page.
 - Coverage (`tiktok_ads` in `pipelines.coverage`) moves to a window's end once
@@ -73,7 +76,9 @@ In `client.yaml`, under `sources.tiktok_ads`:
 
 - `history_start`: the first day of reports, `YYYY-MM-DD`, in the reporting
   time zone.
-- `schedule.refresh` (optional): `daily` or `weekly`.
+- `schedule.refresh` (optional): `hourly`, `daily`, or `weekly`.
+- `schedule.audits.daily.at` (optional): quoted `"HH:MM"` time of day for
+  `tiktok_ads_daily_audit_schedule` when `schedule.refresh` is `hourly`.
 
 `tiktok_ads.json` holds `access_token`, a long-term advertiser access token,
 and `advertiser_id`, the numeric ad account ID as a string

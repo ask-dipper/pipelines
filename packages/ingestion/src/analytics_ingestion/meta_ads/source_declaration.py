@@ -144,6 +144,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         rerun_days=2,
         days_per_run=14,
         max_runtime=timedelta(hours=2),
+        incremental=True,
         api_budget=API_BUDGET,
         schedule_descriptions=ScheduleDescriptions(
             narrow_refresh="Incrementally load today's updated Meta ad objects.",

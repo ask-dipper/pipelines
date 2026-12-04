@@ -4,7 +4,7 @@ from analytics_client_config.sources import windowed_source
 
 SOURCE = windowed_source(
     "gorgias",
-    "daily",
+    "hourly",
     "The first day of tickets, messages, customers, events and surveys, "
     "in the reporting time zone.",
 )

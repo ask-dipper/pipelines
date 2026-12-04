@@ -116,9 +116,14 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   days, and is serialized on the `shopify-customers` exclusive-resource tag.
   A failed window is retried twice.
 - A `schedule` block adds `shopify_customers_refresh_schedule`, stopped at
-  first. Each tick reads yesterday and today and lists every customer, so the
-  lane is daily: on a 300,000-customer store the listing is about 1,200
-  requests.
+  first. At `hourly`, ticks run an incremental refresh of today's updated
+  customers (plus any recoverable gap) from five minutes before the end of
+  that day's last read, skipping while a run of the job is active, and pair
+  with `shopify_customers_daily_audit_schedule`, which queues behind active
+  loads once a day to reread yesterday and today and list every customer ID
+  and accessible field (on a 300,000-customer store the full ID listing is
+  about 1,200 requests). At `daily` or `weekly`, the refresh runs both steps
+  together with no daily audit schedule.
 - Coverage (`shopify_customers` in `pipelines.coverage`) moves to a window's
   end once `customers` has every day through it.
 
@@ -130,8 +135,11 @@ In `client.yaml`, under `sources.shopify_customers`:
 
 - `history_start`: required; the first day of customer updates, as
   `YYYY-MM-DD` in the reporting time zone.
-- `schedule.refresh`: optional; `daily` or slower
+- `schedule.refresh`: optional; `hourly`, `daily`, or `weekly`
   ([cadences](../client-configuration.md#schedules-and-lanes)).
+- `schedule.audits.daily.at`: optional quoted `"HH:MM"` time of day for
+  `shopify_customers_daily_audit_schedule` when `schedule.refresh` is
+  `hourly`.
 - `collect_tax_id`: optional, default `false`; see
   [field groups](#field-groups-and-access).
 - `approved_metafields`: optional exact `{namespace, key}` pairs whose values

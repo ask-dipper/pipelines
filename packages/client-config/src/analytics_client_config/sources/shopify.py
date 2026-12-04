@@ -25,7 +25,7 @@ from analytics_client_config.sources import (
 )
 
 CONNECTOR = "shopify"
-CUSTOMERS_LANE: Lane = "daily"
+CUSTOMERS_LANE: Lane = "hourly"
 _CUSTOMER_AUDITS = allowed_audit_slots(CUSTOMERS_LANE, windowed=True)
 
 _METAFIELD: Schema = {
@@ -107,7 +107,7 @@ PRODUCTS = refreshed_source("shopify_products", "hourly", connector=CONNECTOR)
 INVENTORY = refreshed_source("shopify_inventory", "hourly", connector=CONNECTOR)
 DISCOUNTS = windowed_source(
     "shopify_discounts",
-    "daily",
+    "hourly",
     "The first day of discount updates, in the reporting time zone.",
     connector=CONNECTOR,
 )

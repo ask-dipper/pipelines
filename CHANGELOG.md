@@ -21,6 +21,12 @@ lists breaking changes and the steps a client upgrade needs.
   the new `<prefix>_daily_audit_schedule` schedules on sub-daily windowed
   sources and the renamed `<prefix>_weekly_audit_schedule` schedules where
   active (replacing `*_weekly_schedule`).
+- `meta_ads_objects`, `meta_ads_insights`, `meta_ads_hourly`,
+  `shopify_customers`, `shopify_discounts`, `gorgias`, `google_ads`, and
+  `tiktok_ads` now allow `hourly` schedules in `client.yaml` (keeping
+  `meta_ads_breakdowns` at `daily`), and `meta_ads_objects`,
+  `shopify_customers`, `shopify_discounts`, and `gorgias` enable incremental
+  `READ_FROM` cursors when scheduled `hourly`. Upgrade step: none.
 
 ## 3.0.0
 

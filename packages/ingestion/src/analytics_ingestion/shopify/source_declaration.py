@@ -223,6 +223,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         settings=SETTINGS,
         loader=_customers_loader,
         declared_columns=_customers_declared,
+        incremental=True,
         schedule_descriptions=ScheduleDescriptions(
             narrow_refresh=(
                 "Incrementally load today's Shopify customer updates since the last "
@@ -258,6 +259,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         settings=SETTINGS,
         loader=_discounts_loader,
         declared_columns=_discounts_declared,
+        incremental=True,
         schedule_descriptions=ScheduleDescriptions(
             narrow_refresh=(
                 "Incrementally load today's Shopify discount updates since the last "

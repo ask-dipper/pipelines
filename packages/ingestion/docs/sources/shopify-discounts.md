@@ -85,8 +85,13 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   range of days, and is serialized on the `shopify-discounts`
   exclusive-resource tag. A failed window is retried twice.
 - A `schedule` block adds `shopify_discounts_refresh_schedule`, stopped at
-  first. Each tick reads yesterday and today, and skips while a run of the
-  job is active.
+  first, skipping while a run of the job is active. At `hourly`, it runs an
+  incremental refresh of today's discount updates (plus any recoverable gap)
+  from five minutes before the end of that day's last read, paired with
+  `shopify_discounts_daily_audit_schedule` (which queues behind active loads
+  once a day to list `discount_ids` and reread yesterday and today). At
+  `daily` or `weekly`, the refresh runs both together with no daily audit
+  schedule.
 - Coverage (`shopify_discounts` in `pipelines.coverage`) moves to a window's
   end once both windowed tables have every day through it.
 
@@ -114,8 +119,11 @@ In `client.yaml`, under `sources.shopify_discounts`:
 
 - `history_start`: required; the first day of discount updates, as
   `YYYY-MM-DD` in the reporting time zone.
-- `schedule.refresh`: optional; `daily` or slower
+- `schedule.refresh`: optional; `hourly`, `daily`, or `weekly`
   ([cadences](../client-configuration.md#schedules-and-lanes)).
+- `schedule.audits.daily.at`: optional quoted `"HH:MM"` time of day for
+  `shopify_discounts_daily_audit_schedule` when `schedule.refresh` is
+  `hourly`.
 
 `shopify.json` in `ANALYTICS_SOURCE_SECRETS_ROOT` holds the shop domain and
 Admin API token, as for every Shopify source. The raw schema is
