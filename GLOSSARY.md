@@ -83,3 +83,10 @@ toolkit with a reason. A client may choose that cadence or a slower one. A lane
 is an estimate of what the load and its source tolerate, separate from maximum
 data age.
 _Avoid_: Default schedule
+
+**Audit schedule**:
+A toolkit-defined companion schedule paired with a source's refresh schedule
+to run its required multi-day lookback, slow snapshot sweep, or delete
+pruning. Its cadence follows from the source and refresh cadence; a client
+may name its time of day.
+_Avoid_: Reconciliation cron, cleanup job
