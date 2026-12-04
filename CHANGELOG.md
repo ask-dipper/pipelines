@@ -7,12 +7,15 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+## 3.1.0
+
 - Sub-daily refreshes on windowed sources now run narrow today-only updates
   (plus automatic missed-day recovery and `READ_FROM` incremental cursors for
   `loop_returns` and `impact_radius`), paired with a queuing
   `<prefix>_daily_audit_schedule` that reloads daily snapshots and rereads the
   lookback window once a day
-  ([ADR 0077](docs/adrs/0077-pair-source-refreshes-with-described-audit-schedules.md)).
+  ([ADR 0077](docs/adrs/0077-pair-source-refreshes-with-described-audit-schedules.md),
+  paired with Dipper commit `9c19035e`).
   Every schedule now carries `analytics/schedule-role` and a nonblank operator
   description, `<prefix>_weekly_schedule` is renamed to
   `<prefix>_weekly_audit_schedule` (also carrying `analytics/time-setting`), and
