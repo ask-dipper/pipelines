@@ -7,6 +7,8 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+## 2.1.2
+
 - A Loop Returns history load now runs four days per run, down from seven,
   so each read of Loop's slow list endpoint is shorter. A `loop_returns_load`
   run started without days now refuses when the load is more than four days
