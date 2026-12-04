@@ -44,7 +44,11 @@ In this repository, the reference Dagster consumer (`kit.partitioned`) runs it:
   Each tick reads yesterday and today as one window. It skips while a run of
   the job is active.
 - A first load is a Dagster backfill of the days you want, run from the
-  asset's page.
+  asset's page. It runs four days per run (`days_per_run`), each run reading
+  its days as one window.
+- A run started by hand without days catches up from the last loaded day. It
+  refuses when the load is more than four days behind and asks for a history
+  load.
 - Coverage (`loop_returns` in `pipelines.coverage`) moves to a window's end
   once every earlier day has loaded.
 

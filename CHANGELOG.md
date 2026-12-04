@@ -7,6 +7,10 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A Loop Returns history load now runs four days per run, down from seven,
+  so each read of Loop's slow list endpoint is shorter. A `loop_returns_load`
+  run started without days now refuses when the load is more than four days
+  behind, down from seven. Upgrade step: none.
 - `scripts/platform <local|ci> upgrade` rehearses an upgrade from the last
   release: it loads data on that release's images, restarts the same volumes
   on the checkout's, and fails unless every row and value survives and loads
