@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Meta Ads insights, breakdowns and hourly loads read 500 rows a page, up
+  from 100, and `meta_ads_breakdowns` reads its three tables side by side.
+  Meta takes as long to answer a small page as a big one, so a day of
+  breakdowns that took about 12 minutes now takes about one. Upgrade step:
+  none.
 - A major version now means a change of shape: a release removes, renames
   or retypes something `contract.json` lists, or makes an optional setting
   required. A changed tuning value, such as `days_per_run`, is a minor

@@ -242,14 +242,15 @@ def test_insights_read_the_account_days_the_window_touches(
     _ = load(tmp_path, meta, source_name=BREAKDOWNS_SOURCE)
     _ = load(tmp_path, meta, source_name=HOURLY_SOURCE)
     # Meta answers big insights requests with HTTP 500, so every insights
-    # request, each breakdown included, reads one day in small pages.
+    # request, each breakdown included, reads one day. Each page costs Meta
+    # the same time whatever it holds, so pages are as big as Meta allows.
     days = ["2026-10-29", "2026-10-30", "2026-10-31"]
     for split in (None, *BREAKDOWN_NAMES):
         asked = [q for q in meta.query("insights") if q.get("breakdowns") == split]
         assert [q["time_range"][0] for q in asked if "after" not in q] == [
             json.dumps({"since": day, "until": day}) for day in days
         ]
-        assert {q["limit"][0] for q in asked} == {"100"}
+        assert {q["limit"][0] for q in asked} == {"500"}
     [insights] = meta.query("insights")[:1]
     assert decoded(insights["filtering"][0]) == [
         {"field": "ad.effective_status", "operator": "IN", "value": AD_STATUSES}

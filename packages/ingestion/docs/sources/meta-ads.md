@@ -99,10 +99,13 @@ writes `ad_accounts`.
   across rows. Meta keeps 13 months of hourly data, so `meta_ads_hourly`
   refuses windows starting earlier than 390 days ago (`HOURLY_RETENTION`),
   and reports no conversions or video by hour.
-- **Requests.** Pages hold 100 rows, or 50 for ads, and each insights
-  request asks for one day. Meta answers bigger requests, hourly insights
-  over a week especially, with HTTP 500 "An unknown error occurred" (code 1)
-  or "Please reduce the amount of data". dlt's session retries HTTP 429,
+- **Requests.** Pages hold 100 rows, 50 for ads and 500 for insights, and
+  each insights request asks for one day. Meta takes about as long to answer
+  an insights page whatever it holds, 6 to 20 seconds for a breakdown, so
+  bigger pages mean a shorter read; the breakdown tables are also read side
+  by side. Meta answers bigger requests, hourly insights over a week and
+  pages of 2,500 breakdown rows especially, with HTTP 500 "An unknown error
+  occurred" (code 1) or "Please reduce the amount of data". dlt's session retries HTTP 429,
   server errors and Meta's passing faults (codes 1 and 2, "Service
   temporarily unavailable", even as HTTP 400), with a timeout. Meta reports
   throttling as HTTP 400, which is not retried: the window fails with Meta's
