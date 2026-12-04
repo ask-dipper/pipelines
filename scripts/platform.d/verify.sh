@@ -45,9 +45,23 @@ sh scripts/validate-scripts.sh || exit $?
 ANALYTICS_ENV_FILE=deploy/compose/.env.development.example \
     DAGSTER_POSTGRES_PASSWORD=config-check \
     SOURCE_SETTINGS_HOST_DIR=/nonexistent/sources \
+    CLIENT_REPO_HOST_DIR=/nonexistent/client-repo \
     DUCKLAKE_CATALOG_PASSWORD_HOST_PATH=/nonexistent/ducklake-catalog-password \
     DUCKLAKE_READER_PASSWORD_HOST_PATH=/nonexistent/ducklake-reader-password \
     ./scripts/platform development config --quiet || exit $?
+# Development requires the client git repository; without it, config must fail.
+if (
+    unset CLIENT_REPO_HOST_DIR
+    ANALYTICS_ENV_FILE=deploy/compose/.env.development.example \
+        DAGSTER_POSTGRES_PASSWORD=config-check \
+        SOURCE_SETTINGS_HOST_DIR=/nonexistent/sources \
+        DUCKLAKE_CATALOG_PASSWORD_HOST_PATH=/nonexistent/ducklake-catalog-password \
+        DUCKLAKE_READER_PASSWORD_HOST_PATH=/nonexistent/ducklake-reader-password \
+        ./scripts/platform development config --quiet
+) >/dev/null 2>&1; then
+    echo 'development config unexpectedly passed without CLIENT_REPO_HOST_DIR' >&2
+    exit 1
+fi
 # The same for a Snowflake client, which the sample client is not.
 verify_snowflake=$(mktemp -d)
 printf 'version: 1\nclient: config-check\nwarehouse: snowflake\n' > "$verify_snowflake/client.yaml"
@@ -55,6 +69,7 @@ CLIENT_DIR=$verify_snowflake \
     ANALYTICS_ENV_FILE=deploy/compose/.env.development.example \
     DAGSTER_POSTGRES_PASSWORD=config-check \
     SOURCE_SETTINGS_HOST_DIR=/nonexistent/sources \
+    CLIENT_REPO_HOST_DIR=/nonexistent/client-repo \
     SNOWFLAKE_ACCOUNT=config-check SNOWFLAKE_USER=config-check \
     SNOWFLAKE_ROLE=config-check SNOWFLAKE_DATABASE=config_check \
     SNOWFLAKE_WAREHOUSE=config-check \

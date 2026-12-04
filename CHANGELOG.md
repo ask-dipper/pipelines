@@ -7,6 +7,13 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: The `development` target now requires `CLIENT_REPO_HOST_DIR`
+  (`deploy/compose/development.yaml`), instead of falling back to
+  `no-client-repo` with an empty `ANALYTICS_CLIENT_REPO`. `local` still allows
+  it to be unset. Upgrade step: set `CLIENT_REPO_HOST_DIR` in the development
+  env file (or pass it in the shell) to the absolute host path of the client's
+  Git repository.
+
 ## 2.2.0
 
 - Meta Ads insights, breakdowns and hourly loads read 500 rows a page, up
