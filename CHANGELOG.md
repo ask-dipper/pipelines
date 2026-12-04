@@ -7,6 +7,13 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A major version now means a change of shape: a release removes, renames
+  or retypes something `contract.json` lists, or makes an optional setting
+  required. A changed tuning value, such as `days_per_run`, is a minor
+  version
+  ([ADR 0076](docs/adrs/0076-reserve-major-versions-for-shape-changes.md)).
+  Upgrade step: none.
+
 ## 2.1.2
 
 - A Loop Returns history load now runs four days per run, down from seven,

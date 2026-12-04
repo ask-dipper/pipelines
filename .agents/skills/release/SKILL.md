@@ -20,7 +20,7 @@ Scope: only cut and build the Pipelines toolkit release here. Client repository 
    - Check the current `VERSION` in [VERSION](../../../VERSION) (`MAJOR.MINOR.PATCH`).
    - Compare [contract.json](../../../contract.json) against that last release commit (`git diff <last-release-sha> origin/main -- contract.json`).
    - Pick the next version:
-     - **Major** (`(MAJOR + 1).0.0`) when `contract.json` removed or changed an entry or any entry under `## Unreleased` starts with `Breaking:`.
+     - **Major** (`(MAJOR + 1).0.0`) when `contract.json` removed, renamed or retyped an entry, or made an optional setting required, or any entry under `## Unreleased` starts with `Breaking:` (ADR 0076). A changed tuning value, such as `days_per_run`, is not a major change.
      - **Minor** (`MAJOR.(MINOR + 1).0`) otherwise.
 4. Confirm the target `<version>` with the user unless they already named it.
 

@@ -4,7 +4,8 @@ Date: 2026-11-17
 
 ## Status
 
-Accepted by the owner on 2026-11-17.
+Accepted by the owner on 2026-11-17. The major-version rule is amended by
+[0076](0076-reserve-major-versions-for-shape-changes.md).
 
 ## Context
 

@@ -52,7 +52,7 @@ rules for implementing those choices.
 | 0039 | [Focus the toolkit on source pipelines](0039-focus-the-toolkit-on-source-pipelines.md) | Accepted; narrowed by 0049 |
 | 0040 | [Schedule sources by lane](0040-schedule-sources-by-lane.md) | Accepted; extended by 0063 |
 | 0041 | [Publish source coverage from ingestion](0041-publish-source-coverage-from-ingestion.md) | Accepted; amended by 0061 |
-| 0042 | [Ship a contract with each release](0042-ship-a-contract-with-each-release.md) | Accepted |
+| 0042 | [Ship a contract with each release](0042-ship-a-contract-with-each-release.md) | Accepted; major-version rule amended by 0076 |
 | 0043 | [Let an orders lookback compare before it reads](0043-let-an-orders-lookback-compare-before-it-reads.md) | Superseded by 0058 |
 | 0044 | [Build a client's dbt project after its loads](0044-build-a-clients-dbt-project-after-its-loads.md) | Accepted; amended by 0064 |
 | 0045 | [Let dbt jobs read the client project from its repository](0045-let-dbt-jobs-read-the-client-project-from-its-repository.md) | Accepted; default folder changed by 0052 |
@@ -86,6 +86,7 @@ rules for implementing those choices.
 | 0073 | [Migrate breaking raw schema changes after an upgrade](0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md) | Accepted; job and sensor amended by 0074 |
 | 0074 | [Run every after-upgrade step in one job](0074-run-every-after-upgrade-step-in-one-job.md) | Accepted |
 | 0075 | [Rehearse raw upgrades](0075-rehearse-raw-upgrades.md) | Accepted |
+| 0076 | [Reserve major versions for shape changes](0076-reserve-major-versions-for-shape-changes.md) | Accepted |
 
 ## Convention
 

@@ -74,8 +74,11 @@ Say so in the report when a change touches an area that no standard covers.
   record and `contract.json`, and adds a `CHANGELOG.md` entry under
   `## Unreleased` that names the upgrade step, or says there is none. A change
   users would notice without a contract change, such as new load behavior,
-  needs an entry too. Removing or changing a contract entry is breaking, and
-  the entry starts with "Breaking:".
+  needs an entry too. A change of shape is breaking, and its entry starts
+  with "Breaking:": a removed, renamed or retyped contract entry, or an
+  optional setting made required. A changed tuning value, such as
+  `days_per_run`, is not
+  ([ADR 0076](docs/adrs/0076-reserve-major-versions-for-shape-changes.md)).
 - **Dipper.** [Dipper](https://github.com/ask-dipper/dipper) reads
   `contract.json`, job names and tags. A change to one of them names its
   companion Dipper pull request and the merge order. No behavior here depends
@@ -102,8 +105,8 @@ A finding blocks the merge when the change:
   environment, or fall back to production;
 - lets personal or `restricted` data reach the docs site, logs, or any
   reader that the contract does not allow;
-- removes or changes a `contract.json` entry, a job name or a tag Dipper
-  reads, without a "Breaking:" `CHANGELOG.md` entry and its upgrade step;
+- removes, renames or retypes a `contract.json` entry, a job name or a tag
+  Dipper reads, without a "Breaking:" `CHANGELOG.md` entry and its upgrade step;
 - makes a source import an orchestrator, keep its own progress state, or hold
   client-specific code
   ([ADR 0058](docs/adrs/0058-sources-are-orchestrator-agnostic.md));
