@@ -7,6 +7,15 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Shopify sources now use pooled keep-alive HTTPS connections with gzip
+  compression and proactive rate-limit pacing when Shopify's available query
+  points run low. `shopify_orders` batches fulfillment, metafield, and
+  attribution reads 50 orders per request (up from 10), verifies up to five
+  fulfillments inline via `fulfillmentsCount` without extra round-trips,
+  rebalances inline agreement/sales page sizes, and lists wide update windows
+  across up to eight parallel sub-windows with a twelve-worker completion pool.
+  Upgrade step: none.
+
 ## 3.1.0
 
 - Sub-daily refreshes on windowed sources now run narrow today-only updates

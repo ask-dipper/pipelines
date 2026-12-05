@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import gzip
+import http.server
 import json
+import threading
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
@@ -10,11 +13,13 @@ from pathlib import Path
 import pytest
 
 from analytics_ingestion.shopify.client import (
+    MAX_RESPONSE_BYTES,
     THROTTLE_RETRY_DELAYS,
     Budget,
     ExecutionLimits,
     HttpResponse,
     ShopifyClient,
+    UrllibTransport,
 )
 from analytics_ingestion.shopify.errors import (
     BudgetExhausted,
@@ -221,3 +226,128 @@ def test_graphql_responses_consume_the_source_byte_budget() -> None:
     with pytest.raises(BudgetExhausted, match="Source data"):
         reader.query("query { shop { id } }")
     assert reader.budget.bytes_used > 1
+
+
+def _loopback_handler(
+    compressed: bytes, seen_encodings: list[str], client_ports: list[int]
+) -> type[http.server.BaseHTTPRequestHandler]:
+    def quiet(
+        self: http.server.BaseHTTPRequestHandler, fmt: str, *args: object
+    ) -> None:
+        del self, fmt, args
+
+    def handle_post(self: http.server.BaseHTTPRequestHandler) -> None:
+        length = int(self.headers.get("Content-Length", "0"))
+        _ = self.rfile.read(length)
+        client_ports.append(int(self.client_address[1]))
+        seen_encodings.append(self.headers.get("Accept-Encoding", ""))
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/ok")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if self.path == "/too-big":
+            body = b"x" * (MAX_RESPONSE_BYTES + 10)
+            self.send_response(200)
+            self.send_header("X-Shopify-API-Version", API_VERSION)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        self.send_response(200)
+        self.send_header("X-Shopify-API-Version", API_VERSION)
+        self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(compressed)))
+        self.end_headers()
+        self.wfile.write(compressed)
+
+    return type(
+        "Handler",
+        (http.server.BaseHTTPRequestHandler,),
+        {
+            "protocol_version": "HTTP/1.1",
+            "log_message": quiet,
+            "do_POST": handle_post,
+        },
+    )
+
+
+def test_transport_reuses_connections_and_decompresses_gzip() -> None:
+    seen_encodings: list[str] = []
+    client_ports: list[int] = []
+    payload = json.dumps({"data": {"shop": {"id": "gid://shopify/Shop/1"}}}).encode()
+    handler = _loopback_handler(gzip.compress(payload), seen_encodings, client_ports)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{server.server_port}"
+        transport = UrllibTransport()
+        headers = {"Content-Type": "application/json"}
+        first = transport.post(f"{base}/ok", b"{}", headers, timeout=5.0)
+        second = transport.post(f"{base}/ok", b"{}", headers, timeout=5.0)
+        redirected = transport.post(f"{base}/redirect", b"{}", headers, timeout=5.0)
+        assert first.status == 200
+        assert first.served_version == API_VERSION
+        assert first.body == payload
+        assert second.body == payload
+        assert redirected.status == 302
+        assert all("gzip" in enc for enc in seen_encodings[:2])
+        assert len(set(client_ports[:2])) == 1
+        with pytest.raises(SourceError, match="size limit"):
+            transport.post(f"{base}/too-big", b"{}", headers, timeout=5.0)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_client_proactively_paces_when_available_points_run_low() -> None:
+    low_bucket = ok(
+        {
+            "data": {"shop": {"id": "gid://shopify/Shop/1"}},
+            "extensions": {
+                "cost": {
+                    "requestedQueryCost": 500,
+                    "actualQueryCost": 300,
+                    "throttleStatus": {
+                        "maximumAvailable": 2000.0,
+                        "currentlyAvailable": 400.0,
+                        "restoreRate": 100.0,
+                    },
+                }
+            },
+        }
+    )
+    healthy_bucket = ok(
+        {
+            "data": {"shop": {"id": "gid://shopify/Shop/1"}},
+            "extensions": {
+                "cost": {
+                    "requestedQueryCost": 500,
+                    "actualQueryCost": 300,
+                    "throttleStatus": {
+                        "maximumAvailable": 20000.0,
+                        "currentlyAvailable": 19000.0,
+                        "restoreRate": 1000.0,
+                    },
+                }
+            },
+        }
+    )
+    waits: list[float] = []
+    now = 100.0
+    budget = Budget(ExecutionLimits(), clock=lambda: now, sleeper=waits.append)
+    shopify = ShopifyClient(
+        "fixture.myshopify.com",
+        "fixture",
+        budget,
+        Replies([healthy_bucket, low_bucket, healthy_bucket]),
+    )
+    _ = shopify.query("query { shop { id } }")
+    assert waits == []
+    _ = shopify.query("query { shop { id } }")
+    assert waits == []
+    # Next request must pace before sending because available (400) < reserve (1000).
+    _ = shopify.query("query { shop { id } }")
+    assert waits == [pytest.approx(6.0)]

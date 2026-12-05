@@ -25,7 +25,7 @@ from analytics_ingestion.shopify.jsonvalue import (
     required_str,
 )
 from analytics_ingestion.shopify.queries import (
-    EXTRA_FIRST_PAGE,
+    EXTRA_FULFILLMENT_PAGE,
     EXTRA_LINES,
     EXTRAS_PER_REQUEST,
     FULFILLMENT_LIMIT,
@@ -103,9 +103,15 @@ class _Extras:
         self, fulfillment_orders: Sequence[JsonObject]
     ) -> list[JsonObject]:
         items = objects(self.node.get("fulfillments"), "fulfillments")
-        if len(items) < EXTRA_FIRST_PAGE:
+        expected, precision = _fulfillments_count(self.node)
+        if precision == "EXACT" and len(items) == expected:
             unique(items, "id", "fulfillments")
             return items
+        if len(items) < EXTRA_FULFILLMENT_PAGE:
+            raise SourceError(
+                f"Order {self.order_id} fulfillments could not be verified: "
+                f"read {len(items)}, expected {expected} ({precision})"
+            )
         data = self.client.query(
             order_fulfillments_query(),
             {"id": self.order_id},

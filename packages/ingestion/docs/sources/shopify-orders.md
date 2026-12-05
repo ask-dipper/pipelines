@@ -55,15 +55,18 @@ each child connection, then:
 
 - follows lines, discount applications, shipping lines, agreements and their
   sales to the last page;
-- reads fulfillment, metafield and attribution data for ten orders a request,
-  and every refund's lines, adjustments, shipping and transactions for fifty;
+- reads fulfillment, metafield and attribution data (including
+  `fulfillmentsCount` and up to five fulfillments inline) for fifty orders a
+  request, and every refund's lines, adjustments, shipping and transactions
+  for fifty;
 - merges each order as Shopify has it now.
 
-The search lists one page after another, and each page's follow-up reads
-run in dlt's extract thread pool (`@dlt.defer`, `extract.workers`, five by
-default), so several pages complete at once while the next is listed. The
-reads wait on Shopify's responses, not its rate limit: a page of 50 costs
-about 311 actual points, of the 1,000 a Plus store restores each second. The client
+Windows wider than two hours split into up to eight disjoint `updated_at`
+sub-windows listed side by side, and each listed page's follow-up reads run in
+a bounded worker pool (twelve workers, at most twenty-four pages in flight)
+over pooled keep-alive HTTPS connections with gzip compression. The client
+proactively paces requests if Shopify's `throttleStatus.currentlyAvailable`
+dips below its reserve so lower-tier stores avoid throttle penalties, and
 logs its request counts by kind, throttled requests, query cost and the
 lowest available points to `analytics_ingestion.shopify` every minute, and
 once more when the load's last page is read.

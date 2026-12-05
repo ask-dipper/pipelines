@@ -13,11 +13,9 @@ import logging
 import re
 import threading
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import NoReturn, Protocol, cast
+from typing import NoReturn, cast
 
 from analytics_ingestion.shopify.errors import (
     AccessDenied,
@@ -34,8 +32,24 @@ from analytics_ingestion.shopify.jsonvalue import (
     objects,
 )
 from analytics_ingestion.shopify.queries import API_VERSION
+from analytics_ingestion.shopify.transport import (
+    MAX_RESPONSE_BYTES as MAX_RESPONSE_BYTES,
+)
+from analytics_ingestion.shopify.transport import (
+    HttpResponse as HttpResponse,
+)
+from analytics_ingestion.shopify.transport import (
+    Transport as Transport,
+)
+from analytics_ingestion.shopify.transport import (
+    UrllibTransport as UrllibTransport,
+)
 
-MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+# Proactive pacing reserve: wait when available points dip below
+# min(maximum * PACE_RESERVE_RATIO, PACE_RESERVE_MAX) to avoid THROTTLED.
+PACE_RESERVE_MAX = 1_500.0
+PACE_RESERVE_RATIO = 0.5
+PACE_RESERVE_DEFAULT = 1_000.0
 # Seconds before each retry of a read, unless Shopify asks for longer; a read
 # makes one attempt more than there are delays. Throttled responses (GraphQL
 # THROTTLED and HTTP 429) get longer exponential backoff because ShopifyQL
@@ -123,61 +137,6 @@ class Budget:
         self.sleeper(seconds)
 
 
-@dataclass(frozen=True)
-class HttpResponse:
-    status: int
-    served_version: str | None
-    retry_after: str | None
-    body: bytes
-
-
-class Transport(Protocol):
-    def post(
-        self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
-    ) -> HttpResponse: ...
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(
-        self,
-        req: urllib.request.Request,  # noqa: ARG002  # overrides urllib's redirect_request signature
-        fp: object,  # noqa: ARG002  # overrides urllib's redirect_request signature
-        code: int,  # noqa: ARG002  # overrides urllib's redirect_request signature
-        msg: str,  # noqa: ARG002  # overrides urllib's redirect_request signature
-        headers: object,  # noqa: ARG002  # overrides urllib's redirect_request signature
-        newurl: str,  # noqa: ARG002  # overrides urllib's redirect_request signature
-    ) -> None:
-        return None
-
-
-class UrllibTransport:
-    """Standard-library HTTPS transport. Bodies are bounded; no redirects."""
-
-    def __init__(self) -> None:
-        self._opener: urllib.request.OpenerDirector = urllib.request.build_opener(
-            _NoRedirect()
-        )
-
-    def post(
-        self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
-    ) -> HttpResponse:
-        request = urllib.request.Request(url, data=body, headers=dict(headers))
-        try:
-            # urllib responses are dynamically typed; values are parsed here.
-            with self._opener.open(request, timeout=timeout) as response:  # pyright: ignore[reportAny]  # urllib responses are dynamically typed.
-                served: str | None = response.headers.get("X-Shopify-API-Version")  # pyright: ignore[reportAny]  # urllib responses are dynamically typed.
-                raw: bytes = response.read(MAX_RESPONSE_BYTES + 1)  # pyright: ignore[reportAny]  # urllib responses are dynamically typed.
-                status: int = response.status  # pyright: ignore[reportAny]  # urllib responses are dynamically typed.
-        except urllib.error.HTTPError as error:
-            retry: str | None = error.headers.get("Retry-After")
-            return HttpResponse(error.code, None, retry, b"")
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
-            raise RetryableSourceError("Shopify transport failure") from None
-        if len(raw) > MAX_RESPONSE_BYTES:
-            raise SourceError("GraphQL response exceeds size limit")
-        return HttpResponse(status, served, None, raw)
-
-
 @dataclass
 class RequestStats:
     """Per-path request counts and query cost evidence."""
@@ -221,13 +180,10 @@ class RequestStats:
             self._record_cost(result)
 
     def _record_cost(self, result: JsonObject) -> None:
-        extensions = result.get("extensions")
-        if not isinstance(extensions, dict):
+        parsed = _cost_status(result)
+        if parsed is None:
             return
-        cost = cast(dict[str, object], extensions).get("cost")
-        if not isinstance(cost, dict):
-            return
-        values = cast(dict[str, object], cost)
+        values, status = parsed
         requested, actual = (
             values.get("requestedQueryCost"),
             values.get("actualQueryCost"),
@@ -236,13 +192,28 @@ class RequestStats:
             self.requested_cost += requested
         if isinstance(actual, int | float):
             self.actual_cost += actual
-        status = values.get("throttleStatus")
-        if isinstance(status, dict):
-            available = cast(dict[str, object], status).get("currentlyAvailable")
-            if isinstance(available, int | float) and (
-                self.min_available is None or available < self.min_available
-            ):
-                self.min_available = float(available)
+        available = status.get("currentlyAvailable")
+        if isinstance(available, int | float) and (
+            self.min_available is None or available < self.min_available
+        ):
+            self.min_available = float(available)
+
+
+def _cost_status(
+    result: JsonObject,
+) -> tuple[dict[str, object], dict[str, object]] | None:
+    extensions = result.get("extensions")
+    if not isinstance(extensions, dict):
+        return None
+    cost = cast(dict[str, object], extensions).get("cost")
+    if not isinstance(cost, dict):
+        return None
+    status = cast(dict[str, object], cost).get("throttleStatus")
+    return (
+        (cast(dict[str, object], cost), cast(dict[str, object], status))
+        if isinstance(status, dict)
+        else None
+    )
 
 
 class ShopifyClient:
@@ -260,6 +231,8 @@ class ShopifyClient:
         self.stats = RequestStats()
         self._reported = budget.clock()
         self._report_lock = threading.Lock()
+        self._pace_lock = threading.Lock()
+        self._ready_at = 0.0
         self.url = f"https://{shop_domain}/admin/api/{API_VERSION}/graphql.json"
 
     def query(
@@ -273,6 +246,7 @@ class ShopifyClient:
         body = json.dumps({"query": document, "variables": dict(variables or {})})
         last: SourceError = RetryableSourceError("No attempt made")
         for attempt in range(READ_ATTEMPTS):
+            self._pace()
             self.budget.take_request()
             try:
                 response = self.transport.post(
@@ -330,10 +304,44 @@ class ShopifyClient:
             result.append(item)
         return result
 
+    def _pace(self) -> None:
+        with self._pace_lock:
+            ready_at = self._ready_at
+        if ready_at > 0.0 and (wait := ready_at - self.budget.clock()) > 0.0:
+            self.budget.wait(wait)
+
+    def _record_pace(self, result: JsonObject) -> None:
+        parsed = _cost_status(result)
+        if parsed is None:
+            return
+        values = parsed[1]
+        available, rate, maximum = (
+            values.get("currentlyAvailable"),
+            values.get("restoreRate"),
+            values.get("maximumAvailable"),
+        )
+        if not isinstance(available, int | float) or not isinstance(rate, int | float):
+            return
+        if rate <= 0:
+            return
+        reserve = (
+            min(float(maximum) * PACE_RESERVE_RATIO, PACE_RESERVE_MAX)
+            if isinstance(maximum, int | float) and maximum > 0
+            else PACE_RESERVE_DEFAULT
+        )
+        if float(available) < reserve:
+            ready_at = self.budget.clock() + (reserve - float(available)) / float(rate)
+            with self._pace_lock:
+                self._ready_at = max(self._ready_at, ready_at)
+        elif self._ready_at > 0.0:
+            with self._pace_lock:
+                self._ready_at = 0.0
+
     def _parse(self, response: HttpResponse) -> JsonObject:
         self._check_status(response)
         result = load_object(response.body, "GraphQL response")
         self.stats.record_cost(result)
+        self._record_pace(result)
         errors = result.get("errors")
         if errors:
             self._raise_graphql_errors(result, errors)
@@ -382,23 +390,17 @@ class ShopifyClient:
 
     @staticmethod
     def _throttle_wait(result: JsonObject) -> float:
-        try:
-            cost = as_object(
-                as_object(result.get("extensions"), "extensions").get("cost"), "cost"
-            )
-            status = as_object(cost.get("throttleStatus"), "throttleStatus")
-            requested = cost.get("requestedQueryCost")
-            available = status.get("currentlyAvailable")
-            rate = status.get("restoreRate")
-            if (
-                isinstance(requested, int | float)
-                and isinstance(available, int | float)
-                and isinstance(rate, int | float)
-                and rate > 0
-            ):
-                return max(
-                    1.0, (float(requested) - float(available)) / float(rate) + 0.5
-                )
-        except SourceError:
-            pass
+        parsed = _cost_status(result)
+        if parsed is None:
+            return 2.0
+        cost, status = parsed
+        requested = cost.get("requestedQueryCost")
+        available, rate = status.get("currentlyAvailable"), status.get("restoreRate")
+        if (
+            isinstance(requested, int | float)
+            and isinstance(available, int | float)
+            and isinstance(rate, int | float)
+            and rate > 0
+        ):
+            return max(1.0, (float(requested) - float(available)) / float(rate) + 0.5)
         return 2.0
