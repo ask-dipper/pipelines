@@ -16,6 +16,7 @@ from itertools import batched
 from analytics_ingestion.shopify.client import ShopifyClient
 from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.extract import next_cursor
+from analytics_ingestion.shopify.graphql import rest
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
@@ -193,12 +194,8 @@ def _pages(
 ) -> list[JsonObject]:
     """Every node of the connection ``name`` of ``owner``; ``fetch`` returns
     the owner of the page after a cursor."""
-    page = as_object(owner.get(name), name)
-    nodes = objects(page.get("nodes"), name)
-    cursors: set[str] = set()
-    while (cursor := next_cursor(page, cursors, name)) is not None:
-        page = as_object(fetch(cursor).get(name), name)
-        nodes.extend(objects(page.get("nodes"), name))
+    nodes = rest(owner, name, fetch)
+    assert nodes is not None  # ``fetch`` raises when the owner is gone.
     unique(nodes, "id", name)
     return nodes
 

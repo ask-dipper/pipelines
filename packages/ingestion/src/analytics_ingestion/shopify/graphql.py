@@ -8,7 +8,7 @@ every source that selects it.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from analytics_ingestion.shopify.client import ShopifyClient
@@ -53,6 +53,24 @@ def follow_query(kind: str, name: str, connection: Nested) -> str:
     )
 
 
+def rest(
+    owner: JsonObject, name: str, fetch: Callable[[str], JsonObject | None]
+) -> list[JsonObject] | None:
+    """Every node of ``owner``'s ``name`` connection: the page that came with
+    it, then each following page. ``fetch`` returns the owner as read after a
+    cursor, or None if it vanished, and then so does this."""
+    page = as_object(owner.get(name), name)
+    nodes = objects(page.get("nodes"), name)
+    cursors: set[str] = set()
+    while (cursor := next_cursor(page, cursors, name)) is not None:
+        found = fetch(cursor)
+        if found is None:
+            return None
+        page = as_object(found.get(name), name)
+        nodes.extend(objects(page.get("nodes"), name))
+    return nodes
+
+
 def follow(
     client: ShopifyClient,
     parent_id: str,
@@ -66,10 +84,8 @@ def follow(
     vanished. ``document`` takes ``$id`` and ``$after`` and selects the
     connection under ``node(id: $id)``, inside the objects named by
     ``under``; ``parent`` is the innermost of those objects."""
-    page = as_object(parent.get(name), name)
-    nodes = objects(page.get("nodes"), name)
-    cursors: set[str] = set()
-    while (cursor := next_cursor(page, cursors, name)) is not None:
+
+    def fetch(cursor: str) -> JsonObject | None:
         data = client.query(document, {"id": parent_id, "after": cursor}, path=path)
         if data.get("node") is None:
             return None
@@ -78,6 +94,6 @@ def follow(
             raise SourceError(f"{name} page returned another identity")
         for key in under:
             found = as_object(found.get(key), key)
-        page = as_object(found.get(name), name)
-        nodes.extend(objects(page.get("nodes"), name))
-    return nodes
+        return found
+
+    return rest(parent, name, fetch)
