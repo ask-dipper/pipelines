@@ -235,6 +235,17 @@ class FakeShop:
                     },
                 }
             }
+        if "sortKey: CREATED_AT, reverse: true" in query:
+            self.calls.append("ids_bounds")
+            matching = sorted(self._matching(variables), key=lambda item: _key(*item))
+            last = matching[-1] if matching else None
+            return {
+                "orders": {
+                    "nodes": [{"id": last[0], "createdAt": last[1]["createdAt"]}]
+                    if last
+                    else []
+                }
+            }
         if f"orders(first: {ID_PAGE_SIZE}, after: $after, query: $search," in query:
             self.calls.append("ids_page")
             return {"orders": self._ids_page(variables, "processedAt" in query)}
@@ -315,17 +326,15 @@ class FakeShop:
 
     def _refund_node(self, identity: str) -> JsonObject:
         children = self.refund_children.get(identity, {})
-        node: JsonObject = {"id": identity}
-        for connection in REFUND_CHILD_FIELDS:
-            nodes = self._refund_defaults(connection, children.get(connection, []))
-            node[connection] = {
-                "nodes": nodes[:REFUND_CHILD_PAGE],
-                "pageInfo": {
-                    "hasNextPage": len(nodes) > REFUND_CHILD_PAGE,
-                    "endCursor": str(REFUND_CHILD_PAGE),
-                },
-            }
-        return node
+        return {
+            "id": identity,
+            **{
+                c: self._page(
+                    self._refund_defaults(c, children.get(c, [])), 0, REFUND_CHILD_PAGE
+                )
+                for c in REFUND_CHILD_FIELDS
+            },
+        }
 
     def _refund_page(self, query: str, variables: JsonObject) -> JsonObject:
         connection = next(name for name in REFUND_CHILD_FIELDS if name in query)
@@ -333,17 +342,7 @@ class FakeShop:
             connection,
             self.refund_children.get(str(variables["id"]), {}).get(connection, []),
         )
-        offset = int(str(variables["after"]))
-        page = nodes[offset : offset + 250]
-        return {
-            connection: {
-                "nodes": page,
-                "pageInfo": {
-                    "hasNextPage": offset + 250 < len(nodes),
-                    "endCursor": str(offset + 250),
-                },
-            }
-        }
+        return {connection: self._page(nodes, int(str(variables["after"])), 250)}
 
     @staticmethod
     def _refund_defaults(name: str, nodes: list[JsonObject]) -> list[JsonObject]:

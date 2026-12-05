@@ -17,7 +17,7 @@ from analytics_ingestion.shopify.queries import (
 )
 from tests.extras_fakes import fulfillment, fulfillment_order, rich_extras
 from tests.shopify_fakes import FakeShop, order
-from tests.test_order_source import minute, rows, run
+from tests.test_order_source import NARROW, minute, rows, run
 
 ORDER = "gid://shopify/Order/1"
 
@@ -99,8 +99,8 @@ def test_lines_link_back_to_their_order_line(tmp_path: Path) -> None:
 def test_an_order_without_extras_loads_empty_lists(tmp_path: Path) -> None:
     shop = FakeShop()
     for number in range(1, EXTRAS_PER_REQUEST + 3):
-        shop.add(order(number, updated=minute(number)))
-    assert run(tmp_path, shop)["orders_rows"] == EXTRAS_PER_REQUEST + 2
+        shop.add(order(number, updated=minute(number % 10)))
+    assert run(tmp_path, shop, window=NARROW)["orders_rows"] == EXTRAS_PER_REQUEST + 2
     assert shop.calls.count("extras") == 2
     assert rows(tmp_path, "select count(note) from {s}.orders") == [(0,)]
 

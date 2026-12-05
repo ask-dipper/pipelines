@@ -351,3 +351,30 @@ def test_client_proactively_paces_when_available_points_run_low() -> None:
     # Next request must pace before sending because available (400) < reserve (1000).
     _ = shopify.query("query { shop { id } }")
     assert waits == [pytest.approx(6.0)]
+
+
+def test_plus_bucket_paces_below_five_thousand_points() -> None:
+    dipping = ok(
+        {
+            "data": {"shop": {"id": "gid://shopify/Shop/1"}},
+            "extensions": {
+                "cost": {
+                    "requestedQueryCost": 800,
+                    "actualQueryCost": 350,
+                    "throttleStatus": {
+                        "maximumAvailable": 20000.0,
+                        "currentlyAvailable": 3000.0,
+                        "restoreRate": 1000.0,
+                    },
+                }
+            },
+        }
+    )
+    waits: list[float] = []
+    budget = Budget(ExecutionLimits(), clock=lambda: 100.0, sleeper=waits.append)
+    shopify = ShopifyClient(
+        "fixture.myshopify.com", "fixture", budget, Replies([dipping, dipping])
+    )
+    _ = shopify.query("query { shop { id } }")
+    _ = shopify.query("query { shop { id } }")
+    assert waits == [pytest.approx(2.0)]
