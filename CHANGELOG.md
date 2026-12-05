@@ -7,6 +7,8 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+## 3.4.0
+
 - `shopify_orders` now splits `order_ids` snapshots into up to 64 `created_at`
   work units scheduled newest-first across a 16-worker pool (up from 12 slices)
   so skewed recent order volume stays parallel instead of stalling on a single
