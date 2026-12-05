@@ -177,7 +177,7 @@ supplementary group to launch runs as non-root users.
 ## CI checks
 
 `.github/workflows/check.yml` first runs a small `pick-runner` job on
-a self-hosted Linux x64 Dipper runner on lyon-server. It reads the
+GitHub's hosted `ubuntu-24.04` runner. It reads the
 organization's GitHub Actions minutes for the month from the billing API,
 using the `ACTIONS_BILLING_TOKEN` organization secret. Below 2,900 of the
 3,000 included minutes, `check` runs on GitHub's `ubuntu-24.04` runner. At
