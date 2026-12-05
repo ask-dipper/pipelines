@@ -64,7 +64,8 @@ permissions:
 
 jobs:
   pick-runner:
-    runs-on: ubuntu-24.04
+    # Keep an explicit Blacksmith run available if GitHub blocks hosted minutes.
+    runs-on: ${{ inputs.runner == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 2
     outputs:
       runs-on: ${{ steps.pick.outputs.runs-on }}
