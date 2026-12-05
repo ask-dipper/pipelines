@@ -37,11 +37,13 @@ MIN_SLICE_SECONDS = 15 * 60
 MAX_LISTING_SLICES = 8
 COMPLETION_WORKERS = 12
 MAX_INFLIGHT_PAGES = COMPLETION_WORKERS * 2
-# Order ID snapshots split created_at spans >= MIN_ID_SLICE_SECONDS across up
-# to MAX_ID_SLICES concurrent cursors plus an open tail slice.
+# Order ID snapshots split created_at spans >= MIN_ID_SLICE_SECONDS into up to
+# MAX_ID_SLICES small work units (plus an open tail) fed to ID_WORKERS threads,
+# newest first, so skewed recent order volume doesn't leave a solo straggler.
 MIN_ID_SLICE_SECONDS = 3600
-MAX_ID_SLICES = 12
-MAX_INFLIGHT_ID_BATCHES = MAX_ID_SLICES * 2
+MAX_ID_SLICES = 64
+ID_WORKERS = 16
+MAX_INFLIGHT_ID_BATCHES = ID_WORKERS * 2
 
 
 class _Done:
@@ -118,6 +120,11 @@ class _SlotQueue[T]:
             driver.join()
 
 
+def _wait_all(futures: Sequence[Future[None]]) -> None:
+    for future in futures:
+        _ = future.exception()
+
+
 def stream_orders(
     client: ShopifyClient,
     windows: Sequence[str],
@@ -160,12 +167,10 @@ def stream_orders(
             ]
             for future in lister_futures:
                 future.add_done_callback(handoff.on_done)
-            for future in lister_futures:
-                _ = future.exception()
+            _wait_all(lister_futures)
             with lock:
                 pending = list(completions)
-            for future in pending:
-                _ = future.exception()
+            _wait_all(pending)
         handoff.finish()
 
     pages = orders_count = 0
@@ -189,11 +194,10 @@ def _newest_created(client: ShopifyClient, base: str) -> datetime | None:
 
 def _continue_ids(
     client: ShopifyClient,
-    shop_id: str,
     base: str,
     after: str,
     retained: Callable[[JsonObject], bool],
-) -> Iterator[tuple[str, str]]:
+) -> Iterator[str]:
     """Follow remaining ``order_ids`` pages sequentially from ``after``."""
     cursors: set[str] = {after}
     cursor: str | None = after
@@ -203,8 +207,47 @@ def _continue_ids(
         )
         page = as_object(data.get("orders"), "orders")
         for node in filter(retained, objects(page.get("nodes"), "orders")):
-            yield shop_id, gid(node.get("id"), "Order", "id")
+            yield gid(node.get("id"), "Order", "id")
         cursor = next_cursor(page, cursors, "orders")
+
+
+def _id_searches(base: str, t0: datetime, t_end: datetime) -> list[str]:
+    searches = [
+        f"{base} {search_window('created_at', s, e)}".strip()
+        for s, e in slices(t0, t_end, MIN_ID_SLICE_SECONDS, MAX_ID_SLICES)
+    ]
+    searches.append(f'{base} created_at:>="{format_instant(t_end)}"'.strip())
+    return searches
+
+
+def _ids_at_second(nodes: Sequence[JsonObject], second: datetime) -> frozenset[str]:
+    return frozenset(
+        gid(node.get("id"), "Order", "id")
+        for node in nodes
+        if required_instant(node, "createdAt").replace(microsecond=0) == second
+    )
+
+
+def _remaining_ids(
+    client: ShopifyClient,
+    base: str,
+    first_page: tuple[str, Sequence[JsonObject]],
+    retained: Callable[[JsonObject], bool],
+) -> Iterator[str]:
+    after, first_nodes = first_page
+    t0 = required_instant(first_nodes[-1], "createdAt").replace(microsecond=0)
+    newest = _newest_created(client, base)
+    if newest is None:
+        return
+    t_end = newest.replace(microsecond=0) + timedelta(seconds=1)
+    if (t_end - t0).total_seconds() < MIN_ID_SLICE_SECONDS:
+        yield from _continue_ids(client, base, after, retained)
+        return
+    seen_at_t0 = _ids_at_second(first_nodes, t0)
+    for batch in _parallel_id_batches(
+        client, _id_searches(base, t0, t_end), retained, seen_at_t0
+    ):
+        yield from batch
 
 
 def stream_ids(
@@ -226,31 +269,9 @@ def stream_ids(
     after = next_cursor(page, set(), "orders")
     if after is None or not first_nodes:
         return
-    t0 = required_instant(first_nodes[-1], "createdAt").replace(microsecond=0)
-    newest = _newest_created(client, base)
-    if newest is None:
-        return
-    t_end = newest.replace(microsecond=0) + timedelta(seconds=1)
-    if (t_end - t0).total_seconds() < MIN_ID_SLICE_SECONDS:
-        for pair in _continue_ids(client, shop_id, base, after, retained):
-            total += 1
-            yield pair
-        LOG.info("%d order IDs read; Shopify %s", total, client.stats.summary())
-        return
-    seen_at_t0 = frozenset(
-        gid(node.get("id"), "Order", "id")
-        for node in first_nodes
-        if required_instant(node, "createdAt").replace(microsecond=0) == t0
-    )
-    searches = [
-        f"{base} {search_window('created_at', s, e)}".strip()
-        for s, e in slices(t0, t_end, MIN_ID_SLICE_SECONDS, MAX_ID_SLICES)
-    ]
-    searches.append(f'{base} created_at:>="{format_instant(t_end)}"'.strip())
-    for batch in _parallel_id_batches(client, searches, retained, seen_at_t0):
-        total += len(batch)
-        for order_id in batch:
-            yield shop_id, order_id
+    for order_id in _remaining_ids(client, base, (after, first_nodes), retained):
+        total += 1
+        yield shop_id, order_id
     LOG.info("%d order IDs read; Shopify %s", total, client.stats.summary())
 
 
@@ -278,9 +299,10 @@ def _parallel_id_batches(
             handoff.put(ids)
 
     def drive() -> None:
-        with ThreadPoolExecutor(max_workers=len(searches)) as pool:
+        with ThreadPoolExecutor(max_workers=min(ID_WORKERS, len(searches))) as pool:
             futures = [
-                pool.submit(read_slice, idx, term) for idx, term in enumerate(searches)
+                pool.submit(read_slice, idx, term)
+                for idx, term in reversed(list(enumerate(searches)))
             ]
             for future in futures:
                 future.add_done_callback(handoff.on_done)

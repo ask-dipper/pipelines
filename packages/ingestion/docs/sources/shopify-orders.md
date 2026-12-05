@@ -74,8 +74,9 @@ once more when the load's last page is read.
 
 `order_ids` lists current order IDs, 250 a request, whatever the update window.
 When a shop has more than one page of orders spanning at least an hour, the
-listing splits `created_at` across up to twelve parallel sub-windows plus an
-open tail slice so millions of IDs read concurrently.
+listing splits `created_at` into up to sixty-four sub-windows plus an open
+tail slice, scheduled newest-first across sixteen workers so skewed recent
+order volume stays parallel instead of stalling on one straggler.
 If the caller supplies a retention floor, both reads omit orders placed before
 it. They use the processed instant, or the creation instant if unavailable.
 The ID listing asks Shopify only for orders processed or created on or after

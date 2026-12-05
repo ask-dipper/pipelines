@@ -461,3 +461,5 @@ def test_order_ids_snapshot_lists_created_at_slices_side_by_side(
     assert rows(tmp_path, "select count(distinct order_id) from {s}.order_ids") == [
         (total,)
     ]
+    # 19-day span splits into 64 slices + open tail + page 1 = 66 ids_page calls.
+    assert shop.calls.count("ids_page") > 20
