@@ -7,6 +7,8 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+## 3.3.0
+
 - `shopify_orders` now parallelizes `order_ids` snapshots across up to twelve
   `created_at` sub-windows, lowers the `orders` parallel-slice threshold from
   two hours to fifteen minutes so hourly refreshes run concurrently, and raises
