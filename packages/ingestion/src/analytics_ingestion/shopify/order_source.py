@@ -41,11 +41,8 @@ from dlt.pipeline.pipeline import Pipeline
 from analytics_ingestion.kit.windowed import Table, WindowedSource
 from analytics_ingestion.shopify.client import ExecutionLimits, ShopifyClient, Transport
 from analytics_ingestion.shopify.errors import SourceError
-from analytics_ingestion.shopify.extract import (
-    REQUIRED_SCOPES,
-    Shop,
-    next_cursor,
-)
+from analytics_ingestion.shopify.extract import REQUIRED_SCOPES, Shop
+from analytics_ingestion.shopify.graphql import rest
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
@@ -228,10 +225,8 @@ class Reader:
         self, order_id: str, name: str, root: JsonObject, document: str
     ) -> list[JsonObject] | None:
         """Every node of one order connection, or None if the order vanished."""
-        page = as_object(root.get(name), name)
-        nodes = objects(page.get("nodes"), name)
-        cursors: set[str] = set()
-        while (cursor := next_cursor(page, cursors, name)) is not None:
+
+        def fetch(cursor: str) -> JsonObject | None:
             data = self.client.query(
                 document, {"id": order_id, "after": cursor}, path=f"order_page:{name}"
             )
@@ -240,9 +235,11 @@ class Reader:
             parent = as_object(data.get("order"), "order page")
             if parent.get("id") != order_id:
                 raise SourceError("Order page returned another identity")
-            page = as_object(parent.get(name), name)
-            nodes.extend(objects(page.get("nodes"), name))
-        unique(nodes, "index" if name == "discountApplications" else "id", name)
+            return parent
+
+        nodes = rest(root, name, fetch)
+        if nodes is not None:
+            unique(nodes, "index" if name == "discountApplications" else "id", name)
         return nodes
 
     def _agreements(
@@ -263,10 +260,8 @@ class Reader:
         suffix = identity.rsplit("/", 1)[-1]
         if not suffix.isdigit():
             raise SourceError("Invalid sales agreement identity")
-        page = as_object(agreement.get("sales"), "sales")
-        sales = objects(page.get("nodes"), "sales")
-        cursors: set[str] = set()
-        while (cursor := next_cursor(page, cursors, "sales")) is not None:
+
+        def fetch(cursor: str) -> JsonObject | None:
             data = self.client.query(
                 agreement_sales_query(),
                 {"id": order_id, "search": f"id:{suffix}", "after": cursor},
@@ -285,9 +280,11 @@ class Reader:
                 return None
             if len(matches) != 1 or matches[0].get("id") != identity:
                 raise SourceError("Sales page did not resolve its agreement")
-            page = as_object(matches[0].get("sales"), "sales")
-            sales.extend(objects(page.get("nodes"), "sales"))
-        unique(sales, "id", "sales")
+            return matches[0]
+
+        sales = rest(agreement, "sales", fetch)
+        if sales is not None:
+            unique(sales, "id", "sales")
         return sales
 
     def _refunds(self, refund_ids: Sequence[str]) -> dict[str, RefundChildren]:
@@ -312,17 +309,17 @@ class Reader:
     def _refund_pages(
         self, refund_id: str, name: str, refund: JsonObject
     ) -> list[JsonObject]:
-        page = as_object(refund.get(name), name)
-        nodes = objects(page.get("nodes"), name)
-        cursors: set[str] = set()
-        while (cursor := next_cursor(page, cursors, "refund child")) is not None:
+
+        def fetch(cursor: str) -> JsonObject:
             data = self.client.query(
                 refund_child_page_query(name),
                 {"id": refund_id, "after": cursor},
                 path=f"refund_page:{name}",
             )
-            page = as_object(as_object(data.get("node"), "refund").get(name), name)
-            nodes.extend(objects(page.get("nodes"), name))
+            return as_object(data.get("node"), "refund")
+
+        nodes = rest(refund, name, fetch)
+        assert nodes is not None  # A refund that is gone fails in ``fetch``.
         identities = [str(node["id"]) for node in nodes if node.get("id") is not None]
         if len(set(identities)) != len(identities):
             raise SourceError("Duplicate refund child identity")
