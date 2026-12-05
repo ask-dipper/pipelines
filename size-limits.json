@@ -1,7 +1,6 @@
 {
   "complexity": {},
   "parameters": {
-    "packages/ingestion/src/analytics_ingestion/shopify/client.py": 2,
     "packages/ingestion/src/analytics_ingestion/shopify/customer_parse.py": 3,
     "packages/ingestion/src/analytics_ingestion/shopify/graphql.py": 3,
     "packages/ingestion/src/analytics_ingestion/shopify/model.py": 1,

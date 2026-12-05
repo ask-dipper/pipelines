@@ -24,7 +24,7 @@ from tests.duckdb_reads import raw_rows
 from tests.no_sleep import no_sleep
 from tests.shopify_fakes import SHOP, FakeShop, line, money, order, refund
 from tests.source_environment import write_settings
-from tests.test_shopify_economics import rich_shop, shipping
+from tests.test_shopify_economics import rich_shop, sale, shipping
 
 WINDOW = (datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 10, 1, 1, tzinfo=UTC))
 DATABASE = "state/shopify_orders/local/shopify_orders.duckdb"
@@ -353,5 +353,66 @@ def test_a_load_logs_its_shopify_requests(
     assert len(done) == 1
     assert done[0].startswith(f"{PAGE_SIZE + 5} orders read in 2 pages; ")
     assert "orders_page 2" in done[0]
-    assert "order_extras 6" in done[0]
+    assert "order_extras 2" in done[0]
     assert "throttled 0" in done[0]
+
+
+def test_eight_sales_in_one_agreement_need_no_sales_page_follow_up(
+    tmp_path: Path,
+) -> None:
+    shop = FakeShop()
+    source = order(1, updated=minute(1))
+    source["agreements"] = [
+        {
+            "__typename": "OrderAgreement",
+            "id": "gid://shopify/SalesAgreement/1",
+            "reason": "ORDER",
+            "happenedAt": "2026-10-01T00:00:00Z",
+            "sales": [sale(n) for n in range(8)],
+        }
+    ]
+    shop.add(source)
+    report = run(tmp_path, shop, ["orders"])
+    assert report["orders_rows"] == 1
+    assert rows(tmp_path, "select count(*) from {s}.orders__agreements__sales") == [
+        (8,)
+    ]
+    assert "sales_page" not in shop.calls
+
+
+class ParallelListingShop(FakeShop):
+    """A shop whose first two ``orders_page`` reads wait for each other, so a
+    load that lists a wide window on one sequential cursor never completes."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.meeting = threading.Barrier(2, timeout=5)
+        self._lock = threading.Lock()
+        self._waited = 0
+
+    @override
+    def post(
+        self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
+    ) -> HttpResponse:
+        if b"sortKey: CREATED_AT" in body and b"lineItems(" in body:
+            with self._lock:
+                self._waited += 1
+                should_wait = self._waited <= 2
+            if should_wait:
+                _ = self.meeting.wait()
+        return super().post(url, body, headers, timeout)
+
+
+def test_wide_windows_list_sub_windows_side_by_side(tmp_path: Path) -> None:
+    shop = ParallelListingShop()
+    day = (datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 10, 2, tzinfo=UTC))
+    for hour in range(24):
+        shop.add(
+            order(hour + 1, updated=f"2026-10-01T{hour:02d}:00:00Z"),
+            [line(hour + 1)],
+        )
+
+    report = run(tmp_path, shop, ["orders"], day)
+
+    assert report["orders_rows"] == 24
+    assert rows(tmp_path, "select count(distinct order_id) from {s}.orders") == [(24,)]

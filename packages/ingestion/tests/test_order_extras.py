@@ -9,7 +9,7 @@ from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.shopify.jsonvalue import objects
 from analytics_ingestion.shopify.queries import (
-    EXTRA_FIRST_PAGE,
+    EXTRA_FULFILLMENT_PAGE,
     EXTRA_LINE_PAGE,
     EXTRA_METAFIELD_PAGE,
     EXTRAS_PER_REQUEST,
@@ -47,18 +47,19 @@ def test_every_list_is_followed_to_its_end(tmp_path: Path) -> None:
         )
     }
     # Every list is longer than its first page; the secret metafield is dropped.
+    total_fulfillments = EXTRA_FULFILLMENT_PAGE + 1
     assert counts == {
         "custom_attributes": 1,
         "metafields": EXTRA_METAFIELD_PAGE + 3,
         "fulfillment_orders": 4,
         "fulfillment_orders__lines": EXTRA_LINE_PAGE + 2 + 3,
         "fulfillment_orders__holds": 1,
-        "fulfillments": 4,
-        "fulfillments__lines": EXTRA_LINE_PAGE + 1 + 3,
-        "fulfillments__tracking": 4,
+        "fulfillments": total_fulfillments,
+        "fulfillments__lines": EXTRA_LINE_PAGE + 1 + (total_fulfillments - 1),
+        "fulfillments__tracking": total_fulfillments,
     }
     fulfillments = objects(shop.extras[ORDER]["fulfillments"], "fulfillments")
-    assert len(fulfillments) > EXTRA_FIRST_PAGE
+    assert len(fulfillments) > EXTRA_FULFILLMENT_PAGE
 
 
 def test_attribution_lands_on_the_order(tmp_path: Path) -> None:
@@ -178,3 +179,19 @@ def test_a_missing_fulfillment_order_scope_fails_the_run(tmp_path: Path) -> None
     shop.scopes = ["read_orders", "read_all_orders"]
     with pytest.raises(PipelineStepFailed, match="fulfillment_orders"):
         run(tmp_path, shop)
+
+
+def test_split_shipments_verify_inline_without_extra_fulfillment_read(
+    tmp_path: Path,
+) -> None:
+    shop = FakeShop()
+    shop.add(order(1, updated=minute(1)))
+    shop.extras[ORDER] = {
+        "fulfillments": [fulfillment(n) for n in range(1, 6)],
+        "fulfillmentOrders": [fulfillment_order(1)],
+    }
+    report = run(tmp_path, shop, ["orders"])
+    assert report["orders_rows"] == 1
+    assert rows(tmp_path, "select count(*) from {s}.orders__fulfillments") == [(5,)]
+    # Only the single batched order_extras read; no order_fulfillments follow-up.
+    assert shop.calls.count("extras") == 1

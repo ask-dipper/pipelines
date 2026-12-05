@@ -64,7 +64,16 @@ AGREEMENT_FIELDS = (
     "... on RefundAgreement { refund { id } } "
     "... on ReturnAgreement { return { id } }"
 )
-ORDER_CHILD_PAGE = 5
+# First-page sizes on the orders listing query. Most orders have 0–2 discount
+# applications, 1 shipping line, 1–2 agreements, and N_lines + 1 sales. Keeping
+# agreements at 3 and sales at 8 (24 static sale slots vs. 25 at 5x5) avoids
+# raising the 1,000-point query cost while cutting sales_page follow-ups.
+ORDER_CHILD_FIRST_PAGE: dict[str, int] = {
+    "discountApplications": 3,
+    "shippingLines": 2,
+    "agreements": 3,
+}
+ORDER_SALES_FIRST_PAGE = 8
 
 ORDER_FIELDS = (
     (
@@ -116,7 +125,7 @@ ORDER_CHILD_FIELDS = {
     "shippingLines": SHIPPING_FIELDS,
     "agreements": (
         AGREEMENT_FIELDS
-        + f" sales(first: {ORDER_CHILD_PAGE}) {{ nodes {{ {SALE_FIELDS} }} "
+        + f" sales(first: {ORDER_SALES_FIRST_PAGE}) {{ nodes {{ {SALE_FIELDS} }} "
         + f"{PAGE_INFO} }}"
     ),
 }
@@ -226,7 +235,8 @@ def orders_page_query() -> str:
     """One page of complete order headers with first child pages inline,
     sorted by creation time."""
     children = " ".join(
-        _order_connection(name, ORDER_CHILD_PAGE) for name in ORDER_CHILD_FIELDS
+        _order_connection(name, ORDER_CHILD_FIRST_PAGE[name])
+        for name in ORDER_CHILD_FIELDS
     )
     return _listing(
         PAGE_SIZE,
@@ -262,11 +272,14 @@ def order_lines_page_query() -> str:
 
 # Fulfillment and attribution data of an order is
 # read for each page's orders in batched ``nodes`` reads: adding it to the
-# order page would take that page past the 1,000-point query limit. First
-# pages are small because most orders have one fulfillment order and one
-# fulfillment; longer lists follow below. Sizes are not yet measured live.
-EXTRAS_PER_REQUEST = 10
+# order page would take that page past the 1,000-point query limit. Live logs
+# on a Plus store showed ~60 requested points for 10 orders, so a full page of
+# 50 orders fits comfortably in one request. Selecting ``fulfillmentsCount``
+# alongside ``fulfillments(first: 5)`` verifies split shipments inline without
+# an extra ``order_fulfillments`` read.
+EXTRAS_PER_REQUEST = 50
 EXTRA_FIRST_PAGE = 2
+EXTRA_FULFILLMENT_PAGE = 5
 EXTRA_LINE_PAGE = 5
 EXTRA_METAFIELD_PAGE = 10
 EXTRA_FOLLOW_PAGE = 50
@@ -323,7 +336,8 @@ def order_extras_query() -> str:
     return (
         "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Order { id updatedAt "
         f"{ATTRIBUTION_FIELDS} "
-        f"fulfillments(first: {EXTRA_FIRST_PAGE}) {{ {FULFILLMENT_FIELDS} }} "
+        "fulfillmentsCount { count precision } "
+        f"fulfillments(first: {EXTRA_FULFILLMENT_PAGE}) {{ {FULFILLMENT_FIELDS} }} "
         f"fulfillmentOrders(first: {EXTRA_FIRST_PAGE}) {{ nodes {{ "
         f"{FULFILLMENT_ORDER_FIELDS} }} {PAGE_INFO} }} "
         f"metafields(first: {EXTRA_METAFIELD_PAGE}) {{ nodes {{ {METAFIELD_FIELDS} }} "

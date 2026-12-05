@@ -13,6 +13,7 @@ from analytics_ingestion.shopify.queries import (
     EXTRA_CONNECTIONS,
     EXTRA_FIRST_PAGE,
     EXTRA_FOLLOW_PAGE,
+    EXTRA_FULFILLMENT_PAGE,
     EXTRA_LINE_PAGE,
     EXTRA_LINES,
     EXTRA_METAFIELD_PAGE,
@@ -128,11 +129,17 @@ def fulfillment(number: int, lines: int = 1) -> JsonObject:
 
 def _served(full: JsonObject) -> JsonObject:
     """An extras node as the batched read serves it: first pages only."""
+    all_fulfillments = objects(full["fulfillments"], "fulfillments")
+    count = full.get(
+        "fulfillmentsCount",
+        {"count": len(all_fulfillments), "precision": "EXACT"},
+    )
     return {
         **full,
+        "fulfillmentsCount": count,
         "fulfillments": [
             {**item, "fulfillmentLineItems": _first(item, "fulfillmentLineItems")}
-            for item in objects(full["fulfillments"], "fulfillments")[:EXTRA_FIRST_PAGE]
+            for item in all_fulfillments[:EXTRA_FULFILLMENT_PAGE]
         ],
         "fulfillmentOrders": nodes_page(
             [
@@ -298,7 +305,7 @@ def rich_extras() -> JsonObject:
         "fulfillmentOrders": [held, *(fulfillment_order(n) for n in range(2, 5))],
         "fulfillments": [
             fulfillment(n, lines=EXTRA_LINE_PAGE + 1 if n == 1 else 1)
-            for n in range(1, 5)
+            for n in range(1, EXTRA_FULFILLMENT_PAGE + 2)
         ],
         "metafields": [
             *(metafield(n) for n in range(1, EXTRA_METAFIELD_PAGE + 4)),

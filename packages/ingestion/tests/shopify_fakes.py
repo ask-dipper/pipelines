@@ -24,7 +24,8 @@ from analytics_ingestion.shopify.queries import (
     ID_PAGE_SIZE,
     LINE_ITEM_PAGE,
     ORDER_CHILD_FIELDS,
-    ORDER_CHILD_PAGE,
+    ORDER_CHILD_FIRST_PAGE,
+    ORDER_SALES_FIRST_PAGE,
     PAGE_LINE_ITEMS,
     PAGE_SIZE,
     REFUND_CHILD_FIELDS,
@@ -270,7 +271,9 @@ class FakeShop:
             {
                 **{k: v for k, v in data.items() if k not in ORDER_CHILD_FIELDS},
                 **{
-                    name: self._commercial_page(identity, name, 0, ORDER_CHILD_PAGE)
+                    name: self._commercial_page(
+                        identity, name, 0, ORDER_CHILD_FIRST_PAGE[name]
+                    )
                     for name in ORDER_CHILD_FIELDS
                 },
                 "lineItems": self._page(
@@ -370,7 +373,7 @@ class FakeShop:
                 {
                     **item,
                     "sales": self._page(
-                        objects(item["sales"], "sales"), 0, ORDER_CHILD_PAGE
+                        objects(item["sales"], "sales"), 0, ORDER_SALES_FIRST_PAGE
                     ),
                 }
                 for item in nodes

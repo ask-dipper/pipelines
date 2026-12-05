@@ -8,7 +8,6 @@
   "packages/ingestion/src/analytics_ingestion/kit/google.py": 4,
   "packages/ingestion/src/analytics_ingestion/kit/runtime.py": 1,
   "packages/ingestion/src/analytics_ingestion/meta_ads/graph.py": 1,
-  "packages/ingestion/src/analytics_ingestion/shopify/client.py": 10,
   "packages/ingestion/src/analytics_ingestion/shopify/jsonvalue.py": 1,
   "packages/ingestion/tests/conftest.py": 1,
   "packages/ingestion/tests/inventory_fakes.py": 2,
