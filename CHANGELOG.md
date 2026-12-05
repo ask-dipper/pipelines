@@ -7,6 +7,8 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+## 3.2.0
+
 - Shopify sources now use pooled keep-alive HTTPS connections with gzip
   compression and proactive rate-limit pacing when Shopify's available query
   points run low. `shopify_orders` batches fulfillment, metafield, and
