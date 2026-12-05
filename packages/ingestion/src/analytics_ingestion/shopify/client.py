@@ -47,7 +47,9 @@ from analytics_ingestion.shopify.transport import (
 
 # Proactive pacing reserve: wait when available points dip below
 # min(maximum * PACE_RESERVE_RATIO, PACE_RESERVE_MAX) to avoid THROTTLED.
-PACE_RESERVE_MAX = 1_500.0
+# 5,000 leaves headroom for concurrent orders_page bursts on a 20,000-pt Plus
+# bucket while keeping 2,000-pt Standard stores at 1,000.
+PACE_RESERVE_MAX = 5_000.0
 PACE_RESERVE_RATIO = 0.5
 PACE_RESERVE_DEFAULT = 1_000.0
 # Seconds before each retry of a read, unless Shopify asks for longer; a read

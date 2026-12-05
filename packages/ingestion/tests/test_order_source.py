@@ -27,6 +27,7 @@ from tests.source_environment import write_settings
 from tests.test_shopify_economics import rich_shop, sale, shipping
 
 WINDOW = (datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 10, 1, 1, tzinfo=UTC))
+NARROW = (datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 10, 1, 0, 10, tzinfo=UTC))
 DATABASE = "state/shopify_orders/local/shopify_orders.duckdb"
 
 
@@ -53,9 +54,9 @@ def test_pages_and_follow_ups_load_complete_orders_with_exact_money(
 ) -> None:
     shop = FakeShop()
     for number in range(1, PAGE_SIZE + 6):
-        shop.add(order(number, updated=minute(number % 60)), [line(number)])
+        shop.add(order(number, updated=minute(number % 10)), [line(number)])
     big = [line(1000 + n, 1, "0.333333333") for n in range(7)]
-    shop.add(order(900, updated=minute(30), refunds=[refund(7)]), big)
+    shop.add(order(900, updated=minute(5), refunds=[refund(7)]), big)
     shop.orders["gid://shopify/Order/900"]["shippingLines"] = [
         shipping(n) for n in range(1, 7)
     ]
@@ -72,7 +73,7 @@ def test_pages_and_follow_ups_load_complete_orders_with_exact_money(
         ]
     }
 
-    report = run(tmp_path, shop)
+    report = run(tmp_path, shop, window=NARROW)
 
     assert report["orders_rows"] == PAGE_SIZE + 6
     assert report["order_ids_rows"] == PAGE_SIZE + 6
@@ -198,7 +199,7 @@ def test_an_order_changed_during_the_read_waits_for_its_next_window(
         fake.orders["gid://shopify/Order/1"]["updatedAt"] = "2026-10-01T01:30:00Z"
 
     shop.on_orders_page = touch
-    _ = run(tmp_path, shop, ["orders"])
+    _ = run(tmp_path, shop, ["orders"], NARROW)
     assert rows(tmp_path, "select order_id from {s}.orders") == [
         ("gid://shopify/Order/2",)
     ]
@@ -344,10 +345,10 @@ def test_a_load_logs_its_shopify_requests(
 ) -> None:
     shop = FakeShop()
     for number in range(1, PAGE_SIZE + 6):
-        shop.add(order(number, updated=minute(number % 60)))
+        shop.add(order(number, updated=minute(number % 10)))
 
     with caplog.at_level(logging.INFO, logger="analytics_ingestion.shopify"):
-        _ = run(tmp_path, shop, ["orders"])
+        _ = run(tmp_path, shop, ["orders"], NARROW)
 
     done = [r.getMessage() for r in caplog.records if "orders read" in r.getMessage()]
     assert len(done) == 1
@@ -405,14 +406,58 @@ class ParallelListingShop(FakeShop):
 
 def test_wide_windows_list_sub_windows_side_by_side(tmp_path: Path) -> None:
     shop = ParallelListingShop()
-    day = (datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 10, 2, tzinfo=UTC))
-    for hour in range(24):
-        shop.add(
-            order(hour + 1, updated=f"2026-10-01T{hour:02d}:00:00Z"),
-            [line(hour + 1)],
-        )
+    hour = (datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 10, 1, 1, tzinfo=UTC))
+    for n in range(1, 25):
+        shop.add(order(n, updated=minute(n * 2)), [line(n)])
 
-    report = run(tmp_path, shop, ["orders"], day)
+    report = run(tmp_path, shop, ["orders"], hour)
 
     assert report["orders_rows"] == 24
     assert rows(tmp_path, "select count(distinct order_id) from {s}.orders") == [(24,)]
+
+
+class ParallelIdsShop(FakeShop):
+    """A shop whose second and third ``ids_page`` reads wait for each other,
+    so a sequential ``order_ids`` listing never finishes."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.meeting = threading.Barrier(2, timeout=5)
+        self._lock = threading.Lock()
+        self._seen = 0
+
+    @override
+    def post(
+        self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
+    ) -> HttpResponse:
+        if f"orders(first: {ID_PAGE_SIZE},".encode() in body:
+            with self._lock:
+                self._seen += 1
+                should_wait = self._seen in (2, 3)
+            if should_wait:
+                _ = self.meeting.wait()
+        return super().post(url, body, headers, timeout)
+
+
+def test_order_ids_snapshot_lists_created_at_slices_side_by_side(
+    tmp_path: Path,
+) -> None:
+    shop = ParallelIdsShop()
+    total = ID_PAGE_SIZE + 20
+    for n in range(1, total + 1):
+        day = 1 + (n % 20)
+        hour = n % 24
+        shop.add(
+            order(
+                n,
+                created=f"2026-09-{day:02d}T{hour:02d}:00:00Z",
+                updated=minute(1),
+            )
+        )
+
+    report = run(tmp_path, shop, ["order_ids"])
+
+    assert report["order_ids_rows"] == total
+    assert rows(tmp_path, "select count(distinct order_id) from {s}.order_ids") == [
+        (total,)
+    ]

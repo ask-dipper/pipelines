@@ -252,6 +252,14 @@ def ids_page_query() -> str:
     return _listing(ID_PAGE_SIZE, "id createdAt processedAt")
 
 
+def ids_newest_query() -> str:
+    """Newest matching order's creation time, to bound parallel ID slices."""
+    return (
+        "query($search: String!) { orders(first: 1, query: $search, "
+        "sortKey: CREATED_AT, reverse: true) { nodes { id createdAt } } }"
+    )
+
+
 def _listing(size: int, fragment: str) -> str:
     return (
         f"query($search: String!, $after: String) {{ orders(first: {size}, "

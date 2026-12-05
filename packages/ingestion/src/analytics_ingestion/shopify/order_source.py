@@ -28,13 +28,9 @@ or refunds Shopify truncates, fails the load, since its rows would be wrong.
 
 from __future__ import annotations
 
-import logging
-import queue
-import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import datetime
 from itertools import batched
 
 import dlt
@@ -48,7 +44,6 @@ from analytics_ingestion.shopify.errors import SourceError
 from analytics_ingestion.shopify.extract import (
     REQUIRED_SCOPES,
     Shop,
-    listing,
     next_cursor,
 )
 from analytics_ingestion.shopify.jsonvalue import (
@@ -72,6 +67,7 @@ from analytics_ingestion.shopify.model import (
     parse_order,
 )
 from analytics_ingestion.shopify.order_extras import Followed, unique, with_extras
+from analytics_ingestion.shopify.order_streams import slices, stream_ids, stream_orders
 from analytics_ingestion.shopify.pipeline import (
     Row,
     nested_tables,
@@ -80,15 +76,12 @@ from analytics_ingestion.shopify.pipeline import (
 )
 from analytics_ingestion.shopify.queries import (
     ORDER_CHILD_FIELDS,
-    PAGE_SIZE,
     REFUND_CHILD_FIELDS,
     REFUNDS_PER_HYDRATION_REQUEST,
     agreement_sales_query,
     format_instant,
-    ids_page_query,
     order_child_page_query,
     order_lines_page_query,
-    orders_page_query,
     refund_child_page_query,
     refund_children_query,
     search_window,
@@ -96,26 +89,12 @@ from analytics_ingestion.shopify.queries import (
 from analytics_ingestion.shopify.settings import settings_from_env
 
 SOURCE = "shopify_orders"
-LOG = logging.getLogger("analytics_ingestion.shopify")
 # Runaway guards for one load; not a freshness target. A sale day of about
 # 105,000 orders reads in some 20,000 requests.
 LIMITS = ExecutionLimits(
     max_requests=200_000, max_source_bytes=8 * 1024**3, max_active_seconds=6 * 3600
 )
 KEY = ("shop_id", "order_id")
-# Windows wider than MIN_SLICE_SECONDS split into up to MAX_LISTING_SLICES
-# disjoint updated_at sub-windows; pages complete in a bounded worker pool.
-MIN_SLICE_SECONDS = 2 * 3600
-MAX_LISTING_SLICES = 8
-COMPLETION_WORKERS = 12
-MAX_INFLIGHT_PAGES = COMPLETION_WORKERS * 2
-
-
-class _Done:
-    """Sentinel placed on the results queue once every slice has finished."""
-
-
-_DONE = _Done()
 
 # The manifest: what this source can load, for any orchestrator.
 TABLES = (
@@ -150,22 +129,6 @@ def windowed(
     return WindowedSource(SOURCE, TABLES, opened, read)
 
 
-def _slices(start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
-    """Disjoint half-open sub-windows covering ``[start, end)`` in whole seconds."""
-    total = int((end - start).total_seconds())
-    count = min(MAX_LISTING_SLICES, max(1, total // MIN_SLICE_SECONDS))
-    if count <= 1:
-        return [(start, end)]
-    step, remainder = divmod(total, count)
-    bounds: list[tuple[datetime, datetime]] = []
-    cursor = start
-    for index in range(count):
-        nxt = cursor + timedelta(seconds=step + (index < remainder))
-        bounds.append((cursor, nxt))
-        cursor = nxt
-    return bounds
-
-
 @dlt.source(name=SOURCE)
 def orders(reader: Reader, start: datetime, end: datetime) -> list[DltResource]:
     return [
@@ -174,94 +137,6 @@ def orders(reader: Reader, start: datetime, end: datetime) -> list[DltResource]:
         ),
         table_resource(TABLES[1], ID_COLUMNS, reader.ids()),
     ]
-
-
-class _PageStream:
-    """Lists ``windows`` concurrently and completes each page in a bounded pool."""
-
-    def __init__(self, reader: Reader, windows: Sequence[str]) -> None:
-        self._reader, self._windows = reader, windows
-        self._results: queue.Queue[list[Row] | BaseException | _Done] = queue.Queue()
-        self._stop = threading.Event()
-        self._slots = threading.Semaphore(MAX_INFLIGHT_PAGES)
-        self._futures_lock = threading.Lock()
-        self._completions: list[Future[None]] = []
-
-    def _acquire_slot(self) -> bool:
-        while not self._slots.acquire(timeout=0.1):
-            if self._stop.is_set():
-                return False
-        if self._stop.is_set():
-            self._slots.release()
-            return False
-        return True
-
-    def _on_done(self, future: Future[None]) -> None:
-        if not future.cancelled() and (exc := future.exception()) is not None:
-            self._stop.set()
-            self._results.put(exc)
-
-    def _complete_page(self, page: tuple[JsonObject, ...]) -> None:
-        handed_off = False
-        try:
-            if self._stop.is_set():
-                return
-            self._results.put(list(self._reader.complete_page(page)))
-            handed_off = True
-        finally:
-            if not handed_off:
-                self._slots.release()
-
-    def _list_window(self, window: str, completers: ThreadPoolExecutor) -> None:
-        found = listing(self._reader.client, orders_page_query(), "orders", window)
-        for page in batched(filter(self._reader.retained, found), PAGE_SIZE):
-            if not self._acquire_slot():
-                return
-            future = completers.submit(self._complete_page, page)
-            future.add_done_callback(self._on_done)
-            with self._futures_lock:
-                self._completions.append(future)
-
-    def _drive(self) -> None:
-        with (
-            ThreadPoolExecutor(max_workers=len(self._windows)) as listers,
-            ThreadPoolExecutor(max_workers=COMPLETION_WORKERS) as completers,
-        ):
-            lister_futures = [
-                listers.submit(self._list_window, w, completers) for w in self._windows
-            ]
-            for future in lister_futures:
-                future.add_done_callback(self._on_done)
-            for future in lister_futures:
-                _ = future.exception()
-            with self._futures_lock:
-                pending = list(self._completions)
-            for future in pending:
-                _ = future.exception()
-        self._results.put(_DONE)
-
-    def __iter__(self) -> Iterator[list[Row]]:
-        driver = threading.Thread(target=self._drive, daemon=True)
-        driver.start()
-        pages = orders_count = 0
-        try:
-            while not isinstance(item := self._results.get(), _Done):
-                if isinstance(item, BaseException):
-                    self._stop.set()
-                    raise item
-                self._slots.release()
-                pages += 1
-                orders_count += len(item)
-                yield item
-        finally:
-            self._stop.set()
-            driver.join()
-        LOG.info(
-            "%d orders read in %d pages; Shopify %s",
-            orders_count,
-            pages,
-            self._reader.client.stats.summary(),
-        )
 
 
 class Reader:
@@ -282,9 +157,11 @@ class Reader:
         by side; each listed page completes its follow-up reads in a bounded
         worker pool and yields as soon as it is ready.
         """
-        windows = [search_window("updated_at", s, e) for s, e in _slices(start, end)]
+        windows = [search_window("updated_at", s, e) for s, e in slices(start, end)]
         _ = self.shop.shop_id  # Resolved here, before any worker thread starts.
-        yield from _PageStream(self, windows)
+        yield from stream_orders(
+            self.client, windows, self.retained, self.complete_page
+        )
 
     def _since(self) -> str:
         if self.retain_from is None:
@@ -301,16 +178,15 @@ class Reader:
         return placed >= self.retain_from
 
     def keys(self) -> Iterator[tuple[str, str]]:
-        """Every retained key, with the complete listing checked by pagination.
+        """Every retained key, parallelized across ``created_at`` sub-windows.
 
         The search asks Shopify only for orders processed or created on or
         after the cutoff, a superset of the retained ones, so a load reads the
         retained orders' IDs rather than every order the shop ever had.
         """
-        shop_id = self.shop.shop_id
-        found = listing(self.client, ids_page_query(), "orders", self._since())
-        for node in filter(self.retained, found):
-            yield shop_id, gid(node.get("id"), "Order", "id")
+        yield from stream_ids(
+            self.client, self.shop.shop_id, self._since(), self.retained
+        )
 
     def ids(self) -> Iterator[Row]:
         for shop_id, order_id in self.keys():

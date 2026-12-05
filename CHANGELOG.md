@@ -7,6 +7,12 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- `shopify_orders` now parallelizes `order_ids` snapshots across up to twelve
+  `created_at` sub-windows, lowers the `orders` parallel-slice threshold from
+  two hours to fifteen minutes so hourly refreshes run concurrently, and raises
+  the Shopify Plus proactive pacing reserve to 5,000 points to prevent throttle
+  retries during high-concurrency loads. Upgrade step: none.
+
 ## 3.2.0
 
 - Shopify sources now use pooled keep-alive HTTPS connections with gzip

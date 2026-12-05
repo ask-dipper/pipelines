@@ -61,17 +61,21 @@ each child connection, then:
   for fifty;
 - merges each order as Shopify has it now.
 
-Windows wider than two hours split into up to eight disjoint `updated_at`
+Windows wider than fifteen minutes split into up to eight disjoint `updated_at`
 sub-windows listed side by side, and each listed page's follow-up reads run in
 a bounded worker pool (twelve workers, at most twenty-four pages in flight)
 over pooled keep-alive HTTPS connections with gzip compression. The client
 proactively paces requests if Shopify's `throttleStatus.currentlyAvailable`
-dips below its reserve so lower-tier stores avoid throttle penalties, and
+dips below its reserve (up to 5,000 points on a Plus bucket, 1,000 on a
+Standard bucket) so concurrent loads avoid throttle penalties, and
 logs its request counts by kind, throttled requests, query cost and the
 lowest available points to `analytics_ingestion.shopify` every minute, and
 once more when the load's last page is read.
 
 `order_ids` lists current order IDs, 250 a request, whatever the update window.
+When a shop has more than one page of orders spanning at least an hour, the
+listing splits `created_at` across up to twelve parallel sub-windows plus an
+open tail slice so millions of IDs read concurrently.
 If the caller supplies a retention floor, both reads omit orders placed before
 it. They use the processed instant, or the creation instant if unavailable.
 The ID listing asks Shopify only for orders processed or created on or after
