@@ -185,7 +185,8 @@ or above that, or when the token or the API fails, it runs on Blacksmith's
 4-core ARM runner, `blacksmith-4vcpu-ubuntu-2404-arm`, which uses Blacksmith's
 free monthly minutes and then paid ones. Both use the same Ubuntu image with
 Docker; `check` installs Compose 5 for the machine's architecture. A manual run
-can choose the runner with its `runner` input.
+can choose the runner with its `runner` input. Choosing Blacksmith also runs
+`pick-runner` there, so that option works when GitHub blocks hosted minutes.
 
 `check` first scans the full history for secrets with gitleaks, using
 `.gitleaks.toml`. Only a push to `main` starts it; a pushed branch does not,
