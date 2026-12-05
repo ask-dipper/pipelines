@@ -11,7 +11,7 @@
 # (ADR 0075), unless main has not changed for a day. A push rehearses only
 # when the change router says the change needs it.
 #
-# `pick-runner` runs first on a self-hosted Dipper runner on lyon-server and reads the org's
+# `pick-runner` runs first on GitHub's hosted Ubuntu runner and reads the org's
 # Actions minutes for this month from the billing API, with the
 # `ACTIONS_BILLING_TOKEN` org secret: a fine-grained token with read access to
 # the org's Administration, since the workflow's own token can't read billing.
@@ -64,7 +64,7 @@ permissions:
 
 jobs:
   pick-runner:
-    runs-on: [self-hosted, linux, x64, dipper]
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     outputs:
       runs-on: ${{ steps.pick.outputs.runs-on }}
