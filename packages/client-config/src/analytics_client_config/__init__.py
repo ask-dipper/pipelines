@@ -179,11 +179,12 @@ def _sources(reader: Reader, registry: SourceRegistry) -> Sources:
     parsed: dict[str, object] = {}
     for name, declaration in registry.declarations.items():
         if declaration.takes_connections:
-            parsed[name] = connections(
-                reader.child(name),
-                declaration.parse,
-                declaration.flat_settings,
+            found = connections(
+                reader.child(name), declaration.parse, declaration.flat_settings
             )
+            if declaration.check_connections is not None:
+                declaration.check_connections(reader.child(name), found)
+            parsed[name] = found
         else:
             parsed[name] = (
                 declaration.parse(reader.child(name)) if reader.has(name) else None
