@@ -71,7 +71,7 @@ resources:
   asks the toolkit for each request, which sends it through the same
   host-bound session with the pipe's sign-in, fills in `http.setting(<name>)`
   for the settings `python.settings` lists, and replaces the pipe's secrets
-  in every response. `http.get` and `http.post` take `params`, `headers`,
+  in every response, binary ones too. `http.get` and `http.post` take `params`, `headers`,
   `json`, `data` and `binary=True`, and return `status`, `ok`, `headers`,
   `text`, `content` and `json()`. A refused request raises `HttpError`. The
   code may import only the modules `contract.json` lists under
@@ -96,5 +96,5 @@ resources:
   resource, and for a refused request its method, address, HTTP status and
   the start of the response, in the failure's message and as its metadata
   (`step`, `resource`, `status`, `url`, `response`, `error`), with every
-  secret replaced
+  secret replaced, also where a URL or form encodes it
   ([ADR 0056](../../../docs/adrs/0056-say-why-a-pipes-run-failed.md)).
