@@ -63,6 +63,7 @@ from analytics_transformations.dbt_runs import (
 )
 from analytics_transformations.dbt_state import (
     AfterLoads,
+    forget,
     keep,
     last_build,
     unchanged_views,
@@ -235,7 +236,7 @@ def _after_loads(
 ) -> AfterLoads:
     """Leave in place the views that need no re-creating since the namespace's
     last successful build; with none kept, build everything (ADR 0078)."""
-    kept = last_build(env, where.namespace, where.target / "state")
+    kept = last_build(env, where, where.namespace)
     if kept is None:
         return AfterLoads(EVERYTHING)
     return unchanged_views(manifest, kept, skipped)
@@ -259,12 +260,13 @@ def build(env: Mapping[str, str], ref: str | None = None) -> Built:
             reject_skipped_dependents(manifest, skipped)
             if ref is None:
                 plan = _after_loads(dbt_env, where, skipped, manifest)
+            forget(dbt_env, where.namespace)
             dbt_build(dbt_env, where, skipped, plan.narrowing)
         except RuntimeError as error:
             reason = failure_reason(str(error), results(where.target))
             raise dg.Failure(reason) from None
         built = {node.node for node in results(where.target)}
-        keep(dbt_env, where.namespace, where.target, skipped)
+        keep(dbt_env, where, skipped)
     left = [view for view in plan.views if view not in built]
     return Built(project.commit, skipped, len(left))
 
