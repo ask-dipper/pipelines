@@ -273,8 +273,11 @@ def config_path(env: Mapping[str, str]) -> Path:
     return path
 
 
-def load(env: Mapping[str, str]) -> ClientConfig:
-    """Read the file ``ANALYTICS_CLIENT_CONFIG`` names, or the default path."""
+def load(
+    env: Mapping[str, str], *, registry: SourceRegistry = DEFAULT_REGISTRY
+) -> ClientConfig:
+    """Read the file ``ANALYTICS_CLIENT_CONFIG`` names, or the default path,
+    with the sources ``registry`` declares."""
     path = config_path(env)
     try:
         text = path.read_text()
@@ -283,7 +286,10 @@ def load(env: Mapping[str, str]) -> ClientConfig:
             f"{path}: client configuration is unreadable; mount client.yaml "
             f"there or set {CONFIG_VARIABLE}"
         ) from None
-    return replace(parse(text, str(path)), pipe_repository=PipeRepository.from_env(env))
+    return replace(
+        parse(text, str(path), registry=registry),
+        pipe_repository=PipeRepository.from_env(env),
+    )
 
 
 __all__ = [

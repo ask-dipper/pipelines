@@ -36,15 +36,9 @@ from analytics_ingestion.registry import (
 from tests.source_environment import write_environment
 
 _INFRASTRUCTURE_PACKAGES = frozenset({"client_pipes", "defs", "kit"})
-# Shopify's retention guard is the only shared defs module allowed to name sources.
-_ALLOWED_SHARED_LITERALS: dict[str, set[str]] = {
-    "defs/shopify_retention.py": {
-        "shopify_inventory_history",
-        "shopify_landing_pages",
-        "shopify_orders",
-        "shopify_sessions",
-    },
-}
+# The one shared module that imports a connector: the job that lists a
+# spreadsheet's tabs before client.yaml names any (ADR 0068).
+_ALLOWED_CONNECTOR_IMPORTS = {"defs/google_sheets_tabs.py": {"google_sheets"}}
 _DATASET_ENV_PATTERN = re.compile(r"[A-Z0-9_]+_DATASET")
 # Sources whose Dagster definitions have custom orchestration beyond defs/sources.py.
 _ALLOWED_DAGSTER_TESTS = frozenset(
@@ -73,12 +67,44 @@ def test_shared_modules_do_not_name_sources_or_connectors() -> None:
             if isinstance(node, ast.Constant)
             and isinstance(node.value, str)
             and node.value in names
-        } - _ALLOWED_SHARED_LITERALS.get(str(rel), set())
+        }
         if hits:
             found[str(rel)] = sorted(hits)
     assert found == {}, (
         f"Source or connector literals found in shared ingestion modules: {found}"
     )
+
+
+def test_shared_modules_import_no_connector() -> None:
+    """A source's behaviour, such as its history trim, reaches shared modules
+    through its declaration, never an import of its folder (ADR 0070)."""
+    root = Path(analytics_ingestion.__file__).parent
+    connector_dirs = set(CONNECTORS.values())
+    found: dict[str, set[str]] = {}
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root)
+        if rel.parts[0] in connector_dirs:
+            continue
+        imported: set[str] = set()
+        for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                parts = node.module.split(".")
+                if parts[:1] == ["analytics_ingestion"] and len(parts) > 1:
+                    imported.add(parts[1])
+                elif node.module == "analytics_ingestion":
+                    imported.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.Import):
+                imported.update(
+                    alias.name.split(".")[1]
+                    for alias in node.names
+                    if alias.name.startswith("analytics_ingestion.")
+                )
+        hits = (imported & connector_dirs) - _ALLOWED_CONNECTOR_IMPORTS.get(
+            str(rel), set()
+        )
+        if hits:
+            found[str(rel)] = hits
+    assert found == {}
 
 
 def test_defs_has_no_per_source_load_modules() -> None:

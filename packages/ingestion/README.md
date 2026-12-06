@@ -108,8 +108,11 @@ registers no job. `tests/fixtures/contract.json` records each source's jobs, and
 
 ## Trimming a source's older history
 
-`source_history_trim` reviews and applies a single supported Shopify source's
-cutoff on DuckLake or DuckDB. Its dbt check refuses projects that do not
+`source_history_trim` reviews and applies one source's cutoff on DuckLake or
+DuckDB. A source supports it by its declaration's `history_trim`, which names
+the rows before a cutoff (`kit.history_trim.HistoryTrim`); today those are
+Shopify orders and the sessions, landing pages and inventory history reports.
+The job, the load guard and the receipts read nothing else about the source. Its dbt check refuses projects that do not
 declare the source or that keep its history in an incremental model or snapshot.
 If a cutoff is saved but the deletion is not verified, loads pause for that
 source. Once its apply run ends, review the saved cutoff again before retrying.
