@@ -7,10 +7,11 @@ Every table is a snapshot: products with their variants, media, metafields
 and publications; collections with their rules, metafields, products and
 publications; and the shop's publications with their sales channels. A load
 pages each root connection sorted by ID, so a record changed during the read
-keeps its place, reads every nested connection to its last page, and
-replaces the table. The raw tables hold the catalog as Shopify has it now:
-a deleted product or collection is gone, and Shopify keeps no past versions
-to read. A load ignores its window.
+keeps its place, and starts a new search after the last ID read before
+Shopify's 25,000-node paging limit (``extract.listing``). It reads every
+nested connection to its last page and replaces the table. The raw tables
+hold the catalog as Shopify has it now: a deleted product or collection is
+gone, and Shopify keeps no past versions to read. A load ignores its window.
 
 A record deleted while its children are read is left out. A node that breaks
 the field contract fails the load, since it means the API changed.
@@ -33,7 +34,7 @@ from analytics_ingestion.shopify.client import (
     Transport,
 )
 from analytics_ingestion.shopify.errors import SourceError
-from analytics_ingestion.shopify.extract import Shop, next_cursor, nodes
+from analytics_ingestion.shopify.extract import Shop, listing, next_cursor, nodes
 from analytics_ingestion.shopify.graphql import complete
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
@@ -145,13 +146,7 @@ def _records(shop: Shop, entity: Entity, parse: Parse) -> Iterator[object]:
     """Every record of ``entity`` with all of its children, parsed."""
     shop_id = shop.shop_id
     client = shop.client
-    label = entity.connection
-
-    def page(after: str | None) -> JsonObject:
-        data = client.query(entity.page_query, {"after": after}, path=f"{label}_page")
-        return as_object(data.get(label), label)
-
-    for node in nodes(page, label):
+    for node in listing(client, entity.page_query, entity.connection, ""):
         whole = complete(client, node, entity.kind, entity.nested)
         if whole is not None:
             yield parse(shop_id, whole)

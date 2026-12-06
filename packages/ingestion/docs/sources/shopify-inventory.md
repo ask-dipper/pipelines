@@ -75,6 +75,10 @@ minute.
 - A field missing from a node Shopify returns fails the load, since it means
   the API changed. So does an inventory item that stocks more than one
   variant.
+- Shopify pages at most 25,000 nodes of a connection. Inventory items and a
+  location's levels page by cursor alone, since Shopify documents no ID order
+  for them to restart a search from, so a shop with more variants than that
+  may not finish a load.
 
 ## Settings
 

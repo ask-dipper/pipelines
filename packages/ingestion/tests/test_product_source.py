@@ -10,6 +10,7 @@ import pytest
 from dlt.pipeline.exceptions import PipelineStepFailed
 
 from analytics_ingestion.kit.windowed import Metadata, load
+from analytics_ingestion.shopify import extract
 from analytics_ingestion.shopify.product_source import TABLES, windowed
 from tests.customer_fakes import metafield
 from tests.duckdb_reads import raw_count, raw_rows
@@ -152,6 +153,27 @@ def test_an_empty_shop_still_has_every_table(tmp_path: Path) -> None:
         assert count(tmp_path, table.name) == 0
         for nested in table.nested:
             assert count(tmp_path, nested) == 0
+
+
+def test_a_catalog_past_the_node_limit_restarts_after_the_last_id(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Shopify pages at most 25,000 nodes of a connection; a read starts a new
+    search after the last ID before it gets there."""
+    monkeypatch.setattr(extract, "RESTART_AFTER", 2)
+    shop = FakeCatalogShop(page_size=2)
+    for number in (5, 1, 4, 2, 3):
+        shop.add(product(number))
+    for number in (9, 8, 7):
+        shop.add(collection(number))
+
+    report = run(tmp_path, shop, ["products", "collections"])
+
+    assert (report["products_rows"], report["collections_rows"]) == (5, 3)
+    assert shop.searches == {
+        "products": ["id:>0", "id:>2", "id:>4"],
+        "collections": ["id:>0", "id:>8"],
+    }
 
 
 def test_a_load_of_one_table_reads_only_it(tmp_path: Path) -> None:

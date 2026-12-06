@@ -7,6 +7,12 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- `shopify_products` reads a catalog of more than 25,000 products or
+  collections. Each listing starts a new search after the last ID read
+  before Shopify's paging limit, as orders, customers and discounts already
+  did. Inventory items and levels still page by cursor alone. Upgrade step:
+  none.
+
 - A weekly refresh schedule's description now says it reads the last 7
   days, as its runs do. It used to name `rerun_days`, which a weekly refresh
   raises to a week. Upgrade step: none.
