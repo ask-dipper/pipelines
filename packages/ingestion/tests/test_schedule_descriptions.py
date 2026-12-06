@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date, datetime
 
+from analytics_client_config import Refresh
 from dlt.extract.source import DltSource
 from dlt.pipeline.pipeline import Pipeline
 
@@ -51,6 +52,16 @@ def test_the_days_come_from_the_plan_and_the_rows_from_the_declaration() -> None
     assert refresh_description(
         source, replace(PLAN, incremental=True, rows="fake events"), narrow=True
     ) == ("Incrementally read today's fake events, recovering missed days.")
+
+
+def test_a_weekly_refresh_says_it_reads_the_whole_week() -> None:
+    """A weekly refresh reads at least seven days before today, so its ticks
+    overlap, whatever ``rerun_days`` says."""
+    plan = replace(PLAN, schedule=Refresh("weekly"), rows="fake events")
+
+    assert refresh_description(_source(EVENTS), plan, narrow=False) == (
+        "Read today and the last 7 days of fake events."
+    )
 
 
 def test_only_a_source_with_snapshot_tables_says_it_reloads_them() -> None:

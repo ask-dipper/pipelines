@@ -32,13 +32,16 @@ a source knows this module exists.
   windowed tables for today (plus any incomplete or missed prior day) and
   pairs with ``<job without _load>_daily_audit_schedule`` to reload daily
   snapshots and reread ``rerun_days`` once a day (ADR 0077).
-* **Recovery.** Every scheduled run starts at the earliest day it still
-  needs: an incomplete day in the last week, or a day never read after a
-  table's first loaded day (``plan.first_gap``), however old. It reads at
-  most ``days_per_run`` days besides the first (or ``rerun_days``, when
-  more), so a long gap fills oldest first over several ticks, and coverage
-  moves on with it. A plain run starts at that day too, and refuses, naming
-  it, when the span is too long for one run.
+* **Recovery.** A refresh tick reads from the earliest day it still needs:
+  an incomplete day in the last week, or a day never read after a table's
+  first loaded day, however old, or the day before it when that day's read
+  stopped short (``plan.gap_start``). When that span is longer than
+  ``days_per_run`` days besides the first (or ``rerun_days``, when more), the
+  tick asks for two runs: the windowed tables from that day for that many
+  days, and its usual run, which still reads today. A long gap fills oldest
+  first over several ticks, and coverage moves on with it. The daily audit
+  reads only the last week's incomplete days. A plain run starts at that day
+  too, and refuses, naming it, when the span is too long for one run.
 * **Incremental refresh.** With ``incremental``, for a source whose windowed
   tables are filtered on a change time, each sub-daily refresh reads from
   ``OVERLAP`` before the end of that day's last read (``READ_FROM``) when a
