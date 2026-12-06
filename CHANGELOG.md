@@ -14,6 +14,8 @@ first whether an upgrade needs any step.
 
 ## Unreleased
 
+## 5.1.0
+
 - A push to main no longer makes a numbered release. Once the checks its
   change needs pass, it moves the `nightly` tag and the "Pipelines nightly"
   GitHub prerelease, and a client can pin `TOOLKIT_VERSION=nightly` after
