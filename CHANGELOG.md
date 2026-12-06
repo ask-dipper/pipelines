@@ -7,6 +7,10 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A push to `main` whose range also touches tooling now runs the changed
+  dbt tests. It used to run none whenever one path in the range selected
+  every dbt test. Upgrade step: none.
+
 - Schedules no longer leave a hole when a machine was off for longer than a
   week. Every scheduled run starts at the earliest day never read after a
   table's first loaded day, however old, and reads at most `days_per_run`
