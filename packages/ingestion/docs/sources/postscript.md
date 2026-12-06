@@ -105,8 +105,8 @@ In `client.yaml`, under `sources.postscript`:
 
 ## Checked live
 
-On 2026-11-27, read-only requests against the client's shop: about 76,750 pages of
-25 subscribers (1.9 million), 1 to 3 seconds a request, no rate-limit
+On 2026-11-27, read-only requests against one client's store: about 76,750
+pages of 25 subscribers (1.9 million), 1 to 3 seconds a request, no rate-limit
 headers; 25 November alone was about 1,000 pages, one hour about 21. A page
 past the last answers HTTP 400. 32 keywords, unpaged. No other list
 endpoint exists (`/campaigns`, `/automations`, `/segments`, `/messages` are

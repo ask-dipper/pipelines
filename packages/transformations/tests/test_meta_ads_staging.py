@@ -139,7 +139,8 @@ select '1234:abc' as id, 'abc' as hash, '1234' as account_id,
 
 create table raw_meta_ads_objects.ad_videos as
 select 'v1' as id, 'Blanket reel' as title, cast(null as varchar) as description,
-    cast(15.2 as decimal(38, 9)) as length, '/fixture/videos/v1' as permalink_url,
+    cast(15.2 as decimal(38, 9)) as length,
+    '/fixture/videos/v1' as permalink_url,
     'https://example.com/t.jpg' as picture, {CREATED};
 
 create table raw_meta_ads_insights.ad_insights as
