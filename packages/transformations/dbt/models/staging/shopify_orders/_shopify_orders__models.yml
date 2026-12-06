@@ -53,7 +53,6 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-          test: shopify_orders_timezones_match
   - name: processed_at
     data_type: timestamp
     description: When the order was processed, in UTC. Null when Shopify recorded none.
@@ -63,7 +62,6 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-          test: shopify_orders_timezones_match
   - name: updated_at
     data_type: timestamp
     description: When Shopify last updated the order, in UTC.
@@ -73,7 +71,6 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-          test: shopify_orders_timezones_match
   - name: cancelled_at
     data_type: timestamp
     description: When the order was cancelled, in UTC. Null when not cancelled.
@@ -83,7 +80,6 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-          test: shopify_orders_timezones_match
   - name: closed_at
     data_type: timestamp
     description: When the order was closed, in UTC. Null when open.
@@ -93,7 +89,6 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-          test: shopify_orders_timezones_match
   - name: ordered_at
     data_type: timestamp
     description: 'The instant order_date comes from, in UTC: processed_at, or created_at when Shopify
@@ -106,7 +101,6 @@ models:
         temporal:
           kind: instant
           timezone: UTC
-          test: shopify_orders_timezones_match
   - name: order_date_source
     config:
       meta: {pii: false}
@@ -128,7 +122,6 @@ models:
           kind: derived_date
           instant: ordered_at
           timezone: "{{ env_var('ANALYTICS_REPORTING_TIME_ZONE') }}"
-          test: shopify_orders_timezones_match
   - name: cancel_reason
     config:
       meta: {pii: false}

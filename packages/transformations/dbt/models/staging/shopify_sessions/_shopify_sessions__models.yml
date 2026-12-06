@@ -4,7 +4,20 @@ models:
   config:
     meta:
       grain: One row per shop, UTC hour, device type, country, traffic type, marketing channel and bot classification
-      no_unique_key_reason: Grouping values are nullable, so no set of columns identifies a row
+      no_unique_key_reason: Grouping values are nullable, and a key needs not-null columns. The
+        unique_combination test holds the grain ingestion loads, counting NULLs as equal.
+  data_tests:
+  - unique_combination:
+      name: shopify_sessions_sessions_unique_grain
+      arguments:
+        columns:
+        - shop_id
+        - hour_started_at
+        - device_type
+        - country_code
+        - traffic_type
+        - marketing_channel
+        - is_bot
   columns:
   - name: shop_id
     data_type: varchar
