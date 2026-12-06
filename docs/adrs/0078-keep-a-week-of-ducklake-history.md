@@ -47,8 +47,9 @@ A writer committing throughout an expiry carried on without an error.
   Only a `warehouse: ducklake` client may set it.
 - **A nightly job runs DuckLake's own maintenance.** On a DuckLake client in
   development or production, `lake_maintenance` runs, in order,
-  `ducklake_expire_snapshots` for snapshots older than the window (the
-  current one always stays), `ducklake_cleanup_old_files` for files expired
+  `ducklake_expire_snapshots` for snapshots older than the window, but the
+  newest one at or before its start, which a read of the lake as it was then
+  resolves to (the current one is always newer), `ducklake_cleanup_old_files` for files expired
   more than a day ago, and `ducklake_delete_orphaned_files` for files no
   snapshot lists that are more than a day old. A day is longer than any
   run's maximum runtime (4 hours), so no run still reading an expired
@@ -58,10 +59,12 @@ A writer committing throughout an expiry carried on without an error.
   is running from the start, unlike a source's schedules, since a lake no one
   maintains grows without end. A tick skips while a run is active, and its
   run waits behind loads and builds in the work lane.
-- **It never runs beside a build.** The job holds the `dbt_project`
-  exclusive tag, as builds, the docs job and the deletion jobs do. Loads and
-  checks still commit while it runs; a commit that loses the race for the
-  next snapshot retries ([0064](0064-retry-ducklake-commits-and-build-once-per-history-load.md)).
+- **It never runs beside a build Dagster runs.** The job holds the
+  `dbt_project` exclusive tag, as builds, the docs job and the deletion jobs
+  do. Loads and checks still commit while it runs, as does a build a person
+  starts outside Dagster with `./scripts/platform development dbt build`; a
+  commit that loses the race for the next snapshot retries
+  ([0064](0064-retry-ducklake-commits-and-build-once-per-history-load.md)).
 - **No other maintenance, and no catalog changes.** The job does not run
   `CHECKPOINT`, `ducklake_merge_adjacent_files`, `ducklake_rewrite_data_files`
   or `ducklake_flush_inlined_data`. Expiry already drops the inlined-data
@@ -75,7 +78,9 @@ A writer committing throughout an expiry carried on without an error.
 ## Consequences
 
 - A DuckLake client can read its lake as it was up to 7 days ago, or as many
-  days as it names, and no further back.
+  days as it names, and no further back. That holds for readers outside
+  Dagster too, such as one using `ducklake_reader`: a read that holds a
+  snapshot from before the window can fail while maintenance runs.
 - The first night on a lake that was never maintained expires its whole
   history, which on a slow host can take many minutes, within the job's
   4-hour limit. Files that history alone read go the night after.

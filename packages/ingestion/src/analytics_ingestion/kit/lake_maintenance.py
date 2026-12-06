@@ -4,10 +4,11 @@ Every commit to a DuckLake adds a snapshot, and DuckLake keeps every snapshot,
 and every file one reads, until it is told to expire them. ``maintain`` runs
 DuckLake's own maintenance, in this order:
 
-1. ``ducklake_expire_snapshots``: forget the snapshots older than the window.
-   The current snapshot always stays. Catalog rows only expired snapshots
-   used, such as replaced views and inlined tables, go with them, and the
-   files only they read are scheduled for deletion.
+1. ``ducklake_expire_snapshots``: forget the snapshots older than the window,
+   but the newest one at or before its start, which a read of the lake as it
+   was then resolves to; the current snapshot is always newer. Catalog rows
+   only expired snapshots used, such as replaced views and inlined tables,
+   go with them, and the files only they read are scheduled for deletion.
 2. ``ducklake_cleanup_old_files``: delete the files scheduled for deletion
    more than ``SETTLE`` ago, so no run still reading an expired snapshot
    loses a file under it.
@@ -67,8 +68,18 @@ def maintain(
             )
             return len(rows or [])
 
+        # DuckLake expires the snapshots strictly older than ``older_than``.
+        oldest_kept: Sequence[Sequence[object]] | None = client.execute_sql(
+            f"SELECT max(snapshot_time) FROM ducklake_snapshots('{LAKE}') "
+            f"WHERE snapshot_time <= {window}"
+        )
+        kept = oldest_kept[0][0] if oldest_kept else None
         return Maintained(
-            snapshots=call("ducklake_expire_snapshots", window),
+            snapshots=(
+                call("ducklake_expire_snapshots", _timestamp(kept))
+                if isinstance(kept, datetime)
+                else 0
+            ),
             files=call("ducklake_cleanup_old_files", settled),
             orphans=call("ducklake_delete_orphaned_files", settled),
         )
