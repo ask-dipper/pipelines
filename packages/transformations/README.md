@@ -673,8 +673,11 @@ same manifest and catalog and writes a column lineage page to
 `lineage/index.html`. Colibri traces columns by parsing each model's compiled
 SQL, so a trace can be wrong for SQL it cannot resolve.
 
-The job runs `analytics-dbt` on the client's project at `DBT_PROJECT_DIR`, so the
-site covers the client's models and the toolkit models its sources enable.
+The job runs dbt through the same runner as `dbt_build`, on the project
+`dbt_build` reads: the image's copy at `DBT_PROJECT_DIR`, or the latest commit
+of a mounted client repository (`ANALYTICS_CLIENT_REPO`). The site covers the
+client's models and the toolkit models its sources enable, and a failed run
+names the error dbt printed.
 It documents the namespace named by `ANALYTICS_ENVIRONMENT`, so it reads
 the `<environment>_staging` and `<environment>_marts` schemas. It refuses to
 start without a known environment. The catalog has column types and table sizes
@@ -687,7 +690,8 @@ failed build keeps the previous site.
 
 `dbt_docs_release_sensor` requests one build per transformations image, keyed
 by `DAGSTER_CURRENT_IMAGE`, so each release rebuilds the site within five
-minutes. The sensor ships stopped. Launch `dbt_docs` by hand to refresh table
+minutes. That key is spent once its first run starts, so a failed run retries
+itself up to twice. The sensor ships stopped. Launch `dbt_docs` by hand to refresh table
 sizes between releases.
 
 Colibri uses the separately locked `lineage/` environment. Images install it

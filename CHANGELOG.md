@@ -7,6 +7,13 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- `dbt_docs` documents the project `dbt_build` builds, the latest commit of
+  a mounted client repository when `ANALYTICS_CLIENT_REPO` is set, instead
+  of the image's copy. It runs dbt through the shared runner, so a failed
+  run names dbt's error and keeps dbt's log, and a failed release run
+  retries up to twice instead of leaving the site stale until the next
+  image. Upgrade step: none.
+
 - `stg_shopify_customers__company_contacts` keys on contact and company
   location, the grain ingestion loads, and drops `company_contact_position`,
   which read dlt's list index, so a pair read twice now fails its key test.

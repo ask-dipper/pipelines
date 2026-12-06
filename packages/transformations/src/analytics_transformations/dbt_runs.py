@@ -108,6 +108,15 @@ def run_dbt(env: Mapping[str, str], verb: str, where: Where) -> None:
     _ = _run(command(env, verb, where), env, verb, where)
 
 
+def docs_generate(env: Mapping[str, str], where: Where) -> None:
+    """Write dbt's one-page docs site, ``static_index.html``, with the
+    manifest and warehouse catalog it embeds, to ``where.target``; raise as
+    ``run_dbt`` does."""
+    dbt, verb, *options = command(env, "docs", where)
+    args = [dbt, verb, "generate", "--static", *options]
+    _ = _run(args, env, "docs generate", where)
+
+
 def parse_build(env: Mapping[str, str], where: Where) -> None:
     """Parse with build flags, without running hooks or opening the warehouse."""
     _, verb, *options = command(env, "build", where)

@@ -8,10 +8,13 @@ from typing import cast
 
 import dagster as dg
 import pytest
+from dulwich import porcelain
 
+from analytics_transformations.dbt_runs import Where
 from analytics_transformations.defs import dbt_docs as module
 from analytics_transformations.manifest_values import mapping, sequence, text
 from tests.client_files import CHECK_CLIENT
+from tests.client_repository import AUTHOR, mounted_env, toolkit_repository
 from tests.shopify_order_fixtures import GOOD_LINES, GOOD_ORDERS, write_raw
 
 # Docs and lineage cover the whole real dbt project (ADR 0026). dbt reports no
@@ -58,7 +61,10 @@ def test_build_writes_docs_and_column_lineage_pages(tmp_path: Path) -> None:
     site.mkdir()
     # Raw tables are loaded, but no model is built yet.
     write_raw(tmp_path / "warehouse.duckdb", GOOD_ORDERS, GOOD_LINES)
-    pages = module.build_docs(_env(tmp_path), site)
+    # The site documents the client repository's project, as dbt_build
+    # builds it, and not the image's copy.
+    env = {**_env(tmp_path), **mounted_env(tmp_path, toolkit_repository(tmp_path))}
+    pages = module.build_docs(env, site)
     assert pages == (site / "index.html", site / "lineage" / "index.html")
     html = pages[0].read_text()
     # The static page embeds the manifest, so documented models are inside it.
@@ -118,12 +124,12 @@ def test_lineage_catalog_declares_relations_the_warehouse_lacks() -> None:
 def test_build_requires_an_explicit_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, environment: str
 ) -> None:
-    calls: list[list[str]] = []
+    calls: list[Where] = []
 
-    def record(command: list[str], **_: object) -> None:
-        calls.append(command)
+    def record(_env: object, where: Where) -> None:
+        calls.append(where)
 
-    monkeypatch.setattr(module.subprocess, "run", record)
+    monkeypatch.setattr(module, "docs_generate", record)
     with pytest.raises(ValueError, match="environment"):
         _ = module.build_docs(
             _env(tmp_path, ANALYTICS_ENVIRONMENT=environment), tmp_path
@@ -131,19 +137,21 @@ def test_build_requires_an_explicit_environment(
     assert calls == []
 
 
-def test_failed_build_keeps_the_previous_site(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_failed_build_keeps_the_previous_site_and_says_why(tmp_path: Path) -> None:
     site = tmp_path / "docs"
     site.mkdir()
     (site / "index.html").write_text("previous")
+    repo = toolkit_repository(tmp_path)
+    broken = "transform/models/staging/shopify_orders/stg_shopify_orders__broken.sql"
+    _ = (repo / broken).write_text(
+        "select * from {{ ref('no_such_model') }}\n"
+    )
+    porcelain.add(str(repo), paths=[str(repo / "transform")])
+    _ = porcelain.commit(str(repo), message=b"broken", author=AUTHOR, sign=False)
+    env = {**_env(tmp_path), **mounted_env(tmp_path, repo)}
 
-    def fail(command: list[str], **_: object) -> None:
-        raise subprocess.CalledProcessError(1, command)
-
-    monkeypatch.setattr(module.subprocess, "run", fail)
-    with pytest.raises(RuntimeError, match="dbt docs generate failed"):
-        _ = module.build_docs(_env(tmp_path), site)
+    with pytest.raises(RuntimeError, match="dbt docs generate failed.*no_such_model"):
+        _ = module.build_docs(env, site)
     assert [path.name for path in site.iterdir()] == ["index.html"]
     assert (site / "index.html").read_text() == "previous"
 
@@ -156,17 +164,17 @@ def test_failed_lineage_keeps_both_previous_pages(
     (site / "index.html").write_text("previous docs")
     (site / "lineage" / "index.html").write_text("previous lineage")
 
-    def fail_lineage(command: list[str], **_options: object) -> None:
-        if Path(command[0]).name == "colibri":
-            raise subprocess.CalledProcessError(1, command)
+    def generate(_env: object, where: Where) -> None:
         # The success test exercises real generation. Here only publication
         # after a later failure matters, so provide a successful first stage.
-        assert command[1:3] == ["docs", "generate"]
-        target = Path(command[command.index("--target-path") + 1])
-        _ = (target / "manifest.json").write_text('{"nodes": {}}')
-        _ = (target / "catalog.json").write_text('{"nodes": {}}')
-        _ = (target / "static_index.html").write_text("new docs")
+        _ = (where.target / "manifest.json").write_text('{"nodes": {}}')
+        _ = (where.target / "catalog.json").write_text('{"nodes": {}}')
+        _ = (where.target / "static_index.html").write_text("new docs")
 
+    def fail_lineage(command: list[str], **_options: object) -> None:
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(module, "docs_generate", generate)
     monkeypatch.setattr(module.subprocess, "run", fail_lineage)
     with pytest.raises(RuntimeError, match="colibri generate failed"):
         _ = module.build_docs(_env(tmp_path), site)
@@ -198,3 +206,10 @@ def test_sensor_requests_one_build_per_release_image() -> None:
 def test_sensor_starts_stopped() -> None:
     sensor = module.defs.resolve_sensor_def(module.SENSOR_NAME)
     assert sensor.default_status == dg.DefaultSensorStatus.STOPPED
+
+
+def test_a_failed_release_build_is_retried() -> None:
+    # The run key is spent once the release's first run starts, so the run
+    # retries itself; generating the site again loads and grants nothing.
+    job = module.defs.resolve_job_def(module.JOB_NAME)
+    assert job.tags["dagster/max_retries"] == "2"

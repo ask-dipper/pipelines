@@ -5,9 +5,10 @@ refreshes the site. ``dbt docs generate`` reads warehouse metadata for the
 catalog (column types and table sizes); it loads, builds and grants nothing.
 The result is dbt's single self-contained page plus a column lineage page from
 dbt-colibri at ``lineage/``. Both are swapped in only after both build: a failed
-build leaves the previous site in place. dbt runs through ``analytics-dbt``
-against the client's dbt project at ``DBT_PROJECT_DIR``, so the site documents
-the client's models and the toolkit models it enables.
+build leaves the previous site in place, and the run retries. dbt runs through
+the shared runner (``dbt_runs``) on the client's project as ``dbt_build`` reads
+it (``client_project``), so the site documents the client's models and the
+toolkit models it enables.
 """
 
 import json
@@ -22,12 +23,14 @@ import dagster as dg
 from analytics_client_config import ENVIRONMENTS
 from analytics_client_config.run_tags import DBT_PROJECT, WORK_LANE
 
-from analytics_transformations.client_dbt import executable
+from analytics_transformations.client_project import client_project
+from analytics_transformations.dbt_runs import Where, docs_generate
 from analytics_transformations.manifest_values import mapping, read_json, text
 
 JOB_NAME = "dbt_docs"
 SENSOR_NAME = "dbt_docs_release_sensor"
 DOCS_DIR = Path("/var/lib/analytics/docs")
+# How long colibri may take; dbt runs under the shared runner's limit.
 TIMEOUT_SECONDS = 600
 
 
@@ -106,27 +109,11 @@ def _stage(page: Path, directory: Path) -> Path:
 def build_docs(env: Mapping[str, str], site: Path) -> tuple[Path, Path]:
     """Generate the docs and lineage pages and replace both in ``site``."""
     namespace = docs_namespace(env)
-    project = env["DBT_PROJECT_DIR"]
-    with tempfile.TemporaryDirectory() as directory:
+    with client_project(env) as project, tempfile.TemporaryDirectory() as directory:
         target = Path(directory)
-        _run(
-            [
-                executable("analytics-dbt"),
-                "docs",
-                "generate",
-                "--static",
-                "--project-dir",
-                project,
-                "--profiles-dir",
-                env.get("DBT_PROFILES_DIR", project),
-                "--target-path",
-                str(target),
-                "--no-partial-parse",
-            ],
-            # Opting out also stops the docs page from loading dbt's tracker.
-            {**env, "DBT_NAMESPACE": namespace, "DO_NOT_TRACK": "1"},
-            "dbt docs generate failed",
-        )
+        # The runner turns tracking off, which also stops the page from
+        # loading dbt's tracker.
+        docs_generate(project.environment(env), Where(project.path, namespace, target))
         catalog = lineage_catalog(
             read_json(target / "manifest.json"), read_json(target / "catalog.json")
         )
@@ -169,20 +156,20 @@ def build_docs(env: Mapping[str, str], site: Path) -> tuple[Path, Path]:
     return pages
 
 
-@dg.op
+@dg.op(description="Rebuild the dbt docs and column lineage pages.")
 def generate_dbt_docs(context: dg.OpExecutionContext) -> None:
     for page in build_docs(os.environ, DOCS_DIR):
         context.log.info("Wrote %s (%d bytes)", page, page.stat().st_size)
 
 
-@dg.job(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
-    name=JOB_NAME,
+docs_job = dg.JobDefinition(
+    graph_def=dg.GraphDefinition(name=JOB_NAME, node_defs=[generate_dbt_docs]),
+    description="Rebuild the dbt docs and column lineage pages from the warehouse.",
     executor_def=dg.in_process_executor,
-    tags={**WORK_LANE, **DBT_PROJECT, "dagster/max_retries": "0"},
+    # The release's run key is spent once its first run starts, so a failed
+    # run retries itself; generating the site again loads and grants nothing.
+    tags={**WORK_LANE, **DBT_PROJECT, "dagster/max_retries": "2"},
 )
-def docs_job() -> None:
-    """Rebuild the dbt docs and column lineage pages from warehouse metadata."""
-    generate_dbt_docs()
 
 
 def release_request(env: Mapping[str, str]) -> dg.RunRequest | dg.SkipReason:
@@ -193,14 +180,17 @@ def release_request(env: Mapping[str, str]) -> dg.RunRequest | dg.SkipReason:
     return dg.RunRequest(run_key=f"{JOB_NAME}:{image}")
 
 
-@dg.sensor(  # pyright: ignore[reportUnknownMemberType]  # Dagster's job and sensor builders return partially unknown types.
-    name=SENSOR_NAME,
-    job=docs_job,
-    minimum_interval_seconds=300,
-    default_status=dg.DefaultSensorStatus.STOPPED,
-)
-def docs_sensor() -> dg.RunRequest | dg.SkipReason:
+def _tick(context: dg.SensorEvaluationContext) -> dg.RunRequest | dg.SkipReason:
+    del context
     return release_request(os.environ)
 
 
+docs_sensor = dg.SensorDefinition(
+    name=SENSOR_NAME,
+    evaluation_fn=_tick,
+    job=docs_job,
+    minimum_interval_seconds=300,
+    description="Starts dbt_docs once for each release image.",
+    default_status=dg.DefaultSensorStatus.STOPPED,
+)
 defs = dg.Definitions(jobs=[docs_job], sensors=[docs_sensor])
