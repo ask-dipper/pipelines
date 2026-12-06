@@ -488,13 +488,16 @@ build, so a successful build still means every client model was built.
 
 The `dbt_build_after_loads` sensor starts that job when loads change raw data
 ([ADR 0044](../../docs/adrs/0044-build-a-clients-dbt-project-after-its-loads.md)).
-Every minute it looks for runs that succeeded since its last look in the
-`ingestion` code location, the only one that writes raw data, leaving out its
-`scaffold_check` and `raw_upgrade`, which load no rows
-([ADR 0066](../../docs/adrs/0066-add-declared-raw-columns-after-an-upgrade.md),
-[ADR 0073](../../docs/adrs/0073-migrate-breaking-raw-schema-changes-after-an-upgrade.md)). If it finds any, it asks for one build, which waits in the
-run queue behind the loads. While a build it asked for is still waiting to
-start, newer loads ask for no other: that build reads them. On its first tick
+Every minute it looks for successful runs in the `ingestion` code location.
+Named load jobs carry `analytics/loads-raw: "true"`. Dagster's implicit asset
+job also counts there because it only materializes raw data, including
+when someone starts a backfill from the asset. Diagnostics and maintenance
+jobs do not trigger builds. This includes `source_drop` and
+`source_table_drop`: deleting data is not a load.
+
+If any loads succeeded since its last look, the sensor asks for one build.
+While a build it asked for is still waiting to start, newer loads ask for
+no other: that build reads them. On its first tick
 the sensor only notes the time, so loads from before it started ask for no
 build. Each build's `analytics/after-loads` tag names the jobs that led to it.
 
