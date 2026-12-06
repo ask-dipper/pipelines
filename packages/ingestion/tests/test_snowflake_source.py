@@ -161,7 +161,7 @@ def test_a_window_compares_each_timestamp_kind_as_snowflake_stores_it() -> None:
     now = datetime(2026, 1, 6, 9, 30, tzinfo=UTC)
 
     def window(name: str) -> object:
-        return bounds(module.generic_type(snowflake_type(name)), START, now)
+        return bounds(module.generic_type(snowflake_type(name)), START, now, "UTC")
 
     assert window("TIMESTAMP_LTZ") == (START, now)
     assert window("TIMESTAMP_TZ") == (START, now)

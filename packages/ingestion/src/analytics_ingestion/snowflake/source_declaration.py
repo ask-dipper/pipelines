@@ -55,7 +55,9 @@ def _loader(
 
     assert connection is not None
     return source(
-        connection, config.sources.connections_of(snowflake_config.SOURCE)[connection]
+        connection,
+        config.sources.connections_of(snowflake_config.SOURCE)[connection],
+        config.reporting_time_zone,
     )
 
 

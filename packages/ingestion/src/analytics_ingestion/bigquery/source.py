@@ -37,8 +37,11 @@ SOURCE = "bigquery"
 SCOPE = "https://www.googleapis.com/auth/bigquery"
 
 
-def source(name: str, connection: BigQueryConnection) -> windowed.WindowedSource:
-    """Connection ``name``'s tables, as its client.yaml block lists them."""
+def source(
+    name: str, connection: BigQueryConnection, time_zone: str
+) -> windowed.WindowedSource:
+    """Connection ``name``'s tables, as its client.yaml block lists them; a
+    date window column reads days of ``time_zone``, the reporting time zone."""
     relation = f"{connection.project}.{connection.dataset}"
     tables = connection.tables
 
@@ -51,7 +54,7 @@ def source(name: str, connection: BigQueryConnection) -> windowed.WindowedSource
     def read(env: Mapping[str, str], start: datetime, end: datetime) -> DltSource:
         engine, schema = connect(env, name, connection)
         return sql.read_tables(
-            sql.Database(engine, schema, _instant), tables, (start, end)
+            sql.Database(engine, schema, _instant), tables, (start, end), time_zone
         )
 
     label = f"{SOURCE}.{name}"
