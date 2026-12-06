@@ -1,6 +1,7 @@
 """Meta's Graph API answers: its error text, its JSON and lookups by id."""
 
 from collections.abc import Collection, Mapping
+from typing import cast
 
 import requests
 from dlt.sources.helpers.rest_client.client import RESTClient
@@ -29,7 +30,7 @@ class MetaApiError(RuntimeError):
 def body(response: requests.Response) -> object:
     """Meta's JSON body, or None when the body is not JSON."""
     try:
-        value: object = response.json()  # pyright: ignore[reportAny] JSON boundary parsed by callers.
+        value = cast(object, response.json())
     except ValueError:
         return None
     return value
