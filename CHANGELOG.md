@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Raw upgrades now leave a former pipe’s data in place when a connection reuses
+  its name. If two enabled sources claim the same legacy schema or local file,
+  neither moves it. Existing unambiguous connection renames keep their fingerprints.
+  Upgrade step: none.
+
 - After a raw schema rename, a removed table can be dropped without reloading
   it first. A snapshot also removes stale rows from a migrated table on its
   first load. `source_table_drop` now refuses an existing table if dlt cannot

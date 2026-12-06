@@ -12,24 +12,17 @@ import re
 import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 
-from dulwich.errors import NotGitRepository
+from analytics_client_config.pipe_repository import PipeFileError, PipeRepository
 from dulwich.objects import Blob, Tree
 from dulwich.objectspec import parse_commit, parse_tree
 from dulwich.repo import Repo
 
-REPO_VARIABLE = "ANALYTICS_CLIENT_REPO"
-FOLDER_VARIABLE = "ANALYTICS_CLIENT_PIPES_FOLDER"
-DEFAULT_FOLDER = "pipes"
 # A branch, a tag or a commit ID; never an option or a revision expression.
 REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
 # A pipe file larger than this is refused before it is parsed.
 MAX_BYTES = 256 * 1024
-
-
-class PipeFileError(Exception):
-    """The pipe file can't be read; the message says why, never its content."""
 
 
 @dataclass(frozen=True)
@@ -40,13 +33,6 @@ class PipeFile:
     text: str
     commit: str
     python: str | None = None
-
-
-def _folder(text: str) -> PurePosixPath:
-    path = PurePosixPath(text.strip("/"))
-    if not text.strip("/") or path.is_absolute() or ".." in path.parts:
-        raise PipeFileError(f"{FOLDER_VARIABLE} must be a folder inside the repository")
-    return path
 
 
 def _entry(repo: Repo, tree: Tree, path: PurePosixPath) -> Blob:
@@ -80,19 +66,11 @@ def _find(repo: Repo, tree: Tree, path: PurePosixPath) -> Blob | None:
 
 def read_pipe_file(env: Mapping[str, str], ref: str, name: str) -> PipeFile:
     """The text of pipe ``name`` as of ``ref``, and that commit's ID."""
-    repository = env.get(REPO_VARIABLE, "").strip()
-    if not repository:
-        raise PipeFileError(f"Reading a client's pipe needs {REPO_VARIABLE}")
+    repository = PipeRepository.from_env(env)
     if not REF.fullmatch(ref) or ".." in ref:
         raise PipeFileError(f"{ref!r} is not a branch, tag or commit ID")
-    path = _folder(env.get(FOLDER_VARIABLE, DEFAULT_FOLDER)) / f"{name}.yaml"
-    try:
-        repo = Repo(str(Path(repository)))
-    except NotGitRepository:
-        raise PipeFileError(
-            f"{REPO_VARIABLE}: {repository} is not a git repository"
-        ) from None
-    with repo:
+    path = repository.path(name)
+    with repository.open() as repo:
         try:
             commit = parse_commit(repo, ref)
         except KeyError:
@@ -106,29 +84,6 @@ def read_pipe_file(env: Mapping[str, str], ref: str, name: str) -> PipeFile:
             commit.id.decode(),
             None if code is None else _text(code, path.with_suffix(".py")),
         )
-
-
-def ever_published(env: Mapping[str, str], name: str) -> bool:
-    """Whether the client repository's latest commit, or any commit before
-    it, has pipe ``name``'s file: a pipe removed since is still the client's.
-    False without a repository."""
-    repository = env.get(REPO_VARIABLE, "").strip()
-    if not repository:
-        return False
-    path = _folder(env.get(FOLDER_VARIABLE, DEFAULT_FOLDER)) / f"{name}.yaml"
-    try:
-        repo = Repo(str(Path(repository)))
-    except NotGitRepository:
-        raise PipeFileError(
-            f"{REPO_VARIABLE}: {repository} is not a git repository"
-        ) from None
-    with repo:
-        try:
-            head = parse_commit(repo, "HEAD")
-        except KeyError:
-            return False
-        walker = repo.get_walker(include=[head.id], paths=[str(path).encode()])
-        return next(iter(walker), None) is not None
 
 
 def _text(blob: Blob, path: PurePosixPath) -> str:

@@ -1,15 +1,14 @@
 """Declared breaking raw schema renames and canonical raw naming helpers.
 
-Every breaking raw schema rename lives here once so ingestion can execute
-and fingerprint migrations and dbt/ingestion checks can refuse unmigrated
-schemas consistently.
+Ingestion and dbt resolve the same source declarations before migrating or
+checking for unmigrated data.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -20,6 +19,7 @@ from analytics_client_config.sources import (
 
 if TYPE_CHECKING:
     from analytics_client_config import ClientConfig
+    from analytics_client_config.sources import SourceRegistry
 
 __all__ = [
     "MIGRATION_UNIFY_RAW_SCHEMAS",
@@ -53,53 +53,54 @@ def raw_dataset_name(source: str) -> str:
     return f"raw_{raw_target_name(source)}"
 
 
-def _collides_with_enabled(source: str, conn: str, config: ClientConfig) -> bool:
-    if conn in config.pipes:
-        return True
-    if sum(1 for _, name in config.sources.connections if name == conn) > 1:
-        return True
-    return any(
-        raw_target_name(other) == conn
-        for other in config.sources.enabled
-        if other != source
-    )
-
-
-def _connection_rename(
-    source: str, config: ClientConfig | None
-) -> tuple[SchemaRename, ...]:
+def _declared_renames(source: str, registry: SourceRegistry) -> Iterator[SchemaRename]:
     listed, _, conn = source.partition(".")
-    if listed not in DEFAULT_REGISTRY.connection_sources or not conn:
-        return ()
-    if conn in DEFAULT_REGISTRY.source_names:
-        return ()
-    if config is not None and _collides_with_enabled(source, conn, config):
-        return ()
-    return (
-        SchemaRename(
-            id=MIGRATION_UNIFY_RAW_SCHEMAS,
-            source=source,
-            old_schema=f"raw_{conn}",
-            new_schema=raw_dataset_name(source),
-            old_target=conn,
-        ),
-    )
+    declaration = registry.declarations.get(listed)
+    if declaration is None or declaration.takes_connections != bool(conn):
+        return
+
+    target = raw_dataset_name(source)
+    for migration_id, schema in declaration.legacy_raw_schemas:
+        old_target = None
+        if "<connection>" in schema:
+            if not conn:
+                continue
+            schema = schema.replace("<connection>", conn)
+            old_target = schema.removeprefix("raw_")
+        yield SchemaRename(migration_id, source, schema, target, old_target)
+
+
+def _collides(rename: SchemaRename, config: ClientConfig) -> bool:
+    old_target = rename.old_target
+    if old_target in config.pipes:
+        return True
+    for other in config.sources.enabled:
+        if other == rename.source:
+            continue
+        if old_target is not None and (
+            other.partition(".")[2] == rename.source.partition(".")[2]
+            or raw_target_name(other) == old_target
+        ):
+            return True
+        for claim in _declared_renames(other, config.sources.registry):
+            if claim.old_schema == rename.old_schema or (
+                old_target is not None and claim.old_target == old_target
+            ):
+                return True
+    return old_target is not None and config.was_published_pipe(old_target)
 
 
 def renames_for_source(
     source: str, config: ClientConfig | None = None
 ) -> tuple[SchemaRename, ...]:
-    """Ordered schema renames declared for ``source``."""
-    declaration = DEFAULT_REGISTRY.declarations.get(source)
-    if declaration is not None and declaration.legacy_raw_schemas:
-        target = raw_dataset_name(source)
-        return tuple(
-            SchemaRename(migration_id, source, old_schema, target)
-            for migration_id, old_schema in declaration.legacy_raw_schemas
-        )
-    if "." in source:
-        return _connection_rename(source, config)
-    return ()
+    """Ordered schema renames declared for ``source`` with no competing owner."""
+    registry = config.sources.registry if config is not None else DEFAULT_REGISTRY
+    return tuple(
+        rename
+        for rename in _declared_renames(source, registry)
+        if rename.old_target not in registry.source_names
+        and (config is None or not _collides(rename, config))
+    )
 
 
 def renames_for_config(config: ClientConfig) -> tuple[SchemaRename, ...]:

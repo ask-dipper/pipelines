@@ -6,10 +6,10 @@ from pathlib import Path
 
 import dagster as dg
 import pytest
+from analytics_client_config.pipe_repository import PipeFileError
 from dulwich import porcelain
 
 from analytics_ingestion.client_pipes.load import LoadFailed, load_pipe
-from analytics_ingestion.client_pipes.repository import PipeFileError
 from analytics_ingestion.defs.client_pipes import build_definitions
 from analytics_ingestion.kit.dagster import (
     CADENCE_SETTING,

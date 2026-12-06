@@ -20,11 +20,11 @@ from analytics_client_config import (
     load,
     renames_for_source,
 )
+from analytics_client_config.pipe_repository import PipeRepository
 
 from analytics_ingestion.client_pipes.check import dataset_name as check_dataset
 from analytics_ingestion.client_pipes.load import dataset_name as pipe_dataset
 from analytics_ingestion.client_pipes.pipe import NAME as PIPE_NAME
-from analytics_ingestion.client_pipes.repository import ever_published
 from analytics_ingestion.declared_columns import declared
 from analytics_ingestion.kit.add_columns import add_columns
 from analytics_ingestion.kit.drop import drop_coverage, drop_dataset, drop_staging
@@ -104,7 +104,9 @@ def owned(env: Mapping[str, str], source: str) -> Owned | None:
             assets,
             pipe=False,
         )
-    if PIPE_NAME.fullmatch(source) and ever_published(env, source):
+    if PIPE_NAME.fullmatch(source) and PipeRepository.from_env(env).was_published_pipe(
+        source
+    ):
         return pipe_owned(source)
     return None
 
