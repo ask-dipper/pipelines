@@ -7,6 +7,10 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- `source_history_trim` no longer needs a `dipper/started-by` tag, and an
+  apply no longer compares it with the preview's. It still needs the
+  source's `analytics/exclusive-resource` tag. Upgrade step: none.
+
 - A BigQuery or Snowflake table whose `client.yaml` names mixed-case key or
   window columns (such as `orderId`) now prunes deleted rows. Prune asked for
   the names as written while dlt loads them in snake case, so it failed or
