@@ -45,13 +45,6 @@ from analytics_ingestion.shopify.transport import (
     UrllibTransport as UrllibTransport,
 )
 
-# Proactive pacing reserve: wait when available points dip below
-# min(maximum * PACE_RESERVE_RATIO, PACE_RESERVE_MAX) to avoid THROTTLED.
-# 5,000 leaves headroom for concurrent orders_page bursts on a 20,000-pt Plus
-# bucket while keeping 2,000-pt Standard stores at 1,000.
-PACE_RESERVE_MAX = 5_000.0
-PACE_RESERVE_RATIO = 0.5
-PACE_RESERVE_DEFAULT = 1_000.0
 # Seconds before each retry of a read, unless Shopify asks for longer; a read
 # makes one attempt more than there are delays. Throttled responses (GraphQL
 # THROTTLED and HTTP 429) get longer exponential backoff because ShopifyQL
@@ -218,6 +211,70 @@ def _cost_status(
     )
 
 
+@dataclass
+class PointGate:
+    """Shopify's query-cost bucket as this client last saw it, shared by every
+    thread that reads through the client.
+
+    Before a query is sent, ``admit`` waits until the bucket, refilled at its
+    restore rate since the last answer, holds the points that query's path last
+    asked for, and reserves them; threads therefore take turns where they would
+    otherwise all wake together and be THROTTLED. Each answer sets the level to
+    what Shopify reports less the points still reserved by queries in flight,
+    so it never runs ahead of Shopify's own count. Until an answer reports the
+    bucket, queries go unpaced."""
+
+    clock: Callable[[], float]
+    level: float | None = None
+    maximum: float = 0.0
+    rate: float = 0.0
+    at: float = 0.0
+    in_flight: float = 0.0
+    costs: dict[str, float] = field(default_factory=dict[str, float])
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def admit(self, path: str, wait: Callable[[float], None]) -> float:
+        """Reserve the points a query on ``path`` should cost, then wait until
+        the bucket would hold them; return them for ``settle``. Reserving first
+        queues the threads: each waits behind the points of those before it."""
+        with self._lock:
+            cost = self.costs.get(path, max(self.costs.values(), default=0.0))
+            self.in_flight += cost
+            if self.level is None or self.rate <= 0:
+                return cost
+            now = self.clock()
+            level = min(self.maximum, self.level + (now - self.at) * self.rate)
+            self.level, self.at = level - min(cost, self.maximum), now
+            delay = -self.level / self.rate
+        if delay > 0:
+            wait(delay)
+        return cost
+
+    def settle(self, path: str, reserved: float, result: JsonObject | None) -> None:
+        """Release a query's reservation and learn from its answer, if any."""
+        with self._lock:
+            self.in_flight = max(0.0, self.in_flight - reserved)
+            parsed = None if result is None else _cost_status(result)
+            if parsed is None:
+                return
+            cost, status = parsed
+            requested = cost.get("requestedQueryCost")
+            if isinstance(requested, int | float) and requested > 0:
+                self.costs[path] = float(requested)
+            available = status.get("currentlyAvailable")
+            maximum = status.get("maximumAvailable")
+            rate = status.get("restoreRate")
+            if not isinstance(available, int | float) or not isinstance(
+                rate, int | float
+            ):
+                return
+            self.rate = float(rate)
+            self.maximum = (
+                float(maximum) if isinstance(maximum, int | float) else float(available)
+            )
+            self.level, self.at = float(available) - self.in_flight, self.clock()
+
+
 class ShopifyClient:
     def __init__(
         self,
@@ -233,8 +290,7 @@ class ShopifyClient:
         self.stats = RequestStats()
         self._reported = budget.clock()
         self._report_lock = threading.Lock()
-        self._pace_lock = threading.Lock()
-        self._ready_at = 0.0
+        self.gate = PointGate(budget.clock)
         self.url = f"https://{shop_domain}/admin/api/{API_VERSION}/graphql.json"
 
     def query(
@@ -248,9 +304,10 @@ class ShopifyClient:
         body = json.dumps({"query": document, "variables": dict(variables or {})})
         last: SourceError = RetryableSourceError("No attempt made")
         for attempt in range(READ_ATTEMPTS):
-            self._pace()
-            self.budget.take_request()
+            reserved = self.gate.admit(path, self.budget.wait)
+            answer: list[JsonObject] = []
             try:
+                self.budget.take_request()
                 response = self.transport.post(
                     self.url,
                     body.encode(),
@@ -266,7 +323,7 @@ class ShopifyClient:
                 self._report()
                 self.budget.add_bytes(len(response.body))
                 self.budget.remaining_seconds()
-                return self._parse(response)
+                return self._parse(response, answer)
             except RetryableSourceError as error:
                 last = error
                 delays = THROTTLE_RETRY_DELAYS if error.throttled else RETRY_DELAYS
@@ -274,6 +331,8 @@ class ShopifyClient:
                     self.budget.wait(max(delays[attempt], error.wait))
                 else:
                     raise
+            finally:
+                self.gate.settle(path, reserved, answer[0] if answer else None)
         raise last
 
     def _report(self) -> None:
@@ -306,44 +365,13 @@ class ShopifyClient:
             result.append(item)
         return result
 
-    def _pace(self) -> None:
-        with self._pace_lock:
-            ready_at = self._ready_at
-        if ready_at > 0.0 and (wait := ready_at - self.budget.clock()) > 0.0:
-            self.budget.wait(wait)
-
-    def _record_pace(self, result: JsonObject) -> None:
-        parsed = _cost_status(result)
-        if parsed is None:
-            return
-        values = parsed[1]
-        available, rate, maximum = (
-            values.get("currentlyAvailable"),
-            values.get("restoreRate"),
-            values.get("maximumAvailable"),
-        )
-        if not isinstance(available, int | float) or not isinstance(rate, int | float):
-            return
-        if rate <= 0:
-            return
-        reserve = (
-            min(float(maximum) * PACE_RESERVE_RATIO, PACE_RESERVE_MAX)
-            if isinstance(maximum, int | float) and maximum > 0
-            else PACE_RESERVE_DEFAULT
-        )
-        if float(available) < reserve:
-            ready_at = self.budget.clock() + (reserve - float(available)) / float(rate)
-            with self._pace_lock:
-                self._ready_at = max(self._ready_at, ready_at)
-        elif self._ready_at > 0.0:
-            with self._pace_lock:
-                self._ready_at = 0.0
-
-    def _parse(self, response: HttpResponse) -> JsonObject:
+    def _parse(self, response: HttpResponse, answer: list[JsonObject]) -> JsonObject:
+        """``data`` of ``response``; the parsed body goes into ``answer`` for
+        the gate, whether or not the query succeeded."""
         self._check_status(response)
         result = load_object(response.body, "GraphQL response")
+        answer.append(result)
         self.stats.record_cost(result)
-        self._record_pace(result)
         errors = result.get("errors")
         if errors:
             self._raise_graphql_errors(result, errors)

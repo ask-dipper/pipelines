@@ -6,6 +6,7 @@ import gzip
 import http.server
 import json
 import threading
+import time
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
@@ -302,7 +303,7 @@ def test_transport_reuses_connections_and_decompresses_gzip() -> None:
         server.server_close()
 
 
-def test_client_proactively_paces_when_available_points_run_low() -> None:
+def test_a_query_waits_for_the_points_it_last_cost() -> None:
     low_bucket = ok(
         {
             "data": {"shop": {"id": "gid://shopify/Shop/1"}},
@@ -348,12 +349,12 @@ def test_client_proactively_paces_when_available_points_run_low() -> None:
     assert waits == []
     _ = shopify.query("query { shop { id } }")
     assert waits == []
-    # Next request must pace before sending because available (400) < reserve (1000).
+    # The query asked 500 points and 400 are left, restored at 100 a second.
     _ = shopify.query("query { shop { id } }")
-    assert waits == [pytest.approx(6.0)]
+    assert waits == [pytest.approx(1.0)]
 
 
-def test_plus_bucket_paces_below_five_thousand_points() -> None:
+def test_a_bucket_that_holds_the_next_querys_cost_does_not_wait() -> None:
     dipping = ok(
         {
             "data": {"shop": {"id": "gid://shopify/Shop/1"}},
@@ -377,4 +378,71 @@ def test_plus_bucket_paces_below_five_thousand_points() -> None:
     )
     _ = shopify.query("query { shop { id } }")
     _ = shopify.query("query { shop { id } }")
-    assert waits == [pytest.approx(2.0)]
+    assert waits == []
+
+
+class LeakyBucket:
+    """A transport that charges each query its cost from a bucket that refills
+    at ``rate`` points a second, as Shopify's does, and answers THROTTLED when
+    the bucket can't cover a query."""
+
+    def __init__(self, maximum: float, rate: float, cost: float) -> None:
+        self.maximum, self.rate, self.cost = maximum, rate, cost
+        self.level, self.at = maximum, time.monotonic()
+        self.throttled = 0
+        self.lock = threading.Lock()
+
+    def post(
+        self, url: str, body: bytes, headers: Mapping[str, str], timeout: float
+    ) -> HttpResponse:
+        del url, body, headers, timeout
+        with self.lock:
+            now = time.monotonic()
+            self.level = min(self.maximum, self.level + (now - self.at) * self.rate)
+            self.at = now
+            refused = self.level < self.cost
+            if refused:
+                self.throttled += 1
+            else:
+                self.level -= self.cost
+            status = {
+                "maximumAvailable": self.maximum,
+                "currentlyAvailable": self.level,
+                "restoreRate": self.rate,
+            }
+        cost = {
+            "requestedQueryCost": self.cost,
+            "actualQueryCost": None if refused else self.cost,
+            "throttleStatus": status,
+        }
+        if refused:
+            errors = [{"message": "Throttled", "extensions": {"code": "THROTTLED"}}]
+            return ok({"errors": errors, "extensions": {"cost": cost}})
+        return ok({"data": {"shop": {"id": "1"}}, "extensions": {"cost": cost}})
+
+
+def test_eight_readers_share_a_standard_bucket_without_running_out_of_retries() -> None:
+    """A 2,000-point bucket restored at 100 a second, run 100 times faster,
+    with 8 threads asking 822 points a page: each waits for its points."""
+    bucket = LeakyBucket(maximum=2000.0, rate=10_000.0, cost=822.0)
+    shopify = ShopifyClient(
+        "fixture.myshopify.com", "fixture", Budget(ExecutionLimits()), bucket
+    )
+    failures: list[Exception] = []
+
+    def read() -> None:
+        try:
+            for _ in range(3):
+                _ = shopify.query("query { shop { id } }", path="orders")
+        except (SourceError, BudgetExhausted) as error:
+            failures.append(error)
+
+    threads = [threading.Thread(target=read) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert failures == []
+    # Only the first round, before any response named the cost, may throttle.
+    assert bucket.throttled <= 8
