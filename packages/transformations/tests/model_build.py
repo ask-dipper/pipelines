@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -97,20 +98,30 @@ def build_models(
     return built
 
 
-def build_sources(
-    monkeypatch: pytest.MonkeyPatch,
-    database: Path,
-    *sources: str,
-    namespace: str,
-    datasets: Mapping[str, str] | None = None,
-) -> Path:
-    """Enable ``sources`` in a client.yaml beside ``database``, name their raw
-    datasets with ``datasets`` (variable to schema), and build through the
-    model gates; return the build artifacts."""
-    env = write_client(database.parent, *sources) | dict(datasets or {})
-    for name, value in env.items():
-        monkeypatch.setenv(name, value)
-    return build_models(database, namespace=namespace)
+@dataclass(frozen=True)
+class Staging:
+    """What a staging test module builds: its sources, the namespace their
+    schemas take, and the SQL that writes their raw fixture tables.
+
+    Staging is tested through real DuckDB builds of raw-shaped fixtures
+    (ADR 0026)."""
+
+    sources: tuple[str, ...]
+    namespace: str
+    raw: str = ""
+
+    def build(
+        self, monkeypatch: pytest.MonkeyPatch, database: Path, change: str = ""
+    ) -> Path:
+        """Write the raw tables into ``database`` and run ``change`` on them,
+        then build the sources through the model gates; return the build
+        artifacts."""
+        if self.raw or change:
+            with duckdb.connect(str(database)) as db:
+                _ = db.execute(self.raw + change)
+        for name, value in write_client(database.parent, *self.sources).items():
+            monkeypatch.setenv(name, value)
+        return build_models(database, namespace=self.namespace)
 
 
 def rows(database: Path, sql: str) -> list[tuple[object, ...]]:

@@ -5,10 +5,9 @@ Roster's delete events name."""
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -95,22 +94,14 @@ from (values (cast(1 as bigint), 'attribution', cast(2 as bigint)),
 """
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _ = build_sources(monkeypatch, raw, "roster", namespace="roster")
-
-
-def write_raw(raw: Path) -> None:
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW)
+STAGING = Staging(("roster",), namespace="roster", raw=RAW)
 
 
 def test_text_becomes_typed_and_keyed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "roster.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     assert rows(
         raw,
@@ -158,9 +149,7 @@ def test_a_row_roster_deleted_is_left_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "roster.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     assert rows(
         raw,

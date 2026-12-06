@@ -5,10 +5,9 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -55,22 +54,14 @@ from (
 """
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _ = build_sources(monkeypatch, raw, "tiktok_ads", namespace="tiktok")
-
-
-def write_raw(raw: Path) -> None:
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW)
+STAGING = Staging(("tiktok_ads",), namespace="tiktok", raw=RAW)
 
 
 def test_text_becomes_typed_and_keyed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "tiktok.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     # Budgets are exact amounts; TikTok's UTC time text is an instant.
     assert rows(

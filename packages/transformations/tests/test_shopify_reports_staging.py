@@ -5,10 +5,9 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import Staging, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -75,32 +74,18 @@ def utc(instant: datetime) -> datetime:
     return instant.replace(tzinfo=None)
 
 
-def build(raw: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Build the three sources through the model gates: the manifest checks,
-    every test, and declared column types against the built ones."""
-    _ = build_sources(
-        monkeypatch,
-        raw,
-        "shopify_sessions",
-        "shopify_landing_pages",
-        "shopify_costs",
-        namespace="reports",
-        datasets={},
-    )
-
-
-def write_raw(raw: Path) -> None:
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(RAW)
+STAGING = Staging(
+    ("shopify_sessions", "shopify_landing_pages", "shopify_costs"),
+    namespace="reports",
+    raw=RAW,
+)
 
 
 def test_reports_are_renamed_typed_and_keyed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = tmp_path / "reports.duckdb"
-    write_raw(raw)
-
-    build(raw, monkeypatch)
+    _ = STAGING.build(monkeypatch, raw)
 
     # An instant is stored in UTC; an unknown bot classification stays unknown.
     assert rows(
@@ -197,9 +182,7 @@ def test_a_report_row_read_twice_fails_its_grain(
     # The doubled sessions rows include NULL groups, which the test counts
     # as equal, so a nullable grouping column cannot hide a doubled day.
     raw = tmp_path / "reports.duckdb"
-    write_raw(raw)
-    with duckdb.connect(str(raw)) as db:
-        _ = db.execute(f"insert into {table} select * from {table}")
-
     with pytest.raises(RuntimeError, match=test):
-        build(raw, monkeypatch)
+        _ = STAGING.build(
+            monkeypatch, raw, f"insert into {table} select * from {table};"
+        )
