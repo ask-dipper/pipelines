@@ -1,7 +1,9 @@
 """Run dbt for a Dagster job, through ``analytics-dbt``.
 
 dbt reads the client's settings from client.yaml, writes its artifacts to a
-folder the caller chooses, and runs with usage tracking off. A failed or
+folder the caller chooses, and runs with usage tracking off. The commands of one
+run share that folder, so only the first parses the project in full; the rest
+reuse its parse through dbt's partial parsing (ADR 0078). A failed or
 too-long command raises with a message; dbt's output goes to the run's logs.
 A failed command's message also holds the error dbt printed last, such as a
 model that names a source the project lacks. Each node's result keeps dbt's
@@ -66,7 +68,6 @@ def command(env: Mapping[str, str], verb: str, where: Where) -> list[str]:
         env.get("DBT_PROFILES_DIR", str(where.project)),
         "--target-path",
         str(where.target),
-        "--no-partial-parse",
     ]
 
 
@@ -119,10 +120,20 @@ def run_operation(
     env: Mapping[str, str], macro: str, arguments: Mapping[str, object], where: Where
 ) -> str:
     """Run the macro ``macro`` with ``arguments`` through ``dbt
-    run-operation`` and return what it printed; raise as ``run_dbt`` does."""
+    run-operation`` and return what it printed; raise as ``run_dbt`` does.
+    Its run results are removed, so they never pass for a later command's."""
     verb = "run-operation"
     args = [*command(env, verb, where), macro, "--args", json.dumps(arguments)]
-    return _run(args, env, verb, where)
+    try:
+        return _run(args, env, verb, where)
+    finally:
+        (where.target / "run_results.json").unlink(missing_ok=True)
+
+
+def run_output(env: Mapping[str, str], verb: str, where: Where, *options: str) -> str:
+    """Run ``dbt <verb> <options>`` and return what it printed; raise as
+    ``run_dbt`` does."""
+    return _run([*command(env, verb, where), *options], env, verb, where)
 
 
 def _run(args: list[str], env: Mapping[str, str], verb: str, where: Where) -> str:
@@ -143,17 +154,17 @@ def _run(args: list[str], env: Mapping[str, str], verb: str, where: Where) -> st
 @dataclass(frozen=True)
 class Unloaded:
     """The toolkit's raw tables that have not loaded yet, as dbt selectors
-    such as ``source:klaviyo.events``, and the toolkit models built on them."""
+    such as ``source:klaviyo.events``, and the toolkit models built on them.
+    ``views`` are the project's views already in the warehouse, when asked for."""
 
     tables: tuple[str, ...] = ()
     models: tuple[str, ...] = ()
+    views: tuple[str, ...] = ()
 
     def exclude(self) -> list[str]:
-        """dbt arguments that leave out each table's toolkit descendants,
+        """dbt selectors that leave out each table's toolkit descendants,
         and nothing of the client's own."""
-        if not self.tables:
-            return []
-        return ["--exclude", *(f"{table}+,{TOOLKIT}" for table in self.tables)]
+        return [f"{table}+,{TOOLKIT}" for table in self.tables]
 
 
 # The toolkit's dbt package, as a dbt selector.
@@ -161,6 +172,7 @@ TOOLKIT = "package:analytics_toolkit"
 MISSING_RAW = "analytics-missing-raw "
 SKIPPED_MODEL = "analytics-skipped-model "
 PENDING_MIGRATION = "analytics-pending-migration "
+PRESENT_VIEW = "analytics-present-view "
 
 
 class PendingMigrationError(RuntimeError):
@@ -213,10 +225,9 @@ def _check_pending_packages(
         )
 
 
-def unloaded(env: Mapping[str, str], where: Where) -> Unloaded:
+def unloaded(env: Mapping[str, str], where: Where, *, views: bool = False) -> Unloaded:
     """Fail fast on unmigrated legacy schemas or pending packages, else return
-    missing toolkit raw tables. Artifacts go to their own folder so they never
-    mix with a build's."""
+    missing toolkit raw tables and, with ``views``, the views already built."""
     config = load(env)
     declared = renames_for_config(config)
     _check_pending_packages(env, config, {rename.source for rename in declared})
@@ -224,9 +235,8 @@ def unloaded(env: Mapping[str, str], where: Where) -> Unloaded:
         {**asdict(rename), "new_target": raw_target_name(rename.source)}
         for rename in declared
     ]
-    folder = Where(where.project, where.namespace, where.target / "missing")
     output = run_operation(
-        env, "analytics_missing_raw_tables", {"renames": renames}, folder
+        env, "analytics_missing_raw_tables", {"renames": renames, "views": views}, where
     )
     pending = _marked(output, PENDING_MIGRATION)
     if pending:
@@ -234,7 +244,11 @@ def unloaded(env: Mapping[str, str], where: Where) -> Unloaded:
             f"Unmigrated legacy raw data blocks dbt ({_pending_details(pending)}). "
             "Run raw_upgrade or wait for raw_upgrade_after_release."
         )
-    return Unloaded(_marked(output, MISSING_RAW), _marked(output, SKIPPED_MODEL))
+    return Unloaded(
+        _marked(output, MISSING_RAW),
+        _marked(output, SKIPPED_MODEL),
+        _marked(output, PRESENT_VIEW),
+    )
 
 
 def skipped_dependents(manifest: object, skipped: Unloaded) -> list[str]:
@@ -293,12 +307,44 @@ def log_skipped(logger: dg.DagsterLogManager, skipped: Unloaded) -> None:
     )
 
 
-def dbt_build(env: Mapping[str, str], where: Where, skip: Unloaded) -> None:
+@dataclass(frozen=True)
+class Narrowing:
+    """What a build selects beyond leaving out unloaded staging (ADR 0078).
+
+    With ``select``, it builds only those nodes, compared with the build kept
+    in ``state`` for ``state:`` selectors. With ``defer``, every other node a
+    selected one reads comes from that build's relations."""
+
+    select: tuple[str, ...] = ()
+    state: Path | None = None
+    defer: bool = False
+
+    def options(self) -> list[str]:
+        found = ["--select", *self.select] if self.select else []
+        if self.state is not None:
+            found += ["--state", str(self.state)]
+        if self.defer:
+            found += ["--defer", "--favor-state"]
+        return found
+
+
+# A build narrowed by nothing beyond unloaded staging.
+EVERYTHING = Narrowing()
+
+
+def dbt_build(
+    env: Mapping[str, str],
+    where: Where,
+    skip: Unloaded,
+    narrowing: Narrowing = EVERYTHING,
+) -> None:
     """Build ``where.project`` into ``where.namespace``, leaving out the
-    toolkit models ``skip`` names; ``where.target`` receives dbt's artifacts,
-    ``run_results.json`` among them, even when the build fails."""
-    verb = "build"
-    _ = _run([*command(env, verb, where), *skip.exclude()], env, verb, where)
+    toolkit models ``skip`` names and narrowed by ``narrowing``;
+    ``where.target`` receives dbt's artifacts, ``run_results.json`` among
+    them, even when the build fails."""
+    excluded = skip.exclude()
+    options = ["--exclude", *excluded] if excluded else []
+    _ = run_output(env, "build", where, *options, *narrowing.options())
 
 
 @dataclass(frozen=True)
