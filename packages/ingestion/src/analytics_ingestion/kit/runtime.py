@@ -130,13 +130,6 @@ def read_settings(env: Mapping[str, str], source: str) -> dict[str, object]:
     return cast(dict[str, object], value)
 
 
-def text(settings: Mapping[str, object], source: str, key: str) -> str:
-    value = settings.get(key)
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{source}.json must set {key} to a nonempty string")
-    return value
-
-
 class _DestinationOptions(TypedDict, total=False):
     replace_strategy: TLoaderReplaceStrategy
 
@@ -197,7 +190,9 @@ class DuckLake:
     def credentials(self) -> DuckLakeCredentials:
         """Credentials for dlt. The password goes to libpq through
         ``PGPASSWORD``, never into the attach string: DuckDB repeats that
-        string in connection errors, which runs log."""
+        string in connection errors, which runs log. libpq reads it from the
+        process environment, so it is set for the whole process; a run
+        process writes to one target, so it holds one catalog password."""
         os.environ["PGPASSWORD"] = self.password()
         catalog = ConnectionStringCredentials(
             {
