@@ -12,7 +12,6 @@ from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     Declared,
-    ScheduleDescriptions,
     SourceDeclaration,
 )
 from analytics_ingestion.shopify.reports import ReportKind
@@ -182,13 +181,7 @@ def _report(
         history_trim=history_trim,
         days_per_run=DAYS_PER_RUN[kind],
         api_budget=SHOPIFYQL_BUDGET,
-        schedule_descriptions=ScheduleDescriptions(
-            narrow_refresh=f"Read today's Shopify {label} report.",
-            refresh=f"Reread today and yesterday of the Shopify {label} report.",
-            daily_audit=(
-                f"Reread today and yesterday of the Shopify {label} report once a day."
-            ),
-        ),
+        rows=f"the Shopify {label} report",
     )
 
 
@@ -203,19 +196,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         days_per_run=3,
         max_runtime=timedelta(hours=6),
         incremental=True,
-        schedule_descriptions=ScheduleDescriptions(
-            narrow_refresh=(
-                "Incrementally load today's Shopify order updates since the last read."
-            ),
-            refresh=(
-                "Reload Shopify fulfillment snapshots and reread today and yesterday "
-                "of orders."
-            ),
-            daily_audit=(
-                "Reload Shopify fulfillment snapshots and reread today and yesterday "
-                "of orders once a day."
-            ),
-        ),
+        rows="Shopify order updates",
     ),
     SourceDeclaration(
         name="shopify_customers",
@@ -224,14 +205,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         loader=_customers_loader,
         declared_columns=_customers_declared,
         incremental=True,
-        schedule_descriptions=ScheduleDescriptions(
-            narrow_refresh=(
-                "Incrementally load today's Shopify customer updates since the last "
-                "read."
-            ),
-            refresh="Reread today and yesterday of Shopify customers.",
-            daily_audit="Reread today and yesterday of Shopify customers once a day.",
-        ),
+        rows="Shopify customer updates",
     ),
     SourceDeclaration(
         name="shopify_products",
@@ -239,9 +213,6 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         settings=SETTINGS,
         loader=_products_loader,
         declared_columns=_products_declared,
-        schedule_descriptions=ScheduleDescriptions(
-            refresh="Reload Shopify product, variant, and collection snapshots.",
-        ),
     ),
     SourceDeclaration(
         name="shopify_inventory",
@@ -249,9 +220,6 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         settings=SETTINGS,
         loader=_inventory_loader,
         declared_columns=_inventory_declared,
-        schedule_descriptions=ScheduleDescriptions(
-            refresh="Reload Shopify location and inventory snapshots.",
-        ),
     ),
     SourceDeclaration(
         name="shopify_discounts",
@@ -260,14 +228,7 @@ SOURCES: tuple[SourceDeclaration, ...] = (
         loader=_discounts_loader,
         declared_columns=_discounts_declared,
         incremental=True,
-        schedule_descriptions=ScheduleDescriptions(
-            narrow_refresh=(
-                "Incrementally load today's Shopify discount updates since the last "
-                "read."
-            ),
-            refresh="Reread today and yesterday of Shopify discounts.",
-            daily_audit="Reread today and yesterday of Shopify discounts once a day.",
-        ),
+        rows="Shopify discount updates",
     ),
     _report("sessions", history_trim=True),
     _report("landing_pages", history_trim=True),

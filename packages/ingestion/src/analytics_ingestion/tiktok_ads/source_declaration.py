@@ -10,7 +10,6 @@ from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     DIGITS_PATTERN,
     Declared,
-    ScheduleDescriptions,
     SourceDeclaration,
 )
 
@@ -64,11 +63,5 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=_declared,
     rerun_days=7,
-    schedule_descriptions=ScheduleDescriptions(
-        narrow_refresh="Read today's TikTok Ads entities and daily report stats.",
-        refresh="Reload TikTok Ads entities and reread the last 7 days.",
-        daily_audit=(
-            "Reload TikTok Ads entities and reread the last 7 days once a day."
-        ),
-    ),
+    rows="TikTok Ads daily report stats",
 )

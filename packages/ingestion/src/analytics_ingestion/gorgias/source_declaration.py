@@ -8,7 +8,6 @@ from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import (
     Declared,
-    ScheduleDescriptions,
     SourceDeclaration,
 )
 
@@ -60,13 +59,5 @@ SOURCE = SourceDeclaration(
     loader=_loader,
     declared_columns=_declared,
     incremental=True,
-    schedule_descriptions=ScheduleDescriptions(
-        narrow_refresh=(
-            "Incrementally load today's Gorgias ticket updates since the last read."
-        ),
-        refresh="Reload Gorgias reference tables and reread today and yesterday.",
-        daily_audit=(
-            "Reload Gorgias reference tables and reread today and yesterday once a day."
-        ),
-    ),
+    rows="Gorgias ticket updates",
 )

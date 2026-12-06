@@ -1,68 +1,64 @@
-"""Operator descriptions for windowed-source schedules (ADR 0077)."""
+"""Operator descriptions for windowed-source schedules (ADR 0077).
+
+Every number of days and every table a description names comes from the
+plan; a declaration only names what its windowed rows are (``Plan.rows``).
+"""
 
 from analytics_ingestion.kit.plan import Plan, snapshot_keys, windowed_keys
 from analytics_ingestion.kit.windowed import WindowedSource
+
+SNAPSHOTS = "Reload snapshot tables"
 
 
 def _days(count: int) -> str:
     return f"{count} {'day' if count == 1 else 'days'}"
 
 
-def _default_narrow_refresh(plan: Plan) -> str:
-    verb = "Incrementally read" if plan.incremental else "Read"
-    return f"{verb} today's active partitions, recovering missed days."
+def _rows(plan: Plan) -> str:
+    return plan.rows or "windowed tables"
 
 
-def _default_refresh(source: WindowedSource, plan: Plan) -> str:
-    has_windowed = bool(windowed_keys(source))
-    has_snapshots = bool(snapshot_keys(source, plan.weekly))
-    if not has_windowed:
-        return "Reload snapshot tables."
-    span = (
-        "today's partitions"
-        if plan.rerun_days == 0
-        else (f"today and the last {_days(plan.rerun_days)}")
-    )
-    if has_snapshots:
-        return f"Read {span}, and reload snapshot tables."
-    return f"Read {span}."
+def _with_snapshots(source: WindowedSource, plan: Plan, reads: str) -> str:
+    """``reads``, after reloading the source's snapshot tables if it has any
+    the refresh and daily audit reload."""
+    if snapshot_keys(source, plan.weekly):
+        return f"{SNAPSHOTS} and {reads[0].lower()}{reads[1:]}"
+    return reads
 
 
 def refresh_description(source: WindowedSource, plan: Plan, *, narrow: bool) -> str:
     """Operator description for ``<prefix>_refresh_schedule``."""
     if narrow:
-        return plan.schedule_descriptions.narrow_refresh or _default_narrow_refresh(
-            plan
-        )
-    return plan.schedule_descriptions.refresh or _default_refresh(source, plan)
+        verb = "Incrementally read" if plan.incremental else "Read"
+        return f"{verb} today's {_rows(plan)}, recovering missed days."
+    if not windowed_keys(source):
+        return f"{SNAPSHOTS}."
+    span = {0: "today", 1: "today and yesterday"}.get(
+        plan.rerun_days, f"today and the last {_days(plan.rerun_days)}"
+    )
+    return _with_snapshots(source, plan, f"Read {span} of {_rows(plan)}.")
 
 
 def daily_audit_description(source: WindowedSource, plan: Plan) -> str:
     """Operator description for ``<prefix>_daily_audit_schedule``."""
-    if plan.schedule_descriptions.daily_audit:
-        return plan.schedule_descriptions.daily_audit
-    has_snapshots = bool(snapshot_keys(source, plan.weekly))
     if plan.rerun_days == 0:
-        return (
-            "Reload snapshot tables and audit today's partitions once a day."
-            if has_snapshots
-            else "Audit today's partitions once a day."
-        )
-    span = _days(plan.rerun_days)
-    if has_snapshots:
-        return f"Reload snapshot tables and reread the last {span} once a day."
-    return f"Reread the last {span} once a day."
+        reads = f"Audit today's {_rows(plan)} once a day."
+    else:
+        reads = f"Reread the last {_days(plan.rerun_days)} of {_rows(plan)} once a day."
+    return _with_snapshots(source, plan, reads)
 
 
 def weekly_audit_description(plan: Plan) -> str:
     """Operator description for ``<prefix>_weekly_audit_schedule``."""
-    if plan.schedule_descriptions.weekly_audit:
-        return plan.schedule_descriptions.weekly_audit
-    if plan.weekly and plan.weekly_rereads:
-        return "Reload slow snapshot tables and reread long-window tables every Sunday."
+    parts: list[str] = []
     if plan.weekly:
-        return "Reload slow snapshot tables every Sunday."
-    return "Reread long-window tables every Sunday."
+        parts.append(f"reload {', '.join(sorted(plan.weekly))}")
+    parts.extend(
+        f"reread the last {_days(days)} of {table}"
+        for table, days in sorted(plan.weekly_rereads.items())
+    )
+    text = " and ".join(parts)
+    return f"{text[0].upper()}{text[1:]} every Sunday."
 
 
 def table_refresh_description(source: WindowedSource, table: str) -> str:
