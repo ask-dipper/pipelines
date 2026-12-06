@@ -9,7 +9,8 @@ import dagster as dg
 import dlt
 import duckdb
 import pytest
-from analytics_client_config import SOURCE_NAMES
+from analytics_client_config import SOURCE_NAMES, renames_for_source
+from analytics_client_config import load as load_config
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
 from dlt.pipeline.pipeline import Pipeline
 from dulwich import porcelain
@@ -240,15 +241,33 @@ def test_a_second_drop_finds_nothing_and_succeeds(
     assert not Path(env["DUCKDB_PATH"]).exists()
 
 
-def _published_then_removed(root: Path) -> Path:
+def _published_then_removed(root: Path, folder: str = "pipes") -> Path:
     """A client repository whose latest commit removed pipe helpdesk."""
     repo = client_repo(root)
-    _ = commit(repo, {"pipes/helpdesk.yaml": PIPE})
-    porcelain.remove(str(repo), paths=[str(repo / "pipes" / "helpdesk.yaml")])
+    _ = commit(repo, {f"{folder}/helpdesk.yaml": PIPE})
+    porcelain.remove(str(repo), paths=[str(repo / folder / "helpdesk.yaml")])
     _ = porcelain.commit(
         str(repo), message=b"unpublish", author=b"Test <t@example.com>", sign=False
     )
     return repo
+
+
+def test_config_and_drop_recognize_the_same_removed_pipe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _published_then_removed(tmp_path, "custom/pipes")
+    body = "sources:\n  veracore:\n    helpdesk:\n      history_start: 2026-01-01\n"
+    env = {
+        **_environment(tmp_path, monkeypatch, body),
+        "ANALYTICS_CLIENT_REPO": str(repo),
+        "ANALYTICS_CLIENT_PIPES_FOLDER": "custom/pipes",
+    }
+    config = load_config(env)
+    assert renames_for_source("veracore.helpdesk", config) == ()
+    assert config.was_published_pipe("helpdesk")
+    assert owned(env, "helpdesk") is not None
+    assert not config.was_published_pipe("never_published")
+    assert owned(env, "never_published") is None
 
 
 def test_a_pipe_removed_from_the_repository_is_still_dropped(

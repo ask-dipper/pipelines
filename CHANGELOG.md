@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Raw upgrades now leave a former pipe’s data in place when a connection reuses
+  its name. If two enabled sources claim the same legacy schema or local file,
+  neither moves it. Existing unambiguous connection renames keep their fingerprints.
+  Upgrade step: none.
+
 ## 3.4.0
 
 - `shopify_orders` now splits `order_ids` snapshots into up to 64 `created_at`

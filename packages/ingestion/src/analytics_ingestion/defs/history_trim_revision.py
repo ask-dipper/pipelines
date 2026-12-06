@@ -5,11 +5,11 @@ from dataclasses import replace
 from pathlib import Path
 
 from analytics_client_config import ClientConfig, config_path, parse
+from analytics_client_config.pipe_repository import REPO_VARIABLE
 from dulwich.objects import Blob, Commit, Tree
 from dulwich.objectspec import parse_tree
 from dulwich.repo import Repo
 
-from analytics_ingestion.client_pipes.repository import REPO_VARIABLE
 from analytics_ingestion.defs.shopify_retention import options_for
 from analytics_ingestion.shopify.history_trim import Trim
 

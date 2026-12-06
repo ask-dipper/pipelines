@@ -1,10 +1,11 @@
 from pathlib import Path
 
 import pytest
+from analytics_client_config.pipe_repository import PipeFileError
 from dulwich import porcelain
 
 from analytics_ingestion.client_pipes.pipe import PipeError, parse_pipe, redact
-from analytics_ingestion.client_pipes.repository import PipeFileError, read_pipe_file
+from analytics_ingestion.client_pipes.repository import read_pipe_file
 from tests.pipe_fakes import PIPE, client_repo, commit
 
 

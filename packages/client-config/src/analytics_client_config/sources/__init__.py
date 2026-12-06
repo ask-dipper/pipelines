@@ -24,6 +24,7 @@ from analytics_client_config.schema import (
 )
 
 MIGRATION_UNIFY_RAW_SCHEMAS = "0001_unify_raw_schema_names"
+LEGACY_CONNECTION_SCHEMA = (MIGRATION_UNIFY_RAW_SCHEMAS, "raw_<connection>")
 # What a sample block of a source with history gives as its first day.
 SAMPLE_WINDOW: Mapping[str, object] = {"history_start": "2026-01-01"}
 
@@ -42,6 +43,8 @@ class SourceDeclaration[T]:
     weekly_audit: bool = False
     flat_settings: tuple[str, ...] = ()
     kind: Literal["windowed", "refreshed", "custom"] = "custom"
+    # Ordered (migration ID, old schema) pairs. In connection templates, the
+    # expanded schema without the raw_ prefix also names the old local file.
     legacy_raw_schemas: tuple[tuple[str, str], ...] = ()
     # A valid example of what client.yaml holds under ``sources.<name>``: the
     # source's block, or one block by connection name. A client that lists
