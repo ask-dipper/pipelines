@@ -7,6 +7,28 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Shopify's report models (sessions, landing pages, costs, gift cards, store
+  credit, subscriptions and inventory history) warn in every build when a
+  shop's time zone differs from the client's `reporting_time_zone`, since
+  their days and `order_date` then fall on different dates. The test is
+  `matches_reporting_time_zone`. Upgrade step: none.
+
+- A Google Sheets tab without a `schedule` of its own tags its refresh
+  schedule's `analytics/cadence-setting` and `analytics/time-setting` with
+  its connection's setting, `sources.google_sheets.<connection>.schedule`,
+  the one that times it (ADR 0081). A tool that changes a tab's cadence
+  edits that setting, unless the tab sets its own. Upgrade step: none.
+
+- `raw_look` runs on the local target. It opens the DuckDB file of the
+  source that loads the dataset, read-only, and fails while a load writes
+  that file (ADR 0055). Upgrade step: none.
+
+- Every run has a limit: the Dagster instance stops a run without its own
+  `dagster/max_runtime` after 6 hours, and `dbt_build` stops after 4. Lake
+  maintenance deletes a DuckLake file only once it is older than the longest
+  limit plus an hour, 25 hours today, and deletes nothing when run monitoring
+  is off (ADR 0078). Upgrade step: none; the images carry the instance file.
+
 ## 4.0.0
 
 - `dbt_docs` documents the project `dbt_build` builds, the latest commit of
