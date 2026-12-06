@@ -19,11 +19,7 @@
   "packages/transformations/src/analytics_transformations/defs/health.py": 1,
   "packages/transformations/tests/conftest.py": 4,
   "packages/transformations/tests/dbt_selection.py": 2,
-  "packages/transformations/tests/test_check_client.py": 1,
-  "packages/transformations/tests/test_dbt_docs.py": 1,
   "packages/transformations/tests/test_dbt_selection.py": 2,
-  "packages/transformations/tests/test_shopify_catalog_staging.py": 2,
   "packages/transformations/tests/test_shopify_commercial_staging.py": 2,
-  "packages/transformations/tests/test_shopify_payment_staging.py": 2,
   "scripts/test_ci_docs.py": 1
 }

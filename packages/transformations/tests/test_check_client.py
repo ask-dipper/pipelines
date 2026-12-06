@@ -80,7 +80,8 @@ def test_untyped_source_columns_fail(tmp_path: Path) -> None:
 
 def test_source_in_another_database_needs_a_raw_file(tmp_path: Path) -> None:
     manifest = _sources()
-    del manifest["sources"]["source.analytics_toolkit.shop.orders"]["meta"]  # pyright: ignore[reportIndexIssue]  # The fixture's nested values are typed object.
+    sources = cast(dict[str, dict[str, object]], manifest["sources"])
+    del sources["source.analytics_toolkit.shop.orders"]["meta"]
     with pytest.raises(CheckFailed, match="shop.orders.*raw_file"):
         create_raw(manifest, warehouse=tmp_path / "warehouse.duckdb", raw_root=tmp_path)
 

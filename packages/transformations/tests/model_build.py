@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
@@ -29,6 +30,13 @@ from analytics_transformations.manifest_values import (
 from tests.client_files import write_client
 
 ROOT = Path(__file__).parents[1]
+
+
+def utc(*parts: int) -> datetime:
+    """A UTC instant as staging stores it, and DuckDB returns it: without a
+    zone."""
+    year, month, day, *rest = parts
+    return datetime(year, month, day, *rest, tzinfo=UTC).replace(tzinfo=None)
 
 
 def run_dbt(command: Sequence[str], env: Mapping[str, str], timeout: int) -> None:

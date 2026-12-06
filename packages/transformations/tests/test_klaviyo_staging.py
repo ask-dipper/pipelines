@@ -1,14 +1,14 @@
 """Klaviyo's definitions, membership, events, profiles and performance come
 through staging renamed, typed and keyed."""
 
-from datetime import UTC, date, datetime
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 import duckdb
 import pytest
 
-from tests.model_build import build_sources, rows
+from tests.model_build import build_sources, rows, utc
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt(
@@ -148,12 +148,6 @@ select 'P1' as id, 'a@example.com' as email, cast(null as varchar)
     cast('{"Tier": "Gold"}' as json) as properties,
     cast('{"email": {}}' as json) as subscriptions;
 """
-
-
-def utc(*parts: int) -> datetime:
-    """A UTC instant as staging stores it: without a zone."""
-    year, month, day, *rest = parts
-    return datetime(year, month, day, *rest, tzinfo=UTC).replace(tzinfo=None)
 
 
 NOON = utc(2026, 11, 10, 12)
