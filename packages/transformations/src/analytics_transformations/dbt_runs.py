@@ -339,6 +339,9 @@ class Narrowing:
         if self.defer and self.state is not None:
             # Defer to this state, whatever DBT_DEFER_STATE says.
             found += ["--defer", "--favor-state", "--defer-state", str(self.state)]
+        elif self.select:
+            # Read a view left in place here, whatever DBT_DEFER says.
+            found += ["--no-defer"]
         return found
 
 

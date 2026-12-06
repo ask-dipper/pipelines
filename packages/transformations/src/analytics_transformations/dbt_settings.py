@@ -52,7 +52,7 @@ WARN_ERROR = tuple(
     for prefix in ("DBT_", "DBT_ENGINE_")
     for name in ("WARN_ERROR", "WARN_ERROR_OPTIONS")
 )
-PROJECT_WARN_ERROR = re.compile(r"^\s*warn_error(_options)?\s*:", re.MULTILINE)
+PROJECT_WARN_ERROR = re.compile(r"\bwarn_error(_options)?\b")
 UNSET = ("", "0", "false", "f", "n", "no")
 SKIPPED_FOLDERS = frozenset({"target", "logs"})
 # The variables, beside the project's files, that change what dbt renders or

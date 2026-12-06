@@ -69,6 +69,7 @@ from analytics_transformations.dbt_state import (
     draft_changes,
     last_build,
     narrowable,
+    same_macros,
     seeds_compared,
     still_kept,
 )
@@ -182,6 +183,7 @@ def _plan(
     namespace = docs_namespace(env)
     narrow = narrowable(manifest) and seeds_compared(manifest)
     kept = last_build(env, where, namespace) if narrow else None
+    kept = kept if kept is not None and same_macros(manifest, kept) else None
     modified = [] if kept is None else changed(env, where, kept, skipped)
     if kept is None or not modified:
         return _Plan()

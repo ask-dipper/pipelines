@@ -511,7 +511,9 @@ changed nor reads a node that changed. Such a view still shows the rows loaded s
 since DuckDB reads its tables when it is read, and its data tests still run. A
 view that unions a source's connections, directly or through a macro that
 calls `union_connections`, is always re-created, as is a view a
-unit test tests, a client's own view, every view of a project that names a
+unit test tests, a client's own view, a toolkit view with a hook besides the
+toolkit's own (marked `{# toolkit hook #}`), every view after a change of any
+macro, every view of a project that names a
 default selector or has a versioned model with an enforced contract, every
 view of a run whose environment or project flags make a warning fail, and
 every view on Snowflake, on a build of a `ref`, after a
@@ -655,7 +657,9 @@ nothing dbt builds but toolkit staging left out for unloaded raw tables, or a
 check with no kept build, builds everything, and
 `deferred_to` is empty. So does a project that names a default selector, has
 a versioned model with an enforced contract, or has a seed over 1 MiB, which
-dbt compares by its path alone, and a run whose flags make a warning fail. A
+dbt compares by its path alone, a draft that changes any macro, which a model
+can call while it builds without dbt noting it, and a run whose flags make a
+warning fail. A
 narrowed run selects each selected model's tests (`--indirect-selection
 eager`) whatever the flags say. A deferred table
 holds the rows of that build, not those loaded since. A check that a build of
