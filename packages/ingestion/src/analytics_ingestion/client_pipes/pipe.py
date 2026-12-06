@@ -35,17 +35,18 @@ from urllib.parse import quote, quote_plus, urlsplit
 
 import yaml
 from analytics_client_config import SOURCE_NAMES
+from analytics_client_config.pipes import NAME
 
 from analytics_ingestion.client_pipes.code_rules import (
     CodeResource,
+    PipeError,
     check_code,
     code_resource,
     code_settings,
     is_code_resource,
+    mapping,
 )
-from analytics_ingestion.client_pipes.errors import PipeError as PipeError
 
-NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 HOST = re.compile(r"(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 MAX_HOSTS = 10
 MAX_RESOURCES = 50
@@ -77,10 +78,10 @@ class Pipe:
 
     @property
     def secret_names(self) -> frozenset[str]:
-        client = _mapping(self.settings["client"], "client")
+        client = mapping(self.settings["client"], "client")
         if "auth" not in client:
             return self.code_settings
-        auth = _mapping(client["auth"], "auth")
+        auth = mapping(client["auth"], "auth")
         return self.code_settings | frozenset(
             _setting(value, f"client.auth.{key}")
             for key, value in auth.items()
@@ -89,23 +90,14 @@ class Pipe:
 
     def rest_api_config(self, values: Mapping[str, str]) -> dict[str, object]:
         """dlt's REST API settings with each secret filled in from ``values``."""
-        client = dict(_mapping(self.settings["client"], "client"))
-        auth = _mapping(client.get("auth"), "auth") if "auth" in client else None
+        client = dict(mapping(self.settings["client"], "client"))
+        auth = mapping(client.get("auth"), "auth") if "auth" in client else None
         if auth is not None:
             client["auth"] = {
                 key: values[_setting(value, key)] if _is_setting(value) else value
                 for key, value in auth.items()
             }
         return {**self.settings, "client": client}
-
-
-def _mapping(value: object, where: str) -> Mapping[str, object]:
-    if not isinstance(value, dict):
-        raise PipeError(f"{where} must be a mapping")
-    found = cast(dict[object, object], value)
-    if not all(isinstance(key, str) for key in found):
-        raise PipeError(f"{where} must be a mapping")
-    return cast(Mapping[str, object], found)
 
 
 def _is_setting(value: object) -> bool:
@@ -149,7 +141,7 @@ def _base_url(value: object, hosts: frozenset[str]) -> None:
 
 
 def _auth(value: object) -> None:
-    auth = _mapping(value, "client.auth")
+    auth = mapping(value, "client.auth")
     kind = auth.get("type")
     if not isinstance(kind, str) or kind not in AUTH:
         raise PipeError(f"client.auth.type must be one of {', '.join(sorted(AUTH))}")
@@ -172,7 +164,7 @@ def _auth(value: object) -> None:
 def _headers(value: object) -> None:
     if value is None:
         return
-    for key, found in _mapping(value, "client.headers").items():
+    for key, found in mapping(value, "client.headers").items():
         if key.lower() in SIGN_IN_HEADERS:
             raise PipeError(f"client.headers may not set {key}; use client.auth")
         if not isinstance(found, str):
@@ -209,7 +201,7 @@ def _resources(value: object) -> tuple[list[object], tuple[CodeResource, ...]]:
             coded.append(code_resource(item, f"resources[{index}]"))
             names.append(coded[-1].name)
             continue
-        name = item if isinstance(item, str) else _mapping(item, "resource").get("name")
+        name = item if isinstance(item, str) else mapping(item, "resource").get("name")
         if not isinstance(name, str) or not NAME.fullmatch(name):
             raise PipeError(
                 f"resources[{index}] needs a name of lowercase letters, digits "
@@ -244,12 +236,12 @@ def parse_pipe(name: str, text: str, python: str | None = None) -> Pipe:
         loaded = cast(object, yaml.safe_load(text))
     except yaml.YAMLError:
         raise PipeError(f"{name}.yaml is not valid YAML") from None
-    settings = _mapping(loaded, f"{name}.yaml")
+    settings = mapping(loaded, f"{name}.yaml")
     unknown = set(settings) - TOP_KEYS
     if unknown:
         raise PipeError(f"{name}.yaml may not set {', '.join(sorted(unknown))}")
     hosts = _hosts(settings.get("hosts"))
-    client = _mapping(settings.get("client"), "client")
+    client = mapping(settings.get("client"), "client")
     if set(client) - CLIENT_KEYS:
         raise PipeError(f"client may set only {', '.join(sorted(CLIENT_KEYS))}")
     _base_url(client.get("base_url"), hosts)

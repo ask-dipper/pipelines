@@ -15,11 +15,11 @@ from collections.abc import Mapping
 
 import dagster as dg
 from analytics_client_config.pipe_repository import REPO_VARIABLE
+from analytics_client_config.pipes import NAME
 from analytics_client_config.run_tags import CHECK_LANE, STARTABLE
 from pydantic import Field
 
 from analytics_ingestion.client_pipes.check import dataset_name, drop_check
-from analytics_ingestion.client_pipes.pipe import NAME
 from analytics_ingestion.defs import source_check
 from analytics_ingestion.kit.drop import DropFailed
 

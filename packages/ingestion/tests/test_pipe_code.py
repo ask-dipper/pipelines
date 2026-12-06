@@ -11,9 +11,10 @@ import requests
 from requests.adapters import HTTPAdapter
 
 from analytics_ingestion.client_pipes.check import CheckFailed, check_pipe
+from analytics_ingestion.client_pipes.code_rules import PipeError
 from analytics_ingestion.client_pipes.code_run import CodeFailed, Limits, rows_of
 from analytics_ingestion.client_pipes.load import load_pipe
-from analytics_ingestion.client_pipes.pipe import PipeError, parse_pipe, secret_values
+from analytics_ingestion.client_pipes.pipe import parse_pipe, secret_values
 from analytics_ingestion.client_pipes.repository import read_pipe_file
 from analytics_ingestion.client_pipes.source import sender_for
 from tests.pipe_fakes import client_repo, commit
