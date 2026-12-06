@@ -12,7 +12,7 @@ from itertools import batched
 
 from analytics_ingestion.shopify.client import ShopifyClient
 from analytics_ingestion.shopify.errors import SourceError
-from analytics_ingestion.shopify.extract import listing, next_cursor
+from analytics_ingestion.shopify.extract import listing, next_cursor, nodes
 from analytics_ingestion.shopify.jsonvalue import (
     JsonObject,
     as_object,
@@ -205,16 +205,15 @@ def _continue_ids(
     retained: Callable[[JsonObject], bool],
 ) -> Iterator[str]:
     """Follow remaining ``order_ids`` pages sequentially from ``after``."""
-    cursors: set[str] = {after}
-    cursor: str | None = after
-    while cursor is not None:
+
+    def page(cursor: str | None) -> JsonObject:
         data = client.query(
             ids_page_query(), {"search": base, "after": cursor}, path="orders_page"
         )
-        page = as_object(data.get("orders"), "orders")
-        for node in filter(retained, objects(page.get("nodes"), "orders")):
-            yield gid(node.get("id"), "Order", "id")
-        cursor = next_cursor(page, cursors, "orders")
+        return as_object(data.get("orders"), "orders")
+
+    for node in filter(retained, nodes(page, "orders", after)):
+        yield gid(node.get("id"), "Order", "id")
 
 
 def _id_searches(base: str, t0: datetime, t_end: datetime) -> list[str]:
