@@ -17,16 +17,19 @@ per namespace (ADR 0078). Two runs read them:
 
 What dbt's ``state:modified`` misses is a change of the settings that render
 into SQL, such as a new named connection or another reporting time zone, and
-of a project's ``vars``. A run whose settings, ``dbt_project.yml`` files or dbt
-version differ from the kept ones therefore reads no kept build, as when none
-is kept: it builds everything. A build forgets the kept build before it writes,
+of a project's ``vars`` and of a variable a file reads with ``env_var``. A run
+whose settings, ``dbt_project.yml`` files, variables or dbt version differ from
+the kept ones therefore reads no kept build, as when none is kept: it builds
+everything. A build forgets the kept build before it writes,
 so a failed build leaves none, and a check that a build overlapped builds
-everything again. The kept files hold no secret and no row of data.
+everything again. The kept files hold no secret and no row of data: the
+manifest is kept without the SQL dbt compiled.
 """
 
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 from collections.abc import Iterable, Mapping
@@ -34,8 +37,6 @@ from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
 from typing import cast
-
-import msgpack
 
 from analytics_transformations.client_dbt import (
     ENABLED_SOURCES,
@@ -61,13 +62,26 @@ STATE_VARIABLE = "ANALYTICS_DBT_STATE_PATH"
 MANIFEST = "manifest.json"
 # The files that hold a project's vars, which dbt does not compare.
 PROJECT_FILES = ("dbt_project.yml", "vars.yml")
-PARSE_FILE = "partial_parse.msgpack"
+# What dbt adds to a node when it compiles it, which can hold what a query
+# returned; a comparison and a deferral read none of it.
+COMPILED = ("compiled", "compiled_code", "extra_ctes", "extra_ctes_injected")
+# Each ``env_var`` call in a project's files, and the name it reads when that
+# is a literal, quoted as in SQL or in a YAML string. A name that is not a
+# literal cannot be compared.
+ENV_VAR = re.compile(r"""\benv_var\s*\(\s*(?:(''|""|'|")(\w+)\1)?""")
+RENDERED_FILES = (".sql", ".yml", ".yaml", ".py")
+# The profile names the warehouse, which RENDERING covers, and its secrets;
+# dbt keeps variables with this prefix out of everything but the profile.
+UNREAD_FILES = ("profiles.yml",)
+SECRET_PREFIX = "DBT_ENV_SECRET_"
+UNCOMPARABLE = "uncomparable"
+SKIPPED_FOLDERS = frozenset({"target", "logs"})
 BUILD = "build.json"
 # What a check selects beside the toolkit staging the kept build left out.
 CHANGED = "state:modified+"
-CHECKED_TYPES = ("model", "seed", "snapshot", "test", "unit_test")
+CHECKED_TYPES = ("model", "seed", "snapshot", "test", "unit_test", "function")
 # What a build after loads selects whole, beside models.
-NODE_TYPES = ("seed", "snapshot", "test", "unit_test")
+NODE_TYPES = ("seed", "snapshot", "test", "unit_test", "function")
 TOOLKIT_PACKAGE = "analytics_toolkit"
 UNION_CONNECTIONS = f"macro.{TOOLKIT_PACKAGE}.union_connections"
 # The variables, beside the project's files, that change what dbt renders or
@@ -104,18 +118,37 @@ def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
 
 
-def _read_env(target: Path) -> str:
-    """A digest of the variables the project read through ``env_var`` while
-    dbt parsed it into ``target``, and their values; DBT_NAMESPACE aside.
-    dbt keeps them in its partial-parse file, which the dbt version pins."""
-    parsed = target / PARSE_FILE
-    if not parsed.is_file():
-        return ""
-    found = msgpack.unpackb(parsed.read_bytes())
-    read = mapping(mapping(found).get("env_vars") or {})
-    pairs = sorted((name, text(value)) for name, value in read.items())
-    kept = [pair for pair in pairs if pair[0] != "DBT_NAMESPACE"]
-    return hashlib.sha256(json.dumps(kept).encode()).hexdigest()
+def _rendered_files(folder: Path) -> Iterable[Path]:
+    """The files under ``folder`` that dbt renders, packages included,
+    without following links or entering artifact folders."""
+    for root, folders, files in os.walk(folder):
+        folders[:] = [
+            name
+            for name in folders
+            if name not in SKIPPED_FOLDERS and not name.startswith(".")
+        ]
+        for name in files:
+            if name.endswith(RENDERED_FILES) and name not in UNREAD_FILES:
+                yield Path(root) / name
+
+
+def _variables_read(env: Mapping[str, str], *folders: Path) -> str:
+    """A digest of each variable the files in ``folders`` read with
+    ``env_var`` and its value in ``env``, DBT_NAMESPACE aside, or
+    ``UNCOMPARABLE`` when a call names its variable other than literally. A
+    file can read a variable while dbt parses or while it builds, so the files
+    are read rather than what dbt noted while parsing."""
+    names: set[str] = set()
+    for path in {file for folder in folders for file in _rendered_files(folder)}:
+        for match in ENV_VAR.finditer(path.read_text(errors="replace")):
+            if match.group(2) is None:
+                return UNCOMPARABLE
+            names.add(match.group(2))
+    names -= {"DBT_NAMESPACE"}
+    read = sorted(
+        (name, env.get(name)) for name in names if not name.startswith(SECRET_PREFIX)
+    )
+    return hashlib.sha256(json.dumps(read).encode()).hexdigest()
 
 
 def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
@@ -123,9 +156,8 @@ def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
     settings ``analytics-dbt`` generates, the warehouse and raw files the
     profile and sources name, the dbt version, the project's and the
     toolkit's ``dbt_project.yml`` and ``vars.yml``, whose ``vars`` dbt does
-    not compare, and the variables the project read when parsed into
-    ``where.target``. Each file and variable is kept as a digest, so none is
-    a secret."""
+    not compare, and the variables either project reads with ``env_var``.
+    Each file and variable is kept as a digest, so none is a secret."""
     generated = dbt_env(env)
     project = where.project
     toolkit = Path(generated.get("ANALYTICS_TOOLKIT_DBT", "") or project)
@@ -134,7 +166,7 @@ def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
         "dbt": version("dbt-core"),
         **{f"project/{name}": _digest(project / name) for name in PROJECT_FILES},
         **{f"toolkit/{name}": _digest(toolkit / name) for name in PROJECT_FILES},
-        "env_var": _read_env(where.target),
+        "env_var": _variables_read(generated, project, toolkit),
     }
 
 
@@ -168,10 +200,33 @@ def keep(env: Mapping[str, str], where: Where, skipped: Unloaded) -> None:
         "settings": settings(env, where),
         "skipped_models": list(skipped.models),
     }
-    _replace(target / MANIFEST, folder / MANIFEST)
+    kept = target / "kept-manifest.json"
+    _ = kept.write_text(json.dumps(_uncompiled(read_json(target / MANIFEST))))
+    _replace(kept, folder / MANIFEST)
     record = target / BUILD
     _ = record.write_text(json.dumps(built))
     _replace(record, folder / BUILD)
+
+
+def _uncompiled(manifest: object) -> dict[str, object]:
+    """``manifest`` without what dbt compiled, as parsing leaves it."""
+
+    def bare(nodes: object) -> dict[str, object]:
+        return {
+            id_: {
+                key: value
+                for key, value in mapping(node).items()
+                if key not in COMPILED
+            }
+            for id_, node in mapping(nodes).items()
+        }
+
+    root = mapping(manifest)
+    return {
+        **root,
+        "nodes": bare(root["nodes"]),
+        "unit_tests": bare(root.get("unit_tests") or {}),
+    }
 
 
 def forget(env: Mapping[str, str], namespace: str) -> None:
@@ -204,7 +259,8 @@ def last_build(
     invocation = _invocation(into / MANIFEST)
     if built["invocation"] != invocation:
         return None
-    if built["settings"] != settings(env, where):
+    now = settings(env, where)
+    if built["settings"] != now or now["env_var"] == UNCOMPARABLE:
         return None
     skipped = tuple(map(text, sequence(built["skipped_models"])))
     return KeptBuild(into, skipped, invocation)

@@ -41,8 +41,12 @@ costs repeated on every run, whatever had changed:
   `analytics-dbt` generates, the warehouse and raw-file paths the profile and
   sources read, the dbt version, and a digest of the project's and the
   toolkit's `dbt_project.yml` and `vars.yml`, whose `vars` dbt does not
-  compare, and of every variable the project read with `env_var` and its
-  value. A build that a project's default selector chose is not kept. A run whose
+  compare, and of every variable the project's or a package's files name
+  in an `env_var` call, with its value, since a model can read one while it
+  builds as well as while dbt parses. A project with a call whose name is
+  not written out is never narrowed. The manifest is kept without the SQL dbt
+  compiled, which can hold what a query returned. A build that a project's
+  default selector chose is not kept. A run whose
   settings differ, or that finds no kept build, builds everything as before.
   A build forgets the kept build before it writes, so a build that fails
   midway leaves none, and the next build builds everything.
@@ -79,8 +83,8 @@ costs repeated on every run, whatever had changed:
 - A build after loads on DuckLake writes a catalog snapshot only for the
   tables and changed views it builds; a check of one model builds that model
   and its descendants.
-- The kept build is a manifest and a small JSON file, with no secret and no
-  row. Losing it costs one full build.
+- The kept build is a manifest without compiled SQL and a small JSON file,
+  with no secret and no row. Losing it costs one full build.
 - dbt's `state:modified` sees a changed file, macro, configuration or
   contract, but not the settings of the run; the kept settings stand in for
   those, so a new connection, time zone, warehouse path or value of a
