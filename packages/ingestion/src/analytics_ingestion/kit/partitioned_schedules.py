@@ -104,15 +104,16 @@ def _asset_resume_day(
 
 
 def _refresh_start(
-    instance: dg.DagsterInstance,
+    context: dg.ScheduleEvaluationContext,
     daily: dg.DailyPartitionsDefinition,
-    keys: Sequence[str],
     span_days: int,
     windowed: Iterable[dg.AssetKey],
 ) -> str | None:
     """Earliest day before today that any started windowed asset still needs:
     an incomplete day in the last ``span_days``, or a hole anywhere after its
     first loaded day. None when none needs recovery."""
+    instance = context.instance
+    keys = daily.get_partition_keys(current_time=tick(context))
     window = _recovery_span(keys, span_days)
     found: list[str] = []
     for key in windowed:
@@ -167,7 +168,7 @@ def _narrow_request(
         return dg.SkipReason("Before the source's first day")
     today = keys[-1]
     span_days = max(plan.days_per_run, plan.rerun_days + 1, WEEKLY_RERUN_DAYS)
-    recovery = _refresh_start(context.instance, daily, keys, span_days, selection)
+    recovery = _refresh_start(context, daily, span_days, selection)
     first, last = _range(
         keys, today if recovery is None else recovery, plan.days_per_run
     )
@@ -206,9 +207,7 @@ def _full_refresh_request(
     rerun_days = _refresh_rerun_days(cadence, plan.rerun_days)
     default_first = keys[max(0, len(keys) - 1 - rerun_days)]
     span_days = max(plan.days_per_run, rerun_days + 1, WEEKLY_RERUN_DAYS)
-    recovery = _refresh_start(
-        context.instance, daily, keys, span_days, windowed_keys(source).values()
-    )
+    recovery = _refresh_start(context, daily, span_days, windowed_keys(source).values())
     first = default_first if recovery is None else min(default_first, recovery)
     first, last = _range(keys, first, max(plan.days_per_run, rerun_days))
     return dg.RunRequest(
@@ -283,7 +282,7 @@ def daily_audit_schedule(
         default_first = keys[max(0, len(keys) - 1 - plan.rerun_days)]
         span_days = max(plan.days_per_run, plan.rerun_days + 1, WEEKLY_RERUN_DAYS)
         recovery = _refresh_start(
-            context.instance, daily, keys, span_days, windowed_keys(source).values()
+            context, daily, span_days, windowed_keys(source).values()
         )
         first = default_first if recovery is None else min(default_first, recovery)
         first, last = _range(keys, first, max(plan.days_per_run, plan.rerun_days))
