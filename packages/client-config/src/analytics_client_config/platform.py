@@ -1,5 +1,6 @@
 """client.yaml's settings for the platform around the sources: where failed
-runs alert, and when the client's dbt project builds."""
+runs alert, when the client's dbt project builds, and how long a DuckLake
+keeps its history."""
 
 import re
 from dataclasses import dataclass
@@ -31,6 +32,19 @@ class Dbt:
     build_after_loads: bool
 
 
+@dataclass(frozen=True)
+class DuckLakeSettings:
+    """``time_travel_days``: how many days of snapshots a DuckLake keeps for
+    time travel. Nightly maintenance expires older ones and deletes the files
+    only they read (ADR 0078)."""
+
+    time_travel_days: int
+
+
+# The user's choice: a week of time travel unless client.yaml names another.
+DEFAULT_TIME_TRAVEL_DAYS = 7
+
+
 def alerts(reader: Reader) -> Alerts:
     reader.only("slack")
     if not reader.has("slack"):
@@ -43,3 +57,16 @@ def alerts(reader: Reader) -> Alerts:
 def dbt(reader: Reader) -> Dbt:
     reader.only("build_after_loads")
     return Dbt(reader.boolean("build_after_loads", default=False))
+
+
+def ducklake(parent: Reader, warehouse: str) -> DuckLakeSettings | None:
+    """The ``ducklake`` block of ``parent``: its default on a DuckLake, and
+    None on another warehouse, which may not set it."""
+    reader = parent.child("ducklake")
+    reader.only("time_travel_days")
+    days = reader.integer("time_travel_days", DEFAULT_TIME_TRAVEL_DAYS, minimum=1)
+    if warehouse == "ducklake":
+        return DuckLakeSettings(days)
+    if parent.has("ducklake"):
+        raise parent.error("is a setting of warehouse: ducklake only", "ducklake")
+    return None
