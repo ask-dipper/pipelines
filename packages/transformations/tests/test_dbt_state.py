@@ -291,7 +291,9 @@ def test_draft_changes_also_builds_staging_loaded_since_the_kept_build() -> None
     assert found == Narrowing(
         select=("state:modified+", "fqn:p.a"), state=Path("state"), defer=True
     )
-    assert "--defer-state" in found.options()
+    options = found.options()
+    assert "--defer-state" in options
+    assert options[options.index("--indirect-selection") + 1] == "eager"
 
 
 UNIT_TEST = "unit_test.p.t.counts"

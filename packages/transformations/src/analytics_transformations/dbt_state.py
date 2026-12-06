@@ -40,7 +40,7 @@ from analytics_transformations.dbt_runs import (
     Where,
     run_output,
 )
-from analytics_transformations.dbt_settings import UNCOMPARABLE, settings
+from analytics_transformations.dbt_settings import comparable, settings
 from analytics_transformations.manifest_values import (
     mapping,
     read_json,
@@ -164,7 +164,7 @@ def last_build(
     if built["invocation"] != invocation:
         return None
     now = settings(env, where)
-    if built["settings"] != now or now["env_var"] == UNCOMPARABLE:
+    if built["settings"] != now or not comparable(now):
         return None
     skipped = tuple(map(text, sequence(built["skipped_models"])))
     return KeptBuild(into, skipped, invocation)
@@ -194,6 +194,7 @@ def changed(
     """Parse the project and list the nodes a check builds that changed since
     ``kept`` or depend on one that did, but for those ``skipped`` leaves out."""
     options = ["--quiet", "--log-format", "text", "--select", CHANGED]
+    options += ["--indirect-selection", "eager"]
     options += ["--state", str(kept.folder)]
     excluded = skipped.exclude()
     options += ["--exclude", *excluded] if excluded else []

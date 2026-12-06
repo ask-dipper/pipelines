@@ -45,6 +45,15 @@ PER_RUN = frozenset(
     }
 )
 UNCOMPARABLE = "uncomparable"
+# The flags that make dbt fail on a warning, such as a selector that matches
+# nothing, which only a narrowed run has; dbt lets no option undo them.
+WARN_ERROR = tuple(
+    f"{prefix}{name}"
+    for prefix in ("DBT_", "DBT_ENGINE_")
+    for name in ("WARN_ERROR", "WARN_ERROR_OPTIONS")
+)
+PROJECT_WARN_ERROR = re.compile(r"^\s*warn_error(_options)?\s*:", re.MULTILINE)
+UNSET = ("", "0", "false", "f", "n", "no")
 SKIPPED_FOLDERS = frozenset({"target", "logs"})
 # The variables, beside the project's files, that change what dbt renders or
 # where a relation is. DBT_NAMESPACE is left out: a check reads a build kept
@@ -154,6 +163,23 @@ def _within(path: Path, folder: Path) -> bool:
     return Path(os.path.realpath(path)).is_relative_to(os.path.realpath(folder))
 
 
+def _warns_as_errors(env: Mapping[str, str], project: Path) -> bool:
+    """Whether the environment or the project's ``flags`` make a warning
+    fail, read loosely: a mention of the flag in the project counts."""
+    if any(env.get(name, "").strip().lower() not in UNSET for name in WARN_ERROR):
+        return True
+    path = project / "dbt_project.yml"
+    found = path.is_file() and PROJECT_WARN_ERROR.search(path.read_text())
+    return bool(found)
+
+
+def comparable(found: Mapping[str, str]) -> bool:
+    """Whether a kept build may be read with ``found``, as ``settings``
+    returns them: not when they read a variable they cannot name, nor when
+    a warning fails the run."""
+    return found["env_var"] != UNCOMPARABLE and found["warn_error"] == "no"
+
+
 def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
     """What renders ``where.project`` besides what dbt compares: the client
     settings ``analytics-dbt`` generates, the warehouse and raw files the
@@ -181,4 +207,5 @@ def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
         "dbt_variables": _dbt_variables(generated),
         "project_files": _project_files(files),
         "env_var": _variables_read(generated, files, toolkit),
+        "warn_error": "yes" if _warns_as_errors(generated, project) else "no",
     }

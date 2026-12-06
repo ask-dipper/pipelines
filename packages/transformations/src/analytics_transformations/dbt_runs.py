@@ -330,7 +330,10 @@ class Narrowing:
     defer: bool = False
 
     def options(self) -> list[str]:
-        found = ["--select", *self.select] if self.select else []
+        # Select each selected model's tests, whatever the project's flags
+        # say, as a whole build does.
+        selected = ["--select", *self.select, "--indirect-selection", "eager"]
+        found = selected if self.select else []
         if self.state is not None:
             found += ["--state", str(self.state)]
         if self.defer and self.state is not None:
