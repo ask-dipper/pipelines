@@ -7,6 +7,17 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A DuckLake client now keeps 7 days of lake history. The new job
+  `lake_maintenance` runs nightly from the start on
+  `lake_maintenance_schedule`: it expires older snapshots, then deletes the
+  files only they read and files no snapshot lists, once a day old. It never
+  runs beside a dbt build. `client.yaml` may set `ducklake.time_travel_days`
+  (a whole number, at least 1) for a longer or shorter window; only a
+  `warehouse: ducklake` client may set it (ADR 0078). The first run on a
+  lake that was never maintained can take many minutes. Upgrade step: none;
+  set `ducklake.time_travel_days` before the first night to keep more than
+  7 days.
+
 - Raw upgrades now leave a former pipe’s data in place when a connection reuses
   its name. If two enabled sources claim the same legacy schema or local file,
   neither moves it. Existing unambiguous connection renames keep their fingerprints.
