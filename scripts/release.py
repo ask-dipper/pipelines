@@ -62,7 +62,7 @@ def breaking(entry: str) -> bool:
 
 def needs_step(entry: str) -> bool:
     """Whether an entry asks more of an upgrade than moving the pin and restarting."""
-    step = re.search(r"Upgrade step:\s*(\S+)", entry)
+    step = re.search(r"Upgrade\s+step:\s*(\S+)", entry)
     return breaking(entry) or step is None or re.match(r"none\b", step[1]) is None
 
 

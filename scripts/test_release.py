@@ -81,6 +81,12 @@ class ReleaseTests(unittest.TestCase):
             notes("4.1.1", "- No step named.").startswith("**Upgrade: needs")
         )
 
+    def test_a_wrapped_upgrade_step_of_none_needs_no_step(self) -> None:
+        wrapped = "- A change. Upgrade\n  step: none; it builds next time."
+        self.assertTrue(
+            notes("4.1.0", wrapped).startswith("**Upgrade: restart only.**")
+        )
+
     def test_entries_keep_wrapped_lines(self) -> None:
         self.assertEqual(
             entries("- One\n  two.\n\n- Three."), ["One\n  two.", "Three."]
