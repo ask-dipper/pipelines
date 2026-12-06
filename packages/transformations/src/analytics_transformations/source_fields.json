@@ -867,6 +867,10 @@
     "stop_time",
     "updated_time"
   ],
+  "source.analytics_toolkit.meta_ads_objects.listings": [
+    "listed_at",
+    "listed_table"
+  ],
   "source.analytics_toolkit.northbeam.sales": [
     "date",
     "campaign_name",

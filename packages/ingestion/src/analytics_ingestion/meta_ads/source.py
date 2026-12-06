@@ -67,6 +67,9 @@ from analytics_ingestion.meta_ads.fields import (
     INSIGHT,
     INSIGHTS_SOURCE,
     LISTED,
+    LISTING,
+    LISTINGS,
+    LISTINGS_DESCRIPTION,
     OBJECTS,
     OBJECTS_SOURCE,
     SOURCE_TABLES,
@@ -156,20 +159,31 @@ def _ids(table: str, pages: Pages) -> DltResource:
     fields = listed_fields(name)
     params: Row = {"fields": "id", "effective_status": json.dumps(statuses)}
 
-    def ids() -> Iterator[list[Row]]:
+    def ids() -> Iterator[object]:
         began = datetime.now(UTC)
         for page in pages(edge, params):
             yield [
                 {"id": record(row, f"a {objects} row").get("id"), "listed_at": began}
                 for row in page
             ]
+        # Written once every page is read, so a failed listing records nothing.
+        yield dlt.mark.with_table_name(
+            {"listed_table": table, "listed_at": began}, LISTINGS
+        )
 
-    return dlt.resource(
-        with_table(ids),
-        name=table,
-        primary_key="id",
-        write_disposition="replace",
-        columns=columns(fields, ("id",)),
+    listing = dlt.resource(with_table(ids), name=table)
+    # A table variant starts from the resource's hints, so declare it before
+    # the ids table's own: none of them reach the listings table.
+    _ = listing.apply_hints(
+        table_name=LISTINGS,
+        write_disposition="merge",
+        primary_key="listed_table",
+        columns=columns(LISTING, ("listed_table",)),
+        additional_table_hints={"description": LISTINGS_DESCRIPTION},
+        create_table_variant=True,
+    )
+    return listing.apply_hints(
+        primary_key="id", write_disposition="replace", columns=columns(fields, ("id",))
     )
 
 

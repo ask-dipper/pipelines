@@ -232,6 +232,38 @@ def test_every_listed_id_is_read_in_full_to_find_deleted_objects(
         assert "DELETED" not in cast(list[str], decoded(query["effective_status"][0]))
 
 
+def test_a_listing_that_finds_nothing_still_records_when_it_ran(
+    tmp_path: Path,
+) -> None:
+    """Staging marks an object deleted when a listing after its last change
+    left it out, so a listing of no campaigns must still record its start."""
+    meta = fixture()
+    source = windowed_source(OBJECTS_SOURCE, lambda: meta)
+
+    def listings() -> dict[str, datetime]:
+        found = rows(
+            tmp_path,
+            "select listed_table, listed_at from raw_meta_ads_objects.listings",
+        )
+        return {str(row[0]): cast(datetime, row[1]) for row in found}
+
+    _ = windowed.load(
+        source,
+        environment(tmp_path),
+        (START, END),
+        ["campaign_ids", "ad_set_ids", "ad_ids"],
+    )
+    first = listings()
+    meta.edges["campaigns"] = []
+
+    _ = windowed.load(source, environment(tmp_path), (START, END), ["campaign_ids"])
+
+    assert rows(tmp_path, "select id from raw_meta_ads_objects.campaign_ids") == []
+    listed = listings()
+    assert listed.pop("campaign_ids") > first.pop("campaign_ids")
+    assert listed == first, "A load leaves the other listings as they were"
+
+
 def test_insights_read_the_account_days_the_window_touches(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

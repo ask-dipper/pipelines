@@ -532,5 +532,17 @@
       "description": "When the campaign last changed.",
       "nullable": true
     }
+  },
+  "listings": {
+    "listed_at": {
+      "data_type": "timestamp",
+      "description": "Start of its latest listing; an object read before it and not listed was deleted.",
+      "nullable": true
+    },
+    "listed_table": {
+      "data_type": "text",
+      "description": "The ids table the listing replaced, such as ad_ids.",
+      "nullable": false
+    }
   }
 }

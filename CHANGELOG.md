@@ -7,6 +7,14 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Meta Ads objects records each id listing's start in a new raw table,
+  `raw_meta_ads_objects.listings`, even when the listing finds nothing.
+  Staging compares objects against it, so an account whose every campaign,
+  ad set or ad is gone marks them all `DELETED`; before, an empty listing
+  marked none (#272). Upgrade step: none; builds leave out the three Meta
+  object staging models until the next `meta_ads_objects` load writes the
+  table.
+
 - Shopify's report models (sessions, landing pages, costs, gift cards, store
   credit, subscriptions and inventory history) warn in every build when a
   shop's time zone differs from the client's `reporting_time_zone`, since

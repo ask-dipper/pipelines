@@ -328,6 +328,25 @@ LISTED = {
 }
 
 
+# When each ``LISTED`` table's latest listing began, merged on the table: a
+# listing that finds nothing leaves its table empty and still records here.
+LISTINGS = "listings"
+LISTING: Fields = {
+    "listed_table": ("text", "The ids table the listing replaced, such as ad_ids."),
+    "listed_at": (
+        "timestamp",
+        (
+            "Start of its latest listing; an object read before it and not "
+            "listed was deleted."
+        ),
+    ),
+}
+LISTINGS_DESCRIPTION = (
+    "When each ids table's latest listing began, one row per table, "
+    "so a listing that finds nothing still counts."
+)
+
+
 def listed_fields(name: str) -> Fields:
     return {
         "id": ("text", f"Identity of a {name} Meta lists now."),

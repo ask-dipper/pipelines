@@ -116,6 +116,9 @@ create table raw_meta_ads_objects.ad_set_ids as
 select '11' as id, {LISTED_AT};
 create table raw_meta_ads_objects.ad_ids as
 select '101' as id, {LISTED_AT};
+create table raw_meta_ads_objects.listings as
+select * from (values ('campaign_ids'), ('ad_set_ids'), ('ad_ids')) as t(listed_table),
+    (select {LISTED_AT});
 
 create table raw_meta_ads_objects.ad_creatives as
 select 'c1' as id, '1234' as account_id, 'Creative 1' as name,
@@ -239,7 +242,7 @@ insert into raw_meta_ads_objects.campaigns
 values
     ('2', 'Gone', 'PAUSED', 'PAUSED', timestamptz '2026-10-02 00:00:00+00'),
     ('3', 'New', 'ACTIVE', 'ACTIVE', timestamptz '2026-10-04 00:00:00+00');
-delete from raw_meta_ads_objects.ad_ids;
+delete from raw_meta_ads_objects.listings where listed_table = 'ad_ids';
 """,
     )
 
@@ -256,6 +259,24 @@ delete from raw_meta_ads_objects.ad_ids;
     assert rows(
         raw, "select ad_id, status from meta_staging.stg_meta_ads_objects__ads"
     ) == [("101", "ACTIVE")]
+
+
+def test_a_listing_that_finds_nothing_marks_every_earlier_object_deleted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = tmp_path / "meta.duckdb"
+    # Every ad set is gone: the latest listing ran and found none.
+    _ = STAGING.build(monkeypatch, raw, "delete from raw_meta_ads_objects.ad_set_ids;")
+
+    assert rows(
+        raw,
+        "select ad_set_id, status, effective_status "
+        "from meta_staging.stg_meta_ads_objects__ad_sets",
+    ) == [("11", "DELETED", "DELETED")]
+    assert rows(
+        raw,
+        "select campaign_id, status from meta_staging.stg_meta_ads_objects__campaigns",
+    ) == [("1", "ACTIVE")]
 
 
 def test_insights_and_their_actions_are_keyed_by_ad_and_day(

@@ -347,6 +347,19 @@ sources:
         meta: {pii: false}
       description: 'When this listing began; a ad last read before it and no longer listed was deleted.'
       data_type: timestamp with time zone
+  - name: listings
+    description: 'When each ids table''s latest listing began, one row per table, so a listing that finds nothing still counts.'
+    columns:
+    - name: listed_table
+      config:
+        meta: {pii: false}
+      description: 'The ids table the listing replaced, such as ad_ids.'
+      data_type: text
+    - name: listed_at
+      config:
+        meta: {pii: false}
+      description: 'Start of its latest listing; an object read before it and not listed was deleted.'
+      data_type: timestamp with time zone
   - name: ad_creatives
     description: 'Creatives of the ads changed in a window, merged on id.'
     columns:
