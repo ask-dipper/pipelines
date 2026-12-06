@@ -72,11 +72,11 @@ resources:
   host-bound session with the pipe's sign-in, fills in `http.setting(<name>)`
   for the settings `python.settings` lists, and replaces the pipe's secrets
   in every response, binary ones too. `http.get` and `http.post` take
-  `params`, `headers`, `json`, `data` and `binary=True`, and return `status`, `ok`, `headers`,
-  `text`, `content` and `json()`. A refused request raises `HttpError`. The
-  code may import only the modules `contract.json` lists under
-  `client_pipes.python.imports` (`code_rules.ALLOWED_IMPORTS`), and code that
-  reads Python's internals is refused before it runs. One function may run
+  `params`, `headers`, `json`, `data` and `binary=True`, and return
+  `status`, `ok`, `headers`, `text`, `content` and `json()`. A refused
+  request raises `HttpError`. The code may import only the modules
+  `contract.json` lists under `client_pipes.python.imports`
+  (`code_rules.ALLOWED_IMPORTS`), and code that reads Python's internals is refused before it runs. One function may run
   for 10 minutes and make 5,000 requests.
 - **Loading a published pipe.** A pipe is published once its file is in the
   client repository's latest commit. Listing it under `pipes` in
