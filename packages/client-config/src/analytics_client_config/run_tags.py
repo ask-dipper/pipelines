@@ -10,6 +10,8 @@ jobs import it.
 # API reports, and that contract.json lists (ADR 0042). Reconciliation, history
 # and trial jobs carry no mark.
 STARTABLE = {"analytics/startable": "true"}
+# A successful run of this job loads raw data and can trigger a dbt build.
+LOADS_RAW = {"analytics/loads-raw": "true"}
 # The lane a run queues in (ADR 0057, ADR 0060). The run coordinator leaves a
 # place for a check of a draft: loads, history, reconciliation, dbt builds and
 # the docs job queue in the work lane, and a check has a lane of its own.
