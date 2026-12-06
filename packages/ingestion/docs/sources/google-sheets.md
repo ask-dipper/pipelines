@@ -137,7 +137,9 @@ sources:
   its spreadsheet's ID and its `tab_id`, the number after `gid=` in the
   tab's URL. Tabs may come from one spreadsheet or several, all shared with
   the connection's service account. Two connections may each have a table
-  of the same name.
+  of the same name. Two tabs whose `<connection>_<table>` is one name, such
+  as `d_products` of `c` and `products` of `c_d`, fail parsing, since that
+  name names each tab's job and schedule.
 - `daily_snapshots`: optional, on a tab; `true` keeps one copy per day (see
   [Daily snapshots](#daily-snapshots)).
 - `schedule.refresh`: optional; `every_5_minutes` or slower. A tab may set

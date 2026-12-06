@@ -7,6 +7,12 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- `client.yaml` now refuses two Google Sheets tabs whose
+  `<connection>_<table>` is one name, such as tab `d_products` of connection
+  `c` and tab `products` of `c_d`, naming both. They used to parse and then
+  share one job name, which stopped the whole ingestion code location from
+  loading. Upgrade step: rename one of such a pair.
+
 - A Google Sheets tab that was deleted, or a spreadsheet no longer shared,
   now fails only the jobs of the tabs it holds. It used to fail every tab's
   job in the connection, and each tab's run listed every spreadsheet of its

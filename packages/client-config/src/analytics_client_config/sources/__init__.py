@@ -42,6 +42,10 @@ class SourceDeclaration[T]:
     history_trim: bool = False
     weekly_audit: bool = False
     flat_settings: tuple[str, ...] = ()
+    # Refuses a source's connections that are each valid but clash with one
+    # another, given the source's reader and its connections as ``parse``
+    # returned them. Typed ``object`` so that ``T`` stays covariant.
+    check_connections: Callable[[Reader, Mapping[str, object]], None] | None = None
     kind: Literal["windowed", "refreshed", "custom"] = "custom"
     # Ordered (migration ID, old schema) pairs. In connection templates, the
     # expanded schema without the raw_ prefix also names the old local file.
