@@ -230,13 +230,13 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
             check_manifest(manifest, namespace=namespace)
             if build:
                 step = "build"
-                # Start from an empty scratch namespace, so none of an
-                # earlier check of this name is left to read.
-                _ = run_operation(dbt_env, DROP_NAMESPACE, {}, where)
                 skipped = unloaded(dbt_env, where)
                 reject_skipped_dependents(manifest, skipped)
                 plan = _plan(dbt_env, where, skipped, manifest)
                 deferred_to = plan.deferred_to
+                # Start from an empty scratch namespace, so none of an
+                # earlier check of this name is left to read.
+                _ = run_operation(dbt_env, DROP_NAMESPACE, {}, where)
                 _build(dbt_env, where, skipped, plan)
                 if skipped.models and not results(where.target):
                     tables = ", ".join(skipped.tables) or "none"

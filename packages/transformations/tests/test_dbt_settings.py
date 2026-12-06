@@ -85,6 +85,17 @@ def test_settings_change_with_the_profile(tmp_path: Path) -> None:
     assert settings(env, where) != before
 
 
+def test_settings_change_with_a_variable_the_profile_reads(tmp_path: Path) -> None:
+    env, where = _project(tmp_path)
+    profiles = tmp_path / "profiles"
+    path = "local: {outputs: {dev: {path: \"{{ env_var('WAREHOUSE_PATH') }}\"}}}\n"
+    _write(profiles / "profiles.yml", path)
+    env = {**env, "DBT_PROFILES_DIR": str(profiles), "WAREHOUSE_PATH": "a.duckdb"}
+    before = settings(env, where)
+
+    assert settings({**env, "WAREHOUSE_PATH": "b.duckdb"}, where) != before
+
+
 def test_settings_change_with_a_dbt_flag_but_not_a_runs_folders(
     tmp_path: Path,
 ) -> None:
