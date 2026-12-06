@@ -15,12 +15,8 @@ from google.oauth2.credentials import Credentials
 from requests import PreparedRequest
 
 from analytics_ingestion.google_ads import source
-from analytics_ingestion.google_ads.source import (
-    REPORTS,
-    TABLES,
-    GoogleAdsError,
-    windowed,
-)
+from analytics_ingestion.google_ads.source import GoogleAdsError, windowed
+from analytics_ingestion.google_ads.tables import REPORTS, TABLES
 from analytics_ingestion.kit.google import (
     service_account_credentials as real_credentials,
 )

@@ -18,9 +18,8 @@
     "scripts/check_suppressions.py": 1
   },
   "lines": {
-    "packages/ingestion/src/analytics_ingestion/google_ads/source.py": 63,
     "packages/ingestion/src/analytics_ingestion/shopify/model.py": 827,
-    "packages/ingestion/tests/test_google_ads.py": 74,
+    "packages/ingestion/tests/test_google_ads.py": 70,
     "packages/transformations/tests/test_shopify_commercial_staging.py": 575
   }
 }
