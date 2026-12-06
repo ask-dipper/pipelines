@@ -243,7 +243,10 @@ key needs a blocking `unique` test; a composite key needs a blocking
 
 Every data test uses native dbt severity: `error` fails the build and `warn`
 does not. The project sets `error` as the default. A severity other than `error`
-or `warn` fails the check.
+or `warn` fails the check. A test counts as blocking only when it also fails as
+dbt's defaults say: one that sets `where`, `limit`, `fail_calc`, `warn_if` or
+`error_if` to anything else could pass whatever its model holds, so it covers
+no key or correctness declaration, and the check names the setting.
 
 It also requires a description on every model, source and source table, and one
 `meta.schema_description` per model schema, set beside `+schema` in

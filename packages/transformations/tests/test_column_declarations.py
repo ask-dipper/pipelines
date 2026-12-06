@@ -207,7 +207,16 @@ def test_parent_currency_correctness_link() -> None:
 
 @pytest.mark.parametrize(
     "change",
-    ["missing", "unrelated", "warn", "key_only", "mart", "bad_join", "bad_currency"],
+    [
+        "missing",
+        "unrelated",
+        "warn",
+        "where",
+        "key_only",
+        "mart",
+        "bad_join",
+        "bad_currency",
+    ],
 )
 def test_parent_currency_requires_real_correctness_link(change: str) -> None:
     from analytics_transformations.manifest_values import mapping
@@ -221,6 +230,8 @@ def test_parent_currency_requires_real_correctness_link(change: str) -> None:
         test["depends_on"] = {"nodes": ["model.p.lines"]}
     elif change == "warn":
         test["config"] = {"severity": "warn"}
+    elif change == "where":
+        test["config"] = {"severity": "error", "where": "1=0"}
     elif change == "key_only":
         test["test_metadata"] = {"name": "not_null"}
     elif change == "mart":

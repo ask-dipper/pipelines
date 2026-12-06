@@ -7,6 +7,12 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- A key or correctness test that sets `where`, `limit`, `fail_calc`,
+  `warn_if` or `error_if` away from dbt's defaults no longer counts as
+  blocking, since it could pass whatever its model holds. The model check
+  names the test and the setting. Upgrade step: a client model whose key
+  relies on such a test gets a plain one beside it.
+
 - VeraCore staging builds on Snowflake. Reading each connection's rows
   quoted the raw column names in lower case, which Snowflake's upper-case
   raw columns do not match, so every VeraCore model failed there. Upgrade
