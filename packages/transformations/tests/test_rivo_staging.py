@@ -11,6 +11,7 @@ from tests.model_build import build_sources, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
 pytestmark = pytest.mark.dbt("source:rivo+")
+ROOT = Path(__file__).parents[1]
 # Every raw table, empty, with the loader's column types.
 TABLES = {
     "customers": (
@@ -135,6 +136,19 @@ update raw_rivo.points_events set credits_amount = '0.0',
 insert into raw_rivo.metrics by name
 select 445989430 as id, 'participation_rate' as metric_type, '0.21' as score,
     'day' as time_threshold, timestamptz '2026-11-18 07:00:00+00' as started_at;
+insert into raw_rivo.earning_rules by name select 21 as id, 'Place an order' as name;
+insert into raw_rivo.points_redemptions by name
+select 31 as id, 5550001 as customer__id, 100 as points_amount;
+insert into raw_rivo.referral_campaigns by name select 41 as id, 'Friends' as name;
+insert into raw_rivo.referrals by name
+select 51 as id, 41 as referral_campaign_id, 'complete' as status;
+insert into raw_rivo.rewards by name select 61 as id, '$5 off' as name;
+insert into raw_rivo.vip_tier_memberships by name
+select 71 as id, 5550001 as customer_id, 81 as vip_tier_id;
+insert into raw_rivo.vip_tiers by name select 81 as id, 'Gold' as name;
+insert into raw_rivo.widget_events by name
+select 'w-91' as id, 'view' as action_type,
+    timestamptz '2026-11-18 08:00:00+00' as time_at;
 """
 
 
@@ -178,3 +192,22 @@ def test_events_keep_revocations_and_drop_customers_rivo_no_longer_lists(
         "select metric_type, period, metric_value, "
         "cast(period_started_at as varchar) from rivo_staging.stg_rivo__metrics",
     ) == [("participation_rate", "day", Decimal("0.21"), "2026-11-18 07:00:00")]
+
+
+def test_every_rivo_table_stages_its_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each raw table's row reaches its staging model, so a filter or join
+    that drops every row fails here."""
+    raw = tmp_path / "rivo.duckdb"
+    build(raw, monkeypatch)
+
+    models = sorted(
+        path.stem for path in (ROOT / "dbt/models/staging/rivo").glob("stg_*.sql")
+    )
+    assert len(models) == len(TABLES)
+    assert [
+        model
+        for model in models
+        if rows(raw, f"select count(*) from rivo_staging.{model}") == [(0,)]
+    ] == []
