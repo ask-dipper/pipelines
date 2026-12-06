@@ -130,7 +130,7 @@ class RoutingTests(unittest.TestCase):
             ),
             # dbt nodes and imported Python are compared with the base.
             ([f"{dbt}/models/marts/fct_orders.sql"], "changed"),
-            ([f"{dbt}/tests/check.sql"], "changed"),
+            ([f"{dbt}/macros/money.sql", f"{dbt}/tests/check.sql"], "changed"),
             ([f"{dbt}/seeds/s.csv", f"{dbt}/snapshots/s.sql"], "changed"),
             ([f"{dbt}/analyses/a.sql"], "changed"),
             (["packages/transformations/tests/test_orders.py"], "changed"),
@@ -143,12 +143,8 @@ class RoutingTests(unittest.TestCase):
                 ["packages/ingestion/src/source.py", f"{dbt}/models/orders.sql"],
                 "changed",
             ),
-            # Project settings, macros, data files, and the check environment
-            # run all. A hook, the parser or run-operation calls a macro no
-            # node names, which state comparison never selects.
+            # Project settings, data files, and the check environment run all.
             ([f"{dbt}/dbt_project.yml"], "all"),
-            ([f"{dbt}/macros/money.sql"], "all"),
-            ([f"{dbt}/macros/raw_files.sql", f"{dbt}/tests/check.sql"], "all"),
             ([f"{dbt}/profiles.yml"], "all"),
             ([f"{dbt}/packages.yml"], "all"),
             (["packages/transformations/tests/fixtures/rows.csv"], "all"),
