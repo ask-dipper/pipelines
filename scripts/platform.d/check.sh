@@ -93,18 +93,19 @@ elif [ "$check_changes" -eq 0 ]; then
 else
     check_packages=$(printf '%s\n' "$check_route" | sed -n 's/^packages=//p' | tr -d '[]",')
 fi
-if [ -z "${CI:-}" ]; then
-    if [ "$check_changes" -eq 0 ]; then
-        echo "Nothing differs from $check_base."
-        check_dbt=none
-    elif [ "$check_dbt" = all ]; then
-        case " $check_packages " in
-            *" transformations "*)
-                echo 'Every dbt test runs only in CI; this run checks the changed dbt tests.'
-                ;;
-        esac
-        check_dbt=changed
-    fi
+# Every dbt test runs only in a full check (no base) or when asked for. With
+# a base, here or in CI, a change that selects them all runs the changed ones,
+# so a range that also touches tooling still tests the models it changes.
+if [ -z "${CI:-}" ] && [ "$check_changes" -eq 0 ]; then
+    echo "Nothing differs from $check_base."
+    check_dbt=none
+elif [ "$check_dbt" = all ] && [ -n "$check_base" ] && [ -z "${ANALYTICS_DBT_CHECKS:-}" ]; then
+    case " $check_packages " in
+        *" transformations "*)
+            echo 'Every dbt test runs only in a full check; this run checks the changed dbt tests.'
+            ;;
+    esac
+    check_dbt=changed
 fi
 printf 'Checking packages: %s; dbt tests: %s\n' "${check_packages:-none}" "$check_dbt"
 if [ -n "$check_base" ] && printf '%s\n' "$check_route" | grep -qx 'integration=true'; then
