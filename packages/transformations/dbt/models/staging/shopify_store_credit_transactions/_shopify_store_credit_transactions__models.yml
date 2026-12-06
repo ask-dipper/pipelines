@@ -39,6 +39,9 @@ models:
       meta: {pii: false}
     data_tests:
     - not_null
+    - matches_reporting_time_zone:
+        config:
+          severity: warn
   - name: day_started_at
     data_type: timestamp
     description: UTC instant of the shop-local midnight that starts the day.

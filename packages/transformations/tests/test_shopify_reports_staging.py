@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from analytics_transformations.manifest_values import mapping, read_json, sequence, text
 from tests.model_build import Staging, rows
 
 # Real dbt project nodes these tests execute (ADR 0026).
@@ -186,3 +187,34 @@ def test_a_report_row_read_twice_fails_its_grain(
         _ = STAGING.build(
             monkeypatch, raw, f"insert into {table} select * from {table};"
         )
+
+
+def test_a_shop_in_another_zone_than_the_reporting_zone_warns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The client reports in New York. A Los Angeles shop's report days start
+    # three hours after order dates do, so a join on date would misattribute.
+    built = STAGING.build(
+        monkeypatch,
+        tmp_path / "reports.duckdb",
+        "update raw_shopify_costs.costs set shop_time_zone = 'America/Los_Angeles';",
+    )
+
+    # dbt shortens long test names, so name each test by the model it checks.
+    nodes = mapping(mapping(read_json(built / "manifest.json"))["nodes"])
+    statuses = {
+        text(mapping(nodes[text(result["unique_id"])])["attached_node"]): text(
+            result["status"]
+        )
+        for result in map(
+            mapping, sequence(mapping(read_json(built / "run_results.json"))["results"])
+        )
+        if text(result["unique_id"]).startswith(
+            "test.analytics_toolkit.matches_reporting"
+        )
+    }
+    assert statuses == {
+        "model.analytics_toolkit.stg_shopify_costs__sale_costs": "warn",
+        "model.analytics_toolkit.stg_shopify_landing_pages__landing_pages": "pass",
+        "model.analytics_toolkit.stg_shopify_sessions__sessions": "pass",
+    }

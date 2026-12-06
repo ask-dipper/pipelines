@@ -92,7 +92,11 @@ reader's session.
 `stg_shopify_orders__orders.order_date` is the calendar date of `ordered_at` in
 the reporting time zone. When Shopify has no processing time, it falls back to
 the creation time; the warning-level `shopify_orders_order_date_fallback` test
-counts those orders.
+counts those orders. Shopify's report models (sessions, landing pages, costs,
+gift cards, store credit, subscriptions and inventory history) keep Shopify's
+`day` in `shop_time_zone`. Where that zone differs from the reporting time
+zone, the same moment falls on different dates, and the warning-level
+`matches_reporting_time_zone` test on each report's `shop_time_zone` says so.
 
 Shopify staging casts quantities, positions and indexes to their declared
 `bigint` types, so DuckDB and Snowflake resolve the same type. Staging reads
