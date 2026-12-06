@@ -82,6 +82,7 @@ dependencies = [
 dev = [
     { name = "basedpyright" },
     { name = "dagster-dg-cli" },
+    { name = "jinja2" },
     { name = "pytest" },
     { name = "pytest-socket" },
     { name = "pytest-xdist" },
@@ -109,6 +110,7 @@ requires-dist = [
 dev = [
     { name = "basedpyright", specifier = "==1.40.2" },
     { name = "dagster-dg-cli", specifier = "==1.13.25" },
+    { name = "jinja2", specifier = "==3.1.6" },
     { name = "pytest", specifier = "==9.1.1" },
     { name = "pytest-socket", specifier = "==0.8.1" },
     { name = "pytest-xdist", specifier = "==3.8.0" },
