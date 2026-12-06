@@ -12,6 +12,7 @@ import dlt
 from dlt.common.destination import TDestinationReferenceArg
 from dlt.common.destination.exceptions import DestinationUndefinedEntity
 from dlt.destinations.exceptions import DatabaseException
+from dlt.destinations.job_client_impl import SqlJobClientBase
 from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.pipeline.helpers import pipeline_drop
 from dlt.pipeline.pipeline import Pipeline
@@ -38,18 +39,28 @@ def drop_dataset(destination: TDestinationReferenceArg, dataset: str) -> bool:
     return True
 
 
-def table_hints(pipeline: Pipeline) -> dict[str, Mapping[str, object]]:
-    """The hints of each table ``pipeline`` holds at its destination, by
-    the table's name; none for a pipeline that never ran."""
+def _table_exists(pipeline: Pipeline, table: str) -> bool:
+    with pipeline.destination_client() as client:
+        if not isinstance(client, SqlJobClientBase):
+            raise DropFailed("Cannot verify table ownership on this destination")
+        exists, _ = client.get_storage_table(table)
+        return exists
+
+
+def table_hints(pipeline: Pipeline, companion: str) -> dict[str, Mapping[str, object]]:
+    """dlt's table hints, including an untracked companion with no hints so
+    its name alone cannot make it part of another table's drop."""
     try:
         pipeline.sync_destination()
+        held: dict[str, Mapping[str, object]] = {}
+        if pipeline.default_schema_name:
+            schema = pipeline.default_schema
+            held = {t: dict(schema.tables[t]) for t in schema.data_table_names()}
+        if companion not in held and _table_exists(pipeline, companion):
+            held[companion] = {}
+        return held
     except (DatabaseException, PipelineStepFailed) as error:
         raise DropFailed(f"The warehouse refused to be read: {error}") from None
-    name = pipeline.default_schema_name
-    if not name:
-        return {}
-    schema = pipeline.schemas[name]
-    return {table: dict(schema.tables[table]) for table in schema.data_table_names()}
 
 
 def drop_table(pipeline: Pipeline, table: str) -> bool:
@@ -63,6 +74,11 @@ def drop_table(pipeline: Pipeline, table: str) -> bool:
         # A pipeline that never ran has no schema.
         name = pipeline.default_schema_name
         if not name or table not in pipeline.schemas[name].data_table_names():
+            if _table_exists(pipeline, table):
+                raise DropFailed(
+                    f"{pipeline.dataset_name}.{table} exists but is not in the dlt "
+                    "schema. Inspect its ownership before deleting it."
+                )
             return False
         pipeline_drop(pipeline, resources=[table])()
     except (DatabaseException, PipelineStepFailed) as error:

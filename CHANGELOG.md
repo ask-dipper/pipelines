@@ -12,6 +12,11 @@ lists breaking changes and the steps a client upgrade needs.
   neither moves it. Existing unambiguous connection renames keep their fingerprints.
   Upgrade step: none.
 
+- After a raw schema rename, a removed table can be dropped without reloading
+  it first. A snapshot also removes stale rows from a migrated table on its
+  first load. `source_table_drop` now refuses an existing table if dlt cannot
+  confirm it loaded that table. Upgrade step: none.
+
 - Only successful raw load jobs trigger an automatic dbt build. Diagnostic
   jobs and source or table deletions no longer trigger one. No configuration
   changes are needed.
