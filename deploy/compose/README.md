@@ -206,6 +206,25 @@ On Linux, set `DOCKER_SOCKET_GID` to the group that owns `/var/run/docker.sock`
 (use `stat -c '%g' /var/run/docker.sock`). The control-plane containers use this
 supplementary group to launch runs as non-root users.
 
+### Build and check release images
+
+Build the pinned tag with `umask 022` so files copied into the images stay
+readable by the non-root users the containers run as. To keep build logs
+private, set the log file's permissions separately, not the build's umask.
+
+```sh
+version=5.1.0  # Use the client's target version.
+(umask 022; ./scripts/platform local release "v$version") &&
+  docker run --rm --network none --entrypoint sh "analytics-control-plane:$version" \
+    -ec 'test -r /opt/dagster/workspace.yaml'
+```
+
+Run the workspace check as the image's default user, not as root. The
+client's offline model check does not start Dagster and cannot catch this
+failure. Before upgrading, also check that the exact release images start
+and that both Dagster code locations load in an isolated stack. Keep the
+previous release images available for rollback where the upgrade notes allow it.
+
 ## CI checks
 
 `.github/workflows/check.yml` runs on GitHub's hosted `ubuntu-24.04` runner,
