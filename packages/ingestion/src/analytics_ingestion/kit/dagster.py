@@ -284,3 +284,44 @@ def active_runs(
         filters=dg.RunsFilter(job_name=job, tags=tags, statuses=ACTIVE)
     )
     return [record.dagster_run for record in records]
+
+
+def holder(
+    instance: dg.DagsterInstance,
+    resource: str,
+    *,
+    besides: str | None = None,
+    queued: bool = True,
+) -> dg.DagsterRun | None:
+    """A run other than ``besides`` that holds exclusive resource
+    ``resource``: one starting, running or canceling, or with ``queued``,
+    one queued too."""
+    for run in active_runs(instance, tags={EXCLUSIVE_RESOURCE: resource}):
+        waiting = run.status in (
+            dg.DagsterRunStatus.QUEUED,
+            dg.DagsterRunStatus.NOT_STARTED,
+        )
+        if run.run_id != besides and (queued or not waiting):
+            return run
+    return None
+
+
+def hold(context: dg.OpExecutionContext, resource: str, what: str) -> None:
+    """Make this run the one writer of ``what``, whose runs hold exclusive
+    resource ``resource``, or fail. Every job that deletes or rewrites what a
+    load wrote calls it before it acts. A run started with the tag waited in
+    the queue until no other run held it, and later ones wait behind it. A
+    run started without takes the tag now, so no run that holds it starts
+    after, and fails while another is queued or running. A caller tells the
+    job what to act on and never passes the tag."""
+    started_with = context.run.tags.get(EXCLUSIVE_RESOURCE) == resource
+    if not started_with:
+        context.instance.add_run_tags(context.run_id, {EXCLUSIVE_RESOURCE: resource})
+    other = holder(
+        context.instance, resource, besides=context.run_id, queued=not started_with
+    )
+    if other is not None:
+        raise dg.Failure(
+            f"A run of {what} is queued or running (run {other.run_id}); "
+            "start this again once it ends."
+        )

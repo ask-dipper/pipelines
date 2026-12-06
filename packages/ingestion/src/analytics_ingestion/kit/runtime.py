@@ -71,8 +71,14 @@ def dataset_name(source: str) -> str:
 
 
 def resource_tag(source: str) -> str:
-    """The exclusive-resource tag of ``source``'s loads and upgrades."""
+    """The exclusive-resource tag of ``source``'s loads and of every job that
+    rewrites what they wrote (``kit.dagster.hold``)."""
     return re.sub(r"[._]", "-", source)
+
+
+def pipe_resource_tag(pipe: str) -> str:
+    """The exclusive-resource tag of client pipe ``pipe``'s loads."""
+    return f"pipe-{resource_tag(pipe)}"
 
 
 def cpus(cpu_max: Path = CPU_MAX) -> int:

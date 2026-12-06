@@ -34,6 +34,7 @@ from analytics_ingestion.kit.dagster import (
     refresh_schedule,
     schedule_tags,
 )
+from analytics_ingestion.kit.runtime import pipe_resource_tag
 
 
 def job_name(pipe: str) -> str:
@@ -69,7 +70,7 @@ def _pipe_definitions(config: ClientConfig, pipe: str) -> dg.Definitions:
         return dg.MaterializeResult(value=None, metadata=metadata)
 
     job = job_name(pipe)
-    resource = f"pipe-{pipe.replace('_', '-')}"
+    resource = pipe_resource_tag(pipe)
     tags = {
         **job_tags(resource, DEFAULT_MAX_RUNTIME),
         **dataset_tag(dataset_name(pipe)),

@@ -23,7 +23,6 @@ from analytics_client_config import ClientConfig, load
 from analytics_client_config.pipe_repository import PipeFileError
 from analytics_client_config.run_tags import (
     DBT_PROJECT,
-    EXCLUSIVE_RESOURCE,
     STARTABLE,
     WORK_LANE,
 )
@@ -32,7 +31,7 @@ from pydantic import Field
 from analytics_ingestion import source_data
 from analytics_ingestion.defs import source_check
 from analytics_ingestion.defs.staging_ownership import check_project, project_state
-from analytics_ingestion.kit.dagster import active_runs
+from analytics_ingestion.kit.dagster import holder
 from analytics_ingestion.kit.drop import DropFailed
 from analytics_ingestion.source_data import Owned, owned, pipe_owned
 
@@ -75,13 +74,15 @@ def _config_refusal(env: Mapping[str, str], what: Owned) -> str | None:
 
 
 def _run_refusal(instance: dg.DagsterInstance, what: Owned) -> str | None:
-    runs = active_runs(instance, tags={EXCLUSIVE_RESOURCE: what.resource})
-    check = source_check.active_check(instance, what.source) if what.pipe else None
-    if check is not None:
-        runs.append(check)
-    if runs:
+    """Why a run of ``what`` stops the drop. The drop holds the dbt project's
+    exclusive resource, not the source's, but the source is off, so nothing
+    schedules its loads: one left queued or running is refused."""
+    run = holder(instance, what.resource)
+    if run is None and what.pipe:
+        run = source_check.active_check(instance, what.source)
+    if run is not None:
         return (
-            f"A run of {what.source} is queued or running (run {runs[0].run_id}); "
+            f"A run of {what.source} is queued or running (run {run.run_id}); "
             "drop it once that ends."
         )
     return None

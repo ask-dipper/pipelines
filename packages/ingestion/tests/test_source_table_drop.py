@@ -263,26 +263,40 @@ def test_a_drop_refuses_what_is_not_a_table_taken_out(
     assert rows(tmp_path, TABLES, "c") == [("prices",), ("products",)]
 
 
-def test_a_drop_waits_for_a_run_of_the_connection(
-    tmp_path: Path, throttled_adapter: ThrottledAdapter, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.usefixtures("taken_out")
+@pytest.mark.parametrize(
+    ("status", "tagged", "drops"),
+    [
+        (dg.DagsterRunStatus.STARTED, True, False),
+        # Started without the tag, the drop took it after the queue let a load go.
+        (dg.DagsterRunStatus.NOT_STARTED, False, False),
+        (dg.DagsterRunStatus.NOT_STARTED, True, True),
+    ],
+)
+def test_a_drop_holds_its_connection_against_its_loads(
+    tmp_path: Path, status: dg.DagsterRunStatus, tagged: bool, drops: bool
 ) -> None:
-    _ = loaded(tmp_path, throttled_adapter, monkeypatch)
     with dg.instance_for_test() as instance:
-        for run_id, resource in (
-            ("other", "google-sheets-d"),
-            ("same", "google-sheets-c"),
+        for run_id, resource, state in (
+            ("other", "google-sheets-d", dg.DagsterRunStatus.STARTED),
+            ("same", "google-sheets-c", status),
         ):
-            run = dg.DagsterRun(
-                "google_sheets_c_load", run_id, tags={EXCLUSIVE_RESOURCE: resource}
-            )
-            _ = instance.add_run(run.with_status(dg.DagsterRunStatus.STARTED))
+            tags = {EXCLUSIVE_RESOURCE: resource}
+            _ = instance.add_run(dg.DagsterRun("load", run_id, status=state, tags=tags))
+        result = job.execute_in_process(
+            run_config=settings(PRICES_TABLE),
+            instance=instance,
+            tags={EXCLUSIVE_RESOURCE: "google-sheets-c"} if tagged else {},
+            raise_on_error=False,
+        )
+        held = instance.get_run_by_id(result.run_id)
 
-        with pytest.raises(dg.Failure, match=r"run of google_sheets.c .*run same"):
-            _ = job.execute_in_process(
-                run_config=settings(PRICES_TABLE), instance=instance
-            )
-
-    assert rows(tmp_path, TABLES, "c") == [("prices",), ("products",)]
+    failure = result.failure_data_for_node("drop_source_table")
+    assert (failure is None) is drops
+    assert failure is None or "(run same)" in str(failure.error)
+    assert held is not None and held.tags[EXCLUSIVE_RESOURCE] == "google-sheets-c"
+    left = [("products",)] if drops else [("prices",), ("products",)]
+    assert rows(tmp_path, TABLES, "c") == left
 
 
 @pytest.mark.parametrize("daily", [False, True])
@@ -452,7 +466,8 @@ def test_the_job_is_startable_serialized_and_defined_without_the_source(
 ) -> None:
     assert STARTABLE.items() <= job.tags.items()
     assert WORK_LANE.items() <= job.tags.items()
-    assert job.tags[EXCLUSIVE_RESOURCE] == "source-table-drop"
+    # Each run holds its connection's resource (kit.dagster.hold).
+    assert EXCLUSIVE_RESOURCE not in job.tags
     assert job.tags["dagster/max_retries"] == "0"
     _ = write_client(monkeypatch, tmp_path)
 

@@ -84,14 +84,20 @@ def _schemata(database: Path) -> set[str]:
     return {str(name) for (name,) in rows}
 
 
-def _execute(source: str, tags: Mapping[str, str]) -> dg.ExecuteInProcessResult:
-    with dg.instance_for_test() as instance:
-        return module.job.execute_in_process(
-            run_config={"ops": {module.OP_NAME: {"config": {"source": source}}}},
-            instance=instance,
-            tags=dict(tags),
-            raise_on_error=False,
-        )
+def _execute(
+    source: str,
+    tags: Mapping[str, str],
+    instance: dg.DagsterInstance | None = None,
+) -> dg.ExecuteInProcessResult:
+    if instance is None:
+        with dg.instance_for_test() as fresh:
+            return _execute(source, tags, fresh)
+    return module.job.execute_in_process(
+        run_config={"ops": {module.OP_NAME: {"config": {"source": source}}}},
+        instance=instance,
+        tags=dict(tags),
+        raise_on_error=False,
+    )
 
 
 def _resource(env: Mapping[str, str], source: str) -> dict[str, str]:
@@ -200,7 +206,7 @@ def test_a_connection_gets_its_source_s_declared_columns(
     assert request.tags[module.FINGERPRINT_TAG].startswith("veracore.a:")
 
 
-def test_run_refuses_unlisted_stepless_and_untagged_runs(
+def test_run_refuses_unlisted_and_stepless_sources(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     env = _environment(tmp_path, monkeypatch, ORDERS + _IMPACT)
@@ -212,15 +218,35 @@ def test_run_refuses_unlisted_stepless_and_untagged_runs(
     assert "impact_radius declares no raw schema migration and no columns" in _failure(
         _execute("impact_radius", _resource(env, "impact_radius"))
     )
-    for tags in ({}, {EXCLUSIVE_RESOURCE: "klaviyo"}):
-        assert f"{EXCLUSIVE_RESOURCE}=shopify-orders" in _failure(
-            _execute("shopify_orders", tags)
-        )
     assert "shopify_orders_raw" in _schemata(database)
     assert _orders_columns(database, "shopify_orders_raw") == OLDER | {
         "_dlt_load_id",
         "_dlt_id",
     }
+
+
+def test_an_untagged_run_takes_its_sources_tag_or_waits_for_its_load(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = _environment(tmp_path, monkeypatch)
+    database = _older_orders(env, "shopify_orders_raw")
+    with dg.instance_for_test() as instance:
+        load = dg.DagsterRun(
+            "shopify_orders_load", "load", tags={EXCLUSIVE_RESOURCE: "shopify-orders"}
+        )
+        _ = instance.add_run(load.with_status(dg.DagsterRunStatus.STARTED))
+        refused = _execute("shopify_orders", {}, instance)
+        assert "run load" in _failure(refused)
+        assert "shopify_orders_raw" in _schemata(database)
+
+        instance.report_run_canceled(instance.get_run_by_id("load") or load)
+        result = _execute("shopify_orders", {EXCLUSIVE_RESOURCE: "klaviyo"}, instance)
+        held = instance.get_run_by_id(result.run_id)
+
+    assert result.success
+    assert held is not None and held.tags[EXCLUSIVE_RESOURCE] == "shopify-orders"
+    assert "shopify_orders_raw" not in _schemata(database)
+    assert "retail_location_id" in _orders_columns(database)
 
 
 def test_a_migration_conflict_fails_without_retry_and_adds_nothing(

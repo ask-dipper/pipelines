@@ -8,7 +8,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 import dagster as dg
-from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import STARTABLE, WORK_LANE
 from dagster._core.execution.backfill import BulkActionsFilter, BulkActionStatus
 from dlt.destinations.exceptions import DatabaseException
 from dulwich.errors import NotGitRepository
@@ -16,7 +16,7 @@ from pydantic import Field
 
 from analytics_ingestion.defs.history_trim_revision import checked_config
 from analytics_ingestion.defs.retention import options_for
-from analytics_ingestion.kit.dagster import active_runs, run_setting
+from analytics_ingestion.kit.dagster import hold, holder, run_setting
 from analytics_ingestion.kit.history_trim import (
     ConfirmedTrim,
     HistoryTrim,
@@ -93,10 +93,9 @@ def _checked_trim(env: Mapping[str, str], ask: TrimConfig) -> tuple[Trim, str]:
 
 
 def _busy(context: dg.OpExecutionContext, source: str) -> bool:
-    tags = {EXCLUSIVE_RESOURCE: resource_tag(source)}
-    if any(
-        run.run_id != context.run_id for run in active_runs(context.instance, tags=tags)
-    ):
+    """Whether a load of ``source`` waits in the queue or a backfill of it is
+    active: either would load after the trim."""
+    if holder(context.instance, resource_tag(source), besides=context.run_id):
         return True
     assets = ["raw", *source.split(".")]
     filters = BulkActionsFilter(statuses=ACTIVE_BACKFILLS)
@@ -201,8 +200,7 @@ def _operate(
 ) -> Mapping[str, dg.TextMetadataValue | dg.JsonMetadataValue | dg.IntMetadataValue]:
     support = trimmable(ask.source)
     trim, revision = _checked_trim(env, ask)
-    if context.run.tags.get(EXCLUSIVE_RESOURCE) != resource_tag(trim.source):
-        raise ValueError("History trim needs the source's exclusive-resource tag")
+    hold(context, resource_tag(trim.source), trim.source)
     if _busy(context, trim.source):
         raise ValueError(
             "Wait for this source's queued loads or active backfills to finish"

@@ -13,9 +13,11 @@ from analytics_client_config import CADENCES, Cadence, Refresh
 from dlt.destinations.impl.ducklake.configuration import DuckLakeCredentials
 
 from analytics_ingestion.kit.dagster import (
+    EXCLUSIVE_RESOURCE,
     ScheduleSpec,
     cadence_tags,
     cron,
+    holder,
     job_tags,
     load_job,
     refresh_schedule,
@@ -354,3 +356,31 @@ def test_a_schedule_skips_while_a_run_is_canceling() -> None:
     assert tick(timer(), at).requests
     result = tick(timer(), at, running=JOB, status=dg.DagsterRunStatus.CANCELING)
     assert not result.requests and result.skip_message
+
+
+def test_a_waiting_run_holds_a_resource_only_for_a_run_the_queue_did_not_order() -> (
+    None
+):
+    with dg.instance_for_test() as instance:
+        for run_id, status in (
+            ("mine", dg.DagsterRunStatus.STARTED),
+            ("waiting", dg.DagsterRunStatus.NOT_STARTED),
+        ):
+            _ = instance.add_run(
+                dg.DagsterRun(
+                    "load",
+                    run_id,
+                    status=status,
+                    tags={EXCLUSIVE_RESOURCE: "shopify-orders"},
+                )
+            )
+
+        def held(*, queued: bool = True) -> str | None:
+            run = holder(instance, "shopify-orders", besides="mine", queued=queued)
+            return None if run is None else run.run_id
+
+        # Started untagged, a run took the tag: any other run may be ahead.
+        assert held() == "waiting"
+        # Started with it, the queue held the others back behind this run.
+        assert held(queued=False) is None
+        assert holder(instance, "klaviyo") is None

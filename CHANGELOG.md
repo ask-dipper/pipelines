@@ -7,6 +7,21 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: `contract.json` lists the sources `source_history_trim` trims,
+  `drop_jobs.jobs.source_history_trim.sources`, as a list of names in place
+  of a map from each source to its exclusive-resource tag (#251). Every job
+  that writes a source's data holds the source's
+  `analytics/exclusive-resource` tag the same way (ADR 0061): a run of
+  `source_history_trim`, `source_table_drop` or `raw_upgrade` started
+  without it takes it, then refuses while a run of the source is queued or
+  running, so no load can start between its check and its write. A run
+  started with the tag refuses only a run that is starting, running or
+  canceling. A history trim no longer fails for want of the tag,
+  `source_table_drop` drops tables of different connections at once, and
+  `raw_upgrade` starts by hand with just the source. Upgrade step: a caller
+  reads the list and stops setting the tag on history-trim runs; Dipper
+  changes before it upgrades.
+
 - Docker removes each Dagster run container when it exits, so stopped run
   containers no longer pile up on the host (#193). A run's status and logs
   stay in Postgres and the `artifacts` volume. Upgrade step: remove the run

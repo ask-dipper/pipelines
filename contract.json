@@ -13563,12 +13563,12 @@
           "rows",
           "receipt_run"
         ],
-        "sources": {
-          "shopify_inventory_history": "shopify-inventory-history",
-          "shopify_landing_pages": "shopify-landing-pages",
-          "shopify_orders": "shopify-orders",
-          "shopify_sessions": "shopify-sessions"
-        }
+        "sources": [
+          "shopify_inventory_history",
+          "shopify_landing_pages",
+          "shopify_orders",
+          "shopify_sessions"
+        ]
       },
       "source_table_drop": {
         "settings": {

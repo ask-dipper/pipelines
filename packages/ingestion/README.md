@@ -184,14 +184,15 @@ the source's legacy raw schemas, then adds the declared columns, so the
 columns land on the tables the migration moved. A source that declares only
 one of the two gets that one. The run loads no rows, so it starts no dbt
 build. Its run metadata lists the schemas migrated and the columns added by
-table. It refuses a source `client.yaml` doesn't turn on, a source with
-neither a declared rename nor declared columns, and a run without the source's
-`analytics/exclusive-resource` tag, which keeps it apart from the source's
-loads. It also refuses a run the sensor asked for before what the source
-declares changed, such as before a `client.yaml` edit; the sensor asks again.
+table. It refuses a source `client.yaml` doesn't turn on and a source with
+neither a declared rename nor declared columns. It holds the source's
+`analytics/exclusive-resource` tag, as every job that writes a source's data
+does (`kit.dagster.hold`): a run started without it takes it, and refuses
+while a run of the source is queued or running. It also refuses a run the
+sensor asked for before what the source declares changed, such as before a
+`client.yaml` edit; the sensor asks again.
 
-It is not a startable job; to run it by hand, give it the source and that
-tag. The job refuses a source with tables under both a legacy schema and
+It is not a startable job; to run it by hand, give it the source. The job refuses a source with tables under both a legacy schema and
 its current one, and no job settles that yet
 ([ADR 0075](../../docs/adrs/0075-rehearse-raw-upgrades.md)). `source_drop`
 refuses when turning the source off disables staging a client model reads.

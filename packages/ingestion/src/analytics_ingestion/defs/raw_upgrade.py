@@ -13,11 +13,12 @@ The ``raw_upgrade_after_release`` sensor starts it. It records, per enabled
 source, a fingerprint of the renames and columns the source declares once a
 run for that fingerprint succeeded, so it asks again only when a release
 changes them or a source is turned on. A failed run is asked for again, up
-to ``ATTEMPTS`` runs per fingerprint. Each run carries its source's
-exclusive-resource tag, so it never runs beside that source's load; a run
-started without that tag is refused. So is a run whose fingerprint tag no
-longer matches what the source declares, such as one queued before
-client.yaml changed: its success would be recorded for work it didn't do.
+to ``ATTEMPTS`` runs per fingerprint. Each run holds its source's exclusive
+resource (``kit.dagster.hold``), so it never runs beside that source's load.
+The sensor starts it with the tag, so it waits for a running load. A run
+whose fingerprint tag no longer matches what the source declares, such as
+one queued before client.yaml changed, is refused: its success would be
+recorded for work it didn't do.
 Each tick also publishes which sources have pending legacy load packages
 (``kit.migration_gates``). Both register
 while client.yaml turns on a source that declares a rename or its columns.
@@ -36,7 +37,7 @@ from pydantic import Field
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.declared_columns import declared
-from analytics_ingestion.kit.dagster import ACTIVE
+from analytics_ingestion.kit.dagster import ACTIVE, hold
 from analytics_ingestion.kit.migration_gates import sync_pending_status
 from analytics_ingestion.kit.migrations import (
     MigrationConflictError,
@@ -59,10 +60,7 @@ class RawUpgradeConfig(dg.Config):
     """Which source's raw data to bring up to this release."""
 
     source: str = Field(
-        description=(
-            "The source as client.yaml lists it, such as shopify_orders. "
-            "The run needs that source's analytics/exclusive-resource tag."
-        )
+        description=("The source as client.yaml lists it, such as shopify_orders.")
     )
 
 
@@ -100,12 +98,6 @@ def refusal(config: ClientConfig, source: str, tags: Mapping[str, str]) -> str |
             f"{source} declares no raw schema migration and no columns; "
             "it has nothing to upgrade"
         )
-    wanted = resource_tag(source)
-    if tags.get(EXCLUSIVE_RESOURCE) != wanted:
-        return (
-            f"Start the run with the tag {EXCLUSIVE_RESOURCE}={wanted}, so it "
-            f"never runs beside a load of {source}"
-        )
     # A success is recorded under the fingerprint the sensor asked with, so
     # the run must do what that fingerprint stands for.
     asked = tags.get(FINGERPRINT_TAG)
@@ -132,6 +124,7 @@ def upgrade_raw(
     loaded = client_config()
     if (why := refusal(loaded, source, context.run.tags)) is not None:
         raise dg.Failure(why, allow_retries=False)
+    hold(context, resource_tag(source), source)
     # The order matters: columns go on the tables the migration moved.
     migrated: list[MigrationResult] = []
     if renames_for_source(source, loaded):

@@ -98,6 +98,25 @@ metadata. A refused run exposes the reason in Dagster's failure description,
 so a caller can show it without reading log text. No separate reason code is
 required.
 
+### One rule for a job that writes a source's data (2026-12-06)
+
+Every job that deletes or rewrites a source's data while the source is on
+(`source_table_drop`, `source_history_trim` and `raw_upgrade`) holds the
+source's exclusive resource the same way, through `kit.dagster.hold`. Its
+value is the source's `analytics/exclusive-resource` tag, the one its loads
+carry (`resource_tag`). No caller has to set the tag:
+
+- A run started with the tag was ordered by Dagster's queue against every
+  other run with it, so it refuses only a run of the source that is
+  starting, running or canceling.
+- A run started without the tag takes it as its first step. The queue let
+  it start without comparing it with the source's runs, so it also refuses
+  any that is queued. Once it holds the tag, the queue keeps a later load
+  waiting behind it, so no load can start between its check and its write.
+
+`source_drop` runs with the source off and holds the `dbt_project` resource,
+so it does not take the source's tag; it refuses while any run holds it.
+
 ## Consequences
 
 - A source, a check or a removed model can be cleaned up by name, with no

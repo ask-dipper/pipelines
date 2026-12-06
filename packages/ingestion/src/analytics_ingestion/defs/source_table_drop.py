@@ -9,10 +9,11 @@ dataset, ``raw_<source>_<connection>``, and deletes that one table, the listing 
 its keys when it was windowed, what dlt remembers of them and their assets'
 materializations. It takes no dataset and no SQL (ADR 0061). It refuses a
 name that isn't one, a source whose connections list no tables, a
-connection client.yaml doesn't list, a table the connection still lists,
-and a connection a run of whose load is queued or running. Run again, it
-finds nothing and says so. ``source_drop`` deletes a whole connection once
-it is off.
+connection client.yaml doesn't list and a table the connection still lists.
+It holds the connection's exclusive resource while it works, so none of the
+connection's loads runs beside it, and refuses while one is queued or
+running (``kit.dagster.hold``). Run again, it finds nothing and says so.
+``source_drop`` deletes a whole connection once it is off.
 """
 
 import os
@@ -22,10 +23,10 @@ from typing import cast
 
 import dagster as dg
 from analytics_client_config import ClientConfig, load, renames_for_source
-from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
+from analytics_client_config.run_tags import STARTABLE, WORK_LANE
 from pydantic import Field
 
-from analytics_ingestion.kit.dagster import active_runs
+from analytics_ingestion.kit.dagster import hold
 from analytics_ingestion.kit.drop import DropFailed, drop_table, table_hints
 from analytics_ingestion.kit.migrated_schema import restore_migrated_schema
 from analytics_ingestion.kit.runtime import dataset_name, target, target_name
@@ -84,11 +85,9 @@ def left(
     return (table, keys) if keys not in listed and lists else (table,)
 
 
-def refusal(
-    instance: dg.DagsterInstance, env: Mapping[str, str], name: str
-) -> tuple[WindowedSource, str] | str:
+def refusal(env: Mapping[str, str], name: str) -> tuple[WindowedSource, str] | str:
     """The connection and table ``name`` names, or why the table may not be
-    dropped now."""
+    dropped."""
     found = NAME.fullmatch(name)
     if found is None:
         return f"{name!r} is not a table's name; write <source>.<connection>.<table>."
@@ -104,12 +103,6 @@ def refusal(
         )
     if table in {each.name for each in source.tables}:
         return f"client.yaml still lists {name}; take the table out, then drop it."
-    runs = active_runs(instance, tags={EXCLUSIVE_RESOURCE: resource_tag(source.name)})
-    if runs:
-        return (
-            f"A run of {source.name} is queued or running (run {runs[0].run_id}); "
-            "drop the table once that ends."
-        )
     return source, table
 
 
@@ -151,10 +144,11 @@ def drop_source_table(
     context: dg.OpExecutionContext, config: SourceTableDropConfig
 ) -> dg.Output[None]:
     try:
-        found = refusal(context.instance, os.environ, config.table.strip())
+        found = refusal(os.environ, config.table.strip())
         if isinstance(found, str):
             raise dg.Failure(found)
         source, table = found
+        hold(context, resource_tag(source.name), source.name)
         names, dropped = drop(os.environ, source, table)
     except (DropFailed, OSError, ValueError) as error:
         raise dg.Failure(str(error)) from None
@@ -190,8 +184,6 @@ job = dg.JobDefinition(
     tags={
         **STARTABLE,
         **WORK_LANE,
-        # One drop at a time; the connection's own loads are refused, not queued.
-        EXCLUSIVE_RESOURCE: JOB_NAME.replace("_", "-"),
         "dagster/max_retries": "0",
         "dagster/max_runtime": str(MAX_SECONDS),
     },

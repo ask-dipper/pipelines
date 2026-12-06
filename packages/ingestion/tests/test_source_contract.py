@@ -21,8 +21,8 @@ DIAGNOSTIC = "scaffold_check"
 NOT_LOADS = {DIAGNOSTIC, "google_sheets_tabs", "raw_look", "source_history_trim"}
 # Google Sheets' jobs that are there whether or not client.yaml lists it.
 ALWAYS = {"google_sheets_tabs", "source_table_drop"}
-# Jobs each of whose runs carries its source's exclusive-resource tag.
-PER_RUN_RESOURCE = {"raw_upgrade"}
+# Jobs each of whose runs takes its source's exclusive-resource tag.
+PER_RUN_RESOURCE = {"raw_upgrade", "source_table_drop"}
 
 
 def load(

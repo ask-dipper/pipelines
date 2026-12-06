@@ -38,3 +38,9 @@ transaction leaves both data and receipt untouched.
 The caller starts one linked `dbt_build` when the receipt is available. The general build sensor
 ignores the maintenance job, including previews. Repeating the reporting build does not repeat
 the deletion. Older DuckLake snapshots and backups are outside this job's scope.
+
+Amended 2026-12-06: a run holds the source's exclusive resource by the rule
+[0061](0061-delete-data-through-named-jobs.md) now states for every job that
+writes a source's data. A run started without the tag takes it and refuses
+the source's queued runs too, so a caller no longer sets it, and
+`contract.json` lists the sources the job trims without their tags.

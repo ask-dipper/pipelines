@@ -51,6 +51,10 @@ whether to keep a copy per day.
   `client.yaml` doesn't list, a table the connection still lists, and a
   connection whose load is queued or running. `source_drop` still deletes a
   whole connection, and only once it is off.
+- Amended 2026-12-06: the job has no fixed exclusive-resource tag. Each run
+  takes its connection's, `<source>-<connection>`, by the rule in
+  [0061](0061-delete-data-through-named-jobs.md), so drops of different
+  connections run together and no load of the connection starts during one.
 
 ## Consequences
 
