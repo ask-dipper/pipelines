@@ -31,7 +31,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import cast
-from urllib.parse import urlsplit
+from urllib.parse import quote, quote_plus, urlsplit
 
 import yaml
 from analytics_client_config import SOURCE_NAMES
@@ -291,8 +291,32 @@ def secret_values(pipe: Pipe, values: Mapping[str, object]) -> dict[str, str]:
     return found
 
 
+def _spellings(secrets: Sequence[str]) -> list[str]:
+    """Each secret as written and as a URL or form encodes it, longest first,
+    so a spelling is replaced before one it contains."""
+    found = {
+        spelling
+        for secret in secrets
+        for spelling in (
+            secret,
+            quote(secret),
+            quote(secret, safe=""),
+            quote_plus(secret),
+        )
+    }
+    return sorted(found, key=len, reverse=True)
+
+
 def redact(text: str, secrets: Sequence[str]) -> str:
-    """``text`` with every secret replaced, for errors that may quote a URL."""
-    for secret in secrets:
-        text = text.replace(secret, "***")
+    """``text`` with every secret replaced, also where a URL quotes it."""
+    for spelling in _spellings(secrets):
+        text = text.replace(spelling, "***")
     return text
+
+
+def redact_bytes(body: bytes, secrets: Sequence[str]) -> bytes:
+    """``body`` with every secret's UTF-8 spellings replaced, for a response
+    read as bytes."""
+    for spelling in _spellings(secrets):
+        body = body.replace(spelling.encode(), b"***")
+    return body
