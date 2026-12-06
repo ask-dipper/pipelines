@@ -15,36 +15,23 @@ per namespace (ADR 0078). Two runs read them:
   them, and the toolkit staging that build left out, reading everything else
   from the namespace the build wrote.
 
-What dbt's ``state:modified`` misses is a change of the settings that render
-into SQL, such as a new named connection or another reporting time zone, and
-of a project's or a package's ``vars`` and of a variable a file reads with
-``env_var``. A run
-whose settings, ``dbt_project.yml`` files, variables or dbt version differ from
-the kept ones therefore reads no kept build, as when none is kept: it builds
-everything. A build forgets the kept build before it writes,
-so a failed build leaves none, and a check that a build overlapped builds
-everything again. The kept files hold no secret and no row of data: the
-manifest is the one dbt parsed before the build, without the SQL it compiled.
+A run whose settings (``dbt_settings``) differ from the kept ones reads no
+kept build, as when none is kept: it builds everything. A build forgets the
+kept build before it writes, so a failed build leaves none, and a check that
+a build overlapped builds everything again. The kept files hold no secret and
+no row of data: the manifest is the one dbt parsed before the build, without
+the SQL it compiled.
 """
 
-import hashlib
 import json
 import os
-import re
 import shutil
 import tempfile
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from importlib.metadata import version
 from pathlib import Path
 from typing import cast
 
-from analytics_transformations.client_dbt import (
-    ENABLED_SOURCES,
-    REPORTING_TIME_ZONE,
-    TARGET,
-    dbt_env,
-)
 from analytics_transformations.dbt_runs import (
     EVERYTHING,
     PARSED_MANIFEST,
@@ -53,6 +40,7 @@ from analytics_transformations.dbt_runs import (
     Where,
     run_output,
 )
+from analytics_transformations.dbt_settings import UNCOMPARABLE, settings
 from analytics_transformations.manifest_values import (
     mapping,
     read_json,
@@ -62,20 +50,6 @@ from analytics_transformations.manifest_values import (
 
 STATE_VARIABLE = "ANALYTICS_DBT_STATE_PATH"
 MANIFEST = "manifest.json"
-# The files that hold a project's vars, which dbt does not compare.
-PROJECT_FILES = ("dbt_project.yml", "vars.yml")
-# Each ``env_var`` call in a project's files, and the name it reads when that
-# is the whole of a literal, quoted as in SQL or in a YAML string. A name that
-# is not a literal cannot be compared.
-ENV_VAR = re.compile(r"""\benv_var\s*\(\s*(?:(''|""|'|")(\w+)\1\s*(?=[,)]))?""")
-RENDERED_FILES = (".sql", ".yml", ".yaml", ".py")
-# The profile names the warehouse, which RENDERING covers, and its secrets;
-# dbt keeps variables with this prefix out of everything but the profile.
-UNREAD_FILES = ("profiles.yml",)
-SECRET_PREFIX = "DBT_ENV_SECRET_"
-NAMESPACE = "DBT_NAMESPACE"
-UNCOMPARABLE = "uncomparable"
-SKIPPED_FOLDERS = frozenset({"target", "logs"})
 BUILD = "build.json"
 # What a check selects beside the toolkit staging the kept build left out.
 CHANGED = "state:modified+"
@@ -86,24 +60,6 @@ RELATION_TYPES = ("model", "seed", "snapshot", "function")
 NODE_TYPES = ("seed", "snapshot", "test", "unit_test", "function")
 TOOLKIT_PACKAGE = "analytics_toolkit"
 UNION_CONNECTIONS = f"macro.{TOOLKIT_PACKAGE}.union_connections"
-# The variables, beside the project's files, that change what dbt renders or
-# where a relation is. DBT_NAMESPACE is left out: a check reads a build kept
-# in another namespace.
-RENDERING = (
-    ENABLED_SOURCES,
-    REPORTING_TIME_ZONE,
-    TARGET,
-    "ANALYTICS_TOOLKIT_DBT",
-    "DBT_RAW_ROOT",
-    "DUCKDB_PATH",
-    "DUCKLAKE_CATALOG_HOST",
-    "DUCKLAKE_CATALOG_PORT",
-    "DUCKLAKE_CATALOG_DATABASE",
-    "DUCKLAKE_DATA_PATH",
-    "SNOWFLAKE_ACCOUNT",
-    "SNOWFLAKE_DATABASE",
-    "SNOWFLAKE_SCHEMA",
-)
 
 
 @dataclass(frozen=True)
@@ -114,107 +70,6 @@ class KeptBuild:
     folder: Path
     skipped: tuple[str, ...]
     invocation: str = ""
-
-
-def _digest(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
-
-
-def _files(folder: Path) -> Iterable[tuple[str, Path]]:
-    """Each file under ``folder`` by its path from ``folder``, installed and
-    linked packages included, artifact and hidden folders aside."""
-    seen: set[str] = set()
-    for root, folders, files in os.walk(folder, followlinks=True):
-        real = os.path.realpath(root)
-        if real in seen:
-            folders[:] = []
-            continue
-        seen.add(real)
-        folders[:] = [
-            name
-            for name in folders
-            if name not in SKIPPED_FOLDERS and not name.startswith(".")
-        ]
-        for name in files:
-            path = Path(root) / name
-            yield path.relative_to(folder).as_posix(), path
-
-
-def _project_files(files: Mapping[str, Path]) -> str:
-    """A digest of each ``PROJECT_FILES`` file of the projects and packages."""
-    found = sorted(
-        (key, _digest(path))
-        for key, path in files.items()
-        if path.name in PROJECT_FILES
-    )
-    return hashlib.sha256(json.dumps(found).encode()).hexdigest()
-
-
-def _variables_read(
-    env: Mapping[str, str], files: Mapping[str, Path], toolkit: Path
-) -> str:
-    """A digest of each variable ``files`` read with ``env_var`` and its value
-    in ``env``, DBT_NAMESPACE aside, or ``UNCOMPARABLE`` when a call names its
-    variable other than literally or a file outside ``toolkit`` reads
-    DBT_NAMESPACE: only the toolkit's schema naming may tell a check's
-    namespace from the one it reads. A file can read a variable while dbt
-    parses or while it builds, so the files are read rather than what dbt
-    noted while parsing."""
-    names: set[str] = set()
-    for path in files.values():
-        if not path.name.endswith(RENDERED_FILES) or path.name in UNREAD_FILES:
-            continue
-        read = _names(path)
-        if read is None or (NAMESPACE in read and not _within(path, toolkit)):
-            return UNCOMPARABLE
-        names |= read
-    names -= {NAMESPACE}
-    read = sorted(
-        (name, env.get(name)) for name in names if not name.startswith(SECRET_PREFIX)
-    )
-    return hashlib.sha256(json.dumps(read).encode()).hexdigest()
-
-
-def _names(path: Path) -> set[str] | None:
-    """The variables ``path`` reads with ``env_var``; None when a call names
-    one other than literally."""
-    names: set[str] = set()
-    for match in ENV_VAR.finditer(path.read_text(errors="replace")):
-        if match.group(2) is None:
-            return None
-        names.add(match.group(2))
-    return names
-
-
-def _within(path: Path, folder: Path) -> bool:
-    return Path(os.path.realpath(path)).is_relative_to(os.path.realpath(folder))
-
-
-def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
-    """What renders ``where.project`` besides what dbt compares: the client
-    settings ``analytics-dbt`` generates, the warehouse and raw files the
-    profile and sources name, the profile, the dbt version, the
-    ``dbt_project.yml`` and
-    ``vars.yml`` of the project, the toolkit and each package, whose ``vars``
-    dbt does not compare, and the variables their files read with
-    ``env_var``. Files and variables are kept as digests, so none is a
-    secret."""
-    generated = dbt_env(env)
-    project = where.project
-    toolkit = Path(generated.get("ANALYTICS_TOOLKIT_DBT", "") or project)
-    profiles = Path(generated.get("DBT_PROFILES_DIR", "") or project)
-    files = {
-        f"{label}/{name}": path
-        for label, folder in (("project", project), ("toolkit", toolkit))
-        for name, path in _files(folder)
-    }
-    return {
-        **{name: generated.get(name, "") for name in RENDERING},
-        "dbt": version("dbt-core"),
-        "profile": _digest(profiles / "profiles.yml"),
-        "project_files": _project_files(files),
-        "env_var": _variables_read(generated, files, toolkit),
-    }
 
 
 def _folder(env: Mapping[str, str], namespace: str) -> Path | None:
@@ -301,7 +156,10 @@ def last_build(
         return None
     into = where.target / "state"
     into.mkdir(parents=True, exist_ok=True)
-    _ = shutil.copyfile(folder / MANIFEST, into / MANIFEST)
+    try:
+        _ = shutil.copyfile(folder / MANIFEST, into / MANIFEST)
+    except FileNotFoundError:
+        return None
     invocation = _invocation(into / MANIFEST)
     if built["invocation"] != invocation:
         return None
@@ -353,15 +211,32 @@ def _selector(node: object) -> str:
     return "fqn:" + ".".join(map(text, sequence(mapping(node)["fqn"])))
 
 
-def _reads_connections(node: object) -> bool:
-    """Whether a node reads every connection of a source. Its SQL lists the
-    connections whose raw tables were there when it was built, so a
-    connection's first load changes it."""
+def _macros(node: object) -> list[str]:
     depends_on = mapping(mapping(node).get("depends_on") or {})
-    return UNION_CONNECTIONS in sequence(depends_on.get("macros") or [])
+    return list(map(text, sequence(depends_on.get("macros") or [])))
 
 
-def _is_view(node: object) -> bool:
+def _connection_macros(manifest: object) -> set[str]:
+    """The macros that union a source's connections, directly or through
+    another macro."""
+    macros = mapping(mapping(manifest).get("macros") or {})
+    found = {UNION_CONNECTIONS}
+    grew = True
+    while grew:
+        more = {id_ for id_, macro in macros.items() if found & set(_macros(macro))}
+        grew = bool(more - found)
+        found |= more
+    return found
+
+
+def _reads_connections(node: object, readers: set[str]) -> bool:
+    """Whether a node reads every connection of a source, through one of
+    ``readers``. Its SQL lists the connections whose raw tables were there
+    when it was built, so a connection's first load changes it."""
+    return bool(readers & set(_macros(node)))
+
+
+def _is_view(node: object, readers: set[str]) -> bool:
     """A toolkit view whose SQL depends on the project's files alone. A
     client's view may render its SQL from the warehouse, as with
     ``run_query``, so only the toolkit's, whose macros are known, qualify."""
@@ -369,7 +244,7 @@ def _is_view(node: object) -> bool:
     config = mapping(entry["config"])
     view = entry["resource_type"] == "model" and config["materialized"] == "view"
     ours = entry.get("package_name") == TOOLKIT_PACKAGE
-    return view and ours and not _reads_connections(entry)
+    return view and ours and not _reads_connections(entry, readers)
 
 
 def narrowable(manifest: object) -> bool:
@@ -396,6 +271,7 @@ def _between(manifest: object, modified: Iterable[str]) -> set[str]:
     connection's first load."""
     nodes = _nodes(manifest)
     parents = mapping(mapping(manifest).get("parent_map") or {})
+    readers = _connection_macros(manifest)
     reaches: dict[str, bool] = {}
 
     def reads(id_: str) -> bool:
@@ -403,7 +279,7 @@ def _between(manifest: object, modified: Iterable[str]) -> set[str]:
             reaches[id_] = False
             above = map(text, sequence(parents.get(id_) or []))
             node = nodes.get(id_)
-            here = node is not None and _reads_connections(node)
+            here = node is not None and _reads_connections(node, readers)
             reaches[id_] = here or any(reads(parent) for parent in above)
         return reaches[id_]
 
@@ -449,7 +325,10 @@ def unchanged_views(manifest: object, kept: KeptBuild, skipped: Unloaded) -> Aft
     nodes = _nodes(manifest)
     left = set(skipped.views) - set(skipped.models) - set(kept.skipped)
     left -= _tested(manifest)
-    views = sorted(id_ for id_ in left if id_ in nodes and _is_view(nodes[id_]))
+    readers = _connection_macros(manifest)
+    views = sorted(
+        id_ for id_ in left if id_ in nodes and _is_view(nodes[id_], readers)
+    )
     if not views:
         return AfterLoads(EVERYTHING)
     models = sorted(

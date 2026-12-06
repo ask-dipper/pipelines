@@ -1,0 +1,183 @@
+"""What renders a dbt project besides what dbt compares (ADR 0078).
+
+dbt's ``state:modified`` misses a change of the settings that render into
+SQL, such as a new named connection or another reporting time zone, of a
+project's or a package's ``vars``, of a variable a file reads with
+``env_var``, of the profile and of a ``DBT_`` variable that sets a flag. A
+run whose settings differ from those a build was kept with reads no kept
+build. Files and variables are kept as digests, so none is a secret.
+"""
+
+import hashlib
+import json
+import os
+import re
+from collections.abc import Iterable, Mapping
+from importlib.metadata import version
+from pathlib import Path
+
+from analytics_transformations.client_dbt import (
+    ENABLED_SOURCES,
+    REPORTING_TIME_ZONE,
+    TARGET,
+    dbt_env,
+)
+from analytics_transformations.dbt_runs import Where
+
+# The files that hold a project's vars, which dbt does not compare.
+PROJECT_FILES = ("dbt_project.yml", "vars.yml")
+# Each ``env_var`` call in a project's files, and the name it reads when that
+# is the whole of a literal, quoted as in SQL or in a YAML string. A name that
+# is not a literal cannot be compared.
+ENV_VAR = re.compile(r"""\benv_var\s*\(\s*(?:(''|""|'|")(\w+)\1\s*(?=[,)]))?""")
+RENDERED_FILES = (".sql", ".yml", ".yaml", ".py")
+# The profile names the warehouse, which RENDERING covers, and its secrets;
+# dbt keeps variables with this prefix out of everything but the profile.
+UNREAD_FILES = ("profiles.yml",)
+SECRET_PREFIX = "DBT_ENV_SECRET_"
+NAMESPACE = "DBT_NAMESPACE"
+# Where a run's files are: the profile is compared by its contents.
+PER_RUN = frozenset(
+    {
+        NAMESPACE,
+        "DBT_PROJECT_DIR",
+        "DBT_PROFILES_DIR",
+        "DBT_TARGET_PATH",
+        "DBT_LOG_PATH",
+    }
+)
+UNCOMPARABLE = "uncomparable"
+SKIPPED_FOLDERS = frozenset({"target", "logs"})
+# The variables, beside the project's files, that change what dbt renders or
+# where a relation is. DBT_NAMESPACE is left out: a check reads a build kept
+# in another namespace.
+RENDERING = (
+    ENABLED_SOURCES,
+    REPORTING_TIME_ZONE,
+    TARGET,
+    "ANALYTICS_TOOLKIT_DBT",
+    "DBT_RAW_ROOT",
+    "DUCKDB_PATH",
+    "DUCKLAKE_CATALOG_HOST",
+    "DUCKLAKE_CATALOG_PORT",
+    "DUCKLAKE_CATALOG_DATABASE",
+    "DUCKLAKE_DATA_PATH",
+    "SNOWFLAKE_ACCOUNT",
+    "SNOWFLAKE_DATABASE",
+    "SNOWFLAKE_SCHEMA",
+)
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+
+
+def _files(folder: Path) -> Iterable[tuple[str, Path]]:
+    """Each file under ``folder`` by its path from ``folder``, installed and
+    linked packages included, artifact and hidden folders aside."""
+    seen: set[str] = set()
+    for root, folders, files in os.walk(folder, followlinks=True):
+        real = os.path.realpath(root)
+        if real in seen:
+            folders[:] = []
+            continue
+        seen.add(real)
+        folders[:] = [
+            name
+            for name in folders
+            if name not in SKIPPED_FOLDERS and not name.startswith(".")
+        ]
+        for name in files:
+            path = Path(root) / name
+            yield path.relative_to(folder).as_posix(), path
+
+
+def _project_files(files: Mapping[str, Path]) -> str:
+    """A digest of each ``PROJECT_FILES`` file of the projects and packages."""
+    found = sorted(
+        (key, _digest(path))
+        for key, path in files.items()
+        if path.name in PROJECT_FILES
+    )
+    return hashlib.sha256(json.dumps(found).encode()).hexdigest()
+
+
+def _variables_read(
+    env: Mapping[str, str], files: Mapping[str, Path], toolkit: Path
+) -> str:
+    """A digest of each variable ``files`` read with ``env_var`` and its value
+    in ``env``, DBT_NAMESPACE aside, or ``UNCOMPARABLE`` when a call names its
+    variable other than literally or a file outside ``toolkit`` reads
+    DBT_NAMESPACE: only the toolkit's schema naming may tell a check's
+    namespace from the one it reads. A file can read a variable while dbt
+    parses or while it builds, so the files are read rather than what dbt
+    noted while parsing."""
+    names: set[str] = set()
+    for path in files.values():
+        if not path.name.endswith(RENDERED_FILES) or path.name in UNREAD_FILES:
+            continue
+        read = _names(path)
+        if read is None or (NAMESPACE in read and not _within(path, toolkit)):
+            return UNCOMPARABLE
+        names |= read
+    names -= {NAMESPACE}
+    read = sorted(
+        (name, env.get(name)) for name in names if not name.startswith(SECRET_PREFIX)
+    )
+    return hashlib.sha256(json.dumps(read).encode()).hexdigest()
+
+
+def _names(path: Path) -> set[str] | None:
+    """The variables ``path`` reads with ``env_var``; None when a call names
+    one other than literally."""
+    names: set[str] = set()
+    for match in ENV_VAR.finditer(path.read_text(errors="replace")):
+        if match.group(2) is None:
+            return None
+        names.add(match.group(2))
+    return names
+
+
+def _dbt_variables(env: Mapping[str, str]) -> str:
+    """A digest of the run's ``DBT_`` variables, which can set any dbt flag,
+    such as one that builds every model empty; secrets and the ones that name
+    where a run's files are, or its namespace, aside."""
+    found = sorted(
+        (name, value)
+        for name, value in env.items()
+        if name.startswith("DBT_")
+        and name not in PER_RUN
+        and not name.startswith(SECRET_PREFIX)
+    )
+    return hashlib.sha256(json.dumps(found).encode()).hexdigest()
+
+
+def _within(path: Path, folder: Path) -> bool:
+    return Path(os.path.realpath(path)).is_relative_to(os.path.realpath(folder))
+
+
+def settings(env: Mapping[str, str], where: Where) -> dict[str, str]:
+    """What renders ``where.project`` besides what dbt compares: the client
+    settings ``analytics-dbt`` generates, the warehouse and raw files the
+    profile and sources name, the profile, the dbt version and the ``DBT_``
+    variables that set its flags, the ``dbt_project.yml`` and ``vars.yml``
+    of the project, the toolkit and each package, whose ``vars`` dbt does not
+    compare, and the variables their files read with ``env_var``. Files and
+    variables are kept as digests, so none is a secret."""
+    generated = dbt_env(env)
+    project = where.project
+    toolkit = Path(generated.get("ANALYTICS_TOOLKIT_DBT", "") or project)
+    profiles = Path(generated.get("DBT_PROFILES_DIR", "") or project)
+    files = {
+        f"{label}/{name}": path
+        for label, folder in (("project", project), ("toolkit", toolkit))
+        for name, path in _files(folder)
+    }
+    return {
+        **{name: generated.get(name, "") for name in RENDERING},
+        "dbt": version("dbt-core"),
+        "profile": _digest(profiles / "profiles.yml"),
+        "dbt_variables": _dbt_variables(generated),
+        "project_files": _project_files(files),
+        "env_var": _variables_read(generated, files, toolkit),
+    }

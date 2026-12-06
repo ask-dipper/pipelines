@@ -39,7 +39,9 @@ costs repeated on every run, whatever had changed:
   folder, a successful `dbt_build` keeps its manifest there, one folder per
   namespace, with the settings that rendered it: the client settings
   `analytics-dbt` generates, the warehouse and raw-file paths the profile and
-  sources read, the dbt version, and a digest of the profile, of the `dbt_project.yml` and
+  sources read, the dbt version, and a digest of the profile, of the `DBT_`
+  variables, which can set any dbt flag, save those naming a run's folders,
+  of the `dbt_project.yml` and
   `vars.yml` of the project, the toolkit and each package, whose `vars` dbt
   does not compare, and of every variable their files name in an `env_var`
   call, with its value, since a model can read one while it builds as well
@@ -59,7 +61,8 @@ costs repeated on every run, whatever had changed:
   changed since nor reads a node that changed (dbt's `state:modified+`) is
   left out of the build; its
   data tests still run. Every other model builds as before. A view that
-  unions a source's connections is always re-created: its SQL lists the
+  unions a source's connections, through `union_connections` or a macro
+  that calls it, is always re-created: its SQL lists the
   connections that had loaded when it was built. So is a view a unit test
   tests, since dbt runs a unit test only with its model, and every view of
   a client's own: its SQL may come from the warehouse, as with `run_query`. Only DuckDB and DuckLake leave views in
@@ -73,7 +76,8 @@ costs repeated on every run, whatever had changed:
   node from one that unions a source's connections to a changed one, and the
   toolkit staging that build left out that has loaded since, tests included. Each other node it reads comes from
   the kept build's relations in the environment's namespace, as dbt's
-  `--defer --favor-state` reads them. A draft that changes nothing dbt builds
+  `--defer --favor-state`, with `--defer-state` naming that manifest, reads
+  them. A draft that changes nothing dbt builds
   but toolkit staging left out for unloaded raw tables,
   or a check with no kept build, builds everything as before. A check that a
   build of the environment's namespace overlapped, which DuckLake and
