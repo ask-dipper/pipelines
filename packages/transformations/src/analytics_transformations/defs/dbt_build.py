@@ -199,7 +199,9 @@ def decide(
     running asks for no build: the history load asks for one when it ends.
     The new cursor is the latest update or end seen, up to when the history
     loads were read. A run seen again asks again under the same run key, and
-    Dagster starts a run key once."""
+    Dagster starts a run key once. When the first tick skipped it for a
+    waiting build that has since started, that key was never used, so the
+    second tick asks for one more build: redundant, never a lost one."""
     seen = sorted(runs, key=lambda run: run.updated)
     after = datetime.fromisoformat(cursor)
     ended = [backfill for backfill in backfills.ended if backfill.ended > after]
