@@ -8,7 +8,10 @@ from analytics_client_config.schema import (
     schedule_schema,
     text_schema,
 )
-from analytics_client_config.sources import SourceDeclaration
+from analytics_client_config.sources import (
+    LEGACY_CONNECTION_SCHEMA,
+    SourceDeclaration,
+)
 
 LANE = "sub_hourly"
 
@@ -56,6 +59,7 @@ SOURCE = SourceDeclaration(
         empty=False,
     ),
     takes_connections=True,
+    legacy_raw_schemas=(LEGACY_CONNECTION_SCHEMA,),
     flat_settings=("tables", "schedule"),
     sample={
         "catalog": {

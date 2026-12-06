@@ -74,7 +74,7 @@ def build_source_definitions(
     declaration: SourceDeclaration,
 ) -> dg.Definitions:
     """Build Dagster definitions for one declared source (or all its connections)."""
-    if declaration.name in config.sources.connection_sources:
+    if declaration.name in config.sources.registry.connection_sources:
         listed = cast(Mapping[str, object], config.sources.raw(declaration.name) or {})
         found: list[dg.Definitions] = []
         settings_override = (

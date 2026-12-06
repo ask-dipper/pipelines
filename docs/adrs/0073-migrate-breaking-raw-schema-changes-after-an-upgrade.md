@@ -35,11 +35,12 @@ and DuckLake refuses concurrent updates to the same ledger table.
   legacy raw schemas declares them on its `SourceDeclaration`
   ([0070](0070-declare-each-source-once-in-each-package.md)), and
   `analytics_client_config.migrations` pairs them with canonical target names
-  (`raw_target_name`, `raw_dataset_name`) and unambiguous named-connection
-  renames (`raw_<connection>` to `raw_<source>_<connection>` with
-  `old_target=<connection>`). Connections whose name matches a toolkit source,
-  an enabled client pipe, another enabled connection source, or another enabled
-  connection's canonical target name are skipped rather than guessed.
+  (`raw_target_name`, `raw_dataset_name`). A named-connection source can
+  declare `raw_<connection>` with the connection name as its old local target.
+  A templated rename is skipped if its old target matches a toolkit source,
+  a listed or previously published pipe, another enabled connection name, or
+  another enabled source's canonical target. If enabled sources claim the same
+  legacy schema or local file, neither rename runs.
 - **Execute migrations automatically after an upgrade.** Ingestion registers
   `raw_migrations_run` and its 30-second `RUNNING` sensor
   `raw_migrations_after_upgrade` while `client.yaml` enables any source with

@@ -9,7 +9,11 @@ from analytics_client_config.schema import (
     schedule_schema,
     text_schema,
 )
-from analytics_client_config.sources import SAMPLE_WINDOW, SourceDeclaration
+from analytics_client_config.sources import (
+    LEGACY_CONNECTION_SCHEMA,
+    SAMPLE_WINDOW,
+    SourceDeclaration,
+)
 
 LANE = "daily"
 
@@ -49,6 +53,7 @@ SOURCE = SourceDeclaration(
         empty=False,
     ),
     takes_connections=True,
+    legacy_raw_schemas=(LEGACY_CONNECTION_SCHEMA,),
     sample={
         "goodday": {
             "project": "source-project",

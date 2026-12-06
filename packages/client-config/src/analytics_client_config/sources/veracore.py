@@ -2,7 +2,11 @@
 
 from analytics_client_config.options import parse_windowed
 from analytics_client_config.schema import windowed_schema
-from analytics_client_config.sources import SAMPLE_WINDOW, SourceDeclaration
+from analytics_client_config.sources import (
+    LEGACY_CONNECTION_SCHEMA,
+    SAMPLE_WINDOW,
+    SourceDeclaration,
+)
 
 LANE = "daily"
 
@@ -17,6 +21,7 @@ SOURCE = SourceDeclaration(
         "reporting time zone.",
     ),
     takes_connections=True,
+    legacy_raw_schemas=(LEGACY_CONNECTION_SCHEMA,),
     flat_settings=("history_start", "schedule"),
     kind="windowed",
     sample={"oms": SAMPLE_WINDOW},

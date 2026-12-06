@@ -3,6 +3,7 @@ name = "analytics_client_config"
 requires-python = ">=3.12,<3.13"
 version = "0.1.0"
 dependencies = [
+    "dulwich==1.2.21",
     "pyyaml==6.0.3",
 ]
 

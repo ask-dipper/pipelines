@@ -20,11 +20,11 @@ from collections.abc import Mapping
 
 import dagster as dg
 from analytics_client_config.lanes import PIPE_LANE, in_lane
+from analytics_client_config.pipe_repository import REPO_VARIABLE, PipeFileError
 
 from analytics_ingestion.client import ClientConfig, client_config
 from analytics_ingestion.client_pipes.load import LoadFailed, dataset_name, load_pipe
 from analytics_ingestion.client_pipes.pipe import PipeError
-from analytics_ingestion.client_pipes.repository import REPO_VARIABLE, PipeFileError
 from analytics_ingestion.kit.dagster import (
     DEFAULT_MAX_RUNTIME,
     ScheduleSpec,

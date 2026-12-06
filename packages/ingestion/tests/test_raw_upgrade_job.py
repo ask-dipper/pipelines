@@ -4,14 +4,21 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
 import dagster as dg
 import dlt
 import pytest
-from analytics_client_config import MIGRATION_STATUS_VARIABLE
+from analytics_client_config import (
+    MIGRATION_STATUS_VARIABLE,
+    SourceRegistry,
+    migrations,
+    parse,
+)
 from analytics_client_config.run_tags import EXCLUSIVE_RESOURCE, STARTABLE, WORK_LANE
+from analytics_client_config.sources import windowed_source
 
 from analytics_ingestion.client import client_config
 from analytics_ingestion.declared_columns import DECLARED
@@ -150,6 +157,23 @@ def test_a_source_never_loaded_gets_nothing(
     assert report(result)["added"] == {}
     assert report(result)["migrated"] == []
     assert not target(env, "shopify_orders").duckdb_path.exists()
+
+
+def test_new_connection_connector_without_upgrade_steps_has_no_fingerprint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    example = replace(
+        windowed_source("example", "daily", "First day."), takes_connections=True
+    )
+    registry = SourceRegistry.from_declarations([example])
+    monkeypatch.setattr(migrations, "DEFAULT_REGISTRY", registry)
+    config = parse(
+        "version: 1\nclient: example\nreporting_time_zone: UTC\nwarehouse: ducklake\n"
+        "sources:\n  example:\n    store: {history_start: 2025-01-01}\n",
+        registry=registry,
+    )
+    (source,) = config.sources.enabled
+    assert module.fingerprint(config, source) is None
 
 
 def test_a_connection_gets_its_source_s_declared_columns(

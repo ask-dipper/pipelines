@@ -12,7 +12,7 @@ never falls back to a default silently.
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -49,6 +49,7 @@ from analytics_client_config.options import (
     ShopifyCustomers,
     Windowed,
 )
+from analytics_client_config.pipe_repository import PipeRepository
 from analytics_client_config.pipes import Pipe, parse_pipes
 from analytics_client_config.platform import Alerts, Dbt, SlackAlerts, alerts, dbt
 from analytics_client_config.reader import ConfigError, Reader
@@ -101,7 +102,7 @@ class Sources:
     """Listed sources are enabled, stored by declaration name."""
 
     options: Mapping[str, object]
-    connection_sources: tuple[str, ...] = CONNECTION_SOURCES
+    registry: SourceRegistry = DEFAULT_REGISTRY
 
     def get[T](self, declaration: SourceDeclaration[T]) -> T | None:
         """Parsed options for a single source, or None when unlisted."""
@@ -126,7 +127,10 @@ class Sources:
         """Names of the enabled sources, sorted."""
         names = [f"{source}.{name}" for source, name in self.connections]
         for name, value in self.options.items():
-            if name not in self.connection_sources and value not in (None, False):
+            if name not in self.registry.connection_sources and value not in (
+                None,
+                False,
+            ):
                 names.append(name)
         return tuple(sorted(names))
 
@@ -135,7 +139,7 @@ class Sources:
         """Each named connection as (source, connection name)."""
         return tuple(
             (source, name)
-            for source in self.connection_sources
+            for source in self.registry.connection_sources
             for name in cast(Mapping[str, object], self.options.get(source, {}))
         )
 
@@ -150,6 +154,11 @@ class ClientConfig:
     dbt: Dbt
     # The client's own pipes that load on their own, by name (ADR 0050).
     pipes: Mapping[str, Pipe]
+
+    pipe_repository: PipeRepository = PipeRepository()
+
+    def was_published_pipe(self, name: str) -> bool:
+        return self.pipe_repository.was_published_pipe(name)
 
     def enabled(self, source: str) -> bool:
         return source in self.sources.enabled
@@ -169,7 +178,7 @@ def _sources(reader: Reader, registry: SourceRegistry) -> Sources:
             parsed[name] = (
                 declaration.parse(reader.child(name)) if reader.has(name) else None
             )
-    return Sources(options=parsed, connection_sources=registry.connection_sources)
+    return Sources(options=parsed, registry=registry)
 
 
 def parse(
@@ -261,7 +270,7 @@ def load(env: Mapping[str, str]) -> ClientConfig:
             f"{path}: client configuration is unreadable; mount client.yaml "
             f"there or set {CONFIG_VARIABLE}"
         ) from None
-    return parse(text, str(path))
+    return replace(parse(text, str(path)), pipe_repository=PipeRepository.from_env(env))
 
 
 __all__ = [

@@ -21,6 +21,11 @@ import dagster as dg
 import pytest
 from analytics_client_config import HISTORY_TRIM_SOURCES
 from analytics_client_config.lanes import PIPE_LANE, in_lane
+from analytics_client_config.pipe_repository import (
+    DEFAULT_FOLDER,
+    FOLDER_VARIABLE,
+    REPO_VARIABLE,
+)
 from analytics_client_config.run_tags import RUN_LANE, STARTABLE
 from dagster._config import ConfigType, ConfigTypeKind
 from dagster._config import Field as DagsterField
@@ -30,11 +35,6 @@ from analytics_ingestion.client_pipes import failure as pipe_failure
 from analytics_ingestion.client_pipes import load as pipe_load
 from analytics_ingestion.client_pipes.code_rules import ALLOWED_IMPORTS
 from analytics_ingestion.client_pipes.code_run import Limits
-from analytics_ingestion.client_pipes.repository import (
-    DEFAULT_FOLDER,
-    FOLDER_VARIABLE,
-    REPO_VARIABLE,
-)
 from analytics_ingestion.defs import client_pipes as pipe_defs
 from analytics_ingestion.defs import google_sheets_tabs as sheet_tabs_defs
 from analytics_ingestion.defs import raw_look as raw_look_defs
