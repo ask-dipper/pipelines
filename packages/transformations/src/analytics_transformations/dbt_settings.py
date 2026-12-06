@@ -81,7 +81,8 @@ def _digest(path: Path) -> str:
 
 def _files(folder: Path) -> Iterable[tuple[str, Path]]:
     """Each file under ``folder`` by its path from ``folder``, installed and
-    linked packages included, artifact and hidden folders aside."""
+    linked packages included, hidden folders and a dbt project's own
+    artifact folders aside."""
     seen: set[str] = set()
     for root, folders, files in os.walk(folder, followlinks=True):
         real = os.path.realpath(root)
@@ -89,10 +90,12 @@ def _files(folder: Path) -> Iterable[tuple[str, Path]]:
             folders[:] = []
             continue
         seen.add(real)
+        project = "dbt_project.yml" in files
+        artifacts: frozenset[str] = SKIPPED_FOLDERS if project else frozenset()
         folders[:] = [
             name
             for name in folders
-            if name not in SKIPPED_FOLDERS and not name.startswith(".")
+            if name not in artifacts and not name.startswith(".")
         ]
         for name in files:
             path = Path(root) / name

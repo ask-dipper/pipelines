@@ -126,3 +126,17 @@ def test_settings_are_not_comparable_when_project_flags_fail_on_a_warning(
     _write(where.project / "dbt_project.yml", "flags: {warn_error: true}\n")
 
     assert not comparable(settings(env, where))
+
+
+def test_settings_read_a_models_folder_named_target(tmp_path: Path) -> None:
+    env, where = _project(tmp_path)
+    _write(
+        where.project / "models/target/goal.sql",
+        "select {{ env_var('ORDER_GOAL') }} as goal\n",
+    )
+    _write(where.project / "target/run.sql", "{{ env_var(name) }}\n")
+
+    before = settings({**env, "ORDER_GOAL": "1"}, where)
+
+    assert before["env_var"] != UNCOMPARABLE
+    assert settings({**env, "ORDER_GOAL": "2"}, where) != before
