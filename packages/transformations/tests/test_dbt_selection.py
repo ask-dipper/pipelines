@@ -258,9 +258,18 @@ def test_dbt_project_gates_are_built_from_the_staging_folders() -> None:
     assert tests["shopify_orders"] == {"+enabled": enabled["shopify_orders"]}
 
 
+# dbt renders a source's properties without the project's macros, so each
+# source states this expression; the test holds every copy to it.
+LOCAL_DATABASE = (
+    "{{{{ '{}' if target.name == 'local' and env_var('DBT_RAW_ROOT', '') "
+    "else target.database }}}}"
+)
+
+
 def test_dbt_staging_source_yaml_follows_unified_naming_and_connection_rules() -> None:
     """Every staging ``*__sources.yml`` follows unified raw naming (ADR 0069)
-    and keeps connection sources free of copied database/schema Jinja (#213)."""
+    and keeps connection sources free of copied database/schema Jinja. The
+    raw file is never named: ``attach_raw_files()`` derives it."""
     for path in sorted((ROOT / "dbt/models/staging").glob("*/*__sources.yml")):
         folder = path.parent.name
         raw_text = path.read_text()
@@ -273,6 +282,7 @@ def test_dbt_staging_source_yaml_follows_unified_naming_and_connection_rules() -
         for entry in sources:
             config = cast(dict[str, object], entry.get("config", {}))
             meta = cast(dict[str, object], config.get("meta", entry.get("meta", {})))
+            assert "raw_file" not in meta, f"{path.name}: names its raw file"
             if meta.get("connections") is True:
                 assert "database" not in entry, (
                     f"{path.name}: connection source must not define database Jinja"
@@ -280,21 +290,12 @@ def test_dbt_staging_source_yaml_follows_unified_naming_and_connection_rules() -
                 assert "schema" not in entry, (
                     f"{path.name}: connection source must not define schema Jinja"
                 )
-                assert "raw_file" not in meta, (
-                    f"{path.name}: connection source must not define meta.raw_file"
-                )
             else:
                 expected_schema = f"raw_{folder}"
-                expected_file = f"{folder}/local/{folder}.duckdb"
                 assert entry.get("schema") == expected_schema, (
                     f"{path.name}: expected schema {expected_schema!r}, "
                     f"got {entry.get('schema')!r}"
                 )
-                assert meta.get("raw_file") == expected_file, (
-                    f"{path.name}: expected meta.raw_file {expected_file!r}, "
-                    f"got {meta.get('raw_file')!r}"
-                )
-                database = cast(str, entry.get("database", ""))
-                assert expected_schema in database, (
-                    f"{path.name}: database expression must attach {expected_schema!r}"
-                )
+                assert entry.get("database") == LOCAL_DATABASE.format(
+                    expected_schema
+                ), f"{path.name}: database must be raw {expected_schema} on local"

@@ -5,8 +5,6 @@ sources:
   database: '{{ ''raw_fairing'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
   schema: raw_fairing
-  config:
-    meta: {raw_file: fairing/local/fairing.duckdb}
   tables:
   - name: responses
     description: 'Fairing responses by update time, each at its latest state. A response Fairing deletes is deleted by the next load of response_ids.'

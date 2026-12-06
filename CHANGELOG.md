@@ -7,6 +7,14 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- Breaking: on the local stack, a dbt source's raw file now follows from
+  its database: a source that reads `raw_<name>` reads
+  `<name>/local/<name>.duckdb` under `DBT_RAW_ROOT`, the file its loader
+  writes. `meta.raw_file` is no longer read, and the toolkit's 29 staging
+  sources no longer state it. Upgrade step: in the client project, a source
+  that reads another database on the local stack names it `raw_<name>`, after
+  the source or pipe that loads it, and drops its `meta.raw_file`.
+
 - A history load that ends while the build sensor is between reading history
   loads and reading runs now asks for its build on the next tick. The
   sensor's cursor used to move past its end when a later run succeeded in

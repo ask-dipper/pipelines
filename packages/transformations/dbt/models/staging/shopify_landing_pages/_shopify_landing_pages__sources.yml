@@ -6,8 +6,6 @@ sources:
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
   # lookups match case.
   schema: raw_shopify_landing_pages
-  config:
-    meta: {raw_file: shopify_landing_pages/local/shopify_landing_pages.duckdb}
   tables:
   - name: landing_pages
     description: 'Session, bounce, page-view and funnel counts by shop-local day, entry-page type, privacy-safe path and bot classification.'

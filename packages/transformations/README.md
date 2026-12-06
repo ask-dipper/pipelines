@@ -164,17 +164,22 @@ The local Compose stack mounts that volume read-only at
 `/var/lib/analytics/ingestion` on the transformations service and its run
 containers, and sets `DBT_RAW_ROOT` to it. CI leaves both out.
 
-With `DBT_RAW_ROOT` set on the `local` target, a source that names a
-`meta.raw_file` reads it as its own database, and an `on-run-start` hook
-(`macros/raw_files.sql`) attaches each existing file read-only:
+With `DBT_RAW_ROOT` set on the `local` target, a source reads its loader's
+file as its own database, named for the raw dataset, and an `on-run-start`
+hook (`macros/raw_files.sql`) attaches each existing file read-only. One rule
+names the file from the database:
 
 | Source | Database | File under `DBT_RAW_ROOT` |
 | --- | --- | --- |
 | `<source>`, such as `shopify_orders` | `raw_<source>` | `<source>/local/<source>.duckdb` |
 | `veracore.<name>` | `raw_veracore_<name>` | `veracore_<name>/local/veracore_<name>.duckdb`, for each enabled connection; a missing file leaves that connection out |
 
-Every source follows the first row; `tests/test_local_raw_files.py` checks each
-staging folder against it.
+Every source follows the first row; `tests/test_dbt_selection.py` holds each
+staging folder's source to it. dbt renders a source's `database` without the
+project's macros, so each source states the local expression itself. A client
+project's own source follows the same rule: one that reads database
+`raw_<name>` on the local stack reads `<name>/local/<name>.duckdb`, and one
+that reads any other database there fails the run.
 
 File names differ from the raw schema names on purpose: a DuckDB file's
 catalog takes the file's name, and a catalog named like its schema makes the

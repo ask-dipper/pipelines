@@ -5,8 +5,6 @@ sources:
   database: '{{ ''raw_gorgias'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
   # The loader names its dataset itself; no setting renames it.
   schema: raw_gorgias
-  config:
-    meta: {raw_file: gorgias/local/gorgias.duckdb}
   tables:
   - name: tickets
     description: 'Support tickets, trashed ones included, by update time, merged on id. A ticket merged into another, which Gorgias deletes, stays; events records the delete.'

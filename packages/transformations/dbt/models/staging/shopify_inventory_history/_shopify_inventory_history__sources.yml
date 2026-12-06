@@ -6,8 +6,6 @@ sources:
   # The loader lowercases its schema on DuckDB and DuckLake; dbt relation
   # lookups match case.
   schema: raw_shopify_inventory_history
-  config:
-    meta: {raw_file: shopify_inventory_history/local/shopify_inventory_history.duckdb}
   tables:
   - name: inventory_history
     description: 'Units of each tracked inventory item at each location at the start and end of a shop-local day, from Shopify''s own daily snapshots.'
