@@ -78,12 +78,14 @@ def test_a_second_drop_finds_nothing_and_succeeds(
     assert report(again)["dropped"] == []
 
 
-def test_the_drop_waits_for_a_check_of_the_same_name(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("checked", ["orders", "orders_"])
+def test_the_drop_waits_for_a_check_of_the_same_namespace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, checked: str
 ) -> None:
+    """A check named ``orders_`` builds into the namespace of ``orders``."""
     warehouse = _warehouse(tmp_path, monkeypatch)
     with dg.instance_for_test() as instance:
-        for run_id, name in (("other", "returns"), ("same", "orders")):
+        for run_id, name in (("other", "returns"), ("same", checked)):
             config = {"ref": "dipper/draft", "name": name}
             _ = instance.add_run(
                 dg.DagsterRun(

@@ -7,6 +7,11 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- `dbt_check_drop` now refuses while a `dbt_check` whose name differs only
+  in its underscores, such as `orders_` for `orders`, is queued or running.
+  Both build into the same scratch namespace, and the drop used to compare
+  the names as given. Upgrade step: none.
+
 - Breaking: on the local stack, a dbt source's raw file now follows from
   its database: a source that reads `raw_<name>` reads
   `<name>/local/<name>.duckdb` under `DBT_RAW_ROOT`, the file its loader

@@ -6,8 +6,9 @@ it there. A person, or a tool that checks drafts for one, starts
 namespace: its staging, intermediate, marts, seeds, snapshots and test
 failures. The schemas come from the toolkit's naming (``dbt/macros/drops.sql``,
 run on the client's project at its latest commit), never from the caller.
-It refuses while a ``dbt_check`` of that name is queued or running, whose
-build it would delete under it. Run again, it finds nothing and says so.
+It refuses while a ``dbt_check`` that builds into that namespace is queued
+or running, whose build it would delete under it: one of that name, or of a
+name that differs only in its underscores. Run again, it finds nothing and says so.
 """
 
 import os
@@ -95,8 +96,8 @@ job = dg.JobDefinition(
     description=(
         "Drop the scratch namespace a dbt_check of this name built in: every "
         "schema of <environment>_check_<name>, and nothing else. Refuses "
-        "while a dbt_check of that name is queued or running. Run again, it "
-        "finds nothing to drop and says so."
+        "while a dbt_check that builds there is queued or running. Run again, "
+        "it finds nothing to drop and says so."
     ),
     executor_def=dg.in_process_executor,
     tags={**STARTABLE, **CHECK_LANE, "dagster/max_retries": "0"},
