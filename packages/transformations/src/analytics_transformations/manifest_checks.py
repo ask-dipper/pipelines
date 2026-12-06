@@ -13,6 +13,9 @@ project, and the toolkit package it installs (``governed_projects``).
 Every rule runs, and the gate reports every problem at once, so a draft is
 fixed in one pass rather than one check per problem.
 
+``check_compiled`` checks what each compiled model reads
+(``compiled_reads``), on the manifest a build writes.
+
 Run after ``dbt parse``, with the namespace the manifest was parsed with:
 
     DBT_NAMESPACE=check python -m analytics_transformations.manifest_checks \
@@ -24,6 +27,7 @@ import sys
 from pathlib import Path
 
 from analytics_transformations.column_declarations import column_problems
+from analytics_transformations.compiled_reads import compiled_read_problems
 from analytics_transformations.layer_dependencies import (
     check,
     governed_projects,
@@ -69,6 +73,16 @@ def manifest_problems(data: object, *, namespace: str) -> list[Problem]:
 def check_manifest(data: object, *, namespace: str) -> None:
     """Raise ManifestProblems listing every failed rule."""
     problems = manifest_problems(data, namespace=namespace)
+    if problems:
+        raise ManifestProblems(problems)
+
+
+def check_compiled(data: object, *, state: object = None) -> None:
+    """Raise ManifestProblems for each compiled model read that bypasses
+    ``ref()`` and ``source()`` (``compiled_reads``). Run on the manifest a
+    build or compile writes: a parse compiles nothing. ``state`` is the
+    manifest a build that deferred (``--defer``) read the rest from."""
+    problems = compiled_read_problems(data, state=state)
     if problems:
         raise ManifestProblems(problems)
 

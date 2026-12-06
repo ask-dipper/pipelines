@@ -33,6 +33,7 @@ from analytics_ingestion.kit.migrations import MigrationResult, migrate_target
 from analytics_ingestion.kit.runtime import (
     Target,
     dataset_name,
+    pipe_resource_tag,
     resource_tag,
     target,
     target_name,
@@ -127,7 +128,7 @@ def _connection_staging(env: Mapping[str, str], listed: str, name: str) -> str |
 def pipe_owned(pipe: str) -> Owned:
     """What client pipe ``pipe`` owns."""
     datasets = (pipe_dataset(pipe), check_dataset(pipe))
-    resource = f"pipe-{pipe.replace('_', '-')}"
+    resource = pipe_resource_tag(pipe)
     return Owned(pipe, pipe, datasets, None, resource, ("raw", pipe), pipe=True)
 
 

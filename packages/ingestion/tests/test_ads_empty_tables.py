@@ -38,5 +38,6 @@ def test_an_empty_meta_ad_account_has_every_table(
         nested = [name for table in tables_for(source_name) for name in table.nested]
         expected = dict.fromkeys((*top_level, *nested), 0)
         if source_name == OBJECTS_SOURCE:
-            expected["ad_accounts"] = 1
+            # Each of the three id listings records when it ran, empty or not.
+            expected |= {"ad_accounts": 1, "listings": 3}
         assert found == expected

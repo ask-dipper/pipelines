@@ -26,9 +26,9 @@ SETTINGS = SettingsFile(
 
 
 def _declared() -> Declared:
-    from analytics_ingestion.loop_returns import source as loop_returns
+    from analytics_ingestion.loop_returns.source import RETURNS
 
-    return {loop_returns.RETURNS_TABLE: loop_returns.column_hints()}
+    return {RETURNS.name: RETURNS.columns()}
 
 
 def _loader(

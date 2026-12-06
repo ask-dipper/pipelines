@@ -97,6 +97,8 @@ gift cards, store credit, subscriptions and inventory history) keep Shopify's
 `day` in `shop_time_zone`. Where that zone differs from the reporting time
 zone, the same moment falls on different dates, and the warning-level
 `matches_reporting_time_zone` test on each report's `shop_time_zone` says so.
+GA4's reports keep the property's `report_date`, and the same test on
+`stg_ga4__report_evidence.time_zone` warns for a property in another zone.
 
 Shopify staging casts quantities, positions and indexes to their declared
 `bigint` types, so DuckDB and Snowflake resolve the same type. Staging reads
@@ -380,16 +382,20 @@ rejects any other custom schema and requires a lowercase snake_case namespace of
 at most 90 characters; the check also catches a client model whose project
 bypasses that macro. Raw schemas belong to ingestion.
 
-The check also scans model SQL with a pattern check, not a SQL parser. The
-first target after each FROM or JOIN fails when it is a schema-qualified name,
-a Jinja expression other than `{{ ref(...) }}`, `{{ source(...) }}` or
-`{{ this }}`, a quoted file path, a Snowflake stage, or a function call other
-than a row-generating table function: `unnest`, `flatten` (also inside
-`table(...)`), `range`, `generate_series`, `split_to_table`, or `generator`.
-So `read_parquet(...)` fails. An unqualified name passes as a CTE. Later
-entries of a comma-separated FROM list and SQL produced inside macros are not
-scanned; review covers those cases. This scanner guards dependencies; it is not
-a security boundary.
+Model SQL reaches relations through `ref()` and `source()`.
+`analytics_transformations.compiled_reads` checks that on the manifest a build
+writes, where each model's SQL is compiled, so Jinja and macros have rendered:
+sqlglot parses it in the adapter's dialect, and every table it reads must be a
+relation in the model's `depends_on`, the model's own (`{{ this }}`), or a CTE
+of the statement. What an ephemeral dependency reads counts too, since dbt
+inlines it, and so does a dependency's relation in the kept build a narrowed
+`dbt_check` defers to. A connection source counts in each
+`raw_<source>_<connection>` schema `union_connections()` reads. A file, a
+Snowflake stage or a function call fails, except a row-generating table
+function: `unnest`, `flatten` (also inside `table(...)`), `range`,
+`generate_series`, `split_to_table` or `generator`. SQL sqlglot cannot parse
+fails too. The test builds, `dbt_check` and `analytics-check-client` run it
+after their builds. It guards dependencies; it is not a security boundary.
 
 The fixture projects in `tests/fixtures/layer_dependencies/` show permitted and
 rejected graphs.

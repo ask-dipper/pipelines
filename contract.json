@@ -221,6 +221,252 @@
           }
         ]
       },
+      "ga4": {
+        "stg_ga4__devices_geo": [
+          {
+            "name": "device_category",
+            "type": "varchar"
+          },
+          {
+            "name": "country_name",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "sessions",
+            "type": "bigint"
+          },
+          {
+            "name": "engaged_sessions",
+            "type": "bigint"
+          },
+          {
+            "name": "total_users",
+            "type": "bigint"
+          },
+          {
+            "name": "new_users",
+            "type": "bigint"
+          },
+          {
+            "name": "key_events",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "ecommerce_purchases",
+            "type": "bigint"
+          },
+          {
+            "name": "purchase_revenue_amount",
+            "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_ga4__ecommerce_items": [
+          {
+            "name": "item_id",
+            "type": "varchar"
+          },
+          {
+            "name": "item_name",
+            "type": "varchar"
+          },
+          {
+            "name": "item_brand",
+            "type": "varchar"
+          },
+          {
+            "name": "item_category",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "items_viewed",
+            "type": "bigint"
+          },
+          {
+            "name": "items_added_to_cart",
+            "type": "bigint"
+          },
+          {
+            "name": "items_purchased",
+            "type": "bigint"
+          },
+          {
+            "name": "item_revenue_amount",
+            "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_ga4__events": [
+          {
+            "name": "event_name",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "event_count",
+            "type": "bigint"
+          },
+          {
+            "name": "total_users",
+            "type": "bigint"
+          },
+          {
+            "name": "event_value",
+            "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_ga4__landing_pages": [
+          {
+            "name": "landing_page_path",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "sessions",
+            "type": "bigint"
+          },
+          {
+            "name": "engaged_sessions",
+            "type": "bigint"
+          },
+          {
+            "name": "total_users",
+            "type": "bigint"
+          },
+          {
+            "name": "new_users",
+            "type": "bigint"
+          },
+          {
+            "name": "key_events",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "ecommerce_purchases",
+            "type": "bigint"
+          },
+          {
+            "name": "purchase_revenue_amount",
+            "type": "decimal(38, 9)"
+          }
+        ],
+        "stg_ga4__report_evidence": [
+          {
+            "name": "report",
+            "type": "varchar"
+          },
+          {
+            "name": "property_id",
+            "type": "varchar"
+          },
+          {
+            "name": "truncation_reasons",
+            "type": "varchar"
+          },
+          {
+            "name": "time_zone",
+            "type": "varchar"
+          },
+          {
+            "name": "currency_code",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "row_count",
+            "type": "bigint"
+          },
+          {
+            "name": "is_subject_to_thresholding",
+            "type": "boolean"
+          },
+          {
+            "name": "has_data_loss_from_other_row",
+            "type": "boolean"
+          },
+          {
+            "name": "is_sampled",
+            "type": "boolean"
+          },
+          {
+            "name": "observed_at",
+            "type": "timestamp"
+          }
+        ],
+        "stg_ga4__traffic_acquisition": [
+          {
+            "name": "session_source",
+            "type": "varchar"
+          },
+          {
+            "name": "session_medium",
+            "type": "varchar"
+          },
+          {
+            "name": "session_campaign_name",
+            "type": "varchar"
+          },
+          {
+            "name": "session_default_channel_group",
+            "type": "varchar"
+          },
+          {
+            "name": "report_date",
+            "type": "date"
+          },
+          {
+            "name": "sessions",
+            "type": "bigint"
+          },
+          {
+            "name": "engaged_sessions",
+            "type": "bigint"
+          },
+          {
+            "name": "total_users",
+            "type": "bigint"
+          },
+          {
+            "name": "new_users",
+            "type": "bigint"
+          },
+          {
+            "name": "screen_page_views",
+            "type": "bigint"
+          },
+          {
+            "name": "key_events",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "ecommerce_purchases",
+            "type": "bigint"
+          },
+          {
+            "name": "purchase_revenue_amount",
+            "type": "decimal(38, 9)"
+          },
+          {
+            "name": "user_engagement_seconds",
+            "type": "decimal(38, 9)"
+          }
+        ]
+      },
       "google_ads": {
         "stg_google_ads__ad_daily": [
           {
@@ -13563,12 +13809,12 @@
           "rows",
           "receipt_run"
         ],
-        "sources": {
-          "shopify_inventory_history": "shopify-inventory-history",
-          "shopify_landing_pages": "shopify-landing-pages",
-          "shopify_orders": "shopify-orders",
-          "shopify_sessions": "shopify-sessions"
-        }
+        "sources": [
+          "shopify_inventory_history",
+          "shopify_landing_pages",
+          "shopify_orders",
+          "shopify_sessions"
+        ]
       },
       "source_table_drop": {
         "settings": {

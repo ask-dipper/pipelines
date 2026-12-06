@@ -87,7 +87,7 @@ Two gaps let that happen:
   job to settle it: someone runs SQL in its warehouse, which nothing checks
   and no consumer can offer. That is a gap. The sensor has by then used its
   attempts for what the source declares, so the same person starts
-  `raw_upgrade` for the source by hand, with its exclusive-resource tag.
+  `raw_upgrade` for the source by hand.
   The one client in this state was settled this way on 2026-12-03.
 - Where `source_drop` does apply, it removes both copies only when they
   share one local DuckDB file, so back up both first. On a shared

@@ -1,0 +1,400 @@
+sources:
+- name: ga4
+  description: 'Raw GA4 daily reports for one property, by the property''s day, with what GA4 said about each report day and the property''s field catalog. Reports are totals of sessions, users and events, without any user identity.'
+  # Local only (ADR 0029): read the loader's raw file attached read-only.
+  database: '{{ ''raw_ga4'' if target.name == ''local'' and env_var(''DBT_RAW_ROOT'', '''') else target.database }}'
+  # The loader names its dataset itself; no setting renames it.
+  schema: raw_ga4
+  tables:
+  - name: traffic_acquisition
+    description: 'Daily sessions, users and purchases by session source, medium and campaign. A reread replaces every row of the day.'
+    columns:
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'Report day in the property''s time zone.'
+      data_type: date
+    - name: session_source
+      config:
+        meta: {pii: false}
+      description: 'Source of the session, such as google or (direct).'
+      data_type: text
+    - name: session_medium
+      config:
+        meta: {pii: false}
+      description: 'Medium of the session, such as organic, cpc or (none).'
+      data_type: text
+    - name: session_campaign_name
+      config:
+        meta: {pii: false}
+      description: 'Campaign name of the session, or (not set).'
+      data_type: text
+    - name: session_default_channel_group
+      config:
+        meta: {pii: false}
+      description: 'GA4''s default channel group of the session, such as Paid Search.'
+      data_type: text
+    - name: sessions
+      config:
+        meta: {pii: false}
+      description: 'Sessions that started.'
+      data_type: bigint
+    - name: engaged_sessions
+      config:
+        meta: {pii: false}
+      description: 'Sessions that lasted over 10 seconds, had a key event or had two or more page or screen views.'
+      data_type: bigint
+    - name: total_users
+      config:
+        meta: {pii: false}
+      description: 'Distinct users in this row. Users are not additive across rows or days.'
+      data_type: bigint
+    - name: new_users
+      config:
+        meta: {pii: false}
+      description: 'Users whose first visit fell in this row. Users are not additive across rows or days.'
+      data_type: bigint
+    - name: screen_page_views
+      config:
+        meta: {pii: false}
+      description: 'Page and screen views.'
+      data_type: bigint
+    - name: key_events
+      config:
+        meta: {pii: false}
+      description: 'Key events, including modeled ones, so it can be fractional. Attribution can change for up to 12 days.'
+      data_type: decimal(38, 9)
+    - name: ecommerce_purchases
+      config:
+        meta: {pii: false}
+      description: 'Purchase events (transactions) attributed to this row.'
+      data_type: bigint
+    - name: purchase_revenue
+      config:
+        meta: {pii: false}
+      description: 'Purchase revenue minus refunds, in the currency_code of this day''s report_evidence row.'
+      data_type: decimal(38, 9)
+    - name: user_engagement_seconds
+      config:
+        meta: {pii: false}
+      description: 'Seconds the site or app was in the foreground, summed over users.'
+      data_type: decimal(38, 9)
+  - name: landing_pages
+    description: 'Daily sessions, users and purchases by landing page path, without the query string, which can hold personal data. A reread replaces every row of the day.'
+    columns:
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'Report day in the property''s time zone.'
+      data_type: date
+    - name: landing_page
+      # A path the site chose. GA4's terms forbid sending personal data, and
+      # the query string, where a site would carry it, is not loaded.
+      config:
+        meta: {pii: false}
+      description: 'Path of the first page of the session, without the query string.'
+      data_type: text
+    - name: sessions
+      config:
+        meta: {pii: false}
+      description: 'Sessions that started.'
+      data_type: bigint
+    - name: engaged_sessions
+      config:
+        meta: {pii: false}
+      description: 'Sessions that lasted over 10 seconds, had a key event or had two or more page or screen views.'
+      data_type: bigint
+    - name: total_users
+      config:
+        meta: {pii: false}
+      description: 'Distinct users in this row. Users are not additive across rows or days.'
+      data_type: bigint
+    - name: new_users
+      config:
+        meta: {pii: false}
+      description: 'Users whose first visit fell in this row. Users are not additive across rows or days.'
+      data_type: bigint
+    - name: key_events
+      config:
+        meta: {pii: false}
+      description: 'Key events, including modeled ones, so it can be fractional. Attribution can change for up to 12 days.'
+      data_type: decimal(38, 9)
+    - name: ecommerce_purchases
+      config:
+        meta: {pii: false}
+      description: 'Purchase events (transactions) attributed to this row.'
+      data_type: bigint
+    - name: purchase_revenue
+      config:
+        meta: {pii: false}
+      description: 'Purchase revenue minus refunds, in the currency_code of this day''s report_evidence row.'
+      data_type: decimal(38, 9)
+  - name: ecommerce_items
+    description: 'Daily item views, add-to-carts, purchases and revenue by item. A reread replaces every row of the day.'
+    columns:
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'Report day in the property''s time zone.'
+      data_type: date
+    - name: item_id
+      config:
+        meta: {pii: false}
+      description: 'Item ID sent with the ecommerce event.'
+      data_type: text
+    - name: item_name
+      # Product names from the site's catalog, not a person's.
+      config:
+        meta: {pii: false}
+      description: 'Item name sent with the event.'
+      data_type: text
+    - name: item_brand
+      config:
+        meta: {pii: false}
+      description: 'Item brand sent with the event.'
+      data_type: text
+    - name: item_category
+      config:
+        meta: {pii: false}
+      description: 'First-level item category sent with the event.'
+      data_type: text
+    - name: items_viewed
+      config:
+        meta: {pii: false}
+      description: 'Units of the item viewed.'
+      data_type: bigint
+    - name: items_added_to_cart
+      config:
+        meta: {pii: false}
+      description: 'Units of the item added to carts.'
+      data_type: bigint
+    - name: items_purchased
+      config:
+        meta: {pii: false}
+      description: 'Units of the item purchased.'
+      data_type: bigint
+    - name: item_revenue
+      config:
+        meta: {pii: false}
+      description: 'Item revenue minus refunds, excluding tax and shipping, in the currency_code of this day''s report_evidence row.'
+      data_type: decimal(38, 9)
+  - name: events
+    description: 'Daily event counts and users by event name. A reread replaces every row of the day.'
+    columns:
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'Report day in the property''s time zone.'
+      data_type: date
+    - name: event_name
+      config:
+        meta: {pii: false}
+      description: 'Name of the event.'
+      data_type: text
+    - name: event_count
+      config:
+        meta: {pii: false}
+      description: 'Events recorded.'
+      data_type: bigint
+    - name: total_users
+      config:
+        meta: {pii: false}
+      description: 'Distinct users in this row. Users are not additive across rows or days.'
+      data_type: bigint
+    - name: event_value
+      config:
+        meta: {pii: false}
+      description: 'Sum of the value parameter sent with the events.'
+      data_type: decimal(38, 9)
+  - name: devices_geo
+    description: 'Daily sessions, users and purchases by device category and country. A reread replaces every row of the day.'
+    columns:
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'Report day in the property''s time zone.'
+      data_type: date
+    - name: device_category
+      config:
+        meta: {pii: false}
+      description: 'Device type: desktop, mobile or tablet.'
+      data_type: text
+    - name: country
+      config:
+        meta: {pii: false}
+      description: 'Country of the user, from the IP, by name.'
+      data_type: text
+    - name: sessions
+      config:
+        meta: {pii: false}
+      description: 'Sessions that started.'
+      data_type: bigint
+    - name: engaged_sessions
+      config:
+        meta: {pii: false}
+      description: 'Sessions that lasted over 10 seconds, had a key event or had two or more page or screen views.'
+      data_type: bigint
+    - name: total_users
+      config:
+        meta: {pii: false}
+      description: 'Distinct users in this row. Users are not additive across rows or days.'
+      data_type: bigint
+    - name: new_users
+      config:
+        meta: {pii: false}
+      description: 'Users whose first visit fell in this row. Users are not additive across rows or days.'
+      data_type: bigint
+    - name: key_events
+      config:
+        meta: {pii: false}
+      description: 'Key events, including modeled ones, so it can be fractional. Attribution can change for up to 12 days.'
+      data_type: decimal(38, 9)
+    - name: ecommerce_purchases
+      config:
+        meta: {pii: false}
+      description: 'Purchase events (transactions) attributed to this row.'
+      data_type: bigint
+    - name: purchase_revenue
+      config:
+        meta: {pii: false}
+      description: 'Purchase revenue minus refunds, in the currency_code of this day''s report_evidence row.'
+      data_type: decimal(38, 9)
+  - name: report_evidence
+    description: 'One row per report and day, from its last read: how many rows GA4 has and whether it withheld, grouped, sampled or truncated rows, with the property''s time zone and currency.'
+    columns:
+    - name: report
+      config:
+        meta: {pii: false}
+      description: 'Report table name, such as traffic_acquisition.'
+      data_type: text
+    - name: date
+      config:
+        meta: {pii: false}
+      description: 'Report day in the property''s time zone.'
+      data_type: date
+    - name: property_id
+      config:
+        meta: {pii: false}
+      description: 'Numeric GA4 property ID the load read.'
+      data_type: text
+    - name: row_count
+      config:
+        meta: {pii: false}
+      description: 'Rows GA4 returned for the day. Zero leaves older rows of the day in place.'
+      data_type: bigint
+    - name: subject_to_thresholding
+      config:
+        meta: {pii: false}
+      description: 'GA4 may have withheld rows below its privacy thresholds.'
+      data_type: bool
+    - name: data_loss_from_other_row
+      config:
+        meta: {pii: false}
+      description: 'GA4 grouped some dimension combinations into an (other) row.'
+      data_type: bool
+    - name: sampled
+      config:
+        meta: {pii: false}
+      description: 'GA4 computed the day from a sample of events.'
+      data_type: bool
+    - name: truncation_reasons
+      config:
+        meta: {pii: false}
+      description: 'GA4''s reasons for truncating the result, comma separated; null if none.'
+      data_type: text
+    - name: time_zone
+      config:
+        meta: {pii: false}
+      description: 'Property time zone that defines the day.'
+      data_type: text
+    - name: currency_code
+      config:
+        meta: {pii: false}
+      description: 'Property currency of the report''s money metrics, as an ISO 4217 code.'
+      data_type: text
+    - name: observed_at
+      config:
+        meta: {pii: false}
+      description: 'When the load read the day.'
+      data_type: timestamp with time zone
+  - name: dimensions
+    description: 'The property''s dimension catalog, including custom dimensions; replaced by every load. Not staged: no staging model reads a custom field.'
+    columns:
+    - name: api_name
+      config:
+        meta: {pii: false}
+      description: 'Name to request the dimension by.'
+      data_type: text
+    - name: ui_name
+      config:
+        meta: {pii: false}
+      description: 'Name shown in the GA4 interface.'
+      data_type: text
+    - name: description
+      config:
+        meta: {pii: false}
+      description: 'GA4''s description of the dimension.'
+      data_type: text
+    - name: category
+      config:
+        meta: {pii: false}
+      description: 'GA4 category, such as Traffic source.'
+      data_type: text
+    - name: custom_definition
+      config:
+        meta: {pii: false}
+      description: 'Defined by the property, not by GA4.'
+      data_type: bool
+    - name: deprecated_api_names
+      config:
+        meta: {pii: false}
+      description: 'Former names that still work, as a JSON list.'
+      data_type: json
+  - name: metrics
+    description: 'The property''s metric catalog, including custom metrics; replaced by every load. Not staged: no staging model reads a custom field.'
+    columns:
+    - name: api_name
+      config:
+        meta: {pii: false}
+      description: 'Name to request the metric by.'
+      data_type: text
+    - name: ui_name
+      config:
+        meta: {pii: false}
+      description: 'Name shown in the GA4 interface.'
+      data_type: text
+    - name: description
+      config:
+        meta: {pii: false}
+      description: 'GA4''s description of the metric.'
+      data_type: text
+    - name: category
+      config:
+        meta: {pii: false}
+      description: 'GA4 category, such as Ecommerce.'
+      data_type: text
+    - name: type
+      config:
+        meta: {pii: false}
+      description: 'Value type, such as TYPE_INTEGER or TYPE_CURRENCY.'
+      data_type: text
+    - name: expression
+      config:
+        meta: {pii: false}
+      description: 'Formula of a calculated metric.'
+      data_type: text
+    - name: custom_definition
+      config:
+        meta: {pii: false}
+      description: 'Defined by the property, not by GA4.'
+      data_type: bool
+    - name: deprecated_api_names
+      config:
+        meta: {pii: false}
+      description: 'Former names that still work, as a JSON list.'
+      data_type: json
+    - name: blocked_reasons
+      config:
+        meta: {pii: false}
+      description: 'Why the credential cannot read the metric, such as missing cost access, as a JSON list.'
+      data_type: json

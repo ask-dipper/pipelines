@@ -4,7 +4,6 @@ from collections.abc import Mapping
 
 from analytics_client_config import ClientConfig
 
-from analytics_ingestion.kit.schema import columns
 from analytics_ingestion.kit.settings_file import Field, SettingsFile
 from analytics_ingestion.kit.windowed import WindowedSource
 from analytics_ingestion.registry import Declared, SourceDeclaration
@@ -17,13 +16,9 @@ SETTINGS = SettingsFile(
 
 
 def _declared() -> Declared:
-    from analytics_ingestion.fairing import source as fairing
+    from analytics_ingestion.fairing.source import SPECS
 
-    return {
-        fairing.RESPONSES: columns(fairing.RESPONSE_FIELDS, fairing.KEY),
-        fairing.RESPONSE_IDS: columns(fairing.RESPONSE_ID_FIELDS, fairing.KEY),
-        fairing.QUESTIONS: columns(fairing.QUESTION_FIELDS, fairing.KEY),
-    }
+    return {spec.name: spec.columns() for spec in SPECS}
 
 
 def _loader(

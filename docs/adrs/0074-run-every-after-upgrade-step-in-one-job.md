@@ -45,7 +45,9 @@ names none of them, and neither job is startable.
   fingerprint. Each tick still publishes the pending-migration status file
   from 0073.
 - **The run keeps both jobs' guards.** It carries the source's
-  exclusive-resource tag and is refused without it, never retries, runs in the
+  exclusive-resource tag (amended 2026-12-06: a run started without it takes
+  it, by the rule in [0061](0061-delete-data-through-named-jobs.md), and
+  refuses while a run of the source is queued or running), never retries, runs in the
   work lane, is not startable, and asks for no dbt build. A run the sensor
   asked for is refused when the source's fingerprint has changed since, so a
   success is never recorded for steps the run did not do. A migration conflict

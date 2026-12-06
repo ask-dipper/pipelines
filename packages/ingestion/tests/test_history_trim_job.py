@@ -114,11 +114,15 @@ def test_only_matching_confirmation_can_delete(
             instance.report_runless_asset_event(
                 dg.AssetMaterialization(orders, partition=partition)
             )
-        with pytest.raises(dg.Failure, match="exclusive-resource tag"):
-            _ = module.job.execute_in_process(
-                instance=instance,
-                run_config=settings("preview"),
-            )
+        # Started without the source's tag, a run takes it.
+        untagged = module.job.execute_in_process(
+            instance=instance, run_config=settings("preview")
+        )
+        held = instance.get_run_by_id(untagged.run_id)
+        assert (
+            held is not None
+            and held.tags[EXCLUSIVE_RESOURCE] == TAGS[EXCLUSIVE_RESOURCE]
+        )
         preview = module.job.execute_in_process(
             instance=instance, tags=TAGS, run_config=settings("preview")
         )

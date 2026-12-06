@@ -9,7 +9,9 @@ runs of underscores each brought to one: schemas such as
 ``development_check_orders_staging`` and ``development_check_orders_marts``,
 apart from the ones people read. When the environment's namespace keeps a
 successful build, it builds only what the draft changes and what depends on
-it, reading the rest from that build (``dbt_state``, ADR 0079).
+it, reading the rest from that build (``dbt_state``, ADR 0079). It then checks
+that each model it compiled reads only what its ``ref()`` and ``source()``
+calls declare (``compiled_reads``), a rule failure like the manifest checks'.
 
 Like ``dbt_build``, it fails fast when an enabled source still has an
 unmigrated legacy raw schema, and skips toolkit staging whose raw tables have
@@ -64,6 +66,7 @@ from analytics_transformations.dbt_runs import (
     unloaded,
 )
 from analytics_transformations.dbt_state import (
+    MANIFEST,
     KeptBuild,
     changed,
     draft_changes,
@@ -75,7 +78,11 @@ from analytics_transformations.dbt_state import (
 )
 from analytics_transformations.defs.dbt_docs import docs_namespace
 from analytics_transformations.drops import DROP_NAMESPACE, active_runs, run_setting
-from analytics_transformations.manifest_checks import ManifestProblems, check_manifest
+from analytics_transformations.manifest_checks import (
+    ManifestProblems,
+    check_compiled,
+    check_manifest,
+)
 from analytics_transformations.manifest_values import Problem, read_json
 
 JOB_NAME = "dbt_check"
@@ -208,6 +215,14 @@ def _build(
     _still_kept(env, plan)
 
 
+def _deferred(plan: _Plan) -> object:
+    """The kept build's manifest a build that deferred to it read from."""
+    state = plan.narrowing.state
+    if not plan.narrowing.defer or state is None:
+        return None
+    return read_json(state / MANIFEST)
+
+
 def _still_kept(env: Mapping[str, str], plan: _Plan) -> None:
     if plan.kept is not None and not still_kept(env, plan.deferred_to, plan.kept):
         raise RuntimeError(
@@ -251,6 +266,10 @@ def run_check(env: Mapping[str, str], draft: CheckConfig, *, build: bool) -> Rep
                         "dbt check ran no models or tests because every enabled "
                         f"toolkit model's raw tables have not loaded yet ({tables})"
                     )
+                step = "rules"
+                check_compiled(
+                    read_json(where.target / "manifest.json"), state=_deferred(plan)
+                )
         except (RuntimeError, ValueError) as error:
             nodes = results(where.target)
             problems = error.problems if isinstance(error, ManifestProblems) else ()

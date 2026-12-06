@@ -7,6 +7,48 @@ lists breaking changes and the steps a client upgrade needs.
 
 ## Unreleased
 
+- GA4 has staging. Each report (`traffic_acquisition`, `landing_pages`,
+  `ecommerce_items`, `events`, `devices_geo`) and `report_evidence` has a
+  `stg_ga4__` model of the same name, keyed by `report_date` and the
+  report's dimensions. Revenue is `purchase_revenue_amount` or
+  `item_revenue_amount`, in the currency `stg_ga4__report_evidence`
+  records for the day. `stg_ga4__report_evidence.time_zone` warns in every
+  build when the property's zone differs from `reporting_time_zone`.
+  `contract.json` lists the models under `staging.by_source.ga4`. Upgrade
+  step: none; a client with `ga4` in `client.yaml` builds them in its next
+  `dbt_build`.
+
+- Breaking: `contract.json` lists the sources `source_history_trim` trims,
+  `drop_jobs.jobs.source_history_trim.sources`, as a list of names in place
+  of a map from each source to its exclusive-resource tag (#251). Every job
+  that writes a source's data holds the source's
+  `analytics/exclusive-resource` tag the same way (ADR 0061): a run of
+  `source_history_trim`, `source_table_drop` or `raw_upgrade` started
+  without it takes it, then refuses while a run of the source is queued or
+  running, so no load can start between its check and its write. A run
+  started with the tag refuses only a run that is starting, running or
+  canceling. A history trim no longer fails for want of the tag,
+  `source_table_drop` drops tables of different connections at once, and
+  `raw_upgrade` starts by hand with just the source. Upgrade step: a caller
+  reads the list and stops setting the tag on history-trim runs; Dipper
+  changes before it upgrades.
+
+- Docker removes each Dagster run container when it exits, so stopped run
+  containers no longer pile up on the host (#193). A run's status and logs
+  stay in Postgres and the `artifacts` volume. Upgrade step: remove the run
+  containers earlier releases left with
+  `docker container prune --filter label=analytics/project=<project>`.
+
+- `dbt_check` and `analytics-check-client` check what each model reads in
+  its compiled SQL, after the build, in place of a pattern scan of the
+  uncompiled SQL (#276). A read through a macro, a second relation in a
+  FROM list, or a relation in parentheses now fails unless `ref()` or
+  `source()` declares it, and SQL that sqlglot cannot parse fails too.
+  `dbt_check` reports these under the `rules` step, with the rule
+  `compiled_reads`. Upgrade step: none, unless a client model reads a
+  relation that `ref()` or `source()` does not declare; change it to use
+  them.
+
 - Meta Ads objects records each id listing's start in a new raw table,
   `raw_meta_ads_objects.listings`, even when the listing finds nothing.
   Staging compares objects against it, so an account whose every campaign,

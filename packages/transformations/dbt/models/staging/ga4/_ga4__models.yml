@@ -1,0 +1,468 @@
+models:
+- name: stg_ga4__traffic_acquisition
+  description: 'GA4 sessions, users, key events and purchases by property day and session source, medium, campaign and default channel group. GA4 finishes a day in 24 to 48 hours and moves key-event attribution for up to 12 days, so recent days change.'
+  config:
+    meta:
+      grain: One row per GA4 property day, session source, medium, campaign name and default channel group
+      key:
+      - report_date
+      - session_source
+      - session_medium
+      - session_campaign_name
+      - session_default_channel_group
+  data_tests:
+  - unique_combination:
+      name: ga4_traffic_acquisition_unique_key
+      arguments:
+        columns:
+        - report_date
+        - session_source
+        - session_medium
+        - session_campaign_name
+        - session_default_channel_group
+  columns:
+  - name: session_source
+    data_type: varchar
+    description: 'Source of the session, such as google or (direct).'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: session_medium
+    data_type: varchar
+    description: 'Medium of the session, such as organic, cpc or (none).'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: session_campaign_name
+    data_type: varchar
+    description: 'Campaign name of the session, or (not set).'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: session_default_channel_group
+    data_type: varchar
+    description: 'GA4''s default channel group of the session, such as Paid Search.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Report day in the GA4 property''s time zone, which time_zone in stg_ga4__report_evidence names.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: sessions
+    data_type: bigint
+    description: 'Sessions that started.'
+    config:
+      meta: {pii: false}
+  - name: engaged_sessions
+    data_type: bigint
+    description: 'Sessions that lasted over 10 seconds, had a key event or had two or more page or screen views.'
+    config:
+      meta: {pii: false}
+  - name: total_users
+    data_type: bigint
+    description: 'Distinct users in this row. Users do not add up across rows or days.'
+    config:
+      meta: {pii: false}
+  - name: new_users
+    data_type: bigint
+    description: 'Users whose first visit fell in this row. Users do not add up across rows or days.'
+    config:
+      meta: {pii: false}
+  - name: screen_page_views
+    data_type: bigint
+    description: 'Page and screen views.'
+    config:
+      meta: {pii: false}
+  - name: key_events
+    data_type: decimal(38, 9)
+    description: 'Key events, including modeled ones, so it can be fractional.'
+    config:
+      meta: {pii: false}
+  - name: ecommerce_purchases
+    data_type: bigint
+    description: 'Purchase events (transactions) attributed to this row.'
+    config:
+      meta: {pii: false}
+  - name: purchase_revenue_amount
+    data_type: decimal(38, 9)
+    description: 'Purchase revenue minus refunds, in the property currency (currency_code in stg_ga4__report_evidence for this report and day).'
+    config:
+      meta: {pii: false}
+  - name: user_engagement_seconds
+    data_type: decimal(38, 9)
+    description: 'Seconds the site or app was in the foreground, summed over users.'
+    config:
+      meta: {pii: false}
+- name: stg_ga4__landing_pages
+  description: 'GA4 sessions, users, key events and purchases by property day and landing page path. GA4 finishes a day in 24 to 48 hours and moves key-event attribution for up to 12 days, so recent days change.'
+  config:
+    meta:
+      grain: One row per GA4 property day and landing page path
+      key:
+      - report_date
+      - landing_page_path
+  data_tests:
+  - unique_combination:
+      name: ga4_landing_pages_unique_key
+      arguments:
+        columns:
+        - report_date
+        - landing_page_path
+  columns:
+  - name: landing_page_path
+    data_type: varchar
+    description: 'Path of the first page of the session, without the query string, as the site sent it.'
+    # A path the site chose. GA4's terms forbid sending personal data, and
+    # the query string, where a site would carry it, is not loaded.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Report day in the GA4 property''s time zone, which time_zone in stg_ga4__report_evidence names.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: sessions
+    data_type: bigint
+    description: 'Sessions that started on the page.'
+    config:
+      meta: {pii: false}
+  - name: engaged_sessions
+    data_type: bigint
+    description: 'Sessions that lasted over 10 seconds, had a key event or had two or more page or screen views.'
+    config:
+      meta: {pii: false}
+  - name: total_users
+    data_type: bigint
+    description: 'Distinct users in this row. Users do not add up across rows or days.'
+    config:
+      meta: {pii: false}
+  - name: new_users
+    data_type: bigint
+    description: 'Users whose first visit fell in this row. Users do not add up across rows or days.'
+    config:
+      meta: {pii: false}
+  - name: key_events
+    data_type: decimal(38, 9)
+    description: 'Key events, including modeled ones, so it can be fractional.'
+    config:
+      meta: {pii: false}
+  - name: ecommerce_purchases
+    data_type: bigint
+    description: 'Purchase events (transactions) attributed to this row.'
+    config:
+      meta: {pii: false}
+  - name: purchase_revenue_amount
+    data_type: decimal(38, 9)
+    description: 'Purchase revenue minus refunds, in the property currency (currency_code in stg_ga4__report_evidence for this report and day).'
+    config:
+      meta: {pii: false}
+- name: stg_ga4__ecommerce_items
+  description: 'GA4 item views, add-to-carts, purchases and item revenue by property day and item, as the site sent the item with its ecommerce events.'
+  config:
+    meta:
+      grain: One row per GA4 property day, item ID, item name, item brand and item category
+      key:
+      - report_date
+      - item_id
+      - item_name
+      - item_brand
+      - item_category
+  data_tests:
+  - unique_combination:
+      name: ga4_ecommerce_items_unique_key
+      arguments:
+        columns:
+        - report_date
+        - item_id
+        - item_name
+        - item_brand
+        - item_category
+  columns:
+  - name: item_id
+    data_type: varchar
+    description: 'Item ID sent with the ecommerce event, or (not set).'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: item_name
+    data_type: varchar
+    description: 'Item name sent with the event, or (not set).'
+    # Product names from the site's catalog, not a person's.
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: item_brand
+    data_type: varchar
+    description: 'Item brand sent with the event, or (not set).'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: item_category
+    data_type: varchar
+    description: 'First-level item category sent with the event, or (not set).'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Report day in the GA4 property''s time zone, which time_zone in stg_ga4__report_evidence names.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: items_viewed
+    data_type: bigint
+    description: 'Units of the item viewed.'
+    config:
+      meta: {pii: false}
+  - name: items_added_to_cart
+    data_type: bigint
+    description: 'Units of the item added to carts.'
+    config:
+      meta: {pii: false}
+  - name: items_purchased
+    data_type: bigint
+    description: 'Units of the item purchased.'
+    config:
+      meta: {pii: false}
+  - name: item_revenue_amount
+    data_type: decimal(38, 9)
+    description: 'Item revenue minus refunds, excluding tax and shipping, in the property currency (currency_code in stg_ga4__report_evidence for this report and day).'
+    config:
+      meta: {pii: false}
+- name: stg_ga4__events
+  description: 'GA4 event counts and users by property day and event name, key events included.'
+  config:
+    meta:
+      grain: One row per GA4 property day and event name
+      key:
+      - report_date
+      - event_name
+  data_tests:
+  - unique_combination:
+      name: ga4_events_unique_key
+      arguments:
+        columns:
+        - report_date
+        - event_name
+  columns:
+  - name: event_name
+    data_type: varchar
+    description: 'Name of the event, such as page_view or purchase.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Report day in the GA4 property''s time zone, which time_zone in stg_ga4__report_evidence names.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: event_count
+    data_type: bigint
+    description: 'Events recorded.'
+    config:
+      meta: {pii: false}
+  - name: total_users
+    data_type: bigint
+    description: 'Distinct users in this row. Users do not add up across rows or days.'
+    config:
+      meta: {pii: false}
+  - name: event_value
+    data_type: decimal(38, 9)
+    description: 'Sum of the value parameter sent with the events. It is money only for events whose value the site sends as money.'
+    config:
+      meta: {pii: false}
+- name: stg_ga4__devices_geo
+  description: 'GA4 sessions, users, key events and purchases by property day, device category and country. GA4 finishes a day in 24 to 48 hours and moves key-event attribution for up to 12 days, so recent days change.'
+  config:
+    meta:
+      grain: One row per GA4 property day, device category and country
+      key:
+      - report_date
+      - device_category
+      - country_name
+  data_tests:
+  - unique_combination:
+      name: ga4_devices_geo_unique_key
+      arguments:
+        columns:
+        - report_date
+        - device_category
+        - country_name
+  columns:
+  - name: device_category
+    data_type: varchar
+    description: 'Device type: desktop, mobile or tablet.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: country_name
+    data_type: varchar
+    description: 'Country of the user, from the IP, by name, such as United States; (not set) when unknown.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: report_date
+    data_type: date
+    description: 'Report day in the GA4 property''s time zone, which time_zone in stg_ga4__report_evidence names.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: sessions
+    data_type: bigint
+    description: 'Sessions that started.'
+    config:
+      meta: {pii: false}
+  - name: engaged_sessions
+    data_type: bigint
+    description: 'Sessions that lasted over 10 seconds, had a key event or had two or more page or screen views.'
+    config:
+      meta: {pii: false}
+  - name: total_users
+    data_type: bigint
+    description: 'Distinct users in this row. Users do not add up across rows or days.'
+    config:
+      meta: {pii: false}
+  - name: new_users
+    data_type: bigint
+    description: 'Users whose first visit fell in this row. Users do not add up across rows or days.'
+    config:
+      meta: {pii: false}
+  - name: key_events
+    data_type: decimal(38, 9)
+    description: 'Key events, including modeled ones, so it can be fractional.'
+    config:
+      meta: {pii: false}
+  - name: ecommerce_purchases
+    data_type: bigint
+    description: 'Purchase events (transactions) attributed to this row.'
+    config:
+      meta: {pii: false}
+  - name: purchase_revenue_amount
+    data_type: decimal(38, 9)
+    description: 'Purchase revenue minus refunds, in the property currency (currency_code in stg_ga4__report_evidence for this report and day).'
+    config:
+      meta: {pii: false}
+- name: stg_ga4__report_evidence
+  description: 'What GA4 said about each report day at its last read: how many rows it has, whether it withheld, grouped, sampled or truncated rows, and the property''s time zone and currency. A report joins it on report_date and on report, the report model''s name without stg_ga4__.'
+  config:
+    meta:
+      grain: One row per GA4 report and property day
+      key:
+      - report
+      - report_date
+  data_tests:
+  - unique_combination:
+      name: ga4_report_evidence_unique_key
+      arguments:
+        columns:
+        - report
+        - report_date
+  columns:
+  - name: report
+    data_type: varchar
+    description: 'Report the row describes: traffic_acquisition, landing_pages, ecommerce_items, events or devices_geo. Its staging model is stg_ga4__ followed by this name.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - not_null
+  - name: property_id
+    data_type: varchar
+    description: 'Numeric GA4 property ID the load read.'
+    config:
+      meta: {pii: false}
+  - name: truncation_reasons
+    data_type: varchar
+    description: 'GA4''s reasons for truncating the day''s result, comma separated; null if none.'
+    config:
+      meta: {pii: false}
+  - name: time_zone
+    data_type: varchar
+    description: 'IANA time zone of the property, which defines report_date in every GA4 report.'
+    config:
+      meta: {pii: false}
+    data_tests:
+    - matches_reporting_time_zone:
+        config:
+          severity: warn
+  - name: currency_code
+    data_type: varchar
+    description: 'Property currency of the report''s amounts for the day, as an ISO 4217 code.'
+    config:
+      meta: {pii: false}
+  - name: report_date
+    data_type: date
+    description: 'Report day in the GA4 property''s time zone.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: source_date
+    data_tests:
+    - not_null
+  - name: row_count
+    data_type: bigint
+    description: 'Rows GA4 had for the report day. Zero leaves the older rows of the day in the report.'
+    config:
+      meta: {pii: false}
+  - name: is_subject_to_thresholding
+    data_type: boolean
+    description: 'Whether GA4 may have withheld rows below its privacy thresholds.'
+    config:
+      meta: {pii: false}
+  - name: has_data_loss_from_other_row
+    data_type: boolean
+    description: 'Whether GA4 grouped some dimension combinations into an (other) row.'
+    config:
+      meta: {pii: false}
+  - name: is_sampled
+    data_type: boolean
+    description: 'Whether GA4 computed the day from a sample of events.'
+    config:
+      meta: {pii: false}
+  - name: observed_at
+    data_type: timestamp
+    description: 'UTC instant the load read the day.'
+    config:
+      meta:
+        pii: false
+        temporal:
+          kind: instant
+          timezone: UTC

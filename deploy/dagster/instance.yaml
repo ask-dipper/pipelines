@@ -80,6 +80,11 @@ run_launcher:
       user: "10001:10001"
       mem_limit: "2g"
       nano_cpus: 2000000000
+      # Docker removes a run's container when it exits. The run's status and
+      # event log are in Postgres and its stdout and stderr in the artifacts
+      # volume (compute_logs), so nothing is lost, and stopped containers do
+      # not pile up on the host.
+      auto_remove: true
 
 # Sources import no orchestrator and log through the standard library; this
 # joins their progress lines to each run's log.

@@ -20,15 +20,25 @@ table: each load of the snapshot deletes the windowed table's rows, nested
 rows included, that the list no longer names (`kit.prune`), so records
 deleted at the source leave raw.
 
-A source that loads only the columns it declares reuses the kit rather than
-its own copies: `kit.parse.declared` picks those columns from a record, its
-nested objects flattened as dlt names them; `kit.parse.json_text` keeps a
-value as text in JSON's spelling; and `kit.schema.DECLARED_ONLY` is the
-schema contract that fails a load on any other column or type. It declares
-those columns as a `kit.schema.Fields`, `name -> (dlt type, description)`,
-and writes a window bound into a request with `kit.windowed.utc_text`.
-`load` describes each table in the warehouse with its `Table.description`,
-so a source sets no description hints of its own.
+A source that reads REST lists declares each one as a `kit.rest.TableSpec`
+rather than a type of its own: the table's name, key, window field (none for
+a snapshot), description and any table it `prunes`, which make its manifest
+`Table` (`spec.manifest`); the list's `path` and the response field that
+holds its records (`selector`); and the columns it keeps, as a
+`kit.schema.Fields`, `name -> (dlt type, description)`. The key and any
+`required` columns are not null. `kit.rest.resource(spec, params)` builds
+the list's `rest_api` resource for one read. It merges a windowed table on
+its key and replaces a snapshot. Each row keeps only the declared columns,
+its objects flattened as dlt names them (`kit.parse.declared`), and a record
+without a key or required column fails the read before anything loads. The
+schema contract `kit.schema.DECLARED_ONLY` fails the load on any other
+column or type. The source gives the request's parameters, writing a window
+bound with `kit.windowed.utc_text`, and, when it renames a field or adds a
+value such as the shop, its own map step that ends in `spec.row`;
+`kit.parse.json_text` keeps a value as text in JSON's spelling. Its
+`source_declaration.py` declares `spec.columns()` for each table. `load`
+describes each table in the warehouse with its `Table.description`, so a
+source sets no description hints of its own.
 
 The reference Dagster consumer (`defs/sources.py`) discovers every connector's
 `<connector>/source_declaration.py` ([ADR 0070](../../../docs/adrs/0070-declare-each-source-once-in-each-package.md))

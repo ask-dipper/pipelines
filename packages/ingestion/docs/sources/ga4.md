@@ -24,6 +24,14 @@ location registers it when `client.yaml` lists `ga4`.
 counts are distinct users within one row, so they never add up across rows or
 days. Revenue is in the property's currency, recorded in `report_evidence`.
 
+Staging reads these tables as the `ga4` dbt source. Each report and
+`report_evidence` has a staging model of the same name, such as
+`stg_ga4__traffic_acquisition`, keyed by `report_date` and the report's
+dimensions. Revenue columns end in `_amount`, and
+`stg_ga4__report_evidence.observed_at` is a UTC instant. Its `time_zone` has
+a warning-level test that says when the property's zone is not the reporting
+time zone. The catalog tables stay raw: no staging model reads a custom field.
+
 ## How it reads
 
 `source.windowed(time_zone)` is the source: the manifest above, `TABLES`, and

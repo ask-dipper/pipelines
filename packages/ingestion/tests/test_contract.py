@@ -53,11 +53,7 @@ from analytics_ingestion.kit.dagster import (
     SCHEDULE_ROLE,
     TIME_SETTING,
 )
-from analytics_ingestion.kit.runtime import (
-    SECRETS_ROOT,
-    SECRETS_ROOT_VARIABLE,
-    resource_tag,
-)
+from analytics_ingestion.kit.runtime import SECRETS_ROOT, SECRETS_ROOT_VARIABLE
 from analytics_ingestion.registry import default_registry
 from analytics_ingestion.settings_forms import FORMS
 from tests.source_environment import SHEETS_CONNECTION, SOURCES, VERACORE_CONNECTION
@@ -301,7 +297,7 @@ def drop_jobs() -> dict[str, object]:
             jobs=[source_table_drop.job, source_drop.job, source_history_trim.job]
         ),
     )
-    jobs = {
+    jobs: dict[str, dict[str, object]] = {
         name: {
             "settings": typed(describe(loaded, name)["settings"]),
             "lane": loaded.resolve_job_def(name).tags[RUN_LANE],
@@ -314,9 +310,8 @@ def drop_jobs() -> dict[str, object]:
             (source_history_trim.JOB_NAME, source_history_trim.METADATA),
         )
     }
-    jobs[source_history_trim.JOB_NAME]["sources"] = {
-        source: resource_tag(source) for source in sorted(HISTORY_TRIM_SOURCES)
-    }
+    # A run holds the source's exclusive resource itself (kit.dagster.hold).
+    jobs[source_history_trim.JOB_NAME]["sources"] = sorted(HISTORY_TRIM_SOURCES)
     return {"tag": STARTABLE, "jobs": jobs}
 
 
