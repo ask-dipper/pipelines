@@ -39,13 +39,14 @@ costs repeated on every run, whatever had changed:
   folder, a successful `dbt_build` keeps its manifest there, one folder per
   namespace, with the settings that rendered it: the client settings
   `analytics-dbt` generates, the warehouse and raw-file paths the profile and
-  sources read, the dbt version, and a digest of the project's and the
-  toolkit's `dbt_project.yml` and `vars.yml`, whose `vars` dbt does not
-  compare, and of every variable the project's or a package's files name
-  in an `env_var` call, with its value, since a model can read one while it
-  builds as well as while dbt parses. A project with a call whose name is
-  not written out is never narrowed. The manifest is kept without the SQL dbt
-  compiled, which can hold what a query returned. A build that a project's
+  sources read, the dbt version, and a digest of the `dbt_project.yml` and
+  `vars.yml` of the project, the toolkit and each package, whose `vars` dbt
+  does not compare, and of every variable their files name in an `env_var`
+  call, with its value, since a model can read one while it builds as well
+  as while dbt parses. A project with a call whose name is not a whole
+  literal is never narrowed. The manifest kept is the one dbt parsed before
+  the build, without the SQL it compiled, which can hold what a query
+  returned. A build that a project's
   default selector chose is not kept. A run whose
   settings differ, or that finds no kept build, builds everything as before.
   A build forgets the kept build before it writes, so a build that fails

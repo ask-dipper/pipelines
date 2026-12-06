@@ -10,7 +10,12 @@ import duckdb
 import pytest
 
 from analytics_transformations import dbt_state
-from analytics_transformations.dbt_runs import Narrowing, Unloaded, Where
+from analytics_transformations.dbt_runs import (
+    PARSED_MANIFEST,
+    Narrowing,
+    Unloaded,
+    Where,
+)
 from analytics_transformations.defs import dbt_build
 from analytics_transformations.manifest_values import mapping, read_json
 from tests.client_files import CHECK_CLIENT, write_client
@@ -77,6 +82,12 @@ def test_a_build_after_loads_leaves_unchanged_views_in_place(
 
     assert first.kept_views == 0
     assert second.kept_views > 0
+    # The kept manifest holds no SQL a build compiled.
+    kept = read_json(tmp_path / "state/local" / dbt_state.MANIFEST)
+    sections = ("nodes", "unit_tests", "functions")
+    nodes = [node for key in sections for node in mapping(mapping(kept)[key]).values()]
+    assert nodes
+    assert not [node for node in nodes if "compiled_code" in mapping(node)]
     assert _marked(database) == {ORDERS, TAGS}
     # A view left in place reads the rows loaded since.
     with duckdb.connect(str(database), read_only=True) as con:
@@ -362,12 +373,9 @@ def _kept(tmp_path: Path) -> tuple[dict[str, str], Where]:
     _ = (project / "dbt_project.yml").write_text("vars: {cutoff: 1}\n")
     target = tmp_path / "target"
     target.mkdir()
-    built = {"compiled": True, "compiled_code": "select 1", "raw_code": "select 1"}
-    manifest = {
-        "metadata": {"invocation_id": "first"},
-        "nodes": {"model.p.v": built},
-    }
-    _ = (target / "manifest.json").write_text(json.dumps(manifest))
+    _ = (target / PARSED_MANIFEST).write_text(
+        json.dumps({"metadata": {"invocation_id": "first"}})
+    )
     where = Where(project, "local", target)
     dbt_state.keep(env, where, Unloaded())
     return env, where
@@ -417,7 +425,7 @@ def test_a_build_chosen_by_a_default_selector_is_not_kept(tmp_path: Path) -> Non
         "metadata": {"invocation_id": "second"},
         "selectors": {"nightly": {"default": True}},
     }
-    _ = (where.target / "manifest.json").write_text(json.dumps(manifest))
+    _ = (where.target / PARSED_MANIFEST).write_text(json.dumps(manifest))
 
     dbt_state.keep(env, where, Unloaded())
 
@@ -442,26 +450,18 @@ def test_a_kept_build_is_not_read_after_a_change_of_a_variable_a_model_reads(
     assert dbt_state.last_build(changed, where, "local") is None
 
 
+@pytest.mark.parametrize("call", ["env_var(name)", "env_var('ORDER_' ~ name)"])
 def test_a_kept_build_is_not_read_when_a_model_reads_a_variable_by_another_name(
-    tmp_path: Path,
+    tmp_path: Path, call: str
 ) -> None:
     env, where = _kept(tmp_path)
     macro = where.project / "macros/read.sql"
     macro.parent.mkdir()
-    _ = macro.write_text("{% macro read(name) %}{{ env_var(name) }}{% endmacro %}\n")
+    _ = macro.write_text(f"{{% macro read(name) %}}{{{{ {call} }}}}{{% endmacro %}}\n")
 
     dbt_state.keep(env, where, Unloaded())
 
     assert dbt_state.last_build(env, where, "local") is None
-
-
-def test_a_kept_build_holds_no_compiled_sql(tmp_path: Path) -> None:
-    env, where = _kept(tmp_path)
-
-    dbt_state.keep(env, where, Unloaded())
-
-    kept = read_json(tmp_path / "state/local" / dbt_state.MANIFEST)
-    assert mapping(mapping(kept)["nodes"])["model.p.v"] == {"raw_code": "select 1"}
 
 
 def test_a_forgotten_build_is_no_longer_kept(tmp_path: Path) -> None:
