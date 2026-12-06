@@ -56,6 +56,95 @@
     "utm_source",
     "utm_term"
   ],
+  "source.analytics_toolkit.ga4.devices_geo": [
+    "country",
+    "date",
+    "device_category",
+    "ecommerce_purchases",
+    "engaged_sessions",
+    "key_events",
+    "new_users",
+    "purchase_revenue",
+    "sessions",
+    "total_users"
+  ],
+  "source.analytics_toolkit.ga4.dimensions": [
+    "api_name",
+    "category",
+    "custom_definition",
+    "deprecated_api_names",
+    "description",
+    "ui_name"
+  ],
+  "source.analytics_toolkit.ga4.ecommerce_items": [
+    "date",
+    "item_brand",
+    "item_category",
+    "item_id",
+    "item_name",
+    "item_revenue",
+    "items_added_to_cart",
+    "items_purchased",
+    "items_viewed"
+  ],
+  "source.analytics_toolkit.ga4.events": [
+    "date",
+    "event_count",
+    "event_name",
+    "event_value",
+    "total_users"
+  ],
+  "source.analytics_toolkit.ga4.landing_pages": [
+    "date",
+    "ecommerce_purchases",
+    "engaged_sessions",
+    "key_events",
+    "landing_page",
+    "new_users",
+    "purchase_revenue",
+    "sessions",
+    "total_users"
+  ],
+  "source.analytics_toolkit.ga4.metrics": [
+    "api_name",
+    "blocked_reasons",
+    "category",
+    "custom_definition",
+    "deprecated_api_names",
+    "description",
+    "expression",
+    "type",
+    "ui_name"
+  ],
+  "source.analytics_toolkit.ga4.report_evidence": [
+    "currency_code",
+    "data_loss_from_other_row",
+    "date",
+    "observed_at",
+    "property_id",
+    "report",
+    "row_count",
+    "sampled",
+    "subject_to_thresholding",
+    "time_zone",
+    "truncation_reasons"
+  ],
+  "source.analytics_toolkit.ga4.traffic_acquisition": [
+    "date",
+    "ecommerce_purchases",
+    "engaged_sessions",
+    "key_events",
+    "new_users",
+    "purchase_revenue",
+    "screen_page_views",
+    "session_campaign_name",
+    "session_default_channel_group",
+    "session_medium",
+    "session_source",
+    "sessions",
+    "total_users",
+    "user_engagement_seconds"
+  ],
   "source.analytics_toolkit.google_ads.ad_daily": [
     "ad_group_id",
     "ad_id",

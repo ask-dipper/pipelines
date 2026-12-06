@@ -97,6 +97,8 @@ gift cards, store credit, subscriptions and inventory history) keep Shopify's
 `day` in `shop_time_zone`. Where that zone differs from the reporting time
 zone, the same moment falls on different dates, and the warning-level
 `matches_reporting_time_zone` test on each report's `shop_time_zone` says so.
+GA4's reports keep the property's `report_date`, and the same test on
+`stg_ga4__report_evidence.time_zone` warns for a property in another zone.
 
 Shopify staging casts quantities, positions and indexes to their declared
 `bigint` types, so DuckDB and Snowflake resolve the same type. Staging reads

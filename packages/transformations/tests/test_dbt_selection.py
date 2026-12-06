@@ -172,7 +172,8 @@ def test_selection_enables_every_source() -> None:
             re.findall(
                 # A gate on any named connection reads ',<source>.' in
                 # ',' ~ env_var(...) (ADR 0067); it is listed as '<source>.'.
-                r"',?([a-z_.]+)' in (?:',' ~ )?env_var\('ANALYTICS_ENABLED_SOURCES'\)",
+                r"',?([a-z0-9_.]+)' in "
+                r"(?:',' ~ )?env_var\('ANALYTICS_ENABLED_SOURCES'\)",
                 path.read_text().replace("''", "'"),
             ),
         )
